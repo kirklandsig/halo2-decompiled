@@ -1,6 +1,6 @@
-/* port/compat/console_results/memory_blocks.h: the game's allocator, made up, for block_of_*.cpp. The size of a
-   block is written into it before its constructor runs, and the block is given back with that size. A newer
-   compiler clears an object that is made with `new T()`, the console's does not: with clang the size was lost. */
+/* Record the size and tag of each allocation made by the physics constructors. The game writes the size
+   into the block before construction and needs it again when releasing the block. Value-initialisation
+   with new T() can clear that field. */
 
 #include <new>
 

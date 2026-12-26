@@ -1,5 +1,5 @@
-// port/compat/console_results/block_of_the_clock.cpp: the physics library's clock keeps its block's size
-// (src/havok_clock_create.cpp).
+// Check the eight-byte allocation for the physics clock. The constructor must preserve the size that the
+// allocator writes into the block.
 
 #include "../../../src/havok_clock_create.cpp"
 #include "check.h"

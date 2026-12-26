@@ -1,15 +1,11 @@
-/* port/graphics/graphics_passed.c: what the game asks of the device that
-   the device passes over.
-
-   A state the game sets is kept in its table whatever it is
-   (graphics_state.c), and the drawing code reads the states it knows. A
-   state nothing reads, or a value the reader does not know, changes no
-   pixel and says nothing. This file is the list of both, kept by the
-   device itself: with HALO2_PORT_PASSED_OVER set it looks at every render
-   state and stage state as it is set, and at every draw and clear, and
-   writes what it met at the end of a run, on the standard error (`1`) or
-   into the file the setting names. Unset, nothing here runs but the test
-   of one number at each set, draw and clear.
+/* port/graphics/graphics_passed.c: the list of what the game asks of the
+   device and the device does not carry out. A state the game sets is kept in
+   its table whatever it is (graphics_state.c), and the drawing code reads the
+   states it knows: one that nothing reads, or a value its reader does not
+   know, changes no pixel and says nothing. With HALO2_PORT_PASSED_OVER set,
+   this file looks at every state as it is set and at every draw and clear, and
+   writes what it met on the standard error (`1`) or into the file the setting
+   names. Unset, nothing here runs but the test of one number at each of them.
 
    Each state has a rule below (port_passed_render_rules,
    port_passed_stage_rules): how the drawing code reads it, and with that
@@ -23,48 +19,40 @@
              (it falls to the reader's "any other")
      over    the state is not read, and the value asks for something else
 
-   The last two are what a picture can be wrong for. They are counted by
-   set and, as the picture is what matters, by draw: each draw made while a
-   state holds such a value (and, for a state read under a switch, while
-   the switch is on: a blend factor with the blend off reaches no pixel).
+   The last two are what a picture can be wrong for. They are counted by set
+   and, as the picture is what matters, by draw: each draw made while a state
+   holds such a value. A draw that cannot show it is left out: one with the
+   state's switch off (a blend factor with the blend off), or for a stage's
+   state one whose pixel program reads no texel there.
+
+   A draw that reads a state the game has not set yet is counted apart. The
+   tables start at 0 (but for the colour channels, all written), and the
+   console's device starts with values of its own; whether 0 is the same there
+   is for the reader of the list to say, state by state.
+
+   The list also has the clears by their flag word, draws with no pixel
+   program, programs with a compare word, and calls with another argument than
+   the game's source passes. It ends with what the notes of a frame file count
+   too (formats, texture modes, push words and vertex operations not known), so
+   that it is whole by itself.
+
    The rules are this file's own account of the other files, so
-   port/graphics/test.py holds them against the source: a state a rule
-   calls read must be named where the drawing code reads the tables, and
-   one it calls not read must not be.
+   port/graphics/test.py holds them against the source: a state a rule calls
+   read must be named where the drawing code reads the tables, and one it calls
+   not read must not be.
 
-   What a stage state's draws count: only draws whose pixel program reads
-   a texel on that stage, with a texture set there.
-
-   A third thing is counted the same way: a draw that reads a state the
-   game has not set yet. The tables start at 0 (but for the colour
-   channels, all written), and the console's device starts with values of
-   its own; whether 0 is the same thing there is for the reader of the
-   list to say, state by state.
-
-   Beside the two tables the list has the clears by their flag word, the
-   draws with no pixel program (and of them those with a texture on stage
-   0, which only a program would read here), the pixel programs with a
-   compare word (read by no texture mode the device runs), and scissor
-   rectangles, a back buffer scale and a constant mode other than the ones
-   the game's source passes. The counts the notes of a frame file already
-   keep (formats and texture modes not read, push words passed over,
-   vertex operations not known, primitives not drawn) are repeated at the
-   end, so that the one list is whole.
-
-   The list is written when the program ends. A run that is stopped (a
-   function the port does not have, a fault, a signal) runs no exit-time
-   function, so a list that goes to a file is also written anew as the run
-   goes, every so many draws (HALO2_PORT_PASSED_OVER_EVERY: unset a
-   million, 0 at the end alone); what a stopped run leaves is at most that
-   old. */
+   The list is written when the program ends. A run that is stopped (a function
+   the port does not have, a fault, a signal) runs no exit-time function, so a
+   list that goes to a file is also written anew every so many draws
+   (HALO2_PORT_PASSED_OVER_EVERY: unset a million, 0 at the end alone). */
 
 #define _GNU_SOURCE
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "graphics_pixel.h"
-#include "graphics_shapes.h"
+#include "graphics_target.h"
 #include "graphics_passed.h"
 
 /* -1 until the setting is read, then 0 or 1 */
@@ -253,8 +241,8 @@ static struct
 	int ready;
 	char path[1024];
 	/* a list in a file is written anew every so many draws (0: at the end
-	   alone), next when the draws reach this */
-	unsigned long every, next_write;
+	   alone), and next after so many more */
+	unsigned long every, until_write;
 	struct port_passed_row render[PORT_RENDER_STATE_COUNT];
 	struct port_passed_row stage[PORT_TEXTURE_STAGES][PASSED_STAGE_STATES];
 	/* how many rows hold a value of the last two kinds now: a draw looks
@@ -334,11 +322,16 @@ static int port_passed_kind(struct port_passed_rule const *rule, DWORD stage, DW
 	}
 }
 
-static void port_passed_write(void);
+static void port_passed_write(int last);
 
 static void port_passed_at_exit(void)
 {
-	port_passed_write();
+	port_passed_write(1);
+}
+
+static void port_passed_not_written(void)
+{
+	port_graphics_note("graphics: the list of what the device passes over (HALO2_PORT_PASSED_OVER) could not be written");
 }
 
 /* the setting, read once: every row gets its rule */
@@ -350,6 +343,8 @@ int port_passed_read(void)
 		return port_passed_on;
 	if (!word || !*word || (word[0] == '0' && !word[1]) || strlen(word) >= sizeof port_passed.path)
 	{
+		if (word && strlen(word) >= sizeof port_passed.path)
+			port_passed_not_written();
 		port_passed_on = 0;
 		return 0;
 	}
@@ -360,7 +355,7 @@ int port_passed_read(void)
 	word = getenv("HALO2_PORT_PASSED_OVER_EVERY");
 	if (word && *word)
 		port_passed.every = strtoul(word, NULL, 10);
-	port_passed.next_write = port_passed.every;
+	port_passed.until_write = port_passed.every;
 	for (i = 0; i < sizeof port_passed_render_rules / sizeof port_passed_render_rules[0]; i++)
 	{
 		port_passed.render[port_passed_render_rules[i].state].rule = &port_passed_render_rules[i];
@@ -471,12 +466,11 @@ static DWORD port_passed_switch(DWORD state)
 
 static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program);
 
-/* and the states only some draws read: the line width a draw of lines, the
-   point sprites' switch a draw of points (and only such a draw could be
-   another for the point scale's switch), the blend's constant colour a
-   draw with a constant blend factor, the fog colour a draw whose program
-   reads the fog register, the shadow function a draw that reads a depth
-   texture on a stage */
+/* whether the draw reads the state. All do but for these: the line width is a
+   draw of lines', the point sprites' switch and the point scale's a draw of
+   points', the blend's constant colour one with a constant blend factor's, the
+   fog colour one whose program reads the fog register's, and the shadow
+   function one that reads a depth texture on a stage */
 static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
@@ -503,9 +497,9 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 	return 0;
 }
 
-/* and a stage's states only some of its reads use: the two by two matrix
-   in the mode that pushes the coordinates through it (6), the third
-   address mode in the one that reads a volume (2), the border's colour
+/* the same for a stage's state and the stage's texture mode: the two by two
+   matrix is read in the mode that pushes the coordinates through it (6), the
+   third address mode in the one that reads a volume (2), the border's colour
    where an address mode is the border's (4) */
 static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 {
@@ -621,10 +615,10 @@ void port_passed_draw(D3DPRIMITIVETYPE primitive)
 			}
 		}
 	/* the list as the run goes (the head of this file) */
-	if (port_passed.every && port_passed.path[0] && port_passed.draws >= port_passed.next_write)
+	if (port_passed.every && port_passed.path[0] && !--port_passed.until_write)
 	{
-		port_passed.next_write = port_passed.draws + port_passed.every;
-		port_passed_write();
+		port_passed.until_write = port_passed.every;
+		port_passed_write(0);
 	}
 }
 
@@ -666,7 +660,7 @@ void port_passed_counts_of(int stage, DWORD state, unsigned long counts[5])
 	counts[4] = row->draws;
 }
 
-/* and the draws that read a state before its first set */
+/* for the tests: the draws that read a state before its first set */
 unsigned long port_passed_unset_of(int stage, DWORD state)
 {
 	if (!port_passed.ready || state >= (stage < 0 ? (DWORD)PORT_RENDER_STATE_COUNT : (DWORD)PASSED_STAGE_STATES) ||
@@ -675,7 +669,7 @@ unsigned long port_passed_unset_of(int stage, DWORD state)
 	return stage < 0 ? port_passed.render[state].unset_draws : port_passed.stage[stage][state].unset_draws;
 }
 
-/* the other counts, for the tests: draws, clears, draws with no pixel
+/* for the tests: draws, clears, draws with no pixel
    program, of them with a texture on stage 0, draws with a compare word,
    clears with a bit the clear does not know */
 void port_passed_totals(unsigned long counts[6])
@@ -688,7 +682,7 @@ void port_passed_totals(unsigned long counts[6])
 	counts[5] = port_passed.clears_other_bits;
 }
 
-/* and the calls with an argument other than the game's: scissor
+/* for the tests: the calls with an argument other than the game's: scissor
    rectangles, back buffer scales, constant modes */
 void port_passed_others(unsigned long counts[3])
 {
@@ -697,8 +691,8 @@ void port_passed_others(unsigned long counts[3])
 	counts[2] = port_passed.constant_modes;
 }
 
-/* and the draws with fog on that read the fog register, and of them those
-   whose vertex program wrote no fog output */
+/* for the tests: the draws with fog on that read the fog register, and of them
+   those whose vertex program wrote no fog output */
 void port_passed_fog(unsigned long counts[2])
 {
 	counts[0] = port_passed.draws_fog;
@@ -733,8 +727,8 @@ static void port_passed_table_write(FILE *file, int stage)
 		fprintf(file, "passed over\tstage state %d", stage);
 }
 
-/* one row: its number, name, sets by kind, and the values of the last two
-   kinds with their sets and draws */
+/* one row: its number, name, sets by kind, and the values not carried out
+   with their sets and draws */
 static void port_passed_row_write(FILE *file, int stage, unsigned state, struct port_passed_row const *row)
 {
 	int kind = row->sets_by[PASSED_OVER] ? PASSED_OVER : row->sets_by[PASSED_VALUE] ? PASSED_VALUE :
@@ -838,16 +832,18 @@ static void port_passed_calls_write(FILE *file)
 /* what the frame file's notes count too: words, primitives, vertex operations and textures not carried out */
 static void port_passed_undrawn_write(FILE *file)
 {
-	unsigned long counts[10], read = 0, passed = 0, drawn = 0, vertices = 0, undrawn = 0;
+	unsigned long read = 0, passed = 0, drawn = 0, vertices = 0, undrawn = 0, runs = 0, faults = 0;
 	unsigned i;
+	/* (none of these waits for the queued draws: the program's end may come on
+	   another thread than the game's, which alone may wait for them) */
 	port_push_counts(&read, &passed);
 	port_stream_counts(&drawn, &vertices, &undrawn);
-	port_backend_draw_counts(counts);
+	port_program_counts(&runs, &faults);
 	fprintf(file, "passed over\tpush words the game wrote itself, of them passed over (methods not run)\t%lu, %lu\n",
 		read, passed);
 	fprintf(file, "passed over\tprimitives not drawn (no target the device works on, nothing to draw); stream draws not "
-		"drawn (an attribute type not read)\t%lu; %lu\n", counts[2], undrawn);
-	fprintf(file, "passed over\tvertex program operations not known\t%lu\n", counts[6]);
+		"drawn (an attribute type not read)\t%lu; %lu\n", port_target_counts.undrawn, undrawn);
+	fprintf(file, "passed over\tvertex program operations not known\t%lu\n", faults);
 	fprintf(file, "passed over\tdraws with a texture of a format not read, with a stage in a texture mode not run"
 		"\t%lu, %lu\n", port_pixel_counts.formats_unknown, port_pixel_counts.texture_modes_unknown);
 	for (i = 0; i < 256; i++)
@@ -858,35 +854,51 @@ static void port_passed_undrawn_write(FILE *file)
 			fprintf(file, "passed over\ttexture mode %u not run\tdraws %lu\n", i, port_pixel_unread.modes[i]);
 }
 
-static void port_passed_write(void)
+/* the whole list, to where it goes */
+static void port_passed_list_write(FILE *file)
 {
-	FILE *file = stderr;
-	char part[sizeof port_passed.path + 8];
-	if (!port_passed.ready)
-		return;
-	/* a file is written under a name beside its own and put in its place
-	   whole, so that a run stopped in the middle of a write leaves the list
-	   of the time before */
-	if (port_passed.path[0])
-	{
-		snprintf(part, sizeof part, "%s.part", port_passed.path);
-		file = fopen(part, "w");
-		if (!file)
-			return;
-	}
 	fprintf(file, "passed over\tthe list of what the game set and the device did not carry out "
 		"(HALO2_PORT_PASSED_OVER): %lu draws, %lu clears\n", port_passed.draws, port_passed.clears);
 	port_passed_states_write(file);
 	port_passed_calls_write(file);
 	port_passed_undrawn_write(file);
 	fprintf(file, "passed over\tend of the list\n");
-	if (file == stderr)
-		fflush(file);
-	else
+	fflush(file);
+}
+
+/* the list in its file: written under a name beside it and put in its place
+   whole, so that a run stopped in the middle of a write leaves the list of
+   the time before. 0 where it could not be */
+static int port_passed_file_write(void)
+{
+	char part[sizeof port_passed.path + 8];
+	FILE *file;
+	snprintf(part, sizeof part, "%s.part", port_passed.path);
+	file = fopen(part, "w");
+	if (!file)
+		return 0;
+	port_passed_list_write(file);
+	if (fclose(file) == 0)
+		return port_file_replace(part, port_passed.path);
+	remove(part);
+	return 0;
+}
+
+/* the list as it stands. LAST: at the program's end, which may come on another
+   thread while the game's still draws; so one thread writes at a time, and
+   none after the last */
+static void port_passed_write(int last)
+{
+	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+	pthread_mutex_lock(&lock);
+	if (port_passed.ready)
 	{
-		if (fclose(file) == 0)
-			port_file_replace(part, port_passed.path);
-		else
-			remove(part);
+		if (!port_passed.path[0])
+			port_passed_list_write(stderr);
+		else if (!port_passed_file_write())
+			port_passed_not_written();
+		if (last)
+			port_passed.ready = 0;
 	}
+	pthread_mutex_unlock(&lock);
 }

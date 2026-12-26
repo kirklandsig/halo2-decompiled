@@ -1,15 +1,14 @@
-// port/compat/console_results/direction_of_a_player.cpp: the direction that a player faces, from two angles
-// (src/player_interaction.cpp).
+// Apply a player's action and capture the controls sent to the unit. Check the direction derived from yaw and
+// pitch.
 
 #include "../../../src/player_interaction.cpp"
 #include "check.h"
 #include "directions.h"
 #include "players.h"
 
-/* the unit's controls as the function hands them on: the direction at 0x34 */
 byte player_is_walking(long) { return 0; }
 void unit_control_state_set_defaults(s_unit_control_input *) {}
-void unit_apply_control_state(long, void *control) { port_facing = *(vector3f *)((byte *)control + 0x34); }
+void unit_apply_control_state(long, void *control) { port_facing = ((s_unit_control_input *)control)->target_direction; }
 
 static void port_test(void)
 {

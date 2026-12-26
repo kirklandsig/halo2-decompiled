@@ -1,27 +1,24 @@
-/* port/graphics/graphics_kept.c: textures' levels that draws keep reading, worked
-   out once as plain rows of 32-bit texels. */
+/* port/graphics/graphics_kept.c: the levels of textures that draws of the
+   software path keep reading, worked out once as plain rows of 32-bit texels.
+   Without this every band of every draw takes a texture apart again, its
+   compressed blocks or its swizzled order, though most textures hardly ever
+   change. The queue tells this file when the memory may have changed
+   (graphics_stages.h), and a level is held against its bytes before it is read
+   again. */
 
 #define _GNU_SOURCE
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "graphics_plan.h"
 
-/* A tile a band (port_wide_tile) compares each compressed block with the
-   memory once a draw and band and works it out again where the tile lost
-   it, and a swizzled level's texels are read one by one, each at its place
-   in the swizzled order: work done again and again for textures that do
-   not change.
-
-   So a level that draws keep reading is worked out whole, once, as rows of
-   32-bit texels, which every band and every later draw reads. With it go
-   the bytes it was worked out from (and a palette's 256 colours), and the
-   place in time it was last found equal to the memory. The game writes a
-   texture's memory only after a wait that comes through graphics_queue.c
-   (a lock, a busy test, the device's waits), or without one in a place
-   where the device moves the memory's epoch (graphics_target.h), so there:
+/* When a level is right. A kept level has the bytes it was worked out from
+   (and a palette's 256 colours), and the time it was last found equal to the
+   memory. The game writes a texture's memory only after a wait that comes
+   through graphics_queue.c (a lock, a busy test, the device's waits), or
+   without one in a place where the device moves the memory's epoch
+   (graphics_target.h). So there are three notices:
 
    - port_pixel_kept_moved (every wait for all, every move of the epoch but
      the software's own draws and clears) moves the time on: each kept
@@ -32,22 +29,26 @@
      writes) puts the levels over it out of use: such memory changes in the
      queue's order, with no wait, so its readers read the memory itself.
 
-   A queued draw's textures do not change while it waits in the queue (the
-   game waits first), so what the first band to ask finds right stays right
-   for the draw's other bands. The levels read lately are compared when the
-   draw is set up, before any band has it (port_kept_ahead), so bands
-   seldom meet at one level; any other by the first band to ask, alone, and
-   bands that ask meanwhile read the memory and ask again. A level is
-   worked out when draws some way apart have read it and only up to
-   PORT_KEPT_BYTES in all; one whose bytes keep changing is left alone.
-   Levels are given up in port_pixel_kept_tidy, once no draw can read them.
+   Who compares. A queued draw's textures do not change while it waits in the
+   queue (the game waits first), so what one band finds right stays right for
+   the draw's other bands. The levels read lately are compared when the draw
+   is set up, before any band has it (port_kept_ahead). Any other is compared
+   by the first band to ask, alone; bands that ask meanwhile read the memory
+   and ask again.
 
-   How often and how lately a level is read is counted in beats: one a
-   draw, clear or copy of the device's thread (port_pixel_kept_beat), and
-   as many as PORT_KEPT_MOVE a move of the time. The time alone says too
-   little there: a loading screen draws the same pictures for hundreds of
-   frames without one wait that moves it. Beats say nothing about what is
-   right: a level is stale by the time and the marks alone.
+   Which are kept. A level is worked out when draws some way apart have read
+   it, and only up to PORT_KEPT_BYTES in all; one whose bytes keep changing is
+   left alone. Levels are given up in port_pixel_kept_tidy, once no draw can
+   read them.
+
+   How often and how lately a level is read is counted in beats: one a draw,
+   clear or copy of the device's thread (port_pixel_kept_beat), and
+   PORT_KEPT_MOVE a move of the time. The time alone says too little there: a
+   loading screen draws the same pictures for hundreds of frames without one
+   wait that moves it. Beats say nothing about what is right: a level is stale
+   by the time and the marks alone. They have 32 bits in the 32-bit program and
+   run over after some hours of play, so two are only ever compared by their
+   distance.
 
    HALO2_PORT_PIXEL_KEPT: unset or 1, this; 0, every draw reads the memory;
    check: every draw's first use compares the level with the memory
@@ -75,7 +76,7 @@ static struct __attribute__((aligned(16))) port_kept_spans
 	struct port_kept_level *level[2 * PORT_KEPT_LEVELS];
 } port_kept_spans;
 static unsigned port_kept_span_count;
-static size_t port_kept_most = PORT_KEPT_BYTES, port_kept_bytes;
+static size_t port_kept_bytes;                   /* the memory of all levels worked out */
 static unsigned port_kept_count;
 static int port_kept_lock, port_kept_crowded;
 static unsigned long port_kept_now = 1;          /* the time: moved on by the device's thread */
@@ -235,6 +236,26 @@ void port_pixel_kept_changes(void const *bits, size_t bytes)
 			__atomic_store_n(&port_kept_spans.level[i]->checked, 0, __ATOMIC_RELEASE);
 }
 
+/* the beats since a range was last written; the most there are for a free place */
+static unsigned long port_kept_write_age(unsigned i)
+{
+	return port_kept_writes[i].from ? port_kept_beats - port_kept_writes[i].at : ~0ul;
+}
+
+/* the ranges no draw wrote for PORT_KEPT_WRITTEN beats, forgotten: left in the list
+   until the beats have run over, one would count as written lately once more */
+static void port_kept_writes_forget(void)
+{
+	unsigned i;
+	for (i = 0; i < PORT_KEPT_WRITES; i++)
+		if (port_kept_writes[i].from && port_kept_write_age(i) >= PORT_KEPT_WRITTEN)
+		{
+			port_kept_take();
+			port_kept_writes[i].from = NULL;
+			port_kept_leave();
+		}
+}
+
 /* the device's thread: a draw, a clear or a copy about to be queued (or
    drawn) writes the memory of BYTES from BITS on */
 void port_pixel_kept_written(void const *bits, size_t bytes)
@@ -258,7 +279,7 @@ void port_pixel_kept_written(void const *bits, size_t bytes)
 			oldest = i;
 			break;
 		}
-		if (port_kept_writes[i].at < port_kept_writes[oldest].at)
+		if (port_kept_write_age(i) > port_kept_write_age(oldest))
 			oldest = i;
 	}
 	port_kept_take();
@@ -282,6 +303,7 @@ void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)
 	static int retiring;
 	struct port_kept_level *copy;
 	unsigned i, at, left = 0;
+	port_kept_writes_forget();
 	if (retiring && (long)(drawn - until) >= 0)
 	{
 		retiring = 0;
@@ -302,6 +324,7 @@ void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)
 			__atomic_store_n(&k->retired, 0, __ATOMIC_RELEASE);
 		}
 	}
+	/* when room was short, but not again at once */
 	if (retiring || !__atomic_load_n(&port_kept_crowded, __ATOMIC_ACQUIRE) ||
 		port_kept_beats - looked < 32 * PORT_KEPT_MOVE)
 		return;
@@ -314,6 +337,7 @@ void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)
 			retiring = 1;
 		}
 	until = queued;
+	/* the table anew: the levels read lately put into it one after another */
 	if (queued != drawn || port_kept_count < PORT_KEPT_LEVELS / 2)
 		return;
 	copy = (struct port_kept_level *)malloc(sizeof(port_kept_levels));
@@ -512,7 +536,7 @@ static enum port_kept_told port_kept_room_for(struct port_kept_level *k)
 	if (k->times < PORT_KEPT_TIMES)
 		return PORT_TOLD_LEFT_SELDOM;
 	port_kept_take();
-	fits = port_kept_bytes + room <= port_kept_most;
+	fits = port_kept_bytes + room <= PORT_KEPT_BYTES;
 	if (fits)
 		port_kept_bytes += room;
 	else

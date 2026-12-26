@@ -304,7 +304,6 @@ static void port_convert_integer(struct port_output *out, struct port_spec *spec
 
 static inline void port_convert(struct port_output *out, struct port_spec *spec, port_values *arguments)
 {
-	char *text;
 	switch (spec->conversion) {
 	case 'c':
 	case 'C':
@@ -327,11 +326,7 @@ static inline void port_convert(struct port_output *out, struct port_spec *spec,
 	case 'f':
 	case 'g':
 	case 'G':
-		text = port_format_float(PORT_VALUE(*arguments, double), spec);
-		if (text) {
-			port_put_float(out, spec, text);
-			free(text);
-		}
+		port_format_float(out, PORT_VALUE(*arguments, double), spec);
 		break;
 	case 'p':
 		/* A pointer defaults to eight uppercase hex digits. */

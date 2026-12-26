@@ -61,7 +61,7 @@ class Doors:
         """What a machine's definition says: {type, radius, seconds}, read once; None where it cannot be read."""
         kind = self.door_kinds.get(index)
         if kind is None or kind["handle"] != handle:
-            at = self.watcher.record("!", handle) if hasattr(self.watcher, "record") else None
+            at = self.watcher.record("!", handle)
             raw = [self.watcher.read_at(at + offset, struct.calcsize(form)) if at else None
                    for _, offset, form in MACHINE_DEFINITION]
             if None in raw:

@@ -1,5 +1,5 @@
-/* port/compat/msvc_runtime_test_text.h: the part of msvc_runtime_test.cpp that prints text and compares it, of 8-bit and of
-   16-bit characters. */
+/* Test formatting and comparison of 8-bit and 16-bit text.
+   Call the runtime through the same declarations as the game. */
 
 /* the game's own wrappers have this shape (unicode_strings.cpp) */
 static int __cdecl narrow_print(char *buffer, size_t count, const char *format, ...)

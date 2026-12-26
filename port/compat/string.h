@@ -1,9 +1,6 @@
-/* port/compat/string.h: the memory and string calls the game makes, each
-   __cdecl (see port_crt.h for why the port declares the C library itself).
-   Like the console's <string.h>, it also gives the wide string calls
-   (wcsncpy and kin, from wchar.h): several game files include only this
-   header and copy 16-bit text. memcpy takes the console's two copies (see
-   the end of the file). */
+/* Declare the memory and string calls that game files use. Some files
+   include only this header for 16-bit strings, so it also includes wchar.h.
+   The game relies on two different copy orders for overlapping blocks. */
 
 #ifndef PORT_STRING_H
 #define PORT_STRING_H
@@ -15,9 +12,6 @@ PORT_EXTERN_C_BEGIN
 
 /* memory blocks */
 void *__cdecl memset(void *destination, int value, size_t count);
-/* memcpy as the console's library behaves for the game: overlapping blocks
-   are copied as memmove copies them (port_memcpy on an ELF host; see the
-   macro below for the compiler's own copy) */
 void *__cdecl memcpy(void *destination, const void *source, size_t count) PORT_MICROSOFT(memcpy);
 void *__cdecl memmove(void *destination, const void *source, size_t count);
 int __cdecl memcmp(const void *a, const void *b, size_t count);
@@ -43,31 +37,14 @@ int __cdecl _strnicmp(const char *a, const char *b, size_t count);
 
 PORT_EXTERN_C_END
 
-/* The two copies a memcpy is on the console, which differ only where the
-   blocks overlap, and the game relies on both:
+/* With /Oi the console compiler copies a constant size forward, first
+   in four-byte words and then in bytes. visible_geometry_reset spreads
+   the cleared first entry across the array by copying it one entry up.
 
-   - Microsoft's compiler expands a memcpy of a constant size inline (with
-     /Oi, which /O2 includes, or #pragma intrinsic(memcpy)) as a forward
-     copy: dwords first (rep movsd), then the bytes left over (rep movsb),
-     each in increasing address order. visible_geometry_reset
-     (src/render_visibility_lists.cpp) relies on it: it clears an array by copying
-     its cleared first entry over the rest, one entry up, and the forward
-     copy carries that entry through the whole array.
-   - A memcpy of a size known only when it runs is a call to the library's
-     memcpy (the game's call graph: functions in /O2 files call it for
-     those sizes only), and the game moves text within one buffer with it:
-     the virtual keyboard's insert and backspace (src/screen_text_entry.cpp)
-     shift the text after the cursor one character up or down, and the
-     cursor moves, so an insertion inside the text overlaps upward. That
-     works on the console, so its library copies overlapping blocks as
-     memmove does; a host's memcpy need not (overlap is undefined in C).
-
-   So a memcpy whose size is a constant takes the forward copy, and any
-   other the library's. The rule is the compiler's for /Oi; in /O1 files
-   without it a constant size calls the library too, which differs only for
-   an overlapping copy upward of a constant size, and a scan of the game's
-   calls finds none there. A copy the compiler makes by itself (an aggregate assigned) never
-   overlaps and calls the host's memcpy. */
+   For a variable size the library handles overlap like memmove. The
+   virtual keyboard needs that order to insert a character at the cursor.
+   Files built without /Oi have no constant-size copies that overlap
+   upwards, so the same rule works there too. */
 static __inline void *port_memcpy_forward(void *destination, const void *source, size_t count)
 {
 	unsigned char *to = (unsigned char *)destination;

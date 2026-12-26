@@ -303,6 +303,8 @@ class WaysStub:
         self.ways, self.requests = ways, []
 
     def ask(self, request):
+        if "eye" in request:
+            return None                 # (it does not tell what can be seen)
         self.requests.append(request)
         return len(self.requests)
 

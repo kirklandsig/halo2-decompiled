@@ -108,23 +108,25 @@ int port_checks_whole;
 volatile unsigned long port_checks_pools_marked, port_checks_records_closed, port_checks_records_opened;
 volatile unsigned long port_checks_passes, port_checks_pools_outside, port_checks_pools_forgotten;
 
-/* 0: the pool is left alone; 1: it lies in the game state; 2: outside it,
-   in memory that can be followed */
+/* whether a pool is marked, and where it lies: in the game state, or outside it in memory that can be followed */
+enum { PORT_CHECKS_LEFT_ALONE, PORT_CHECKS_IN_STATE, PORT_CHECKS_OUTSIDE };
+
 static int port_checks_wanted(const struct port_checks_pool *pool)
 {
 	uintptr_t records, end;
 	port_checks_settings();
 	if (!port_checks_pool_mode || !pool || pool->signature != PORT_CHECKS_SIGNATURE || !pool->data)
-		return 0;
+		return PORT_CHECKS_LEFT_ALONE;
 	if (pool->size <= (int32_t)(2 * PORT_CHECKS_OPEN) || pool->maximum_count <= 0)
-		return 0;
+		return PORT_CHECKS_LEFT_ALONE;
 	records = (uintptr_t)pool->data;
 	end = records + (uintptr_t)pool->size * (uintptr_t)pool->maximum_count;
 	if (end <= records)
-		return 0;
+		return PORT_CHECKS_LEFT_ALONE;
 	if (port_checks_in_state(records, end))
-		return 1;
-	return port_checks_pool_mode == 2 && port_checks_followed(records, end) ? 2 : 0;
+		return PORT_CHECKS_IN_STATE;
+	return port_checks_pool_mode == PORT_CHECKS_ALL_POOLS && port_checks_followed(records, end) ?
+		PORT_CHECKS_OUTSIDE : PORT_CHECKS_LEFT_ALONE;
 }
 
 /* the pool is noted with where its records are now; one that was noted
@@ -145,7 +147,7 @@ static void port_checks_known(struct port_checks_pool *pool, int wanted)
 		port_checks_pools[i].data = NULL;
 		port_checks_pools[i].bytes = 0;
 		port_checks_pools_marked++;
-		if (wanted == 2)
+		if (wanted == PORT_CHECKS_OUTSIDE)
 			port_checks_pools_outside++;
 		new_pool = 1;
 	}
@@ -158,7 +160,7 @@ static void port_checks_known(struct port_checks_pool *pool, int wanted)
 		}
 		port_checks_pools[i].data = pool->data;
 		port_checks_pools[i].bytes = bytes;
-		port_checks_pools[i].in_state = wanted == 1;
+		port_checks_pools[i].in_state = wanted == PORT_CHECKS_IN_STATE;
 	}
 	port_checks_give();
 	if (old)
@@ -273,7 +275,7 @@ int32_t PORT_CHECKS_CALL port_checks_new_at(struct port_checks_pool *pool, int32
 	}
 	result = port_checks_real_new_at(pool, datum_index);
 	if (marked && result == -1)
-		port_checks_by_content(pool, wanted == 1); /* refused: the place was in use, or is free as before */
+		port_checks_by_content(pool, wanted == PORT_CHECKS_IN_STATE); /* refused: the place was in use, or is free as before */
 	return result;
 }
 
@@ -289,7 +291,7 @@ int32_t PORT_CHECKS_CALL port_checks_new_absolute(struct port_checks_pool *pool,
 	}
 	result = port_checks_real_new_absolute(pool, index);
 	if (marked && result == -1)
-		port_checks_by_content(pool, wanted == 1);
+		port_checks_by_content(pool, wanted == PORT_CHECKS_IN_STATE);
 	return result;
 }
 
@@ -303,7 +305,7 @@ void PORT_CHECKS_CALL port_checks_release(struct port_checks_pool *pool, int32_t
 	if (wanted && port_checks_index_in(pool, index))
 	{
 		port_checks_known(pool, wanted);
-		port_checks_close(pool, index, wanted == 1);
+		port_checks_close(pool, index, wanted == PORT_CHECKS_IN_STATE);
 	}
 }
 
@@ -317,7 +319,7 @@ void PORT_CHECKS_CALL port_checks_release_all(struct port_checks_pool *pool)
 	if (wanted)
 	{
 		port_checks_known(pool, wanted);
-		port_checks_by_content(pool, wanted == 1);
+		port_checks_by_content(pool, wanted == PORT_CHECKS_IN_STATE);
 	}
 }
 
@@ -331,7 +333,7 @@ void PORT_CHECKS_CALL port_checks_make_valid(struct port_checks_pool *pool)
 	if (wanted)
 	{
 		port_checks_known(pool, wanted);
-		port_checks_by_content(pool, wanted == 1);
+		port_checks_by_content(pool, wanted == PORT_CHECKS_IN_STATE);
 	}
 }
 
@@ -345,7 +347,7 @@ void PORT_CHECKS_CALL port_checks_over_records(struct port_checks_pool *pool, in
 	if (wanted)
 	{
 		port_checks_known(pool, wanted);
-		port_checks_by_content(pool, wanted == 1);
+		port_checks_by_content(pool, wanted == PORT_CHECKS_IN_STATE);
 	}
 	else
 		port_checks_forget(pool); /* its new records lie in memory that is not followed */
@@ -399,7 +401,7 @@ void port_checks_pools_open(void)
 	port_checks_take();
 	port_checks_whole++;
 	for (i = 0; i < port_checks_pool_count; i++)
-		if (port_checks_pools[i].in_state && port_checks_wanted(port_checks_pools[i].pool) == 1)
+		if (port_checks_pools[i].in_state && port_checks_wanted(port_checks_pools[i].pool) == PORT_CHECKS_IN_STATE)
 			port_checks_open_all(port_checks_pools[i].pool);
 	port_checks_give();
 	port_checks_heaps_state_open();
@@ -415,7 +417,7 @@ void port_checks_pools_by_content(void)
 	if (port_checks_whole > 0)
 		port_checks_whole--;
 	for (i = 0; !port_checks_whole && i < port_checks_pool_count; i++)
-		if (port_checks_pools[i].in_state && port_checks_wanted(port_checks_pools[i].pool) == 1)
+		if (port_checks_pools[i].in_state && port_checks_wanted(port_checks_pools[i].pool) == PORT_CHECKS_IN_STATE)
 			port_checks_by_content(port_checks_pools[i].pool, 1);
 	port_checks_give();
 	if (!port_checks_whole)

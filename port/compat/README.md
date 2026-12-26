@@ -71,7 +71,7 @@ double, and then from there to the object. The game's source stays as it is.
 | may | only this is: a root, a sine and their like, a function's float that comes back unrounded, a double or an unsigned number made a float; an expression that starts from one; what a root, a sine or a return is made of |
 | has a variable that nothing but the float unit reads where it is made (`real m = a * b; ... sin(x) * m ... cos(x) * m`) | it is on the float unit too |
 | reads such a value with SSE, in a loop, or behind a call of another function | it is stored, so rounded, where it is made; a step right behind the store that begins with it still has it unrounded |
-| comes to a choice between two floats, or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
+| comes to a choice between two floats, to a step in one arm of a branch (`if (c) t *= x`), or to the truth of a comparison that is kept or is one part of a condition | that is a branch, though clang folds it: a stretch of code ends there |
 | has a variable that the arms of a branch set, in a file with SSE | it is in memory where they meet, each arm rounds what it sets |
 | reads a field behind a branch that the function itself has stored ahead of it | the float unit reads it from memory, so the arithmetic with it is the unit's; a variable would be SSE's |
 | makes a value of what a call returned, and calls another function before the value is used | it is stored, so rounded, ahead of the second call |
@@ -129,7 +129,7 @@ they need and what comes next. Here is what makes it possible.
 | `port/probe.py --compiler clang --target` | What it is for |
 | --- | --- |
 | `arm` | 32-bit ARM with Microsoft's layout (`thumbv7-pc-windows-msvc`). Every size check of the game holds there. With `--objects` it makes objects for Linux on ARM, in two steps: clang's intermediate form for this target, then code for `armv7a-linux-gnueabihf`, since clang has no Microsoft layout in ELF objects for ARM |
-| `arm-linux` | the host's own layout on ARM. The same five files fail as on `linux` |
+| `arm-linux` | the host's own layout on ARM. The same files fail as on `linux` |
 | `arm64-32` | 64-bit ARM code whose pointers have 4 bytes, for phones that run no 32-bit program. The first step is `arm`'s; the second, which `--objects` adds, is `not_x86/arm64.py`'s. How such code and ordinary 64-bit C call each other is in [not_x86/README.md](not_x86/README.md). On a Mac `HALO2_PORT_ARM64_BIAS` names a compiler pass that adds a base wherever memory is reached ([../macos](../macos/README.md)); unset, nothing is added |
 | `arm64` | for counting only: with pointers of 8 bytes the game's structures no longer have the sizes that its map files and its own code need |
 
@@ -138,7 +138,7 @@ the call of the body in the block's place, which it knows by its instructions an
 the source's file (clang's `-ivfsoverlay`); the probe does this by itself for its ARM
 targets. The repository's source does not change. A block that the program has no call
 for stops the build with the file and the line, so a new one is never missed.
-`--as-written` leaves the copies out and shows what the source alone does: 1,486 of the
+`--as-written` leaves the copies out and shows what the source alone does: 1,484 of the
 1,872 files compile, the others stop at a block.
 
 The bodies round as the console does, and an answer out of range is the PC's
@@ -438,9 +438,9 @@ between two updates, 60 pictures show a smooth turn and a walk in 30 steps.
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own under `GAME_BUILD`, in `two_forms/`: with it they give the console's numbers, and each file says whether they would without it |
 | `python3 port/compat/evaluation_order_test.py` | every expression of the game's source whose parts C++ leaves unordered, each part followed through the functions it calls: that no part writes what another one reads. It builds nothing and takes about a minute. A place it names needs the console's order written out under `GAME_BUILD`, or a row in its `KNOWN` with the reason why the order does not matter |
 | `python3 port/compat/same_code.py COMMIT` | nothing by itself: it builds every game file from COMMIT's source and from this one, with the player's flags, and names each function whose code differs, with the new names carried over; files in which nothing but comments changed, and nothing in the headers they reach, are left out (`--all` takes them too) (`docs/RENAMES.tsv`; one that is not listed there is known by its code). For a clean-up that is to change no behaviour: the console's checker does not see the lines under `GAME_BUILD`. About two minutes; it checks itself first |
-| `python3 port/compat/float_unit_test.py` | 158 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float |
+| `python3 port/compat/float_unit_test.py` | 159 patterns compiled with and without SSE, 14 of them for the order of adding, checked against console results for 20,000 inputs. Vector calls, unoptimised code and files outside the game must stay unchanged, and each name in `float_returns.txt` has to be a function of the game that returns a float |
 | `python3 port/compat/kept_objects_test.py` | that an object of an earlier compile (`kept_objects.py`) comes back exactly when nothing that it was made of has changed: a small file with two headers, compiled again after one change at a time |
-| `python3 port/compat/console_code_test.py --tag TAG` | the game's functions that work on nothing but their arguments, called in the console's program (`build/halo2.exe`, from `tools/check.py`) and in the port's objects (`port/link.py --tag TAG --game-opt 2`) with the same 20,000 made-up inputs, compared bit by bit. Its `KNOWN` says why a few still differ; `--show FUNCTION` prints the first differences of one |
+| `python3 port/compat/console_code_test.py --tag TAG` | the game's functions that can run alone, each called in the console's program (`build/halo2.exe`, from `tools/check.py`) and in a linked Linux game (`port/link.py --tag TAG --game-opt 2`) with the same 5,000 made-up inputs, and compared bit by bit: some 470 that work with floats, with `--all --inputs 1000` some 1,800 (four and eleven minutes of processor time, six at once). Which words of a record are pointers, counts or bools is found by trying (`console_code/learn.h`, `truths.h`), so data that no level holds comes up too. `console_code/known.txt` says why some differ; `--show FUNCTION` prints the first differences and the input that they come from. `console_code_runner_test.py` tests the comparison itself |
 | `python3 port/compat/x86_in_c_test.py` | C replacements for assembly and vector instructions against a million inputs each. `--every` covers every float for single-float inputs. `--arm` adds an emulated ARM run |
 | `python3 port/compat/reciprocal_test.py` | reciprocal tables against every 256th input (`all` for every input) and the routines called from assembly. `--windows` runs the Windows routines under Wine |
 | `python3 port/compat/campaign_players_test.py` | the game's rules for three and four players in a campaign (`src/campaign_players.cpp`), on a made-up game. Each rule is a file of `campaign_players/`; with their names it runs those alone |

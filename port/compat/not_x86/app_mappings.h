@@ -10,19 +10,20 @@ static struct mapping
 } *maps;
 static pthread_mutex_t map_lock = PTHREAD_MUTEX_INITIALIZER;
 
+#define PORT_LENDER_NAME "dalvik-free list large object space"
 #ifdef __ANDROID__
 #include <sys/prctl.h>
+#define PORT_LENDER_MAPPING "[anon:" PORT_LENDER_NAME "]\n"
+#else
+/* The Linux tests use a named memory file for the Java heap. */
+#define PORT_LENDER_MAPPING "/memfd:" PORT_LENDER_NAME " (deleted)\n"
 #endif
-#define PORT_LENDER_NAME "dalvik-free list large object space"
 #define PORT_LENDER_KEEPS (64ul << 20)
 
-/* Android's Java runtime sets aside a range below 4 GB for large Java
-   objects, as long as its largest heap: 256 or 512 MB. On most phones it
-   lies across the game's own addresses. The runtime fills it from its
-   start, and the app's few objects never get as far as the game's place.
-   So the game borrows the part it needs, and gives back empty pages with
-   the name they had. The range can lie in several pieces side by side; a
-   gap between two of them can belong to another allocator. */
+/* The game can overlap the Java heap on Android. Only borrow pages
+   covered by the exact heap name, at least 64 MB from its start.
+   Adjacent pieces can cover the range together. A gap can belong to
+   another allocator even if both sides carry the same name. */
 static int port_in_lender(uintptr_t start, size_t size)
 {
 	FILE *file = fopen("/proc/self/maps", "r");
@@ -31,7 +32,10 @@ static int port_in_lender(uintptr_t start, size_t size)
 	while (file && covered < start + size && fgets(line, sizeof(line), file))
 	{
 		unsigned long low, high;
-		if (!strstr(line, PORT_LENDER_NAME) || sscanf(line, "%lx-%lx", &low, &high) != 2)
+		int name = 0;
+		if (sscanf(line, "%lx-%lx %*s %*s %*s %*s %n", &low, &high, &name) != 2 || !name)
+			continue;
+		if (strcmp(line + name, PORT_LENDER_MAPPING))
 			continue;
 		if (!first)
 			first = low;

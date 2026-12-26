@@ -365,7 +365,7 @@ SETTING("HALO2_PORT_VULKAN_DEPTH_READ", "0|1", "1")
 ROW("`1`: the card blends by its own rules (the picture may differ)")
 SETTING("HALO2_PORT_VULKAN_HOST_BLEND", "1", "")
 ROW("the tests' own: the parts and the size of the rings")
-SETTING("HALO2_PORT_VULKAN_RING_PARTS", "0|1", "0")
+SETTING("HALO2_PORT_VULKAN_RING_PARTS", "0|1", "")
 SETTING("HALO2_PORT_VULKAN_RING_ROOM", "0..", "")
 
 GROUP_OUTSIDE("The program's own notes, and the tools", "runtime, compat, winplay")

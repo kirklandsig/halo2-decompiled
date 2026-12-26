@@ -1,10 +1,11 @@
+// Check a picker selection or a cable install and list the files the game uses.
+// Keep paths relative to the game folder and compare names in lower case.
 package io.github.kirklandsig.halo2port;
 
 import java.io.*;
 import java.nio.file.Files;
 import java.util.*;
 
-// Both the system picker and a cable install go through the same check.
 final class GameFiles {
     interface Tree {
         List<Entry> children(String folder) throws IOException;
@@ -30,7 +31,7 @@ final class GameFiles {
     // files that make one, either or both (port/runtime/map_packs.c). The game
     // reads no deeper.
     static final String content = "content";
-    private static final String patch = "patch(_v3)?\\.lvl";
+    private static final String marker = content + "/[^/]+/([^/]+/)?patch(_v3)?\\.lvl";
     private static final int packDepth = 2;
     static final String[] required = {
         "default.xbe", "maps/mainmenu.map", "maps/shared.map",
@@ -40,11 +41,12 @@ final class GameFiles {
     final Tree tree;
     final SortedMap<String, Entry> files = new TreeMap<>();
     private final Set<String> folders = new HashSet<>();
+    private long total;
 
     GameFiles(Tree tree, String root) throws IOException {
         this.tree = tree;
         scan(root, "", Integer.MAX_VALUE);
-        keepPacks();
+        finishScan();
     }
 
     private GameFiles(Tree tree) {
@@ -60,7 +62,7 @@ final class GameFiles {
                 folder = item.id;
         GameFiles found = new GameFiles(tree);
         found.scan(folder, content + "/", packDepth);
-        found.keepPacks();
+        found.finishScan();
         return found;
     }
 
@@ -86,10 +88,21 @@ final class GameFiles {
         }
     }
 
-    // What lies beside the packs is no business of the game's.
-    private void keepPacks() {
+    private void finishScan() throws IOException {
         Set<String> packs = packFolders();
+        files.remove(content);
         files.keySet().removeIf(path -> path.startsWith(content + "/") && !packs.contains(packFolder(path)));
+        // Reject an incomplete inventory before the launcher gives up the
+        // previous selection and the copy worker removes its partial files.
+        for (Entry file : files.values()) {
+            if (file.bytes < 0 || file.bytes > Long.MAX_VALUE - total)
+                throw new IOException();
+            total += file.bytes;
+        }
+    }
+
+    long bytes() {
+        return total;
     }
 
     private static String packFolder(String path) {
@@ -108,8 +121,10 @@ final class GameFiles {
     Set<String> packs() {
         Set<String> packs = new TreeSet<>();
         for (String path : files.keySet())
-            if (path.matches(content + "/[^/]+/([^/]+/)?" + patch))
+            if (path.matches(marker))
                 packs.add(path.substring(0, path.lastIndexOf('/')));
+        // The game does not look for packs inside a pack.
+        packs.removeIf(pack -> packs.contains(pack.substring(0, pack.lastIndexOf('/'))));
         return packs;
     }
 

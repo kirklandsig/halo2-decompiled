@@ -1,5 +1,6 @@
-/* port/compat/console_results/unit_aim.h: two functions of other files that a unit's aim calls, for unit_aim.cpp
-   and unit_aim_limits.cpp. */
+/* Supply the vector helpers used by the two aim tests.
+   The tests link only the code for turning and limiting aim, so these
+   stand in for the game's conversions to angles and unit vectors. */
 
 vector2f *vector3f_get_yaw_and_pitch(vector2f *angles, vector3f const *v)
 {

@@ -1,14 +1,8 @@
-/* port/compat/reciprocal_test.c: the two table functions of reciprocal.h, and
-   the place in xmmintrin.h where the game's approximate reciprocal root takes
-   the table's word. reciprocal_test.py builds and runs it.
-
-   Four things: what the instructions promise (an error below 1.5 in 4096)
-   holds for the table's words; the special arguments give what the
-   instruction's rules say; the flag in xmmintrin.h chooses between the
-   instruction and the table and leaves the other three elements alone; and,
-   where the processor is of the maker the tables were measured on, the
-   functions give the instruction's own word: for every 256th of the 2^32
-   arguments, or for all of them with the argument "all". */
+/* Check the reciprocal and reciprocal square root tables against the
+   error bound and the rules for special inputs. Verify that the scalar
+   intrinsic selects the requested implementation and preserves the
+   other lanes. On Intel processors compare every 256th input with the
+   instructions, or every input with "all". */
 
 #include <cpuid.h>
 #include <math.h>
@@ -27,11 +21,33 @@ static void check(int good, const char *what)
 	failed += !good;
 }
 
-static unsigned int bits(float x) { unsigned int u; memcpy(&u, &x, 4); return u; }
-static float real_of(unsigned int u) { float x; memcpy(&x, &u, 4); return x; }
+static unsigned int bits(float x)
+{
+	unsigned int u;
+	memcpy(&u, &x, 4);
+	return u;
+}
+static float real_of(unsigned int u)
+{
+	float x;
+	memcpy(&x, &u, 4);
+	return x;
+}
 static float volatile hidden; /* keeps the compiler from working a result out itself */
-static float instruction_root(float x) { __m128 a = _mm_set_ss(x); hidden = x; a.m128_f32[0] = hidden; return port_m128(__builtin_ia32_rsqrtss(a.v)).m128_f32[0]; }
-static float instruction_reciprocal(float x) { __m128 a = _mm_set_ss(x); hidden = x; a.m128_f32[0] = hidden; return port_m128(__builtin_ia32_rcpss(a.v)).m128_f32[0]; }
+static float instruction_root(float x)
+{
+	__m128 a = _mm_set_ss(x);
+	hidden = x;
+	a.m128_f32[0] = hidden;
+	return port_m128(__builtin_ia32_rsqrtss(a.v)).m128_f32[0];
+}
+static float instruction_reciprocal(float x)
+{
+	__m128 a = _mm_set_ss(x);
+	hidden = x;
+	a.m128_f32[0] = hidden;
+	return port_m128(__builtin_ia32_rcpss(a.v)).m128_f32[0];
+}
 
 /* the promise, over every table entry at five places inside it and three
    sizes */

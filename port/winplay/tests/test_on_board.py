@@ -80,7 +80,7 @@ class DeckWorld(FightWorld):
 
 class Eyes:
     """A planner who knows no way, and by whom one on a floor sees who is on the same."""
-    problem, sights = None, True
+    problem = None
 
     def __init__(self):
         self.answers, self.named = {}, 0

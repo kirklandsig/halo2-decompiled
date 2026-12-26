@@ -1,6 +1,6 @@
-/* Included by graphics_vulkan.c after the loader's declarations. Check the
-   combination of uses, including copies in both directions. The individual
-   format bits alone do not promise an image with all those uses. */
+/* The simulated driver tests the limits listed in the phone report.
+   Query all uses of an image together. Support for each use alone
+   does not guarantee that the combination works. */
 #include "requirements.h"
 
 struct image_limits

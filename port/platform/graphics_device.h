@@ -4,7 +4,7 @@
    headers (resources, pixel containers, textures, surfaces, palettes),
    the pixel shader definition and the device calls the game makes most.
    Part of the platform layer's xtl.h (and of d3d8.h, which a few game
-   files include); declarations only (the implementation comes later).
+   files include); the calls are made in port/graphics.
 
    Every value and field offset below was read from the game's own
    compiled code (the matched function named beside it). The device's

@@ -204,7 +204,7 @@ static int port_vk_fixed_power(DWORD size)
 }
 
 /* a flat texture read at the stage's own coordinates: the most reads a
-   pixel takes along its slant (graphics_pixel.c's port_pixel_spreads) */
+   pixel takes along its slant (graphics_samplers.c's port_pixel_spreads) */
 static DWORD port_vk_spread_of(struct port_sampler const *s, DWORD mode)
 {
 	return mode == 1 && s->on && !s->cube && !s->volume && s->format != PORT_SHADOW_FORMAT ? port_sampler_spread(s) : 1;

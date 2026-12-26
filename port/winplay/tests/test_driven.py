@@ -63,7 +63,7 @@ def driven_pieces():
         assert driver.WATCHES.count("g_tag_instances") == 1, "arms.py cannot find a weapon's definition"
         driver.end(view)
         with open(log) as f:
-            assert "the driver plays with LastFight, Arms, Boarding, Checkpoint\n" in f.read(), "the log does not name the rules"
+            assert "the driver plays with LastFight, Arms, Boarding, Stretches, Checkpoint\n" in f.read(), "the log does not name the rules"
         for i in range(50):
             view.take(None, i / 10.0, 7, ["a line"] if i == 49 else [])
         assert view.reads == {"a": 4.9, "b": None} and view.scripts == (147, []) and view.pid == 7, view.reads

@@ -117,14 +117,14 @@ def build(module):
             (TREE / "build.log").write_text("\n".join(log))
             return None
         objects = objects + runtime.result() + [window.result()]
-    programs = dict((name, module.build_test(name + ".cpp", objects, log)) for name in (MERGE, PACE))
+    programs = {name: module.build_test(name + ".cpp", objects, log) for name in (MERGE, PACE)}
     (TREE / "build.log").write_text("\n".join(log))
     return programs if all(programs.values()) else None
 
 
 def run(program, vulkan, settings, words=()):
     """one run: (exit status, None when it never ended; its lines)"""
-    env = dict((n, v) for n, v in test_settings.fresh().items() if not n.startswith("LONGRUN_"))
+    env = {n: v for n, v in test_settings.fresh().items() if not n.startswith("LONGRUN_")}
     env.update(settings, HALO2_PORT_RASTER_THREADS="4", LP_NUM_THREADS="2")
     if vulkan:
         # (room for 256 textures, as the device's own test has it: with the 1,024 of a game none is ever let go here)
@@ -165,6 +165,67 @@ def stopped(program):
         return None
 
 
+def from_zero(plain):
+    """What is wrong with the runs from zero, which every edge is held against ({on Vulkan: (status, lines)}): each must be a whole run
+    itself, since two that end at once agree in nothing too. (Three of a run's checks are the backend's alone, so the one with no
+    picture ends with failures: the same ones.)"""
+    unfit = []
+    for vulkan, (status, lines) in plain.items():
+        if vulkan and not vulkan_there(plain):
+            continue
+        if status is None:
+            unfit.append((vulkan, "it never ended"))
+        elif not whole(status, lines) or vulkan and status:
+            unfit.append((vulkan, "exit status %d after %d lines" % (status, len(lines))))
+    return ["%s: %s" % ("Vulkan" if vulkan else "no picture", what) for vulkan, what in unfit]
+
+
+def vulkan_there(plain):
+    return any(line.startswith("backend vulkan") for line in plain[True][1])
+
+
+def fault_at(program, status, lines, plain):
+    """What is wrong with a run near an edge, held against PLAIN, the run from zero; or None."""
+    if status is None:
+        return "the run never ended"
+    if program == PACE:
+        return None if status == 0 else lines[-1] if lines else "exit %s" % status
+    if status != plain[0] or not whole(status, lines):
+        return "exit status %d after %d lines" % (status, len(lines))
+    first, now = results(plain[1]), results(lines)
+    return None if now == first else "%d results differ" % sum(1 for line in now if line not in first)
+
+
+def run_edges(programs, jobs):
+    """Every run: (those from zero, {edge: its faults, or None where there is no Vulkan}, the blanks after a stop)."""
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        plain = {vulkan: pool.submit(run, programs[MERGE], vulkan, {}) for vulkan in (True, False)}
+        near = [(edge, program, vulkan, left, pool.submit(run, programs[program], vulkan, {"LONGRUN_" + edge: str(left)}))
+                for edge, program, vulkan, lefts in RUNS for left in lefts]
+        stop = pool.submit(stopped, programs[PACE])
+        plain = {vulkan: job.result() for vulkan, job in plain.items()}
+        faults = {}
+        for edge, program, vulkan, left, job in near:
+            status, lines = job.result()
+            if vulkan and not vulkan_there(plain):
+                faults[edge] = None
+                continue
+            fault = fault_at(program, status, lines, plain[vulkan])
+            faults.setdefault(edge, []).extend(["from %d below, %s" % (left, fault)] if fault else [])
+        return plain, faults, stop.result()
+
+
+def tell(what, runs, faults):
+    """An edge's line; whether it holds."""
+    if faults is None:
+        print("%s: NOT RUN: no Vulkan here" % what)
+    elif faults:
+        print("%s: FAILS in %d of %d runs (%s)" % (what, len(faults), runs, "; ".join(faults[:3])))
+    else:
+        print("%s: holds in %d of %d runs" % (what, runs, runs))
+    return not faults
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--list", action="store_true", help="say what is counted and when 2^32 comes, run nothing")
@@ -176,58 +237,20 @@ def main():
             print("%-7s %s (%s): %s" % (name, what, file, when))
         return 0
     make_tree()
-    module = load_graphics_test()
-    programs = build(module)
+    programs = build(load_graphics_test())
     if programs is None:
         print("the device or its test programs did not build (build/port/longrun/build.log)")
         return 1
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        plain = dict((v, pool.submit(run, programs[MERGE], v, {})) for v in (True, False))
-        jobs = [(edge, program, vulkan, left, pool.submit(run, programs[program], vulkan, dict(
-            [("LONGRUN_" + edge, str(left))]))) for edge, program, vulkan, lefts in RUNS for left in lefts]
-        stop = pool.submit(stopped, programs[PACE])
-        there = any(line.startswith("backend vulkan") for line in plain[True].result()[1])
-        first = dict((v, results(p.result()[1])) for v, p in plain.items())
-        # what the runs near an edge are held to must be a whole run itself: two that end at once agree in nothing too.
-        # (three of its checks are the backend's alone, so the one with no picture ends with failures: the same ones)
-        plain = dict((v, p.result()) for v, p in plain.items())
-        unfit = ["%s: %s" % ("Vulkan" if v else "no picture", "it never ended" if status is None else
-                             "exit status %d after %d lines" % (status, len(lines)))
-                 for v, (status, lines) in plain.items() if (there or not v) and (not whole(status, lines) or v and status)]
-        if unfit:
-            print("the run from zero did not reach its end, so no edge is told (%s)" % "; ".join(unfit))
-            return 1
-        bad = {}
-        for edge, program, vulkan, left, job in jobs:
-            status, lines = job.result()
-            if vulkan and not there:
-                bad.setdefault(edge, "NOT RUN")
-                continue
-            faults = bad.setdefault(edge, [])
-            if status is None:
-                faults.append("from %d below, the run never ended" % left)
-            elif program == PACE and status != 0:
-                faults.append("from %d below, %s" % (left, lines[-1] if lines else "exit %s" % status))
-            elif program == MERGE and (status != plain[vulkan][0] or not whole(status, lines)):
-                faults.append("from %d below, exit status %d after %d lines" % (left, status, len(lines)))
-            elif program == MERGE and results(lines) != first[vulkan]:
-                faults.append("from %d below, %d results differ" % (left, sum(
-                    1 for a in results(lines) if a not in first[vulkan])))
-        blanks = stop.result()
-        bad["stop"] = [] if blanks is not None and blanks <= 60 else ["%s blanks at once" % blanks]
-    failed = 0
-    for edge in list(COUNTERS) + ["stop"]:
-        what = COUNTERS[edge][2] if edge in COUNTERS else "a stop of 12 s, as a PC's sleep"
-        total = sum(len(lefts) for name, _, _, lefts in RUNS if name == edge) or 1
-        if bad[edge] == "NOT RUN":
-            print("%s: NOT RUN: no Vulkan here" % what)
-        elif not bad[edge]:
-            print("%s: holds in %d of %d runs" % (what, total, total))
-        else:
-            failed += 1
-            print("%s: FAILS in %d of %d runs (%s)" % (what, len(bad[edge]), total, "; ".join(bad[edge][:3])))
-    print("%d edges failed" % failed)
-    return 1 if failed else 0
+    plain, faults, blanks = run_edges(programs, args.jobs)
+    unfit = from_zero(plain)
+    if unfit:
+        print("the run from zero did not reach its end, so no edge is told (%s)" % "; ".join(unfit))
+        return 1
+    held = [tell(what, sum(len(lefts) for edge, _, _, lefts in RUNS if edge == name), faults[name])
+            for name, (_, _, what, _) in COUNTERS.items()]
+    held.append(tell("a stop of 12 s, as a PC's sleep", 1, [] if blanks is not None and blanks <= 60 else ["%s blanks at once" % blanks]))
+    print("%d edges failed" % held.count(False))
+    return 1 if False in held else 0
 
 
 if __name__ == "__main__":

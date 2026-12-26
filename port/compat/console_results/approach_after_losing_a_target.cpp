@@ -1,5 +1,4 @@
-// port/compat/console_results/approach_after_losing_a_target.cpp: an actor that comes close to its target, and loses
-// it (src/actor_behavior.cpp).
+// An actor loses its target during a close approach. Check that the approach ends and the actor stops aiming.
 
 #include "../../../src/actor_behavior.cpp"
 #include "check.h"

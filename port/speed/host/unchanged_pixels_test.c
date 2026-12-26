@@ -1,7 +1,7 @@
 /* port/speed/host/unchanged_pixels_test.c: draws that leave a pixel's colour
-   as it was where a texel or a corner's colour is 0 (graphics_plan.c, "the
-   pixels a draw leaves as they were"), a host C test of port/speed/test.py's.
-   It takes graphics_plan.c in whole, to turn its settings.
+   as it was where a texel or a corner's colour is 0, a host C test of
+   port/speed/test.py's. It takes graphics_plan_unchanged.c in whole, to turn its
+   setting.
 
    Random draws, each made twice on the same memory: every span worked out,
    then as the settings ask. A draw is a few triangles weighed through 1/w or
@@ -23,6 +23,7 @@
 /* (the drawing calls the one below, which counts and puts in the faults) */
 #define port_pixel_plan_dark port_pixel_plan_dark_own
 #include "test_random_draws.h"
+#include "../../graphics/graphics_plan_unchanged.c"
 #undef port_pixel_plan_dark
 
 static unsigned test_fault;

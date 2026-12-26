@@ -1,6 +1,6 @@
 /* port/speed/host/row_reads_test.c: the pixel stage's shorter ways for a draw
-   whose reads are simple (graphics_plan.c, graphics_raster.c), a host C test
-   of port/speed/test.py's. It takes graphics_plan.c in whole, to turn its
+   whose reads are simple (graphics_wide.c, graphics_raster.c), a host C test
+   of port/speed/test.py's. It takes graphics_wide.c in whole, to turn its
    settings.
 
    - A pass whose stages step a texel a pixel reads each texture straight from

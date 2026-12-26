@@ -1,3 +1,6 @@
+// Host one game in the Android game process.
+// The UI thread owns the surface and input. A separate thread runs the
+// control calls that can wait for a game frame.
 package io.github.kirklandsig.halo2port;
 
 import android.app.*;
@@ -176,6 +179,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         });
     }
 
+    // Poll the game and motors every 50 ms while the activity can play.
     private void tick() {
         if (Bridge.ended()) {
             end();

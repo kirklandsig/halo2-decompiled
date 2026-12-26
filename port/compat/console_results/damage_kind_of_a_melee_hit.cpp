@@ -1,5 +1,5 @@
-// port/compat/console_results/damage_kind_of_a_melee_hit.cpp: a melee hit's kind reaches the damage data
-// (src/unit_object_type.cpp, include/unit_hit.h).
+// A melee hit on a breakable surface passes damage to the shatter code. Check that it receives the entire damage
+// byte.
 
 #include "../../../src/unit_object_type.cpp"
 #include "check.h"
@@ -20,7 +20,7 @@ short object_find_markers(long, long, s_object_marker *, short, bool)
 }
 void breakable_surface_try_shatter(long, long, s_damage_event *data, long)
 {
-	port_given = *((byte *)data + 0x84);
+	port_given = *(byte *)&data->attack_category;
 }
 
 static void port_test(void)
@@ -32,7 +32,7 @@ static void port_test(void)
 	hit.object_index = NONE;
 	for (int kind = 0; kind < 256; kind++)
 	{
-		*((byte *)&hit + 0x18) = (byte)kind;
+		*(byte *)&hit.damage_reporting_type = (byte)kind;
 		port_given = -1;
 		unit_apply_melee_damage(0, 0, &hit);
 		port_arrived(kind, port_given);

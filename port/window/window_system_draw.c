@@ -1,0 +1,177 @@
+/* port/window/window_system_draw.c: a frame in the window on Windows
+   (window_system.h), by the graphics library's call that stretches a picture out
+   of memory into a window, with black bars where the shapes differ. With the
+   linear or the sharp filter the picture is blended first, by window_draw.c, and
+   handed over at its own size.
+
+   No wait for the display's refresh is added: the desktop's compositor shows a
+   window's picture whole. */
+
+#ifdef _WIN32
+
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "window_system.h"
+
+/* what is done with the pixels: copied; made black; and those a smaller picture has no room for left out */
+#define PORT_SYSTEM_COPY 0x00cc0020u
+#define PORT_SYSTEM_BLACKNESS 0x00000042u
+#define PORT_SYSTEM_COLOUR_ON_COLOUR 3
+#define PORT_SYSTEM_STILL_MS 100u /* no frame for this long: the last one is drawn again when needed */
+
+/* the last frame, kept for the window's own thread (port_system_draw_last). Only one
+   thread draws at a time */
+static pthread_mutex_t port_system_draw_lock = PTHREAD_MUTEX_INITIALIZER;
+static struct
+{
+	unsigned char *pixels;
+	size_t room;
+	unsigned width, height;
+	uint32_t shown_at;
+} port_system_last;
+
+/* a frame blended by the filter to the picture's own size, or NULL when the memory for it
+   cannot be had. Kept from one frame to the next */
+static const unsigned char *port_system_blend(const struct port_window_frame *frame,
+	const struct port_window_picture *picture)
+{
+	static unsigned char *kept;
+	static size_t size;
+	/* (no bars: the area is the picture) */
+	const struct port_window_picture whole = {picture->width, picture->height, 0, 0, picture->width, picture->height};
+	const size_t bytes = (size_t)picture->width * picture->height * 4;
+	if (bytes > size)
+	{
+		unsigned char *more = realloc(kept, bytes);
+		if (!more)
+			return NULL;
+		kept = more;
+		size = bytes;
+	}
+	port_window_draw(kept, (size_t)picture->width * 4, frame->pixels, frame->width, frame->height, frame->pitch, &whole);
+	return kept;
+}
+
+/* the bars: above and below, then left and right of the picture */
+static void port_system_bars(void *dc, const struct port_window_picture *picture)
+{
+	const int x = (int)picture->x, y = (int)picture->y, right = x + (int)picture->width, bottom = y + (int)picture->height;
+	const int area_width = (int)picture->area_width, area_height = (int)picture->area_height;
+	if (y)
+		port_system.fill(dc, 0, 0, area_width, y, PORT_SYSTEM_BLACKNESS);
+	if (bottom < area_height)
+		port_system.fill(dc, 0, bottom, area_width, area_height - bottom, PORT_SYSTEM_BLACKNESS);
+	if (x)
+		port_system.fill(dc, 0, y, x, bottom - y, PORT_SYSTEM_BLACKNESS);
+	if (right < area_width)
+		port_system.fill(dc, right, y, area_width - right, bottom - y, PORT_SYSTEM_BLACKNESS);
+}
+
+/* a part of the showing's time, for a frame that counts (window_backend.h); gives the time */
+static double port_system_part(int part, double began, int counted)
+{
+	const double now = port_window_clock();
+	if (counted)
+		port_window_on_part(part, now - began);
+	return now;
+}
+
+/* a frame drawn in the window: 1, or 0 when it has no inside. COUNTED: its parts are timed */
+static int port_system_draw(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture, int counted)
+{
+	struct port_window_frame frame = {pixels, width, height, pitch};
+	const unsigned char *blended;
+	struct port_system_bitmap header;
+	struct port_system_rect inside;
+	unsigned factor_x, factor_y;
+	double at = port_window_clock();
+	void *dc;
+	int drawn;
+	if (pitch % 4 || !port_system.client(port_system_window, &inside) || inside.right <= inside.left ||
+		inside.bottom <= inside.top)
+		return 0; /* minimised: nothing to draw */
+	port_window_fit(width, height, (unsigned)(inside.right - inside.left), (unsigned)(inside.bottom - inside.top),
+		picture);
+	/* a picture the filter blends is made here at its own size, then handed over one to one */
+	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
+		PORT_WINDOW_NEAREST && (blended = port_system_blend(&frame, picture)) != NULL)
+	{
+		frame.pixels = blended;
+		frame.width = picture->width;
+		frame.height = picture->height;
+		frame.pitch = picture->width * 4;
+	}
+	memset(&header, 0, sizeof(header));
+	header.size = 40;
+	header.width = (int32_t)(frame.pitch / 4); /* the rows' room counts as pixels; the source rectangle leaves it out */
+	header.height = -(int32_t)frame.height;
+	header.planes = 1;
+	header.bits = 32;
+	dc = port_system.get_dc(port_system_window);
+	if (!dc)
+		return 0;
+	port_system.stretch_mode(dc, PORT_SYSTEM_COLOUR_ON_COLOUR);
+	drawn = port_system.stretch(dc, (int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height, 0, 0,
+		(int)frame.width, (int)frame.height, frame.pixels, &header, 0, PORT_SYSTEM_COPY) != 0;
+	at = port_system_part(PORT_WINDOW_PART_COPY, at, counted);
+	port_system_bars(dc, picture);
+	at = port_system_part(PORT_WINDOW_PART_DRAW, at, counted);
+	port_system.release_dc(port_system_window, dc);
+	port_system_part(PORT_WINDOW_PART_HANDOVER, at, counted);
+	return drawn;
+}
+
+/* a frame that was drawn, kept for port_system_draw_last (lock held) */
+static void port_system_keep(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch)
+{
+	const size_t row = (size_t)width * 4, bytes = row * height;
+	unsigned y;
+	port_system_last.width = 0;
+	if (bytes > port_system_last.room)
+	{
+		unsigned char *more = realloc(port_system_last.pixels, bytes);
+		if (!more)
+			return;
+		port_system_last.pixels = more;
+		port_system_last.room = bytes;
+	}
+	if (pitch == row)
+		memcpy(port_system_last.pixels, pixels, bytes);
+	else
+		for (y = 0; y < height; y++)
+			memcpy(port_system_last.pixels + y * row, pixels + (size_t)y * pitch, row);
+	port_system_last.width = width;
+	port_system_last.height = height;
+}
+
+int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture)
+{
+	int drawn;
+	if (!port_system_threaded)
+		return port_system_draw(pixels, width, height, pitch, picture, 1);
+	pthread_mutex_lock(&port_system_draw_lock);
+	drawn = port_system_draw(pixels, width, height, pitch, picture, 1);
+	/* (only now, so that the frame is shown no later for it) */
+	if (drawn)
+		port_system_keep(pixels, width, height, pitch);
+	port_system_last.shown_at = port_system_now();
+	pthread_mutex_unlock(&port_system_draw_lock);
+	return drawn;
+}
+
+void port_system_draw_last(void)
+{
+	struct port_window_picture picture;
+	if (!port_system_threaded || pthread_mutex_trylock(&port_system_draw_lock) != 0)
+		return; /* a frame is being drawn this moment */
+	if (port_system_last.width && port_system_now() - port_system_last.shown_at >= PORT_SYSTEM_STILL_MS)
+		port_system_draw(port_system_last.pixels, port_system_last.width, port_system_last.height,
+			port_system_last.width * 4, &picture, 0);
+	pthread_mutex_unlock(&port_system_draw_lock);
+}
+
+#endif

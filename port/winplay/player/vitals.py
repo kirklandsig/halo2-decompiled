@@ -36,7 +36,6 @@ def strike_words(strike):
             " (body %.2f, shield %.2f then)" % (strike["body"], strike["shield"]))
 
 
-
 class Vitals:
     """What is read of the player's unit and the others."""
 

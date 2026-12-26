@@ -30,9 +30,6 @@ EVERY = 45                      # ticks between two looks
 NEAR, UP, DOWN = 12.0, 1.5, 0.9     # so far off at the most, and so far up or down: from deeper there may be no way back up
 STRAIGHT, KNOWN, FLAT = 1.5, 4.5, 0.5       # so near the driver walks straight to it; farther only where it knows the floor
 LONG = 600                      # ticks on the way to one before it is given up
-# the third and the fourth level, by their counts of volumes: there the driver goes to where an enemy fell so near by a rule of its
-# own, and is only told which places have something to fire
-EARLY, FALLEN = (52, 132), 7.0
 KEEP = 1.5                      # the weapon chosen stays the one until another is so much nearer
 QUICK, FETCH = 4.0, 150         # so near a weapon is fetched before the fight goes on, and so many ticks at the most it waits
 LEAST = 12                      # so many rounds, or hundredths of a charge, more than the unit has are worth the way
@@ -218,14 +215,7 @@ class Arms(Rule):
         s, watches = self.s, self.parts.watches
         kinds, slot = [self.carried_kind(reads, i) for i in range(4)], reads.get(watches.HELD)
         s["make"] = kinds[slot & 0xff] if isinstance(slot, int) and slot & 0xff < 4 else None
-        got = super().actors(seconds, tick, reads, pos, fw)
-        if not s.get("later") and reads.get(watches.VOLUMES) in EARLY and not any(s.get("rounds") or (1,)) and \
-                not s.get("take") and self.looks_again("looked_round", tick):
-            went = s.setdefault("loose_went", {})
-            s["loose_near"] = [w for w in self.weapons_about(reads) if w[2] >= LEAST and not lately(went, w[0], tick) and
-                               math.dist(w[1][:2], pos[:2]) <= FALLEN and abs(w[1][2] - pos[2]) <= FLAT]
-            s["fallen"] = [(w[1], tick) for w in s["loose_near"]]
-        return got
+        return super().actors(seconds, tick, reads, pos, fw)
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
         s = self.s
@@ -323,12 +313,8 @@ class Arms(Rule):
             self.send(["+0 stick left 0 0"])
             self.log("t%d %d rounds left: first to the weapon at %s" % (tick, first + (second or 0), self.where(w[1])))
         got, now = super().take(tick, pos, fw), s.get("take")
-        if now and now is not before:
-            if w:
-                s["loose_went"][w[0]], s["loose"] = tick, None
-            elif not s.get("later"):
-                s.setdefault("loose_went", {}).update(
-                    (x[0], tick) for x in s.get("loose_near") or () if x[1] == now["place"])
+        if now and now is not before and w:
+            s["loose_went"][w[0]], s["loose"] = tick, None
         if s.get("later") and now and now.get("held") is None and not now.get("via"):
             far, least = math.dist(now["place"][:2], pos[:2]), now.get("least")
             if least is None or far <= least[0] - NEARER or least[1] > tick:

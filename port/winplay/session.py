@@ -538,4 +538,3 @@ class Run:
                   "files": files}
         write_report(self.dir, report, self.play)
         return report
-

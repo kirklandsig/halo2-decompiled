@@ -1,7 +1,7 @@
 /* port: the console's settings (language, video standard and flags, game
    region), launching another program or the dashboard, loadable code
    sections and the floating-point state calls, as the game uses them.
-   Part of the platform layer's xtl.h; declarations only.
+   Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Values were read from the game's own compiled code: console_get_region
    (regions), xbox_open_system_menu (dashboard reasons, 0xc00 bytes of launch

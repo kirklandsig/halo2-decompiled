@@ -1,5 +1,5 @@
-// port/compat/console_results/root_of_products.cpp: the root of a sum of products: the shared header's two sums and a
-// float root, as port/compat/math.h reads them (include/real_math_types.h), in a file that takes such roots.
+// Check five square roots built from products and sums. The console keeps the intermediate results unrounded
+// unless the source asks for a store.
 
 #include "../../../src/sound_speaker_gains.cpp"
 #include <string.h>

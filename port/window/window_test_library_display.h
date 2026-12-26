@@ -1,0 +1,270 @@
+/* port/window/window_test_library_display.h: a part of window_test_library.c,
+   the window on its display: its place after full screen, a display that is
+   unplugged, a window put away, Wayland, and a window that nobody can see. */
+
+/* a desktop on which the way back puts the window lower by its title bar */
+static void part_place(void)
+{
+	int i, kept = 1, sizes = 1;
+	library.x = 300;
+	library.y = 200;
+	library.back_y = 36;
+	library.back_takes = 0.4;
+	present();
+	for (i = 0; i < 3; i++)
+	{
+		int width = library.width, height = library.height;
+		full_screen_and_back();
+		kept &= library.x == 300 && library.y == 200;
+		sizes &= library.width == width && library.height == height;
+	}
+	check("place", "three times full screen and back, on a desktop that puts the window 36 pixels lower each time: it "
+		"stays where the player put it", kept && sizes);
+	library.placed = 0;
+	library.back_y = 0;
+	full_screen_and_back();
+	check("place", "on a desktop that puts it back right, it is not moved", library.placed == 0 && library.y == 200);
+	library.back_x = 500;
+	full_screen_and_back();
+	check("place", "a window put 500 pixels away, as where its display is gone, is left there",
+		library.placed == 0 && library.x == 800);
+}
+
+static void part_place_without(void)
+{
+	library.lacks = "SDL_GetWindowPosition";
+	library.back_y = 36;
+	present();
+	full_screen_and_back();
+	check("place", "a library with no call for the place: full screen and back all the same",
+		library.placed == 0 && library.y == 36);
+}
+
+/* full screen, a display unplugged or not, and back: how often the window
+   was shown anew */
+static int back_from_full(const char *driver, int before, int after)
+{
+	const int hidden = library.hidden, shown = library.shown;
+	driver_name = driver;
+	library.displays = before;
+	present();
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	frames(1);
+	library.displays = after;
+	push_key(KEY_F11, 1);
+	push_key(KEY_F11, 0);
+	frames(3);
+	return library.hidden - hidden == library.shown - shown ? library.shown - shown : -1;
+}
+
+static void part_unplugged(void)
+{
+	check("unplugged", "Wayland, the window's display unplugged in full screen: on the way back the window is shown "
+		"anew, once", back_from_full("wayland", 2, 1) == 1 && library.flags & FLAG_SHOWN);
+	check("unplugged", "with both displays there it is left alone", back_from_full("wayland", 2, 2) == 0);
+	check("unplugged", "and so on X11, which puts it back itself", back_from_full("x11", 2, 1) == 0);
+}
+
+static void part_unplugged_without(void)
+{
+	library.lacks = "SDL_ShowWindow";
+	check("unplugged", "a library that cannot show a window: it is not hidden either",
+		back_from_full("wayland", 2, 1) == 0 && library.hidden == 0);
+}
+
+/* what version 2.30.0 of the library does with a display that goes away and
+   was not the last of its list */
+static int display_goes(int pieces)
+{
+	uint32_t event[14] = {0x150u, 0, 0, 3};
+	int i, whole = 1;
+	if (event_watch)
+		event_watch(NULL, event);
+	for (i = 0; i < pieces; i++)
+	{
+		unsigned char *piece = malloc(64);
+		memset(piece, 0x5A, 64);
+		give_back(piece);
+		whole &= piece[0] == 0x5A && piece[63] == 0x5A; /* read after it was given back */
+		give_back(piece);
+	}
+	return whole;
+}
+
+static void *give_one_back(void *piece)
+{
+	give_back(piece);
+	return NULL;
+}
+
+static void part_display_gone(void)
+{
+	unsigned long before;
+	pthread_t other;
+	int whole;
+	present();
+	before = library.given_back;
+	whole = give_back != my_give_back && display_goes(5);
+	check("display-gone", "the record of a display that went is still whole when the library reads it again, and is "
+		"given back once at most", whole && library.given_back == before);
+	pthread_create(&other, NULL, give_one_back, malloc(8));
+	pthread_join(other, NULL);
+	check("display-gone", "another thread's memory is free at once meanwhile", library.given_back == before + 1);
+	present();
+	give_back(malloc(8));
+	check("display-gone", "from the next frame on all memory is", library.given_back == before + 2);
+	whole = display_goes(300);
+	check("display-gone", "of many pieces the last 256 are kept", whole && library.given_back == before + 2 + 49);
+	present();
+	check("display-gone", "the game draws on", present() == 1);
+}
+
+static void part_display_gone_without(void)
+{
+	library.lacks = "SDL_SetMemoryFunctions";
+	present();
+	check("display-gone", "a library that lets nobody have a say in its memory is left as it is",
+		give_back == my_give_back);
+}
+
+/* a player who puts the window away and leaves */
+static void part_minimised_rest(void)
+{
+	present();
+	frames(1);
+	check("rest", "the window open: the display is kept from its screen saver", !library.saver);
+	push_focus(0);
+	push_window(7);
+	present();
+	check("rest", "minimised: the display may go to its rest", library.saver);
+	push_window(9);
+	push_focus(1);
+	present();
+	check("rest", "shown again: kept from it again", !library.saver);
+}
+static void part_minimised_rest_asked(void)
+{
+	library.saver = 1; /* SDL_VIDEO_ALLOW_SCREENSAVER=1 */
+	present();
+	push_window(7);
+	present();
+	push_window(9);
+	present();
+	check("rest", "a player who lets the screen saver come keeps it", library.saver);
+}
+
+/* the game's frames of another size from while the window has
+   no inside on (Windows gives a minimised one none) */
+static void part_size_while_minimised(void)
+{
+	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
+	int width, height, i;
+	port_window_present(large, 2 * WIDTH, 2 * HEIGHT, 2 * WIDTH * 4, PORT_WINDOW_FORMAT_LINEAR_A);
+	width = library.width;
+	height = library.height;
+	library.width = library.height = 0;
+	for (i = 0; i < 3; i++)
+		present();
+	if (!library.width)
+	{
+		library.width = width;
+		library.height = height;
+	}
+	for (i = 0; i < 3; i++)
+		present();
+	check("size", "the game's frames changed their size while the window was minimised: shown again, the window follows "
+		"them", library.width == width / 2 && library.height == height / 2);
+}
+
+/* the desktop's own window system, asked for first */
+static void wayland(const char *name, const char *value, const char *none, const char *want, const char *what)
+{
+	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
+	unsetenv("SDL_VIDEODRIVER");
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+	if (name)
+		setenv(name, value, 1);
+	library.no_driver = none;
+	check("wayland", what, present() && strcmp(library.drivers, want) == 0);
+}
+static void part_wayland(void)
+{
+	wayland(NULL, NULL, NULL, "[wayland]", "on a Wayland desktop the library opens the window by Wayland");
+}
+static void part_wayland_not_there(void)
+{
+	wayland(NULL, NULL, "wayland", "[wayland][]", "where that does not start, by the library's own choice");
+}
+static void part_wayland_other(void)
+{
+	wayland("SDL_VIDEODRIVER", "x11", NULL, "[]", "the player's own SDL_VIDEODRIVER is left to the library");
+}
+static void part_wayland_driver(void)
+{
+	wayland("HALO2_PORT_WINDOW_DRIVER", "x11", NULL, "[x11]", "and so is HALO2_PORT_WINDOW_DRIVER");
+}
+static void part_no_wayland(void)
+{
+	unsetenv("WAYLAND_DISPLAY");
+	unsetenv("SDL_VIDEODRIVER");
+	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
+}
+
+/* a window nobody can see, and none at all: the runtime's call for the
+   player is told (in the runtime it ends a player's program) */
+static char told[300];
+static int times_told;
+void PORT_HOST_CALL port_host_player_no_window(const char *why)
+{
+	snprintf(told, sizeof(told), "%s", why);
+	times_told++;
+}
+
+static void unseen(const char *driver, const char *setting, int want, const char *what)
+{
+	unsetenv("WAYLAND_DISPLAY");
+	unsetenv("SDL_VIDEODRIVER");
+	unsetenv("SDL_VIDEO_DRIVER");
+	unsetenv("HALO2_PORT_WINDOW_DRIVER");
+	if (setting)
+		setenv(setting, driver, 1);
+	driver_name = driver;
+	/* a script reads the state from a file: a window nobody sees is none there too */
+	{
+		char name[] = "/tmp/port-window-state-XXXXXX", state[400] = "";
+		int shown, file = mkstemp(name);
+		ssize_t got;
+		setenv("HALO2_PORT_WINDOW_STATE_FILE", name, 1);
+		shown = present();
+		got = read(file, state, sizeof(state) - 1);
+		close(file);
+		unlink(name);
+		unsetenv("HALO2_PORT_WINDOW_STATE_FILE");
+		check("unseen", what, shown && times_told == want && (!want || (strstr(told, "no display: ") == told &&
+			strstr(told, driver))) && got > 0 && strstr(state, want ? "none: no display: " : "open: ") == state);
+	}
+}
+static void part_unseen(void)
+{
+	unseen("offscreen", NULL, 1, "with no display the library takes a driver that shows nothing: the player is told");
+}
+static void part_unseen_asked(void)
+{
+	unseen("offscreen", "SDL_VIDEODRIVER", 0, "one that a setting asks for is a window like any other");
+}
+static void part_unseen_asked_here(void)
+{
+	unseen("dummy", "HALO2_PORT_WINDOW_DRIVER", 0, "by the port's own setting too");
+}
+static void part_unseen_not(void)
+{
+	unseen("x11", NULL, 0, "and so is one on a display");
+}
+static void part_unseen_none(void)
+{
+	library.loader_says = "libSDL2-2.0.so.0: cannot open shared object file: No such file or directory";
+	present();
+	check("unseen", "no window at all: the player is told the reason", times_told == 1 &&
+		strcmp(told, "the window library libSDL2-2.0.so.0 is not there") == 0);
+}

@@ -318,6 +318,10 @@ def check_windows_crash_line(link):
                                          "the thread that overflowed ends it\n" + line + "\n")
     faults = [] if crash and crash.groups() == ("c00000fd", "00412345", "00400000", None, None, "0x00401234 0x00402345") and \
         link.windows_end_kind(None, crash, False, False, 3, False) == "fault" else ["the line reads %s" % (crash and crash.groups(),)]
+    for how in ("reading", "writing", "running"):
+        crash = link.WINDOWS_CRASH_RE.search(line.replace("; stack", "; %s 0x00000000; stack" % how))
+        if not crash or crash.group(4, 5, 6) != (how, "00000000", "0x00401234 0x00402345"):
+            faults.append("%s: the line reads %s" % (how, crash and crash.groups()))
     for code, words in (("c00000fd", "a stack overflow"), ("C0000005", "an access violation"), ("c0000094", ""), ("zz", "")):
         if link.windows_exception_words(code) != words:
             faults.append("%s is %r" % (code, link.windows_exception_words(code)))
@@ -515,39 +519,34 @@ def check_windows_requests_late(link, out):
                    "an answer that comes late keeps the requests going, each wait twice the last")
 
 
-# winplaces: the Windows start-up's lines at its time limit (the form of port/runtime/test.py's WINDOWS_THREAD_LINE), with the
-# image at 0x10000000: the main thread in port_test_function with two return addresses among its words (one a data address,
-# one Wine's), a thread outside the image whose one word follows no call, one that could not be opened; and the main thread's
-# own line before them
+# the Windows start-up's lines at its time limit (the form of port/runtime/test.py's WINDOWS_THREAD_LINE): the threads of
+# winrequest_lines and one that could not be opened, and the main thread's own line before them
 WINPLACES_BASE = 0x10000000
 
 WINPLACES_LINES = [
     "port windows: still running after 60 s; the program ends itself through exit",
-    "port windows: the main thread at 0x10000015 (image base 0x10000000); stack: 0x10000085 0x10000018",
+    "port windows: the main thread at 0x10000044 (image base 0x10000000); stack: 0x10000058 0x10000098 0x10000068",
     "port windows: the threads at the time limit: 3 (the time limit's own two left out), each held still in turn; "
     "up to 256 stack words each, from the stack pointer up",
-    "port windows: thread 0x00000024 (the main thread) at 0x10000015 (image base 0x10000000); stack pointer "
-    "0x0032fe00, top 0x00340000; stack words: 0x00000001 0x10000085 0x10001010 0x7bc30000 0x10000018",
-    "port windows: thread 0x00000030 at 0x7bc3a0b1 (image base 0x10000000); stack pointer 0x0062fe00, top "
-    "0x00640000; stack words: 0x10000090",
+    *winrequest_lines(1, WINPLACES_BASE)[1:3],
     "port windows: thread 0x00000031 could not be opened (it may have ended)",
     "port windows: the threads' places end (lines written: 3)"]
 
 
 class PlacesReader:
-    """The start-up's lines read by the made-up map of the winsample program (code at 0x10 and 0x80), with program bytes in which
-    only the words at +0x18 and +0x85 follow a call."""
+    """The start-up's lines read with the made-up program of winrequest_image."""
 
     def __init__(self, link, folder):
-        file = folder / "windows-places.map"
-        file.write_text(winsample_map(link.WINDOWS_BASE))
-        self.link, self.rows = link, link.windows_map(file)[0]
+        file, program = folder / "windows-places.map", folder / "windows-places.exe"
+        file.write_text(winsample_map(link.WINDOWS_BASE, WINREQUEST_CODE))
+        program.write_bytes(winrequest_image())
+        self.link, self.code = link, link.WindowsCode(link.windows_map(file)[0], 0, program)
         file.unlink()
+        program.unlink()
 
     def read(self, *lines):
         """(windows/run.txt's rows on the threads, the summary's words)"""
-        code = lambda at, n: b"\0\0\xe8\0\0\0\0" if n == 7 and at + 7 in (0x18, 0x85) else b"\0" * n
-        return self.link.windows_thread_places("\n".join(lines) + "\n", self.rows, [a for a, _ in self.rows], {}, code)
+        return self.link.windows_thread_places("\n".join(lines) + "\n", self.code)
 
     def count(self, *lines):
         return [r[2] for r in self.read(*lines)[0] if r[1] == "count"]
@@ -555,26 +554,26 @@ class PlacesReader:
 
 def check_windows_places(link, probe, out):
     """The threads' places the Windows start-up writes at its time limit: a row a thread, with where it was in the program as the
-    linker placed it, the program's return addresses on its stack (a data word and one that follows no call left out), and its
-    stack; and the summary's words. Each made-up line has the start-up's form (port/runtime/test.py's WINDOWS_THREAD_LINE)."""
+    linker placed it, its callers (the return address of a call that was over left out), and its stack; and the summary's words. Each made-up line has the start-up's form (port/runtime/test.py's WINDOWS_THREAD_LINE)."""
     rows, note = PlacesReader(link, out).read(*WINPLACES_LINES)
     faults = []
     for (_, thread, at, callers, stack), (want, *forms) in zip(rows, (
-            ("0x00000024 (main)", r"at .*port_test_function.*\+0x5", r".*port_test_c_function.*\+0x4 <- .*port_test_function.*\+0x7",
-             r"stack pointer 0x0032fe00, top 0x00340000; 5 stack words, 2 of them the image's return addresses"),
-            ("0x00000030", r"at 0x7bc3a0b1 \(outside the image\)", r"", r".*1 stack words, 0 of them.*"),
+            ("0x00000024 (main)", r"at _port_test_wait\+0x4",
+             r"_port_test_present\+0x7 <- void __cdecl port_test_frame\(void\)\+0x7 <- void __cdecl port_test_loop\(void\)\+0x7 <- _main\+0x7",
+             r"stack pointer 0x0032f000, top 0x00340000; 18 stack words, 4 callers among them"),
+            ("0x00000030", r"at 0x7bc3a0b1 \(outside the image\)", r"", r".*1 stack words, 0 callers.*"),
             ("0x00000031", r"could not be opened \(it may have ended\)", r".*", r".*"))):
         if thread != want or not all(re.fullmatch(form, cell) for form, cell in zip(forms, (at, callers, stack))):
             faults.append("the row of %s: %s" % (want, (thread, at, callers, stack)))
-    if len(rows) != 3 or "3 threads, up to 256 stack words each; the main thread at " not in note or "port_test_c_function" not in note:
+    if len(rows) != 3 or "3 threads, up to 256 stack words each; the main thread at " not in note or "port_test_frame" not in note:
         faults.append("%d rows, the note %r" % (len(rows), note))
     form = probe.load_runtime_test().WINDOWS_THREAD_LINE
     faults += ["not in the start-up's form: " + line for line in WINPLACES_LINES
                if line.startswith("port windows: thread ") and not form.match(line)]
     if PlacesReader(link, out).read("port windows: still running after 60 s") != ([], ""):
         faults.append("rows where no place is written")
-    return verdict("windows places", faults, "the main thread with 2 return addresses of 5 words, a thread outside the program, "
-                   "one that ended")
+    return verdict("windows places", faults, "the main thread with its 4 callers and no other, a thread outside the program, one that "
+                   "ended")
 
 
 def check_windows_places_counted(link, out):

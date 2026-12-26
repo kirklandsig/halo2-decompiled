@@ -128,10 +128,13 @@ DASHBOARD_LINE = ("port runtime: the game asked for the dashboard (reason 9, con
 DASHBOARD_PLAYER_LINE = r"port runtime: the game asked for the console's page for online accounts\. .*, and the game has ended\. .+"
 
 
-def dashboard_line_checks(output, errors, mode):
-    """the dashboard's end says so on the standard error, once"""
+def console_line_checks(output, errors, mode):
+    """a delete that fails and the dashboard's end say so on the standard error, the second once"""
     lines = errors.replace("\r", "").splitlines()
-    return [("PASS" if lines.count(DASHBOARD_LINE) == 1 else "FAIL", "XLaunchNewImage",
+    deleted = errors.partition("a delete that fails begins")[2].partition("a delete that fails is over")[0]
+    return [("PASS" if DRIVES_PREFIX in deleted and "another program holds it" in deleted else "FAIL", "XDeleteSaveGame",
+             "that cannot take the save's name away tells the player why"),
+            ("PASS" if lines.count(DASHBOARD_LINE) == 1 else "FAIL", "XLaunchNewImage",
              "NULL (the dashboard) says so on the standard error, with the launch data's reason, context and "
              "parameters and the page the reason names"),
             ("PASS" if sum(re.fullmatch(DASHBOARD_PLAYER_LINE, line) is not None for line in lines) == 1 else "FAIL",
@@ -343,12 +346,13 @@ def make_drives_folders(root, stem):
     and saved games"""
     if stem != "drives_test":
         return
-    for name in ("full", "forbidden", "held", "failing"):
+    for name in ("full", "forbidden", "held", "shut", "failing"):
         (root / name).mkdir()
     for name in ("cache004.map", "profile"):
         (root / "full" / name).symlink_to("/dev/full")
-    (root / "held" / "cache003.map").write_bytes(b"")
-    (root / "held" / "cache003.map").chmod(0)
+    # (not by a mark on the file itself, which the runtime takes off)
+    (root / "held" / "cache003.map").symlink_to("../shut/cache003.map")
+    (root / "shut").chmod(0o444)
     (root / "failing" / "a.map").symlink_to("/proc/self/mem")
     (root / "forbidden").chmod(0o555)
     # saved games as an earlier program left them (save_folders.c,
@@ -954,7 +958,7 @@ FILE_CHECKS = {"time_stamp_test.cpp": counter_reading_checks,
                "finish_test.cpp": finish_file_checks, "log_test.cpp": log_file_checks}
 # from its output, its standard error and its mode
 ERROR_CHECKS = {"memory_test.cpp": written_code_report_checks, "places_test.cpp": places_line_checks,
-                "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": dashboard_line_checks,
+                "sse_fixup_test.cpp": fixup_report_checks, "console_test.cpp": console_line_checks,
                 "map_packs_test.cpp": pack_line_checks,
                 "drives_test.cpp": drives_line_checks, "files_test.cpp": user_folder_line_checks,
                 "gamepad_windows_test.cpp": gamepad_line_checks, "gamepad_test.cpp": closed_gamepad_checks,

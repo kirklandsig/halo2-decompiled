@@ -24,6 +24,7 @@ extern "C" void *__cdecl port_host_dlsym(void *library, const char *name);
 
 /* the game declares this itself (profile_selection_callbacks.cpp) */
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
+extern "C" void __stdcall OutputDebugStringA(const char *text);
 
 static void __cdecl dashboard_reached(void)
 {
@@ -486,7 +487,9 @@ static void deletes_beside_a_hold()
 	bool held;
 	make_empty("v:\\00000003\\savegame.bin");
 	held = hold_file("00000003", "savename.port", false);
+	OutputDebugStringA("a delete that fails begins\n"); /* (output_checks.py: the player is told why) */
 	XDeleteSaveGame("v:\\", first_name);
+	OutputDebugStringA("a delete that fails is over\n");
 	let_go();
 	TEST_CHECK("XDeleteSaveGame", "that cannot take the save's name away leaves the whole save", held &&
 		is_there("v:\\00000003\\savegame.bin") &&

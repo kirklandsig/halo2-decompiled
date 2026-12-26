@@ -1,8 +1,10 @@
-/* Save files. The game writes the signature last. Write beside the old
-   file, flush, then rename to .port-whole and finally to the target.
-   If a rename fails, the next start can still install what is left there.
-   On a full disk release the campaign reserve or gather the replacement
-   in memory for one in-place write at close. save_folders.c has the saves' folders. */
+/* port/runtime/saves.c: the files inside a save. The game writes a file over
+   the old one, its signature last. Here it writes beside the old one: the new
+   file is flushed, renamed to .port-whole and then to the name it is to have.
+   Where a rename fails, the next start still puts what is left there in its
+   place. On a full disk the room kept for a campaign is given up, or the new
+   file is gathered in memory for one write in place at its close.
+   save_folders.h names the files about the saves' folders. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -27,14 +29,14 @@
 #include "monotonic.h"
 #include "save_files.h"
 
-#define PORT_SAVE_WHOLE ".port-whole"
-#define PORT_SAVE_PATIENCE_MS 1000
+/* another program may be in the way of a rename, or have a file open: so long
+   a call is tried again */
+#define PORT_SAVE_HELD_MS 1000
 #define PORT_SAVE_AGAIN_MS 20
 /* so many such waits for a new save that can be neither renamed nor copied */
 #define PORT_SAVE_TURNS 6
 /* Leave recent side files alone. Another process may still be writing. */
 #define PORT_SAVE_LEFT_SECONDS 30
-#define PORT_SAVE_CAMPAIGN_FILE "/auxilary.bin"
 #define PORT_SAVE_ROOM_FILE "port~saves.room"
 #define PORT_SAVE_GATHERED 0x400000 /* the largest file gathered: more than a campaign */
 #define PORT_SAVE_ROOM 0x3ff000 /* a campaign's 0x3fe014 bytes, in whole blocks */
@@ -47,19 +49,15 @@ static pthread_mutex_t port_save_files_lock = PTHREAD_MUTEX_INITIALIZER;
 static struct port_file *port_save_files; /* under the lock */
 
 /* whether a host path is a file in a save's folder: 8 hex digits, with the
-   save's name in it (save_folders.c) */
+   save's name in it */
 int port_file_of_save(const char *host_path)
 {
 	char path[PORT_SAVE_PATH_SIZE];
 	const char *name = strrchr(host_path, '/');
 	struct stat status;
-	int i;
-	if (!name || name - host_path < 9 || name[-9] != '/')
+	if (!name || name - host_path < 9 || name[-9] != '/' || !port_save_folder_digits(name - 8))
 		return 0;
-	for (i = 1; i <= 8; i++)
-		if (!((name[-i] >= '0' && name[-i] <= '9') || (name[-i] >= 'A' && name[-i] <= 'F')))
-			return 0;
-	snprintf(path, sizeof(path), "%.*s/savename.port", (int)(name - host_path), host_path);
+	snprintf(path, sizeof(path), "%.*s/" PORT_SAVE_NAME_FILE, (int)(name - host_path), host_path);
 	return stat(path, &status) == 0;
 }
 
@@ -147,6 +145,8 @@ void port_save_room_keep(const char *host_root)
 	}
 	errno = e;
 }
+
+/* ---- the new file in the place of the old one ---- */
 
 /* a file's bytes written over another's: 0, or errno's number */
 static int port_file_copy(int from, int to)
@@ -261,6 +261,45 @@ static void port_file_settle(const char *host_path, char *newest, size_t size)
 		snprintf(newest, size, "%s", host_path);
 }
 
+/* ---- the saves being written ---- */
+
+/* puts FILE among the saves being written, by the name it is to have. 0 where
+   that one is being written already, or the memory is short */
+static int port_side_enter(struct port_file *file, const char *host_path)
+{
+	struct port_file *other;
+	file->side_target = strdup(host_path);
+	pthread_mutex_lock(&port_save_files_lock);
+	for (other = port_save_files; other && file->side_target && strcmp(other->side_target, host_path) != 0;)
+		other = other->next_save;
+	if (!other && file->side_target)
+	{
+		file->next_save = port_save_files;
+		port_save_files = file;
+		pthread_mutex_unlock(&port_save_files_lock);
+		return 1;
+	}
+	pthread_mutex_unlock(&port_save_files_lock);
+	free(file->side_target);
+	file->side_target = NULL;
+	return 0;
+}
+
+void port_side_forget(struct port_file *file)
+{
+	struct port_file **at = &port_save_files;
+	pthread_mutex_lock(&port_save_files_lock);
+	while (*at && *at != file)
+		at = &(*at)->next_save;
+	if (*at)
+		*at = file->next_save;
+	pthread_mutex_unlock(&port_save_files_lock);
+	free(file->side_target);
+	file->side_target = NULL;
+}
+
+/* ---- what an ended program left ---- */
+
 /* whether two whole files are one save: its signature, the last 20 bytes, is
    the same */
 static int port_same_save(const char *a, const char *b)
@@ -298,8 +337,6 @@ static int port_side_is_last(const char *side, const char *host_path)
 		(made.st_mtim.tv_sec == there.st_mtim.tv_sec && made.st_mtim.tv_nsec >= there.st_mtim.tv_nsec)) &&
 		!port_same_save(side, host_path);
 }
-
-static int port_side_enter(struct port_file *file, const char *host_path);
 
 /* Claim the name just as a writer does. Even our own side file may be
    ready now if a scanner held it past close. */
@@ -370,6 +407,8 @@ static void port_side_clear(const char *host_path, int descriptor)
 	closedir(directory);
 }
 
+/* ---- the side file ---- */
+
 /* whether a call failed because another program has the file open: Windows
    says so, and a Windows PC's folder on the network does to Linux. (There
    EACCES is the file's own rights, the player's choice) */
@@ -387,7 +426,7 @@ static int port_file_is_held(int e)
    may not be written, or that nobody may open for longer than the patience */
 static int port_old_open(const char *host_path, unsigned int mode)
 {
-	const int64_t until = port_monotonic_ms() + PORT_SAVE_PATIENCE_MS;
+	const int64_t until = port_monotonic_ms() + PORT_SAVE_HELD_MS;
 	for (;;)
 	{
 		int file = open(host_path, O_RDWR | O_CLOEXEC);
@@ -398,28 +437,6 @@ static int port_old_open(const char *host_path, unsigned int mode)
 			return file;
 		port_writing_pause(PORT_SAVE_AGAIN_MS);
 	}
-}
-
-/* puts FILE among the saves being written, by the name it is to have. 0 where
-   that one is being written already, or the memory is short */
-static int port_side_enter(struct port_file *file, const char *host_path)
-{
-	struct port_file *other;
-	file->side_target = strdup(host_path);
-	pthread_mutex_lock(&port_save_files_lock);
-	for (other = port_save_files; other && file->side_target && strcmp(other->side_target, host_path) != 0;)
-		other = other->next_save;
-	if (!other && file->side_target)
-	{
-		file->next_save = port_save_files;
-		port_save_files = file;
-		pthread_mutex_unlock(&port_save_files_lock);
-		return 1;
-	}
-	pthread_mutex_unlock(&port_save_files_lock);
-	free(file->side_target);
-	file->side_target = NULL;
-	return 0;
 }
 
 /* makes the side file SIDE of a save, with what FROM holds in it (-1: empty):
@@ -490,6 +507,8 @@ static int port_side_open(struct port_file *file, const char *host_path, const c
 		close(from);
 	return to;
 }
+
+/* ---- a save written in place ---- */
 
 /* a save that has to be written in place: its bytes in memory, for the game to
    write over. Without the memory it writes to the file */
@@ -562,18 +581,7 @@ int port_save_gathered_write(struct port_file *file, const void *buffer, DWORD s
 	return e ? -1 : 0;
 }
 
-void port_side_forget(struct port_file *file)
-{
-	struct port_file **at = &port_save_files;
-	pthread_mutex_lock(&port_save_files_lock);
-	while (*at && *at != file)
-		at = &(*at)->next_save;
-	if (*at)
-		*at = file->next_save;
-	pthread_mutex_unlock(&port_save_files_lock);
-	free(file->side_target);
-	file->side_target = NULL;
-}
+/* ---- opened and closed ---- */
 
 /* the side file, closed and on the disk, in the place of the game's: 0, or
    errno's number. A virus scanner looks at a new file first, and may let
@@ -586,7 +594,7 @@ static int port_side_commit(const char *side, const char *host_path)
 	snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, host_path);
 	do
 	{
-		const int64_t until = port_monotonic_ms() + PORT_SAVE_PATIENCE_MS;
+		const int64_t until = port_monotonic_ms() + PORT_SAVE_HELD_MS;
 		named = port_rename_until(side, whole, until) == 0;
 		e = port_whole_in_place(named ? whole : side, host_path, until);
 	} while (e && !named && ++turn < PORT_SAVE_TURNS);
@@ -605,7 +613,7 @@ void port_save_file_end(struct port_file *file, int e)
 			snprintf(whole, sizeof(whole), "%s" PORT_SAVE_WHOLE, file->save_target);
 			unlink(whole);
 		}
-		port_save_file_done(file->save_target); /* save_folders.c */
+		port_save_file_done(file->save_target);
 	}
 	else if (!file->side_target && file->before == PORT_WAS_ABSENT)
 		unlink(file->save_target); /* no part of a save that could not be written */
@@ -637,7 +645,7 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	{
 		/* Reserve space for the campaign or an existing save. The game
 		   can report a full disk for a new save. */
-		file->may_have_room = strcmp(strrchr(host_path, '/'), PORT_SAVE_CAMPAIGN_FILE) == 0 ||
+		file->may_have_room = strcmp(strrchr(host_path, '/') + 1, PORT_SAVE_CAMPAIGN_FILE) == 0 ||
 			(stat(newest, &status) == 0 && status.st_size > 0);
 		if (!(open_flags & O_EXCL))
 			descriptor = port_side_open(file, host_path, newest, open_flags);

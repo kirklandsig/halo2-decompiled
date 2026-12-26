@@ -30,7 +30,7 @@ static unsigned long long test_runs, test_groups;    /* what the short ways wrot
 #define TEST_TEXTURES 6
 #define TEST_DRAWS 40
 #define TEST_TRIANGLES 24
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_pixel.c) */
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_samplers.c) */
 
 struct test_draw
 {

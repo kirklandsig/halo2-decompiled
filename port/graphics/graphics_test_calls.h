@@ -283,6 +283,9 @@ unsigned long __cdecl port_vulkan_images_dropped(void);
    was used up in the middle of a frame and the commands went on to the
    host device without a wait */
 void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
+/* the corners of the last frame that was presented, in bytes, and of the
+   largest piece they went to the host device in */
+void __cdecl port_vulkan_corner_pieces(unsigned long counts[2]);
 /* depth buffers made colour bytes on the host device for a draw that reads the
    depth buffer's memory as a colour texture, and such reads left to the way
    through the memory */

@@ -7,7 +7,6 @@
 #include <errno.h>
 #include <fenv.h>
 #include <setjmp.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 
@@ -279,17 +278,36 @@ int port_app_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 
 int port_app_nanosleep(const struct timespec *t, struct timespec *left)
 {
-	struct timespec part = {0, shutdown_poll_ns};
-	uint64_t ns = (uint64_t)t->tv_sec * 1000000000 + t->tv_nsec;
-	while (ns > shutdown_poll_ns)
+	const struct timespec part = {0, shutdown_poll_ns};
+	struct timespec remaining = *t;
+	if (t->tv_sec < 0 || t->tv_nsec < 0 || t->tv_nsec >= 1000000000)
+		return nanosleep(t, left);
+	while (remaining.tv_sec || remaining.tv_nsec > shutdown_poll_ns)
 	{
+		struct timespec rest;
 		leave_if_finishing();
-		nanosleep(&part, NULL);
-		ns -= shutdown_poll_ns;
+		remaining.tv_nsec -= shutdown_poll_ns;
+		if (remaining.tv_nsec < 0)
+		{
+			remaining.tv_sec--;
+			remaining.tv_nsec += 1000000000;
+		}
+		if (nanosleep(&part, &rest))
+		{
+			/* The caller retries the entire unslept time. Include
+			   the interrupted part as well as all later parts. */
+			if (errno == EINTR && left)
+			{
+				remaining.tv_nsec += rest.tv_nsec;
+				remaining.tv_sec += rest.tv_sec + remaining.tv_nsec / 1000000000;
+				remaining.tv_nsec %= 1000000000;
+				*left = remaining;
+			}
+			return -1;
+		}
 	}
 	leave_if_finishing();
-	part.tv_nsec = ns;
-	return nanosleep(&part, left);
+	return nanosleep(&remaining, left);
 }
 
 int port_app_finishing(void)

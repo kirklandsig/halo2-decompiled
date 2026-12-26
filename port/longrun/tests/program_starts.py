@@ -1,0 +1,230 @@
+"""How a start is made: the two libraries put before the game (a steady clock that goes on by a night, a sound card that is taken away)
+against small programs in host/; the folder it closes and the small disk it fills, against real folders; and the Windows way: the
+settings a program under Wine gets, its Wine folder, its names from a map file, its status from the batch file, and the sound card as
+the wave library of Windows. Nothing here runs Wine."""
+
+import mmap
+import os
+import pathlib
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from types import SimpleNamespace
+from unittest import mock
+
+import trouble
+from rules.saves import saves
+from starts import stand_ins, wine
+from starts.linux import CLOCK_NIGHT, Run
+from starts.wine import UnderWine, image_at, own_prefix, windows_symbols
+from tests.checks import ROOT, check
+
+
+def built(folder, name):
+    """A small program of host/."""
+    program = folder / name
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-std=gnu99", "-O1", "-Wall", "-Wextra", "-Werror", "-D_FILE_OFFSET_BITS=64",
+                    "-D_TIME_BITS=64", str(stand_ins.HOST / (name + ".c")), "-o", str(program), "-lpthread", "-ldl"], check=True)
+    return program
+
+
+def clock(folder):
+    ask = folder / "clock.txt"
+    ask.write_text("0\n")
+    p = subprocess.Popen([str(built(folder, "waits_by_the_clock"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                         env=dict(os.environ, LD_PRELOAD=str(folder / "clock.so"), STAND_IN_CLOCK=str(ask)))
+    first = p.stdout.readline().split()
+    (folder / "clock.new").write_text("%d\n" % CLOCK_NIGHT)
+    os.replace(folder / "clock.new", ask)
+    rest = p.communicate("\n", timeout=30)[0].split()
+    waits = [float(w) for w in first[:2] + rest[1:]]
+    return check(len(waits) == 4 and all(0.1 <= w < 2 for w in waits) and abs(float(rest[0]) - CLOCK_NIGHT) < 20,
+                 "a night on the steady clock, and waits as long as before", "%s %s" % (first, rest))
+
+
+def card(folder):
+    """The card taken away when asked and back again; and asked to end its program in a save: not for a file left from before, only
+    for a new one."""
+    ask, place = folder / "card.txt", folder / "00000001"
+    command = [str(built(folder, "plays_to_the_card")), str(folder / "card.so")]
+    env = dict(os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
+    p = subprocess.run(command, capture_output=True, text=True, timeout=60, env=env)
+    got = re.findall(r"\d+", p.stdout)
+    bad = check(p.returncode == 0 and len(got) == 2 and int(got[0]) <= 7 and 200 <= int(got[1]) < 3000 and not ask.exists(),
+                "a card that is taken away when asked, and comes back", "%s %s %s" % (p.returncode, p.stdout, p.stderr))
+    place.mkdir()
+    (place / "save.port-new-00000001").write_text("left")
+    ask.write_text("end 5 %s\n" % place)
+    p = subprocess.Popen(command + ["waits"], stdout=subprocess.PIPE, text=True, env=env)
+    p.stdout.readline()
+    time.sleep(0.3)
+    early = p.poll()
+    (place / "save.port-new-00000002").write_text("being written")
+    try:
+        ended = p.wait(20)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        ended = p.wait()
+    return bad + check(early is None and ended == -signal.SIGKILL and not ask.exists(),
+                       "a program that is gone in the middle of a save", "%s, then %s" % (early, ended))
+
+
+def a_start(folder, case):
+    """A start of CASE that is not begun, with a save on its drives."""
+    args = SimpleNamespace(image=pathlib.Path("/bin/sleep"), disk="1m", out=folder, pictures=False)
+    run = Run(args, case, None, None, folder / case, folder / (case + "-drives"), 1)
+    shutil.rmtree(run.drives, ignore_errors=True)
+    for part in ("u/a", "z"):
+        (run.drives / part).mkdir(parents=True)
+    (run.drives / "u" / "a" / "save").write_text("whole")
+    return run
+
+
+def writes(path):
+    try:
+        path.write_bytes(b"x" * 200000)
+        return path.stat().st_size == 200000
+    except OSError:
+        return False
+
+
+def blocked(run):
+    """Whether the save there can be written, a new file on the drive, one beside the save, and one on the cache's drive, blocked."""
+    run.block(True)
+    written = [writes(run.drives / p) for p in ("u/a/save", "u/new", "u/a/new", "z/new")]
+    run.block(False)
+    return written
+
+
+def folders(folder):
+    if os.geteuid() == 0:
+        print("not tried: a folder closed to writing (the administrator writes everywhere)")
+        return 0
+    run = a_start(folder, "folder-closed")
+    shut = blocked(run)
+    bad = check(shut == [False, False, False, True] and writes(run.drives / "u" / "a" / "save") and writes(run.drives / "u" / "new"),
+                "the saves' folder closed to writing and open again, the cache's never closed", shut)
+    run = a_start(folder, "folder-no-new")
+    shut = blocked(run)
+    return bad + check(shut == [True, False, False, True] and writes(run.drives / "u" / "a" / "new"),
+                       "the saves' folder taking no new file, the ones there written, and open again", shut)
+
+
+def small_disk(folder):
+    run = a_start(folder, "folder-closed")
+    (run.drives / "u" / "a" / "save.port-new-0a0b0c0d").write_text("half")
+    (run.drives / "u" / "port~saves.lock").write_text("")
+    whole, left = saves(run.drives)
+    bad = check(list(whole) == ["u/a/save"] and left == ["u/a/save.port-new-0a0b0c0d"],
+                "the saves' files, one that was not finished, and none of the port's own", "%s %s" % (whole, left))
+    run = a_start(folder, "folder-full")
+    mounts = 'mount -t tmpfs -o size=1m none "$1" && echo there && read x'
+    p = subprocess.Popen(["unshare", "-rm", "sh", "-c", mounts, "sh", str(run.drives)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True)
+    if p.stdout.readline() != "there\n":
+        print("not tried: a small disk that is full (this machine lets no user mount one)")
+    else:
+        run.process = p
+        disk = pathlib.Path(run.inside(run.drives))
+        before = writes(disk / "one")
+        run.block(True)
+        full = writes(disk / "two")
+        run.block(False)
+        bad += check((before, full, writes(disk / "three")) == (True, False, True) and not (run.drives / "one").exists(),
+                     "a small disk of the run's own, full and with room again", "%s %s" % (before, full))
+    p.communicate("\n")
+    return bad
+
+
+def windows_names(folder):
+    """The names of a Windows image from its map file, and its process told from one that only reads its file."""
+    image, names = folder / "image.exe", sorted(set(trouble.NAMES))
+    image.with_suffix(".map").write_text(" Address         Publics by Value              Rva+Base       Lib:Object\n\n" + "".join(
+        " 0003:%08x       %s 00000000%08x     one.obj\n" % (i * 4, "?%s@@3HA" % n if i % 2 else "_" + n, 0x500000 + i * 4)
+        for i, n in enumerate(names)))
+    bad = check(windows_symbols(image, names) == {n: 0x500000 + i * 4 for i, n in enumerate(names)},
+                "the names of a Windows image from its map file")
+    program = folder / "one image.exe"
+    shutil.copy(os.path.realpath(sys.executable), program)
+    game = subprocess.Popen([str(program), "-c", "print(1, flush=True); input()"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                            env=dict(os.environ, PYTHONHOME=sys.base_prefix))
+    game.stdout.readline()
+    with open(program, "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ):
+        bad += check(image_at(game.pid, program) and image_at(os.getpid(), program) is None,
+                     "the game's own process is found, not one that has its file in memory")
+    game.communicate(b"\n")
+    return bad
+
+
+def windows_process(folder):
+    """The start-up may start the program a second time, and the first one then only waits for it."""
+    run = UnderWine.__new__(UnderWine)
+    run.prefix, run.args = folder, SimpleNamespace(image=folder / "image.exe", symbols={})
+    waits, plays = [subprocess.Popen(["sleep", "20"], env=dict(os.environ, WINEPREFIX=str(folder))) for _ in range(2)]
+
+    class Begun:
+        """The memory of a process: only that of PLAYS has a game in it."""
+        def __init__(self, pid, *_):
+            self.pid = pid
+
+        def pointed(self, *_):
+            return None if self.pid == waits.pid else 7
+    try:
+        time.sleep(0.2)
+        with mock.patch.object(wine, "below", lambda top: [waits.pid, plays.pid]), \
+                mock.patch.object(wine, "image_at", lambda pid, image: 0x400000), mock.patch.object(wine, "Memory", Begun):
+            return check(run.attach().pid == plays.pid and run.game[0] == plays.pid,
+                         "of two processes of the program the one is taken in which the game has begun")
+    finally:
+        for p in (waits, plays):
+            p.kill()
+            p.wait()
+
+
+def windows_settings(folder, case):
+    """What a start under Wine gives its program."""
+    of, drive = folder / "wine", "Z:" + str(folder).replace("/", "\\")
+    args = SimpleNamespace(out=folder / "out", data="/games", xbe="/games/one.xbe", pictures=False, windows=True, wine_prefix=of,
+                           image=folder / "image.exe")
+    run = UnderWine(args, case, None, None, folder / case, folder / (case + "-drives"), 100)
+    run.folder.mkdir()
+    own_prefix(of, run.prefix)
+    env, batch = run.environment(), (run.folder / "start.bat").read_text()
+    paths = {"HALO2_PORT_ROOT": drive + "\\" + case + "-drives", "HALO2_PORT_DRIVE_D": "Z:\\games", "WINEPREFIX": str(run.prefix),
+             "HALO2_PORT_WINDOWS_SECONDS": "130"}
+    not_windows = [name for name in env if name.startswith("SDL_") or name in ("DISPLAY", "HALO2_PORT_WINDOW_DRIVER")]
+    bad = check(paths.items() <= env.items() and not not_windows and ("LD_PRELOAD" in env) == (case == "sleep-night") and
+                drive + "\\image.exe" in batch,
+                "%s: the settings of the Windows program, its paths as it sees them and a time limit" % case)
+    none = run.status()
+    (run.folder / "status.txt").write_text("0 \n")
+    bad += check(none is None and run.status() == 0, "%s: its status from the batch file" % case)
+    return bad + check((run.prefix / "user.reg").read_text() == "user.reg" and
+                       (run.prefix / "drive_c").resolve() == (of / "drive_c").resolve(), "%s: a Wine folder of its own" % case)
+
+
+def windows_card(folder):
+    try:
+        stand_ins.build_windows(folder)
+    except SystemExit as e:
+        print("not tried: the sound card for Windows (%s)" % str(e).splitlines()[0])
+        return 0
+    probe = stand_ins.load("probe", ROOT / "port" / "probe.py")
+    listed = stand_ins.quiet([probe.windows_tools()["readobj"], "--coff-exports", folder / "card.dll"])
+    wanted = {"waveOut" + n for n in ("Open", "PrepareHeader", "UnprepareHeader", "Write", "Reset", "Close", "Pause", "Restart",
+                                      "GetPosition")}
+    return check(set(re.findall(r"Name: (wave\w+)", listed)) == wanted, "the sound card as the wave library of Windows", listed[-200:])
+
+
+def program_starts(folder):
+    if not shutil.which("clang"):
+        return check(False, "clang builds the two stand-ins")
+    stand_ins.build(folder)
+    bad = clock(folder) + card(folder) + folders(folder) + small_disk(folder) + windows_names(folder) + windows_process(folder)
+    (folder / "wine" / "drive_c").mkdir(parents=True)
+    for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
+        (folder / "wine" / name).write_text(name)
+    return bad + windows_settings(folder, "closes-menus") + windows_settings(folder, "sleep-night") + windows_card(folder)

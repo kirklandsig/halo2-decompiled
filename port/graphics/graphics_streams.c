@@ -360,6 +360,95 @@ static inline void port_stream_four_pairs(BYTE const *const p[4], int offset, __
 	*second = _mm_shuffle_ps(a, b, _MM_SHUFFLE(3, 1, 3, 1));
 }
 
+/* an attribute of four vertices, whose bytes start at p[]: its parts x, y, z and w, a lane a vertex. The parts the
+   attribute has not are 0, 0, 0 and 1 */
+static inline __attribute__((always_inline)) void port_stream_four_read(struct port_stream_read const *read,
+	BYTE const *const p[4], __m128 part[4])
+{
+	__m128 const bytes = _mm_set1_ps(255.0f), shorts = _mm_set1_ps(32767.0f);
+	__m128i const low = _mm_set1_epi32(255);
+	unsigned const count = read->count;
+	__m128 x, y = _mm_setzero_ps(), z = y, w = _mm_set1_ps(1.0f);
+	__m128i words;
+	switch (read->type)
+	{
+	case PORT_ATTRIBUTE_FLOATS:
+		if (count == 1)
+			x = _mm_castsi128_ps(port_stream_four_words(p, 0));
+		else
+			port_stream_four_pairs(p, 0, &x, &y);
+		if (count == 3)
+			z = _mm_castsi128_ps(port_stream_four_words(p, 8));
+		else if (count == 4)
+			port_stream_four_pairs(p, 8, &z, &w);
+		break;
+	case PORT_ATTRIBUTE_COLOR:
+		/* a colour word: red in bits 16 to 23 first */
+		words = port_stream_four_words(p, 0);
+		x = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 16), low)), bytes);
+		y = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 8), low)), bytes);
+		z = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(words, low)), bytes);
+		w = _mm_div_ps(_mm_cvtepi32_ps(_mm_srli_epi32(words, 24)), bytes);
+		break;
+	case PORT_ATTRIBUTE_BYTES:
+		x = _mm_div_ps(port_stream_four_bytes(p, 0), bytes);
+		if (count > 1)
+			y = _mm_div_ps(port_stream_four_bytes(p, 1), bytes);
+		if (count > 2)
+			z = _mm_div_ps(port_stream_four_bytes(p, 2), bytes);
+		if (count > 3)
+			w = _mm_div_ps(port_stream_four_bytes(p, 3), bytes);
+		break;
+	case PORT_ATTRIBUTE_SHORTS:
+		x = port_stream_four_shorts(p, 0);
+		if (count > 1)
+			y = port_stream_four_shorts(p, 2);
+		if (count > 2)
+			z = port_stream_four_shorts(p, 4);
+		if (count > 3)
+			w = port_stream_four_shorts(p, 6);
+		break;
+	case PORT_ATTRIBUTE_SIGNED:
+		x = _mm_div_ps(port_stream_four_shorts(p, 0), shorts);
+		if (count > 1)
+			y = _mm_div_ps(port_stream_four_shorts(p, 2), shorts);
+		if (count > 2)
+			z = _mm_div_ps(port_stream_four_shorts(p, 4), shorts);
+		if (count > 3)
+			w = _mm_div_ps(port_stream_four_shorts(p, 6), shorts);
+		break;
+	default:
+		/* three packed parts: 11, 11 and 10 bits, signed */
+		words = port_stream_four_words(p, 0);
+		x = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(words, 21), 21)), _mm_set1_ps(1023.0f));
+		y = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(words, 10), 21)), _mm_set1_ps(1023.0f));
+		z = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(words, 22)), _mm_set1_ps(511.0f));
+		break;
+	}
+	part[0] = x;
+	part[1] = y;
+	part[2] = z;
+	part[3] = w;
+}
+
+/* the registers no stream gives (wanted, a bit each) into the rows: the vertex registers' own, every lane */
+static void port_stream_rows_set(int lanes, DWORD wanted, float *rows)
+{
+	int i, l;
+	for (; wanted; wanted &= wanted - 1)
+	{
+		unsigned const r = (unsigned)__builtin_ctz(wanted);
+		for (i = 0; i < 4; i++)
+		{
+			float *to = rows + PORT_PROGRAM_BLOCK * (4 * r + (unsigned)i);
+			__m128 const v = _mm_castsi128_ps(_mm_set1_epi32(
+				((int32_t const *)(void const *)port_graphics.vertex_registers[r])[i]));
+			for (l = 0; l < lanes; l += 4)
+				_mm_storeu_ps(to + l, v);
+		}
+	}
+}
+
 /* the vertices of these indices (lanes of them, a multiple of four) into the
    rows: part i of register r of lane l at rows[(4 * r + i) * PORT_PROGRAM_BLOCK
    + l]; wanted: the registers (a bit each) to fill */
@@ -367,17 +456,13 @@ static void port_stream_rows_fill(void const *what, int lanes, DWORD wanted, flo
 {
 	UINT const *index = what;
 	size_t place[PORT_PROGRAM_BLOCK];
-	__m128 const none = _mm_setzero_ps(), one = _mm_set1_ps(1.0f);
-	__m128 const bytes = _mm_set1_ps(255.0f), shorts = _mm_set1_ps(32767.0f);
-	__m128i const low = _mm_set1_epi32(255);
 	DWORD stride = 0;
-	unsigned n, r, known = 0;
+	unsigned n, known = 0;
 	int l, i;
 	for (n = 0; n < port_stream_read_count; n++)
 	{
 		struct port_stream_read const *read = &port_stream_reads[n];
 		float *to = rows + 4 * PORT_PROGRAM_BLOCK * read->reg;
-		unsigned const count = read->count, type = read->type;
 		if (!(wanted & (1u << read->reg)))
 			continue;
 		wanted &= ~(1u << read->reg);
@@ -391,92 +476,15 @@ static void port_stream_rows_fill(void const *what, int lanes, DWORD wanted, flo
 		}
 		for (l = 0; l < lanes; l += 4, to += 4)
 		{
-			BYTE const *p[4];
-			__m128 x, y = none, z = none, w = one;
-			p[0] = read->first + place[l];
-			p[1] = read->first + place[l + 1];
-			p[2] = read->first + place[l + 2];
-			p[3] = read->first + place[l + 3];
-			switch (type)
-			{
-			case PORT_ATTRIBUTE_FLOATS:
-				if (count == 1)
-					x = _mm_castsi128_ps(port_stream_four_words(p, 0));
-				else
-					port_stream_four_pairs(p, 0, &x, &y);
-				if (count == 3)
-					z = _mm_castsi128_ps(port_stream_four_words(p, 8));
-				else if (count == 4)
-					port_stream_four_pairs(p, 8, &z, &w);
-				break;
-			case PORT_ATTRIBUTE_COLOR:
-			{
-				/* a colour word: red in bits 16 to 23 first */
-				__m128i const words = port_stream_four_words(p, 0);
-				x = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 16), low)), bytes);
-				y = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(words, 8), low)), bytes);
-				z = _mm_div_ps(_mm_cvtepi32_ps(_mm_and_si128(words, low)), bytes);
-				w = _mm_div_ps(_mm_cvtepi32_ps(_mm_srli_epi32(words, 24)), bytes);
-				break;
-			}
-			case PORT_ATTRIBUTE_BYTES:
-				x = _mm_div_ps(port_stream_four_bytes(p, 0), bytes);
-				if (count > 1)
-					y = _mm_div_ps(port_stream_four_bytes(p, 1), bytes);
-				if (count > 2)
-					z = _mm_div_ps(port_stream_four_bytes(p, 2), bytes);
-				if (count > 3)
-					w = _mm_div_ps(port_stream_four_bytes(p, 3), bytes);
-				break;
-			case PORT_ATTRIBUTE_SIGNED: case PORT_ATTRIBUTE_SHORTS:
-				x = port_stream_four_shorts(p, 0);
-				if (count > 1)
-					y = port_stream_four_shorts(p, 2);
-				if (count > 2)
-					z = port_stream_four_shorts(p, 4);
-				if (count > 3)
-					w = port_stream_four_shorts(p, 6);
-				if (type == PORT_ATTRIBUTE_SIGNED)
-				{
-					x = _mm_div_ps(x, shorts);
-					if (count > 1)
-						y = _mm_div_ps(y, shorts);
-					if (count > 2)
-						z = _mm_div_ps(z, shorts);
-					if (count > 3)
-						w = _mm_div_ps(w, shorts);
-				}
-				break;
-			default:
-			{
-				/* three packed parts: 11, 11 and 10 bits, signed */
-				__m128i const words = port_stream_four_words(p, 0);
-				__m128 const wide = _mm_set1_ps(1023.0f);
-				x = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(words, 21), 21)), wide);
-				y = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(_mm_slli_epi32(words, 10), 21)), wide);
-				z = _mm_div_ps(_mm_cvtepi32_ps(_mm_srai_epi32(words, 22)), _mm_set1_ps(511.0f));
-				break;
-			}
-			}
-			_mm_storeu_ps(to, x);
-			_mm_storeu_ps(to + PORT_PROGRAM_BLOCK, y);
-			_mm_storeu_ps(to + 2 * PORT_PROGRAM_BLOCK, z);
-			_mm_storeu_ps(to + 3 * PORT_PROGRAM_BLOCK, w);
+			BYTE const *const p[4] = { read->first + place[l], read->first + place[l + 1], read->first + place[l + 2],
+				read->first + place[l + 3] };
+			__m128 part[4];
+			port_stream_four_read(read, p, part);
+			for (i = 0; i < 4; i++)
+				_mm_storeu_ps(to + i * PORT_PROGRAM_BLOCK, part[i]);
 		}
 	}
-	/* the registers no stream gives: the vertex registers, every lane */
-	for (; wanted; wanted &= wanted - 1)
-	{
-		r = (unsigned)__builtin_ctz(wanted);
-		for (i = 0; i < 4; i++)
-		{
-			float *to = rows + PORT_PROGRAM_BLOCK * (4 * r + (unsigned)i);
-			__m128 const v = _mm_castsi128_ps(_mm_set1_epi32(
-				((int32_t const *)(void const *)port_graphics.vertex_registers[r])[i]));
-			for (l = 0; l < lanes; l += 4)
-				_mm_storeu_ps(to + l, v);
-		}
-	}
+	port_stream_rows_set(lanes, wanted, rows);
 }
 
 /* the check: every register of the lanes, both ways; the lanes that differ */

@@ -1,0 +1,111 @@
+"""The first player's own records in the game's memory at one moment: the place, the view, the weapons, what is in reach."""
+
+import math
+import struct
+
+# ---- the first player's controls, as player_control_build_action reads and writes them: the unit, the actions asked for, the view, ...
+CONTROL, CONTROL_FIRST = "g_player_control_globals", 0x14
+CROUCH, JUMP, STRIKE = 1 << 0, 1 << 1, 1 << 4           # three of the actions
+OFFER, TARGET = 0x6c, 0x70                              # what E held would do and with which thing, by the game's own search
+USE, FREE_SEAT, TURN_OVER = 3, 5, 8                     # use a switch; get into a seat that nobody sits in; set a vehicle on its wheels
+SCORES = "g_game_engine_local_state"                    # how far the list of scores is open, a byte a player
+
+# ---- the game's things: a table of 12 bytes each, the kind at +3 and the record's address at +8
+OBJECTS, POOL_COUNT, POOL_DATA = "g_object_headers", 0x38, 0x44
+WEAPON, VEHICLE, SWITCH = 2, 1, 8                       # three of the kinds
+PARENT, PLACE, ROOF, SPEED = 0x14, 0x64, 0x7c, 0x88     # in every thing's record: what carries it, where it is, its upper side, its speed
+FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # in a body's
+LIGHT = 1 << 29                                         # (the flag of a body whose light is on)
+ROUNDS, SPENT = 0x22a, 0x184                            # in a weapon's: its rounds, carried and then loaded; the part of the charge that is
+                                                        # gone in one that has no rounds (0 in one that has)
+PUT_DOWN_BY, BARREL_WORKS = 0x14c, 0x1a5                # the body that let the weapon go last; what its barrel does, 0 when it rests
+TURNS_GROUP = 0x13c                                     # in a switch's: the group of things it turns
+GROUPS, GROUP_SIZE = "g_device_groups", 12              # all of those groups: a number, its marks and where it stands
+
+# ---- the kinds' own records: 16 bytes each, the address at +8
+DEFINITIONS = "g_tag_instances"
+KIND_FLAGS, EITHER_HAND = 0x12c, 1 << 22                # a weapon's flags, and the one of a kind for either hand, as
+                                                        # unit_get_weapon_pickup_options reads it
+VEHICLE_TYPE, DRIVEN = 0x1f0, (0, 1, 4)                 # a vehicle's type, and the types that go over land
+
+NAMES = (CONTROL, SCORES, OBJECTS, GROUPS, DEFINITIONS)     # (each must be in the image)
+
+
+class Reading:
+    """The first player's records at one moment; none of it where the player has no body."""
+
+    def __init__(self, game):
+        m = game.memory
+        self.tick, self.screen, self.row = game.tick, game.top()[1], game.rows.get(game.top()[0])
+        self.scores = (m.bytes(m.at(SCORES), 1) or b"\0")[0]
+        self.watched = getattr(game, "watched", -1)     # a thing the script follows, whether the game offers it or not
+        base, self.objects = m.word(m.at(CONTROL)), m.pointed(OBJECTS, POOL_DATA)
+        control = m.bytes(base + CONTROL_FIRST, 0x94) if base else None
+        self.unit = struct.unpack_from("<i", control, 0)[0] if control else -1
+        self.address = thing(m, self.objects, self.unit)
+        body = m.bytes(self.address, 0x250) if self.address else None
+        self.there = bool(body)
+        if body:
+            self.read_control(control)
+            self.read_body(m, body)
+            self.read_ride(m)
+            self.roof = roof(m, thing(m, self.objects, self.watched))
+            self.switched = switched(m, thing(m, self.objects, self.watched))
+
+    def read_control(self, control):
+        self.actions, = struct.unpack_from("<I", control, 4)
+        self.across, self.up = (math.degrees(a) for a in struct.unpack_from("<2f", control, 0x10))
+        self.kind, self.zoom = struct.unpack_from("<2h", control, 0x2c)
+        self.offer, self.seat = struct.unpack_from("<2h", control, OFFER)       # (the second is a seat's number where a seat is offered)
+        self.target, = struct.unpack_from("<i", control, TARGET)
+
+    def read_body(self, m, body):
+        self.rides, = struct.unpack_from("<i", body, PARENT)
+        self.sits, = struct.unpack_from("<h", body, SITS)
+        self.place = struct.unpack_from("<3f", body, PLACE)
+        self.speed = math.hypot(*struct.unpack_from("<2f", body, SPEED))
+        self.light = bool(struct.unpack_from("<I", body, FLAGS)[0] & LIGHT)
+        self.right, self.left = struct.unpack_from("<2b", body, HELD)
+        self.weapons = struct.unpack_from("<4i", body, WEAPONS)
+        self.grenades = tuple(body[GRENADES:GRENADES + 2])
+        self.rounds = [rounds(m, thing(m, self.objects, w)) for w in self.weapons]
+
+    def read_ride(self, m):
+        """The vehicle the player sits in: where it is, and whether its gun is at work."""
+        ride = m.bytes(thing(m, self.objects, self.rides), WEAPONS + 4) if self.rides != -1 else None
+        self.ride_place = struct.unpack_from("<3f", ride, PLACE) if ride else None
+        gun = thing(m, self.objects, struct.unpack_from("<i", ride, WEAPONS)[0]) if ride else None
+        self.gun_works = bool(gun and m.word(gun + BARREL_WORKS, "<B"))
+
+    def loaded(self, hand):
+        """The rounds in the weapon of a hand, or what is left of its charge; none with an empty hand."""
+        slot = self.right if hand == "right" else self.left
+        return round(self.rounds[slot][1] - self.rounds[slot][2], 3) if slot >= 0 and self.rounds[slot] else None
+
+
+def thing(memory, table, handle):
+    """An object's address by its handle, or None."""
+    return memory.word(table + (handle & 0xffff) * 12 + 8) if table and handle not in (None, -1) else None
+
+
+def roof(memory, address):
+    """How far a thing's upper side points up: 1 upright, -1 on its back; None for no thing."""
+    return memory.word(address + ROOF + 8, "<f") if address else None
+
+
+def switched(memory, address):
+    """The marks and the place of the things that a switch turns; None for no thing."""
+    group = memory.word(address + TURNS_GROUP) if address else None
+    if group in (None, 0xffffffff):
+        return None
+    return memory.bytes(memory.pointed(GROUPS, POOL_DATA) + (group & 0xffff) * GROUP_SIZE + 2, 6)
+
+
+def definition(memory, record):
+    """The address of a thing's kind's own record, from the beginning of the thing's."""
+    return memory.word(memory.word(memory.at(DEFINITIONS)) + 16 * struct.unpack_from("<H", record, 0)[0] + 8)
+
+
+def rounds(memory, address):
+    raw = memory.bytes(address + ROUNDS, 4) if address else None
+    return struct.unpack("<2h", raw) + (memory.word(address + SPENT, "<f") or 0.0,) if raw else None

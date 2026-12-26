@@ -164,112 +164,110 @@ BODY_WANT = [r"== script 0 of 3, read at [0-9.]+ s \(game time 40\): type 0, ret
              r"\nNever read: script 5 \(the scenario had 3 scripts\)\n$"]
 
 
-class BodyMemory:
-    """A made-up process memory for check_script_bodies: little-endian words and bytes at addresses, read as read_scripts'
-    read_mem reads (None where nothing was put), with a count of the reads."""
+class MadeUpScripts:
+    """A made-up process memory with a scenario of two scripts, laid out as include/hs_scheduler.h says: script 0 calls function 9
+    with a real 2.5 and a long -70000, script 1 calls script 0. read is as a run's: None where nothing lies."""
 
-    def __init__(self):
-        self.bytes, self.reads = {}, 0
+    ADDRESSES = {"g_hs_threads": 0x1000, "g_hs_expression_nodes": 0x1004, "g_game_time_globals": 0x1008, "g_hs_functions_table": 0x1100}
+    SCENARIO, NODES, NODE_DATA, EVALUATOR = 0x2000, 0x3000, 0x4000, 0x7700
+    SCRIPTS = SCENARIO + 0x400
 
-    def put(self, addr, data):
-        for i, b in enumerate(data):
-            self.bytes[addr + i] = b
+    def __init__(self, link):
+        """The memory before a scenario is there: every global is 0."""
+        self.link, self.bytes, self.addresses = link, {}, dict(self.ADDRESSES, **{link.SCENARIO_GLOBAL: 0x1010})
+        for address in self.addresses.values():
+            self.word(address, 0)
 
-    def word(self, addr, value):
-        self.put(addr, struct.pack("<I", value & 0xffffffff))
+    def put(self, address, data):
+        self.bytes.update((address + i, byte) for i, byte in enumerate(data))
 
-    def read(self, addr, n):
-        self.reads += 1
-        got = [self.bytes.get(addr + i) for i in range(n)]
+    def word(self, address, value):
+        self.put(address, struct.pack("<I", value))
+
+    def read(self, address, count):
+        got = [self.bytes.get(address + i) for i in range(count)]
         return bytes(got) if None not in got else None
 
+    def load(self):
+        """The scenario comes."""
+        link = self.link
+        self.word(self.addresses["g_hs_expression_nodes"], self.NODES)
+        # each node: its function or type, its flags, the next node, its value (a call's first is the node of its name)
+        nodes = [(9, 0, -1, 1), (9, 1, 2, 0), (6, 1, 3, 0x40200000), (8, 1, -1, -70000), (0, 2, -1, 5), (0, 1, -1, 0)]
+        for place, value in ((link.POOL_SIZE, link.HS_NODE_SIZE), (link.POOL_HIGH_WATER, len(nodes)), (link.POOL_DATA, self.NODE_DATA)):
+            self.word(self.NODES + place, value)
+        for i, (kind, flags, following, value) in enumerate(nodes):
+            self.put(self.NODE_DATA + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, kind, 0, flags, 0, following, 0, value))
+        # function 9's entry gives its evaluator at +4
+        self.word(self.addresses["g_hs_functions_table"] + 4 * 9, 0x6000)
+        self.word(0x6004, self.EVALUATOR)
+        self.word(self.addresses[link.SCENARIO_GLOBAL], self.SCENARIO)
+        self.word(self.SCENARIO + link.HS_SCENARIO_SCRIPT_COUNT, 2)
+        self.word(self.SCENARIO + link.HS_SCENARIO_SCRIPTS, self.SCRIPTS)
+        for i, script in enumerate([(1, 6, 0x00010000), (3, 4, 0x00020004)]):       # type, return type, root node
+            self.put(self.SCRIPTS + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + struct.pack("<hhi", *script))
+        self.name_script(0, b"port_test\x01zero\0")
 
-def check_script_bodies(link):
-    """--script-body with no run: every script (all) and some by index, read from a made-up memory laid out as
-    include/hs_scheduler.h says: the scenario's count and block, each record's type, return type and root, the nodes' pool; a
-    body that reads the same again is neither walked again nor written again, one that changes (a new constant) is written
-    again, every one is written again when the script block's bytes differ (another map with the same bodies), and an index
-    past the count is never read; script_body_list's refusals; a sample before the scenario is set up reads nothing. The
-    number of failures (0 or 1)."""
-    mem = BodyMemory()
-    addrs = {"g_hs_threads": 0x1000, "g_hs_expression_nodes": 0x1004, "g_game_time_globals": 0x1008, "g_hs_functions_table": 0x1100,
-             link.SCENARIO_GLOBAL: 0x1010}
-    mem.word(0x1010, 0)
-    for name in ("g_hs_threads", "g_hs_expression_nodes", "g_game_time_globals", "g_hs_functions_table"):
-        mem.word(addrs[name], 0)
-    early = link.ScriptBodies(None)
-    early.take(mem.read, addrs, 0.5, None)
-    # the nodes: script 0 a call of function 9 (name node 1) with a real 2.5 and a long -70000; script 1 a call of script 0
-    # (name node 5)
-    nodes = [(9, 0, -1, 1), (9, 1, 2, 0), (6, 1, 3, 0x40200000), (8, 1, -1, -70000), (0, 2, -1, 5), (0, 1, -1, 0)]
-    mem.word(0x1004, 0x3000)
-    mem.word(0x3000 + link.POOL_SIZE, link.HS_NODE_SIZE)
-    mem.word(0x3000 + link.POOL_HIGH_WATER, len(nodes))
-    mem.word(0x3000 + link.POOL_DATA, 0x4000)
-    for i, (fi, flags, nxt, value) in enumerate(nodes):
-        mem.put(0x4000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
-    # the function table is the global itself (as read_scripts reads it); function 9's entry gives its evaluator at +4
-    mem.word(0x1100 + 4 * 9, 0x6000)
-    mem.word(0x6004, 0x7700)
-    mem.word(0x1010, 0x2000)
-    mem.word(0x2000 + link.HS_SCENARIO_SCRIPT_COUNT, 2)
-    mem.word(0x2000 + link.HS_SCENARIO_SCRIPTS, 0x2400)
-    for i, (stype, rtype, root) in enumerate([(1, 6, 0x00010000), (3, 4, 0x00020004)]):
-        mem.put(0x2400 + i * link.HS_SCRIPT_SIZE, bytes(link.HS_SCRIPT_TYPE) + struct.pack("<hhi", stype, rtype, root))
-    # script 0's name (s_hs_script::name), with a byte outside printable ASCII; script 1's is empty
-    mem.put(0x2400, b"port_test\x01zero\0")
-    every, some = link.ScriptBodies(None), link.ScriptBodies([1, 7])
-    every.take(mem.read, addrs, 1.0, 30)
-    some.take(mem.read, addrs, 1.0, 30)
-    walked = every.cache.get("got")
-    every.take(mem.read, addrs, 2.0, 60)
-    again = every.cache.get("got") is walked
-    mem.put(0x4000 + 2 * link.HS_NODE_SIZE + link.HS_NODE_VALUE, struct.pack("<I", 0x3f800000))
-    every.take(mem.read, addrs, 3.0, 90)
-    some.take(mem.read, addrs, 3.0, 90)
-    # another map whose scripts read as these do: the script block's own bytes differ (a record's first byte), so every body
-    # is written again
-    mem.put(0x2400 + link.HS_SCRIPT_SIZE, b"m")
-    every.take(mem.read, addrs, 4.0, 5)
-    some.take(mem.read, addrs, 4.0, 5)
+    def name_script(self, index, name):
+        self.put(self.SCRIPTS + index * self.link.HS_SCRIPT_SIZE, name)
 
-    def name_of(addr):
-        return "port_test_nine" if addr == 0x7700 else None
-    out = ROOT / "build" / "port" / "link-test" / "bodies"
-    out.mkdir(parents=True, exist_ok=True)
-    note = link.write_script_bodies(out, every, name_of, addrs)
-    text = (out / "script-bodies.txt").read_text()
-    snote = link.write_script_bodies(out, some, name_of, addrs)
-    stext = (out / "script-bodies.txt").read_text()
-    enote = link.write_script_bodies(out, early, name_of, addrs)
-    first = "== script 0 of 2 named \"port_test\\x01zero\", read at 1.00 s (game time 30): type 1, returns real, " \
-            "root node 0x00010000, 3 nodes\n  port_test_nine (function 9)\n    real 2.5\n    long_integer -70000\n"
-    changed = "== script 0 of 2 named \"port_test\\x01zero\", read at 3.00 s (game time 90): type 1, returns real, " \
-              "root node 0x00010000, 3 nodes\n  port_test_nine (function 9)\n    real 1\n    long_integer -70000\n"
-    # another map's script 1 is named by the byte that differs
-    renamed = "== script 1 of 2 named \"m\", read at 4.00 s (game time 5): type 3, returns void, root node " \
-              "0x00020004, 1 nodes\n  script 0\n"
-    call = "== script 1 of 2, read at 1.00 s (game time 30): type 3, returns void, root node 0x00020004, 1 nodes\n" \
-           "  script 0\n"
-    refused = [link.script_body_list(t)[1] for t in (["x"], ["3,-1"], ["0x8000"])]
-    if [(r[0], r[3]) for r in every.rows] != [(1.0, 0), (1.0, 1), (3.0, 0), (4.0, 0), (4.0, 1)] or not again or \
-            first not in text or changed not in text or call not in text or "Never read" in text or \
-            renamed not in text or renamed not in stext or \
-            [(r[0], r[3]) for r in some.rows] != [(1.0, 1), (4.0, 1)] or call not in stext or \
-            "Never read: script 7 (the scenario had 2 scripts)" not in stext or \
-            "5 bodies written, of 2 scripts, read at 4 samples" not in note or "never read: 7" not in snote or \
-            early.rows or early.reads or "no sample found the scenario" not in enote or \
-            link.script_body_list(["all", "4"]) != (None, None) or \
-            link.script_body_list(["4,2", "4"]) != ([2, 4], None) or None in refused:
-        return failed("bodies: rows %s, %s; walked again %s; refused %s; %s; %s; %r" % (
-            every.rows and [(r[0], r[3]) for r in every.rows], [(r[0], r[3]) for r in some.rows], not again,
-            refused, note, snote, text[-600:]))
-    return passed("bodies: every script and some by index from a made-up memory: a body read the same is not walked "
-                  "or written again, one with a new constant is, and every one is again when the script block reads "
-                  "otherwise (another map); each under its name (a byte outside printable ASCII escaped, none for an "
-                  "empty one); a real, a long, a function by its evaluator's name, a "
-                  "script call; an index past the count is never read; a sample before the scenario reads nothing; %d "
-                  "values refused" % len(refused))
+    def set_real(self, value):
+        """Script 0's real gets another value."""
+        self.put(self.NODE_DATA + 2 * self.link.HS_NODE_SIZE + self.link.HS_NODE_VALUE, struct.pack("<f", value))
+
+    def written(self, bodies, folder):
+        """(the summary's note, script-bodies.txt) of a ScriptBodies."""
+        note = self.link.write_script_bodies(folder, bodies, {self.EVALUATOR: "port_test_nine"}.get, self.addresses)
+        return note, (folder / "script-bodies.txt").read_text()
+
+
+def body_text(index, name, seconds, tick, kind, returns, root, *lines):
+    """A script's body as script-bodies.txt has it."""
+    return "== script %d of 2%s, read at %.2f s (game time %d): type %d, returns %s, root node 0x%08x, %d nodes\n%s" % (
+        index, ' named "%s"' % name if name else "", seconds, tick, kind, returns, root, len(lines), "".join("  %s\n" % l for l in lines))
+
+
+def check_script_bodies(link, out):
+    """--script-body on a made-up memory, for every script and for some: a body is written when it is first read, when a constant of
+    it changes, and when another map comes with the same bodies. An index past the scenario's scripts is never read."""
+    memory, folder, faults = MadeUpScripts(link), fresh(out / "bodies"), []
+    early, every, some = link.ScriptBodies(None), link.ScriptBodies(None), link.ScriptBodies([1, 7])
+    early.take(memory.read, memory.addresses, 0.5, None)
+    memory.load()
+    changes = {3.0: lambda: memory.set_real(1.0), 4.0: lambda: memory.name_script(1, b"m")}
+    for seconds, tick in ((1.0, 30), (2.0, 60), (3.0, 90), (4.0, 5)):
+        changes.get(seconds, lambda: None)()
+        for bodies in (every, some):
+            walked = bodies.cache.get("got")
+            bodies.take(memory.read, memory.addresses, seconds, tick)
+            if seconds == 2.0 and bodies.cache.get("got") is not walked:
+                faults.append("a body that is the same was walked again")
+
+    def script_0(seconds, tick, real):
+        return body_text(0, "port_test\\x01zero", seconds, tick, 1, "real", 0x00010000, "port_test_nine (function 9)", "  real " + real,
+                         "  long_integer -70000")
+    one, renamed = (body_text(1, name, seconds, tick, 3, "void", 0x00020004, "script 0") for name, seconds, tick in (
+        ("", 1, 30), ("m", 4, 5)))
+    for what, bodies, note, texts, rows in (
+            ("every script", every, "5 bodies written, of 2 scripts, read at 4 samples",
+             [script_0(1, 30, "2.5"), one, script_0(3, 90, "1"), script_0(4, 5, "1"), renamed], [(1, 0), (1, 1), (3, 0), (4, 0), (4, 1)]),
+            ("scripts 1 and 7", some, "never read: 7", [one, renamed, "Never read: script 7 (the scenario had 2 scripts)"], [(1, 1), (4, 1)]),
+            ("before the scenario", early, "no sample found the scenario", [], [])):
+        got_note, got_text = memory.written(bodies, folder)
+        if [(row[0], row[3]) for row in bodies.rows] != rows:
+            faults.append("%s: read %s, expected %s" % (what, [(row[0], row[3]) for row in bodies.rows], rows))
+        if note not in got_note or any(text not in got_text for text in texts) or ("Never read" in got_text) != (bodies is some):
+            faults.append("%s: %s; %r" % (what, got_note, got_text[-900:]))
+    return verdict("bodies", faults, "each written once, again with another constant and again for another map; script 7 of 2 never; none "
+                   "before the scenario is there")
+
+
+def check_script_body_list(link):
+    """--script-body's values: indexes in any order, all, and what is no index."""
+    faults = ["%s: %s" % (texts, link.script_body_list(texts)) for texts, want in (
+        (["all", "4"], None), (["4,2", "4"], [2, 4])) if link.script_body_list(texts) != (want, None)]
+    faults += ["%s is taken" % text for text in ("x", "3,-1", "0x8000") if not link.script_body_list([text])[1]]
+    return verdict("body list", faults, "indexes and all are taken; a word, a number below 0 and one past the most are refused")
 
 
 def expression_levels(function):

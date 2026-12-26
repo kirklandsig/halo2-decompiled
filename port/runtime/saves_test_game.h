@@ -1,0 +1,231 @@
+/* port/runtime/saves_test_game.h: part of the test of the saves
+   (saves_test.cpp): the game's saves, made, read back, listed and given a new
+   name by the game's own steps. */
+
+enum { HEADER = 0x1288, BODY = 0x3fcd78, MARK = 20, CAMPAIGN = HEADER + BODY, PROFILE = 0x1e0, SMALL_BODY = 0x10000 };
+
+static BYTE g_data[CAMPAIGN], g_back[CAMPAIGN + MARK + 1];
+static DWORD g_body = BODY; /* (a small one where hundreds of disks are made of it) */
+static const wchar_t g_name[] = L"Player", g_other_name[] = L"Second";
+static char g_campaign[300], g_profile[300], g_campaign_host[1100], g_profile_host[1100];
+
+static void sign(const void *bytes, DWORD size, void *mark)
+{
+	HANDLE sum = XCalculateSignatureBegin(0);
+	XCalculateSignatureUpdate(sum, (const BYTE *)bytes, size);
+	XCalculateSignatureEnd(sum, (XCALCSIG_SIGNATURE *)mark);
+}
+
+static bool put(HANDLE file, DWORD at, const void *bytes, DWORD size)
+{
+	DWORD done = 0;
+	return SetFilePointer(file, (LONG)at, NULL, FILE_BEGIN) == at && WriteFile(file, bytes, size, &done, NULL) && done == size;
+}
+
+static void fill(DWORD number, DWORD size)
+{
+	DWORD value = number * 2654435761u, *words = (DWORD *)g_data;
+	for (DWORD i = 0; i < size / 4; i++)
+		words[i] = value = value * 1664525u + 1013904223u;
+	words[0] = number;
+}
+
+/* the campaign's save: 1 when every step worked */
+static bool save_campaign(DWORD number)
+{
+	static const BYTE empty[HEADER] = {0};
+	BYTE mark[MARK];
+	HANDLE file;
+	const DWORD size = HEADER + g_body;
+	fill(number, size);
+	file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return false;
+	bool good = put(file, 0, empty, HEADER);
+	good = good && put(file, HEADER, g_data + HEADER, g_body);
+	good = good && put(file, 0, g_data, HEADER);
+	sign(g_data, size, mark);
+	good = good && put(file, size, mark, MARK);
+	CloseHandle(file); /* the game does not ask what it says */
+	return good;
+}
+
+static bool save_profile(DWORD number)
+{
+	BYTE mark[MARK];
+	HANDLE file;
+	fill(number, PROFILE);
+	file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return false;
+	bool good = put(file, 0, g_data, PROFILE);
+	sign(g_data, PROFILE, mark);
+	good = good && put(file, PROFILE, mark, MARK);
+	CloseHandle(file);
+	return good;
+}
+
+/* the number of the save there is, 0 for one the game throws away */
+static DWORD read_back(const char *path, DWORD size)
+{
+	BYTE mark[MARK];
+	DWORD got = 0;
+	HANDLE file = CreateFileA(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	if (file == INVALID_HANDLE_VALUE)
+		return 0;
+	ReadFile(file, g_back, size + MARK + 1, &got, NULL);
+	CloseHandle(file);
+	if (got != size + MARK)
+		return 0;
+	sign(g_back, size, mark);
+	return memcmp(mark, g_back + size, MARK) == 0 ? *(DWORD *)g_back : 0;
+}
+
+static bool campaign_is(DWORD number) { return read_back(g_campaign, HEADER + g_body) == number; }
+
+/* the saves listed, as the game does it first of all: how many */
+static int list()
+{
+	XGAME_FIND_DATA data;
+	int count = 0;
+	HANDLE find = XFindFirstSaveGame("u:\\", &data);
+	if (find == INVALID_HANDLE_VALUE)
+		return 0;
+	do
+		count++;
+	while (XFindNextSaveGame(find, &data));
+	XFindClose(find);
+	return count;
+}
+
+/* a search of another drive: the next call for u: looks once more for what
+   ended programs left there, as at a start */
+static void other_drive()
+{
+	XGAME_FIND_DATA data;
+	CreateDirectoryA("w:\\", NULL);
+	XFindFirstSaveGame("w:\\", &data);
+}
+
+/* how many files of the port's are left in the save's folder */
+static int left_over()
+{
+	WIN32_FIND_DATA data;
+	char pattern[300];
+	int count = 0;
+	test_copy(pattern, g_campaign);
+	test_copy(pattern + test_length(pattern) - test_length("auxilary.bin"), "*.port-*");
+	HANDLE find = FindFirstFileA(pattern, &data);
+	if (find == INVALID_HANDLE_VALUE)
+		return 0;
+	do
+		count++;
+	while (FindNextFileA(find, &data));
+	CloseHandle(find);
+	return count;
+}
+
+static const char *beside(const char *host, const char *end)
+{
+	static char path[1200];
+	test_copy(path, host);
+	test_copy(path + test_length(path), end);
+	return path;
+}
+
+static void make_file(const char *path, const void *bytes, unsigned int size)
+{
+	int file = HOST_OPEN(__real_)(path, HOST_NEW_FILE, 0644);
+	HOST_WRITE(__real_)(file, bytes, size);
+	HOST_CLOSE(__real_)(file);
+}
+
+static bool open_save(DWORD disposition, const wchar_t *name = g_name)
+{
+	char folder[256];
+	if (XCreateSaveGame("u:\\", name, disposition, 0, folder, sizeof(folder)) != ERROR_SUCCESS)
+		return false;
+	test_copy(g_campaign, folder);
+	test_copy(g_campaign + test_length(g_campaign), "auxilary.bin");
+	test_copy(g_profile, folder);
+	test_copy(g_profile + test_length(g_profile), "profile");
+	return port_host_path(g_campaign, g_campaign_host, sizeof(g_campaign_host)) == 0 &&
+		port_host_path(g_profile, g_profile_host, sizeof(g_profile_host)) == 0;
+}
+
+/* ---- the last save begun and the last one done ---- */
+
+static DWORD g_told[4]; /* the campaign's two, the profile's two */
+static HANDLE g_told_file;
+
+static void tell(int which, DWORD number)
+{
+	g_told[which] = number;
+	if (g_record < 0)
+		put(g_told_file, 0, g_told, sizeof(g_told));
+	else
+		recorded(which < 2 ? "campaign" : "profile", -1, g_told[which & 2], g_told[(which & 2) + 1]);
+}
+
+static void told_open()
+{
+	DWORD got = 0;
+	g_told_file = CreateFileA("z:\\told.bin", GENERIC_READ | GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	ReadFile(g_told_file, g_told, sizeof(g_told), &got, NULL);
+}
+
+/* the save there is after an end: whole, and none older than the last one
+   the game was told is done */
+static void look(const char *what, const char *path, DWORD size, int which)
+{
+	const DWORD found = read_back(path, size);
+	printf("LOOK %s %lu, begun %lu, done %lu: %s\n", what, found, g_told[which], g_told[which + 1],
+		GetFileAttributesA(path) == 0xFFFFFFFF ? "NONE" : !found ? "LOST" : found < g_told[which + 1] ? "OLDER" : found > g_told[which] ? "STRANGE" : "whole");
+}
+
+/* ---- a save's new name ---- */
+
+static bool g_old_name_held; /* another program holds the old save's name as it is to go */
+
+/* the game's steps: a new save with a file of zeros and a copy of the
+   campaign, the old one deleted, the new one's file written: whether the
+   game has seen all of them work. LEFT_OUT: the file is not written */
+static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
+{
+	static BYTE copy[CAMPAIGN + MARK];
+	char old_campaign[300];
+	DWORD size = 0, got = 0;
+	HANDLE file, old;
+	bool good;
+	if (!open_save(OPEN_EXISTING, from))
+		return false;
+	test_copy(old_campaign, g_campaign);
+	if (!open_save(CREATE_NEW, to))
+		return false;
+	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	file = CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, PROFILE + MARK, NULL, FILE_BEGIN) == PROFILE + MARK && SetEndOfFile(file);
+	if (file != INVALID_HANDLE_VALUE)
+		CloseHandle(file);
+	old = good ? CreateFileA(old_campaign, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL) : INVALID_HANDLE_VALUE;
+	if (old != INVALID_HANDLE_VALUE)
+	{
+		ReadFile(old, copy, sizeof(copy), &size, NULL);
+		CloseHandle(old);
+		file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+		good = file != INVALID_HANDLE_VALUE && SetFilePointer(file, size, NULL, FILE_BEGIN) == size && SetEndOfFile(file);
+		for (DWORD at = 0; good && at < size; at += got)
+			good = SetFilePointer(file, at, NULL, FILE_BEGIN) == at &&
+				WriteFile(file, copy + at, size - at < 0x100000 ? size - at : 0x100000, &got, NULL) && got;
+		if (file != INVALID_HANDLE_VALUE)
+			CloseHandle(file);
+	}
+	if (!good)
+	{
+		XDeleteSaveGame("u:\\", to);
+		return false;
+	}
+	g_refuse_name = g_old_name_held;
+	XDeleteSaveGame("u:\\", from);
+	return left_out || save_profile(number);
+}

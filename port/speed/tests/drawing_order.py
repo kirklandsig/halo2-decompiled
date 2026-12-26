@@ -2,7 +2,8 @@
 from tests.common import check
 from tests.programs import host_test, right
 
-NO_PIXELS = ["graphics_pixel.c"]        # these tests have a near and a far plane of their own
+# these tests have counts and a near and a far plane of their own
+NO_PIXELS = ["graphics_pixel.c", "graphics_samplers.c"]
 
 
 def dropped_triangles():

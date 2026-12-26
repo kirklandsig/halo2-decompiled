@@ -13,7 +13,9 @@
    - when the game releases a texture or a palette a stage still has;
    - after thousands of textures, resets and devices: the video memory in
      use and the headers alive as before them;
+   - when the disk refuses a part of the push recorder's table, or all of it;
    - when the host gives no thread for the vertical blank;
+   - when a thread whose stack lies low asks how many addresses are left;
    - when four threads have more kinds of notes to give than are kept.
 
    Each check prints "PASS limits <what>" or "FAIL limits <what>"; the
@@ -60,6 +62,8 @@ PORT_GFX_EXPORT(D3DDevice_SetVertexData2s, "_D3DDevice_SetVertexData2s@12");
 PORT_GFX_EXPORT(D3DDevice_SetVertexData4f, "_D3DDevice_SetVertexData4f@20");
 PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");
 PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@12");
+PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
+PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 
 /* the host's thread call, refused while the test says so */
 static int test_no_threads;
@@ -74,6 +78,38 @@ int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*
 		memcpy(&real, &found, sizeof(real));
 	}
 	return real(thread, attributes, start, what);
+}
+
+/* the host's call that opens a file. The one named here is on a disk that is
+   full for a moment: its first write is refused, and those after it go
+   through */
+static char const *test_full_name;
+static int test_full_writes;
+static ssize_t test_full_write(void *file, char const *bytes, size_t count)
+{
+	if (!test_full_writes++)
+	{
+		errno = ENOSPC;
+		return 0;
+	}
+	return (ssize_t)fwrite(bytes, 1, count, file);
+}
+static int test_full_close(void *file)
+{
+	return fclose(file);
+}
+FILE *fopen(char const *name, char const *mode)
+{
+	static FILE *(*real)(char const *, char const *);
+	cookie_io_functions_t const full = { NULL, test_full_write, NULL, test_full_close };
+	FILE *file;
+	if (!real)
+	{
+		void *found = dlsym(RTLD_NEXT, "fopen64");
+		memcpy(&real, &found, sizeof(real));
+	}
+	file = real(name, mode);
+	return file && test_full_name && !strcmp(name, test_full_name) ? fopencookie(file, mode, full) : file;
 }
 
 /* what the device writes to the error output between the two calls, in a
@@ -411,6 +447,44 @@ static void test_no_blank(void)
 	port_D3DDevice_Release();
 }
 
+/* the most megabytes of addresses the calling thread is told are left */
+static unsigned test_most_addresses(void)
+{
+	unsigned most = 4096;
+	while (most && !port_addresses_left(most))
+		most--;
+	return most;
+}
+
+/* a thread with its stack near the program's start, as one has it once the addresses above are taken, is told of as
+   many as the first thread */
+static unsigned test_low_most;
+static void *test_low_thread(void *unused)
+{
+	(void)unused;
+	test_low_most = test_most_addresses();
+	return NULL;
+}
+
+static void test_addresses(void)
+{
+	static char __attribute__((aligned(4096))) stack[1 << 18];
+	pthread_attr_t low;
+	pthread_t thread;
+	unsigned most;
+	int started;
+	pthread_attr_init(&low);
+	started = pthread_attr_setstack(&low, stack, sizeof(stack)) == 0 && pthread_create(&thread, &low, test_low_thread, NULL) == 0;
+	if (started)
+		pthread_join(thread, NULL);
+	pthread_attr_destroy(&low);
+	most = test_most_addresses();
+	printf("megabytes of addresses left %u, for a thread whose stack lies low %u\n", most, test_low_most);
+	/* (a few come and go with the C library's own memory for the thread) */
+	test_check("the addresses left are as many for a thread whose stack lies low as for the first one",
+		started && most > 0 && most < 4096 && test_low_most + 64 > most && test_low_most < most + 64);
+}
+
 /* the notes: each thread gives a hundred messages at the same moment as the
    other three, then every message three times, from its own place in the
    list on; so in a few copies of the test one after another, each with the
@@ -489,11 +563,84 @@ static void test_many_notes(void)
 	printf("notes printed %d, one of them at most %d times\n", printed, most);
 }
 
+/* ---- the push recorder's table (graphics_record.c) ---- */
+
+/* COUNT methods of one word each, as the game writes them, from the address 0x100 on (none that the device runs) */
+static void test_record_words(int count)
+{
+	DWORD *push = port_D3DDevice_BeginPush(2 * (DWORD)count);
+	int i;
+	for (i = 0; i < count; i++)
+	{
+		*push++ = (1u << 18) | (0x100u + 4 * (DWORD)i);
+		*push++ = 1;
+	}
+	port_D3DDevice_EndPush(push);
+}
+
+/* the bytes of a file; 0 where there is none */
+static size_t test_file(char const *name, char *bytes, size_t room)
+{
+	FILE *file = fopen(name, "rb");
+	size_t const count = file ? fread(bytes, 1, room, file) : 0;
+	if (file)
+		fclose(file);
+	return count;
+}
+
+/* in a process of its own, before any other device: the table of 300 rows as the device goes; then a longer one, whose
+   first part the disk refuses. A bit for each thing that is as it should be */
+static int test_record_run(char const *name, char const *beside)
+{
+	static char before[65536], after[65536];
+	size_t length;
+	int good = 0;
+	setenv("HALO2_PORT_PUSH_RECORD", name, 1);
+	test_device();
+	test_record_words(300);
+	port_D3DDevice_Release();
+	length = test_file(name, before, sizeof(before));
+	good |= length > 12000 ? 1 : 0;
+	test_device();
+	test_record_words(400);
+	test_full_name = beside;
+	test_errors_begin();
+	port_D3DDevice_Release();
+	good |= strstr(test_errors_end(), "could not be written") ? 8 : 0;
+	test_full_name = NULL;
+	good |= test_full_writes > 1 && test_file(name, after, sizeof(after)) == length && !memcmp(before, after, length) ? 2 : 0;
+	good |= access(beside, F_OK) != 0 ? 4 : 0;
+	return good;
+}
+
+static void test_record(void)
+{
+	char name[96], beside[104];
+	int status = 0;
+	pid_t child;
+	snprintf(name, sizeof(name), "build/port/graphics/limits-record-%d.tsv", (int)getpid());
+	snprintf(beside, sizeof(beside), "%s.new", name);
+	fflush(stdout);
+	child = fork();
+	if (!child)
+		_exit(test_record_run(name, beside));
+	test_children++;
+	waitpid(child, &status, 0);
+	remove(name);
+	remove(beside);
+	status = WIFEXITED(status) ? WEXITSTATUS(status) : 0;
+	test_check("the push recorder's table is written as the device goes", status & 1);
+	test_check("a table that the disk refuses a part of leaves the one before as it is", (status & 2) != 0);
+	test_check("and nothing beside it", (status & 4) != 0);
+	test_check("and the log says so", (status & 8) != 0);
+}
+
 int main(void)
 {
 	/* the drawing is the host's processor's, with no window */
 	unsetenv("HALO2_PORT_GRAPHICS");
 	unsetenv("HALO2_PORT_WINDOW");
+	test_record();
 	if (!test_device())
 	{
 		printf("FAIL limits the test's device\n");
@@ -507,6 +654,7 @@ int main(void)
 	test_set_and_released();
 	test_hours();
 	test_no_blank();
+	test_addresses();
 	test_many_notes();
 	printf("limits checked %d, draws in a process of their own %u\n", test_checks, test_children);
 	return test_done();

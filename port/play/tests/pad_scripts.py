@@ -112,11 +112,11 @@ def campaign_order(path):
 def scripts_resume():
     """The script for a run from a kept save: start on the title screen, one step down the profile
     list (its first entry makes a new profile), then A on the profile, the main menu and the campaign screen's
-    first entry, each held and apart as the campaign script's presses are, and nothing after them (the driver
-    plays on)."""
+    first entry, each held and apart as the campaign script's presses are, and one A more, for the online sign-in
+    that a build with the network offers after the profile (the driver plays on)."""
     steps, _ = pad_script.read_script(os.path.join(HERE, "scripts", "resume.txt"))
     assert [(s["action"], s["words"][0]) for s in steps] == \
-        [("press", "start-button"), ("tap", "dpad-down")] + [("press", "a-button")] * 3, steps
+        [("press", "start-button"), ("tap", "dpad-down")] + [("press", "a-button")] * 4, steps
     held = [s for s in steps if s["action"] == "press"]
     assert all(float(s["words"][1]) >= 6 for s in held) and steps[0]["time"] >= 28
     for a, b in zip(held, held[1:]):

@@ -1,5 +1,4 @@
-// port/compat/console_results/direction_of_a_light.cpp: a light's direction from two angles
-// (src/render_lights_shadows_sky.cpp).
+// Check how the renderer turns a light's two angles into a direction. Compare each component with the console.
 
 #include "../../../src/render_lights_shadows_sky.cpp"
 #include "check.h"

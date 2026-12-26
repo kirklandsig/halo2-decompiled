@@ -15,16 +15,18 @@ __attribute__((constructor)) static void port_reciprocal_start(void)
 #if defined(__i386__)
 #include "../reciprocal.h"
 
-/* state: what fxsave wrote, xmm0 at 160 and xmm1 at 176 */
+/* In the FXSAVE image the XMM registers start at byte 160. */
+enum { port_xmm_offset = 160, port_xmm_lanes = 4 };
 void port_reciprocal_block(unsigned char *state, int instruction, unsigned operand)
 {
-	float *xmm0 = (float *)(state + 160), *xmm1 = (float *)(state + 176);
+	float *xmm0 = (float *)(state + port_xmm_offset);
+	float *xmm1 = xmm0 + port_xmm_lanes;
 	int lane;
 
 	switch (instruction)
 	{
 	case 0:
-		for (lane = 0; lane < 4; lane++)
+		for (lane = 0; lane < port_xmm_lanes; lane++)
 			xmm0[lane] = port_reciprocal_root(xmm0[lane]);
 		break;
 	case 1:

@@ -1,3 +1,5 @@
+// Connect Android controllers to the game's four slots on the UI thread.
+// Pass complete snapshots to the game and send its motor requests to each pad.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -16,6 +18,7 @@ final class Pads implements InputManager.InputDeviceListener {
     private final Slots slots;
     private final Pad[] pads = new Pad[4];
     private final InputDevice[] devices = new InputDevice[4];
+    private final boolean[] vibrating = new boolean[devices.length];
     private final Overlay overlay;
     private boolean playing;
 
@@ -78,6 +81,7 @@ final class Pads implements InputManager.InputDeviceListener {
         if (devices[i] != null)
             devices[i].getVibrator().cancel();
         devices[i] = device;
+        vibrating[i] = false;
         pads[i] = new Pad();
         Bridge.pad(i, pads[i].snapshot());
     }
@@ -180,17 +184,20 @@ final class Pads implements InputManager.InputDeviceListener {
     void poll() {
         // Keep receiving releases for fingers already down when a film opens.
         overlay.setAlpha(Bridge.film(false) ? 0 : 1);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < devices.length; i++) {
             if (devices[i] == null)
                 continue;
             Vibrator motor = devices[i].getVibrator();
             if (!motor.hasVibrator())
                 continue;
             int force = Bridge.rumble(i);
-            if (force == 0)
-                motor.cancel();
-            else
+            // A 100 ms pulse spans two polls. Map 65535 to Android's 255
+            // and send one stop when the game releases the motor.
+            if (force != 0)
                 motor.vibrate(VibrationEffect.createOneShot(100, Math.max(1, force / 257)));
+            else if (vibrating[i])
+                motor.cancel();
+            vibrating[i] = force != 0;
         }
     }
 }

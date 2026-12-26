@@ -396,7 +396,7 @@ class Deck:
         """One push of the look stick, on both axes, toward the deck line NAME's place; False when the view is within MOST
         degrees of it."""
         point = from_node(self.carrier["matrix"], place or self.carrier["lines"][name][0])
-        rule, own = self.look_rule(second, pad), self.look_now()
+        rule, own = self.look_rule(second), self.look_now()
         if rule is None or own is None:
             before = self.push
             self.turn_view(view, pad, now, second, r, point, "on board", "the %s" % name)

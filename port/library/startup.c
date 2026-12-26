@@ -2,6 +2,7 @@
 #ifndef _WIN32
 #define _POSIX_C_SOURCE 200809L
 #define _FILE_OFFSET_BITS 64
+#define _TIME_BITS 64 /* a file may have a date after 2038 */
 #include <dirent.h>
 #include <strings.h>
 #endif

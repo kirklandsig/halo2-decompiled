@@ -1,5 +1,5 @@
-// port/compat/console_results/nearest_points_of_edges.cpp: the nearest points of two edges of touching bodies
-// (src/havok_segment_closest_points.cpp).
+// Find the closest points on two edges of touching bodies. Check the flags, the first component of the offset
+// and the squared distance.
 
 #include "../../../src/havok_segment_closest_points.cpp"
 #include <string.h>

@@ -1,5 +1,6 @@
-// port/compat/console_results/two_weapons_one_target.cpp: a tracking weapon in one hand and another gun in the other,
-// fired at once: the other PCs are told of the target for the first alone (src/simulation_control_packets.cpp).
+// Check the target sent when the player fires both weapons together.
+// With mouse aim, a tracking shot may keep its marker while the other
+// shot gets no aim assistance. With a gamepad, both scores travel.
 
 #include "../../../src/simulation_control_packets.cpp"
 #include "../../../src/simulation_player_control_encoding.cpp"
@@ -42,14 +43,14 @@ static void port_test(void)
 	static s_weapon_definition definitions[2];
 	static s_weapon_trigger_definition trigger;
 	static s_control_barrel_definition barrels[2];
-	static long world[3];
+	static long world[3]; /* The shared world state follows two pointers. */
 	g_simulation_shared_game = (s_simulation_world *)world;
 	g_tag_instances = tags;
 	g_object_headers = &objects;
 	objects.data = (byte *)headers;
 	headers[0].object = units;
 	trigger.replication_mode = _replicate_fire_request;
-	for (long hand = 0; hand < 2; ++hand)
+	for (long hand = 0; hand < k_unit_hand_count; ++hand)
 	{
 		units[0].weapon_slots[hand] = hand;
 		units[0].weapon_object_indices[hand] = hand + 1;
@@ -69,14 +70,14 @@ static void port_test(void)
 	s_simulation_control_packet packet;
 	simulation_control_read_weapon_triggers(0, &aim, &packet);
 	port_check(!packet.send_aim_target, "two straight shots carry no target");
-	for (long hand = 0; hand < 2; ++hand)
+	for (long hand = 0; hand < k_unit_hand_count; ++hand)
 	{
 		barrels[hand].flags_low = 1;
 		simulation_control_read_weapon_triggers(0, &aim, &packet);
 		s_object_relevance_source target = port_send_aim(&packet.aim_target);
 		port_check(target.object_index == 2 && target.identifier == 3 && target.first > 0.0f,
 			"either hand can track the same marker");
-		port_check(target.flags & 4, "the other hand gets no help");
+		port_check(target.flags & k_aim_tracking_only, "the other hand gets no help");
 		barrels[hand].flags_low = 0;
 	}
 	units[0].controlling_player = 1;

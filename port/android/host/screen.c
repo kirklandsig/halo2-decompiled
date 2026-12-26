@@ -1,6 +1,6 @@
-/* This lock never waits for a game frame to start. It covers the entire
-   use of a window, including the last submission and surface teardown.
-   No callbacks into the image on the app's surface thread. */
+/* Share the current native window between the app and the drawing thread.
+   Hold the lock through presentation and teardown so the app can release
+   the window as soon as port_window returns. */
 #include "app.h"
 #include "screen.h"
 #include <pthread.h>

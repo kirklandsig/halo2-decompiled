@@ -1,12 +1,10 @@
-/* port: the stand-in for the console's system services header that 232
-   game files include. It declares the types, constants and calls the game
-   uses (base types, status and error codes, threads, waits, the clock,
-   memory, files, input devices, settings and launching, save signatures),
-   each written from the game's own uses, the sound device
-   (sound_device.h) and the graphics device (graphics_device.h, which
-   brings in graphics_setup.h and graphics_push.h).
-   Declarations only: the native implementations come
-   later. The networking part (another lane's) joins at the end. */
+/* port: the stand-in for the console's system services header, which the
+   game's files include. It declares the types, constants and calls the game
+   uses, each written from the game's own uses: base types, status and error
+   codes, threads, waits, the clock, memory, files, input devices, settings
+   and launching, save signatures (all made in port/runtime), the sound
+   device (port/sound), the graphics device (port/graphics) and, at the end,
+   the network (port/online). */
 #ifndef PORT_XTL_H
 #define PORT_XTL_H
 
@@ -21,9 +19,6 @@
 #include "system_settings.h"
 #include "sound_device.h"
 #include "graphics_device.h"
-
-#endif
-
-#if __has_include("xtl_net.h")
 #include "xtl_net.h"
+
 #endif

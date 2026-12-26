@@ -1,6 +1,5 @@
-// port/compat/console_results/live_player_name.cpp: the Live player's name in a line of text
-// (src/user_interface_text_parser.cpp). The source has a part of its own for the port that reads it where the console
-// does.
+// Check which name the text parser takes from the window manager. Capture the source pointer and the output
+// limit without reading the name.
 
 #include "../../../src/user_interface_text_parser.cpp"
 #include "check.h"

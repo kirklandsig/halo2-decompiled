@@ -143,17 +143,18 @@ static int port_vk_in_flight;                     /* commands given and not wait
    sets go then). So a part that is used up in the middle of a frame does
    not need the host device to finish everything: the commands recorded go
    on without a wait and the other buffer, with its own part, takes the next
-   ones (port_vk_ring_turn).
+   ones (port_vk_ring_turn; corner_pieces.h says where a frame is cut).
 
-   With one part for both, every 52,000 triangles, a frame or two, the game
-   stood until the card had drawn all it was given (port_vk_flush), the
-   frame at hand included: the longer the busier the picture, so most of
+   With one part for both, each time it is full, every frame or two, the
+   game stands until the card has drawn all it was given (port_vk_flush),
+   the frame at hand included: the longer the busier the picture, so most of
    all in a fight. So a card has the parts. Where the processor draws, both
-   share its time, the wait only comes earlier, and side by side the parts
-   showed no gain: there one part stays, which touches half the memory.
+   share its time and the wait only comes earlier: there is one part, and the
+   program keeps the addresses of the other.
    HALO2_PORT_VULKAN_RING_PARTS: 1 parts, 0 one for both, on any device */
 static int port_vk_parts;
 #define PORT_VK_PART ((size_t)(port_vk_parts ? port_vk_current : 0))
+#define PORT_VK_PARTS (port_vk_parts ? PORT_VULKAN_SUBMITS : 1)      /* those the buffers are made with */
 /* the room of a part of the corners' buffer in bytes: all of it, or less
    with HALO2_PORT_VULKAN_RING_ROOM (the test's way of having a part used
    up every few triangles; never less than a few triangles' room) */
@@ -235,10 +236,9 @@ struct port_vulkan_image
 	unsigned long changes;
 };
 static unsigned long port_vk_change_clock;
-/* 8 are enough: two runs side by side with 8 and 32 found no image retired for
-   room on the levels (every one retired for another target over its memory),
-   and the same frames a second. 24, as the images of targets that share memory
-   are now kept, one per shape (the second level has six shapes over one block) */
+/* the images of targets: a level has some 8 at a time, and those of targets that
+   share memory are kept besides, one a shape (the second level has six shapes
+   over one block) */
 #define PORT_VULKAN_IMAGES 24
 static struct port_vulkan_image port_vulkan_images[PORT_VULKAN_IMAGES];
 static uint64_t port_vulkan_clock;
@@ -258,9 +258,10 @@ static VkDeviceMemory port_vk_vertex_memory;
 static float *port_vk_vertex_floats;
 static size_t port_vk_vertex_used;      /* bytes */
 static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed */
-/* a triangle is 640 bytes there, so 32 MB hold 52,000, a frame's and more. The shaders read them as
-   a storage buffer of this range (every card takes 128 MB), at a float's index (32 MB is 8 million
-   floats, each index exact in a float's 24 bits) */
+/* a triangle is 640 bytes there, so 32 MB hold 52,000: most frames, but not the second level's opening
+   film, which has 88,000 (corner_pieces.h). The shaders read them as a storage buffer of this range
+   (every card takes 128 MB), at a float's index (32 MB is 8 million floats, each index exact in a float's
+   24 bits) */
 #ifdef __APPLE__
 /* With 32 MB the first level filled the buffer every few frames, and each time the drawing thread waited for all of the
    host device's work (HALO2_PORT_VULKAN_RING_PARTS=1 drew wrong there). Past the 2^24 floats named above, the shaders'
@@ -274,10 +275,4 @@ static int port_vk_drawing;             /* 0 not tried yet, 1 ready, -1 failed *
 #else
 #define PORT_VULKAN_VERTEX_BYTES (32u << 20)
 #endif
-/* the bytes of a part that draws may use (port_vk_vertex_room) */
-static size_t port_vk_vertex_limit(void)
-{
-	return port_vk_vertex_room && port_vk_vertex_room < PORT_VULKAN_VERTEX_BYTES ? port_vk_vertex_room :
-		PORT_VULKAN_VERTEX_BYTES;
-}
 #define PORT_VULKAN_CORNER_FLOATS 8     /* a place (x, y, z, w) and a colour */

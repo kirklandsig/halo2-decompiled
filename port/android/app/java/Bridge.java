@@ -1,3 +1,5 @@
+// Expose the native game calls to the two Android activities.
+// The launcher asks for driver details. The game activity owns the running game.
 package io.github.kirklandsig.halo2port;
 
 import java.nio.charset.StandardCharsets;

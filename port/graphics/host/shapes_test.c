@@ -5,7 +5,8 @@
    one file: what a run adds comes back in the next one's order (the last
    run's first, each as that run first used it, then the older ones'); at
    most the room asked for; a file cut off in the middle of an entry, or
-   with a byte of an entry changed, gives the rest and is mended; a file of
+   with a byte of an entry changed, gives the rest and is mended; a read that
+   fails half-way gives the entries before it; a file of
    another record size is begun again; a file that is something else is
    left as it was; and random runs against a plain model of the list. Each
    check prints "PASS shapes <what>" or "FAIL shapes <what>"; the counts
@@ -29,6 +30,21 @@
 
 static char const *test_file;
 static unsigned long test_runs, test_records;
+
+/* graphics_shapes.c's reads come here, not to the C library: with read_most set, a read of more than the file's
+   first line ends after so many bytes, as on a disk with a bad place */
+static size_t read_most;
+
+size_t fread(void *restrict to, size_t size, size_t count, FILE *restrict from)
+{
+	unsigned char *at = to;
+	size_t const bytes = size * count, most = read_most && bytes > TEST_HEAD && read_most < bytes ? read_most : bytes;
+	size_t got = 0;
+	int c;
+	while (got < most && (c = fgetc(from)) != EOF)
+		at[got++] = (unsigned char)c;
+	return size ? got / size : 0;
+}
 
 static void record_of(int number, unsigned char out[TEST_BYTES])
 {
@@ -141,6 +157,20 @@ static void damaged_entries(void)
 		fclose(f);
 	count = run(NULL, 0, got, 100);
 	test_check("a changed entry is left out and the file mended", good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+}
+
+/* a read that fails in the middle of the last entry */
+static void failed_read(void)
+{
+	int count;
+	remove(test_file);
+	run(first, 3, got, 100);
+	read_most = 2 * TEST_ENTRY + 20;
+	count = run(NULL, 0, got, 100);
+	read_most = 0;
+	test_check("a read that fails gives the entries before it, and the file is mended", same(got, count, first, 2) && size_of() == TEST_HEAD + 2 * TEST_ENTRY);
+	count = run(NULL, 0, got, 100);
+	test_check("and the next run reads the same", same(got, count, first, 2));
 }
 
 /* two games that both found no file: a first line from each, the second one behind the first game's first record */
@@ -270,6 +300,7 @@ int main(void)
 	}
 	order_and_room();
 	damaged_entries();
+	failed_read();
 	two_games();
 	other_files();
 	no_first_line();

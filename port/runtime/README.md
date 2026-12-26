@@ -2,10 +2,7 @@
 
 `port/runtime/` supplies the game's system calls ("The calls, by family"), Windows start-up, the desktop scripts, PC
 checks, logs and reports. Graphics, sound, networking and the window have their own folders. The C library is in
-`port/compat/`.
-
-Each call is written from what the game's own callers pass and test (each file's opening comment
-names them).
+`port/compat/`. Each call is written from what the game's own callers pass and test (each file's opening comment).
 
 | You want to | Read |
 | --- | --- |
@@ -61,14 +58,14 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | Test | What it tries |
 | --- | --- |
 | `clock_threads_test.cpp`, `times_test.cpp`, `time_stamp_test.cpp` | the clock, threads, mutexes, semaphores, waits; the file times; the processor's counter as the game reads it |
-| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, the flushes and the length of a map's copy, the game's waits by their file, times to 100 ns; a user Windows names no folder for; the game's file code |
+| `files_test.cpp`, `game_files_test.cpp`, `game_async_test.cpp` | files, searches, names in another case, two handles on one file, a map's copy (its flushes, its length, one that another program holds), a mark against writing, the game's waits by their file, times to 100 ns; a user Windows names no folder for; the game's file code |
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
 | `map_packs_test.cpp` | made-up packs in both places: with one map and with several, one folder deeper, twice the same, one of each fault, more than the menu has places for; the log's lines |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
-| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, ends at any moment (`test.py --kills N`: how many) |
+| `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, ends at any moment (`test.py --kills N`: how many). Its parts are the `saves_test_*.h` beside it |
 | `power_cut.py` | works out each disk that a power cut can leave after every call of a save made, changed, renamed and deleted, about 900 in all; `saves_test.py` starts the program on each. Under Wine on one in four (`--every-cut`: all) |
 | `settings_file_test.cpp`, `settings_test.py` | the settings file as players and editors write it, for each program that reads it; the file the game writes and adds to |
 | `log_test.cpp` | the log's length, two threads writing, a crash in the middle of a cut |
@@ -89,9 +86,9 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `pc_check_test.py` | `check-pc.exe` and `make-report.cmd` with faults put in, over both C libraries (its cases: `pc_check_cases.py`) |
 | `report_cases.py` | what the file for a helper must leave out, and what it must keep, for both systems' tests |
 
-The Linux tests also run as Windows programs, but for the ones that need a Linux event device or a
-Linux desktop. Tests tell the systems apart by `__ELF__`: the game's msvc-elf target defines
-`_WIN32` on Linux too. A new check should be seen to fail, with the fault put back in a scratch copy.
+The Linux tests also run as Windows programs, but for the ones that need a Linux event device or a Linux desktop. Tests
+tell the systems apart by `__ELF__`: the game's msvc-elf target defines `_WIN32` on Linux too. A new check should be
+seen to fail, with the fault put back in a scratch copy.
 
 **Under Wine** tests disable pads with `HALO2_PORT_GAMEPADS=0` except when testing them. Output goes to files because
 background services can keep a pipe open. Ending while a thread starts or stops can lose the exit status. Tests never
@@ -121,12 +118,12 @@ game writes them. Plain C names keep their spelling on both sides.
 | --- | --- | --- |
 | clock and threads | `clock_threads.c` | GetTickCount, QueryPerformanceCounter, QueryPerformanceFrequency, OutputDebugStringA, SwitchToThread, Sleep, GetCurrentThreadId, CreateThread, SetThreadPriority, CreateMutexA, ReleaseMutex, CreateSemaphoreA, ReleaseSemaphore, WaitForSingleObject |
 | errors, handles | `errors.c`, `handles.c` | GetLastError, SetLastError, CloseHandle |
-| files | `files.c`, `paths.c` | CreateFileA, ReadFile, WriteFile, SetFilePointer, SetEndOfFile, GetFileSize, FlushFileBuffers, DeleteFileA, GetFileAttributesA, SetFileAttributesA, GetFileAttributesExA, CreateDirectoryA, RemoveDirectoryA, GetDiskFreeSpaceExA, XGetDiskClusterSize, XMountSecondaryUtilityDrive, FindFirstFileA, FindNextFileA |
+| files | `files.c`, `file_search.c`, `paths.c` | CreateFileA, ReadFile, WriteFile, SetFilePointer, SetEndOfFile, GetFileSize, FlushFileBuffers, DeleteFileA, GetFileAttributesA, SetFileAttributesA, GetFileAttributesExA, CreateDirectoryA, RemoveDirectoryA, GetDiskFreeSpaceExA, XGetDiskClusterSize, XMountSecondaryUtilityDrive, FindFirstFileA, FindNextFileA |
 | times | `times.c` | GetSystemTimeAsFileTime, GetLocalTime, CompareFileTime, FileTimeToLocalFileTime, FileTimeToSystemTime |
 | memory | `memory.c`, over `memory_linux.h` or `memory_windows.h` | VirtualAlloc, VirtualFree, XPhysicalAlloc, XPhysicalProtect, MmFreeContiguousMemory, GlobalMemoryStatus, XMemAllocDefault, XMemFreeDefault |
 | console | `console.c` | XGetLanguage, XGetVideoStandard, XGetVideoFlags, XGetGameRegion, XGetAutoLogonFlag, XGetLaunchInfo, XLaunchNewImage, XLoadSection, XFreeSection, XSaveFloatingPointStateForDpc, XRestoreFloatingPointStateForDpc |
 | map packs | `map_packs.c` | XFindFirstContent, XFindNextContent |
-| saved games | `save_folders.c`, `save_signatures.c` | XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
+| saved games | `save_folders.c`, `save_search.c`, `save_signatures.c`; `save_folders.h` names the files behind them | XCreateSaveGame, XDeleteSaveGame, XFindFirstSaveGame, XFindNextSaveGame, XFindClose, XCalculateSignatureBegin, XCalculateSignatureUpdate, XCalculateSignatureEnd |
 | input | `input.c` | the start of the devices; which were plugged in or out since the last question; a gamepad opened and closed, what it can do, its state, its vibration |
 
 Files with no game name of their own:
@@ -141,7 +138,8 @@ Files with no game name of their own:
 | `game_waits.c`, `game_waits.h` | how long the game's thread waited in its loops, by the file the file thread had in hand |
 | `player.c` | Linux: a start with no terminal, the log, the message windows; both: the lines for the player |
 | `log_limit.c` | the log's length |
-| `saves.c` | writing and recovering individual save files and reserving disk space |
+| `saves.c`, `save_contents.c`, `save_renames.c` | a save's files written, mended and given room on the disk; what a save's folder holds; a save that takes another's place, and one that goes |
+| `map_copies.c` | what is different about the game's copies of the maps: which of them a start may find, their length, their way to the disk |
 | `code_memory.c` | allocating and protecting pages of generated code |
 | `sse_fixup.c`, `arm_faults.c` | unaligned SSE moves and arithmetic on x86, Linux fault reports and signal stacks on x86 and 32- and 64-bit ARM |
 | `places_linux.c`, `places_windows.c` | restarting to get the fixed places on Linux and Windows |
@@ -278,7 +276,9 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
   another language's files would call the disc dirty. Whether a console keeps any is not known.
 - **The copies' full length**, 1.5 GB in all, is given before the first picture. A FAT stick writes it out as zeros,
   and Windows takes its room at once. On such a stick, and on Windows with less room than that, the runtime keeps the
-  length itself (`port_copy_promise` in `files.c`): each file is as long as what was written to it.
+  length itself (`map_copies.c`): each file is as long as what was written to it.
+- **A copy that another program holds** as the game starts (Windows) is waited for, 10 seconds at most for all six: without
+  it the game calls the disc dirty. A mark against writing on a file of `z:` or `n:`, as from a backup, is taken off.
 - **The game copies its maps ahead by itself** while the menus and the levels are shown, one step for each picture.
   That kept a console's disc busy; a PC's disk stands idle most of that time. So in the menus the port asks for the
   next piece of a map, 1 MB, as soon as the last one is there, and the loading screen holds the copy up no longer
@@ -286,7 +286,7 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
   file thread finishes a piece or the next picture is due. In a level, and for each step that is no piece of a map,
   the pace is the original's, so a copy that failed is tried again no sooner than there.
 - **The copies go to the disk as they are written**, as on the console: a thread of the runtime's (`port_flusher` in
-  `files.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
+  `map_copies.c`) flushes a file the game opened unbuffered, 4 MB and more at a time. The game has one thread for files,
   textures and sounds alike. It waits 0.15 s at most for such a flush, and not for the next four where that was too
   short: another program keeps the disk busy. It waits no longer either once the game stands and waits for it, as at
   a return to a checkpoint: the flush goes on beside it. It waits for the disk at a copy's end and from 32 MB behind. A flush
@@ -302,26 +302,26 @@ game lists the profiles in one order on every system.
 - **Whole or not at all.** The game writes a save's file over the old one. The runtime gives it a file beside that
   (`NAME.port-new-NUMBER`), puts it on the disk as the game closes it, and renames it to `NAME.port-whole`, from where
   on it is the save, and then to `NAME`. So a crash or a power cut leaves the save before or the new one, and once the
-  game was told that a save is done, that one. A name another program holds is tried again for a second. Then the file
-  is copied over the old one, and stays beside it until that is on the disk: a copy cut off is made again at the next
-  start. If a virus scanner holds a new file for longer than six seconds, the game tries again when it next
-  opens the save or lists the saves. A completed save kept beside the old one survives a failed write in place.
+  game was told that a save is done, that one. A name another program holds is tried again for a second, then the file
+  is copied over the old one; a copy cut off is made again at the next start. A new file that a virus scanner holds for
+  longer than six seconds gets its place when the game next opens the save or lists the saves.
 - **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
-  keeps the old one, without its name (`savename.old-` and the new folder's number), until the new file is whole.
-  After an end in between the old save has its name back at the next start.
-- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says
-  so. A delete takes the name first and finishes at the next start when it was cut off.
+  keeps the old one until that is whole: with its name put away (`savename.old-` and the new folder's number), or still
+  listed where another program holds the name. After an end in between it has its name back at the next start.
+- **A new save that cannot be made** (a full disk, no room for another open file) leaves nothing, and the game says so.
+- **A delete** takes the name first and finishes at the next start when it was cut off. While another program holds the
+  name the save stays, whole. The game takes no notice, so the runtime tells the player.
 - **A full disk.** The game does not say when a campaign could not be saved: its screen shows the same words. So the
   runtime keeps the room for one more campaign beside the saves (`port~saves.room`, 4 MB) and gives it up when a save
   finds none. The old save's room then takes its place. It never takes the 4.6 MB that the game wants to find free as
-  a player signs in, so a disk with 4.6 to 8.8 MB free has none. Where there is none and the disk is full, a save is
-  gathered in memory and written over the old one in one go at its close. Only an end in that write costs the save.
-- **One call at a time.** Making, deleting and searching lock the folder against the program's other threads and
-  against other programs. A lock held for longer than two seconds is not waited for any further.
+  a player signs in. Where it has none and the disk is full, a save is gathered in memory and written over the old
+  one in one go at its close. Only an end in that write costs the save.
+- **One call at a time.** Making, deleting and searching lock the folder against other threads and programs, and wait
+  two seconds at most for a lock.
 - **Leftovers.** A save that a program ended in the middle of making is not listed, and its name is free. The start
-  takes away each folder of `u:` that is named as a save, has not changed for a day and holds nothing of the player's:
-  a name, a picture, files that are empty or all zeros, or a new name's copy of another save's campaign. (A day, since
-  a folder kept the same on two PCs may get a save's name long before its files.)
+  takes away each folder of `u:` that is named as a save, has not changed for a day (a folder kept the same on two PCs
+  may get a save's name long before its files) and holds nothing of the player's: a name, a picture, empty files or
+  zeros, or a new name's copy of another save's campaign.
 - **Signatures** are SHA-1 of a fixed prefix, the non-roamable flag and the data.
 
 A save whose bytes the disk itself has spoiled is listed, and the game calls it damaged and offers to delete it. One

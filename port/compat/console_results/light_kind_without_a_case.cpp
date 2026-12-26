@@ -1,7 +1,5 @@
-// port/compat/console_results/light_kind_without_a_case.cpp: a light's kind that the source has no case for, as when a
-// level gives way to the next (src/light_shadow_constants.cpp). The source says that the switch's default is never
-// reached. The console tests for the first case alone, so any other value runs the second; clang went on with a
-// distance that nobody had set.
+// A light can have projection mode zero between levels. Check that every mode except 1 gives the same shadow
+// constants as mode 2, whatever the stack holds.
 
 #include "../../../src/light_shadow_constants.cpp"
 #include "check.h"
@@ -34,15 +32,21 @@ static void port_test(void)
 	static short const kinds[] = { 1, 2, 0, 3, -1, 256 };
 	real of_kind_2[36];
 
-	source[0x28 / 4] = 0.25f; source[0x2c / 4] = 0.5f; source[0x30 / 4] = -0.75f;
-	shape[0x04 / 4] = 2.0f; shape[0x08 / 4] = 1.0f; shape[0x0c / 4] = 1.0f; shape[0x28 / 4] = 3.0f; shape[0x64 / 4] = 8.0f;
-	definition[0x10 / 4] = 1.0f;
+	((s_light_frame_view *)source)->forward.i = 0.25f;
+	((s_light_frame_view *)source)->forward.j = 0.5f;
+	((s_light_frame_view *)source)->forward.k = -0.75f;
+	((s_light_shape_view *)shape)->cone_width = 2.0f;
+	((s_light_shape_view *)shape)->aspect = 1.0f;
+	((s_light_shape_view *)shape)->cone_angle = 1.0f;
+	((s_light_shape_view *)shape)->origin_offset = 3.0f;
+	((s_light_shape_view *)shape)->cone_render.far_distance = 8.0f;
+	((s_light_projection_definition *)definition)->shadow_size_bias = 1.0f;
 	g_reset_storage.shadow_resolution_scale = 1.0f;
 	for (int i = 0; i < (int)(sizeof(kinds) / sizeof(kinds[0])); i++)
 	{
 		int differ = 0;
 
-		*(short *)((byte *)definition + 0x8e) = kinds[i];
+		((s_light_projection_definition *)definition)->projection_mode = kinds[i];
 		memset(g_shadow_map_vertex_constants, 0, sizeof(g_shadow_map_vertex_constants));
 		port_fill_stack(1.0e10f);
 		light_shadow_set_constants((s_light_frame_view const *)source, (s_light_shape_view const *)shape, (s_light_projection_definition const *)definition);

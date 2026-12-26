@@ -103,10 +103,7 @@ __declspec(dllimport) unsigned long __stdcall GetThreadId(void *thread);
 #include "../host_wave.h"
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
-/* the C library's change of a file's read-only mark */
-int __cdecl _chmod(const char *path, int mode);
 int __cdecl _access(const char *path, int mode); /* test_root.h's */
-#define chmod(path, mode) _chmod(path, mode)
 int __cdecl _dup(int handle);
 #define dup(handle) _dup(handle)
 #endif
@@ -405,7 +402,16 @@ static void test_open_files(const char *root)
 		close(fd);
 	TEST_CHECK("unlink", "the new file is still there when the old one is closed, and goes in its turn",
 		stat(path, &status) == 0 && status.st_size == 3 && unlink(path) == 0 && stat(path, &status) != 0);
-	good = make_file(path, "abc") && chmod(path, 0400) == 0;
+	good = make_file(path, "abc") && chmod(path, 0400) == 0 && stat(path, &status) == 0 && !(status.st_mode & 0200);
+	errno = 0;
+	good = good && open(path, O_RDWR | O_CLOEXEC) < 0 && errno == EACCES;
+	fd = good && chmod(path, status.st_mode | 0200) == 0 ? open(path, O_RDWR | O_CLOEXEC) : -1;
+	TEST_CHECK("chmod", "a file that may only be read, and then be written to again", fd >= 0);
+	if (fd >= 0)
+		close(fd);
+	errno = 0;
+	TEST_CHECK("chmod", "fails on a missing file", chmod("no such file", 0400) != 0 && errno == ENOENT);
+	good = chmod(path, 0400) == 0;
 	TEST_CHECK("unlink", "deletes a read-only file, as on Linux", good && unlink(path) == 0 && stat(path, &status) != 0);
 	/* a file's length set: longer, with zeros behind what it held and the
 	   position left alone, and shorter */

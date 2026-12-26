@@ -1,5 +1,5 @@
-// port/compat/console_results/rotation_product.cpp: the product of two rotations, and a vector turned by one, as every
-// moving body's step uses them (src/havok_quaternion_product.cpp, src/havok_quaternion_rotation.cpp).
+// Check the product of two rotations and the effect of a unit rotation on a vector. Compare the four quaternion
+// components and the three spatial components with the console.
 
 #include "../../../include/base_definitions.h"
 #include "../../../src/havok_quaternion_product.cpp"

@@ -1,4 +1,5 @@
-/* A script's two players are the first two, and what it does to one of them happens to the player who goes along. */
+/* A level script acts on two players. Check which companion follows each of them, including when
+   someone has fallen or cannot move to a flag. */
 
 #include "game.h"
 #include "unit_request_dispatch.h"
@@ -31,7 +32,7 @@ static void who_goes_along()
 	for (setting = 2; setting <= 4; setting++)
 		for (long players = 1; players <= setting; players++)
 		{
-			long third = players > 2 ? 4 : 0;
+			long third = players > 2 ? 1 << 2 : 0;
 			campaign_begin(players);
 			campaign_players_hide_with_unit(HANDLE(0), true);
 			check(hidden_units() == third, "who is hidden with a unit that a scene hides", setting, players);
@@ -53,11 +54,11 @@ static void who_goes_along()
 
 	campaign_begin(4, 0);
 	campaign_players_hide_with_unit(HANDLE(1), true);
-	check(hidden_units() == 8, "with the first player fallen the fourth follows the second");
+	check(hidden_units() == 1 << 3, "with the first player fallen the fourth follows the second");
 	campaign_begin(4);
 	campaign_players_hide_with_unit(HANDLE(2), true);
 	script_places(3, 8);
-	check(!hidden_units() && moved == 8, "an extra player acts alone");
+	check(!hidden_units() && moved == 1 << 3, "an extra player acts alone");
 	script_places(0, 8);
 	script_places(1, 9);
 	check(moved == 15 && place_of(2) == 8 && place_of(3) == 9 && attempts == 5, "one companion per flag");
@@ -141,7 +142,7 @@ static void each_script_call_reaches_all()
 	check(turned == 15 && !attempts, "and turns to a flag");
 	campaign_begin(4);
 	script_places(0, NONE);
-	check(!(moved & 4), "no partner moves for a missing flag");
+	check(!attempts && !turned, "neither player moves or turns for a missing flag");
 }
 
 void campaign_test()

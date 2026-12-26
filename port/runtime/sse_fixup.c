@@ -108,13 +108,12 @@
    was there before as its next, and it writes one line in words ("port
    runtime: the game crashed: ...": what, the access, the instruction and
    the library it is in with the distance from its start, the callers; for
-   a call to where there is no code, the place that made the call)
-   where no other handler has a report to give, or where the fault is in a
-   library: the run image's report has addresses alone, and a library lies
-   somewhere else in each run. Then the message window where nobody reads
-   the lines (port_player_crashed, player.c), and the fault goes on as
-   above. A signal another program sent is no crash: it goes on without a
-   word.
+   a call to where there is no code, the place that made the call). It comes
+   in front of any other handler's report too: a player's program has
+   port/link's, which is addresses alone, and the PC check knows a crash by
+   this line. Then the message window where nobody reads the lines
+   (port_player_crashed, player.c), and the fault goes on as above. A signal
+   another program sent is no crash: it goes on without a word.
 
    Where it is put in place. A constructor (below) calls
    port_sse_fixup_install when the program starts. On Linux that is a
@@ -1256,9 +1255,8 @@ static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
 void port_log_settle(void) __attribute__((weak));
 void port_player_crashed(void) __attribute__((weak));
 
-/* a crash, in words (see "A crash on Linux"): reported says that another
-   handler has its own report to give after this one */
-static void port_fault_crash(int which, siginfo_t *information, ucontext_t *state, int reported)
+/* a crash, in words (see "A crash on Linux") */
+static void port_fault_crash(int which, siginfo_t *information, ucontext_t *state)
 {
 	greg_t *r = state->uc_mcontext.gregs;
 	const uint32_t at = (uint32_t)r[REG_EIP], address = (uint32_t)(uintptr_t)information->si_addr;
@@ -1268,13 +1266,9 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	const int ran = page_fault && (r[REG_ERR] & 16 || address == at);
 	/* a call to a place that holds no code: what called it is on top of the
 	   stack, and in no frame yet */
-	uint32_t caller = 0, start;
+	uint32_t caller = 0;
 	const int called = ran && port_sse_read((uint32_t)r[REG_ESP], &caller, sizeof(caller));
-	const uint32_t code = called ? caller : at;
-	char name[64];
 	struct port_sse_line line;
-	if (reported && (itself || port_fault_own(code) || !port_fault_file(code, name, sizeof(name), &start)))
-		return;
 	line.length = 0;
 	port_sse_put(&line, "port runtime: the game crashed: ");
 	port_sse_put(&line, port_fault_signals[which].words);
@@ -1291,7 +1285,7 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	if (!itself)
 	{
 		port_sse_put(&line, called ? ", where there is no code, called from " : ", at ");
-		port_fault_put_place(&line, code);
+		port_fault_put_place(&line, called ? caller : at);
 	}
 	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
 	port_fault_put_help(&line);
@@ -1320,7 +1314,7 @@ static void port_sse_handler(int signal_number, siginfo_t *information, void *co
 		/* a stack overflow is reported before it goes on */
 		if (!(signal_number == SIGSEGV && (information->si_code == SEGV_MAPERR || information->si_code == SEGV_ACCERR) &&
 				port_fault_overflow(information, (ucontext_t *)context)))
-			port_fault_crash(which, information, (ucontext_t *)context, handled);
+			port_fault_crash(which, information, (ucontext_t *)context);
 		if (port_player_crashed)
 			port_player_crashed();
 	}

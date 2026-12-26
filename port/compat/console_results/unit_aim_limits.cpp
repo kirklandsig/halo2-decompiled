@@ -1,5 +1,5 @@
-// port/compat/console_results/unit_aim_limits.cpp: a unit's aim held to the limits of its seat
-// (src/unit_object_type.cpp).
+// Check the yaw and pitch limits on a seated unit's aim.
+// Each case gives the seat's axes, four limits and the direction to clamp.
 
 #include "../../../src/unit_object_type.cpp"
 #include "../../../src/clamped_arccosine.cpp"
@@ -14,8 +14,8 @@ static real const *port_given; /* the frame's forward and up, the limits, the di
 
 void object_get_facing_in_world(long, vector3f *forward, vector3f *up)
 {
-	memcpy(forward, port_given, 12);
-	memcpy(up, port_given + 3, 12);
+	memcpy(forward, port_given, sizeof(*forward));
+	memcpy(up, port_given + 3, sizeof(*up));
 }
 
 void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position, vector3f const *forward, vector3f const *up)
@@ -48,23 +48,25 @@ static void port_test(void)
 	};
 	static s_record_pool pool;
 	static s_unit_header header;
+	/* Only the flags and aim limits of the animation record are read. */
+	enum { animation_offset = 0x360 };
 	static long room[0x100];
 	s_unit_record *unit = (s_unit_record *)room;
-	byte *state = (byte *)room + 0x360;
+	byte *state = (byte *)room + animation_offset;
 	int wrong = 0;
 
 	pool.data = (byte *)&header;
 	header.unit = unit;
 	g_object_headers = &pool;
-	unit->animation_control_offset = 0x360;
-	state[0] = 0x20;
-	for (int i = 0; i < 6; i++)
+	unit->animation_control_offset = animation_offset;
+	state[0] = 1 << _aim_limits_bit;
+	for (int i = 0; i < (int)(sizeof(clamps) / sizeof(clamps[0])); i++)
 	{
 		vector3f direction;
 		port_given = (real const *)clamps[i].given;
-		memcpy(state + 4, port_given + 6, 16);
-		memcpy(&direction, port_given + 10, 12);
-		wrong += !unit_clamp_aim_direction(0, &direction, false) || memcmp(&direction, clamps[i].after, 12) != 0;
+		memcpy(state + offsetof(s_unit_animation_control, aim_angle_limits), port_given + 6, k_aim_limit_count * sizeof(real));
+		memcpy(&direction, port_given + 10, sizeof(direction));
+		wrong += !unit_clamp_aim_direction(0, &direction, false) || memcmp(&direction, clamps[i].after, sizeof(direction)) != 0;
 	}
 	printf("%d of 6 directions otherwise than the console's\n", wrong);
 	port_check(!wrong, "a unit's aim held to the limits of its seat");

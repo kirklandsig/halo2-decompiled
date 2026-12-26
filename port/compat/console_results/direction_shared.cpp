@@ -1,5 +1,5 @@
-// port/compat/console_results/direction_shared.cpp: a direction from two angles by the shared header
-// (include/vector_angles.h).
+// Check the shared direction calculation in vector_angles.h. Use the same angles as the tests of the individual
+// callers.
 
 #include "../../../src/cluster_decals.cpp"
 #include <string.h>

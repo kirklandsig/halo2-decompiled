@@ -1,0 +1,173 @@
+"""A start of the Windows program under Wine, in a Wine folder of its own."""
+
+import os
+import re
+import shutil
+import sys
+import time
+
+from person.reading import Memory, SOUND_WINDOWS, TIME, TIME_TICK
+from starts.linux import Run
+
+IMAGE_BASE = 0x400000                   # where the map file has the image
+
+
+def wine_path(path):
+    """A path of this system as a program under Wine sees it."""
+    return "Z:" + str(path).replace("/", "\\")
+
+
+def windows_symbols(image, names):
+    """{name: address} of NAMES from the image's map file."""
+    got = {}
+    for line in image.with_suffix(".map").read_text(errors="replace").splitlines():
+        part = line.split()
+        if len(part) >= 4 and re.match(r"^[0-9a-f]{4}:[0-9a-f]{8}$", part[0]) and re.match(r"^[0-9a-f]{8,16}$", part[2]):
+            for name in names:
+                if part[1].startswith("?%s@@" % name) or part[1] in (name, "_" + name):
+                    got.setdefault(name, int(part[2], 16))
+    lacking = [name for name in names if name not in got]
+    if lacking:
+        sys.exit("port/longrun: the image's map file has no %s" % ", ".join(lacking))
+    return got
+
+
+def below(top):
+    """Every process below TOP."""
+    children, got, todo = {}, [], [top]
+    for name in os.listdir("/proc"):
+        if name.isdigit():
+            try:
+                with open("/proc/%s/stat" % name) as f:
+                    children.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(name))
+            except (OSError, ValueError, IndexError):
+                pass
+    while todo:
+        for pid in children.get(todo.pop(), ()):
+            got.append(pid)
+            todo.append(pid)
+    return got
+
+
+def image_at(pid, image):
+    """Where the process, if it is the image's own, has the image file's first page, or None. (The batch file's interpreter has the
+    file in its memory too for a moment, as it starts the program.)"""
+    try:
+        with open("/proc/%d/comm" % pid) as f:
+            if f.read().strip() != image.name[:15]:
+                return None
+        with open("/proc/%d/maps" % pid) as f:
+            for line in f:
+                part = line.split(None, 5)
+                if len(part) == 6 and part[5].strip() == str(image) and int(part[2], 16) == 0:
+                    return int(part[0].split("-")[0], 16)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def own_prefix(of, folder):
+    """A Wine folder for one case: the registry of OF copied, its drive C: linked. So each case has a Wine server of its own,
+    which the case's clock and its small disk need, and none meets another's."""
+    shutil.rmtree(folder, ignore_errors=True)
+    (folder / "dosdevices").mkdir(parents=True)
+    for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
+        shutil.copy2(of / name, folder / name)
+    (folder / "drive_c").symlink_to((of / "drive_c").resolve())
+    (folder / "dosdevices" / "c:").symlink_to("../drive_c")
+    (folder / "dosdevices" / "z:").symlink_to("/")
+    return folder
+
+
+class UnderWine(Run):
+    """A start of the Windows program: on a desktop of its own with no display driver, through a batch file that keeps what the
+    program writes and its status. The program ends itself at the time limit (HALO2_PORT_WINDOWS_SECONDS)."""
+    usual_end = 0xC000013A - (1 << 32)      # (the system's own status for Ctrl+C, as a batch file writes it)
+    killed_end = 137                        # (host/stand_in_card.c's)
+    cards = ((8, ""), (3, "6:3f"), (3, "2:3"))
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        self.game = None                # (pid, where the image is)
+        self.prefix = self.args.out / self.case / "prefix"
+
+    def seen_as(self, path):
+        return wine_path(path)
+
+    def environment(self):
+        env = super().environment()
+        f = self.folder
+        for name in ("HALO2_PORT_ROOT", "HALO2_PORT_DRIVE_D", "HALO2_PORT_XBE", "HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_WINDOW_KEY_SCRIPT",
+                     "HALO2_PORT_FRAME_FILE", "STAND_IN_CARD_ASK"):
+            if env.get(name):
+                env[name] = wine_path(env[name])
+        for name in ("HALO2_PORT_WINDOW_DRIVER", "SDL_VIDEODRIVER", "HALO2_PORT_SOUND_PULSE_LIBRARY", "SOUND_STAND_IN_LOST"):
+            env.pop(name, None)
+        card = wine_path(self.args.out / "card.dll")
+        env.update(WINEPREFIX=str(self.prefix), WINEDEBUG="-all", LC_ALL="C", WINEDLLOVERRIDES="mscoree,mshtml=;winemenubuilder.exe=d",
+                   HALO2_PORT_WINDOWS_SECONDS="%d" % (self.seconds + 30), HALO2_PORT_SOUND_OUTPUT="windows",
+                   HALO2_PORT_SOUND_WINDOWS_LIBRARY=card, HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY=card, SOUND_STAND_IN_SPEAKERS="2:3")
+        if self.case == "sleep-night":
+            env["LD_PRELOAD"] = "%s:%s" % (self.args.out / "clock.so", self.args.out / "clock64.so")
+        (f / "start.bat").write_text('@echo off\r\n"%s" > "%s" 2> "%s"\r\necho %%errorlevel%% > "%s"\r\n' % tuple(
+            wine_path(p) for p in (self.args.image, f / "game.txt", f / "game-errors.txt", f / "status.txt")))
+        return env
+
+    def command(self):
+        return ["wine", "explorer", "/desktop=trouble-%s,800x600,null" % self.case, "cmd", "/c", wine_path(self.folder / "start.bat")]
+
+    def lines(self):
+        try:
+            return (self.folder / "game-errors.txt").read_text(errors="replace").splitlines()
+        except OSError:
+            return []
+
+    def game_pid(self):
+        return self.game[0]
+
+    def attach(self):
+        """The process in which the game has begun. (The port's start-up may start the program a second time, for the addresses it
+        needs, and the first one then only waits for it.)"""
+        mark = b"WINEPREFIX=" + os.fsencode(str(self.prefix))
+        for pid in below(os.getpid()):
+            at = image_at(pid, self.args.image)
+            try:
+                with open("/proc/%d/environ" % pid, "rb") as f:
+                    ours = at is not None and mark in f.read().split(b"\0")
+            except OSError:
+                continue
+            if not ours:
+                continue
+            memory = Memory(pid, self.args.symbols, at - IMAGE_BASE, SOUND_WINDOWS)
+            if memory.pointed(TIME, TIME_TICK) is not None:
+                self.game = pid, at
+                return memory
+        return None
+
+    def status(self):
+        """The program's status, from the batch file; what Wine started for it may stay a while."""
+        try:
+            word = (self.folder / "status.txt").read_text().split()
+        except OSError:
+            word = []
+        if word:
+            return int(word[0])
+        if self.game and image_at(self.game[0], self.args.image) is None:
+            for _ in range(40):         # (its end comes before the batch file's next line, on a busy machine by some seconds)
+                time.sleep(0.25)
+                try:
+                    return int((self.folder / "status.txt").read_text().split()[0])
+                except (OSError, ValueError, IndexError):
+                    pass
+            return "no status"
+        return None
+
+    def end(self):
+        """The window closed twice, which ends the game at once; else its own time limit does."""
+        for _ in range(2):
+            with open(self.folder / "keys.txt", "a") as f:
+                f.write("+0 close\n")
+            time.sleep(2)
+        until = self.began + self.seconds + 90
+        while self.status() is None and time.monotonic() < until:
+            time.sleep(1)

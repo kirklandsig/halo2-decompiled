@@ -1,116 +1,50 @@
 /* port/graphics/vulkan/make_pipeline.h: a pipeline asked of the driver */
 
-/* a pipeline: the two shaders, the layout, the number of four-float
-   vectors each corner has (each an input at its own location, in order),
-   the blend and the colour parts written (the device's bits: red 1, green
-   2, blue 4, alpha 8), the depth and stencil tests (NULL on the colour
-   pass), the pass, and whether the blend colour and the stencil's masks
-   and reference are set per draw; 1 when the host device made it */
-static int port_vk_make_lost;            /* one said that the device is lost */
-static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule fragment, VkPipelineLayout layout,
-	uint32_t vectors, VkPipelineColorBlendAttachmentState const *blend_state,
-	VkPipelineDepthStencilStateCreateInfo const *depth_state, VkRenderPass pass, int per_draw, VkPipeline *out)
+/* the corners as a pipeline reads them */
+struct port_vk_pipeline_corners
 {
-	VkResult made;
-	VkPipelineShaderStageCreateInfo stages[2];
 	VkVertexInputBindingDescription binding;
 	VkVertexInputAttributeDescription attributes[PORT_VULKAN_CORNER_VECTORS];
-	VkPipelineVertexInputStateCreateInfo input;
-	VkPipelineInputAssemblyStateCreateInfo assembly;
-	VkPipelineViewportStateCreateInfo viewport;
-	VkPipelineRasterizationStateCreateInfo raster;
-	VkPipelineMultisampleStateCreateInfo multisample;
-	VkPipelineColorBlendAttachmentState blend_attachment;
-	VkPipelineColorBlendStateCreateInfo blend;
-	VkPipelineDynamicStateCreateInfo dynamic;
-	VkGraphicsPipelineCreateInfo info;
-	static uint32_t const dynamic_states[6] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
-		VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
-		VK_DYNAMIC_STATE_STENCIL_REFERENCE };
-	int const depth_alone = pass == port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT];
+	VkPipelineVertexInputStateCreateInfo state;
+};
+
+/* corners of so many four-float vectors, each an input at its own location, in order; 0: none, as the pixel stage's
+   vertex shader reads the corners' buffer itself */
+static void port_vk_pipeline_corners_of(uint32_t vectors, struct port_vk_pipeline_corners *out)
+{
 	uint32_t i;
-	memset(stages, 0, sizeof(stages));
-	for (i = 0; i < 2; i++)
-	{
-		stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-		stages[i].pName = "main";
-	}
-	stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-	stages[0].module = vertex;
-	stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-	stages[1].module = fragment;
 	if (vectors > PORT_VULKAN_CORNER_VECTORS)
 		vectors = PORT_VULKAN_CORNER_VECTORS;
-	binding.binding = 0;
-	binding.stride = vectors * 4 * sizeof(float);
-	binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+	out->binding.binding = 0;
+	out->binding.stride = vectors * 4 * sizeof(float);
+	out->binding.inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
 	for (i = 0; i < vectors; i++)
 	{
-		attributes[i].location = i;
-		attributes[i].binding = 0;
-		attributes[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
-		attributes[i].offset = i * 4 * sizeof(float);
+		out->attributes[i].location = i;
+		out->attributes[i].binding = 0;
+		out->attributes[i].format = VK_FORMAT_R32G32B32A32_SFLOAT;
+		out->attributes[i].offset = i * 4 * sizeof(float);
 	}
-	memset(&input, 0, sizeof(input));
-	input.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-	/* none for the pixel stage's pipelines (0 vectors: the
-	   vertex shader reads the corners' buffer) */
-	input.vertexBindingDescriptionCount = vectors ? 1 : 0;
-	input.pVertexBindingDescriptions = vectors ? &binding : NULL;
-	input.vertexAttributeDescriptionCount = vectors;
-	input.pVertexAttributeDescriptions = vectors ? attributes : NULL;
-	memset(&assembly, 0, sizeof(assembly));
-	assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-	assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-	memset(&viewport, 0, sizeof(viewport));
-	viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-	viewport.viewportCount = 1;
-	viewport.scissorCount = 1;
-	memset(&raster, 0, sizeof(raster));
-	raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-	raster.polygonMode = VK_POLYGON_MODE_FILL;
-	raster.cullMode = VK_CULL_MODE_NONE;
-	raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-	raster.lineWidth = 1.0f;
-	raster.depthClampEnable = (VkBool32)port_vk_clamps;   /* (vulkan/light_corners.h) */
-	memset(&multisample, 0, sizeof(multisample));
-	multisample.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-	multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-	blend_attachment = *blend_state;
-	memset(&blend, 0, sizeof(blend));
-	blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-	blend.logicOp = VK_LOGIC_OP_COPY;
-	if (port_vk_blend_reads && !depth_alone)
-		blend.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT;
-	/* the depth buffer's pass has no colour attachment (the
-	   draws that write no colour) */
-	blend.attachmentCount = depth_alone ? 0 : 1;
-	blend.pAttachments = &blend_attachment;
-	memset(&dynamic, 0, sizeof(dynamic));
-	dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-	dynamic.dynamicStateCount = per_draw ? 6 : 2;
-	dynamic.pDynamicStates = dynamic_states;
-	memset(&info, 0, sizeof(info));
-	info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-	info.stageCount = 2;
-	info.pStages = stages;
-	info.pVertexInputState = &input;
-	info.pInputAssemblyState = &assembly;
-	info.pViewportState = &viewport;
-	info.pRasterizationState = &raster;
-	info.pMultisampleState = &multisample;
-	info.pDepthStencilState = depth_state;
-	info.pColorBlendState = &blend;
-	info.pDynamicState = &dynamic;
-	info.layout = layout;
-	info.renderPass = pass;
-	info.basePipelineIndex = -1;
+	memset(&out->state, 0, sizeof(out->state));
+	out->state.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+	out->state.vertexBindingDescriptionCount = vectors ? 1 : 0;
+	out->state.pVertexBindingDescriptions = vectors ? &out->binding : NULL;
+	out->state.vertexAttributeDescriptionCount = vectors;
+	out->state.pVertexAttributeDescriptions = vectors ? out->attributes : NULL;
+}
+
+static int port_vk_make_lost;            /* one said that the device is lost */
+
+/* the driver's part of it; 1 when it made the pipeline */
+static int port_vk_make_asked(VkGraphicsPipelineCreateInfo const *info, VkPipeline *out)
+{
+	VkPipelineCache code = port_vk_code;
+	VkResult made;
 #ifdef __APPLE__
-	made = vkCreateGraphicsPipelines(port_vk_device, port_vk_code_none ? VK_NULL_HANDLE : port_vk_code, 1, &info, NULL,
-		out);
-#else
-	made = vkCreateGraphicsPipelines(port_vk_device, port_vk_code, 1, &info, NULL, out);
+	if (port_vk_code_none)
+		code = VK_NULL_HANDLE;
 #endif
+	made = vkCreateGraphicsPipelines(port_vk_device, code, 1, info, NULL, out);
 	if (made != VK_SUCCESS)
 	{
 		*out = VK_NULL_HANDLE;
@@ -128,6 +62,53 @@ static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule frag
 #endif
 	port_vk_code_more();
 	return 1;
+}
+
+/* a pipeline: the two shaders, the layout, the corners' vectors, the blend and the colour parts written (the
+   device's bits: red 1, green 2, blue 4, alpha 8), the depth and stencil tests (NULL on the colour pass), the pass,
+   and whether the blend colour and the stencil's masks and reference are set per draw; 1 when the driver made it */
+static int port_vk_make_pipeline_with(VkShaderModule vertex, VkShaderModule fragment, VkPipelineLayout layout,
+	uint32_t vectors, VkPipelineColorBlendAttachmentState const *blend_state,
+	VkPipelineDepthStencilStateCreateInfo const *depth_state, VkRenderPass pass, int per_draw, VkPipeline *out)
+{
+	static uint32_t const dynamic_states[6] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+		VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
+		VK_DYNAMIC_STATE_STENCIL_REFERENCE };
+	/* the depth buffer's pass has no colour image (the draws that write no colour) */
+	int const depth_alone = pass == port_vk_passes[PORT_VK_ABSENT][PORT_VK_KEPT];
+	VkPipelineShaderStageCreateInfo const stages[2] = {
+		{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_VERTEX_BIT,
+			.module = vertex, .pName = "main" },
+		{ .sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, .stage = VK_SHADER_STAGE_FRAGMENT_BIT,
+			.module = fragment, .pName = "main" } };
+	VkPipelineInputAssemblyStateCreateInfo const assembly = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO,
+		.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST };
+	VkPipelineViewportStateCreateInfo const viewport = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO, .viewportCount = 1, .scissorCount = 1 };
+	VkPipelineRasterizationStateCreateInfo const raster = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO, .polygonMode = VK_POLYGON_MODE_FILL,
+		.cullMode = VK_CULL_MODE_NONE, .frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE, .lineWidth = 1.0f,
+		.depthClampEnable = (VkBool32)port_vk_clamps };   /* (vulkan/light_corners.h) */
+	VkPipelineMultisampleStateCreateInfo const multisample = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO,
+		.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT };
+	VkPipelineColorBlendStateCreateInfo const blend = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, .logicOp = VK_LOGIC_OP_COPY,
+		.flags = port_vk_blend_reads && !depth_alone ?
+			VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT : 0,
+		.attachmentCount = depth_alone ? 0 : 1, .pAttachments = blend_state };
+	VkPipelineDynamicStateCreateInfo const dynamic = {
+		.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, .dynamicStateCount = per_draw ? 6 : 2,
+		.pDynamicStates = dynamic_states };
+	struct port_vk_pipeline_corners corners;
+	VkGraphicsPipelineCreateInfo const info = { .sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+		.stageCount = 2, .pStages = stages, .pVertexInputState = &corners.state, .pInputAssemblyState = &assembly,
+		.pViewportState = &viewport, .pRasterizationState = &raster, .pMultisampleState = &multisample,
+		.pDepthStencilState = depth_state, .pColorBlendState = &blend, .pDynamicState = &dynamic, .layout = layout,
+		.renderPass = pass, .basePipelineIndex = -1 };
+	port_vk_pipeline_corners_of(vectors, &corners);
+	return port_vk_make_asked(&info, out);
 }
 
 /* a pipeline on the colour pass with no blend, writing the colour parts

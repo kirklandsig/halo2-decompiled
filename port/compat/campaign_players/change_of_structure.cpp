@@ -1,5 +1,5 @@
-/* One player walks or drives into the next structure of the level, and the game brings the others along. Who sits in a
-   vehicle of their own keeps it where it has room at the place for vehicles, and else goes on foot. */
+/* Check how the game brings riders into the next part of a level. A rider keeps the vehicle if it fits,
+   tries on foot if it does not, and waits if neither place is clear. */
 
 #include "game.h"
 

@@ -17,10 +17,11 @@ typedef unsigned short port_wchar;
 #define PORT_SPIN_PAUSE() __asm__ __volatile__("yield")
 #endif
 
+/* Only the successful exchange needs to acquire the protected data. */
 static inline void port_spin_lock(volatile int *lock)
 {
 	while (__sync_lock_test_and_set(lock, 1))
-		while (*lock)
+		while (__atomic_load_n(lock, __ATOMIC_RELAXED))
 			PORT_SPIN_PAUSE();
 }
 
@@ -71,9 +72,8 @@ FILE *port_fopen(const char *name, const char *mode)
 		return port_host_fopen(name, mode);
 #endif
 #if defined(__aarch64__) && !defined(__APPLE__) && !defined(PORT_APP)
-	/* (Not on a Mac, where every stream lies above 4 GB and the game is given a number for it: port/macos/host/crt.c.)
-	   A stream stays opaque. Even so, the game must be able to give
-	   the whole address back to libc. */
+	/* The standalone ARM64 game must return the whole pointer to libc.
+	   The app and the Mac pass a four-byte handle instead. */
 	FILE *file = fopen(name, mode);
 	if ((__UINTPTR_TYPE__)file > 0xffffffffu)
 	{
@@ -142,6 +142,9 @@ long long __attribute__((stdcall)) port_alldiv(long long dividend, long long div
 {
 	PORT_DIVISION_READ(long long, dividend);
 	PORT_DIVISION_READ(long long, divisor);
+	/* Negate in unsigned arithmetic so the least signed value wraps. */
+	if (divisor_read == -1)
+		return (long long)(0ULL - dividend_read);
 	return dividend_read / divisor_read;
 }
 
@@ -157,6 +160,9 @@ long long __attribute__((stdcall)) port_allrem(long long dividend, long long div
 {
 	PORT_DIVISION_READ(long long, dividend);
 	PORT_DIVISION_READ(long long, divisor);
+	/* Signed remainder also needs a representable quotient. */
+	if (divisor_read == -1)
+		return 0;
 	return dividend_read % divisor_read;
 }
 

@@ -173,6 +173,7 @@ T sine_by_number_of_arms(float *o, float a, float b, float c) { float s = (float
 T tangent_added_in_arm(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t += (float)tan(a) * c * 2.0f; o[0] = (float)sqrt(t * t * a); }
 T root_and_sine_of_arms(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t += (float)tan(a) * c * 2.0f; o[0] = (float)sqrt(t) * b; o[1] = (float)sin(t) + c; }
 T root_set_in_arm(float *o, float a, float b, float c) { float t = b; if (c > 1.0f) t = (float)sqrt(a); o[0] = (float)sin(c) * t; o[1] = t * b; }
+T step_in_one_arm(float *o, float a, float b, float c, float e) { float t = b - a; if (c > 1.0f) t = t * e; o[0] = t * ((float)sin(c) * a) + b; }
 T root_with_a_limit(float *o, float a, float b, float c) { float t = (float)sqrt(a); if (t > c) t = c; o[0] = (float)sin(t) * b; }
 
 /* returns of their own, and a variable that is returned */

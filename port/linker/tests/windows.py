@@ -197,11 +197,11 @@ def check_windows_map(link, out):
                     " 0002:00000000       _port_data                 00402000     first.obj\n")
     rows, owner = link.windows_map(file)
     file.unlink()
-    at = lambda address: link.windows_where(rows, [a for a, _ in rows], {"?port_second@@YAXXZ": "void port_second(void)"}, address)
-    right = len(rows) == 3 and owner.get("_port_data") == "first.obj" and at(0x401044) == "void port_second(void)+0x4" and \
-        "outside" in at(0x400000)
-    return verdict("windows map", [] if right else ["%s, %s, %s" % (rows, owner, at(0x401044))], "names, addresses and objects "
-                                                                                                 "read back")
+    code = link.WindowsCode(rows, 0x10000)
+    places = [code.place(0x10000 + address) for address in (0x401044, 0x400000)]
+    right = len(rows) == 3 and owner.get("_port_data") == "first.obj" and places == ["void __cdecl port_second(void)+0x4", None]
+    return verdict("windows map", [] if right else ["%s, %s, %s" % (rows, owner, places)], "names, addresses and objects read back, "
+                   "and an address of the program where Windows had moved it")
 
 
 # seven bytes, and whether they end in a call, so that a return address follows them
@@ -217,15 +217,16 @@ CALL_FORMS = {"0000e811223344": True,           # call rel32
               "8b45088945fc90": False,          # moves and a nop
               "0000000000ffe0": False,          # jmp eax
               "0000000000ff30": False,          # push [eax]
-              "00e81122334455": False,          # a call that ends a byte early
-              "0000e8112233": False}            # too few bytes
+              "00e81122334455": False}          # a call that ends a byte early
 
 
 def check_return_addresses(link, out):
-    """The crash report's callers: which words of a stack are return addresses, by the call in front of them (follows_call), read
-    from the program's file through its section table (pe_reader)."""
-    faults = ["%s: %s" % (form, link.follows_call(bytes.fromhex(form))) for form, want in CALL_FORMS.items()
-              if link.follows_call(bytes.fromhex(form)) != want]
+    """Which words of a stack are return addresses, by the call in front of them, read from the program's file."""
+    code, faults = link.WindowsCode([]), []
+    for form, want in CALL_FORMS.items():
+        code.read = lambda address, size, given=bytes.fromhex(form): given if size == 7 else b"\0"
+        if (code.call_before(0x1000) is not None) != want:
+            faults.append("%s: %s" % (form, code.call_before(0x1000)))
     image = bytearray(0x600)
     image[0:2] = b"MZ"
     struct.pack_into("<I", image, 0x3c, 0x80)
@@ -234,14 +235,15 @@ def check_return_addresses(link, out):
     struct.pack_into("<H", image, 0x94, 0xe0)                    # the optional header's size
     image[0x178:0x17d] = b".text"
     struct.pack_into("<IIII", image, 0x180, 0x100, 0x1000, 0x200, 0x400)
+    struct.pack_into("<I", image, 0x19c, 0x60000020)             # code, executed, read
     image[0x420:0x425] = bytes.fromhex("e800000000")             # a call; its return address is 0x1025
     file, other = out / "windows-test-image.exe", out / "windows-test-image.txt"
     file.write_bytes(bytes(image))
     other.write_text("no program")
-    read, none = link.pe_reader(file), link.pe_reader(other)
-    if read is None or none is not None or read(0x3000, 7) != b"" or \
-            [link.follows_call(read(at - 7, 7)) for at in (0x1025, 0x1030)] != [True, False]:
-        faults.append("a made-up program's bytes are not read, or a text file's are")
+    code, none = link.WindowsCode([], 0, file), link.WindowsCode([], 0, other)
+    calls = [code.call_before(link.WINDOWS_BASE + at) for at in (0x1025, 0x1030, 0x3000)]
+    if calls != [("direct", link.WINDOWS_BASE + 0x1025), None, None] or none.call_before(link.WINDOWS_BASE + 0x1025):
+        faults.append("a made-up program's bytes are not read, or a text file's are: %s" % calls)
     file.unlink()
     other.unlink()
     return verdict("return addresses", faults, "%d forms of a call and %d other runs of bytes told apart, a program's read "

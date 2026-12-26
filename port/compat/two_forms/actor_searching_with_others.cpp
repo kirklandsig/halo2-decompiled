@@ -1,5 +1,5 @@
-// port/compat/two_forms/actor_searching_with_others.cpp: an actor that searches with others,
-// actor_behavior_cover_regroup_control.
+// Compare a searching actor's aim and gaze when it has a target and when it has none.
+// Vary the tracking record even when the actor should ignore it.
 // @part a agree: a searching actor with a target
 // @part b differ: a searching actor with none
 
@@ -30,9 +30,9 @@ static void port_test(void)
 
 		for (unsigned int j = 0; j < sizeof(port_actors) / 4; j++)
 			((long *)port_actors)[j] = (long)port_step();
-		for (int j = 0; j < 10; j++)
+		for (int j = 0; j < (int)(sizeof(list.entries) / sizeof(*list.entries)); j++)
 			list.entries[j].actor_index = (long)(port_step() >> 30) - 1 > 0 ? 1 : NONE;
-		/* with no target this is the memory past the arrays, which may hold anything */
+		/* The stub returns this record even for a missing target. */
 		view->last_position_sight = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
 		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;

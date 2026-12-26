@@ -102,8 +102,9 @@ static void port_hex_text(char *message, unsigned long value, int digits)
 	*p = 0;
 }
 
-/* Clang tests only the low bit. After an odd nonzero byte, report
-   again for an even one, where the game's truth value changes. */
+/* clang may test the lowest bit alone, and does without optimisation.
+   After an odd byte report again for an even one, which that bit calls
+   false. */
 void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value)
 {
 	char message[400];
@@ -117,7 +118,7 @@ void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned l
 	strcat(message, " holds ");
 	port_hex_text(message, value & 255, 2);
 	strcat(message, value & 1 ? ": true on the console and here\n"
-	                          : ": true on the console, false here (clang reads the lowest bit)\n");
+	                          : ": true on the console, false where clang tests the lowest bit alone\n");
 	port_tell(message);
 }
 

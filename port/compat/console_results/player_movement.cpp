@@ -1,5 +1,5 @@
-// port/compat/console_results/player_movement.cpp: a player's movement held to full speed
-// (src/player_interaction.cpp).
+// Check how the game limits diagonal movement to full speed. Compare both horizontal components with the console
+// after scaling.
 
 #include "../../../src/player_interaction.cpp"
 #include "check.h"

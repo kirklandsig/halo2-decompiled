@@ -13,7 +13,11 @@ static s_page_cache_allocator port_cache;
 s_page_cache_allocator *g_texture_cache_physical_memory = &port_cache;
 static int port_asked, port_updates;
 
-long __stdcall texture_cache_borrow_memory(long, long, long, long) { port_asked++; return 0; }
+long __stdcall texture_cache_borrow_memory(long, long, long, long)
+{
+	port_asked++;
+	return 0;
+}
 void texture_cache_update_frame(void) { port_updates++; }
 extern "C" int __stdcall QueryPerformanceCounter(__int64 *count); /* the runtime's: 1,000,000,000 a second */
 

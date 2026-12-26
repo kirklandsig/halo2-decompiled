@@ -1,0 +1,108 @@
+"""What the player writes down of a session: README.md, "An evening, played by a program", has the files."""
+
+import os
+import shutil
+import time
+
+from person import addresses
+
+
+def utc():
+    return time.strftime("%H:%M:%S", time.gmtime())
+
+
+def load():
+    """The machine's load over the last minute."""
+    with open("/proc/loadavg") as f:
+        return f.read().split()[0]
+
+
+class Notes:
+    def __init__(self, game, folder):
+        self.game, self.folder = game, folder
+        os.makedirs(os.path.join(folder, "pictures"), exist_ok=True)
+        self.events = self.table("events", "second", "utc", "what", "map", "tick", "state", "screens")
+        self.stops = self.table(
+            "stops", "second", "utc", "lap", "place", "map", "tick", "ticks a second", "buffers heard", "looping", "streams", "held",
+            "buffers", "streams made", "own memory KB", "files", "threads", "mappings", "processor s", "load", "settings", "picture",
+            "addresses MB", "largest free piece MB")
+        self.rooms = self.table("room", "second", "utc", "addresses MB", "largest free piece MB", "pieces", "load")
+        self.holds = self.table("holds", "second", "what holds the addresses", "size of a piece", "pieces", "MB")
+        self.room_at, self.holds_at = -99.0, -999.0
+        self.now, self.lap, self.pictures = 0.0, 0, 0
+        self.said, self.history = None, []
+
+    def table(self, name, *columns):
+        file = open(os.path.join(self.folder, name + ".tsv"), "w")
+        file.write("\t".join(columns) + "\n")
+        return file
+
+    def note(self, what):
+        g = self.game
+        self.events.write("%.1f\t%s\t%s\t%s\t%s\t%s\t%s\n" % (self.now, utc(), what, g.map or "-", g.tick, g.state, g.seen()))
+        self.events.flush()
+
+    def measure_room(self):
+        """The addresses every ten seconds, and what holds them every two minutes and whenever little is left."""
+        got = addresses.pieces(getattr(getattr(self.game, "memory", None), "pid", -1))
+        if not got:
+            return
+        taken, free = addresses.room(got)
+        self.room_at = self.now
+        self.rooms.write("%.0f\t%s\t%d\t%d\t%d\t%s\n" % (self.now, utc(), taken, free, len(got), load()))
+        self.rooms.flush()
+        if self.now - self.holds_at >= (30 if free < 200 else 120):
+            self.holds_at = self.now
+            for (kind, size), (count, total) in sorted(addresses.kinds(got).items(), key=lambda k: -k[1][1]):
+                self.holds.write("%.0f\t%s\t%s\t%d\t%.1f\n" % (self.now, kind, size, count, total / 2.0 ** 20))
+            self.holds.flush()
+
+    def look(self, now):
+        """One look at the game; what has changed since the last one is written down."""
+        self.now = now
+        if now - self.room_at >= 10:
+            self.measure_room()
+        self.game.look()
+        self.history = [h for h in self.history if h[0] > now - 12] + [(now, self.game.tick or 0, self.game.map)]
+        word = (self.game.seen(), self.game.state, self.game.map, self.game.paused, tuple(self.game.pads),
+                tuple(self.game.asked), tuple(self.game.slots))
+        if word != self.said:
+            old, self.said = self.said, word
+            more = [] if old is None else ["%s %s" % (name, new) for name, new, was in zip(
+                ("paused", "pads", "asked back", "settings"), word[3:], old[3:]) if new != was]
+            self.note("see" + (": " + ", ".join(more) if more else ""))
+
+    def rate(self):
+        """The game's ticks a second over the last looks at one map."""
+        run = [h for h in self.history if h[2] == self.game.map]
+        if len(run) < 2 or run[-1][0] - run[0][0] < 3 or run[-1][1] < run[0][1]:
+            return "-"
+        return "%.1f" % ((run[-1][1] - run[0][1]) / (run[-1][0] - run[0][0]))
+
+    def picture(self, place):
+        """The frame file kept as a picture of PLACE, when the run writes one: its name, or "-"."""
+        frame = os.environ.get("HALO2_PORT_FRAME_FILE")
+        if not frame or not os.path.exists(frame):
+            return "-"
+        self.pictures += 1
+        name = "%03d-%s" % (self.pictures, place.replace(" ", "-"))
+        try:
+            shutil.copyfile(frame, os.path.join(self.folder, "pictures", name + ".bmp"))
+        except OSError:
+            return "-"
+        return name
+
+    def stop(self, place):
+        """One of the places measured each time round."""
+        g, pid = self.game, self.game.memory.pid
+        settings = " ".join("-" if s is None else "%s/%s/%s" % s for s in g.slots)
+        words = ["%.0f" % self.now, utc(), self.lap, place, g.map or "-", g.tick, self.rate(), *g.sounds(), *addresses.process(pid), load(),
+                 settings, self.picture(place), *addresses.room(addresses.pieces(pid))]
+        self.stops.write("\t".join(map(str, words)) + "\n")
+        self.stops.flush()
+
+    def state_words(self):
+        """What the game says of its gamepads."""
+        g = self.game
+        return "pads %s asked %s paused %s dialogs %s" % ("".join("01"[p] for p in g.pads), "".join(str(a) for a in g.asked),
+                                                       g.paused, ["0x%x" % d for d in g.dialogs.values() if d is not None])

@@ -186,8 +186,9 @@ LEVELS = {
     },
     143: {
           "name": "twelfth", "thousand": 9000, "friends": (2,),
-          # (a shaft is beside each: a fight's steps only where the floor goes on)
-          "edges": ("room12", 9105, 9111, 9115, "tube12b"),
+          # (a shaft is beside each, and the last hall is a bridge: a fight's steps only where the floor goes on)
+          "edges": ("room12", 9141, 9095, 9105, 9111, 9115, 9015, 9116, 9117, "tube12b", 9016, 9108, 9109, 9076, 9073, 9074,
+                    9075, 9018),
           # (two columns that carry upwards, from each of the round room's floors to the next)
           "carried": {2: (((-185.1, -142.6, -88.85), (-184.2, -141.6, -85.85)),
                           ((-186.0, -144.1, -85.85), (-185.2, -143.2, -82.85))),
@@ -249,8 +250,10 @@ LEVELS = {
     },
     74: {
          "name": "fourteenth", "thousand": 11000, "friends": (2,),
+         # (its floors and carriers lie beside deep rooms; the way to its first room is two strips, each two wide)
+         "edges": (11004, 11005, 11006, 11014, "door14", "ring14a", "ring14b", 11027),
          "machines": {1: (144, 146, 147), 2: (158,)},   # (the lift, at the top of its way)
-         "goals": (11004, 11005, 11006, 11007, 11008, 11010, 11019, 11014, "door14", "ring14a", "ring14b", 11027, 11028,
+         "goals": (11004, 11005, 11006, 11010, 11019, 11014, "door14", "ring14a", "ring14b", 11027, 11028,
                    11029, 11036, 11001, 11037, 11038, 11041, 11043, 11046, "lift14", 11050, 11051, 11052, "shaft14",
                    11054, 11058, 11055, "over14"),
          "waits": {

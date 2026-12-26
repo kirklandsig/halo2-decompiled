@@ -36,7 +36,7 @@ SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_reco
            "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_loaded_level_section): its instances' definitions and the instances
-# (src/collision_queries.cpp's s_structure_instance_sections_view and s_collision_geometry_instance)
+# (src/collision_queries.cpp's s_structure_bsp_tag and s_structure_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 # a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8

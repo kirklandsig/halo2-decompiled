@@ -2,13 +2,13 @@
    that fills with one colour, and two compute shaders that work on a target's words in a buffer. */
 
 #define _GNU_SOURCE
-#include <string.h>
 
 #include "graphics_shader_internal.h"
 #include "graphics_target.h"
 
 /* ---- one colour ---- */
 
+/* a variable of the interface at a location */
 static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_t storage, uint32_t location)
 {
 	uint32_t id = port_declare(s, type, storage);
@@ -16,6 +16,7 @@ static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_
 	return id;
 }
 
+/* the function's first words, and its last with the whole module */
 static void port_fixed_begin(struct port_spirv *s, uint32_t function)
 {
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
@@ -83,6 +84,7 @@ struct port_compute
 	uint32_t pushed[3];
 };
 
+/* the module up to the first step: the buffer, the invocation's number and the push constants declared and read */
 static void port_compute_begin(struct port_compute *c)
 {
 	struct port_spirv *s = &c->s;

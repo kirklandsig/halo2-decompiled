@@ -1,6 +1,5 @@
-// port/compat/console_results/sound_after_a_pause.cpp: how far into its data a sound has played, for a stream that
-// starts again after a pause (src/sound_permutation_timing.cpp, called by sound_voice_restart_stream in
-// src/sound_playback.cpp).
+// Check the byte at which a sound stream resumes after a pause. Test each format, channel layout and sample rate
+// at four playback times.
 
 #include "../../../src/sound_permutation_timing.cpp"
 #include "check.h"

@@ -1,6 +1,5 @@
-// port/compat/console_results/sound_marker.cpp: two sounds on the same place of an object have the same marker,
-// whatever the stack held (src/sound_play_requests.cpp). The game compares two markers byte by byte, and nobody sets
-// all of them.
+// The game compares two sound markers byte for byte. Check that the same location produces identical markers
+// even when the buffers start with different contents.
 
 #include "../../../src/sound_play_requests.cpp"
 #include "check.h"

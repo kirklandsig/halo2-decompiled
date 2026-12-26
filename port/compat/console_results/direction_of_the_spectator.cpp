@@ -1,5 +1,4 @@
-// port/compat/console_results/direction_of_the_spectator.cpp: the direction of the spectator's camera from two angles
-// (src/camera_director_and_spectator.cpp).
+// Set the spectator camera's yaw and pitch. Check its forward vector against the console.
 
 #include "../../../src/camera_director_and_spectator.cpp"
 #include "check.h"

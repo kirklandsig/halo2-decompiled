@@ -4,6 +4,10 @@
 
 #define PORT_FLOAT_DIGITS 17
 #define PORT_MAX_PRECISION 512
+/* A finite double has at most 309 whole digits. Allow for a carry,
+   a sign, a decimal point and a terminator. Exponential notation is
+   shorter than this bound even with its five exponent characters. */
+#define PORT_FLOAT_ROOM (309 + PORT_MAX_PRECISION + 4)
 #define PORT_BIG_WORDS 84   /* 2^53 * 5^1074 needs 80 32-bit words */
 #define PORT_EXACT_DIGITS 800 /* and has at most 767 decimal digits */
 
@@ -233,28 +237,19 @@ static void port_crop_zeros(char *text)
 	memmove(last, end, strlen(end) + 1);
 }
 
-/* The caller frees the result after applying field padding. */
-static char *port_format_float(double value, const struct port_spec *spec)
+/* Keep these buffers off the stack for formats without floats. */
+static __attribute__((noinline)) void port_format_float(struct port_output *out, double value, const struct port_spec *spec)
 {
 	struct port_float number;
 	unsigned int conversion = spec->conversion;
 	int precision = spec->precision < 0 ? 6 : spec->precision;
 	int alternate = port_has_flag(spec, '#');
 	int point;
-	char *text, *p, *digits;
+	char text[PORT_FLOAT_ROOM], digits[PORT_FLOAT_ROOM];
+	char *p = text;
 	if (precision > PORT_MAX_PRECISION)
 		precision = PORT_MAX_PRECISION;
 	port_float_digits(value, &number);
-	/* sign, up to 309 digits before the point, the point, the precision,
-	   an exponent, and the rounding's extra digit */
-	text = (char *)malloc((size_t)precision * 2 + 340);
-	digits = (char *)malloc((size_t)precision + 330);
-	if (!text || !digits) {
-		free(text);
-		free(digits);
-		return NULL;
-	}
-	p = text;
 	if (number.negative)
 		*p++ = '-';
 	else if (port_has_flag(spec, '+'))
@@ -285,6 +280,5 @@ static char *port_format_float(double value, const struct port_spec *spec)
 		p = text + strlen(text);
 	}
 	*p = 0;
-	free(digits);
-	return text;
+	port_put_float(out, spec, text);
 }

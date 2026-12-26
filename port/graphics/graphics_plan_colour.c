@@ -1,0 +1,825 @@
+/* port/graphics/graphics_plan_colour.c: a draw's colour program (the console's
+   register combiners) from its plan: decoded once a draw, then run for one pixel
+   (port_plan_combine) or for a span of four (port_pixel_plan_span_shade). The same
+   program as machine code is in graphics_combiners.c and graphics_combiners_eight.c;
+   what they do not cover runs here.
+
+   A stage's eight inputs are kept as the register each part reads (or the stage's
+   own constant, held in a slot of its own) and the input's mapping as three lane
+   steps; the colour half and the alpha half side by side, the colour in the first
+   three lanes of one vector and the alpha in the fourth, so a stage's products,
+   sums, choices, scales and clamps are one step for both; its writes as lane masks,
+   in the order the stage writes them.
+
+   A pixel goes through the same single-precision steps on the same values in the
+   same order as the plain way's (graphics_pixel_colour.c, "the interpreter"), so every
+   value it keeps is that one's, bit for bit. The input mappings, the one place the
+   steps are written another way (a lane step for each of the eight mappings), are
+   exact case by case:
+
+     mapping       interpreter          plan: kept, sign, times, plus
+     0 unsigned    c                    c, -, 1, -0
+     1 inverted    1 - c                c, -, -1, 1
+     2 expanded    2 * c - 1            c, -, 2, -1
+     3 negated     -2 * c + 1           c, -, -2, 1
+     4 half bias   c - 0.5              c, -, 1, -0.5
+     5 negated     -c + 0.5             c, flipped, 1, 0.5
+     6 signed      v                    v, -, 1, -0
+     7 negated     -v                   v, flipped, 1, -0
+
+   (c the value clamped to 0 to 1, v the value as it is). Multiplying by 1,
+   -1, 2 or -2 is exact; x - y is x + (-y) by the rules of the arithmetic,
+   zeros' signs included; adding -0 leaves any value as it is; a sign
+   flipped is a sign flipped (not-a-number included, as the interpreter's
+   unary minus), and a product with a not-a-number gives that not-a-number
+   back as the interpreter's subtraction does. */
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "graphics_plan.h"
+
+/* ---- the program decoded, once a draw ---- */
+
+static unsigned port_plan_slot(unsigned reg, DWORD stage)
+{
+	return reg == PORT_REG_C0 ? PORT_PLAN_C0(stage) : reg == PORT_REG_C1 ? PORT_PLAN_C1(stage) : reg;
+}
+
+/* an input's mapping on one lane (the table at the head of this file) */
+static void port_plan_mapping(struct port_plan_stage *st, int k, int lane, unsigned mapping)
+{
+	static const float factors[8] = { 1.0f, -1.0f, 2.0f, -2.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+	static const float addends[8] = { -0.0f, 1.0f, -1.0f, 1.0f, -0.5f, 0.5f, -0.0f, -0.0f };
+	mapping &= 7;
+	st->clamp[k][lane] = mapping < 6 ? -1 : 0;
+	st->negate[k][lane] = mapping == 5 || mapping == 7 ? (int)0x80000000u : 0;
+	st->factor[k][lane] = factors[mapping];
+	st->bias[k][lane] = addends[mapping];
+}
+
+/* an input's reads in fewer steps, and the same reads part by part, for the spans */
+static void port_plan_input_steps(struct port_plan_stage *st, int k)
+{
+	struct port_plan_input *in = &st->input[k];
+	int lane;
+	in->whole = (unsigned char)(in->alpha_slot == in->color_slot && in->alpha_lane == 3 ? (in->color_alpha ? 2 : 1) : 0);
+	in->clamp_all = (unsigned char)(st->clamp[k][0] && st->clamp[k][1] && st->clamp[k][2] && st->clamp[k][3]);
+	in->clamp_none = (unsigned char)(!st->clamp[k][0] && !st->clamp[k][1] && !st->clamp[k][2] && !st->clamp[k][3]);
+	in->negate_none = (unsigned char)(!st->negate[k][0] && !st->negate[k][1] && !st->negate[k][2] && !st->negate[k][3]);
+	for (lane = 0; lane < 4; lane++)
+	{
+		struct port_span_part *part = &st->span[k][lane];
+		part->slot = lane < 3 ? in->color_slot : in->alpha_slot;
+		part->part = (unsigned char)(lane < 3 ? (in->color_alpha ? 3 : lane) : in->alpha_lane);
+		part->clamp = (unsigned char)(st->clamp[k][lane] != 0);
+		part->negate = (unsigned char)(st->negate[k][lane] != 0);
+		st->span_factor[k][lane] = port_vsplat(st->factor[k][lane]);
+		st->span_bias[k][lane] = port_vsplat(st->bias[k][lane]);
+	}
+}
+
+/* a general stage's eight inputs, from the words of its colour and its alpha */
+static void port_plan_inputs_of(struct port_plan_stage *st, DWORD stage, DWORD rgb_in, DWORD alpha_in)
+{
+	int k, lane;
+	for (k = 0; k < 4; k++)
+	{
+		unsigned color = (rgb_in >> (24 - 8 * k)) & 0xff, alpha = (alpha_in >> (24 - 8 * k)) & 0xff;
+		st->input[k].color_slot = (unsigned char)port_plan_slot(color & 15, stage);
+		st->input[k].color_alpha = (unsigned char)((color >> 4) & 1);
+		st->input[k].alpha_slot = (unsigned char)port_plan_slot(alpha & 15, stage);
+		st->input[k].alpha_lane = (unsigned char)((alpha >> 4) & 1 ? 3 : 2);
+		for (lane = 0; lane < 3; lane++)
+			port_plan_mapping(st, k, lane, color >> 5);
+		port_plan_mapping(st, k, 3, alpha >> 5);
+		port_plan_input_steps(st, k);
+	}
+}
+
+/* the registers a half's word names for its outputs: the product AB, CD, and
+   their sum or choice (0: none) */
+struct port_plan_outputs
+{
+	unsigned ab, cd, sum;
+};
+
+static struct port_plan_outputs port_plan_outputs_of(DWORD word)
+{
+	struct port_plan_outputs const out = { (word >> 4) & 15, word & 15, (word >> 8) & 15 };
+	return out;
+}
+
+/* a general stage's writes in the stage's order (port_combiner_write_rgb, then
+   port_combiner_write's alpha): the last write of each lane of each register
+   decides, then one masked write for each register and result */
+static void port_plan_writes_of(struct port_plan_stage *st, DWORD rgb_out, struct port_plan_outputs color,
+	struct port_plan_outputs alpha)
+{
+	signed char from[16][4];     /* which result each register's lane is given (-1: none) */
+	unsigned slot, source;
+	int lane;
+	memset(from, -1, sizeof(from));
+	if (color.ab)
+		for (lane = 0; lane < 3; lane++)
+			from[color.ab][lane] = PORT_PLAN_AB;
+	if (color.cd)
+		for (lane = 0; lane < 3; lane++)
+			from[color.cd][lane] = PORT_PLAN_CD;
+	if (color.sum)
+		for (lane = 0; lane < 3; lane++)
+			from[color.sum][lane] = PORT_PLAN_SUM;
+	if ((rgb_out & 0x80000) && color.ab)
+		from[color.ab][3] = PORT_PLAN_AB_BLUE;
+	if ((rgb_out & 0x40000) && color.cd)
+		from[color.cd][3] = PORT_PLAN_CD_BLUE;
+	if (alpha.ab)
+		from[alpha.ab][3] = PORT_PLAN_AB;
+	if (alpha.cd)
+		from[alpha.cd][3] = PORT_PLAN_CD;
+	if (alpha.sum)
+		from[alpha.sum][3] = PORT_PLAN_SUM;
+	for (slot = 1; slot < 16; slot++)
+		for (source = PORT_PLAN_AB; source <= PORT_PLAN_CD_BLUE; source++)
+		{
+			struct port_plan_write w;
+			int any = 0;
+			for (lane = 0; lane < 4; lane++)
+			{
+				w.lanes[lane] = from[slot][lane] == (signed char)source ? -1 : 0;
+				any |= w.lanes[lane] != 0;
+			}
+			if (!any || st->writes >= 8)
+				continue;
+			w.slot = slot;
+			w.source = source;
+			st->write[st->writes++] = w;
+			/* the scaled products a write keeps */
+			st->keep_ab |= source == PORT_PLAN_AB || source == PORT_PLAN_AB_BLUE;
+			st->keep_cd |= source == PORT_PLAN_CD || source == PORT_PLAN_CD_BLUE;
+		}
+}
+
+/* a general stage's words to its plan */
+static void port_plan_stage_of(struct port_plan_stage *st, D3DPIXELSHADERDEF const *def, DWORD i)
+{
+	DWORD const rgb_out = def->PSRGBOutputs[i], alpha_out = def->PSAlphaOutputs[i];
+	struct port_plan_outputs const color = port_plan_outputs_of(rgb_out), alpha = port_plan_outputs_of(alpha_out);
+	int lane;
+	memset(st, 0, sizeof(*st));
+	port_plan_inputs_of(st, i, def->PSRGBInputs[i], def->PSAlphaInputs[i]);
+	/* each half works out a product its outputs or its sum keep; the
+	   lanes of the half that keeps none are worked out and never kept */
+	st->need_ab = color.ab || color.sum || alpha.ab || alpha.sum;
+	st->need_cd = color.cd || color.sum || alpha.cd || alpha.sum;
+	st->need_sum = color.sum || alpha.sum;
+	st->ab_dot = (rgb_out & 0x2000) != 0;
+	st->cd_dot = (rgb_out & 0x1000) != 0;
+	for (lane = 0; lane < 4; lane++)
+	{
+		DWORD const out = lane < 3 ? rgb_out : alpha_out;
+		unsigned const mapping = (out >> 15) & 7;
+		st->mux[lane] = (out & 0x4000) ? -1 : 0;
+		st->scale_bias[lane] = port_scale_bias[mapping];
+		st->scale_factor[lane] = port_scale_factor[mapping];
+		st->span_scale_bias[lane] = port_vsplat(port_scale_bias[mapping]);
+		st->span_scale_factor[lane] = port_vsplat(port_scale_factor[mapping]);
+	}
+	st->muxes = ((rgb_out & 0x4000) && color.sum) || ((alpha_out & 0x4000) && alpha.sum);
+	port_plan_writes_of(st, rgb_out, color, alpha);
+}
+
+/* one of the final combiner's inputs, from its byte */
+static void port_plan_final_of(struct port_plan_final_input *in, unsigned byte)
+{
+	unsigned reg = byte & 15, alpha = (byte >> 4) & 1;
+	in->alpha = (unsigned char)alpha;
+	in->invert = (unsigned char)((byte >> 5) & 1);
+	in->slot = (unsigned char)(reg == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : reg == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : reg);
+	in->kind = reg == PORT_REG_V1R0 ? (alpha ? PORT_PLAN_FINAL_ZERO : PORT_PLAN_FINAL_SUM) :
+		reg == PORT_REG_EF ? (alpha ? PORT_PLAN_FINAL_ZERO : PORT_PLAN_FINAL_EF) : PORT_PLAN_FINAL_SLOT;
+}
+
+static inline __attribute__((always_inline)) port_vec port_plan_read(port_vec const *r,
+	struct port_plan_stage const *st, int k)
+{
+	struct port_plan_input in = st->input[k];
+	port_vec v;
+	if (in.whole == 1)
+		v = r[in.color_slot];
+	else if (in.whole == 2)
+		v = port_vsplat(r[in.color_slot][3]);
+	else
+	{
+		v = in.color_alpha ? port_vsplat(r[in.color_slot][3]) : r[in.color_slot];
+		v[3] = r[in.alpha_slot][in.alpha_lane];
+	}
+	if (in.clamp_all)
+		v = port_vclamp(v, 0.0f, 1.0f);
+	else if (!in.clamp_none)
+		v = port_vselect(st->clamp[k], port_vclamp(v, 0.0f, 1.0f), v);
+	if (!in.negate_none)
+		v = (port_vec)((port_ivec)v ^ st->negate[k]);
+	return v * st->factor[k] + st->bias[k];
+}
+
+/* a slot no pixel writes: the zero register, a constant's */
+static int port_plan_constant_slot(unsigned slot)
+{
+	return slot == PORT_REG_ZERO || slot >= PORT_PLAN_C0(0);
+}
+
+static inline __attribute__((always_inline)) port_vec port_plan_input_of(port_vec const *r,
+	struct port_plan_stage const *st, int k)
+{
+	return st->known[k] ? st->known_value[k] : port_plan_read(r, st, k);
+}
+
+/* a product of two inputs, a dot product's sum in the colour lanes */
+static inline __attribute__((always_inline)) port_vec port_plan_product(port_vec x, port_vec y, int dot)
+{
+	port_vec p = x * y;
+	if (dot)
+	{
+		float sum = p[0] + p[1] + p[2];
+		p[0] = p[1] = p[2] = sum;
+	}
+	return p;
+}
+
+static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r)
+{
+	int k;
+	for (k = 0; k < 4; k++)
+	{
+		st->known[k] = port_plan_constant_slot(st->input[k].color_slot) &&
+			port_plan_constant_slot(st->input[k].alpha_slot);
+		if (st->known[k])
+			st->known_value[k] = port_plan_read(r, st, k);
+	}
+	st->ab_known = st->known[0] && st->known[1];
+	st->cd_known = st->known[2] && st->known[3];
+	if (st->ab_known)
+		st->ab_value = port_plan_product(st->known_value[0], st->known_value[1], st->ab_dot);
+	if (st->cd_known)
+		st->cd_value = port_plan_product(st->known_value[2], st->known_value[3], st->cd_dot);
+	/* the same values in every lane, for the spans */
+	for (k = 0; k < 4; k++)
+	{
+		int part;
+		for (part = 0; part < 4; part++)
+			st->span_known[k][part] = port_vsplat(st->known[k] ? st->known_value[k][part] : 0.0f);
+		st->span_ab[k] = port_vsplat(st->ab_known ? st->ab_value[k] : 0.0f);
+		st->span_cd[k] = port_vsplat(st->cd_known ? st->cd_value[k] : 0.0f);
+	}
+}
+
+/* port_vfinal_input's */
+static inline __attribute__((always_inline)) port_vec port_plan_final_read(port_vec const *r,
+	struct port_plan_final_input in, port_vec sum, port_vec ef)
+{
+	port_vec value;
+	switch (in.kind)
+	{
+	case PORT_PLAN_FINAL_SUM: value = sum; break;
+	case PORT_PLAN_FINAL_EF: value = ef; break;
+	case PORT_PLAN_FINAL_ZERO: value = port_vsplat(0.0f); break;
+	default: value = in.alpha ? port_vsplat(r[in.slot][3]) : r[in.slot]; break;
+	}
+	value = port_vclamp(value, 0.0f, 1.0f);
+	return in.invert ? port_vsplat(1.0f) - value : value;
+}
+
+/* a final input that reads a constant alone (the zero register, a final
+   constant) or nothing (zero) */
+static int port_plan_final_constant(struct port_plan_final_input in)
+{
+	return in.kind == PORT_PLAN_FINAL_ZERO || (in.kind == PORT_PLAN_FINAL_SLOT && port_plan_constant_slot(in.slot));
+}
+
+static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r)
+{
+	port_vec zero = port_vsplat(0.0f);
+	int k;
+	plan->needs_sum = plan->needs_ef = 0;
+	for (k = 0; k < 6; k++)
+	{
+		plan->final_known[k] = port_plan_final_constant(plan->final[k]);
+		if (plan->final_known[k])
+			plan->final_value[k] = port_plan_final_read(r, plan->final[k], zero, zero);
+		if (k >= 2 && plan->final[k].kind == PORT_PLAN_FINAL_SUM)
+			plan->needs_sum = 1;
+		if (k >= 2 && plan->final[k].kind == PORT_PLAN_FINAL_EF)
+			plan->needs_ef = 1;
+	}
+	plan->abc_known = plan->final_known[2] && plan->final_known[3] && plan->final_known[4];
+	if (plan->abc_known)
+	{
+		port_vec a = plan->final_value[2], b = plan->final_value[3], c = plan->final_value[4];
+		plan->abc_value = a * b + (port_vsplat(1.0f) - a) * c;
+	}
+	/* the same values in every lane, for the spans */
+	for (k = 0; k < 6; k++)
+	{
+		int part;
+		for (part = 0; part < 4; part++)
+			plan->span_final[k][part] = port_vsplat(plan->final_known[k] ? plan->final_value[k][part] : 0.0f);
+	}
+	for (k = 0; k < 4; k++)
+		plan->span_abc[k] = port_vsplat(plan->abc_known ? plan->abc_value[k] : 0.0f);
+}
+
+/* a colour word as a vector */
+port_vec port_plan_color(DWORD word)
+{
+	float parts[4];
+	port_word_color(word, parts);
+	return port_vload(parts);
+}
+
+/* the program's constants, and what is made of them alone. Each band copies them
+   into its slots when it starts on the draw (port_pixel_plan_band) */
+static void port_plan_constants_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
+{
+	D3DPIXELSHADERDEF const *def = &state->definition;
+	int unique_c0 = (def->PSCombinerCount & 0x1000) != 0, unique_c1 = (def->PSCombinerCount & 0x10000) != 0;
+	port_vec known[PORT_PLAN_SLOTS], *r = plan->constants;
+	DWORD i;
+	for (i = 0; i < plan->count; i++)
+	{
+		r[PORT_PLAN_C0(i)] = port_plan_color(def->PSConstant0[unique_c0 ? i : 0]);
+		r[PORT_PLAN_C1(i)] = port_plan_color(def->PSConstant1[unique_c1 ? i : 0]);
+	}
+	r[PORT_PLAN_FINAL_C0] = port_plan_color(state->final_constants[0]);
+	r[PORT_PLAN_FINAL_C1] = port_plan_color(state->final_constants[1]);
+	memcpy(known, r, sizeof(known));
+	known[PORT_REG_ZERO] = port_vsplat(0.0f);
+	for (i = 0; i < plan->count; i++)
+		port_plan_known_of(&plan->stages[i], known);
+	port_plan_final_known_of(plan, known);
+}
+
+/* the registers (the slots below 16, a bit each) that the program names as an
+   input */
+unsigned port_plan_registers_of(struct port_pixel_plan const *plan)
+{
+	unsigned named = plan->g_slot < 16 ? 1u << plan->g_slot : 0;
+	DWORD i;
+	int k, part;
+	for (i = 0; i < plan->count; i++)
+		for (k = 0; k < 4; k++)
+			for (part = 0; part < 4; part++)
+				if (plan->stages[i].span[k][part].slot < 16)
+					named |= 1u << plan->stages[i].span[k][part].slot;
+	for (k = 0; k < 6; k++)
+		if (plan->final[k].kind == PORT_PLAN_FINAL_SLOT && plan->final[k].slot < 16)
+			named |= 1u << plan->final[k].slot;
+	return named;
+}
+
+/* the draw's pixel program, decoded */
+void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
+{
+	D3DPIXELSHADERDEF const *def = &state->definition;
+	unsigned const flags = def->PSFinalCombinerInputsEFG & 0xff, g = (def->PSFinalCombinerInputsEFG >> 8) & 0xff;
+	DWORD i;
+	plan->count = def->PSCombinerCount & 0xff;
+	if (plan->count > 8)
+		plan->count = 8;
+	plan->mux_msb = (def->PSCombinerCount & 0x100) != 0;
+	for (i = 0; i < plan->count; i++)
+		port_plan_stage_of(&plan->stages[i], def, i);
+	port_plan_final_of(&plan->final[0], (def->PSFinalCombinerInputsEFG >> 24) & 0xff);
+	port_plan_final_of(&plan->final[1], (def->PSFinalCombinerInputsEFG >> 16) & 0xff);
+	port_plan_final_of(&plan->final[2], (def->PSFinalCombinerInputsABCD >> 24) & 0xff);
+	port_plan_final_of(&plan->final[3], (def->PSFinalCombinerInputsABCD >> 16) & 0xff);
+	port_plan_final_of(&plan->final[4], (def->PSFinalCombinerInputsABCD >> 8) & 0xff);
+	port_plan_final_of(&plan->final[5], def->PSFinalCombinerInputsABCD & 0xff);
+	plan->g_slot = (g & 15) == PORT_REG_C0 ? PORT_PLAN_FINAL_C0 : (g & 15) == PORT_REG_C1 ? PORT_PLAN_FINAL_C1 : g & 15;
+	plan->g_lane = (g >> 4) & 1 ? 3 : 2;
+	plan->g_invert = (g >> 5) & 1;
+	plan->v1_invert = (flags & 0x40) != 0;
+	plan->r0_invert = (flags & 0x20) != 0;
+	plan->sum_clamp = (flags & 0x80) != 0;
+	/* (nothing sets the fog's colour while a draw is drawn) */
+	plan->fog_color = port_plan_color(port_pixel_fog_word() | 0xff000000u);
+	port_plan_constants_of(plan, state);
+	plan->span_zero = (port_plan_registers_of(plan) | 1u << PORT_REG_R0) &
+		~((1u << PORT_REG_V0) | (1u << PORT_REG_V1) | (1u << PORT_REG_FOG) | (0xfu << PORT_REG_T0));
+}
+
+/* ---- one pixel ---- */
+
+static inline __attribute__((always_inline)) void port_plan_stage_run(struct port_pixel_plan const *plan,
+	struct port_plan_stage const *st, port_vec *r)
+{
+	port_vec ab = port_vsplat(0.0f), cd = port_vsplat(0.0f), sum = port_vsplat(0.0f), value;
+	int w;
+	if (st->need_ab)
+		ab = st->ab_known ? st->ab_value :
+			port_plan_product(port_plan_input_of(r, st, 0), port_plan_input_of(r, st, 1), st->ab_dot);
+	if (st->need_cd)
+		cd = st->cd_known ? st->cd_value :
+			port_plan_product(port_plan_input_of(r, st, 2), port_plan_input_of(r, st, 3), st->cd_dot);
+	if (st->need_sum)
+	{
+		sum = ab + cd;
+		if (st->muxes)
+		{
+			/* R0's alpha chooses (as the stage found it): its top bit or
+			   its low bit */
+			unsigned r0a = (unsigned)port_plan_whole_of(plan, port_clamp(r[PORT_REG_R0][3], 0.0f, 1.0f) * 255.0f);
+			int choose_cd = plan->mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+			sum = port_vselect(st->mux, choose_cd ? cd : ab, sum);
+		}
+		sum = port_vclamp((sum - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+	}
+	/* AB and CD scaled when a write keeps them (the values no write reads
+	   are not worked out) */
+	if (st->need_ab && st->keep_ab)
+		ab = port_vclamp((ab - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+	if (st->need_cd && st->keep_cd)
+		cd = port_vclamp((cd - st->scale_bias) * st->scale_factor, -1.0f, 1.0f);
+	for (w = 0; w < st->writes; w++)
+	{
+		struct port_plan_write const *write = &st->write[w];
+		switch (write->source)
+		{
+		case PORT_PLAN_AB: value = ab; break;
+		case PORT_PLAN_CD: value = cd; break;
+		case PORT_PLAN_SUM: value = sum; break;
+		case PORT_PLAN_AB_BLUE: value = port_vsplat(ab[2]); break;
+		default: value = port_vsplat(cd[2]); break;
+		}
+		r[write->slot] = port_vselect(write->lanes, value, r[write->slot]);
+	}
+}
+
+static inline __attribute__((always_inline)) port_vec port_plan_final_input(struct port_pixel_plan const *plan,
+	port_vec const *r, int k, port_vec sum, port_vec ef)
+{
+	return plan->final_known[k] ? plan->final_value[k] : port_plan_final_read(r, plan->final[k], sum, ef);
+}
+
+void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4])
+{
+	port_vec zero = port_vsplat(0.0f), e, f, v1, r0, sum = zero, ef = zero, a, b, c, d, rgb;
+	float g;
+	DWORD i;
+	for (i = 0; i < plan->count; i++)
+		port_plan_stage_run(plan, &plan->stages[i], r);
+	/* V1 + R0 and E times F where an input reads them (an input reads
+	   either or neither) */
+	if (plan->needs_ef)
+	{
+		e = port_plan_final_input(plan, r, 0, zero, zero);
+		f = port_plan_final_input(plan, r, 1, zero, zero);
+		ef = e * f;
+	}
+	if (plan->needs_sum)
+	{
+		v1 = port_vclamp(r[PORT_REG_V1], 0.0f, 1.0f);
+		r0 = port_vclamp(r[PORT_REG_R0], 0.0f, 1.0f);
+		if (plan->v1_invert)
+			v1 = port_vsplat(1.0f) - v1;
+		if (plan->r0_invert)
+			r0 = port_vsplat(1.0f) - r0;
+		sum = v1 + r0;
+		if (plan->sum_clamp)
+			sum = port_vclamp(sum, 0.0f, 1.0f);
+	}
+	d = port_plan_final_input(plan, r, 5, sum, ef);
+	g = port_clamp(r[plan->g_slot][plan->g_lane], 0.0f, 1.0f);
+	if (plan->g_invert)
+		g = 1.0f - g;
+	if (plan->abc_known)
+		rgb = port_vclamp(plan->abc_value + d, 0.0f, 1.0f);
+	else
+	{
+		a = port_plan_final_input(plan, r, 2, sum, ef);
+		b = port_plan_final_input(plan, r, 3, sum, ef);
+		c = port_plan_final_input(plan, r, 4, sum, ef);
+		rgb = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
+	}
+	out[0] = rgb[0];
+	out[1] = rgb[1];
+	out[2] = rgb[2];
+	out[3] = port_clamp(g, 0.0f, 1.0f);
+}
+
+/* ---- spans: PORT_SPAN pixels through the combiners together ----
+
+   port_plan_combine takes a pixel through the combiners with the four
+   parts of a register (red, green, blue, alpha) in the four lanes of a
+   vector, and decides each of the plan's choices (which slot and part an
+   input reads, a clamp, a sign, a write's lanes) again at every pixel. A
+   span turns that round: the four lanes are four pixels of a row, a
+   register is four vectors (its parts), and each choice is made once for
+   the span's pixels. Each pixel's value in each lane goes through exactly
+   the steps port_plan_stage_run and port_plan_combine give it, on the
+   same values, in the same order (a lane step of the plan is the same
+   step on the part's vector of pixels; a dot product's sum is the red
+   plus the green, plus the blue, as there), so every pixel's colour is
+   the plan's, bit for bit, which the check compares with the
+   interpreter's at every pixel.
+
+   graphics_raster.c gives each pixel of a span to
+   port_pixel_plan_span_pixel right after the pixel's level of detail, in
+   the pixel's turn: its textures are read and its inputs kept (the
+   textures read the level of detail and the places the raster stage set
+   for that pixel). After the span's last pixel, or at the end of a row,
+   port_pixel_plan_span_shade runs the combiners on the span and gives
+   each pixel's colour back; the raster stage then finishes the pixels in
+   their order (the alpha test, the blend, the tests and writes after:
+   the span's pixels are different pixels of one triangle, so none of
+   these reads what another of them writes). A span of fewer pixels fills
+   its other lanes with its first pixel's inputs, worked out and never
+   kept. */
+
+int port_pixel_plan_spans(struct port_pixel_plan const *plan)
+{
+	return plan->spans;
+}
+
+void port_pixel_plan_span_pixel(struct port_pixel_plan *plan, unsigned band, unsigned lane,
+	struct port_pixel_state const *state, float const diffuse[4], float const specular[4], float const texture[4][4],
+	float fog)
+{
+	struct port_plan_band *b = &port_plan_bands[band];
+	port_vec t[16], fog_register;
+	DWORD stage;
+	/* port_pixel_shade's registers before the combiners: the texture
+	   stages read and set only T0 to T3, which start at 0 */
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		t[PORT_REG_T0 + stage] = port_vsplat(0.0f);
+	b->span_in[0][lane] = port_vclamp(port_vload(diffuse), 0.0f, 1.0f);
+	b->span_in[1][lane] = port_vclamp(port_vload(specular), 0.0f, 1.0f);
+	fog_register = plan->fog_color;
+	if (plan->fog)
+		fog_register[3] = port_clamp(fog, 0.0f, 1.0f);
+	b->span_in[2][lane] = fog_register;
+	if (plan->flat)
+		port_plan_textures_flat(plan, b, state, texture, t);
+	else
+		port_plan_textures(plan, b, state, texture, t);
+	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
+		b->span_in[3 + stage][lane] = t[PORT_REG_T0 + stage];
+	state->counts->shaded++;
+	if (plan->check)
+	{
+		/* the interpreter at the pixel's own level of detail and places */
+		memcpy(b->shadow.lods, state->lods, sizeof(b->shadow.lods));
+		memcpy(b->shadow.point, state->point, sizeof(b->shadow.point));
+		b->shadow.point_set = state->point_set;
+		port_pixel_shade(&b->shadow, diffuse, specular, texture, fog, b->span_reference[lane]);
+	}
+}
+
+/* port_plan_read's steps on one part (its lane) for the span's pixels */
+static inline __attribute__((always_inline)) port_vec port_span_read(port_vec (*s)[4], struct port_plan_stage const *st,
+	int k, int lane)
+{
+	struct port_span_part part = st->span[k][lane];
+	port_vec v = s[part.slot][part.part];
+	if (part.clamp)
+		v = port_vclamp(v, 0.0f, 1.0f);
+	if (part.negate)
+		v = (port_vec)((port_ivec)v ^ (port_ivec){ (int)0x80000000u, (int)0x80000000u, (int)0x80000000u,
+			(int)0x80000000u });
+	return v * st->span_factor[k][lane] + st->span_bias[k][lane];
+}
+
+/* port_plan_input_of's: an input's four parts */
+static inline __attribute__((always_inline)) void port_span_input(port_vec (*s)[4], struct port_plan_stage const *st,
+	int k, port_vec out[4])
+{
+	int part;
+	if (st->known[k])
+		for (part = 0; part < 4; part++)
+			out[part] = st->span_known[k][part];
+	else
+		for (part = 0; part < 4; part++)
+			out[part] = port_span_read(s, st, k, part);
+}
+
+/* port_plan_product's: the parts' products, a dot product's sum (red
+   plus green, plus blue) in the colour parts */
+static inline __attribute__((always_inline)) void port_span_product(port_vec const x[4], port_vec const y[4], int dot,
+	port_vec out[4])
+{
+	int part;
+	for (part = 0; part < 4; part++)
+		out[part] = x[part] * y[part];
+	if (dot)
+	{
+		port_vec sum = out[0] + out[1] + out[2];
+		out[0] = out[1] = out[2] = sum;
+	}
+}
+
+/* port_plan_stage_run's steps, part by part */
+static inline __attribute__((always_inline)) void port_span_stage_run(struct port_pixel_plan const *plan,
+	struct port_plan_stage const *st, port_vec (*s)[4])
+{
+	port_vec ab[4], cd[4], sum[4], x[4], y[4];
+	int part, w;
+	if (st->need_ab)
+	{
+		if (st->ab_known)
+			for (part = 0; part < 4; part++)
+				ab[part] = st->span_ab[part];
+		else
+		{
+			port_span_input(s, st, 0, x);
+			port_span_input(s, st, 1, y);
+			port_span_product(x, y, st->ab_dot, ab);
+		}
+	}
+	if (st->need_cd)
+	{
+		if (st->cd_known)
+			for (part = 0; part < 4; part++)
+				cd[part] = st->span_cd[part];
+		else
+		{
+			port_span_input(s, st, 2, x);
+			port_span_input(s, st, 3, y);
+			port_span_product(x, y, st->cd_dot, cd);
+		}
+	}
+	if (st->need_sum)
+	{
+		for (part = 0; part < 4; part++)
+			sum[part] = ab[part] + cd[part];
+		if (st->muxes)
+		{
+			/* each pixel's R0 alpha chooses, as the stage found it */
+			port_ivec choose;
+			int pixel;
+			for (pixel = 0; pixel < PORT_SPAN; pixel++)
+			{
+				unsigned r0a = (unsigned)port_plan_whole_of(plan, port_clamp(s[PORT_REG_R0][3][pixel], 0.0f, 1.0f) * 255.0f);
+				int choose_cd = plan->mux_msb ? (r0a & 0x80) != 0 : (r0a & 1) != 0;
+				choose[pixel] = choose_cd ? -1 : 0;
+			}
+			for (part = 0; part < 4; part++)
+				if (st->mux[part])
+					sum[part] = port_vselect(choose, cd[part], ab[part]);
+		}
+		for (part = 0; part < 4; part++)
+			sum[part] = port_vclamp((sum[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+	}
+	/* as port_plan_stage_run, AB and CD scaled when a write keeps them */
+	if (st->need_ab && st->keep_ab)
+		for (part = 0; part < 4; part++)
+			ab[part] = port_vclamp((ab[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+	if (st->need_cd && st->keep_cd)
+		for (part = 0; part < 4; part++)
+			cd[part] = port_vclamp((cd[part] - st->span_scale_bias[part]) * st->span_scale_factor[part], -1.0f, 1.0f);
+	for (w = 0; w < st->writes; w++)
+	{
+		struct port_plan_write const *write = &st->write[w];
+		for (part = 0; part < 4; part++)
+		{
+			port_vec value;
+			if (!write->lanes[part])
+				continue;
+			switch (write->source)
+			{
+			case PORT_PLAN_AB: value = ab[part]; break;
+			case PORT_PLAN_CD: value = cd[part]; break;
+			case PORT_PLAN_SUM: value = sum[part]; break;
+			case PORT_PLAN_AB_BLUE: value = ab[2]; break;
+			default: value = cd[2]; break;
+			}
+			s[write->slot][part] = value;
+		}
+	}
+}
+
+/* port_plan_final_read's and port_plan_final_input's, on one part */
+static inline __attribute__((always_inline)) port_vec port_span_final_input(struct port_pixel_plan const *plan,
+	port_vec (*s)[4], int k, int part, port_vec sum, port_vec ef)
+{
+	struct port_plan_final_input in = plan->final[k];
+	port_vec value;
+	if (plan->final_known[k])
+		return plan->span_final[k][part];
+	switch (in.kind)
+	{
+	case PORT_PLAN_FINAL_SUM: value = sum; break;
+	case PORT_PLAN_FINAL_EF: value = ef; break;
+	case PORT_PLAN_FINAL_ZERO: value = port_vsplat(0.0f); break;
+	default: value = s[in.slot][in.alpha ? 3 : part]; break;
+	}
+	value = port_vclamp(value, 0.0f, 1.0f);
+	return in.invert ? port_vsplat(1.0f) - value : value;
+}
+
+/* port_plan_combine's steps, part by part: the colour's three parts and
+   the alpha */
+void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], port_vec out[4])
+{
+	port_vec zero = port_vsplat(0.0f), g;
+	DWORD i;
+	int part;
+	for (i = 0; i < plan->count; i++)
+		port_span_stage_run(plan, &plan->stages[i], s);
+	for (part = 0; part < 3; part++)
+	{
+		port_vec sum = zero, ef = zero, d;
+		if (plan->needs_ef)
+		{
+			port_vec e = port_span_final_input(plan, s, 0, part, zero, zero);
+			port_vec f = port_span_final_input(plan, s, 1, part, zero, zero);
+			ef = e * f;
+		}
+		if (plan->needs_sum)
+		{
+			port_vec v1 = port_vclamp(s[PORT_REG_V1][part], 0.0f, 1.0f);
+			port_vec r0 = port_vclamp(s[PORT_REG_R0][part], 0.0f, 1.0f);
+			if (plan->v1_invert)
+				v1 = port_vsplat(1.0f) - v1;
+			if (plan->r0_invert)
+				r0 = port_vsplat(1.0f) - r0;
+			sum = v1 + r0;
+			if (plan->sum_clamp)
+				sum = port_vclamp(sum, 0.0f, 1.0f);
+		}
+		d = port_span_final_input(plan, s, 5, part, sum, ef);
+		if (plan->abc_known)
+			out[part] = port_vclamp(plan->span_abc[part] + d, 0.0f, 1.0f);
+		else
+		{
+			port_vec a = port_span_final_input(plan, s, 2, part, sum, ef);
+			port_vec b = port_span_final_input(plan, s, 3, part, sum, ef);
+			port_vec c = port_span_final_input(plan, s, 4, part, sum, ef);
+			out[part] = port_vclamp(a * b + (port_vsplat(1.0f) - a) * c + d, 0.0f, 1.0f);
+		}
+	}
+	g = port_vclamp(s[plan->g_slot][plan->g_lane], 0.0f, 1.0f);
+	if (plan->g_invert)
+		g = port_vsplat(1.0f) - g;
+	out[3] = port_vclamp(g, 0.0f, 1.0f);
+}
+
+void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
+	struct port_pixel_state const *state, float out[][4])
+{
+	struct port_plan_band *b = &port_plan_bands[band];
+	port_vec (*s)[4] = b->s, parts[4], pixels[4];
+	unsigned k, lane;
+	int part;
+	/* the lanes past the span's pixels take its first pixel's inputs */
+	for (lane = lanes; lane < PORT_SPAN; lane++)
+		for (k = 0; k < PORT_SPAN_INPUTS; k++)
+			b->span_in[k][lane] = b->span_in[k][0];
+	/* port_pixel_plan_shade's registers: 0 (those the program reads
+	   before the inputs set them: the plan's span_zero), then the inputs */
+	for (k = 0; k < 16; k++)
+		if (plan->span_zero & (1u << k))
+			for (part = 0; part < 4; part++)
+				s[k][part] = port_vsplat(0.0f);
+	port_span_turn(b->span_in[0], s[PORT_REG_V0]);
+	port_span_turn(b->span_in[1], s[PORT_REG_V1]);
+	port_span_turn(b->span_in[2], s[PORT_REG_FOG]);
+	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
+		port_span_turn(b->span_in[3 + k], s[PORT_REG_T0 + k]);
+	/* R0 starts with stage 0's alpha */
+	s[PORT_REG_R0][3] = s[PORT_REG_T0][3];
+	/* the draw's machine code, when it has one; under its check both, from
+	   the same registers, port_span_combine's parts kept */
+	if (!plan->code)
+		port_span_combine(plan, s, parts);
+	else if (!plan->code_check)
+	{
+		plan->code(s);
+		memcpy(parts, &b->span_work[12], sizeof(parts));
+	}
+	else
+	{
+		memcpy(b->span_saved, s, sizeof(b->span_saved));
+		plan->code(s);
+		memcpy(pixels, &b->span_work[12], sizeof(pixels));
+		memcpy(s, b->span_saved, sizeof(b->span_saved));
+		port_span_combine(plan, s, parts);
+		b->code_compared++;
+		if (memcmp(pixels, parts, sizeof(parts)) != 0)
+			b->code_different++;
+	}
+	port_span_turn(parts, pixels);
+	/* all four rows (the caller's array has four and reads LANES of
+	   them): a copy of a known size, made in line */
+	memcpy(out, pixels, sizeof(pixels));
+	if (plan->check)
+		for (lane = 0; lane < lanes; lane++)
+		{
+			b->compared++;
+			if (memcmp(b->span_reference[lane], out[lane], 4 * sizeof(float)) != 0)
+			{
+				b->colour_different++;
+				port_plan_report_difference("a colour (span)", state, out[lane], b->span_reference[lane]);
+			}
+		}
+}

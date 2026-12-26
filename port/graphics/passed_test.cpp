@@ -1,7 +1,7 @@
 /* port/graphics/passed_test.cpp: the device's own list of what the game sets
    and it passes over (graphics_passed.c, HALO2_PORT_PASSED_OVER). One small
    scene, which test.py runs with the setting and without it; the program's
-   word says which ("on", "off", "stop").
+   word says which ("on", "off", "stop", "beside").
 
    on    each of a set's four kinds is counted as its kind: a state the
          drawing code reads with a value it knows, a state it does not read
@@ -18,6 +18,9 @@
    stop  as on, and the program ends without its exit-time functions, as a
          run the port stops does: test.py looks for the list in its file
          (there with the list written as the run goes, not there without)
+   beside  as on, and another thread ends the program while this one goes
+         on drawing, as a closed window does. The list written then is put
+         aside, for test.py to look at (it is whole), and none comes after it
 
    Both print the scene's pixels (the lines "note pixel"), which test.py
    holds against each other: counting changes no pixel.
@@ -391,10 +394,35 @@ static void calls_counted_apart(void)
 		others[0] == 1 && others[1] == 1 && others[2] == 1);
 }
 
+/* registered before the list's own exit-time function, so it runs after it: the list as that function left it, put
+   aside, and time for the drawing thread to write another */
+extern "C" int __cdecl atexit(void (__cdecl *function)(void));
+extern "C" int __cdecl rename(const char *from, const char *to);
+static void __cdecl put_aside(void)
+{
+	char const *path = getenv("HALO2_PORT_PASSED_OVER");
+	char aside[1100];
+	sprintf(aside, "%s.last", path);
+	rename(path, aside);
+	usleep(200000);
+}
+
+/* the program's end on a thread of its own, once the other has drawn for a moment */
+extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
+static void *__cdecl ends(void *)
+{
+	usleep(100000);
+	port_vulkan_end();
+	exit(test_failures != 0);
+	return NULL;
+}
+
 int main(int count, char **words)
 {
-	int stop = count > 1 && !strcmp(words[1], "stop");
-	int on = stop || (count > 1 && !strcmp(words[1], "on"));
+	int stop = count > 1 && !strcmp(words[1], "stop"), beside = count > 1 && !strcmp(words[1], "beside");
+	int on = stop || beside || (count > 1 && !strcmp(words[1], "on"));
+	if (beside)
+		atexit(put_aside);
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = 0;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&device);
@@ -422,6 +450,14 @@ int main(int count, char **words)
 	{
 		fflush(NULL);
 		_exit(test_failures != 0);
+	}
+	if (beside)
+	{
+		unsigned long thread;
+		if (pthread_create(&thread, NULL, ends, NULL) != 0)
+			return 1;
+		for (;;)
+			sheet(300, 300, 0xff00ff00);
 	}
 	return test_end();
 }

@@ -86,7 +86,7 @@ static int port_vk_flush(int why)
 		port_vulkan_images[i].staging_busy = 0;
 	port_vk_carry_busy.count = 0;
 	port_vk_carry_all_busy = 0;
-	port_vk_vertex_used = 0;
+	port_vk_corners_given();
 	port_vk_pixel_flushed();
 	port_vk_queries_read();
 	return 1;
@@ -140,7 +140,7 @@ static int port_vk_give(int present)
 		/* this buffer's part of every ring, from its start; its
 		   descriptor sets go once the host device has finished what the
 		   buffer last held (port_vk_begin) */
-		port_vk_vertex_used = 0;
+		port_vk_corners_given();
 		port_vk_pixel_flushed();
 	}
 	return 1;

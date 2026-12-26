@@ -1,6 +1,5 @@
-// port/compat/console_results/names_for_the_browser.cpp: the reply to anybody on the network who looks for games has
-// 32 bytes for each player's name (src/network_session_description.cpp). The console's code sends behind the end of a
-// name what lay there.
+// Capture the player name sent in a reply to the game browser. The rest of the 32-byte field must be zero after
+// the UTF-8 name.
 
 #include "../../../src/network_session_description.cpp"
 #include "../../../src/utf8_string.cpp"

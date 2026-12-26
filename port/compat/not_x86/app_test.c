@@ -1,9 +1,10 @@
-/* An ordinary PIE, deliberately linked without the game. */
+/* Load the game as an app does. Check pause, restart and the host after shutdown. */
 #define _GNU_SOURCE
 #include "app.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#include <limits.h>
 #include <malloc.h>
 #include <signal.h>
 #include <stdio.h>
@@ -95,9 +96,10 @@ static int descriptors(void)
    name that Android gives the memory. */
 #define PLACE_END 0x84000000ul
 #define RANGE_TAIL (PLACE_END + 16384)
-static unsigned char *java_range(uintptr_t start)
+#define JAVA_HEAP_NAME "dalvik-free list large object space"
+static unsigned char *java_range(uintptr_t start, const char *name)
 {
-	int file = memfd_create("dalvik-free list large object space", MFD_CLOEXEC);
+	int file = memfd_create(name, MFD_CLOEXEC);
 	const int mode = PROT_READ | PROT_WRITE, flags = MAP_PRIVATE | MAP_FIXED_NOREPLACE;
 	CHECK(file >= 0 && !ftruncate(file, PLACE_END - start));
 	unsigned char *range = mmap((void *)start, PLACE_END - start, mode, flags, file, 0);
@@ -112,12 +114,16 @@ static unsigned char *java_range(uintptr_t start)
    empty. It keeps away from pages in use and from the range's beginning. */
 static void check_java_range(void)
 {
-	static const struct { uintptr_t start, used; int runs; } cases[] = {
-		{0x78000000, 0x81000000, 0}, {0x7e000000, 0, 0}, {0x78000000, 0, 2}
+	static const struct { uintptr_t start, used; int runs; const char *name; } cases[] = {
+		{0x78000000, 0x81000000, 0, JAVA_HEAP_NAME},
+		{0x7e000000, 0, 0, JAVA_HEAP_NAME},
+		{0x78000000, 0, 0, JAVA_HEAP_NAME " backup"},
+		{0x78000000, 0, 2, JAVA_HEAP_NAME}
 	};
 	for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++)
 	{
-		unsigned char *range = java_range(cases[i].start), *used = (unsigned char *)cases[i].used;
+		unsigned char *range = java_range(cases[i].start, cases[i].name);
+		unsigned char *used = (unsigned char *)cases[i].used;
 		if (used)
 			*used = 43;
 		for (int run = 0; run < (cases[i].runs ? cases[i].runs : 1); run++)
@@ -126,7 +132,7 @@ static void check_java_range(void)
 			if (run)
 			{
 				CHECK(!munmap(range, PLACE_END - cases[i].start) && !munmap((void *)RANGE_TAIL, 16384));
-				range = java_range(cases[i].start);
+				range = java_range(cases[i].start, cases[i].name);
 			}
 			CHECK(!game.start(wanted.settings, wanted.count));
 			while (game.status().state != PORT_ENDED && game.status().frames < 2)
@@ -272,7 +278,7 @@ static void open_library(const char *path)
 	CHECK(game.status().state == PORT_IDLE);
 }
 
-/* NAME=value words; room for one more setting is behind them */
+/* Leave one extra setting for the run that ends by itself. */
 static void read_words(int count, char **words)
 {
 	wanted.settings = calloc(count + 1, sizeof(*wanted.settings));
@@ -289,7 +295,12 @@ static void read_words(int count, char **words)
 		if (!strcmp(words[i], "HALO2_PORT_SOUND_WAV"))
 			wanted.sound = value;
 		if (!strcmp(words[i], "TEST_FRAMES"))
-			wanted.frames = atoi(value);
+		{
+			char *end;
+			unsigned long frames = strtoul(value, &end, 10);
+			CHECK(*value >= '0' && *value <= '9' && !*end && frames <= UINT_MAX);
+			wanted.frames = frames;
+		}
 		if (!strcmp(words[i], "HALO2_PORT_TEST_OCCUPY"))
 			wanted.moved = !strcmp(value, "1");
 	}
@@ -342,7 +353,10 @@ static void check_pause(void)
 	printf("PASS pause at frame %lu, %lu ns, %u stacks, %u mappings\n", p.frames, p.nanoseconds, p.stacks, p.mappings);
 	CHECK(!game.resume());
 	while (game.status().frames < p.frames + 3)
+	{
+		CHECK(game.status().state != PORT_ENDED);
 		usleep(10000);
+	}
 	CHECK(game.status().nanoseconds > p.nanoseconds);
 	puts("PASS resume");
 }

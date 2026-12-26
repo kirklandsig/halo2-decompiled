@@ -1,5 +1,5 @@
-/* The library's real outer link with static Bionic. No window, log
-   service or audio server in qemu-user. */
+/* Start the Android library twice under QEMU with static Bionic.
+   Stand-ins supply the log and window calls without Android services. */
 #define _GNU_SOURCE
 #include "app.h"
 #include "screen.h"

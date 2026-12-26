@@ -1,4 +1,5 @@
-// port/compat/two_forms/light_view.cpp: a light's view, light_build_projection_constants.
+// Compare the projection constants for each light mode. The console treats every
+// mode except depth from the near plane as depth from the light.
 // @part a agree: a light's view, the two modes that the source names
 // @part b differ: a light's view, any other mode
 
@@ -15,8 +16,8 @@ extern "C" void __cdecl port_assume_reached(char const *, int, char const *) {}
 struct s_port_view
 {
 	s_light_projection_constants result;
-	vector4f old20, old30;
-	long mode;
+	vector4f unshifted_u, unshifted_v;
+	long halving_count;
 };
 
 static void port_view(s_port_view *out, s_light_shape_view *source, s_light_frame_view *camera, short view_mode,
@@ -27,7 +28,8 @@ static void port_view(s_port_view *out, s_light_shape_view *source, s_light_fram
 	memset(out, 0, sizeof(*out));
 	flags.projection_mode = view_mode;
 	port_dirty((long)port_step());
-	light_build_projection_constants(source, &out->result, camera, &flags, a, b, 1.5f, &out->mode, &out->old20, &out->old30);
+	light_build_projection_constants(source, &out->result, camera, &flags, a, b, 1.5f,
+		&out->halving_count, &out->unshifted_u, &out->unshifted_v);
 }
 
 static void port_test(void)
@@ -46,11 +48,12 @@ static void port_test(void)
 			((real *)&camera)[j] = port_between(-1.0f, 1.0f);
 		for (int j = 0; j < 6; j++)
 			((real *)colour)[j] = port_between(0.0f, 2.0f);
-		source.kind = mode == 1 ? 2 : i & 4 ? 2 : 0; /* mode 1 is for the second shape alone */
+		source.kind = mode == _light_depth_from_near_plane ? _light_kind_widening :
+			i & 4 ? _light_kind_widening : _light_kind_sphere;
 		port_view(&view, &source, &camera, mode, &colour[0], &colour[1]);
-		port_view(&second, &source, &camera, 2, &colour[0], &colour[1]);
-		/* the console tests for mode 1 alone: any other gives what mode 2 gives */
+		port_view(&second, &source, &camera, _light_depth_from_light, &colour[0], &colour[1]);
 		for (unsigned int j = 0; j < sizeof(view) / 4; j++)
-			port_put(mode == 1 || mode == 2 ? 'a' : 'b', mode != 1, ((long *)&second)[j], ((long *)&view)[j]);
+			port_put(mode == _light_depth_from_near_plane || mode == _light_depth_from_light ? 'a' : 'b',
+				mode != _light_depth_from_near_plane, ((long *)&second)[j], ((long *)&view)[j]);
 	}
 }

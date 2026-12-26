@@ -1,10 +1,7 @@
-/* port/compat/x86_in_c_test_blocks.h: a function around each of the game's
-   assembly blocks, for x86_in_c_test.cpp, which includes this twice: once with
-   the blocks of the game's source (CALLED 0), and once with what
-   port/compat/not_x86/source.py puts in their place (CALLED 1).
-   x86_in_c_test.py writes the files that IN names. The names of variables and
-   labels in them are this file's, not the source's: its BLOCKS gives each block
-   and call the ones that stand here. */
+/* Wrap each assembly block and its replacement in matching functions.
+   x86_in_c_test.cpp includes this header once per form. IN selects the
+   generated file and CALLED selects the calling convention for product.
+   BLOCKS in x86_in_c_test.py supplies the local names used in each file. */
 
 BLOCK long real_to_long(real value)
 {
@@ -92,6 +89,7 @@ BLOCK dword pixel32(real t, dword second, dword first)
 }
 BLOCK dword checksum(void const *buffer, dword count)
 {
+	enum { ahead = 0x108 };
 	byte seed[8];
 #include IN(checksum)
 }

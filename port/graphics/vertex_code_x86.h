@@ -13,7 +13,7 @@
      for a move of several parts);
    - the position's temporary is output 0 itself: the loops copy output 0 into it before a step that names it and back
      after one that writes it, and an output the step writes there too is then lost, which the code leaves out;
-   - the scalar operations that may need the C library (5 to 7) go through a call, a group at a time, with the loops' own
+   - the scalar operations that may need the C library go through a call, a group at a time, with the loops' own
      arithmetic.
    A group is one after another rather than each step over every group: no lane reads another's numbers, and the address
    register is a row of the group's own. */
@@ -159,23 +159,23 @@ static void port_rc_vector(struct port_row_writer *c, unsigned xmm, int i)
 {
 	switch (c->step->vector_op)
 	{
-	case 1:
+	case PORT_VECTOR_MOVE:
 		port_rc_load(c, xmm, 0, i);
 		break;
-	case 2:
+	case PORT_VECTOR_MULTIPLY:
 		port_rc_load(c, xmm, 0, i);
 		port_rc_with(c, PORT_RC_MUL, xmm, 1, i, 1);
 		break;
-	case 3:
+	case PORT_VECTOR_ADD:
 		port_rc_load(c, xmm, 0, i);
 		port_rc_with(c, PORT_RC_ADD, xmm, 2, i, 1);
 		break;
-	case 4:
+	case PORT_VECTOR_MULTIPLY_ADD:
 		port_rc_load(c, xmm, 0, i);
 		port_rc_with(c, PORT_RC_MUL, xmm, 1, i, 1);
 		port_rc_with(c, PORT_RC_ADD, xmm, 2, i, 1);
 		break;
-	case 8:
+	case PORT_VECTOR_DISTANCE:
 		if (i == 0)
 			port_rc_address(c, PORT_RC_LOAD, xmm, &port_row_code_one);
 		else
@@ -183,11 +183,11 @@ static void port_rc_vector(struct port_row_writer *c, unsigned xmm, int i)
 		if (i == 1)
 			port_rc_with(c, PORT_RC_MUL, xmm, 1, 1, 1);
 		break;
-	case 9:
+	case PORT_VECTOR_LEAST:
 		port_rc_load(c, xmm, 0, i);
 		port_rc_with(c, PORT_RC_MIN, xmm, 1, i, 1);
 		break;
-	case 10:
+	case PORT_VECTOR_MOST:
 		/* a >= b ? a : b, as b <= a: not the host's maximum, which takes
 		   the second of two zeros */
 		port_rc_load(c, xmm, 0, i);
@@ -199,9 +199,9 @@ static void port_rc_vector(struct port_row_writer *c, unsigned xmm, int i)
 		port_rc_registers(c, PORT_RC_AND_NOT, 2, 1);
 		port_rc_registers(c, PORT_RC_OR, xmm, 2);
 		break;
-	case 11: case 12:
+	case PORT_VECTOR_BELOW: case PORT_VECTOR_NOT_BELOW:
 	{
-		int const less = c->step->vector_op == 11;
+		int const less = c->step->vector_op == PORT_VECTOR_BELOW;
 		port_rc_load(c, xmm, less ? 0 : 1, i);
 		port_rc_load(c, 1, less ? 1 : 0, i);
 		port_rc_registers(c, PORT_RC_COMPARE, xmm, 1);
@@ -209,7 +209,7 @@ static void port_rc_vector(struct port_row_writer *c, unsigned xmm, int i)
 		port_rc_address(c, PORT_RC_AND, xmm, &port_row_code_one);
 		break;
 	}
-	case 13:
+	case PORT_VECTOR_ADDRESS:
 		/* an output of the address register's step takes zeros */
 		port_rc_zero(c, xmm);
 		break;
@@ -219,7 +219,7 @@ static void port_rc_vector(struct port_row_writer *c, unsigned xmm, int i)
 	}
 }
 
-/* the dot products (5 to 7), in the loops' order; the register the sum is
+/* the dot products, in the loops' order; the register the sum is
    in (0 to 3 are used) */
 static unsigned port_rc_dot(struct port_row_writer *c)
 {
@@ -231,9 +231,9 @@ static unsigned port_rc_dot(struct port_row_writer *c)
 	port_rc_load(c, 2, 0, 2);
 	port_rc_with(c, PORT_RC_MUL, 2, 1, 2, 3);
 	port_rc_registers(c, PORT_RC_ADD, 2, 0);
-	if (c->step->vector_op == 5)
+	if (c->step->vector_op == PORT_VECTOR_DOT3)
 		return 2;
-	if (c->step->vector_op == 6)
+	if (c->step->vector_op == PORT_VECTOR_DOT_POINT)
 	{
 		port_rc_with(c, PORT_RC_ADD, 2, 1, 3, 3);
 		return 2;
@@ -498,16 +498,16 @@ static int port_rc_scalar(struct port_row_writer *c, unsigned xmm)
 {
 	switch (c->step->scalar_op)
 	{
-	case 1:
+	case PORT_SCALAR_MOVE:
 		return port_rc_scalar_move(c, xmm);
-	case 2:
+	case PORT_SCALAR_OVER:
 		port_rc_address(c, PORT_RC_LOAD, xmm, &port_row_code_one);
 		port_rc_with(c, PORT_RC_DIV, xmm, 2, 0, 1);
 		return 0;
-	case 3:
+	case PORT_SCALAR_OVER_HELD:
 		port_rc_scalar_rcc(c, xmm);
 		return 0;
-	case 4:
+	case PORT_SCALAR_OVER_ROOT:
 		port_rc_address(c, PORT_RC_LOAD, 1, &port_row_code_sign);
 		port_rc_with(c, PORT_RC_AND_NOT, 1, 2, 0, 2);
 		port_rc_registers(c, PORT_RC_SQRT, 1, 1);
@@ -545,7 +545,8 @@ static void port_rc_vector_result(struct port_row_writer *c)
 {
 	struct port_row_step const *s = c->step;
 	struct port_rc_rows const to = port_rc_rows_of(s, 0);
-	int const dot = s->vector_op >= 5 && s->vector_op <= 7, straight = dot || port_rc_straight(c, &to);
+	int const dot = s->vector_op >= PORT_VECTOR_DOT3 && s->vector_op <= PORT_VECTOR_DOT4;
+	int const straight = dot || port_rc_straight(c, &to);
 	unsigned const sum = dot ? port_rc_dot(c) : 0;
 	int i;
 	for (i = 0; i < 4; i++)
@@ -572,7 +573,7 @@ static void port_rc_step(struct port_row_writer *c)
 		port_rc_indexed(c, (int)s->constant_index);
 	if (s->scalar_parts)
 		in_scratch = port_rc_scalar(c, scalar);
-	if (s->vector_op == 13)
+	if (s->vector_op == PORT_VECTOR_ADDRESS)
 	{
 		port_rc_load(c, 0, 0, 0);
 		port_rc_row(c, PORT_RC_STORE, 0, PORT_ROW_ADDRESS);

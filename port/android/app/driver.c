@@ -1,5 +1,6 @@
-/* The renderer's instance goes away with the game. Ask again only when
-   sharing, so a failed start can be reported too. */
+/* Collect Vulkan device limits and formats for the shared report.
+   The launcher asks the driver directly so it can report a failed start
+   even after the game process exits. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -27,7 +28,7 @@ static void line(struct report *out, const char *format, ...)
 static void extensions(struct report *out, VkPhysicalDevice gpu, uint32_t version)
 {
 	VkExtensionProperties list[512];
-	uint32_t n = 512;
+	uint32_t n = sizeof(list) / sizeof(list[0]);
 	VkResult result = gpu ? vkEnumerateDeviceExtensionProperties(gpu, NULL, &n, list) :
 		vkEnumerateInstanceExtensionProperties(NULL, &n, list);
 	if (result < 0)
@@ -95,7 +96,7 @@ static void describe(struct report *out, VkPhysicalDevice gpu)
 		l.maxImageArrayLayers, l.maxComputeWorkGroupSize[0], l.maxComputeWorkGroupCount[0],
 		l.maxComputeWorkGroupInvocations, l.maxPushConstantsSize);
 	VkQueueFamilyProperties queues[16];
-	uint32_t n = 16;
+	uint32_t n = sizeof(queues) / sizeof(queues[0]);
 	vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, queues);
 	for (unsigned i = 0; i < n; i++)
 		line(out, "queue %u flags=%x count=%u\n", i, queues[i].queueFlags, queues[i].queueCount);
@@ -137,7 +138,7 @@ void driver_report(char *text, size_t size)
 		return;
 	}
 	VkPhysicalDevice devices[16];
-	uint32_t n = 16;
+	uint32_t n = sizeof(devices) / sizeof(devices[0]);
 	if (vkEnumeratePhysicalDevices(instance, &n, devices) < 0 || !n)
 		line(&out, "No Vulkan device\n");
 	else

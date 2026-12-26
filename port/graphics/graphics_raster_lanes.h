@@ -434,7 +434,7 @@ static __attribute__((noinline)) unsigned long PORT_W(out_apart)(struct port_ras
 #if PORT_WIDE_LANES == 8
 /* the inputs of the eight pixels from COLUMN of ROW on (OF: the triangle's
    numbers) as every way that weighs them has them, for the places of a pass's
-   columns and rows (graphics_plan.c's port_even_places) */
+   columns and rows (graphics_wide.c's port_even_places) */
 static void PORT_W(even_places)(void const *of, long column, long row, void *inputs)
 {
 	struct port_raster_wide const *w = (struct port_raster_wide const *)of;
@@ -461,7 +461,7 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
    stencil test, in place of the walk's own steps at each group (its edges,
    its places set out and read again). A row's groups together let the four
    parts of each read be taken with nothing asked at each
-   (graphics_plan.c's port_wide_even.plain), which is where the time goes;
+   (graphics_wide.c's port_wide_even.plain), which is where the time goes;
    the walk alone is not what such a pass waits for. The colours of the
    columns at hand are written before the run goes on to the next, as a draw
    that weighs a colour needs its own at every group

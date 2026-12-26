@@ -12,17 +12,11 @@ PORT_EXTERN_C_BEGIN
 
 double __cdecl sqrt(double x);
 
-/* The console's program has no library function for a sine, a cosine, a
-   tangent, an arc tangent or a logarithm: its compiler wrote the processor's
-   own instructions in their place. A C library's result is another in the last
-   bit of the double, on each system in other calls (Linux's sine once in 650,
-   the arc tangent of two numbers in Wine's Windows library once in 6), and
-   where the game takes two near angles from each other that bit could come up
-   in the float. So on an x86 the game's calls are those instructions, on every
-   system the same. The console's library worked out an arc sine and an arc
-   cosine; its steps are not known, and here they are the arc tangent of what
-   root((1 - x)(1 + x)) and x make. The functions have a name of the port's own
-   in an object, so that the host's stay what they are for its other callers. */
+/* Use the console's x87 instructions where possible. A library can
+   differ in the last bit of a double, which can survive subtraction of
+   two nearly equal angles. For asin and acos we use the arc tangent
+   with x and sqrt((1 - x)(1 + x)). The port_x87_ names keep host
+   calls to the math library separate. */
 #if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)
 #define PORT_X87(name, arguments, code) \
 	double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \

@@ -1,4 +1,4 @@
-/* A device at the limits of the smaller shaders, without packed depth. */
+/* Test the phone report's limits with a simulated device. It has only the smaller shaders and no packed depth. */
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>

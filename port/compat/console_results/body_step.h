@@ -1,5 +1,5 @@
-/* port/compat/console_results/body_step.h: the angle that a rigid body turned in a physics step, for the three
-   kinds of motion that body_step_*.cpp test. */
+/* Compare one physics step for three kinds of rigid body motion. The tests read the sweep from the
+   fourth component stored alongside the previous centre. */
 
 unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
 void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &, c_havok_rotation_quaternion const &) { vector = _mm_setzero_ps(); }

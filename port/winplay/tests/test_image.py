@@ -7,7 +7,7 @@ import re
 
 from winplay import faults, image
 from winplay.paths import ROOT, load_script
-from winplay.tests.support import capture, check
+from winplay.tests.support import capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
@@ -43,8 +43,7 @@ def left_out_images():
     """A port file that does not compile for Windows: a link that refuses the image without --allow-left-out stops the
     harness with the link's own line and the flag named, before Wine runs; with the flag the link is asked for the image, the
     build's note keeps it (an image built without it is built anew), and the report calls the image a scratch one and names
-    the file, not a file left out by rule; an image with no list says nothing of it. A link that made no image for another
-    reason is told of in its own words, with no option that would let it go on."""
+    the file, not a file left out by rule."""
     with Stage() as stage:
         env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")
         status, o, err = capture(stage.argv("--no-data", "--name", "refused"), env)
@@ -68,17 +67,28 @@ def left_out_images():
         assert len(stage.link_calls()) == 3, "an image built with --allow-left-out was used without it"
         report, text = stage.report("plain"), stage.text("plain")
         assert report["settings"]["left_out"] == [] and "a scratch image" not in text, text
-        # a scratch form built in a file's place counts too; a list's absence says nothing
-        d = os.path.join(stage.dir, "img")
-        os.makedirs(d)
+    return "refused, allowed, and built anew without the flag"
+
+
+@check
+def left_out_list():
+    """The list of port files beside an image: one built from a scratch form counts as left out too, and an image with no list
+    says nothing of it."""
+    with scratch_folder() as d:
         with open(os.path.join(d, image.PORT_FILES_NAME), "w") as f:
             f.write("file\tWindows build\tnote\nport/library/a.c\tbuilt\tfrom x.c in its place "
                     "(--windows-source); C\nport/library/b.c\tnone\tneeds <x.h>\n")
         got = image.image_left_out(os.path.join(d, "image-msvcrt.exe"))
         assert got == [("port/library/a.c", "built from a scratch form: from x.c in its place (--windows-source)"),
                        ("port/library/b.c", "left out: needs <x.h>")], got
-        assert image.image_left_out(os.path.join(stage.dir, "nowhere", "image-msvcrt.exe")) == []
-        # names an image lacks fail the step too, with their own flag; the harness's message names it and the names
+        assert image.image_left_out(os.path.join(d, "nowhere", "image-msvcrt.exe")) == []
+    return "2 of 2 files"
+
+
+@check
+def names_missing_images():
+    """Names an image lacks fail the link's step too, with a flag of their own; the harness's message names it and the names."""
+    with Stage() as stage:
         env = dict(stage.env(), FAKE_NAMES_REFUSED="example_gone")
         status, o, err = capture(stage.argv("--no-data", "--tag", "gone", "--name", "gone"), env)
         assert status != 0 and "the link made no msvcrt image (exit 4" in err and \
@@ -87,19 +97,27 @@ def left_out_images():
         status, o, err = capture(stage.argv("--no-data", "--tag", "gone", "--allow-missing", "--name", "gone2"), env)
         assert status == 0, err + o
         assert "--allow-missing" in stage.link_calls()[-1].split()
-        log = os.path.join(stage.dir, "link.log")
-        with open(log, "w") as f:
-            f.write("windows link: failed, not linked: 1 port file\n")
-        assert image.refusal_flag(image.link_refusal(log)) == "--allow-left-out"
-        with open(log, "w") as f:
-            f.write("  msvcrt.dll: x\n    missing from image-msvcrt.exe: a_name (library), referred to by y\n"
-                    "windows link: failed, names missing: 1 name\n")
-        assert image.refusal_flag(image.link_refusal(log)) == "--allow-missing"
-        assert image.link_missing_lines(log) == [("image-msvcrt.exe", "a_name", "library")]
-        with open(log, "w") as f:
-            f.write("failed: no Windows program: image-msvcrt.exe: a_name is defined by a.obj and by b.obj; link.py exits with 7\n")
-        assert image.refusal_flag(image.link_refusal(log)) is None
-    return "two refusals (a file left out, names missing), 5 links"
+    return "refused, and allowed"
+
+
+@check
+def link_refusals():
+    """The option that lets a refused link go on, by the link's own last words. One that made no image for another reason has
+    none: its own words are told."""
+    with scratch_folder() as d:
+        log = os.path.join(d, "link.log")
+        for words, option in (
+                ("windows link: failed, not linked: 1 port file\n", "--allow-left-out"),
+                ("  msvcrt.dll: x\n    missing from image-msvcrt.exe: a_name (library), referred to by y\n"
+                 "windows link: failed, names missing: 1 name\n", "--allow-missing"),
+                ("failed: no Windows program: image-msvcrt.exe: a_name is defined by a.obj and by b.obj; link.py exits with 7\n",
+                 None)):
+            with open(log, "w") as f:
+                f.write(words)
+            assert image.refusal_flag(image.link_refusal(log)) == option, words
+            if option == "--allow-missing":
+                assert image.link_missing_lines(log) == [("image-msvcrt.exe", "a_name", "library")]
+    return "3 refusals"
 
 
 @check

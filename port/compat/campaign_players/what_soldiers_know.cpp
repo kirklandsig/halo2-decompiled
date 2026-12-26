@@ -61,8 +61,8 @@ static void a_seat_is_held_for_ten_seconds()
 		s_ai_player *player = ai_player_get(HANDLE(i));
 		check(player && player->unit_index == HANDLE(MACHINE) && player->reserved_seat_index == 1,
 			"a seat is held for each player");
-		units[MACHINE].bounds_center.x = 50.0f;      /* the player walks away, which lets the time run */
-		for (long t = 0; t < 299; ++t)
+		units[MACHINE].bounds_center.x = 50.0f;      /* Put the vehicle far enough away for the timer to run. */
+		for (long t = 0; t < 10 * TEST_TICKS_PER_SECOND - 1; ++t)
 			ai_players_update_vehicles();
 		check(player && player->unit_index == HANDLE(MACHINE), "for ten seconds");
 		ai_players_update_vehicles();
@@ -70,12 +70,12 @@ static void a_seat_is_held_for_ten_seconds()
 	}
 }
 
-/* A game that was saved before the port had this holds zeros where the others are kept. */
+/* A two-player save can have zeros in both extra records. Zero is a valid player index. */
 static void with_two_players_the_others_do_not_exist()
 {
 	level_begins(2);
 	memset(others, 0, sizeof(others));
-	for (long t = 0; t < 30; ++t)
+	for (long t = 0; t < TEST_TICKS_PER_SECOND; ++t)
 		ai_players_update_vehicles();
 	ai_players_unit_deleted(0);
 	static s_ai_player zeros[2];

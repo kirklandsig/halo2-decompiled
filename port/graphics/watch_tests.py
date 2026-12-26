@@ -166,6 +166,9 @@ ROOM_RUNS = (("ahead", "ahead", ROOM_CARD), ("ahead-software", "ahead", {}),
              ("parts", "parts 1", dict(ROOM_CARD, HALO2_PORT_VULKAN_RING_ROOM="8192")),
              ("parts-one", "parts 0", dict(ROOM_CARD, HALO2_PORT_VULKAN_RING_ROOM="8192", HALO2_PORT_VULKAN_RING_PARTS="0")),
              ("parts-software", "parts 0", {"HALO2_PORT_VULKAN_RING_ROOM": "8192"}),
+             ("many", "many 1", ROOM_CARD), ("many-software", "many 0", {}),
+             ("pieces", "pieces", dict(ROOM_CARD, HALO2_PORT_VULKAN_RING_ROOM="3200000")),
+             ("pieces-left-out", "pieces 2", dict(ROOM_CARD, HALO2_PORT_VULKAN_RING_ROOM="3200000", HALO2_PORT_DRAW_FRAMES="2")),
              # (textures that come and go in a room for a few of them: in blocks as a card has them, in blocks so small that
              # the larger ones have pieces of their own, and without)
              ("blocks", "blocks 1", dict(ROOM_CARD, HALO2_PORT_VULKAN_TEXTURE_ROOM="40,8")),
@@ -189,11 +192,11 @@ WATCH_PROGRAMS = ("frame_test.cpp", "draw_test.cpp", "pixel_test.cpp", "merge_te
 # the frames left out and the visibility tests answered without a wait (frames_test.cpp): its parts on the headless
 # device, on the backend and there with the check; then plain frames with one in FRAMES_EVERY drawn, for the frame file
 # (every drawn frame the writer can take: the file left must be a drawn one after the first, byte for byte), for the
-# numbered frame (FRAMES_NUMBER, one that would be left out) and for the window's frame (FRAMES_WINDOW, a drawn one), on
-# both
+# numbered frame (FRAMES_NUMBER, one that would be left out, an even number of presents after the last one drawn) and for
+# the window's frame (FRAMES_WINDOW, a drawn one), on both
 FRAMES_TEST = "frames_test.cpp"
 FRAMES_EVERY = 5
-FRAMES_NUMBER = 9
+FRAMES_NUMBER = 10
 FRAMES_WINDOW = 11
 FRAMES_CHECKS = 29
 FRAMES_HEAVY = 7        # one in so many drawn, each far more than the host does in the presents between (frames_test.cpp)
@@ -269,8 +272,8 @@ def run_room_test(objs, log, report):
     if "slow frame" in got["told-off"]["output"]:
         wrong.append("told-off: a line about a slow frame, and none was asked for")
     for names in ROOM_SMALL + (("corners", "corners-none"), ("corners-full", "corners-none"), ("parts", "parts-one"),
-                               ("parts", "parts-software"), ("blocks", "blocks-off"), ("blocks-little", "blocks-off"),
-                               ("addresses-few", "addresses")):
+                               ("parts", "parts-software"), ("many", "many-software"), ("blocks", "blocks-off"),
+                               ("blocks-little", "blocks-off"), ("addresses-few", "addresses")):
         pictures = [[line for line in got[name]["output"].splitlines() if line.startswith("hash ")] for name in names]
         if not pictures[0] or pictures[0] != pictures[1]:
             wrong.append("%s: another picture than %s: %s" % (names + (pictures,)))
@@ -610,7 +613,7 @@ def run_frames_test(objs, log, report):
             runs.append((backend, kind, mode, frame_file, env))
     with concurrent.futures.ThreadPoolExecutor(FRAMES_AT_ONCE) as pool:
         results = list(pool.map(lambda r: run_built(exe, log, r[4], r[2]), runs))
-    for (backend, kind, mode, frame_file, _), result in zip(runs, results):
+    for (backend, kind, mode, frame_file, env), result in zip(runs, results):
         lines = result["output"].splitlines()
         name = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
         if backend != "headless" and not name.startswith("vulkan"):
@@ -621,7 +624,9 @@ def run_frames_test(objs, log, report):
             continue
         checks = result["calls"].get("frames", [])
         good = sum(1 for state, _ in checks if state == "PASS")
-        fine = good == len(checks) == (FRAMES_CHECKS if kind == "parts" else 1) and result["status"] == 0 and result["done"]
+        # (a run with a numbered frame has a check of its own for it)
+        wanted = FRAMES_CHECKS if kind == "parts" else 2 if "HALO2_PORT_FRAME_NUMBER" in env else 1
+        fine = good == len(checks) == wanted and result["status"] == 0 and result["done"]
         if kind == "parts":
             said = "; ".join([next((line for line in lines if line.startswith("frames: ")), "no count")] +
                              [line for line in lines if line.startswith("visibility reads: ")])

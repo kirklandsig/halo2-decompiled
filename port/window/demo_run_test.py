@@ -12,6 +12,11 @@ import subprocess
 import sys
 import time
 
+import demo
+import demo_drives
+import demo_library
+import demo_log
+import demo_run
 from test_tools import environment, OUT, ROOT, run, STATE_SETTING, WINDOW
 
 
@@ -44,7 +49,7 @@ sys.exit(3)
 DEMO_END_TAIL = "; no missing global is at address 0 in this image; code addresses on the stack: made_up_caller+0x47"
 
 
-def demo_end_notes(demo):
+def demo_end_notes():
     """how a run ended, from the link's report: every kind of end, and reports that tell of none"""
     checks = []
     notes = {
@@ -101,7 +106,7 @@ def demo_end_notes(demo):
         # a note that only holds the words is not the run's end
         "words inside a note": (DEMO_END_HEAD + "stand-ins asked; where the run stopped at signal 11 is not said", None),
     }
-    wrong = [name for name, (text, want) in notes.items() if demo.run_end(text) != want]
+    wrong = [name for name, (text, want) in notes.items() if demo_log.run_end(text) != want]
     checks.append(("PASS" if not wrong else "FAIL", "demo",
                    "how a run ended, from the link's report: its ended row, whole, before the first line's own "
                    "note (an empty one passed over), for %d kinds of end (%s), a time limit's and an interrupt's "
@@ -113,27 +118,27 @@ def demo_end_notes(demo):
     return checks
 
 
-def demo_end_words(demo):
+def demo_end_words():
     """what demo.py adds to the link's note from the run's log: the word on --xbe, the window's close, the time limit"""
     checks = []
     closed = "port window: the window was closed; the program ends as at Ctrl+C (the interrupt signal)"
-    with_loader = demo.run_end_lines(DEMO_END_FAULT, "port link: x\n%s\nport window: y\n" % DEMO_END_LOADER)
-    alone = demo.run_end_lines(DEMO_END_FAULT, "port window: y\n")
-    abort = demo.run_end_lines("the run stopped at signal 6 in made_up: the run stopped itself (abort, signal 6)",
+    with_loader = demo_log.run_end_lines(DEMO_END_FAULT, "port link: x\n%s\nport window: y\n" % DEMO_END_LOADER)
+    alone = demo_log.run_end_lines(DEMO_END_FAULT, "port window: y\n")
+    abort = demo_log.run_end_lines("the run stopped at signal 6 in made_up: the run stopped itself (abort, signal 6)",
                                DEMO_END_LOADER)
-    missing = demo.run_end_lines("the run stopped at the first missing function: made_up (platform)", DEMO_END_LOADER)
-    by_close = demo.run_end_lines("the run ended by signal 2 (run.log)", closed + "\n")
-    by_signal = demo.run_end_lines("the run ended by signal 2 (run.log)", "port window: y\n")
-    other_signal = demo.run_end_lines("the run ended by signal 15 (run.log)", closed + "\n")
-    limit = demo.run_end_lines("the run was still going after 5 s", closed + "\n" + DEMO_END_LOADER)
-    interrupt = demo.run_end_lines("the run was interrupted (Ctrl+C) after 91 s", DEMO_END_LOADER)
+    missing = demo_log.run_end_lines("the run stopped at the first missing function: made_up (platform)", DEMO_END_LOADER)
+    by_close = demo_log.run_end_lines("the run ended by signal 2 (run.log)", closed + "\n")
+    by_signal = demo_log.run_end_lines("the run ended by signal 2 (run.log)", "port window: y\n")
+    other_signal = demo_log.run_end_lines("the run ended by signal 15 (run.log)", closed + "\n")
+    limit = demo_log.run_end_lines("the run was still going after 5 s", closed + "\n" + DEMO_END_LOADER)
+    interrupt = demo_log.run_end_lines("the run was interrupted (Ctrl+C) after 91 s", DEMO_END_LOADER)
     checks.append(("PASS" if len(with_loader) == 2 and with_loader[0] == DEMO_END_FAULT and
                    "--xbe" in with_loader[1] and
                    alone == [DEMO_END_FAULT] and len(abort) == 1 and len(missing) == 1 and
                    len(by_close) == 2 and "the window was closed" in by_close[1] and len(by_signal) == 1 and
                    len(other_signal) == 1 and len(limit) == 2 and "--seconds" in limit[1] and
                    interrupt == ["the run was interrupted (Ctrl+C) after 91 s"] and
-                   demo.run_end_lines(None, DEMO_END_LOADER) == [] else "FAIL", "demo",
+                   demo_log.run_end_lines(None, DEMO_END_LOADER) == [] else "FAIL", "demo",
                    "what demo.py adds to the link's note: after a memory fault in a run whose loader found no "
                    "start-up values, --xbe (not without the loader's line, not after an abort or a "
                    "missing function); after the interrupt signal in a run whose window was closed, the close (not "
@@ -142,7 +147,7 @@ def demo_end_words(demo):
     return checks
 
 
-def demo_end_reports(demo):
+def demo_end_reports():
     """the reports it reads: the run's, and the Windows program's, each only when written since the run began"""
     checks = []
     out = OUT / "demo-reports"
@@ -152,11 +157,11 @@ def demo_end_reports(demo):
     for report in (out / "run.txt", out / "windows" / "run.txt"):
         report.write_text("x\n")
         os.utime(report, (began + 1, began + 1))
-    both = demo.run_reports(out, began)
+    both = demo_log.run_reports(out, began)
     os.utime(out / "run.txt", (began - 100, began - 100))
-    windows_only = demo.run_reports(out, began)
+    windows_only = demo_log.run_reports(out, began)
     (out / "windows" / "run.txt").unlink()
-    neither = demo.run_reports(out, began)
+    neither = demo_log.run_reports(out, began)
     shutil.rmtree(out)
     checks.append(("PASS" if both == [out / "run.txt", out / "windows" / "run.txt"] and
                    windows_only == [out / "windows" / "run.txt"] and neither == [] else "FAIL", "demo",
@@ -201,10 +206,10 @@ def demo_end_run(log, env, data, fake):
     return checks
 
 
-def demo_end(log, demo, env, data, fake):
+def demo_end(log, env, data, fake):
     """after a run demo.py says how it ended, last of all: the link's own note of it, and what the run's log adds.
     fake: a made-up tree"""
-    return demo_end_notes(demo) + demo_end_words(demo) + demo_end_reports(demo) + demo_end_run(log, env, data, fake)
+    return demo_end_notes() + demo_end_words() + demo_end_reports() + demo_end_run(log, env, data, fake)
 
 
 # whether the window opens (README.md, "Whether the window
@@ -275,13 +280,13 @@ def demo_library_files(base):
     return d32, d64, darm, dtext, dlink, dnone
 
 
-def demo_library_found(demo, d32, d64, darm, dtext, dlink, dnone):
+def demo_library_found(d32, d64, darm, dtext, dlink, dnone):
     """the window library's 32-bit form looked for as the system's loader would, among made-up files, so that this
     reads the same on any host"""
     checks = []
     name = WINDOW_LIBRARY_NAME
-    kinds = [demo.elf_kind(str(p)) for p in (d32 / name, d64 / name, darm / name, dtext / name, dnone / name)]
-    checks.append(("PASS" if kinds == [demo.ELF_32_X86, demo.ELF_64_X86, demo.ELF_OTHER, None, None] else "FAIL",
+    kinds = [demo_library.elf_kind(str(p)) for p in (d32 / name, d64 / name, darm / name, dtext / name, dnone / name)]
+    checks.append(("PASS" if kinds == [demo_library.ELF_32_X86, demo_library.ELF_64_X86, demo_library.ELF_OTHER, None, None] else "FAIL",
                    "demo", "demo.py reads a library file's kind from its ELF header: 32-bit x86, 64-bit x86, "
                    "another machine's, and none for a text file or no file (%s)" % kinds))
     plain = {}
@@ -306,7 +311,7 @@ def demo_library_found(demo, d32, d64, darm, dtext, dlink, dnone):
     ]
     wrong = []
     for label, environment, cache, dirs, want, why in cases:
-        found, said = demo.window_library(environment, cache=cache, dirs=[str(d) for d in dirs])
+        found, said = demo_library.window_library(environment, cache=cache, dirs=[str(d) for d in dirs])
         if found != want or (why is None) != (said is None) or (why and why not in said):
             wrong.append("%s: %s, %s" % (label, found, said))
     checks.append(("PASS" if not wrong else "FAIL", "demo",
@@ -315,28 +320,28 @@ def demo_library_found(demo, d32, d64, darm, dtext, dlink, dnone):
                    "over a 64-bit one, another machine's and a text file, names a 64-bit one only once when a "
                    "link leads to it, and says why when there is none: %d cases%s" % (
                        len(cases), (" (wrong: " + "; ".join(wrong) + ")") if wrong else "")))
-    listed = demo.loader_cache(name)
+    listed = demo_library.loader_cache(name)
     checks.append(("PASS" if all(path.endswith("/" + name) for path in listed) else "FAIL", "demo",
                    "the loader's cache as ldconfig lists it on this host: %d files for %s (%s)" % (
-                       len(listed), name, ", ".join("%s %s" % (p, demo.elf_kind(p)) for p in listed) or "none")))
+                       len(listed), name, ", ".join("%s %s" % (p, demo_library.elf_kind(p)) for p in listed) or "none")))
     return checks
 
 
-def demo_state_words(demo, base):
+def demo_state_words(base):
     """the window's state file, and what a player is told for each reason a window did not open"""
     checks = []
     state = base / "state.txt"
     read = []
     for text in ("none: %s\n" % DEMO_STATE_NONE, "open: %s\n" % DEMO_STATE_OPEN, "none: half a line", "maybe: x\n"):
         state.write_text(text)
-        read.append(demo.window_state(state))
+        read.append(demo_run.window_state(state))
     state.unlink()
-    read.append(demo.window_state(state))
+    read.append(demo_run.window_state(state))
     checks.append(("PASS" if read == [{"kind": "none", "words": DEMO_STATE_NONE},
                                       {"kind": "open", "words": DEMO_STATE_OPEN}, None, None, None] else "FAIL",
                    "demo", "demo.py reads the window's state file: \"none: \" or \"open: \" and the words, only once "
                    "the line is whole; another word, or no file, is nothing yet"))
-    advice = [demo.no_window_advice(words) for words in (
+    advice = [demo_run.no_window_advice(words) for words in (
         DEMO_STATE_NONE, "the window library %s lacks a call the window needs" % WINDOW_LIBRARY_NAME,
         "no display: the window library could not start its video (made up)",
         "the window library could not open a window (made up)", "made up")]
@@ -348,18 +353,18 @@ def demo_state_words(demo, base):
     return checks
 
 
-def demo_library_dry_run(log, demo, env, data, wrong):
+def demo_library_dry_run(log, env, data, wrong):
     """the dry run's word on the library, in this tree: the file demo.py's search finds here, or none, and the window's
     state file; then with the setting naming WRONG, a 64-bit one"""
     checks = []
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
     host = dict(env)
     host.pop(WINDOW_LIBRARY_SETTING, None)
-    found, why = demo.window_library(host)
+    found, why = demo_library.window_library(host)
     p = run(dry, log, env=host)
     lines = p.stdout.splitlines()
     said = next((line for line in lines if line.startswith("  the window library: ")), "")
-    state_path = ROOT / "build" / "port" / demo.TAG / demo.WINDOW_STATE_FILE
+    state_path = ROOT / "build" / "port" / demo.TAG / demo_run.WINDOW_STATE_FILE
     checks.append(("PASS" if p.returncode == 0 and (
         said == "  the window library: %s (32-bit x86), loaded by the game at its first frame" % found if found else
         said == "  the window library: none found (%s): a run stops here, before the build" % why) and
@@ -393,7 +398,7 @@ def demo_without_library(log, env, data, fake, missing):
     return checks
 
 
-def demo_state_runs(log, demo, env, data, fake):
+def demo_state_runs(log, env, data, fake):
     """the state file read at once while the run goes, with stand-ins for the link and the game: a window that could not
     open ends the run as Ctrl+C does, with why and what to do last of all and status 4; an open one is said and the run
     goes on; a line not yet whole is not taken"""
@@ -423,7 +428,7 @@ def demo_state_runs(log, demo, env, data, fake):
                    "demo.py: the window could not open (%s); ending the run, which would go on with nothing to see"
                    % DEMO_STATE_NONE in lines and any("the interrupt goes to the link" in line for line in lines) and
                    report.startswith("the run was interrupted") and 0 <= at and
-                   lines[at + 1:] == demo.no_window_advice(DEMO_STATE_NONE) else "FAIL", "demo",
+                   lines[at + 1:] == demo_run.no_window_advice(DEMO_STATE_NONE) else "FAIL", "demo",
                    "a run whose window could not open (the stand-in game's state file): demo.py says so at once, "
                    "ends the run as Ctrl+C does (the link's report: interrupted; %.1f s of the game's 30), and last "
                    "of all says why with what to install; status %s" % (took, status)))
@@ -441,15 +446,15 @@ def demo_state_runs(log, demo, env, data, fake):
     return checks
 
 
-def demo_window_opens(log, demo, env, data, fake):
+def demo_window_opens(log, env, data, fake):
     """demo.py on whether the window opens, before the build and while the run goes. fake: the made-up tree, whose graphics
     device calls the window"""
     base = OUT / "demo-library-cases"
     d32, d64, darm, dtext, dlink, dnone = demo_library_files(base)
-    checks = demo_library_found(demo, d32, d64, darm, dtext, dlink, dnone) + demo_state_words(demo, base)
-    checks += demo_library_dry_run(log, demo, env, data, d64 / WINDOW_LIBRARY_NAME)
+    checks = demo_library_found(d32, d64, darm, dtext, dlink, dnone) + demo_state_words(base)
+    checks += demo_library_dry_run(log, env, data, d64 / WINDOW_LIBRARY_NAME)
     checks += demo_without_library(log, env, data, fake, dnone / WINDOW_LIBRARY_NAME)
-    checks += demo_state_runs(log, demo, env, data, fake)
+    checks += demo_state_runs(log, env, data, fake)
     shutil.rmtree(base, ignore_errors=True)
     return checks
 
@@ -508,11 +513,11 @@ time.sleep(30)
 '''
 
 
-def demo_windows_dry_run(log, demo, env, data):
+def demo_windows_dry_run(log, env, data):
     """what the dry run says runs, and what it hands the link"""
     checks = []
     kept = ROOT / "build" / "port" / "window-drives"
-    state_path = ROOT / "build" / "port" / demo.TAG / demo.WINDOW_STATE_FILE
+    state_path = ROOT / "build" / "port" / demo.TAG / demo_run.WINDOW_STATE_FILE
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
     without = dict(env, **{WINDOW_LIBRARY_SETTING: str(OUT / "demo-no-such-library.so")})
     alone = run(dry + ["--", "--windows", "--windows-run", "45"], log, env=without)
@@ -542,7 +547,7 @@ def demo_windows_dry_run(log, demo, env, data):
                    else "FAIL", "demo",
                    "with --seconds the Linux program runs after it on the same drives, and the dry run says so; a run "
                    "with no --windows-run is as before (the Linux program, 3600 s)"))
-    seconds = [demo.windows_run_asked(words) for words in (
+    seconds = [demo_run.windows_run_asked(words) for words in (
         [], ["--windows"], ["--windows-run"], ["--windows-run", "90"], ["--windows-run=12.5"],
         ["--windows-run", "--sample", "5"], ["--windows-run-other", "3"])]
     checks.append(("PASS" if seconds == [None, None, 30.0, 90.0, 12.5, 30.0, None] else "FAIL", "demo",
@@ -576,7 +581,7 @@ def demo_windows_state(log, fake, base, more):
     return checks
 
 
-def demo_windows_stopped(log, demo, fake, base, hold):
+def demo_windows_stopped(log, fake, base, hold):
     """Ctrl+C while the Windows program runs, and a Windows program whose window could not open"""
     checks = []
     words = base + ["--tag", "windows-stopped", "--", "--windows", "--windows-run", "30"]
@@ -603,17 +608,17 @@ def demo_windows_stopped(log, demo, fake, base, hold):
                        env=dict(hold, PORT_WINDOW_TEST_STATE="none"))
     log.append("$ (in %s, the stand-in link, no window) %s\n%s%s" % (fake, " ".join(words), p.stdout, p.stderr))
     lines = p.stdout.splitlines()
-    checks.append(("PASS" if p.returncode == demo.NO_WINDOW_STATUS and
+    checks.append(("PASS" if p.returncode == demo_run.NO_WINDOW_STATUS and
                    "demo.py: the Windows program's window could not open (windows's words); ending the run, which would "
                    "go on with nothing to see" in lines and "linux's words" not in p.stdout and
-                   lines[-1:] == demo.no_window_advice("windows's words", "windows") and
+                   lines[-1:] == demo_run.no_window_advice("windows's words", "windows") and
                    "--windows-desktop" in lines[-1] else "FAIL", "demo",
                    "a Windows program whose window could not open: the run ended as at Ctrl+C with the Linux program "
                    "not run, and last of all what its window needs under Wine; status %d" % p.returncode))
     return checks
 
 
-def demo_windows_outlived(log, demo, env, fake, base, more):
+def demo_windows_outlived(log, env, fake, base, more):
     """a game that outlived its demo.py: its settings name the drives and it maps the image's file; found, and a run on its
     drives refused"""
     checks = []
@@ -632,7 +637,7 @@ def demo_windows_outlived(log, demo, env, fake, base, more):
         game = subprocess.Popen([sys.executable, "-c", DEMO_WINDOWS_GAME, str(file)], stdout=subprocess.PIPE,
                                 env=dict(env, HALO2_PORT_ROOT=root))
         game.stdout.readline()
-        found.append(demo.games_on(fake_kept) == [game.pid])
+        found.append(demo_drives.games_on(fake_kept) == [game.pid])
         if label == "Wine's":
             refused = subprocess.run(base + ["--tag", "windows-refused", "--", "--windows", "--windows-run", "1"],
                                      cwd=fake, capture_output=True, text=True, errors="replace", env=more, timeout=60)
@@ -644,7 +649,7 @@ def demo_windows_outlived(log, demo, env, fake, base, more):
                                                                                                      game.pid)
         game.send_signal(signal.SIGINT)
         game.communicate(timeout=30)
-    checks.append(("PASS" if found == [True, True, False, False] and demo.games_on(fake_kept) == [] and
+    checks.append(("PASS" if found == [True, True, False, False] and demo_drives.games_on(fake_kept) == [] and
                    refused.returncode == 2 and not refused.stdout and told in refused.stderr and
                    not (fake / "build" / "port" / "windows-refused").exists() and held.returncode == 0 and
                    "in use by another run now, so a run would stop here" in held.stdout else "FAIL", "demo",
@@ -656,18 +661,18 @@ def demo_windows_outlived(log, demo, env, fake, base, more):
     return checks
 
 
-def demo_windows_run(log, demo, env, data, fake):
+def demo_windows_run(log, env, data, fake):
     """demo.py in a run of the Windows program (README.md "The Windows program under Wine"), with a stand-in for the link.
     fake: the made-up tree, whose graphics device calls the window"""
-    checks = demo_windows_dry_run(log, demo, env, data)
+    checks = demo_windows_dry_run(log, env, data)
     (fake / "port" / "link.py").write_text(DEMO_WINDOWS_LINK)
     fake_kept = fake / "build" / "port" / "window-drives"
     shutil.rmtree(fake_kept, ignore_errors=True)
     base = [sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy"]
     more = dict(env, PORT_WINDOW_TEST_GAME=DEMO_WINDOWS_GAME)
     checks += demo_windows_state(log, fake, base, more)
-    checks += demo_windows_stopped(log, demo, fake, base, dict(more, PORT_WINDOW_TEST_HOLD="1"))
-    return checks + demo_windows_outlived(log, demo, env, fake, base, more)
+    checks += demo_windows_stopped(log, fake, base, dict(more, PORT_WINDOW_TEST_HOLD="1"))
+    return checks + demo_windows_outlived(log, env, fake, base, more)
 
 
 # a stand-in for the link that makes the Windows program (or none, where
@@ -754,7 +759,7 @@ def demo_folder_refused(runs):
              "refuses what means nothing there before the build (%s)" % [p.returncode for p in refused])]
 
 
-def demo_folder_films(demo, runs):
+def demo_folder_films(runs):
     """the films' decoder: its folder is handed on with all four files, as the build script leaves them; one that lacks a file,
     or has two of a library, is refused before the build"""
     decoder = OUT / "demo-film-decoder"
@@ -783,7 +788,7 @@ def demo_folder_films(demo, runs):
              "refused before the build (%s)" % [q.returncode for q in (twice, lacking, alone)])]
 
 
-def demo_windows_folder(log, demo, env, fake):
+def demo_windows_folder(log, env, fake):
     """demo.py --windows-folder (README.md "On a Windows PC"), with stand-ins for the link and for the maker of the folder,
     whose own test is port/link/player_folder_test.py"""
     runs = FolderRuns(log, env, fake)
@@ -791,7 +796,7 @@ def demo_windows_folder(log, demo, env, fake):
     maker.parent.mkdir()
     maker.write_text(DEMO_FOLDER_MAKER)
     (fake / "port" / "link.py").write_text(DEMO_FOLDER_LINK)
-    checks = demo_folder_made(runs) + demo_folder_refused(runs) + demo_folder_films(demo, runs)
+    checks = demo_folder_made(runs) + demo_folder_refused(runs) + demo_folder_films(runs)
     shutil.rmtree(maker.parent)
     return checks
 
@@ -828,7 +833,7 @@ sys.exit(0)
 '''
 
 
-def demo_drives_counted(demo):
+def demo_drives_counted():
     """what a folder of drives holds, in counts (made-up drives)"""
     checks = []
     made = OUT / "demo-drives-count"
@@ -841,15 +846,15 @@ def demo_drives_counted(demo):
         f.truncate(3 << 20)
     (made / "loose.txt").write_text("not a drive")
     os.symlink(str(made / "z"), str(made / "elsewhere"))
-    summary = demo.drives_summary(made)
+    summary = demo_drives.drives_summary(made)
     disk = sum(os.lstat(str(p)).st_blocks * 512 for p in (made / "z" / "a.txt", made / "z" / "deep" / "b.txt",
                                                         made / "u" / "sparse.bin"))
-    words = demo.drives_text(summary)
+    words = demo_drives.drives_text(summary)
     checks.append(("PASS" if summary == (2, 3, 5001 + (3 << 20), disk) and
                    words.startswith("2 drives, 3 files: ") and "3.0 MB in size" in words and
-                   demo.drives_summary(made / "no-such") is None and
-                   demo.drives_text(None).startswith("none yet") and
-                   demo.drives_text((0, 0, 0, 0)).startswith("none yet") else "FAIL", "demo",
+                   demo_drives.drives_summary(made / "no-such") is None and
+                   demo_drives.drives_text(None).startswith("none yet") and
+                   demo_drives.drives_text((0, 0, 0, 0)).startswith("none yet") else "FAIL", "demo",
                    "demo.py counts the drives' folders (not a loose file or a link), their files and bytes, and the "
                    "bytes on disk apart (a sparse file of 3 MB holds %d): %s" % (
                        os.lstat(str(made / "u" / "sparse.bin")).st_blocks * 512, words)))
@@ -857,7 +862,7 @@ def demo_drives_counted(demo):
     return checks
 
 
-def demo_drives_dry_run(log, demo, env, data):
+def demo_drives_dry_run(log, env, data):
     """the dry run in this tree: the default folder, --root, --fresh"""
     checks = []
     kept = ROOT / "build" / "port" / "window-drives"
@@ -869,7 +874,7 @@ def demo_drives_dry_run(log, demo, env, data):
     checks.append(("PASS" if p.returncode == 0 and "--port-root %s --keep-run-files" % kept in command and
                    said.startswith("  the console's drives: kept between runs in build/port/window-drives (") and
                    "--fresh for a blank console, --root DIR for another folder" in said and
-                   demo.KEPT_DRIVES == kept else "FAIL", "demo",
+                   demo_drives.KEPT_DRIVES == kept else "FAIL", "demo",
                    "demo.py's dry run: the console's drives kept between runs in build/port/window-drives (the link "
                    "given --port-root and --keep-run-files), and the line says so"))
     other = OUT / "demo-drives-other"
@@ -964,11 +969,11 @@ def demo_drives_held(log, env, data, fake, start, kept):
     return checks
 
 
-def demo_kept_drives(log, demo, env, data, fake):
+def demo_kept_drives(log, env, data, fake):
     """demo.py keeps the console's drives between runs (README.md "Kept between runs"): the link told to use
     build/port/window-drives and keep its files, or --root's folder, or (--fresh) its own fresh folder. fake: the made-up
     tree, whose graphics device calls the window"""
-    checks = demo_drives_counted(demo) + demo_drives_dry_run(log, demo, env, data)
+    checks = demo_drives_counted() + demo_drives_dry_run(log, env, data)
     (fake / "port" / "link.py").write_text(DEMO_DRIVES_LINK)
     kept = fake / "build" / "port" / "window-drives"
     shutil.rmtree(kept, ignore_errors=True)
@@ -1013,12 +1018,11 @@ except KeyboardInterrupt:
     open(result, "w").write("the link was interrupted")
     sys.exit(7)
 '''
-DEMO_DRIVER = '''import importlib.util, os, pathlib, sys
+DEMO_DRIVER = '''import os, pathlib, sys
 window, link, out, game, result = sys.argv[1:6]
-spec = importlib.util.spec_from_file_location("port_window_demo", window + "/demo.py")
-demo = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(demo)
-status = demo.run_link([sys.executable, link, out, game, result], window, dict(os.environ), pathlib.Path(out))
+sys.path.insert(0, window)
+import demo_run
+status = demo_run.run_link([sys.executable, link, out, game, result], window, dict(os.environ), pathlib.Path(out))
 print("link status %d" % status)
 '''
 

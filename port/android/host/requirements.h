@@ -1,4 +1,4 @@
-/* The same list drives the renderer's startup check and the phone report.
+/* The phone report and its simulated driver test use these limits.
    The small shader uses 64 components. The two input bindings are in the
    layout even on devices without ordered attachment reads. The allocation
    bound covers 1024 textures, 64 blocks, 24 targets with staging, and 16

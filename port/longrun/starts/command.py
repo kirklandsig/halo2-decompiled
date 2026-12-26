@@ -1,0 +1,127 @@
+"""The command line of the scripts that start the game themselves (trouble.py and keys.py): their options, what a start needs, and
+the cases, some at a time."""
+
+import argparse
+import concurrent.futures
+import ctypes
+import os
+import pathlib
+import shutil
+
+from person import reading
+from rules.troubles import crashes, judge_close
+from starts import stand_ins
+from starts.linux import Run
+from starts.wine import UnderWine, own_prefix, windows_symbols
+
+OUT = pathlib.Path(__file__).resolve().parents[3] / "build" / "port" / "longrun" / "trouble"
+PR_SET_CHILD_SUBREAPER = 36             # sys/prctl.h
+
+
+def options(doc, cases):
+    parser = argparse.ArgumentParser(description=doc.split("\n\n")[0])
+    parser.add_argument("--list", action="store_true", help="the cases and their places; run nothing")
+    parser.add_argument("--image", type=pathlib.Path, help="the linked game (image-run.elf of a port/link.py tag, or its "
+                        "windows/image-ucrtbase.exe, which runs under Wine)")
+    parser.add_argument("--wine-prefix", type=pathlib.Path, help="the Windows program: a Wine folder that has been started before (its "
+                        "registry is copied for each case and its drive C: linked; nothing is written to it but there)")
+    parser.add_argument("--data", help="the folder that holds the maps folder")
+    parser.add_argument("--xbe", default=os.environ.get("HALO2_PORT_XBE", ""), help="the player's executable, read in place")
+    parser.add_argument("--out", type=pathlib.Path, default=OUT)
+    parser.add_argument("--only", nargs="+", metavar="NAME", choices=cases, help="these cases alone")
+    parser.add_argument("--place", nargs="+", help="these places of a closes case alone")
+    parser.add_argument("--jobs", type=int, default=2, help="copies of the game at a time (default 2)")
+    parser.add_argument("--stopped", type=float, default=40, help="sleep-stop: how many seconds the program stands still (default 40)")
+    parser.add_argument("--disk", default="1700m", help="folder-full: the size of the small disk (default 1700m)")
+    parser.add_argument("--pictures", action="store_true", help="keep pictures of some places (the player's data: look, then delete)")
+    parser.add_argument("--keep", action="store_true", help="keep the runs' drives")
+    args = parser.parse_args()
+    if args.list:
+        return args
+    if not args.image or not args.image.exists() or not args.data or not os.path.isdir(os.path.join(args.data, "maps")):
+        parser.error("needs --image and --data, the folder with the player's own maps folder")
+    args.image, args.out = args.image.resolve(), args.out.resolve()
+    args.windows = args.image.suffix == ".exe"
+    if args.windows:
+        if not args.wine_prefix or not (args.wine_prefix / "system.reg").exists():
+            parser.error("the Windows program needs --wine-prefix, a Wine folder that has been started before")
+        args.wine_prefix = args.wine_prefix.resolve()
+    return args
+
+
+def prepare(args, names):
+    """The stand-ins built, and the addresses of the game's records NAMES read from the image."""
+    args.out.mkdir(parents=True, exist_ok=True)
+    stand_ins.build(args.out)
+    if args.windows:
+        stand_ins.build_windows(args.out)
+        args.symbols = windows_symbols(args.image, names)
+        # (what Wine leaves without a parent comes to this process, which may then read it)
+        ctypes.CDLL(None).prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)
+    else:
+        args.symbols = reading.symbols(args.image, names)
+
+
+def main(doc, cases, case, names, places=None):
+    """The script's cases, each by CASE(args, name), a Case. PLACES: {case: its places}, for --list."""
+    args = options(doc, cases)
+    if args.list:
+        for name in cases:
+            print("%-16s %s" % (name, ", ".join((places or {}).get(name, ()))))
+        return 0
+    prepare(args, tuple(dict.fromkeys(names)))
+    with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
+        faults = list(pool.map(lambda name: case(args, name).run(), args.only or cases))
+    print("%d cases, %d faults" % (len(faults), sum(faults)))
+    return 1 if sum(faults) else 0
+
+
+class Case:
+    """The starts of one case, one after another on the same drives."""
+
+    def __init__(self, args, name):
+        self.args, self.name, self.top = args, name, args.out / name
+        self.drives, self.faults = self.top / "drives", 0
+
+    def run(self):
+        """The case from its first start to its last: how many faults it has."""
+        self.empty()
+        if self.args.windows:
+            own_prefix(self.args.wine_prefix, self.top / "prefix")
+        self.play()
+        if not self.args.keep:
+            self.empty()
+        return self.faults
+
+    def kind(self):
+        return UnderWine if self.args.windows else Run
+
+    def start(self, person, steps, seconds, folder="run"):
+        """One start of the game, played to its end."""
+        run = self.kind()(self.args, self.name, person, steps, self.top / folder.replace(" ", "-"), self.drives, seconds)
+        run.left_after, run.ended_with = run.go()
+        return run
+
+    @staticmethod
+    def judge_end(run, place):
+        """A start that was to end by its window's close at PLACE."""
+        if run.closed_at:
+            run.faults += judge_close(place, run.left_after, run.ended_with, run.lines(), run.usual_end)
+        else:
+            run.faults += ["it did not come to the close"] + crashes(run.lines())
+
+    def tell(self, line):
+        print("%s: %s" % (self.name, line), flush=True)
+
+    def tell_all(self, run, before=""):
+        """What a start has to say and its faults, each line with BEFORE."""
+        for line in run.told + ["FAULT " + fault for fault in run.faults]:
+            self.tell(before + line)
+        self.faults += len(run.faults)
+
+    def empty(self):
+        """The drives deleted, also where the case closed a folder of theirs."""
+        for path in self.drives.rglob("*") if self.drives.is_dir() else ():
+            if path.is_dir() and not path.is_symlink():
+                os.chmod(path, 0o755)
+        shutil.rmtree(self.drives, ignore_errors=True)

@@ -1,7 +1,7 @@
 /* port/speed/host/hidden_blocks_test.c: the hidden blocks of a triangle left
-   out before its rows are walked (graphics_raster.c: the farthest depth word
+   out before its rows are walked (graphics_raster_hidden.c: the farthest depth word
    of each block of eight columns and rows), a host C test of
-   port/speed/test.py's. It takes graphics_raster.c in whole.
+   port/speed/test.py's. It takes that file in whole.
 
    Each scene is one memory, colour and depth, and a row of draws on it: meshes
    and large triangles before and behind what is there, some seen nearly from
@@ -19,7 +19,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../../graphics/graphics_raster.c"
+#include "../../graphics/graphics_raster_hidden.c"
 #include "test_random.h"
 #include "test_target.h"
 

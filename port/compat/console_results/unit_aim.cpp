@@ -1,5 +1,5 @@
-// port/compat/console_results/unit_aim.cpp: a unit's aim turned toward the direction it wants
-// (src/unit_object_type.cpp).
+// Check one tick of a unit's turn toward its desired aim.
+// Compare both direction and turning speed with the console's results.
 
 #include "../../../src/unit_object_type.cpp"
 #include "../../../src/clamped_arccosine.cpp"
@@ -34,9 +34,10 @@ static void port_test(void)
 	for (int i = 0; i < count; i++)
 	{
 		vector3f after[2];
-		memcpy(&after[0], &turns[i].given[0], 12);
-		memcpy(&after[1], &turns[i].given[6], 12);
-		unit_turn_direction_within_limits(NULL, &after[0], (vector3f const *)&turns[i].given[3], 1.0f / 30.0f, &after[1], limits, 3.0f, 20.0f);
+		memcpy(&after[0], &turns[i].given[0], sizeof(after[0]));
+		memcpy(&after[1], &turns[i].given[6], sizeof(after[1]));
+		unit_turn_direction_within_limits(NULL, &after[0], (vector3f const *)&turns[i].given[3],
+			1.0f / 30.0f, &after[1], limits, 3.0f, 20.0f);
 		wrong += memcmp(after, turns[i].after, sizeof(after)) != 0;
 	}
 	printf("%d of %d turns otherwise than the console's\n", wrong, count);

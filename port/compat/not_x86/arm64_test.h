@@ -1,5 +1,6 @@
-/* port/compat/not_x86/arm64_test.h: what the two sides of arm64_test.py tell each other. Read by game code (4-byte
-   pointers) and by ordinary 64-bit C: an address in a record is a number of 4 bytes for the C side. */
+/* Both sides of the ARM64 test use these records and argument lists.
+   Game code stores pointers directly. Native C stores the same four
+   bytes as an unsigned integer. */
 #ifndef PORT_ARM64_TEST_H
 #define PORT_ARM64_TEST_H
 

@@ -86,136 +86,175 @@ static void test_fill(void const *what, int lanes, DWORD wanted, float *rows)
 	inputs->asked += (unsigned long)__builtin_popcount(wanted);
 }
 
-int main(void)
+/* what the two checks count */
+static struct
 {
-	static DWORD const types[6] = { 0, 1, 2, 4, 5, 6 };
-	static struct test_inputs inputs;
-	static DWORD words[1 + 4 * 24];
-	unsigned long lanes_read = 0, attributes = 0, at_end = 0, different = 0, kinds[6][5];
-	unsigned long programs = 0, vertices = 0, out_different = 0;
-	int b, p, round, all_kinds = 1, i, l, k;
+	unsigned long attributes, at_end;     /* attributes made; of them those that end where the memory does */
+	unsigned long kinds[6][5];            /* of each type and count of parts */
+	unsigned long lanes_read, different;
+	unsigned long programs, vertices, out_different;
+} counts;
+
+/* random bytes, floats that are no number among them, with a page behind them that nothing may read; NULL without */
+static BYTE *test_bytes(void)
+{
 	BYTE *bytes = mmap(NULL, TEST_BYTES + 4096u, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	int i;
 	if (bytes == MAP_FAILED || mprotect(bytes + TEST_BYTES, 4096u, PROT_NONE) != 0)
-	{
-		printf("FAIL stream the test's memory\n");
-		return 1;
-	}
-	memset(kinds, 0, sizeof(kinds));
+		return NULL;
 	for (i = 0; i + 4 <= (int)TEST_BYTES; i += 4)
 	{
 		DWORD w = test_next();
 		if (test_next() % 16 == 0)
-			w |= 0x7fc00000u;   /* a float that is not a number */
+			w |= 0x7fc00000u;
 		memcpy(bytes + i, &w, 4);
 	}
-	for (b = 0; b < TEST_BLOCKS; b++)
+	return bytes;
+}
+
+/* sixteen random attributes in the bytes, two in three of them there, that the vertices up to MOST can read */
+static void test_attributes(BYTE const *bytes, UINT most, BYTE const *first[16], DWORD stride[16], DWORD format[16],
+	DWORD one_stride)
+{
+	static DWORD const types[6] = { 0, 1, 2, 4, 5, 6 };
+	int r;
+	for (r = 0; r < 16; r++)
 	{
-		BYTE const *first[16];
-		DWORD stride[16], format[16], one_stride = 16 + test_next() % 41;
-		UINT index[PORT_PROGRAM_BLOCK], most = 0;
-		int lanes = 4 * (1 + (int)(test_next() % (PORT_PROGRAM_BLOCK / 4))), r;
-		DWORD span = 1u << (test_next() % 12), base = test_next() % 1024;
-		for (l = 0; l < lanes; l++)
-		{
-			index[l] = base + test_next() % span;
-			if (index[l] > most)
-				most = index[l];
-		}
-		/* the registers no attribute gives */
-		for (r = 0; r < PORT_VERTEX_REGISTERS; r++)
-			for (i = 0; i < 4; i++)
-				port_graphics.vertex_registers[r][i] = test_value();
-		for (r = 0; r < 16; r++)
-		{
-			DWORD const type = test_next() % 6, count = 1 + test_next() % 4;
-			DWORD const size = types[type] == 2 ? 4 * count : types[type] == 4 ? count :
-				types[type] == 1 || types[type] == 5 ? 2 * count : 4;
-			DWORD room;
-			format[r] = 2;
-			first[r] = NULL;
-			stride[r] = 0;
-			if (test_next() % 3 == 0)
-				continue;
-			format[r] = types[type] | (count << 4);
-			stride[r] = test_next() % 4 ? one_stride : test_next() % 65;
-			room = TEST_BYTES - most * stride[r] - size;
-			if (test_next() & 1)
-				at_end++;
-			else
-				room = test_next() % (room + 1);
-			first[r] = bytes + room;
-			attributes++;
-			kinds[type][count]++;
-		}
-		different += port_stream_rows_try(first, stride, format, index, lanes);
-		lanes_read += (unsigned long)lanes;
+		DWORD const type = test_next() % 6, count = 1 + test_next() % 4;
+		DWORD const size = types[type] == 2 ? 4 * count : types[type] == 4 ? count :
+			types[type] == 1 || types[type] == 5 ? 2 * count : 4;
+		DWORD room;
+		format[r] = 2;
+		first[r] = NULL;
+		stride[r] = 0;
+		if (test_next() % 3 == 0)
+			continue;
+		format[r] = types[type] | (count << 4);
+		stride[r] = test_next() % 4 ? one_stride : test_next() % 65;
+		room = TEST_BYTES - most * stride[r] - size;
+		if (test_next() & 1)
+			counts.at_end++;
+		else
+			room = test_next() % (room + 1);
+		first[r] = bytes + room;
+		counts.attributes++;
+		counts.kinds[type][count]++;
 	}
+}
+
+/* a block of random vertices read into the rows and one by one */
+static void test_block(BYTE const *bytes)
+{
+	BYTE const *first[16];
+	DWORD stride[16], format[16], one_stride = 16 + test_next() % 41;
+	UINT index[PORT_PROGRAM_BLOCK], most = 0;
+	int lanes = 4 * (1 + (int)(test_next() % (PORT_PROGRAM_BLOCK / 4))), r, i, l;
+	DWORD span = 1u << (test_next() % 12), base = test_next() % 1024;
+	for (l = 0; l < lanes; l++)
+	{
+		index[l] = base + test_next() % span;
+		if (index[l] > most)
+			most = index[l];
+	}
+	/* the registers no attribute gives */
+	for (r = 0; r < PORT_VERTEX_REGISTERS; r++)
+		for (i = 0; i < 4; i++)
+			port_graphics.vertex_registers[r][i] = test_value();
+	test_attributes(bytes, most, first, stride, format, one_stride);
+	counts.different += port_stream_rows_try(first, stride, format, index, lanes);
+	counts.lanes_read += (unsigned long)lanes;
+}
+
+/* a random program of up to 24 instructions and random constants, selected; 0 where it does not run in blocks */
+static int test_program(void)
+{
+	static DWORD words[1 + 4 * 24];
+	DWORD count = 1 + test_next() % 24, n;
+	int k, l;
+	words[0] = count << 16;
+	for (n = 0; n < count; n++)
+	{
+		DWORD *w = &words[1 + 4 * n];
+		w[0] = 0;
+		w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | ((test_next() % 14) << 21);
+		w[2] = test_next();
+		w[3] = (test_next() & ~1u) | (1u << 11);
+		if (test_next() % 3 == 0)
+			w[3] &= ~(0xfu << 12);
+		if (n == count - 1)
+			w[3] |= 1u;
+	}
+	port_program_load(words, 0);
+	port_program_select(0);
+	for (k = 0; k < PORT_VERTEX_CONSTANTS; k++)
+		for (l = 0; l < 4; l++)
+			port_graphics.vertex_constants[k][l] = test_value();
+	return port_program_four_ready() && port_program_rows_ready();
+}
+
+/* 1 to 16 random vertices through it, from the registers and from inputs filled into the rows */
+static void test_vertices(struct test_inputs *inputs)
+{
+	static struct port_vertex_out given[PORT_PROGRAM_BLOCK], filled[PORT_PROGRAM_BLOCK], spare;
+	float const (*in[PORT_PROGRAM_BLOCK])[4];
+	struct port_vertex_out *out[PORT_PROGRAM_BLOCK];
+	int const count = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK), lanes = (count + 3) & ~3;
+	int i, k, l;
+	memset(given, 0, sizeof(given));
+	memset(filled, 0, sizeof(filled));
+	for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+		for (k = 0; k < PORT_VERTEX_REGISTERS; k++)
+			for (i = 0; i < 4; i++)
+				inputs->registers[l][k][i] = test_value();
+	for (l = count; l < lanes; l++)
+		memcpy(inputs->registers[l], inputs->registers[0], sizeof(inputs->registers[l]));
+	for (l = 0; l < lanes; l++)
+	{
+		in[l] = (float const (*)[4])inputs->registers[l];
+		out[l] = l < count ? &given[l] : &spare;
+	}
+	port_program_run_block(in, out, count);
+	for (l = 0; l < count; l++)
+		out[l] = &filled[l];
+	port_program_run_filled(test_fill, inputs, out, count);
+	counts.vertices += (unsigned long)count;
+	for (l = 0; l < count; l++)
+		if (memcmp(&given[l], &filled[l], sizeof(given[l])) != 0)
+			counts.out_different++;
+}
+
+int main(void)
+{
+	static struct test_inputs inputs;
+	int i, k, all_kinds = 1;
+	BYTE const *bytes = test_bytes();
+	if (!bytes)
+	{
+		printf("FAIL stream the test's memory\n");
+		return 1;
+	}
+	for (i = 0; i < TEST_BLOCKS; i++)
+		test_block(bytes);
 	for (i = 0; i < 6; i++)
 		for (k = 1; k < 5; k++)
-			all_kinds &= kinds[i][k] > 0;
+			all_kinds &= counts.kinds[i][k] > 0;
 	test_check("random attributes of every type and count: every register of every vertex read into the rows the "
 		"same bits as read at the vertex, and nothing read past an attribute's bytes",
-		lanes_read > 0 && different == 0 && all_kinds && at_end > 0);
-
-	for (p = 0; p < TEST_PROGRAMS; p++)
+		counts.lanes_read > 0 && counts.different == 0 && all_kinds && counts.at_end > 0);
+	for (i = 0; i < TEST_PROGRAMS; i++)
 	{
-		DWORD count = 1 + test_next() % 24, n;
-		words[0] = count << 16;
-		for (n = 0; n < count; n++)
-		{
-			DWORD *w = &words[1 + 4 * n];
-			w[0] = 0;
-			w[1] = (test_next() & 0x0fffffffu & ~(0xfu << 21)) | ((test_next() % 14) << 21);
-			w[2] = test_next();
-			w[3] = (test_next() & ~1u) | (1u << 11);
-			if (test_next() % 3 == 0)
-				w[3] &= ~(0xfu << 12);
-			if (n == count - 1)
-				w[3] |= 1u;
-		}
-		port_program_load(words, 0);
-		port_program_select(0);
-		for (k = 0; k < PORT_VERTEX_CONSTANTS; k++)
-			for (l = 0; l < 4; l++)
-				port_graphics.vertex_constants[k][l] = test_value();
-		if (!port_program_four_ready() || !port_program_rows_ready())
+		if (!test_program())
 			continue;
-		programs++;
-		for (round = 0; round < TEST_ROUNDS; round++)
-		{
-			static struct port_vertex_out given[PORT_PROGRAM_BLOCK], filled[PORT_PROGRAM_BLOCK], spare;
-			float const (*in[PORT_PROGRAM_BLOCK])[4];
-			struct port_vertex_out *out[PORT_PROGRAM_BLOCK];
-			int m = 1 + (int)(test_next() % PORT_PROGRAM_BLOCK), lanes = (m + 3) & ~3;
-			memset(given, 0, sizeof(given));
-			memset(filled, 0, sizeof(filled));
-			for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
-				for (k = 0; k < PORT_VERTEX_REGISTERS; k++)
-					for (i = 0; i < 4; i++)
-						inputs.registers[l][k][i] = test_value();
-			for (l = m; l < lanes; l++)
-				memcpy(inputs.registers[l], inputs.registers[0], sizeof(inputs.registers[l]));
-			for (l = 0; l < lanes; l++)
-			{
-				in[l] = (float const (*)[4])inputs.registers[l];
-				out[l] = l < m ? &given[l] : &spare;
-			}
-			port_program_run_block(in, out, m);
-			for (l = 0; l < m; l++)
-				out[l] = &filled[l];
-			port_program_run_filled(test_fill, &inputs, out, m);
-			vertices += (unsigned long)m;
-			for (l = 0; l < m; l++)
-				if (memcmp(&given[l], &filled[l], sizeof(given[l])) != 0)
-					out_different++;
-		}
+		counts.programs++;
+		for (k = 0; k < TEST_ROUNDS; k++)
+			test_vertices(&inputs);
 	}
 	test_check("random programs in blocks of 1 to 16 vertices with their inputs filled into the rows: each vertex "
 		"the same bits as from the registers, a register the program does not read never asked for or used",
-		programs > TEST_PROGRAMS / 2 && inputs.filled == programs * TEST_ROUNDS && inputs.asked > 0 &&
-		inputs.asked < inputs.filled * PORT_VERTEX_REGISTERS && out_different == 0);
+		counts.programs > TEST_PROGRAMS / 2 && inputs.filled == counts.programs * TEST_ROUNDS && inputs.asked > 0 &&
+		inputs.asked < inputs.filled * PORT_VERTEX_REGISTERS && counts.out_different == 0);
 	printf("random streams %d: %lu attributes (%lu ending where the memory does), %lu vertices read both ways, "
-		"different %lu; %lu programs, %lu vertices run both ways, different %lu\n", TEST_BLOCKS, attributes, at_end,
-		lanes_read, different, programs, vertices, out_different);
+		"different %lu; %lu programs, %lu vertices run both ways, different %lu\n", TEST_BLOCKS, counts.attributes,
+		counts.at_end, counts.lanes_read, counts.different, counts.programs, counts.vertices, counts.out_different);
 	return test_done();
 }

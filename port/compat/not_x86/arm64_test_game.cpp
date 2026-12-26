@@ -1,5 +1,6 @@
-/* port/compat/not_x86/arm64_test_game.cpp: the game's side of arm64_test.py, compiled as the game's files are: 64-bit ARM
-   code with 4-byte pointers and Microsoft's layout. arm64_test.c is the other side. */
+/* Exercise the game's calling conventions on AArch64. This side uses
+   four-byte pointers and Microsoft's layout. The native C side in
+   arm64_test.c checks each value that crosses between them. */
 #include "arm64_test.h"
 
 extern "C" int printf(const char *format, ...);
@@ -66,9 +67,19 @@ SIDE int game_sum_of_own_stack()
 }
 
 /* records by value: floats alone go in the float registers on both sides. Others are words to the game's code */
-SIDE test_three game_three(test_three a, float by) { test_three r = { a.x * by, a.y * by, a.z * by }; return r; }
+SIDE test_three game_three(test_three a, float by)
+{
+	test_three r = { a.x * by, a.y * by, a.z * by };
+	return r;
+}
 SIDE int game_two(test_two a, int b) { return a.a * 100 + a.b * 10 + b; }
-SIDE test_ten game_ten(int first) { test_ten r; for (int i = 0; i < 10; i++) r.a[i] = first + i; return r; }
+SIDE test_ten game_ten(int first)
+{
+	test_ten r;
+	for (int i = 0; i < 10; i++)
+		r.a[i] = first + i;
+	return r;
+}
 
 /* any number of values */
 SIDE int game_values(const char *kinds, ...)

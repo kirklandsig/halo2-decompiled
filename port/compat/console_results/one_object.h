@@ -1,5 +1,4 @@
-/* port/compat/console_results/one_object.h: the game's pool of objects with one object in it, of zeros but for what
-   a test sets. */
+/* Give the damage tests a pool with a single object. Each test sets only the fields its call reads. */
 
 s_record_pool *g_object_headers;
 static long port_object[0x400], port_header[3], port_pool[0x60 / sizeof(long)];

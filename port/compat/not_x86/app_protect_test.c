@@ -1,4 +1,4 @@
-/* A movie borrows 4 KB blocks from a cache on a 16 KB host. */
+/* Protect a movie in 4 KB blocks. Its neighbours on 16 KB pages must stay writable. */
 #include <assert.h>
 #include <stdio.h>
 #include <sys/mman.h>

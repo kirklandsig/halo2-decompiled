@@ -1,4 +1,4 @@
-// port/compat/console_results/direction_of_fog.cpp: the fog's direction from two angles (src/cluster_sky_fog.cpp).
+// Check the direction of fog given two angles. Compare each component with the console.
 
 #include "../../../src/cluster_sky_fog.cpp"
 #include "check.h"

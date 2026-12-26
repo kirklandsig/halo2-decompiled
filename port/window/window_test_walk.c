@@ -1,6 +1,6 @@
 /* port/window/window_test_walk.c: a made-up player's long random walk over
    the window on Windows. The common part (window.c) and the system's own
-   window calls (window_system.c) are the real ones; the PC under them is
+   window calls (window_system.h) are the real ones; the PC under them is
    made up here: two displays of different scales, the second of which is
    plugged in and out, a keyboard, a mouse, and another program to go to.
    After every step the rules a player counts on are checked: a key that is
@@ -37,6 +37,10 @@ static int made_up_close(void *library);
 #define dlclose made_up_close
 #define _WIN32 1
 #include "window.c"
+#include "window_system_calls.c"
+#include "window_system_input.c"
+#include "window_system_place.c"
+#include "window_system_draw.c"
 #include "window_system.c"
 #undef _WIN32
 #undef dlopen

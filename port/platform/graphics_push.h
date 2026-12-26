@@ -3,8 +3,8 @@
    there, the vertical blank callback, depth clip planes, vertex shader
    inputs, the shader constant mode, and the device's own state tables the
    game reads and writes by name. Included by graphics_device.h (the first
-   part); declarations only (the implementation comes later: the port
-   provides the device pointer and the state tables as plain data).
+   part). port/graphics has the device pointer and the state tables as plain
+   data, and reads the push buffer (graphics_push.c there).
 
    Every value below was read from the game's own compiled code (the
    matched function named beside it). Where the game's build folds a value

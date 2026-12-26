@@ -332,7 +332,7 @@ class Fight:
 
     def fight_push(self, view, pad, now, second, r, s, foes):
         """The next push at the enemy of the shot S: the view brought to it, or a blow, a charge, a grenade, a burst."""
-        rule = self.look_rule(second, pad)
+        rule = self.look_rule(second)
         throws = self.may_throw(s.enemy, foes, self.fight["note"], second, rule is not None and s.loaded and not s.unarmed)
         on_side, on = abs(s.want) <= s.aim, abs(s.want) <= s.aim and abs(s.tilt) <= s.high
         if rule is not None and self.vital_at is not None and not (

@@ -1,6 +1,6 @@
 /* port/window/window_test_system.c: checks of the window's Windows backend
-   (window_system.c) on Linux, with no Windows and no Wine: the backend's own
-   file is built into this program, and its system calls are answered here by
+   (window_system.h) on Linux, with no Windows and no Wine: the backend's own
+   files are built into this program, and its system calls are answered here by
    a small made-up window system, which does what Windows's public
    documentation says of the few things the checks are about: a window that
    is maximised and keeps the place it had before (its placement), the style
@@ -37,7 +37,7 @@ static unsigned long port_host_thread_id(void)
 	return (unsigned long)syscall(SYS_gettid);
 }
 
-/* the backend's file as on Windows, its libraries and their calls ours */
+/* the backend's files as on Windows, its libraries and their calls ours */
 static void *made_up_open(const char *name, int flags);
 static void *made_up_call(void *library, const char *name);
 static int made_up_close(void *library);
@@ -46,6 +46,10 @@ static int made_up_close(void *library);
 #define dlsym made_up_call
 #define dlclose made_up_close
 #define _WIN32 1
+#include "window_system_calls.c"
+#include "window_system_input.c"
+#include "window_system_place.c"
+#include "window_system_draw.c"
 #include "window_system.c"
 #undef _WIN32
 
@@ -1153,34 +1157,16 @@ static int busy(void)
 	return failures ? 1 : 0;
 }
 
-int main(int count, char **words)
+/* full screen and back, from a window that is not maximised and from one that is. ALL: the made-up system
+   says and sets a window's placement; REFUSED: it says it and does not set it */
+static void full_screen_checks(const struct port_system_rect *first, int all, int refused)
 {
 	const struct port_window_backend *window = &port_window_system_backend;
-	const char *mode = count > 1 ? words[1] : "all";
-	const int all = strcmp(mode, "all") == 0;
-	struct port_system_rect first, largest;
-	char why[200] = "";
-	unsigned long clips;
-	int bar_on_top;
-	thread_word = count > 2 ? words[2] : "1";
-	made_up.no_placement = strcmp(mode, "no-placement") == 0;
-	made_up.room = display_place;
-	if (!window->open(why, sizeof(why)))
-	{
-		printf("FAIL system the made-up system's window did not open: %s\n", why);
-		return 1;
-	}
-	check("system", "the window is a thread of its own's unless the setting says 0", own_threads ==
-		(strcmp(thread_word, "0") != 0) && (queue.owner != port_host_thread_id()) == (strcmp(thread_word, "0") != 0));
-	window->pump();
-	if (strcmp(mode, "busy") == 0)
-		return busy();
-	first = made_up.at;
-
+	struct port_system_rect largest;
 	/* full screen and back, not maximised */
 	check("system", "a window not maximised: full screen covers the display", window->fullscreen(1) &&
 		same(&made_up.at, &display_place));
-	check("system", "and back: its size and place, not maximised", window->fullscreen(0) && same(&made_up.at, &first) &&
+	check("system", "and back: its size and place, not maximised", window->fullscreen(0) && same(&made_up.at, first) &&
 		!(made_up.style & MAXIMISED_STYLE) && framed());
 
 	/* maximised by the player, then full screen and back */
@@ -1188,7 +1174,7 @@ int main(int count, char **words)
 	largest = made_up.at;
 	check("system", "a maximised window: full screen covers the display", window->fullscreen(1) &&
 		same(&made_up.at, &display_place));
-	made_up.refuse_placement = strcmp(mode, "refused") == 0;
+	made_up.refuse_placement = refused;
 	window->fullscreen(0);
 	check("system", "and back: its size and place", same(&made_up.at, &largest) && framed());
 	later();
@@ -1198,32 +1184,35 @@ int main(int count, char **words)
 		check("system", "it is maximised again, as the player had it", (made_up.style & MAXIMISED_STYLE) != 0);
 		restore();
 		check("system", "and its restore button gives the size and place from before it was maximised",
-			same(&made_up.at, &first));
+			same(&made_up.at, first));
 		check("system", "a second full screen from there comes back not maximised", window->fullscreen(1) &&
-			window->fullscreen(0) && same(&made_up.at, &first) && !(made_up.style & MAXIMISED_STYLE));
+			window->fullscreen(0) && same(&made_up.at, first) && !(made_up.style & MAXIMISED_STYLE));
 	}
 	else
 		restore();
+}
 
+static void gone_display_checks(const struct port_system_rect *first, int all)
+{
+	const struct port_window_backend *window = &port_window_system_backend;
 	/* on a second display, unplugged while the game was in full screen */
-	my_place(THE_WINDOW, NULL, 2000, 100, first.right - first.left, first.bottom - first.top, 0);
+	my_place(THE_WINDOW, NULL, 2000, 100, first->right - first->left, first->bottom - first->top, 0);
 	check("system", "from a display that has gone: full screen goes to the one left", window->fullscreen(1) &&
 		same(&made_up.at, &display_place));
 	check("system", "and back: the window has its size, on the display that is left", window->fullscreen(0) &&
-		on_display(&made_up.at) && made_up.at.right - made_up.at.left == first.right - first.left &&
-		made_up.at.bottom - made_up.at.top == first.bottom - first.top);
-	my_place(THE_WINDOW, NULL, 2000, 100, first.right - first.left, first.bottom - first.top, 0);
+		on_display(&made_up.at) && made_up.at.right - made_up.at.left == first->right - first->left &&
+		made_up.at.bottom - made_up.at.top == first->bottom - first->top);
+	my_place(THE_WINDOW, NULL, 2000, 100, first->right - first->left, first->bottom - first->top, 0);
 	made_up.style |= MAXIMISED_STYLE;
 	check("system", "a maximised window from a display that has gone: full screen and back leaves it on the one left",
 		window->fullscreen(1) && window->fullscreen(0) && on_display(&made_up.at));
 	restore();
 	check("system", "and so does its restore button", !all || on_display(&made_up.at));
-	my_place(THE_WINDOW, NULL, first.left, first.top, first.right - first.left, first.bottom - first.top, 0);
+	my_place(THE_WINDOW, NULL, first->left, first->top, first->right - first->left, first->bottom - first->top, 0);
+}
 
-	for (bar_on_top = 0; all && bar_on_top < 2; bar_on_top++)
-		display_checks(bar_on_top);
-
-	/* the pointer's room */
+static void pointer_checks(void)
+{
 	tell(PORT_SYSTEM_SET_FOCUS, 0, 0);
 	check("system", "with the focus the pointer is held in the window's inside and hidden", is_held());
 	made_up.no_inside = 1;
@@ -1241,7 +1230,11 @@ int main(int count, char **words)
 	check("system", "minimised with the focus: the pointer is free, not thrown to the desktop's corner", is_free());
 	minimise(0);
 	check("system", "shown again: the pointer is held in its inside again", is_held());
+}
 
+static void hold_checks(void)
+{
+	unsigned long clips;
 	/* the window held by its title bar, or its menu open: the pointer is
 	   the player's for as long, whatever becomes of the window meanwhile */
 	made_up.left_held = 1;
@@ -1287,7 +1280,37 @@ int main(int count, char **words)
 	check("system", "and a hold that stands is not asked for again", made_up.clips == clips);
 	check("system", "each hold by the title bar and each menu is told once, its beginning and its end", loops_begun == 3 &&
 		loops_ended == 3);
+}
 
+int main(int count, char **words)
+{
+	const struct port_window_backend *window = &port_window_system_backend;
+	const char *mode = count > 1 ? words[1] : "all";
+	const int all = strcmp(mode, "all") == 0;
+	struct port_system_rect first;
+	char why[200] = "";
+	int bar_on_top;
+	thread_word = count > 2 ? words[2] : "1";
+	made_up.no_placement = strcmp(mode, "no-placement") == 0;
+	made_up.room = display_place;
+	if (!window->open(why, sizeof(why)))
+	{
+		printf("FAIL system the made-up system's window did not open: %s\n", why);
+		return 1;
+	}
+	check("system", "the window is a thread of its own's unless the setting says 0", own_threads ==
+		(strcmp(thread_word, "0") != 0) && (queue.owner != port_host_thread_id()) == (strcmp(thread_word, "0") != 0));
+	window->pump();
+	if (strcmp(mode, "busy") == 0)
+		return busy();
+	first = made_up.at;
+
+	full_screen_checks(&first, all, strcmp(mode, "refused") == 0);
+	gone_display_checks(&first, all);
+	for (bar_on_top = 0; all && bar_on_top < 2; bar_on_top++)
+		display_checks(bar_on_top);
+	pointer_checks();
+	hold_checks();
 	tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
 	check("system", "the focus gone: the pointer free and shown", same(&made_up.room, &display_place) &&
 		made_up.cursor == 0);

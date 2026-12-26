@@ -3,10 +3,11 @@
    With HALO2_PORT_DRAW_FRAMES in the environment (test.py's runs for the
    frame file and the window) it presents plain frames, one colour each,
    with nothing that waits, and prints each frame's checksum: the file left
-   must be a frame that was drawn. With HEAVY_EVERY there each drawn frame
-   is a great many blended quads and the frames left out come at once, so
-   the host is more than four presents behind when the next one is drawn:
-   the file must still get its frames. Without it the parts are:
+   must be a frame that was drawn. A numbered frame looks at the front
+   buffer first: the last drawn frame is there. With HEAVY_EVERY there each
+   drawn frame is a great many blended quads and the frames left out come
+   at once, so the host is more than four presents behind when the next one
+   is drawn: the file must still get its frames. Without it the parts are:
 
    1  one frame in N (N even: N + 1 apart): the drawn frames hold their
       own pixels, the others leave the buffers alone, the front buffer
@@ -295,9 +296,17 @@ static int heavy_frames(void)
 /* test.py's runs with the setting in the environment: 23 plain frames */
 static int plain_frames(void)
 {
+	char const *number = getenv("HALO2_PORT_FRAME_NUMBER");
+	DWORD const numbered = number ? (DWORD)atoi(number) : 0;
+	DWORD newest = 0;
 	for (int i = 0; i < 23; i++)
 	{
 		DWORD const sum = sum_of(color_of(presented + 1));
+		if (presented + 1 == numbered)
+			TEST_CHECK("frames", "in the numbered frame the front buffer holds the last drawn one", !port_frame_left_out &&
+				shown(-1) == color_of(newest));
+		if (!port_frame_left_out)
+			newest = presented + 1;
 		begin_frame();
 		present();
 		printf("frame %lu %d %d %08lx\n", (unsigned long)presented, WIDTH, HEIGHT, (unsigned long)sum);

@@ -1,3 +1,5 @@
+// List a chosen number of controllers for the pause test.
+// Changing the count simulates devices added or removed while the game is away.
 package android.hardware.input;
 
 import android.view.InputDevice;

@@ -1,7 +1,7 @@
-/* port/compat/msvc_runtime_test.cpp: a check of the port's C runtime as the game reaches it, compiled like a game file
-   and linked with msvc_runtime.c and the system's C library. It prints each check that fails and ends with a status
-   other than 0 if any does. msvc_runtime_test.py builds and starts it. The checks of text and of qsort are in
-   msvc_runtime_test_text.h and msvc_runtime_test_sort.h.
+/* Test the port's C runtime from a caller compiled like the game.
+   msvc_runtime_test.py builds this program and checks the output.
+   The ordinary run prints each failed check and returns a nonzero
+   status if any fail. Text and sorting have separate test headers.
 
    PORT_RUNTIME_TEST in the environment chooses another mode. In each the runtime has to write a message, which
    msvc_runtime_test.py reads:
@@ -377,7 +377,7 @@ static void stack_check_fill(long volatile *longs, int count)
 static int stack_check_frame(int count)
 {
 	static void (*volatile fill)(long volatile *, int) = stack_check_fill;
-	stack_check_short result;
+	stack_check_short result = {};
 	fill((long volatile *)&result, count);
 	return result.value;
 }
@@ -385,7 +385,7 @@ static int stack_check_frame(int count)
 static int reach_stack_check(void)
 {
 	static int (*volatile frame)(int) = stack_check_frame;
-	printf("stack check: inside %d\n", frame(1) & 0);
+	printf("stack check: inside %d\n", frame(1));
 	fflush(0);
 	printf("stack check: the function returned %d\n", frame(4));
 	return 0;
@@ -453,7 +453,8 @@ static void test_compiler_support(void)
 		long *array = new long[3];
 		constructed *object = new constructed;
 		CHECK(array && object && object->value == 42);
-		array[2] = 5;
+		if (array)
+			array[2] = 5;
 		delete[] array;
 		delete object;
 	}
@@ -471,7 +472,7 @@ static void test_block_owners(void)
 	constructed *object = new constructed;
 	void *array_address = array, *object_address = object;
 	CHECK(port_operator_new_owns(array) && port_operator_new_owns(object));
-	CHECK(!port_operator_new_owns(array + 1) && !port_operator_new_owns(pool + 4) &&
+	CHECK(array && !port_operator_new_owns(array + 1) && !port_operator_new_owns(pool + 4) &&
 	      !port_operator_new_owns(&on_stack) && !port_operator_new_owns(0));
 	delete[] array;
 	delete object;
@@ -516,15 +517,19 @@ static void test_many_blocks(void)
 	CHECK(many_owned() == 0);
 }
 
-/* a block that goes back to the C library past operator delete
-   stays noted; handed out again it is counted once, not once a
-   time (the table grew by such a count without end) */
+/* A direct call to free leaves the address in the ownership table.
+   If new hands out the same address again, the table should still
+   count it only once. */
 static void test_blocks_freed_past_delete(void)
 {
 	size_t before = port_operator_new_blocks(), kinds = 0;
 	for (long i = 0; i < 2000; i++) {
 		long k = 0;
 		many[i] = new constructed;
+		if (!many[i]) {
+			CHECK(many[i]);
+			return;
+		}
 		while (k < i && many[k] != many[i])
 			k++;
 		kinds += k == i;
@@ -755,6 +760,8 @@ static void test_placement_new(void)
 {
 	long *block = (long *)calloc(4, sizeof(long));
 	CHECK(block && block[3] == 0);
+	if (!block)
+		return;
 	constructed *object = new (block) constructed;
 	CHECK(object->value == 42 && block[0] == 42);
 	free(block);
@@ -767,12 +774,12 @@ static void test_files(void)
 	CHECK(file != 0);
 	if (file) {
 		CHECK(fwrite("data", 1, 4, file) == 4);
-		fclose(file);
+		CHECK(fclose(file) == 0);
 		file = fopen("build/port/msvc_runtime_test.tmp", "rb");
 		CHECK(file && fseek(file, 1, 0) == 0 && ftell(file) == 1 && fread(text, 1, 3, file) == 3 &&
 		      !strncmp(text, "ata", 3));
 		if (file)
-			fclose(file);
+			CHECK(fclose(file) == 0);
 	}
 }
 
@@ -787,8 +794,8 @@ static void test_launch_file(void)
 	CHECK(file != 0);
 	if (file) {
 		const char *lines = "first\r\nsecond\r\nscript_name\r\n";
-		fwrite(lines, 1, strlen(lines), file);
-		fclose(file);
+		CHECK(fwrite(lines, 1, strlen(lines), file) == strlen(lines));
+		CHECK(fclose(file) == 0);
 		char name[256];
 		int read = 0;
 		file = fopen("d:\\msvc_runtime_launch.tmp", "r");
@@ -800,7 +807,7 @@ static void test_launch_file(void)
 					*end = 0;
 				read = 1;
 			}
-			fclose(file);
+			CHECK(fclose(file) == 0);
 		}
 		CHECK(read && !strcmp(name, "script_name"));
 	}

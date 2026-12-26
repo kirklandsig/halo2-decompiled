@@ -1,0 +1,190 @@
+"""Made-up games of a few screens, and the player let loose on them."""
+
+from evening import Evening
+from person import screens
+from person.hands import GaveUp
+from person.reading import CAMPAIGN, MENU
+from person.troubled import Troubled
+
+
+class Screens:
+    """One list of five rows, whose A opens the settings after LOST presses went unread."""
+
+    def __init__(self, lost=0):
+        self.screens, self.rows, self.dialogs = {"5.4": screens.MAIN}, {"5.4": 0}, {}
+        self.lost, self.stick = lost, (0, 32767, 0, 0)
+        self.state, self.tick, self.map, self.map_key, self.paused, self.scene = MENU, 0, "A", "m", 0, 0
+        self.pads, self.asked, self.slots = [True] * 4, [0] * 4, [(3, 0, 0), None, None, None]
+        self.memory = None
+
+    def look(self):
+        self.tick += 30
+
+    def top(self):
+        return "5.4", self.screens["5.4"]
+
+    def seen(self):
+        return "%x:%d" % (self.screens["5.4"], self.rows["5.4"])
+
+    def sticks(self, pad):
+        return self.stick
+
+    def press(self, line):
+        """A line of the gamepad's script; only a tap does anything."""
+        button = line.split()[-1]
+        if "tap" not in line:
+            return
+        if self.lost:
+            self.lost -= 1
+        else:
+            self.tapped(button)
+
+    def tapped(self, button):
+        if button.startswith("dpad"):
+            self.rows["5.4"] = (self.rows["5.4"] + (1 if button == "dpad-down" else -1)) % 5
+        elif button == "start-button":
+            self.screens.pop("2", None)
+        elif button == "a-button" and self.rows["5.4"] == 4:
+            self.screens["5.4"] = screens.SETTINGS
+
+
+class SignIn(Screens):
+    """The sign-in screen: a second gamepad's list of players, then its keyboard, each a few looks after the A."""
+
+    def __init__(self):
+        super().__init__()
+        self.screens, self.rows, self.comes = {"5.4": screens.SIGN_IN}, {"5.4": 0, "3.4": 0}, []
+
+    def look(self):
+        super().look()
+        if self.comes:
+            self.comes[0][0] -= 1
+            if not self.comes[0][0]:
+                window, screen = self.comes.pop(0)[1:]
+                self.screens[window] = screen
+
+    def tapped(self, button):
+        if button == "a-button":
+            self.comes.append([4, "2", screens.KEYBOARD] if "3.4" in self.screens else [4, "3.4", screens.PROFILES])
+        elif button == "start-button" and "2" in self.screens:
+            self.screens = {"5.4": screens.EDIT}
+        elif button == "b-button" and self.screens["5.4"] == screens.EDIT:
+            self.screens["5.4"], self.slots[1] = screens.SIGN_IN, (3, 0, 0)
+
+
+class Lobby(Screens):
+    """The lobby's settings; the list of maps goes a few looks after the A that takes one. The game stands still for a few looks after
+    a step to the side, and an A in that time undoes the step."""
+
+    def __init__(self):
+        super().__init__()
+        self.screens, self.rows, self.side, self.leaves, self.stands = {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}, 0, 0, 0
+
+    def top(self):
+        return ("3.4", self.screens["3.4"]) if "3.4" in self.screens else ("5.4", self.screens["5.4"])
+
+    def look(self):
+        if self.stands:
+            self.stands -= 1
+        else:
+            super().look()
+        if self.leaves:
+            self.leaves -= 1
+            if not self.leaves:
+                del self.screens["3.4"]
+
+    def tapped(self, button):
+        front = self.screens.get("3.4")
+        if front == screens.SQUAD and button == "a-button":
+            self.screens["3.4"] = screens.MAPS
+        elif front == screens.MAPS and button == "a-button":
+            self.leaves = 12
+        elif front is None and button.startswith("dpad"):
+            self.side, self.stands = int(button == "dpad-right") if button in ("dpad-left", "dpad-right") else self.side, 5
+        elif front is None and self.stands:
+            self.side = 0
+        elif front is None and self.side:
+            self.screens["3.4"] = screens.SQUAD
+
+
+class Endless(Screens):
+    """A campaign whose opening scene never ends, whatever is pressed."""
+
+    def __init__(self):
+        super().__init__()
+        self.state, self.scene = CAMPAIGN, 1
+
+    def press(self, line):
+        pass
+
+
+class Opening(Screens):
+    """From the title screen to the main menu and the settings; with a new player if NEW."""
+
+    def __init__(self, new=True, settings=(3, 0, 0)):
+        super().__init__()
+        self.screens["5.4"], self.new, self.tick, self.slots = screens.TITLE, new, 400, [None] * 4
+        self.settings = settings
+
+    def tapped(self, button):
+        now = self.screens["5.4"]
+        go = {(screens.TITLE, "start-button"): screens.PROFILES,
+              (screens.PROFILES, "a-button"): screens.KEYBOARD if self.new else screens.MAIN,
+              (screens.KEYBOARD, "start-button"): screens.MAIN}.get((now, button))
+        if go:
+            self.screens["5.4"] = go
+            self.slots[0] = self.settings if go == screens.MAIN else None
+        elif now == screens.MAIN:
+            super().tapped(button)
+
+
+class Asked:
+    """What trouble.py's player asks of its run."""
+
+    def __init__(self, folder):
+        self.folder, self.faults, self.told, self.closed = folder / "out", [], [], 0
+        self.folder.mkdir(exist_ok=True)
+
+    def close(self):
+        self.closed += 1
+
+
+def heard(player, game):
+    """The player's lines go to the made-up game too."""
+    say = player.say
+    player.say = lambda *lines: (say(*lines), [game.press(line) for line in lines])
+    return player
+
+
+def play(folder, game, steps, looks=80):
+    """An evening's player on GAME: the player, why it gave up, and its events."""
+    player = heard(Evening(game, str(folder / "pad.txt"), str(folder / "out"), 1), game)
+    running = steps(player)
+    fault = None
+    for second in range(looks):
+        player.look(float(second))
+        try:
+            next(running)
+        except StopIteration:
+            break
+        except GaveUp as e:
+            fault = str(e)
+            break
+    return player, fault, (folder / "out" / "events.tsv").read_text()
+
+
+def troubled(folder, game, steps, looks=120):
+    """trouble.py's player on GAME: its run."""
+    run = Asked(folder)
+    player = heard(Troubled(game, run), game)
+    running = steps(player)
+    for second in range(looks):
+        player.look(float(second))
+        try:
+            next(running)
+        except StopIteration:
+            break
+        if run.closed:
+            break
+    player.events.close()
+    return run

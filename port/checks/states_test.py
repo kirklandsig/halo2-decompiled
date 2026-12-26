@@ -8,7 +8,7 @@ import shutil
 import struct
 from pathlib import Path
 
-from testing import CHECKS, HOST_CC, OUT, ROOT, check, load, must, run
+from testing import CHECKS, HOST_CC, OUT, ROOT, check, game_command, load, must, run
 
 
 WINDOWS_GAME = """
@@ -103,6 +103,12 @@ def test_play(log):
           "exit %d, %s" % (p.returncode, "; ".join(l for l in lines if not l.startswith("right "))))
 
 
+def test_writer(probe, log):
+    """The state writer reads the game's records by the names of their fields, which the source may change."""
+    p = run(game_command(probe) + ["-fsyntax-only", CHECKS / "host" / "states.cpp"], log, timeout=120)
+    check(p.returncode == 0, "states: the state writer knows the game's records by the names the source has", p.stderr[-600:])
+
+
 def test_compared(compare):
     """Where two runs part, and what is a run's own. Made-up lines: no game."""
     names = "tick\tseed\tplaces\tprops\n"
@@ -168,6 +174,9 @@ def test_fields(compare):
           any("props +0x8, 1 times, first in record 2" in l and "1)" in l for l in lines) and
           any("in no table +0x1f4" in l for l in lines),
           "states: a field that differs is named by its table, its record and its place in it", "\n".join(lines))
+    short = compare.fields(bytes(whole), bytes(changed), most=1)
+    check(len(short) == 3 and "props +0x8" in short[1] and "1 more kinds" in short[2],
+          "states: a list that is cut short begins with the play's tables, and says how much it leaves out", "\n".join(short))
     again = bytearray(whole)
     struct.pack_into("<I", again, 0x1F4, 9)
     lines = compare.fields(bytes(whole), bytes(changed), bytes(again))

@@ -8,6 +8,6 @@ static void port_test(void)
 {
 	s_damage_event damage = {};
 
-	*(byte *)&damage.attack_category = 0x29;
+	*(byte *)&damage.attack_category = k_teleporter_attack_category;
 	port_check(damage.attack_category == 0x29, "the category takes more than one bit");
 }

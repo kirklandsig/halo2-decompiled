@@ -1,11 +1,13 @@
 /* port/speed/host/test_twice.h: one draw made twice on the same memory, the
    plain way and then the way a host test is about, and the two compared. It
-   takes graphics_plan.c in whole, whose settings the tests turn. */
+   takes graphics_plan.c and graphics_wide.c in whole, whose settings the tests
+   turn. */
 
 #ifndef PORT_SPEED_TEST_TWICE_H
 #define PORT_SPEED_TEST_TWICE_H
 
 #include "../../graphics/graphics_plan.c"
+#include "../../graphics/graphics_wide.c"
 #include "test_random.h"
 #include "test_target.h"
 

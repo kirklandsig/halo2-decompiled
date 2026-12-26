@@ -188,13 +188,11 @@ class SquadWorld(FightWorld):
 
 
 class RuleWorld(ClimbWorld):
-    """ClimbWorld whose look stick turns the view by the game's own rule (look.py) with settings made up here, slowed
-    near the enemy; whose enemy walks round in a circle; whose pad drops waiting steps; and where a shot tells only on the
-    enemy's own width. LATE: the camera is a picture's, renewed each LATE seconds only; the look itself is in the control
-    record (RECORD: it can be read)."""
+    """ClimbWorld whose look stick turns the view by the game's own rule (look.py) with settings made up here, slowed near the
+    enemy; whose enemy walks round in a circle; and where a shot tells only on the enemy's own width. LATE: the camera is a
+    picture's, renewed each LATE seconds only; the look itself is in the control record (RECORD: it can be read)."""
 
     CURVE, SIDE, UP, SPEED, AID = [0.0, 0.1, 0.25, 0.5, 1.0], [0.8, 0.5, 2.0], [0.5, 1.5], [120.0, 60.0], [0.4, 0.0]
-    drops = True
 
     def __init__(self, *args, circle=0.8, pace=1.2, late=0.0, record=True, **world):
         ClimbWorld.__init__(self, *args, **world)
@@ -346,6 +344,8 @@ class ArmsWatcher(FightWatcher):
         for k, rounds in w.held_weapons + ([[12, w.lying[1]]] if w.lying else []):
             if idx == k and at == arms.WEAPON_ROUNDS:
                 return struct.pack("<2h", rounds[1], rounds[0])
+            if idx == k and at == 0:
+                return struct.pack("<i", -1)            # (its kind: no definition to be read)
         if idx == 12 and w.lying:
             return struct.pack("<3f", *w.lying[0]) if at == memory.UNIT_CENTRE else \
                 struct.pack("<I", 4 | (weapons.ITEM_KEPT if w.kept else 0)) if at == weapons.ITEM_FLAGS else struct.pack("<i", -1)

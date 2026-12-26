@@ -1,5 +1,4 @@
-// port/compat/console_results/damage_kind_for_other_machines.cpp: the event that other machines are told of a melee
-// hit with has the hit's kind (src/object_attachment.cpp).
+// Check the melee damage event sent to other machines. Every bit of the hit's damage kind must reach the event.
 
 #include "../../../src/object_attachment.cpp"
 #include "check.h"
@@ -15,7 +14,7 @@ bool simulation_unit_is_local_on_client(long, long)
 }
 void __stdcall simulation_event_send_excluding_player(long, long, long, long, long, void const *data, long)
 {
-	port_given = *((byte const *)data + 0x18);
+	port_given = ((s_unit_melee_damage_event_data const *)data)->kind_and_modifier;
 }
 
 static void port_test(void)
@@ -25,7 +24,7 @@ static void port_test(void)
 	hit.object_index = NONE;
 	for (int kind = 0; kind < 256; kind++)
 	{
-		*((byte *)&hit + 0x18) = (byte)kind;
+		*(byte *)&hit.damage_reporting_type = (byte)kind;
 		port_given = -1;
 		simulation_event_request_melee_damage(0, &hit, 0);
 		port_arrived(kind, port_given);

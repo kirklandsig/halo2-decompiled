@@ -55,8 +55,8 @@ class Corridor:
         return bool(path)
 
     def asked_at(self, tick, pos, holds=None):
-        """The rule at TICK with the unit at POS and the game's request of tick 1000 open: whether it takes the unit in hand."""
-        reads = {checkpoint.STAGE: 1, checkpoint.SINCE: 1000}
+        """The rule at TICK with the unit at POS and the game's request open: whether it takes the unit in hand."""
+        reads = {checkpoint.STAGE: self.stage, checkpoint.SINCE: self.since}
         if holds is not None:
             reads[checkpoint.HOLDS] = holds
         self.later_sample(0.0, tick, reads, None, pos, None)
@@ -165,6 +165,20 @@ def driven_checkpoint_carried():
 
 
 @check
+def driven_checkpoint_lifted():
+    """The places a unit came by are forgotten once it stands well above or below the newest of them, lifted or fallen; not up
+    a stair, and not while it goes back by them."""
+    trail = [(-1.0, 0.0, 0.0), (-0.5, 0.0, 0.0)]
+    for at, back, kept in (((-0.4, 0.0, 4.4), False, False), ((-0.4, 0.0, -2.0), False, False), ((1.5, 0.0, 1.9), False, True),
+                           ((-0.4, 0.0, 1.2), False, True), ((-0.4, 0.0, 4.4), True, True)):
+        unit = WithRule()
+        unit.s.update(trail=list(trail), retreat=900 if back else None)
+        unit.later_sample(0.0, 1000, {}, None, at, None)
+        assert bool(unit.s.get("trail")) is kept, (at, back)
+    return "a lift of 4.4 and a fall of 2.0; a stair, a step and a way back are none"
+
+
+@check
 def driven_checkpoint_from_whom():
     """The unit goes back from one in the way that only the game has found, after a look of its own. One that stays in the way
     has the unit go on after the request's time, and not wait for the next request at once."""
@@ -177,6 +191,24 @@ def driven_checkpoint_from_whom():
     held.s["trail"] = [(1.0, 0.0, 0.0)]
     held.play(8)
     assert held.made is None and "keeping" not in held.s and len(held.said) == 2 and held.s["kept_at"] == 1000, held.said
+
+
+@check
+def driven_checkpoint_without_end():
+    """For a request that has no end the unit stops no longer than for another, though its way back is barred; and from an enemy
+    that comes after it, it goes back once for each request, and once in each life."""
+    here, foes = (1.0, 0.0, 0.0), lambda away: [(5, 58, 7, (1.0 + away, 0.0, 0.0), 3, 1.0)]
+    barred = WithRule()
+    barred.stage, barred.s["actors"] = 2, foes(8.0)
+    stops = [barred.asked_at(tick, here) for tick in range(1000, 1000 + checkpoint.LASTS, 4)]
+    assert stops[0] and not stops[-1] and barred.s["kept_at"] > 1000, stops
+    unit, later = WithRule(), 1044 + checkpoint.AGAIN
+    unit.stage = 2
+    for request, tick, away, back in ((1000, 1000, 8.0, True), (1000, 1040, 1.0, False), (1000, 1044, 3.0, False),
+                                      (1000, later, 8.0, False), (later + 400, later + 400, 8.0, True), (1000, 1000, 8.0, True)):
+        unit.since, unit.s["actors"] = request, foes(away)
+        assert unit.asked_at(tick, here) is back and bool(unit.s.get("retreat_path")) is back, (request, tick)
+    return "a stop of %d ticks" % (4 * stops.index(False))
 
 
 @check

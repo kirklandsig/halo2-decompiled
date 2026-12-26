@@ -15,8 +15,6 @@
    result reads compared bit for bit, a difference counted and noted. */
 
 #define _GNU_SOURCE
-#include <math.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,9 +66,9 @@ void port_row_code_compared(int different)
 	}
 }
 
-/* a program's code: the first of its groups' rows, and the groups. And the selected program's (port_row_code_find) */
+/* a program's code, called with the rows of the block's first group of vertices and the number of groups */
 typedef void port_row_code_entry(__m128 *group, int groups);
-static port_row_code_entry *port_row_code;
+static port_row_code_entry *port_row_code;  /* the selected program's (port_row_code_find) */
 
 #if defined(__aarch64__)
 #define PORT_ROW_CODE_ARM64 1
@@ -92,7 +90,8 @@ static port_row_code_entry *port_row_code;
 #define PORT_ROW_CODE_BYTES (2u << 20)      /* the mapping: each program's words and code in turn */
 #define PORT_ROW_CODE_MOST 512u             /* programs kept */
 #define PORT_ROW_CODE_SLOTS 1024u           /* the table's places, a power of two above it */
-/* the most code one step makes, in bytes (on x86 a step's four parts of the longest operation are under 400) */
+/* more bytes than any one step's code takes, and than what goes before and after the steps takes together (on x86, whose
+   writer does not look at its room, under 650 and under 300) */
 #ifdef PORT_ROW_CODE_ARM64
 #define PORT_ROW_CODE_STEP 4096u
 #else
@@ -139,7 +138,7 @@ static struct port_row_kept *port_row_kept_find(DWORD const *words, DWORD count,
 	return NULL;
 }
 
-/* writes the plan's code at port_row_code_next, after the program's words; the program refused has none */
+/* the program's words, then the plan's code, at port_row_code_next; a program the writer refuses has no code */
 static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, unsigned char const *end)
 {
 	unsigned char *code_end;
@@ -159,7 +158,7 @@ static void port_row_kept_write(struct port_row_kept *kept, DWORD const *words, 
 	}
 }
 
-/* the selected program planned and written, and kept; NULL where the host gives no memory to run */
+/* the selected program planned, written and kept in the table's place SLOT; NULL where the host gives no memory to run */
 static struct port_row_kept *port_row_kept_make(DWORD const *words, DWORD count, DWORD hash, unsigned slot)
 {
 	size_t const room = 16 * (size_t)count + PORT_ROW_CODE_STEP * ((size_t)count + 1);

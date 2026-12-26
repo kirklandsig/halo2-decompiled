@@ -1,6 +1,5 @@
-// port/compat/console_results/shot_with_the_mouse.cpp: a player shoots at an enemy beside the crosshair: with a
-// gamepad the shot bends to it, with the mouse it goes where the player aimed, and who was shot at is remembered both
-// times (src/aim_assist_and_behavior_choice.cpp).
+// Fire at a target beside the crosshair. Only an assisted gamepad shot bends towards it, but all three shots
+// must record the target and time.
 
 #include "../../../src/aim_assist_and_behavior_choice.cpp"
 #include "check.h"
@@ -18,7 +17,11 @@ bool weapon_is_tracking_target(long) { return false; }
 long object_get_root(long unit) { return unit; }
 bool game_is_team_hostile(short, short) { return true; }
 s_object *object_try_get_bounded(long index, dword) { return (s_object *)OBJECT_HEADER(index)->object; }
-point3f *object_get_world_position(long, point3f *p) { *p = {}; return p; }
+point3f *object_get_world_position(long, point3f *p)
+{
+	*p = {};
+	return p;
+}
 real arccosine_clamped(real) { return 0.0f; }
 real vector3f_normalize_get_length(vector3f *v)
 {
@@ -79,7 +82,7 @@ static void port_test(void)
 	for (int i = 0; i < 3; ++i)
 	{
 		mouse = i == 0;
-		aim.flags = i == 2 ? 4 : 0;
+		aim.flags = i == 2 ? k_aim_tracking_only : 0;
 		player.last_shot_target_index = NONE;
 		player.last_shot_target_time = 0;
 		point3f origin = {};

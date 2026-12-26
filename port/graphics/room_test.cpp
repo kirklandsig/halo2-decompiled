@@ -1,5 +1,5 @@
 /* port/graphics/room_test.cpp: the backend when time passes and when the
-   card's memory runs short. One part for each fault that was once there;
+   card's memory runs short. One part for each fault this guards against;
    test.py runs them under host/vulkan_watch.c with a clock the program can
    move on (host/test_clock.c). The made-up level, its materials and its
    drawing are levels_test.h's.
@@ -43,6 +43,11 @@
              holds: a card is given them bit by bit and nothing waits for
              all of it; with one part for both command buffers the game
              does, again and again: the same picture
+     many    a frame of more draws than there are uniform slots: the same
+             picture, and a card is given it in two pieces
+     pieces  a frame whose corners are a little more than a part holds: the
+             two pieces are of one size, not a full one and a small rest,
+             also where every second frame is left out
      told    a shader the driver takes long for, in the middle of quick
              frames: the log says that this frame was slow, and why */
 #include "levels_test.h"
@@ -571,6 +576,74 @@ static void parts_part(int parts)
 	TEST_CHECK("parts", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
+/* a frame of small draws, each with constants of its own, so that none is joined to the one before */
+static DWORD many_frame(int draws)
+{
+	DWORD hash = 2166136261u;
+	clear_all(0xff203040);
+	material_draw(0, 1, 0, 0, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, 0x206);
+	for (int i = 0; i < draws; i++)
+	{
+		float const x = (float)(i % 80 * 8 - 320) / 320.0f, y = (float)(240 - i / 80 * 6) / 240.0f;
+		D3DDevice_SetRenderState(D3DRS_ALPHAREF, i & 1);
+		D3DDevice_Begin(D3DPT_QUADLIST);
+		for (int k = 0; k < 4; k++)
+		{
+			D3DDevice_SetVertexDataColor(9, 0xff000000 | (DWORD)i * 0x010305);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, x + (k == 1 || k == 2 ? 4 / 320.0f : 0.0f),
+				y - (k >= 2 ? 4 / 240.0f : 0.0f), 0.5f, 1.0f);
+		}
+		D3DDevice_End();
+	}
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	D3DDevice_Swap(0);
+	for (DWORD i = 0; i < WIDTH * HEIGHT; i++)
+		hash = (hash ^ (g_pixels[i] & 0xffffff)) * 16777619u;
+	return hash;
+}
+
+/* parts: whether each command buffer has a part of the rings */
+static void many_part(int parts)
+{
+	enum { DRAWS = 6000, FRAMES = 4, TURNS = 6 };   /* (TURNS: its place among the counts) */
+	unsigned long before[7], after[7];
+	DWORD const first = many_frame(DRAWS);
+	int wrong = 0;
+	port_vulkan_carry_counts(before);
+	for (int n = 0; n < FRAMES; n++)
+		wrong += many_frame(DRAWS) != first;
+	port_vulkan_carry_counts(after);
+	printf("note a part of a ring used up %lu times in %d frames\nhash many %08lx\n", after[TURNS] - before[TURNS], FRAMES, first);
+	TEST_CHECK("many", parts ? "each frame goes to the card in two pieces" : "with one part for both buffers it is waited for",
+		after[TURNS] - before[TURNS] == (parts ? FRAMES : 0u));
+	TEST_CHECK("many", "every picture is the same", wrong == 0 && port_vulkan_on());
+}
+
+/* a frame whose corners are a little more than a part holds. every: one frame in so many is drawn, the others left out */
+static void pieces_part(int every)
+{
+	enum { DRAWS = 3000, ROUNDS = 6 };
+	unsigned long corners[2];
+	DWORD before[2] = {0, 0};
+	int wrong = 0, uneven = 0;
+	for (int n = 0; n < ROUNDS * every; n++)
+	{
+		DWORD const hash = many_frame(DRAWS);
+		port_vulkan_corner_pieces(corners);
+		if (n >= 2 * every)   /* (the first that is drawn has none before it to be judged by) */
+		{
+			wrong += hash != before[n % every];
+			uneven += corners[1] == 0 || corners[1] > corners[0] / 16 * 9;
+		}
+		before[n % every] = hash;
+	}
+	printf("note the largest piece has %lu of a frame's %lu bytes\n", corners[1], corners[0]);
+	TEST_CHECK("pieces", "it goes to the card in two pieces of one size", uneven == 0);
+	TEST_CHECK("pieces", "every picture is the same", wrong == 0 && port_vulkan_on());
+}
+
 /* textures of many sizes that come and go, with room for some of them: each
    frame's picture, and how many pieces of memory the driver was asked for
    (IN_BLOCKS: few, else one a texture and more) */
@@ -683,6 +756,10 @@ int main(int count, char **words)
 		corners_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "parts"))
 		parts_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "pieces"))
+		pieces_part(count > 2 ? atoi(words[2]) : 1);
+	else if (!strcmp(part, "many"))
+		many_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "blocks"))
 		blocks_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "addresses"))

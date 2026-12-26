@@ -1,11 +1,12 @@
-// port/compat/two_forms/script_behavior_slot.cpp: the slot that a script's behaviour hands on,
-// actor_behavior_command_script_choose.
+// Check the argument a command script passes to its child behaviour.
+// The evaluator needs all four bytes of the slot address.
 // @part a differ: the slot a script's behaviour hands on
 
 #include "../../../src/actor_behavior_command_script.cpp"
 #include "numbers.h"
 
-/* one actor whose script runs a behaviour of type 0x2b, one of those that write to the slot they are handed */
+/* This behaviour writes to the slot it receives. */
+enum { k_test_behavior = 0x2b };
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 long g_actor_behavior_decision_stamp = 1;
 dword g_actor_behavior_state_mask, g_actor_behavior_allowed_types[5];
@@ -29,9 +30,9 @@ static void port_test(void)
 	g_actors = &pool;
 	pool.data = (byte *)actor;
 	handler.evaluate_argument = port_evaluate;
-	g_actor_behavior_handler_table[0x2b] = &handler;
-	g_actor_behavior_allowed_types[0x2b >> 5] = 0xffffffff;
-	actor->slots[1].type = 0x2b;
+	g_actor_behavior_handler_table[k_test_behavior] = &handler;
+	g_actor_behavior_allowed_types[k_test_behavior >> 5] = 0xffffffff;
+	actor->slots[1].type = k_test_behavior;
 	((s_command_script_behavior_state *)&actor->slots[0])->child_active = true;
 	for (int i = 0; i < 20000; i++)
 	{

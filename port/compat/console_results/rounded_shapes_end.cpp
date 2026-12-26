@@ -1,6 +1,5 @@
-// port/compat/console_results/rounded_shapes_end.cpp: the physics library's capsule and sphere give up their names as
-// they end; the files that make them know the whole classes (src/havok_capsule_type_create.cpp,
-// src/havok_sphere_type_create.cpp).
+// Check that destroying a capsule or sphere clears its registered name. Use the complete class definitions
+// visible to the shape factories.
 
 #include "physics_part_tables.h"
 #include "../../../src/havok_capsule_type_create.cpp"

@@ -1,5 +1,5 @@
-// port/compat/console_results/body_step_mean_velocity.cpp: the angle that a rigid body turned in a physics step, for a
-// motion with mean velocities (src/havok_mean_velocity_integration.cpp).
+// Check the angle swept by a body moving at its mean velocity. Start with the identity rotation and advance the
+// solver by one tick.
 
 #include "../../../src/havok_mean_velocity_integration.cpp"
 #include "check.h"

@@ -1,6 +1,7 @@
+// Lay out the touch controls and track each finger until it lifts.
+// The first sixteen places follow Pad.key, including the four directions.
 package io.github.kirklandsig.halo2port;
 
-// The first sixteen places follow Pad.key, including the four directions.
 final class Touch {
     static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3;
     static final int START = 4, BACK = 5, CROUCH = 6, ZOOM = 7;
@@ -87,8 +88,8 @@ final class Touch {
             p.x = x;
             p.y = y;
         } else if (index < MOVE) {
-            // A tap can start and end between two frames of the game. Hold
-            // it for two, and no longer, or quick shots would run together.
+            // Keep short taps down for about two frames from the first touch.
+            // A finger still on the button holds it past that deadline.
             p.until = now + 66;
         }
     }
@@ -134,8 +135,8 @@ final class Touch {
         }
     }
 
-    // This is where a future relative look input can take the drag.
-    // For the stick, 80 mm/s is full travel on either axis.
+    // Convert travel since the last sample to stick speed. Each axis
+    // reaches full travel at 80 mm/s.
     void sample(float seconds) {
         float travel = pixelsPerMm * 80 * seconds;
         pad.look(dx / travel, dy / travel);

@@ -1,30 +1,23 @@
-/* port/graphics/graphics_own.c: the shapes of pixel stage the game's own
-   passes draw with, those no material of a level names.
-
-   A level's materials are gone through in memory before its first frame
-   (graphics_level.c). The rest of what the game draws comes from its own
-   code: the pictures of the menus and the loading screen, the blur and the
-   glow over the whole picture, the fog, the sun, the scope, the second
-   player's tint. Each of these is a function that puts a pixel program
-   together field by field, sets the render states and the stages' states
-   and draws a rectangle or a few. So what they draw with is known before
-   the game has loaded anything: it is written here once more, a row for
-   each pass, with the game's function it is read from. On a computer's
-   very first start there is no list of an earlier run (graphics_shapes.c),
-   and these are then what the drawing backend can make while the game
+/* port/graphics/graphics_own.c: the shapes of the passes that the game's own
+   code draws, which no material of a level names: the pictures of the menus,
+   the blur and the glow, the fog, the sprites, the motion sensor, the weather
+   and the like. Each is a function of the game's that puts a pixel program
+   together, sets the states and draws a rectangle or a few, so its shapes are
+   known before anything is loaded. The backend makes them while the game
    still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
 
-   A row holds what a shape is made of and no more: the program without its
-   constants (they are the draw's, not the shape's), the blend, the depth
-   test, the channels written and, for each stage the program reads, the
-   kind of picture, its filter and its address mode. The states of the
-   device are set from it as for a level's pass, the backend's own code
-   makes the shape's key from them as at a draw, and they are put back.
+   A row of the tables is one pass, with the game's function it is read from.
+   It has what a shape is made of and no more: the program without its
+   constants, the blend, the depth test, the channels written and, for each
+   stage the program reads, the kind of picture, its filter and its address
+   mode. port_own_passes sets the device's states from a row, as
+   graphics_level.c does for a level's pass, lets the backend make the shape's
+   key from them as at a draw, and puts them back.
 
-   Which kind of picture a stage has, where the game's function takes it
-   from its caller, is the one its draws had in whole-game runs over four
-   maps; so is the rank (0 drawn on more maps than one, 1 on one alone or
-   known from the code). */
+   Where a stage's picture comes from the function's caller, its kind is the
+   one seen in runs of the whole game over four maps. The rank is 0 for a pass
+   drawn on more maps than one, 1 for one drawn on one alone or known from the
+   code. */
 
 #include <stddef.h>
 #include <string.h>
@@ -70,7 +63,8 @@ struct port_own_states
 {
 	DWORD write;                         /* the channels written, as the game's word */
 	DWORD source, destination, operation;   /* the blend; operation 0: none */
-	unsigned char depth, compare, mark;  /* the depth test (compare: the function's low byte), and the stencil marked */
+	unsigned char depth, compare;        /* the depth test: 0 off, 2 on w, and its function's low byte */
+	unsigned char stencil;               /* the stencil written as water_draw_visibility_quad does */
 	unsigned char alpha;                 /* the alpha test's function's low byte, 0 none */
 };
 
@@ -79,7 +73,7 @@ struct port_own_row
 	unsigned char program, when, rank;
 	struct port_own_states states;
 	struct port_own_stage stages[PORT_TEXTURE_STAGES];
-	unsigned char formats;               /* 1: its bitmap comes from the level's data, in any colour format (port_own_formats) */
+	unsigned char formats;               /* 1: its bitmap comes from the level's data, in any of port_own_formats */
 };
 
 #define OWN_RGB 0x10101u
@@ -91,18 +85,18 @@ struct port_own_row
 
 enum
 {
-	P_PICTURE, P_MASKS_THREE, P_MASKS_FOUR, P_GATHER_SHIFT, P_GATHER_SHIFT_ALPHA, P_GATHER_HALF, P_GATHER, P_GATHER_FOUR,
-	P_GATHER_TINT, P_GATHER_TINT_HALF, P_GATHER_COLOR, P_SPREAD, P_SPREAD_ALPHA, P_COPY, P_COPY_COLOR, P_COPY_ALL, P_NEAR,
-	P_FOG_FLAT, P_FOG_TABLES, P_FOG_TABLE, P_FOG_DEPTH, P_SUN, P_TINTED, P_TINTED_PUSHED, P_SCOPE, P_SCOPE_INVERSE,
-	P_SCOPE_BLEND, P_SCOPE_TWO, P_SCOPE_SIMPLE, P_SCOPE_KEPT, P_SCOPE_LINES, P_FADE, P_FADE_COLOR, P_GLYPH, P_GLYPH_DARK,
-	P_GLYPH_ALL, P_GLYPH_FADE, P_PLAIN, P_NOTHING, P_FLARE, P_STREAK, P_BEAM, P_MARK, P_MARK_TEXTURE, P_MARK_LINES,
-	P_MARK_ON_WALL, P_MARK_DOUBLED, P_MARK_LIT, P_RAY_CLEAR, P_RAY_SEEN, P_RAY_SHAPE, P_RAY_SPREAD, P_RAY, P_SHADE,
+	P_PICTURE, P_MASKS_THREE, P_MASKS_FOUR, P_GATHER_SHIFT, P_GATHER_SHIFT_ALPHA, P_GATHER_HALF, P_GATHER,
+	P_GATHER_FOUR, P_GATHER_TINT, P_GATHER_TINT_HALF, P_GATHER_COLOR, P_SPREAD, P_SPREAD_ALPHA, P_COPY, P_COPY_COLOR,
+	P_COPY_ALL, P_NEAR, P_FOG_FLAT, P_FOG_TABLES, P_FOG_TABLE, P_FOG_DEPTH, P_SPRITE, P_TINTED, P_TINTED_PUSHED,
+	P_TRANSITION, P_TRANSITION_INVERSE, P_TRANSITION_BLEND, P_TRANSITION_TWO, P_TRANSITION_SIMPLE, P_TRANSITION_KEPT,
+	P_TRANSITION_STRIPS, P_FLASH, P_FLASH_BRIGHTER, P_SENSOR_PULSE, P_SENSOR_MASK, P_SENSOR_BLIPS, P_SENSOR, P_PLAIN,
+	P_NOTHING, P_FLARE, P_DECAL, P_DECAL_BRIGHTER, P_WATER_SEEN, P_WEATHER, P_WEATHER_LINES, P_DECAL_TIMES,
+	P_DECAL_DOUBLED, P_DECAL_INVERSE, P_RAY_CLEAR, P_RAY_SEEN, P_RAY_SHAPE, P_RAY_SPREAD, P_RAY, P_SHADE,
 	P_COUNT
 };
 
 static struct port_own_program const port_own_programs[P_COUNT] = {
-	/* interface_quad_set_material: the interface's pictures, one to three (the modes of
-	   the second and the third come with the row's stages) */
+	/* interface_quad_set_material: the interface's pictures (it takes up to three; here the first alone) */
 	[P_PICTURE] = {0x11102, 0x1, 0, 0xc, 0x1c00, {0x8010902, 0xa010804}, {0x89, 0xac},
 		{0x18111912, 0x1a111814}, {0x89, 0xac}},
 	/* fog_sheets_blend_begin: four of a bitmap's pictures weighed together, for the
@@ -159,64 +153,63 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0xa20a120, 0xb0c1b1c, 0x10c020c, 0, 0xa010a02, 0x1c0c3c0d}, {0x10c00, 0xcd, 0x3045, 0, 0xcd, 0xc00},
 		{0x1a20b120, 0, 0x2c2d0000, 0x24251a1a, 0x14150000}, {0x10c00, 0, 0x40, 0x58, 0xc0}},
 	[P_FOG_DEPTH] = {0x11001, 0x1, 0, 0x1c010000, 0x1c00, {0}, {0}, {0x8200000}, {0xc0}},
-	/* sprite_set_default_states: the sparks' and the beams' */
-	[P_SUN] = {0x11001, 0x1, 0, 0x80c0000, 0, {0x4140000}, {0xc0}},
-	/* screen_transition_distort_begin: the scope's picture times a colour, and pushed about
+	/* sprite_set_default_states: the sprites */
+	[P_SPRITE] = {0x11001, 0x1, 0, 0x80c0000, 0, {0x4140000}, {0xc0}},
+	/* screen_transition_distort_begin: the transition's picture times a colour, and pushed about
 	   by a second one */
 	[P_TINTED] = {0x11001, 0x1, 0, 0x8010000, 0},
 	[P_TINTED_PUSHED] = {0x11001, 0x2621, 0x11, 0xa010000, 0},
-	/* screen_transition_draw_bitmap: the scope's rings, its darkness (inverse), the blend
-	   of the second kind and the two simple ones */
-	[P_SCOPE] = {0x11002, 0x1, 0, 0xf200000, 0xc0d1d00, {0x8200211, 0x8011811}, {0, 0xcd}},
-	[P_SCOPE_INVERSE] = {0x11002, 0x1, 0, 0xf110000, 0xc0d1d00, {0x8200211, 0x8011811}, {0x800, 0xcd}},
-	[P_SCOPE_BLEND] = {0x11002, 0x1, 0, 0xf200000, 0xc0d0000, {0x8200211, 0x8011811}, {0, 0xcd}},
-	[P_SCOPE_SIMPLE] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0}, {0}, {0x18110000}, {0x80}},
-	[P_SCOPE_KEPT] = {0x11001, 0x1, 0, 0x8180000, 0, {0}, {0}, {0x18110000}, {0x80}},
-	/* screen_transition_draw_rotating_layers: two of them turned against each other;
-	   screen_transition_draw_scrolling_strips: its five lines */
-	[P_SCOPE_TWO] = {0x11002, 0x21, 0, 0xc, 0, {0x8110912}, {0xc00}},
-	[P_SCOPE_LINES] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0x8200000}, {0x80}, {0x18110000}, {0x10080}},
-	/* screen_flash_draw: the whole picture faded, to a colour or by one */
-	[P_FADE] = {0x1, 0, 0, 0xc, 0x1c00, {0x1200000}, {0xc00}, {0x11200000}, {0xc00}},
-	[P_FADE_COLOR] = {0x1, 0, 0, 0xc, 0x1c00, {0x1201140}, {0xc00}, {0}, {0xc00}},
-	/* motion_sensor_finish_and_composite: the letters over the game: their edge, their body,
-	   and the whole of them faded; motion_sensor_begin_blips: added up */
-	[P_GLYPH] = {0x1, 0x1, 0, 0xc, 0x1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
-	[P_GLYPH_DARK] = {0x1, 0x1, 0, 0x8, 0x1800},
-	[P_GLYPH_FADE] = {0x1, 0x1, 0, 0x8, 0x1800, {0x8010000}, {0x80}, {0x18110000}, {0x80}},
-	[P_GLYPH_ALL] = {0x1, 0x1, 0, 0x8040000, 0},
+	/* screen_transition_draw_bitmap: a bitmap of the transition, in its ways: plain, inverse, with
+	   a blend operation of its own, simple, and with the alpha kept */
+	[P_TRANSITION] = {0x11002, 0x1, 0, 0xf200000, 0xc0d1d00, {0x8200211, 0x8011811}, {0, 0xcd}},
+	[P_TRANSITION_INVERSE] = {0x11002, 0x1, 0, 0xf110000, 0xc0d1d00, {0x8200211, 0x8011811}, {0x800, 0xcd}},
+	[P_TRANSITION_BLEND] = {0x11002, 0x1, 0, 0xf200000, 0xc0d0000, {0x8200211, 0x8011811}, {0, 0xcd}},
+	[P_TRANSITION_SIMPLE] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0}, {0}, {0x18110000}, {0x80}},
+	[P_TRANSITION_KEPT] = {0x11001, 0x1, 0, 0x8180000, 0, {0}, {0}, {0x18110000}, {0x80}},
+	/* screen_transition_draw_rotating_layers: two bitmaps turned against each other;
+	   screen_transition_draw_scrolling_strips: its five strips */
+	[P_TRANSITION_TWO] = {0x11002, 0x21, 0, 0xc, 0, {0x8110912}, {0xc00}},
+	[P_TRANSITION_STRIPS] = {0x11001, 0x1, 0, 0x8180000, 0x1800, {0x8200000}, {0x80}, {0x18110000}, {0x10080}},
+	/* screen_flash_draw: a colour over the whole view: by its alpha or taken away, and the brighter of the two */
+	[P_FLASH] = {0x1, 0, 0, 0xc, 0x1c00, {0x1200000}, {0xc00}, {0x11200000}, {0xc00}},
+	[P_FLASH_BRIGHTER] = {0x1, 0, 0, 0xc, 0x1c00, {0x1201140}, {0xc00}, {0}, {0xc00}},
+	/* motion_sensor_finish_and_composite: the pulse, the mask, and the finished sensor on the
+	   screen; motion_sensor_begin_blips: its blips, added up */
+	[P_SENSOR_PULSE] = {0x1, 0x1, 0, 0xc, 0x1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
+	[P_SENSOR_MASK] = {0x1, 0x1, 0, 0x8, 0x1800},
+	[P_SENSOR] = {0x1, 0x1, 0, 0x8, 0x1800, {0x8010000}, {0x80}, {0x18110000}, {0x80}},
+	[P_SENSOR_BLIPS] = {0x1, 0x1, 0, 0x8040000, 0},
 	/* solid_rectangle_begin: a rectangle of one colour */
 	[P_PLAIN] = {0x1, 0, 0, 0xc, 0x1c00, {0x20040000}, {0xc0}, {0x20140000}, {0xc0}},
 	/* lens_flares_test_visibility: the lights' visibility, nothing written */
 	[P_NOTHING] = {0x11001, 0, 0, 0, 0},
 	/* lens_flares_render_additive: the lights' flares */
 	[P_FLARE] = {0x11002, 0x1, 0, 0x50f0004, 0xc0d1400, {0x8081524, 0xc0c0408}, {0xc5, 0xd4}},
-	/* decal_layer_set_render_state: the streaks and the tracks (modes 0 and 1), and the
-	   beams (4) */
-	[P_STREAK] = {0x11001, 0x1, 0, 0xf150000, 0xc1c1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
-	[P_BEAM] = {0x11001, 0x1, 0, 0xc1c0000, 0, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
-	/* decal_layer_set_render_state's other kinds: what a shot or an explosion
-	   leaves on a wall (modes 3, 2 and 5) */
-	[P_MARK_ON_WALL] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81c203c}, {0, 0xc00}, {0x18140000}, {0xc0}},
-	[P_MARK_DOUBLED] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81ca03c}, {0, 0xc00}, {0x18140000}, {0xc0}},
-	[P_MARK_LIT] = {0x11002, 0x1, 0, 0xf140000, 0xc0d1c00, {0x8040501, 0x182b200b}, {0xcd, 0xd00},
+	/* decal_layer_set_render_state: the marks on surfaces, by their layer: laid over by the
+	   alpha (0 and 1), the brighter of the two (4) */
+	[P_DECAL] = {0x11001, 0x1, 0, 0xf150000, 0xc1c1c00, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
+	[P_DECAL_BRIGHTER] = {0x11001, 0x1, 0, 0xc1c0000, 0, {0x8040000}, {0xc0}, {0x18140000}, {0xc0}},
+	/* and multiplied (3), multiplied and doubled (2), and laid over by the bitmap's inverse alpha (5) */
+	[P_DECAL_TIMES] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81c203c}, {0, 0xc00}, {0x18140000}, {0xc0}},
+	[P_DECAL_DOUBLED] = {0x11002, 0x1, 0, 0xc, 0, {0, 0x81ca03c}, {0, 0xc00}, {0x18140000}, {0xc0}},
+	[P_DECAL_INVERSE] = {0x11002, 0x1, 0, 0xf140000, 0xc0d1c00, {0x8040501, 0x182b200b}, {0xcd, 0xd00},
 		{0x38140000, 0x1c0d0000}, {0xc0, 0xc0}},
-	/* water_draw_visibility_quad and weather_particles_set_shader: a player seen through a wall:
-	   where they are marked, then their shape */
-	[P_MARK] = {0x11101, 0, 0, 0, 0, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
-	[P_MARK_TEXTURE] = {0x11101, 0x8000, 0, 0xc200000, 0x1c80, {0xc4cb0000}, {0xc0}, {0xd4db1010}, {0xc0}},
-	/* weather_particles_set_shader's other one: the weather as lines */
-	[P_MARK_LINES] = {0x11101, 0, 0, 0xc200000, 0x1c80, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
+	/* water_draw_visibility_quad: the water's plane, for its count of pixels, no colour written;
+	   weather_particles_set_shader: the weather's points with their bitmap */
+	[P_WATER_SEEN] = {0x11101, 0, 0, 0, 0, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
+	[P_WEATHER] = {0x11101, 0x8000, 0, 0xc200000, 0x1c80, {0xc4cb0000}, {0xc0}, {0xd4db1010}, {0xc0}},
+	/* and the weather as plain lines */
+	[P_WEATHER_LINES] = {0x11101, 0, 0, 0xc200000, 0x1c80, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	/* lens_flare_draw_glow: the rays of a light the player looks towards: the
 	   alpha cleared around it, then written where the light is seen; that
-	   times its bitmap into a small target (lens_flare_capture_mask), spread there
-	   (lens_flare_blur_mask), and laid over the picture in sixteen sizes */
+	   times a round mask into a small target (lens_flare_capture_mask), blurred
+	   there (lens_flare_blur_mask), and added to the picture in sixteen sizes */
 	[P_RAY_CLEAR] = {0x1, 0, 0, 0, 0x1100},
 	[P_RAY_SEEN] = {0x1, 0x1, 0, 0x1c, 0x1c00, {0}, {0}, {0x18200000}, {0x200c0}},
 	[P_RAY_SHAPE] = {0x1, 0x21, 0, 0x18, 0x1c00, {0}, {0}, {0x19110000}, {0x100c0}},
 	[P_RAY_SPREAD] = {0x2, 0x8421, 0, 0xc, 0, {0xaa00ba0, 0x1c110c11}, {0xc00, 0xc00}, {0x8a009a0}, {0xc00}},
 	[P_RAY] = {0x2, 0x1, 0, 0xc080000, 0x1400, {0, 0x3c011c02}, {0, 0xc00}, {0x48200000}, {0xc0}},
-	/* simple_shadow_begin: a bitmap that darkens what lies behind it */
+	/* simple_shadow_begin: the round shadow on the ground, which darkens what lies behind it */
 	[P_SHADE] = {0x11001, 0x1, 0, 0, 0x1c00, {0}, {0}, {0x18140000}, {0xc0}},
 };
 
@@ -236,9 +229,11 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 #define B_ADDED 1, 1, OWN_ADD
 #define B_FOG 0x8001, 0x303, OWN_ADD
 #define B_NONE 0, 0, 0
-/* the depth test on, the pixel at or before what is there; no pass here
-   writes the depth */
+/* the depth test on w: the pixel at or before what is there, behind it, or
+   anywhere; no pass here writes the depth */
 #define Z_BEFORE 2, 0x03
+#define Z_BEHIND 2, 0x04
+#define Z_ALWAYS 2, 0x07
 
 static struct port_own_row const port_own_rows[] = {
 	/* the menus and the loading screen */
@@ -246,7 +241,7 @@ static struct port_own_row const port_own_rows[] = {
 	{P_PICTURE, PORT_OWN_MENUS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_WORDS_SQUARE)},
 	{P_PICTURE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_BITMAP)},
 	{P_PICTURE, PORT_OWN_MENUS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_WORDS)},
-	{P_FADE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}},
+	{P_FLASH, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}},
 	/* the glow, the blur and the copies between them */
 	{P_GATHER_SHIFT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_GATHER_HALF, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
@@ -260,7 +255,7 @@ static struct port_own_row const port_own_rows[] = {
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_LINEAR(OWN_SURFACE)},
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, 0x8003, 0x8004, OWN_ADD}, S_LINEAR(OWN_SURFACE)},
 	{P_COPY, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_LAID}, S_NEAREST(OWN_SURFACE)},
-	{P_NEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, 2, 0x04}},
+	{P_NEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, Z_BEHIND}},
 	{P_COPY_ALL, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_LINEAR(OWN_SURFACE)},
 	{P_GATHER_FOUR, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_GATHER_SHIFT_ALPHA, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
@@ -276,32 +271,32 @@ static struct port_own_row const port_own_rows[] = {
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	/* (fog_layers_begin draws behind the fog's plane where the eye is not in it) */
-	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, 2, 0x04},
+	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
-	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, 2, 0x04},
+	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
 	{P_MASKS_FOUR, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_DEPTH, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_FOG}, S_NEAREST(OWN_SURFACE)},
-	/* the sparks, the beams, the lights, the letters over the game */
-	{P_SUN, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_WRAPPED(OWN_BITMAP), 1},
+	/* the sprites, the lights, the motion sensor, the marks on surfaces, the water, the weather */
+	{P_SPRITE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID, Z_BEFORE}, S_WRAPPED(OWN_BITMAP), 1},
 	{P_NOTHING, PORT_OWN_LEVELS, 0, {0, B_NONE, Z_BEFORE}},
 	{P_FLARE, PORT_OWN_LEVELS, 0, {OWN_RGB, 0x302, 1, OWN_ADD}, S_WRAPPED(OWN_BITMAP)},
 	{P_FLARE, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x302, 1, OWN_ADD, Z_BEFORE}, S_WRAPPED(OWN_BITMAP)},
-	{P_GLYPH, PORT_OWN_LEVELS, 0, {OWN_RGB, 1, 0x302, OWN_ADD}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
-	{P_GLYPH_DARK, PORT_OWN_LEVELS, 0, {OWN_RGB, 0, 0x302, OWN_ADD}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
-	{P_GLYPH_ALL, PORT_OWN_LEVELS, 0, {OWN_RGB, B_ADDED}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
-	{P_GLYPH_FADE, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID, 2, 0x07}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
-	{P_GLYPH_FADE, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
+	{P_SENSOR_PULSE, PORT_OWN_LEVELS, 0, {OWN_RGB, 1, 0x302, OWN_ADD}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
+	{P_SENSOR_MASK, PORT_OWN_LEVELS, 0, {OWN_RGB, 0, 0x302, OWN_ADD}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
+	{P_SENSOR_BLIPS, PORT_OWN_LEVELS, 0, {OWN_RGB, B_ADDED}, {{OWN_BITMAP, OWN_LINEAR | OWN_BORDER}}},
+	{P_SENSOR, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID, Z_ALWAYS}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
+	{P_SENSOR, PORT_OWN_LEVELS, 0, {OWN_RGB, B_LAID}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
 	{P_PLAIN, PORT_OWN_LEVELS, 0, {OWN_RGB, B_OVER}},
-	{P_STREAK, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_BEAM, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 1, 0x8008, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_MARK_ON_WALL, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x306, 0, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_MARK_DOUBLED, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x306, 0x300, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_MARK_LIT, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
-	{P_MARK, PORT_OWN_LEVELS, 1, {0, B_NONE, Z_BEFORE, 1}},
-	{P_MARK_TEXTURE, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, 0x06},
+	{P_DECAL, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_BRIGHTER, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 1, 0x8008, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_TIMES, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x306, 0, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_DOUBLED, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x306, 0x300, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_DECAL_INVERSE, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID, Z_BEFORE}, S_LINEAR(OWN_BITMAP), 1},
+	{P_WATER_SEEN, PORT_OWN_LEVELS, 1, {0, B_NONE, Z_BEFORE, 1}},
+	{P_WEATHER, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, 0x06},
 		{{OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}}},
-	{P_MARK_LINES, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, 0x06}},
+	{P_WEATHER_LINES, PORT_OWN_LEVELS, 1, {OWN_RGB, B_OVER, Z_BEFORE, 0, 0x06}},
 	{P_RAY_CLEAR, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE}},
 	{P_RAY_SEEN, PORT_OWN_LEVELS, 1, {OWN_ALPHA, B_NONE, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
 	{P_RAY_SHAPE, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_NONE},
@@ -311,20 +306,20 @@ static struct port_own_row const port_own_rows[] = {
 		{OWN_SURFACE_SWIZZLED, OWN_LINEAR | OWN_BORDER}, {OWN_SURFACE_SWIZZLED, OWN_LINEAR | OWN_BORDER}}},
 	{P_RAY, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x302, 1, OWN_ADD}, S_LINEAR(OWN_SURFACE_SWIZZLED)},
 	{P_SHADE, PORT_OWN_LEVELS, 1, {OWN_RGBA, 0, 0x303, OWN_ADD, Z_BEFORE}, S_LINEAR(OWN_BITMAP)},
-	{P_FADE, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 1, 0x800b}},
-	{P_FADE_COLOR, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x307, 0x8002, 0x8008}},
-	/* the scope, which the menus' own level draws too */
-	{P_SCOPE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
-	{P_SCOPE_TWO, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID},
+	{P_FLASH, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 1, 0x800b}},
+	{P_FLASH_BRIGHTER, PORT_OWN_LEVELS, 1, {OWN_RGB, 0x307, 0x8002, 0x8008}},
+	/* the screen transition, which the menus' own level draws too */
+	{P_TRANSITION, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
+	{P_TRANSITION_TWO, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID},
 		{{OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
-	{P_SCOPE_INVERSE, PORT_OWN_ALWAYS, 0, {OWN_RGB, 0x306, 0, OWN_ADD}, S_WRAPPED(OWN_BITMAP)},
+	{P_TRANSITION_INVERSE, PORT_OWN_ALWAYS, 0, {OWN_RGB, 0x306, 0, OWN_ADD}, S_WRAPPED(OWN_BITMAP)},
 	{P_TINTED, PORT_OWN_ALWAYS, 0, {OWN_RGB, 1, 0x8001, OWN_ADD}, S_NEAREST(OWN_SURFACE)},
 	{P_COPY_COLOR, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_NONE}, S_NEAREST(OWN_SURFACE)},
 	{P_GATHER_COLOR, PORT_OWN_ALWAYS, 0, {OWN_RGB, 1, 0x8001, OWN_ADD}, S_FOUR(OWN_SURFACE)},
-	{P_SCOPE_SIMPLE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
-	{P_SCOPE_LINES, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
-	{P_SCOPE_KEPT, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
-	{P_SCOPE_BLEND, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 0x303, 0xf006}, S_WRAPPED(OWN_BITMAP)},
+	{P_TRANSITION_SIMPLE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
+	{P_TRANSITION_STRIPS, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
+	{P_TRANSITION_KEPT, PORT_OWN_LEVELS, 1, {OWN_RGB, B_LAID}, S_WRAPPED(OWN_BITMAP)},
+	{P_TRANSITION_BLEND, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 0x303, 0xf006}, S_WRAPPED(OWN_BITMAP)},
 	{P_TINTED, PORT_OWN_LEVELS, 1, {OWN_RGB, B_NONE}, S_NEAREST(OWN_SURFACE)},
 	{P_TINTED_PUSHED, PORT_OWN_LEVELS, 1, {OWN_RGB, 1, 0x8001, OWN_ADD},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
@@ -335,37 +330,47 @@ static struct port_own_row const port_own_rows[] = {
 
 /* ---- the fog by a ramp ---- */
 
-/* depth_ramp_set_pixel_shader turns the depth into a ramp between the fog's two
-   distances, by doubling it as often as the ramp is steep: a program for
-   each number of doublings. form 1 is the air's fog (its mode 1, at most 6
-   doublings), 2 that of the patches (mode 2, at most 7), which has a near
-   form as well, 3 the weather's drifting layers (weather_layer_draw, mode
-   3, at most 7) and 4 the sprites that fade out where they come near what
-   stands behind them (sprite_strip_draw, mode 0, at most 9, with a near
-   form) */
+/* depth_ramp_set_pixel_shader turns the depth into a ramp between two
+   distances, by doubling it as often as the ramp is steep: a program for each
+   number of doublings, and for each of the four things that use it. Two of
+   them have another form for a ramp close to the eye */
+enum
+{
+	RAMP_AIR = 1,                        /* the air's fog, at most 6 doublings */
+	RAMP_PATCHES,                        /* the fog that lies in patches, at most 7 */
+	RAMP_WEATHER,                        /* the weather's drifting layers (weather_layer_draw), at most 7 */
+	RAMP_SPRITES,                        /* the sprites that fade out near what stands behind them (sprite_strip_draw), at most 9 */
+	RAMPS
+};
+
 struct port_own_ramp
 {
-	unsigned char form, doublings, near_form, depth, rank;
+	unsigned char use, doublings, near_form;
+	unsigned char depth;                 /* the depth test, off where the ramp starts at the eye */
+	unsigned char rank;
 };
 
 static struct port_own_ramp const port_own_ramps[] = {
-	/* the doublings met first, then the rest of those the function can
-	   have; the depth test is off where the fog starts at the eye */
-	{1, 5, 0, 1, 0}, {1, 4, 0, 1, 1}, {1, 5, 0, 0, 1}, {1, 6, 0, 1, 1}, {1, 6, 0, 0, 1}, {1, 3, 0, 1, 1}, {1, 2, 0, 1, 1},
-	{1, 1, 0, 1, 1}, {1, 4, 0, 0, 1}, {1, 3, 0, 0, 1}, {1, 2, 0, 0, 1}, {1, 1, 0, 0, 1},
-	{2, 4, 0, 1, 1}, {2, 5, 0, 1, 1}, {2, 6, 0, 1, 1}, {2, 7, 0, 1, 1}, {2, 3, 0, 1, 1}, {2, 2, 0, 1, 1},
-	{2, 1, 1, 0, 1}, {2, 2, 1, 0, 1}, {2, 3, 1, 0, 1}, {2, 4, 1, 0, 1},
-	{3, 0, 0, 1, 1}, {3, 1, 0, 1, 1}, {3, 2, 0, 1, 1}, {3, 3, 0, 1, 1}, {3, 4, 0, 1, 1}, {3, 5, 0, 1, 1}, {3, 6, 0, 1, 1},
-	{3, 7, 0, 1, 1}, {3, 0, 0, 0, 1}, {3, 1, 0, 0, 1}, {3, 2, 0, 0, 1}, {3, 3, 0, 0, 1}, {3, 4, 0, 0, 1}, {3, 5, 0, 0, 1},
-	{3, 6, 0, 0, 1}, {3, 7, 0, 0, 1},
-	{4, 9, 0, 1, 1}, {4, 8, 0, 1, 1}, {4, 7, 0, 1, 1}, {4, 6, 0, 1, 1}, {4, 5, 0, 1, 1},
-	{4, 0, 1, 1, 1}, {4, 1, 1, 1, 1}, {4, 2, 1, 1, 1}, {4, 3, 1, 1, 1}, {4, 4, 1, 1, 1}
+	/* the numbers of doublings met first, then the rest the function can have */
+	{RAMP_AIR, 5, 0, 1, 0}, {RAMP_AIR, 4, 0, 1, 1}, {RAMP_AIR, 5, 0, 0, 1}, {RAMP_AIR, 6, 0, 1, 1},
+	{RAMP_AIR, 6, 0, 0, 1}, {RAMP_AIR, 3, 0, 1, 1}, {RAMP_AIR, 2, 0, 1, 1}, {RAMP_AIR, 1, 0, 1, 1},
+	{RAMP_AIR, 4, 0, 0, 1}, {RAMP_AIR, 3, 0, 0, 1}, {RAMP_AIR, 2, 0, 0, 1}, {RAMP_AIR, 1, 0, 0, 1},
+	{RAMP_PATCHES, 4, 0, 1, 1}, {RAMP_PATCHES, 5, 0, 1, 1}, {RAMP_PATCHES, 6, 0, 1, 1}, {RAMP_PATCHES, 7, 0, 1, 1},
+	{RAMP_PATCHES, 3, 0, 1, 1}, {RAMP_PATCHES, 2, 0, 1, 1}, {RAMP_PATCHES, 1, 1, 0, 1}, {RAMP_PATCHES, 2, 1, 0, 1},
+	{RAMP_PATCHES, 3, 1, 0, 1}, {RAMP_PATCHES, 4, 1, 0, 1},
+	{RAMP_WEATHER, 0, 0, 1, 1}, {RAMP_WEATHER, 1, 0, 1, 1}, {RAMP_WEATHER, 2, 0, 1, 1}, {RAMP_WEATHER, 3, 0, 1, 1},
+	{RAMP_WEATHER, 4, 0, 1, 1}, {RAMP_WEATHER, 5, 0, 1, 1}, {RAMP_WEATHER, 6, 0, 1, 1}, {RAMP_WEATHER, 7, 0, 1, 1},
+	{RAMP_WEATHER, 0, 0, 0, 1}, {RAMP_WEATHER, 1, 0, 0, 1}, {RAMP_WEATHER, 2, 0, 0, 1}, {RAMP_WEATHER, 3, 0, 0, 1},
+	{RAMP_WEATHER, 4, 0, 0, 1}, {RAMP_WEATHER, 5, 0, 0, 1}, {RAMP_WEATHER, 6, 0, 0, 1}, {RAMP_WEATHER, 7, 0, 0, 1},
+	{RAMP_SPRITES, 9, 0, 1, 1}, {RAMP_SPRITES, 8, 0, 1, 1}, {RAMP_SPRITES, 7, 0, 1, 1}, {RAMP_SPRITES, 6, 0, 1, 1},
+	{RAMP_SPRITES, 5, 0, 1, 1}, {RAMP_SPRITES, 0, 1, 1, 1}, {RAMP_SPRITES, 1, 1, 1, 1}, {RAMP_SPRITES, 2, 1, 1, 1},
+	{RAMP_SPRITES, 3, 1, 1, 1}, {RAMP_SPRITES, 4, 1, 1, 1}
 };
 
 #define OWN_RAMPS (sizeof(port_own_ramps) / sizeof(port_own_ramps[0]))
 
-/* a step that doubles once or twice where so many doublings are left past
-   from (the game's filter_output_shift) */
+/* a step's output word: it doubles twice or once where more than FROM doublings are asked for
+   (the game's filter_output_shift) */
 static DWORD port_own_shift(int doublings, int from)
 {
 	return (doublings > from + 1 ? 0x20000u : doublings > from ? 0x10000u : 0) | 0xd00u;
@@ -375,8 +380,9 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 {
 	DWORD input = r->near_form ? 5 : 4;
 	memset(p, 0, sizeof(*p));
+	/* stages 0 to 3, the same for all: the depth out of its bytes, less the ramp's start */
 	p->count = 0x11108;
-	p->modes = r->form == 1 ? 0x1 : r->form == 3 ? 0x8421 : 0x21;
+	p->modes = r->use == RAMP_AIR ? 0x1 : r->use == RAMP_WEATHER ? 0x8421 : 0x21;
 	p->color_in[0] = 0x8010802;
 	p->color_out[0] = 0x3045;
 	p->color_in[1] = PS_COMBINERINPUTS(input, 0x20, 0x11, 0x40);
@@ -391,7 +397,8 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 	p->color_out[3] = 0xc00;
 	p->alpha_in[3] = 0xdd202df1;
 	p->alpha_out[3] = 0xd00;
-	if (r->form == 1)
+	/* the rest: the doublings, and what the ramp is mixed with */
+	if (r->use == RAMP_AIR)
 	{
 		p->alpha_in[0] = 0x8200000;
 		p->alpha_out[0] = 0x40;
@@ -409,7 +416,7 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 		p->efg = 0x1d041c00;
 		return;
 	}
-	if (r->form == 3)
+	if (r->use == RAMP_WEATHER)
 	{
 		p->color_in[4] = PS_COMBINERINPUTS(0x19, 0x01, 0x1a, 0x02);
 		p->color_out[4] = 0x3045;
@@ -429,7 +436,7 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 		p->efg = 0x1d00;
 		return;
 	}
-	if (r->form == 4)
+	if (r->use == RAMP_SPRITES)
 	{
 		p->alpha_in[0] = 0x19140000;
 		p->alpha_out[0] = 0x90;
@@ -453,6 +460,7 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 		p->efg = 25u << 8;
 		return;
 	}
+	/* RAMP_PATCHES */
 	p->color_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
 	p->color_out[4] = port_own_shift(r->doublings, 1);
 	p->alpha_in[4] = 0x18011120;
@@ -473,10 +481,11 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 
 /* a stage's picture as a header, its size a few texels: a shape holds of it
    whether it is linear, whether its sides are powers of two and the whole
-   numbers its channels are out of (graphics_level.c has more on it), so a
-   bitmap in any format is one of OWN_FORMATS */
+   numbers its channels are out of (port_level_format in
+   graphics_level_tables.c), so a bitmap in any format is one of OWN_FORMATS */
 #define OWN_FORMATS 4
-static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x02};   /* 8-8-8-8 and the blocks, 5-6-5, 4-4-4-4, 1-5-5-5 */
+/* (8-8-8-8, which the compressed blocks count as too, 5-6-5, 4-4-4-4, 1-5-5-5) */
+static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x02};
 
 static void port_own_header(int kind, int format, struct D3DPixelContainer *header)
 {
@@ -501,6 +510,7 @@ static void port_own_header(int kind, int format, struct D3DPixelContainer *head
 	}
 }
 
+/* the device's states, program and textures set for one pass; HEADERS are the textures */
 static void port_own_set(struct port_own_program const *p, struct port_own_states const *states,
 	struct port_own_stage const stages[PORT_TEXTURE_STAGES], int format, struct D3DBaseTexture *headers)
 {
@@ -519,10 +529,10 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 	D3D__RenderState[D3DRS_STIPPLEENABLE] = 0;
 	D3D__RenderState[D3DRS_ALPHATESTENABLE] = states->alpha != 0;
 	D3D__RenderState[D3DRS_ALPHAFUNC] = 0x200u | states->alpha;
-	D3D__RenderState[D3DRS_STENCILENABLE] = states->mark;
-	if (states->mark)
+	D3D__RenderState[D3DRS_STENCILENABLE] = states->stencil;
+	if (states->stencil)
 	{
-		/* render_state_set_stencil_mode's mode 3: a mark where the depth test passes */
+		/* written wherever the depth test passes */
 		D3D__RenderState[D3DRS_STENCILFAIL] = D3DSTENCILOP_REPLACE;
 		D3D__RenderState[D3DRS_STENCILZFAIL] = D3DSTENCILOP_KEEP;
 		D3D__RenderState[D3DRS_STENCILPASS] = D3DSTENCILOP_REPLACE;
@@ -641,20 +651,21 @@ int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass 
 				static struct port_own_states const fog[2] = {{OWN_RGBA, B_FOG}, {OWN_RGBA, B_FOG, Z_BEFORE}};
 				static struct port_own_states const drift[2] = {{OWN_RGB, B_LAID, 0, 0, 0, 4}, {OWN_RGB, B_LAID, Z_BEFORE, 0, 4}};
 				static struct port_own_states const sprite = {OWN_RGBA, 0x302, 1, OWN_ADD, Z_BEFORE};
-				static struct port_own_stage const read[5][PORT_TEXTURE_STAGES] = {{{0}},
-					{{OWN_SURFACE, OWN_CLAMP}},
-					{{OWN_SURFACE, OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}},
-					{{OWN_SURFACE, OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP},
-						{OWN_BITMAP, OWN_LINEAR | OWN_WRAP}},
-					{{OWN_SURFACE, OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}}};
+				/* the depth on stage 0, then what each use reads beside it */
+				static struct port_own_stage const read[RAMPS][PORT_TEXTURE_STAGES] = {
+					[RAMP_AIR] = {{OWN_SURFACE, OWN_CLAMP}},
+					[RAMP_PATCHES] = {{OWN_SURFACE, OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}},
+					[RAMP_WEATHER] = {{OWN_SURFACE, OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP},
+						{OWN_BITMAP, OWN_LINEAR | OWN_WRAP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}},
+					[RAMP_SPRITES] = {{OWN_SURFACE, OWN_CLAMP}, {OWN_BITMAP, OWN_LINEAR | OWN_WRAP}}};
 				struct port_own_ramp const *ramp = &port_own_ramps[at - OWN_ROWS];
 				if (!(when & PORT_OWN_LEVELS))
 					continue;
 				port_own_ramp_program(ramp, &made);
-				port_own_set(&made, ramp->form == 4 ? &sprite : &(ramp->form == 3 ? drift : fog)[ramp->depth != 0], read[ramp->form],
-					0, headers);
-				told.surfaces = ramp->form == 2 ? 3u : 1u;
-				told.one_level = ramp->form < 3;
+				port_own_set(&made, ramp->use == RAMP_SPRITES ? &sprite :
+					&(ramp->use == RAMP_WEATHER ? drift : fog)[ramp->depth != 0], read[ramp->use], 0, headers);
+				told.surfaces = ramp->use == RAMP_PATCHES ? 3u : 1u;
+				told.one_level = ramp->use < RAMP_WEATHER;
 			}
 			count++;
 			go_on = pass(&told, context);

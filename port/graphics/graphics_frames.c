@@ -1,6 +1,6 @@
 /* port/graphics/graphics_frames.c: which presented frames are drawn. Every frame is, unless
-   HALO2_PORT_DRAW_FRAMES asks for fewer: in a long run nobody looks at, most of the main thread's time went to
-   the host's driver, for pictures that were thrown away.
+   HALO2_PORT_DRAW_FRAMES asks for fewer, for a long run that nobody looks at: most of its time would go to the
+   host's driver, for pictures that are thrown away.
 
    HALO2_PORT_DRAW_FRAMES: unset or 1, every frame; a whole number N, one frame in N; a number with an s after
    it (10s, 0.5s), one frame every so many seconds. In a frame left out the game runs as it always does (its
@@ -9,11 +9,12 @@
    nothing goes to the host's driver. The frames that are drawn are drawn whole, and the frame file and the
    window get those alone. The first frame is drawn, and the one HALO2_PORT_FRAME_NUMBER names.
 
-   Two frames that are drawn lie an odd number of presents apart (an even N is taken as N + 1). The back and
-   front buffers' memory change places at every present (graphics_device.c's port_flip), and the game knows
-   which is which by the parity of its own frame count (texture_stage_bind_render_target), from which it also
-   reads "the last frame" as a texture. An odd number apart, that memory holds the last frame that was drawn;
-   an even number apart it would be a buffer nothing was ever drawn into.
+   Two frames that are drawn lie an odd number of presents apart: an even N is taken as N + 1, and the frame
+   before the numbered one is drawn too where the count asks for it. The back and front buffers' memory change
+   places at every present (graphics_device.c's port_flip), and the game knows which is which by the parity of
+   its own frame count (texture_stage_bind_render_target), from which it also reads "the last frame" as a
+   texture. An odd number apart, that memory holds the last frame that was drawn; an even number apart it would
+   hold an older one, or a buffer nothing was ever drawn into.
 
    A picture the game makes in one frame and reads in a later one is made in a frame left out too
    (graphics_target.c's port_target_passed: the swizzled targets, and any other but the frame's own that the
@@ -41,7 +42,7 @@ static int port_frames_mode = -1;                 /* -1 not read yet, 0 every fr
 static unsigned long port_frames_every;           /* mode 1: N, odd */
 static long long port_frames_interval;            /* mode 2: nanoseconds */
 static unsigned long port_frames_wanted;          /* HALO2_PORT_FRAME_NUMBER, drawn in any case (0: none) */
-static unsigned long port_frames_last = 1;        /* the last frame drawn (the first one always is) */
+static unsigned long port_frames_last = 1;        /* the last frame drawn (the first one always is), by its present */
 static struct timespec port_frames_last_time;     /* and when it began */
 static int port_frames_visibility_wait = -1;      /* HALO2_PORT_VISIBILITY_WAIT: -1 not set, 0, 1 */
 static struct port_frames_counts port_frames_count = {1, 0, 0, 0, 0};
@@ -113,7 +114,9 @@ void port_frames_next(void)
 		drawn = (now.tv_sec - port_frames_last_time.tv_sec) * 1000000000LL +
 			(now.tv_nsec - port_frames_last_time.tv_nsec) >= port_frames_interval;
 	}
-	if (next == port_frames_wanted)
+	/* the numbered frame, and the one before it where only that keeps the
+	   drawn frames an odd number of presents apart */
+	if (next == port_frames_wanted || (next + 1 == port_frames_wanted && (apart & 1)))
 		drawn = 1;
 	if (drawn)
 	{

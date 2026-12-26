@@ -65,8 +65,8 @@ static inline __m128 port_vk_light_places(__m128 at)
 		_mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF));
 }
 
-static inline __attribute__((always_inline)) void port_vk_light_store(struct port_vk_corners const *from,
-	__m128 x, __m128 y, __m128 z, __m128 over, float *out)
+PORT_VK_WIDE void port_vk_light_store(struct port_vk_corners const *from, __m128 x, __m128 y, __m128 z, __m128 over,
+	float *out)
 {
 	__m128 place[3], fog = from->fog;
 	int i;
@@ -80,12 +80,7 @@ static inline __attribute__((always_inline)) void port_vk_light_store(struct por
 	for (i = 0; i < 3; i++, out += PORT_PIXEL_CORNER_FLOATS)
 	{
 		_mm_storeu_ps(out, place[i]);
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_COLOR, _mm_loadu_ps(from->color[i]));
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_SPECULAR, _mm_loadu_ps(from->specular[i]));
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_TEXTURE, _mm_loadu_ps(from->texture[i]));
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_TEXTURE + 4, _mm_loadu_ps(from->texture[i] + 4));
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_TEXTURE + 8, _mm_loadu_ps(from->texture[i] + 8));
-		_mm_storeu_ps(out + PORT_PIXEL_CORNER_TEXTURE + 12, _mm_loadu_ps(from->texture[i] + 12));
+		port_vk_corner_carried(from, i, out);
 		_mm_storeu_ps(out + PORT_PIXEL_CORNER_FOG, fog);
 		fog = _mm_shuffle_ps(fog, fog, _MM_SHUFFLE(3, 3, 2, 1));
 	}
@@ -94,8 +89,8 @@ static inline __attribute__((always_inline)) void port_vk_light_store(struct por
 /* A draw by places has its x and y on the rasteriser's step already. For
    three positive w within the depth range one test of the lanes suffices.
    Leave a cut, the last depth word and a plane on z to the full rule. */
-static inline __attribute__((always_inline)) int port_vk_light_within(struct port_pixel_state const *pixel,
-	struct port_vk_corners const *from, float *out)
+PORT_VK_WIDE int port_vk_light_within(struct port_pixel_state const *pixel, struct port_vk_corners const *from,
+	float *out)
 {
 	__m128 const w = from->w, scale = _mm_set1_ps(1.0f / (float)PORT_HOST_VIEWPORT_HALF);
 	__m128 const one = _mm_set1_ps(1.0f);

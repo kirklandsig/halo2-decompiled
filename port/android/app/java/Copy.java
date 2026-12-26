@@ -1,10 +1,13 @@
+// Copy a selection into staging and resume it if the inventory still matches.
+// Keep staging, the installed game and its backup on one volume so a rename
+// can put a complete file or folder in place.
 package io.github.kirklandsig.halo2port;
 
 import java.io.*;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.function.LongSupplier;
 
-// All three directories are siblings so publishing a file or a tree is a rename.
 final class Copy {
     interface Progress {
         void update(long total, long left);
@@ -15,7 +18,7 @@ final class Copy {
         NoRoom(long bytes) { shortfall = bytes; }
     }
 
-    private final File game, old, incoming, ready, parts;
+    private final File game, old, incoming, ready, parts, packs, oldPacks;
     private final byte[] buffer = new byte[256 * 1024];
     volatile boolean stopped;
 
@@ -25,6 +28,8 @@ final class Copy {
         incoming = new File(parent, "incoming");
         ready = new File(incoming, "ready");
         parts = new File(incoming, "parts");
+        packs = new File(game, GameFiles.content);
+        oldPacks = new File(incoming, "previous");
     }
 
     private static void remove(File file) throws IOException {
@@ -49,13 +54,30 @@ final class Copy {
             throw new IOException();
     }
 
+    // A process kill can fall between the two directory renames. Keep the
+    // previous copy until its replacement and any inherited packs are in place.
     File installed() throws IOException {
-        // A process kill can fall between the two directory renames.
         if (old.exists()) {
-            if (game.exists())
+            if (game.exists()) {
+                File inherited = new File(old, GameFiles.content);
+                if (inherited.isDirectory() && !packs.exists())
+                    move(inherited, packs);
                 remove(old);
-            else
+            } else {
                 move(old, game);
+            }
+        }
+        if (oldPacks.exists()) {
+            File[] backups = oldPacks.listFiles();
+            if (backups == null)
+                throw new IOException();
+            for (File backup : backups) {
+                File place = new File(packs, backup.getName());
+                if (place.exists())
+                    remove(backup);
+                else
+                    move(backup, place);
+            }
         }
         return game;
     }
@@ -88,17 +110,14 @@ final class Copy {
     }
 
     // Copies the whole selection into "ready", or goes on where the last try ended.
-    private void fetch(GameFiles source, String location, long available, Progress bar) throws IOException {
+    private void fetch(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         checkStop();
         installed();
         prepare(source, location);
-        long total = 0, left = 0;
+        long total = source.bytes(), left = 0;
         for (String path : source.files.keySet()) {
             checkStop();
             long length = source.files.get(path).bytes;
-            if (length < 0 || length > Long.MAX_VALUE - total)
-                throw new IOException();
-            total += length;
             File done = new File(ready, path);
             if (done.isFile() && done.length() == length)
                 continue;
@@ -107,6 +126,10 @@ final class Copy {
                 remove(part);
             left += length - part.length();
         }
+        // Changing the selection can free several gigabytes in prepare.
+        long available = space.getAsLong();
+        if (available < 0 && left > Long.MAX_VALUE + available)
+            throw new IOException();
         if (left > available)
             throw new NoRoom(left - available);
         bar.update(total, left);
@@ -153,13 +176,10 @@ final class Copy {
 
     // The game's files in place of the ones that are there. Packs that were
     // added to those stay, unless the new files bring their own.
-    void run(GameFiles source, String location, long available, Progress bar) throws IOException {
+    void run(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         if (source.missing() != null)
             throw new IOException();
-        fetch(source, location, available, bar);
-        File packs = new File(game, GameFiles.content);
-        if (packs.exists() && source.packs().isEmpty())
-            move(packs, new File(ready, GameFiles.content));
+        fetch(source, location, space, bar);
         if (game.exists())
             move(game, old);
         try {
@@ -171,16 +191,22 @@ final class Copy {
     }
 
     // Map packs beside the maps that are there. One of the same name is replaced.
-    void add(GameFiles source, String location, long available, Progress bar) throws IOException {
+    void add(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         if (source.packs().isEmpty() || !game.exists())
             throw new IOException();
-        fetch(source, location, available, bar);
-        File packs = new File(game, GameFiles.content);
+        fetch(source, location, space, bar);
         Files.createDirectories(packs.toPath());
+        Files.createDirectories(oldPacks.toPath());
+        File replacements = new File(ready, GameFiles.content);
         for (String name : source.packFolders()) {
             File place = new File(packs, name);
-            remove(place);
-            move(new File(new File(ready, GameFiles.content), name), place);
+            if (place.exists())
+                move(place, new File(oldPacks, name));
+            try {
+                move(new File(replacements, name), place);
+            } finally {
+                installed();
+            }
         }
         remove(incoming);
     }

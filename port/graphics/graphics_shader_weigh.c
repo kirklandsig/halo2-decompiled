@@ -1,28 +1,20 @@
-/* port/graphics/graphics_shader_weigh.c: a fragment shader's colours and coordinates at the pixel,
-   weighed from the triangle's three corners. */
+/* port/graphics/graphics_shader_weigh.c: a fragment shader's colours and coordinates at the pixel, weighed from the
+   triangle's three corners, which are read back from the corners' buffer.
+
+   Every step is the software rasteriser's (graphics_raster.c's port_raster_band), in its order and kept apart, so both
+   paths give a pixel the same numbers. A triangle whose corners have one w is weighed by its planes, any other through
+   1/w by the three edges at the pixel. */
 
 #define _GNU_SOURCE
 #include <string.h>
 
 #include "graphics_shader_internal.h"
 
-/* ---- the colours and coordinates at a pixel, weighed as the software
-   rasteriser weighs them (graphics_raster.c's port_raster_band), from the
-   triangle's three corners read back from the corners' buffer; every
-   step kept apart (NoContraction) and in the software path's order, so
-   both paths give a pixel the same numbers ---- */
+/* ---- whole numbers wider than 32 bits ----
 
-struct port_weighing;
-static uint32_t port_shader_corner_number(struct port_fragment *f, struct port_weighing const *g, int corner,
-	int field);
-
-/* ---- whole numbers wider than 32 bits, in pairs of 32-bit integers:
-   port_edge's products and differences (places in steps within the guard
-   lines: below 2 to the 21 each, so the products and the edge below 2 to
-   the 45) and their conversion to a float, rounded to the nearest (ties to
-   even) as the software path's (float) of a long long is. Core SPIR-V
-   only: no 64-bit integers or floats in the shaders, so any host device
-   weighs the same way ---- */
+   An edge at a pixel (port_edge) has more than 32 bits, and not every card has 64-bit integers, so it is worked out in
+   pairs of 32-bit ones. The corners and the pixel lie within the guard lines (PORT_GUARD), below 2 to the 19 steps
+   either way. So a difference is below 2 to the 20, a product below 2 to the 40 and an edge below 2 to the 41. */
 
 struct port_whole64
 {
@@ -47,8 +39,7 @@ static struct port_whole64 port_whole64_product(struct port_spirv *s, uint32_t a
 	return w;
 }
 
-/* a less b: the low words' difference, and the high words' less the
-   borrow out of the low ones */
+/* a less b: the low words' difference, and the high words' less the borrow out of the low ones */
 static struct port_whole64 port_whole64_sub(struct port_spirv *s, struct port_whole64 a, struct port_whole64 b)
 {
 	struct port_whole64 w;
@@ -59,8 +50,7 @@ static struct port_whole64 port_whole64_sub(struct port_spirv *s, struct port_wh
 	return w;
 }
 
-/* port_edge: (bx - ax) * (py - ay) - (by - ay) * (px - ax), each place a
-   32-bit integer in steps */
+/* port_edge: (bx - ax) * (py - ay) - (by - ay) * (px - ax), each place a 32-bit integer in steps */
 static struct port_whole64 port_whole64_edge(struct port_spirv *s, uint32_t ax, uint32_t ay, uint32_t bx, uint32_t by,
 	uint32_t px, uint32_t py)
 {
@@ -69,13 +59,9 @@ static struct port_whole64 port_whole64_edge(struct port_spirv *s, uint32_t ax, 
 		port_whole64_product(s, port_binary_int(s, OP_ISUB, by, ay), port_binary_int(s, OP_ISUB, px, ax)));
 }
 
-/* a wide number to the nearest float, ties to even. The numbers given are port_edge's (the corners
-   and the pixel within the guard lines, below 2 to the 20 in steps either way: an edge below 2 to
-   the 43 either way), and any number below 2 to the 46 either way is A times 2 to the 22 plus B,
-   where A is the number shifted down by 22 bits with its sign (the high word's low bits and the low
-   word's top 10: below 2 to the 24 either way) and B the low word's low 22 bits (0 or more). A and
-   B are floats exactly, A times 2 to the 22 too, so their one addition rounds the exact number
-   once, to the nearest, ties to even; 0 as +0 */
+/* a number below 2 to the 46 either way to the nearest float, ties to even, as the software path's (float) of a long
+   long. It is A times 2 to the 22 plus B: A the number moved down by 22 bits with its sign, below 2 to the 24 either
+   way, and B its low 22 bits. Both are floats exactly, and so is the product; the one sum rounds once */
 static uint32_t port_whole64_to_float(struct port_spirv *s, struct port_whole64 w)
 {
 	uint32_t a = port_binary_int(s, OP_BITWISE_OR,
@@ -86,20 +72,20 @@ static uint32_t port_whole64_to_float(struct port_spirv *s, struct port_whole64 
 		port_unary(s, OP_CONVERT_S_TO_F, s->t_float, b));
 }
 
+/* ---- the corners' numbers at the pixel ---- */
+
 struct port_weighing
 {
 	uint32_t base[3];             /* each corner's first vector of four floats */
 	uint32_t through_w;           /* the triangle is weighed through 1/w */
-	uint32_t dx01, dy01, dx20, dy20, inverse, across, down;   /* the planes' numbers */
-	uint32_t share[3];            /* each corner's share through 1/w */
+	/* by the planes: the corners' differences, one over the planes' denominator, and the pixel's distance from the
+	   first corner */
+	uint32_t dx01, dy01, dx20, dy20, inverse, across, down;
+	uint32_t share[3];            /* through 1/w: each corner's share */
 };
 
-/* the corners' buffer read a vector of four floats at a time. A corner is a whole number of vectors
-   (the backend puts each triangle on a whole triangle's step: three corners of
-   PORT_PIXEL_CORNER_FLOATS, 32, then its record), so its field is part field % 4 of its vector
-   field / 4. Each vector is read once in a block and kept (corner_vectors; port_shader_weigh keeps
-   those read before its branch for both sides, and forgets those one side read before the other
-   side) */
+/* a vector of four floats of a corner, which is a whole number of them. It is read once and kept in corner_vectors for
+   the block the code is in (port_shader_weigh says when it is forgotten) */
 static uint32_t port_shader_corner_vector(struct port_fragment *f, struct port_weighing const *g, int corner,
 	int vector)
 {
@@ -115,18 +101,14 @@ static uint32_t port_shader_corner_vector(struct port_fragment *f, struct port_w
 	return *kept;
 }
 
-/* a corner's float: its field (port_shader_corner_vector) */
+/* a corner's float, by its PORT_PIXEL_CORNER_ number */
 static uint32_t port_shader_corner_number(struct port_fragment *f, struct port_weighing const *g, int corner, int field)
 {
 	return port_extract(&f->s, port_shader_corner_vector(f, g, corner, field / 4), field % 4);
 }
 
-/* one part at the pixel: on a triangle with one w, the part's plane
-   (the first corner's value plus its changes across and down times the
-   pixel's distance from that corner); through 1/w, the corners' values
-   times their shares. Each is worked out on its own side of a branch on
-   the triangle's flag, so a pixel works out only the one its triangle
-   takes */
+/* one part by its plane: the first corner's value, plus its changes across and down times the pixel's distance from
+   that corner */
 static uint32_t port_shader_weigh_by_plane(struct port_fragment *f, struct port_weighing const *g, int field)
 {
 	struct port_spirv *s = &f->s;
@@ -141,6 +123,7 @@ static uint32_t port_shader_weigh_by_plane(struct port_fragment *f, struct port_
 	return port_add(s, port_add(s, a[0], port_mul(s, dadx, g->across)), port_mul(s, dady, g->down));
 }
 
+/* one part through 1/w: the corners' values times their shares */
 static uint32_t port_shader_weigh_by_shares(struct port_fragment *f, struct port_weighing const *g, int field)
 {
 	struct port_spirv *s = &f->s;
@@ -152,11 +135,10 @@ static uint32_t port_shader_weigh_by_shares(struct port_fragment *f, struct port
 		port_mul(s, a[2], g->share[2]));
 }
 
-/* the parts the weighing gives: the colour, the specular colour, the
-   four stages' four coordinates, the fog factor (loaded[0] to [5], and
-   [9]'s first) */
+/* the parts the weighing gives: the colour, the specular colour, the four stages' four coordinates, the fog factor */
 #define PORT_WEIGHED_PARTS 25
 
+/* part k's number in a corner, and its row and place in the inputs (loaded) */
 static int port_weighed_field(int k, int *row, int *part)
 {
 	if (k < 24)
@@ -171,37 +153,32 @@ static int port_weighed_field(int k, int *row, int *part)
 	return PORT_PIXEL_CORNER_FOG;
 }
 
-/* the pixel's shares of the three corners (through 1/w): corner k's is the edge opposite it (the edge from the corner
-   after it to the one after that), its sign turned for a triangle turned the other way, as port_raster_band's order
-   turns it. x, y: the corners' places; column, row: the pixel's; over_area: one over the area's size, with the area's
-   sign */
+/* The three corners' shares of the pixel, through 1/w: each corner's is the edge opposite it (from the corner after it
+   to the one after that) over the triangle's area, times one over the corner's w; then all three over their sum.
+   x, y: the corners' places in steps; column, row: the pixel; over_area: one over the area, with its sign, so that a
+   triangle turned the other way has the same shares */
 static void port_shader_shares(struct port_fragment *f, struct port_weighing *g, uint32_t const x[3], uint32_t const y[3],
 	uint32_t column, uint32_t row, uint32_t over_area)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t const zero = port_const_f(s, 0.0f);
-	uint32_t X[3], Y[3], P, Q, sum;
-	struct port_whole64 E[3];
+	uint32_t corner_x[3], corner_y[3], pixel_x, pixel_y, sum;
+	struct port_whole64 edges[3];
 	int i;
-	/* the places in steps as integers: the corners' (whole steps, from port_raster_snap, on a triangle weighed through
-	   1/w) and the pixel's centre (the whole pixel times the step) */
+	/* the places as whole steps: the corners', and the pixel's middle */
 	for (i = 0; i < 3; i++)
 	{
-		X[i] = port_to_whole_far(s, x[i]);
-		Y[i] = port_to_whole_far(s, y[i]);
+		corner_x[i] = port_to_whole_far(s, x[i]);
+		corner_y[i] = port_to_whole_far(s, y[i]);
 	}
-	P = port_binary_int(s, OP_IMUL, port_to_whole_small(s, column), port_const_i(s, PORT_RASTER_STEP));
-	Q = port_binary_int(s, OP_IMUL, port_to_whole_small(s, row), port_const_i(s, PORT_RASTER_STEP));
-	E[2] = port_whole64_edge(s, X[0], Y[0], X[1], Y[1], P, Q);
-	E[0] = port_whole64_edge(s, X[1], Y[1], X[2], Y[2], P, Q);
-	E[1] = port_whole64_edge(s, X[2], Y[2], X[0], Y[0], P, Q);
-	/* one over the area's size, as the software path works it out once a triangle, and each corner's one over w: the
-	   backend worked them out for the triangle (the record's, flat, and the corner's). The edge turned with a triangle
-	   turned the other way times one over the size is the edge times one over the size turned, as a float turned is
-	   exact */
+	pixel_x = port_binary_int(s, OP_IMUL, port_to_whole_small(s, column), port_const_i(s, PORT_RASTER_STEP));
+	pixel_y = port_binary_int(s, OP_IMUL, port_to_whole_small(s, row), port_const_i(s, PORT_RASTER_STEP));
+	edges[2] = port_whole64_edge(s, corner_x[0], corner_y[0], corner_x[1], corner_y[1], pixel_x, pixel_y);
+	edges[0] = port_whole64_edge(s, corner_x[1], corner_y[1], corner_x[2], corner_y[2], pixel_x, pixel_y);
+	edges[1] = port_whole64_edge(s, corner_x[2], corner_y[2], corner_x[0], corner_y[0], pixel_x, pixel_y);
 	for (i = 0; i < 3; i++)
 	{
-		uint32_t edge = port_whole64_to_float(s, E[i]);
+		uint32_t edge = port_whole64_to_float(s, edges[i]);
 		uint32_t over_w = port_shader_corner_number(f, g, i, PORT_PIXEL_CORNER_OVER_W);
 		g->share[i] = port_mul(s, port_mul(s, edge, over_area), over_w);
 	}
@@ -211,13 +188,10 @@ static void port_shader_shares(struct port_fragment *f, struct port_weighing *g,
 		g->share[i] = port_mul(s, g->share[i], sum);
 }
 
-/* the colour, the specular colour, the four texture coordinates and the fog factor at the pixel, in place
-   of the host device's weighing of the inputs (loaded 0 to 5 and 9's first part). Where the triangle's first
-   corner starts in the buffer (in floats) and whether it is weighed through 1/w come flat (input 8, its
-   second and third parts). Through 1/w: the edges at the pixel in steps (exactly, in pairs of 32-bit
-   integers), each to a float, times one over the area and the corner's 1/w, over their sum; with one w: the
-   planes the software path works out per triangle, from the corners' places less a half. Each on its own side
-   of a branch on the triangle's flag. Returns the label of the block the code goes on in. */
+/* The weighed parts put into loaded, in place of what the host device's own weighing gave. The triangle's record says
+   where it starts in the buffer, whether it is weighed through 1/w and one over its area (loaded[8], from its second
+   part on). Each way is on its own side of a branch, so that a pixel works out the one its triangle takes. Returns the
+   label of the block the code goes on in */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
@@ -230,11 +204,11 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	uint32_t shared[PORT_WEIGHED_PARTS], planed[PORT_WEIGHED_PARTS];
 	int i, k, r, c;
 	g.through_w = port_relation(s, OP_FGREATER, loaded[8][2], half);
-	/* the first corner's first vector: its first float's number (a
-	   multiple of 4) over 4 */
+	/* each corner's first vector: its first float's number, a multiple of 4, over 4 */
 	g.base[0] = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, port_to_whole_far(s, loaded[8][1]), port_const_index(s, 2));
 	g.base[1] = port_binary_int(s, OP_IADD, g.base[0], corner_vectors);
 	g.base[2] = port_binary_int(s, OP_IADD, g.base[1], corner_vectors);
+	/* the corners' places, which both ways need */
 	memset(f->corner_vectors, 0, sizeof(f->corner_vectors));
 	for (i = 0; i < 3; i++)
 	{
@@ -246,26 +220,26 @@ uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMEN
 	memcpy(before, f->corner_vectors, sizeof(before));
 	PORT_OP(s, &s->code, OP_MERGE, merged, 0);
 	PORT_OP(s, &s->code, OP_BRANCH_IF, g.through_w, by_w, by_plane);
+	/* through 1/w */
 	PORT_OP(s, &s->code, OP_LABEL, by_w);
 	port_shader_shares(f, &g, x, y, column, row, loaded[8][3]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
 		shared[k] = port_shader_weigh_by_shares(f, &g, port_weighed_field(k, &r, &c));
 	PORT_OP(s, &s->code, OP_BRANCH, merged);
-	/* the planes (one w): the vectors read before the branch alone */
+	/* by the planes; the vectors that the other way read are not there on this one */
 	memcpy(f->corner_vectors, before, sizeof(before));
 	PORT_OP(s, &s->code, OP_LABEL, by_plane);
 	g.dx01 = port_sub(s, fx[0], fx[1]);
 	g.dy01 = port_sub(s, fy[0], fy[1]);
 	g.dx20 = port_sub(s, fx[2], fx[0]);
 	g.dy20 = port_sub(s, fy[2], fy[0]);
-	/* (one over the planes' denominator, worked out by graphics_vulkan.c
-	   once a triangle, as the software path has it) */
 	g.inverse = loaded[8][3];
 	g.across = port_sub(s, column, fx[0]);
 	g.down = port_sub(s, row, fy[0]);
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)
 		planed[k] = port_shader_weigh_by_plane(f, &g, port_weighed_field(k, &r, &c));
 	PORT_OP(s, &s->code, OP_BRANCH, merged);
+	/* joined: each part from the way that was taken */
 	PORT_OP(s, &s->code, OP_LABEL, merged);
 	memset(f->corner_vectors, 0, sizeof(f->corner_vectors));
 	for (k = 0; k < PORT_WEIGHED_PARTS; k++)

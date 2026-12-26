@@ -1,0 +1,84 @@
+/* port/runtime/saves_test_host.h: part of the test of the saves
+   (saves_test.cpp): the host's calls that the runtime makes for a save, by
+   their names on each system, and what else the test asks of the host. */
+
+enum { HOST_READ_ONLY = 0, HOST_NOT_ALLOWED = 1, HOST_FAILS = 5, HOST_REFUSED = 13, HOST_NO_CALL = 22, HOST_NO_ROOM = 28 };
+
+#ifdef __ELF__
+#define HOST_WRITE(prefix) prefix##write
+#define HOST_FLUSH(prefix) prefix##fsync
+#define HOST_RENAME(prefix) prefix##rename
+#define HOST_UNLINK(prefix) prefix##unlink
+#define HOST_OPEN(prefix) prefix##open64
+#define HOST_CLOSE(prefix) prefix##close
+#define HOST_CUT(prefix) prefix##ftruncate64
+#define HOST_MAKE_FOLDER(prefix) prefix##mkdir
+#define HOST_REMOVE_FOLDER(prefix) prefix##rmdir
+#define HOST_DISK(prefix) prefix##statvfs64
+#ifdef PORT_ARM64_32
+struct s_host_disk { unsigned long long block_size, unit, blocks, free_blocks, available, rest[11]; };
+#define HOST_UTIME utime
+#else
+#define HOST_UTIME __utime64
+struct s_host_disk { unsigned long block_size, unit; unsigned long long blocks, free_blocks, available, rest[8]; }; /* glibc's, 32-bit */
+#endif
+#define HOST_PLACE lseek64
+extern "C" long long __cdecl lseek64(int file, long long offset, int origin);
+extern "C" int __cdecl read(int file, void *bytes, unsigned int size);
+#define HOST_READ read
+enum { HOST_NEW_FILE = 0x241, HOST_MAKE = 0x40, HOST_WRITE_ONLY = 1, HOST_EMPTY = 0x200 }; /* write only, make, empty */
+extern "C" int *__cdecl __errno_location(void);
+extern "C" int __cdecl kill(int process, int signal);
+extern "C" int __cdecl getpid(void);
+extern "C" int __cdecl access(const char *path, int mode);
+extern "C" int __cdecl HOST_UTIME(const char *path, const long long *times);
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+extern "C" int __cdecl symlink(const char *aim, const char *path);
+extern "C" int __cdecl readlink(const char *path, char *aim, unsigned int size);
+static void host_error(int e) { *__errno_location() = e; }
+static void host_end() { kill(getpid(), 9); }
+static bool host_there(const char *path) { return access(path, 0) == 0; }
+static void host_age(const char *path, long long seconds)
+{
+	const long long times[2] = {seconds, seconds};
+	HOST_UTIME(path, times);
+}
+#else
+#define HOST_WRITE(prefix) prefix##_write
+#define HOST_FLUSH(prefix) prefix##_commit
+#define HOST_RENAME(prefix) prefix##port_host_rename
+#define HOST_UNLINK(prefix) prefix##port_host_unlink
+#define HOST_OPEN(prefix) prefix##port_host_open
+#define HOST_CLOSE(prefix) prefix##_close
+#define HOST_CUT(prefix) prefix##port_host_ftruncate
+#define HOST_MAKE_FOLDER(prefix) prefix##port_host_mkdir
+#define HOST_REMOVE_FOLDER(prefix) prefix##port_host_rmdir
+#define HOST_DISK(prefix) prefix##port_host_statvfs
+struct s_host_disk { unsigned long long available, blocks, free_blocks; unsigned long unit; }; /* host_windows.h */
+#define HOST_PLACE _lseeki64
+extern "C" long long __cdecl _lseeki64(int file, long long offset, int origin);
+extern "C" int __cdecl _read(int file, void *bytes, unsigned int size);
+#define HOST_READ _read
+enum { HOST_NEW_FILE = 0x301, HOST_MAKE = 0x100, HOST_WRITE_ONLY = 1, HOST_EMPTY = 0x200 };
+extern "C" int *__cdecl _errno(void);
+extern "C" unsigned long *__cdecl __doserrno(void);
+extern "C" int __cdecl _access(const char *path, int mode);
+extern "C" int __cdecl _utime64(const char *path, const long long *times);
+extern "C" __declspec(dllimport) int __stdcall TerminateProcess(void *process, unsigned int status);
+extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *path, unsigned long access,
+	unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *pattern);
+extern "C" __declspec(dllimport) long __stdcall NtClose(void *handle);
+extern "C" int __cdecl port_host_wide_name(const char *path, unsigned short *wide, int size);
+static void host_error(int e)
+{
+	*_errno() = e;
+	*__doserrno() = 0;
+}
+static void host_end() { TerminateProcess((void *)-1, 77); }
+static bool host_there(const char *path) { return _access(path, 0) == 0; }
+static void host_age(const char *path, long long seconds)
+{
+	long long times[2] = {seconds, seconds};
+	_utime64(path, times);
+}
+#endif

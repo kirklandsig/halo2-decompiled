@@ -1,6 +1,6 @@
 /* port: files, directories, file searches, saved games, downloaded content
    and save signatures of the console's system services, as the game calls
-   them. Part of the platform layer's xtl.h; declarations only.
+   them. Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Values and field offsets were read from the game's own compiled code:
    file_ref_open (access, sharing, attribute and flag words, the error
@@ -105,7 +105,8 @@ extern "C" {
 #endif
 
 /* files */
-HANDLE WINAPI CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security, DWORD creation_disposition, DWORD flags, HANDLE template_file);
+HANDLE WINAPI CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
+	DWORD creation_disposition, DWORD flags, HANDLE template_file);
 #define CreateFile CreateFileA                  /* the game's build calls CreateFileA for it */
 BOOL WINAPI ReadFile(HANDLE file, void *buffer, DWORD size, DWORD *bytes_read, void *overlapped);
 BOOL WINAPI WriteFile(HANDLE file, const void *buffer, DWORD size, DWORD *bytes_written, void *overlapped);
@@ -121,7 +122,8 @@ BOOL WINAPI GetFileAttributesExA(const char *path, enum port_file_info_level lev
 /* directories and drives */
 BOOL WINAPI CreateDirectoryA(const char *path, void *security);
 BOOL WINAPI RemoveDirectoryA(const char *path);
-BOOL WINAPI GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available, ULARGE_INTEGER *total, ULARGE_INTEGER *free_bytes);
+BOOL WINAPI GetDiskFreeSpaceExA(const char *root, ULARGE_INTEGER *available, ULARGE_INTEGER *total,
+	ULARGE_INTEGER *free_bytes);
 DWORD WINAPI XGetDiskClusterSize(const char *root);    /* the narrow-character form in the game's build */
 void WINAPI XMountSecondaryUtilityDrive(void);
 
@@ -130,7 +132,8 @@ HANDLE WINAPI FindFirstFileA(const char *pattern, WIN32_FIND_DATA *data);
 BOOL WINAPI FindNextFileA(HANDLE find, WIN32_FIND_DATA *data);
 
 /* saved games */
-DWORD WINAPI XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags, char *path, UINT path_size);
+DWORD WINAPI XCreateSaveGame(const char *root, const WCHAR *name, DWORD creation_disposition, DWORD flags,
+	char *path, UINT path_size);
 void WINAPI XDeleteSaveGame(const char *root, const WCHAR *name);
 HANDLE WINAPI XFindFirstSaveGame(const char *root, XGAME_FIND_DATA *data);
 BOOL WINAPI XFindNextSaveGame(HANDLE find, XGAME_FIND_DATA *data);

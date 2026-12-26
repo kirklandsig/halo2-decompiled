@@ -477,7 +477,7 @@ def volume_carried():
     assert v.state == "inside" and v.push is None, v.state
     v.push = {"kind": "walk", "began": w.t, "ended": None, "line": -1, "notes": 1}
     w.eye[0] += 3.0
-    v.poll(a, None, w.t + 0.5, w.t + 0.5, [(w.t + 0.5, w.values())])
+    v.poll(a, w, w.t + 0.5, w.t + 0.5, [(w.t + 0.5, w.values())])
     assert v.state == "walk" and v.carried_at is None and v.rows[-1]["what"] == "out of volume 0 again", \
         (v.state, v.rows[-1:])
 

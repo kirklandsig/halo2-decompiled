@@ -1,6 +1,5 @@
-// port/compat/console_results/network_shutdown.cpp: the network's shutdown puts two tables back and leaves the rest of
-// the object alone (src/network_memory_dispose.cpp). A newer compiler clears an object that is made with `new T()`,
-// the console's does not.
+// Shut down the network and check that only the two dispatch tables change. Value-initialising the
+// object during shutdown can clear the rest of its storage as well.
 
 #include "../../../src/network_memory_dispose.cpp"
 #include "check.h"

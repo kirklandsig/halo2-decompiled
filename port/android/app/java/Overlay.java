@@ -1,3 +1,5 @@
+// Draw the touch controls and follow fingers on the UI thread.
+// Send button changes immediately and sample the accumulated drag on a timer.
 package io.github.kirklandsig.halo2port;
 
 import android.content.Context;

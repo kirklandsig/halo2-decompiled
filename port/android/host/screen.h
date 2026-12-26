@@ -1,13 +1,13 @@
+/* The game lends the presenter one frame at a time. The presenter
+   calls back into the game to fit that frame to the surface. */
 #ifndef PORT_ANDROID_SCREEN_H
 #define PORT_ANDROID_SCREEN_H
-#include <stddef.h>
 
 struct ANativeWindow;
 struct port_window_picture;
 
-/* The game owns the pixels and the window settings. The presenter calls
-   fit with the actual surface size and gets the picture, its filter and
-   the whole multiples that port_window_smoothing gives for the sharp one. */
+/* fit fills picture and returns the filter. For the sharp filter,
+   across and down give the whole multiples for the first scaling pass. */
 struct port_frame
 {
 	const unsigned char *pixels;

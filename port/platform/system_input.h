@@ -1,6 +1,6 @@
 /* port: the input devices of the console's system services (gamepads and
    their rumble, device insertion and removal), as the game uses them.
-   Part of the platform layer's xtl.h; declarations only.
+   Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Field offsets and values were read from the game's own compiled code:
    input_open_devices (device table), input_update_device_changes (open,

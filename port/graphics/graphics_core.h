@@ -109,7 +109,7 @@ int port_format_bits(DWORD format);         /* bits per pixel */
 int port_format_compressed(DWORD format);   /* 4x4 blocks */
 int port_format_linear(DWORD format);       /* unswizzled (bitmap_format_from_surface_format's list) */
 /* the offset, in texels, of a texel in a swizzled level of width x height
-   (bitmap_get_swizzled_offsets's order; graphics_pixel.c): the textures' reads and
+   (bitmap_get_swizzled_offsets's order; graphics_samplers.c): the textures' reads and
    the swizzled colour targets' copies (graphics_target.c) */
 DWORD port_swizzle(DWORD x, DWORD y, DWORD width, DWORD height);
 DWORD port_format_linear_of(DWORD format);  /* the linear twin of a swizzled format, or itself */

@@ -1,5 +1,5 @@
-// port/compat/two_forms/fog_layer_points.cpp: the random points of a view's drifting fog layers,
-// layered_fog_update_wind by layered_fog_update. A point's two coordinates share one draw.
+// Check the four points that layered_fog_update chooses for a new view.
+// Both coordinates of a point should use the second of two random draws.
 // @part a differ: the points of a view's fog layers
 
 #include "../../../src/view_projection_and_weather.cpp"
@@ -27,7 +27,7 @@ void point2f_set(point2f *point, real x, real y)
 void matrix4x3_invert(transform4x3f const *, transform4x3f *) {}
 int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
 
-/* the first call for a view draws its four points; with no depth to fill (every bound 0) it ends soon after */
+/* Zero depth bounds stop the update before it draws any sheets. */
 static void port_test(void)
 {
 	port_tags[1].bytes = port_definition;
@@ -37,7 +37,7 @@ static void port_test(void)
 		port_random.seed = port_seed = 277 + i;
 		g_layered_fog_view_states[0].initialized = false;
 		layered_fog_update();
-		for (int j = 0; j < 4; j++)
+		for (int j = 0; j < k_layered_fog_sheet_count; j++)
 		{
 			port_step();
 			long both = port_bits(port_draw());

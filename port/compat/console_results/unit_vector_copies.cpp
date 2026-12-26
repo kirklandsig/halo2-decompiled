@@ -1,5 +1,5 @@
-// port/compat/console_results/unit_vector_copies.cpp: a vector made unit length by the game's other copies of that
-// function: with a fallback (src/polygon_clip_and_projection.cpp), in two shared headers, and for a pair of numbers.
+// Check the other routines that turn a vector into a unit vector.
+// Use the same inputs for all three 3D routines and a separate set for 2D.
 
 #include "../../../src/polygon_clip_and_projection.cpp"
 #include "../../../include/normalize3d.h"
@@ -8,7 +8,12 @@
 #include "check.h"
 #include "unit_vectors.h"
 
-static real port_or(vector3f *v) { static vector3f const fallback = { 0.0f, 0.0f, 0.0f }; return vector3f_normalize_or_default(v, &fallback); }
+static real port_with_fallback(vector3f *v)
+{
+	static vector3f const fallback = { 0.0f, 0.0f, 0.0f };
+	return vector3f_normalize_or_default(v, &fallback);
+}
+
 static real port_shared(vector3f *v) { return normalize3d(v); }
 static real port_inline(vector3f *v) { return normalize_inline(v); }
 
@@ -28,10 +33,10 @@ static void port_test(void)
 	};
 	int wrong = 0, wrong_length = 0;
 
-	port_normal(port_or, "a vector made unit length, or the fallback");
+	port_normal(port_with_fallback, "a vector made unit length, or the fallback");
 	port_normal(port_shared, "the shared header's copy");
 	port_normal(port_inline, "the copy for files that expand it");
-	for (int i = 0; i < 8; i++)
+	for (int i = 0; i < (int)(sizeof(pairs) / sizeof(pairs[0])); i++)
 	{
 		point2f p = *(point2f const *)pairs[i];
 		real volatile length = magnitude2d((vector2f const *)pairs[i]);

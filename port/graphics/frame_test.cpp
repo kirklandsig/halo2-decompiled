@@ -1,23 +1,19 @@
-/* port/graphics/frame_test.cpp: tests of the frame's pixels: the clear within the viewport,
-   the pixels the game writes into the back buffer itself, the depth and stencil buffer's
-   clear, and the frame that is presented. port/graphics/test.py runs it on the headless
-   device, which keeps the pixels in the back buffer's memory, with the Vulkan drawing
-   backend on (HALO2_PORT_GRAPHICS=vulkan), which keeps them in an image of its own, and
-   with the backend's check on as well (HALO2_PORT_GRAPHICS_CHECK=1), which keeps both and
-   compares them at every presented frame. The test makes every frame as the game's own code
-   does (surface_select_with_viewport: the target and the viewport; render_target_clear and
-   render_target_clear_full_screen: the clear; screen_overlay_draw: grey pixels into a
-   rectangle of the back buffer through the 0xf0000000 view; back_buffer_swap: the
-   presentation), keeps its own copy of what the frame must hold, and compares byte for
-   byte: the memory the game locks, and the pixels the backend holds. The device flips as
-   the console does: after the Swap the back buffer is the other memory, which holds the
-   frame before the one presented (black at first), and the front buffer holds the frame
-   presented. The test keeps a copy of each and exchanges them at every Swap; the frame
-   presented is compared through a lock of the front buffer.
+/* port/graphics/frame_test.cpp: a frame's pixels: the clear within the viewport, the pixels the game
+   writes into the back buffer itself, the clear of the depth and stencil buffer, and the frame that is
+   presented. The test makes each frame with the calls of the game's own code (named at each function),
+   keeps a copy of its own of what the buffers must hold, and compares byte for byte: the memory the
+   game locks, and the pixels the backend holds.
 
-   For each presented frame it prints "frame <number> <width> <height> <checksum>" with a
-   checksum of its own copy; test.py compares the frame file each run wrote with it, and the
-   two runs' files with each other. */
+   test.py runs it on the software path, whose pixels lie in the back buffer's memory; on the Vulkan
+   backend, whose pixels lie in an image; there with the check (HALO2_PORT_GRAPHICS_CHECK), which keeps
+   both and compares them at every present; and with other settings turned.
+
+   The device flips as the console does: after the Swap the back buffer is the other memory, which holds
+   the frame before the one presented (black at first), and the front buffer holds the one presented. So
+   the test has a copy of each and exchanges them at every Swap.
+
+   For each presented frame it prints "frame <number> <width> <height> <checksum>", the checksum of its
+   copy, against which test.py holds the frame file the run wrote. */
 
 #include "test_drawing.h"
 
@@ -70,38 +66,21 @@ static void expect_depth_clear(DWORD x, DWORD y, DWORD width, DWORD height, DWOR
 		}
 }
 
-/* a checksum of the copy's bytes (each byte in turn: xor, then times
-   16777619, from 2166136261) */
-static DWORD expected_checksum(void)
-{
-	unsigned char const *bytes = (unsigned char const *)g_expected;
-	DWORD sum = 2166136261u;
-	for (DWORD i = 0; i < g_width * g_height * 4; i++)
-		sum = (sum ^ bytes[i]) * 16777619u;
-	return sum;
-}
-
 /* ---- what the game does ---- */
 
 /* render_target_clear_full_screen: the whole picture to black, the viewport kept */
 static void clear_whole_picture(void)
 {
-	D3DVIEWPORT8 viewport;
 	D3DVIEWPORT8 saved;
-	viewport.X = 0;
-	viewport.Y = 0;
-	viewport.Width = 640;
-	viewport.Height = 480;
-	viewport.MinZ = 0.0f;
-	viewport.MaxZ = 1.0f;
 	D3DDevice_GetViewport(&saved);
-	D3DDevice_SetViewport(&viewport);
+	set_viewport(0, 0, 640, 480);
 	D3DDevice_Clear(0, 0, 0xf0, 0, 0.0f, 0);
 	D3DDevice_SetViewport(&saved);
 	expect_clear(0, 0, 640, 480, 0xffffffffu, 0);
 }
 
-/* render_target_clear's clear of the viewport */
+/* render_target_clear's clear of the viewport, in the channels its flags name (0x10 red, 0x20 green, 0x40 blue, 0x80
+   alpha) */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, DWORD color)
 {
 	DWORD mask = ((flags & 0x10) ? 0x00ff0000u : 0) | ((flags & 0x20) ? 0x0000ff00u : 0) |
@@ -171,7 +150,7 @@ static void present(void)
 	D3DDevice_SetBackBufferScale(1.0f, 1.0f);
 	g_frames++;
 	printf("frame %d %lu %lu %08lx\n", g_frames, (unsigned long)g_width, (unsigned long)g_height,
-		(unsigned long)expected_checksum());
+		(unsigned long)checksum((unsigned char const *)g_expected, g_width * g_height * 4));
 	/* the flip: the frame presented is the front buffer's now, and the
 	   back buffer is the memory shown before it */
 	DWORD *shown = g_shown;
@@ -264,18 +243,18 @@ static counts read_counts(void)
 	return c;
 }
 
-/* the x87 unit's precision: 0x200 is 53 bits, what the game's threads run
-   with (_control87(0x9001f, 0xfffff), game_loop.cpp), 0x300 the host's 64 */
+/* the precision of a PC's x87 unit: 0x200 is 53 bits, what the game's threads run
+   with (_control87(0x9001f, 0xfffff), game_loop.cpp), 0x300 the host's 64. ARM
+   processors have no such unit: their doubles always have the 53 */
 static void x87_precision(unsigned short bits)
 {
-#ifdef PORT_ARM64_32
-	/* ARM double operations already have 53 bits of precision. */
-	(void)bits;
-#else
+#if defined(__i386__) || defined(__x86_64__)
 	unsigned short word;
 	__asm__ __volatile__("fnstcw %0" : "=m"(word));
 	word = (unsigned short)((word & ~0x300) | bits);
 	__asm__ __volatile__("fldcw %0" : : "m"(word));
+#else
+	(void)bits;
 #endif
 }
 
@@ -465,16 +444,15 @@ static void fifth_frame(void)
 }
 
 /* a 64 x 64 texture's level as the target (small_render_targets_create's render textures,
-   surface_select_with_viewport's targets 16, 29 and 17; the title draws into one: the format word 0x06610629). The
-   device works on it: swizzled, in bitmap_get_swizzled_offsets's order (the column's bits on the even bits of the
-   offset, the row's on the odd ones, for a square level), so a whole clear fills every word and a clear of the
-   viewport's rectangle the words the rectangle's pixels have in that order */
+   surface_select_with_viewport's targets 16, 29 and 17; the title draws into one: the format word 0x06610629). Its
+   texels lie in bitmap_get_swizzled_offsets's order (test_drawing.h's swizzled), so a clear of the viewport's rectangle
+   must find the words its pixels have in that order */
 static void swizzled_level_as_target(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DSurface *level = texture ? D3DTexture_GetSurfaceLevel2(texture, 0) : NULL;
 	counts before = read_counts();
-	bool swizzled = level != NULL;
+	bool in_order = level != NULL;
 	if (level)
 	{
 		D3DDevice_SetRenderTarget(level, NULL);
@@ -485,14 +463,11 @@ static void swizzled_level_as_target(void)
 		set_viewport(0, 0, 64, 64);
 		D3DLOCKED_RECT locked;
 		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
-		for (DWORD y = 0; y < 64 && swizzled; y++)
-			for (DWORD x = 0; x < 64 && swizzled; x++)
+		for (DWORD y = 0; y < 64 && in_order; y++)
+			for (DWORD x = 0; x < 64 && in_order; x++)
 			{
-				DWORD at = 0;
-				for (DWORD bit = 0; bit < 6; bit++)
-					at |= (((x >> bit) & 1u) << (2 * bit)) | (((y >> bit) & 1u) << (2 * bit + 1));
 				bool inside = x >= 8 && x < 24 && y >= 4 && y < 12;
-				swizzled = ((DWORD const *)locked.pBits)[at] == (inside ? 0xffa0b0c0u : 0xff406080u);
+				in_order = ((DWORD const *)locked.pBits)[swizzled(x, y, 64, 64)] == (inside ? 0xffa0b0c0u : 0xff406080u);
 			}
 		D3DTexture_UnlockRect(texture, 0);
 	}
@@ -504,7 +479,7 @@ static void swizzled_level_as_target(void)
 	TEST_CHECK("frame", "a clear of a swizzled render texture's level (small_render_targets_create's) fills it in the swizzled "
 		"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared (by the "
 		"drawing backend on its image when it is on)",
-		level && swizzled && after.uncleared == before.uncleared &&
+		level && in_order && after.uncleared == before.uncleared &&
 		after.backend_clears == before.backend_clears + (g_drawing ? 2 : 0) &&
 		after.software_clears == before.software_clears + (!g_drawing || g_checking ? 2 : 0));
 	/* small_render_targets_dispose releases a render texture's surface and the

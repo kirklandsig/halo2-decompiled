@@ -174,8 +174,8 @@ The keyboard is a player of its own, in the lowest free port. Whoever presses fi
 title, the keyboard or a gamepad, is the game's first gamepad all the same
 ([runtime/README.md](../runtime/README.md#gamepads)). With `HALO2_PORT_WINDOW_PLAYER=first`
 the keyboard and the first gamepad are one player: the game reads both. With four gamepads
-plugged in it is the same for the fourth: it finds the three other ports taken and shares
-the keyboard's (`port_gamepad_lend`). When the game asks for a gamepad that was pulled
+plugged in it is the same for the last of them, whether it came before the window or after
+it, since the game has four ports. When the game asks for a gamepad that was pulled
 out, a key, a button or the wheel answers; the mouse moved alone, as on a desk that is
 bumped, does not.
 
@@ -529,7 +529,7 @@ then says yes with an address of all bits set.
 
 ## What a real Windows PC does
 
-Windows's own calls (`window_system.c`) take care of what a PC does and Wine does not show.
+Windows's own calls (`window_system*.c`) take care of what a PC does and Wine does not show.
 The window works on real PCs with Windows 11. The tests put stand-ins in the place of the
 system's calls, and no player has reported yet on most of the cases below.
 
@@ -727,13 +727,13 @@ still runs on the kept drives and refuses a new run on them until it has ended.
 | `window_parts.h` | what these seven share |
 | `window_backend.h` | what they and the backends say to each other |
 | `window_library.c` | Linux: the backend on the SDL library, version 2, loaded at run time (`libSDL2-2.0.so.0`) |
-| `window_system.c` | Windows: the backend on the system's own window calls |
+| `window_system.c`, with `window_system_input.c`, `window_system_place.c`, `window_system_draw.c`, `window_system_calls.c`, `window_system.h` | Windows: the backend on the system's own window calls: the window, its messages and its thread; the keys, the mouse and the hold on the pointer; size, place and full screen; a frame; the system's calls taken in, with a test's stand-ins; what these share |
 | `window_room.c` | the watch on the addresses and the closes that save a level or leave a session |
 | `mouse_look.cpp` | aiming with the mouse itself, the half that knows the game; built as a game file is |
-| `demo.py` | the one command, and the folder for a Windows PC |
+| `demo.py`, with `demo_library.py`, `demo_cards.py`, `demo_sound.py`, `demo_drives.py`, `demo_run.py`, `demo_log.py` | the one command, and the folder for a Windows PC; the window library, the graphics devices, the sound, the kept drives, the link's run, what a run's log tells |
 | `host/vulkan_devices.c` | the list of graphics devices for `demo.py`; no part of the game |
 | `test.py`, `wine_test.py`, `test_tools.py`, `demo_test.py`, `demo_run_test.py`, `demo_log_test.py` | the tests' scripts: the command and the Linux runs, the Windows program under Wine, what all share; the checks of `demo.py`: what it sets, what it does around a run, what it reads out of a log |
-| `window_test.cpp`, `window_test_windows.c` | the two test programs, for Linux and for Windows |
+| `window_test.cpp`, `window_test_windows.c` | the two test programs, for Linux and for Windows: what each of their modes needs; the modes are in the parts `window_test_*.h` and `window_test_windows_*.h`, one subject each |
 | `window_test_library.c`, `window_test_system.c`, `window_test_room.c`, `window_test_lost.c`, `window_test_vulkan.c` | made-up surroundings: the library and the clock; Windows; the game and its addresses; a renderer that fails; a Vulkan loader |
 | `window_test_walk.c`, `window_test_library_walk.c` | random walks over the two backends |
 | `window_test_map.c`, `window_test_aim.cpp` | a player's lines under `window_map.c` alone; one player's made-up records under `mouse_look.cpp` |
@@ -754,8 +754,8 @@ are the game's: a frame counts for one second at most, so sleep uses none of the
 their names: `_test_`). On Linux the window library's calls are looked up by name, so a PC without it still
 starts the program. Windows's own are imported, as a program with a window has them, but for four
 of Windows 10's that tell a display's density: an older Windows would not start a program that
-imports them. Every name the window defines begins with `port_window_` or, in `window_room.c`,
-`port_room_`.
+imports them. Every name the window defines begins with `port_window_`, in the files of the window on
+Windows with `port_system`, and in `window_room.c` with `port_room_`.
 
 **What a virus scanner may stop at.** A scanner that does not know a program guesses by what it
 could do, so the window keeps to what any window does. No call is looked up that could be
@@ -800,7 +800,7 @@ back, and the gamepad is read through the game's own input calls. No file of the
 needed.
 
 `--only` takes the names below, the start of a name before `-` or `+`, and the parts `screen`,
-`made-up`, `play`, `demo`, `windows-room` and `windows-map`. An unknown name is a failure, and the last line says
+`made-up`, `demo`, `windows-room` and `windows-map`. An unknown name is a failure, and the last line says
 that it was not the whole test. Without the 32-bit window library the modes that need it are
 reported as skipped.
 
@@ -811,7 +811,7 @@ reported as skipped.
 | `fullscreen`, `scale` | the full-screen keys and settings, the way back; the scale `auto` chooses |
 | `input`, `late-input`, `map`, `changes`, `walk` | keys, buttons, motion, wheel and focus as the game reads them; taps; a whole map; a line of changes; the walk key's part |
 | `aim` | aiming with the mouse itself: the angle against the counts at 30 and 60 pictures a second, from a slow and a quick hand, zoomed and not; when the view may not turn; the scripts' part; and the mouse as a stick when it is off |
-| `beside`, `beside-first`, `script` | a real gamepad and a scripted one beside the keyboard |
+| `beside`, `beside-first`, `beside-four`, `script` | a real gamepad, four of them, and a scripted one beside the keyboard |
 | `keys` | the key script against the runtime's gamepad script, read for read, and with `--wine` against the Windows program |
 | `close`, `quit`, `close-handler`, `quit-handler` | the close: the line, the way the program ends, the mouse let go and nothing held |
 | `answer`, `events`, `cost`, `rate`, `summary`, `title`, `vsync` | the window within a long frame; the counts' numbers against the test's own clock; the title; the wait for the refresh |

@@ -1,13 +1,8 @@
-/* port/graphics/graphics_resources.c: the headless device's resources:
-   creating textures (flat, cube, volume) and palettes, the headers the
-   game builds itself (registering data, the palette header), references
-   and release, the busy tests, the locks, a texture level's surface, a
-   surface's description, and the pixel finder the game's read-backs use.
+/* port/graphics/graphics_resources.c: the device's resources: textures (flat, cube, volume), palettes and surfaces, made,
+   locked, tested for busy, described and released, and the headers the game builds itself.
 
-   A resource the game locks is real memory of the size its header
-   describes, in the device's video memory (graphics_memory.c), kept
-   until the game releases it. Each call says above it what its callers
-   rely on. */
+   A resource is a header the game sees and real memory of the size that header describes, in the device's video memory
+   (graphics_memory.c), until the game releases it. Each call says above it what its callers rely on. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -68,17 +63,12 @@ void port_resource_free(struct port_resource *resource)
 	struct port_resource **link;
 	if (!resource)
 		return;
-	/* a software draw still queued (graphics_queue.c) may read or
-	   write this memory, and a block given out again is zero-filled by
-	   port_video_alloc, so every queued draw is drawn first. Every path that
-	   gives the device's memory back comes here: the game's last release
-	   of a texture, a level's surface (and through it its texture), a
-	   palette or a surface (port_D3DResource_Release), and the device's
-	   own frame buffers (a new device, a reset, the device's release). A
-	   queued draw keeps only memory (its target's, the depth buffer's, each
-	   stage's texture and palette bytes), never a header, and a header a
-	   stage still has set does not come here (port_D3DResource_Release),
-	   so the header freed below needs nothing more */
+	/* A software draw still queued (graphics_queue.c) may read or write this
+	   memory, and port_video_alloc fills a block it gives out again with
+	   zeros, so every queued draw is drawn first. All of the device's memory
+	   that is given back comes through here. The header needs nothing more:
+	   a queued draw keeps places in memory, never a header, and one that a
+	   stage still has set does not come here (port_D3DResource_Release) */
 	port_raster_wait(PORT_STEP_FREE);
 	pthread_mutex_lock(&port_resource_lock);
 	for (link = &port_resources; *link; link = &(*link)->next)
@@ -101,7 +91,7 @@ void port_resource_free(struct port_resource *resource)
 	free(resource);
 }
 
-/* the cached view of a container's data plus an offset */
+/* a place in a container's data as the game reads it (the cached view); NULL with no data */
 static BYTE *port_container_bits(struct D3DPixelContainer const *container, DWORD offset)
 {
 	if (!container || !container->Data)
@@ -282,8 +272,6 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	port_resource_free(r);
 }
 
-/* a stage was given another texture or palette (graphics_state.c, which declares this itself): the
-   one it had goes now where the game has released its last reference and no stage has it */
 void port_resource_unset(void *header)
 {
 	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
@@ -291,11 +279,21 @@ void port_resource_unset(void *header)
 		port_resource_free(r);
 }
 
-/* for the notes: busy tests of a texture or a surface that marked its own
-   memory, the kept textures all marks marked, busy tests of a header of type
-   0 that moved the whole epoch, and those of any other kind that did
-   (another type, a header with no size or out of the memory) */
-static unsigned long long port_busy_marks[4];
+/* ---- the busy tests, and the waits before the game writes ---- */
+
+/* where the game's own physical memory begins (graphics_core.h): a data word below it is no resource's */
+#define PORT_PHYSICAL_START 0x61000u
+
+/* for the notes */
+enum
+{
+	PORT_BUSY_OWN_MEMORY,   /* busy tests of a texture or a surface, which mark its own memory alone */
+	PORT_BUSY_MARKED,       /* the kept textures that these marked */
+	PORT_BUSY_VERTICES,     /* busy tests of a header of type 0, which move the whole epoch */
+	PORT_BUSY_OTHER,        /* and of any other: another type, a header with no size or out of the memory */
+	PORT_BUSY_COUNTS
+};
+static unsigned long long port_busy_marks[PORT_BUSY_COUNTS];
 
 /* a lock, and a busy test of the geometry cache's vertex memory, wait for that memory's queued
    draws alone. The caller writes the memory it named and no other, so the draws that neither read
@@ -306,11 +304,10 @@ static unsigned long long port_busy_marks[4];
    HALO2_PORT_RESOURCE_WAITS: unset or 1, this; 0, every queued draw; check, this, and then every
    queued draw too, the memory read before and after that second wait: a byte that changed was
    written by a draw the first wait left out (counted and noted; a draw that reads the memory late
-   is what HALO2_PORT_RASTER_QUEUE=check finds). -1 not read yet */
-static int port_resource_waits_mode = -1;
-/* waits for the memory alone, and with the check those compared and
-   those that differed */
-static unsigned long port_resource_waits[3];
+   is what HALO2_PORT_RASTER_QUEUE=check finds) */
+static int port_resource_waits_mode = -1;   /* -1 not read yet, 0, 1, 2 the check */
+enum { PORT_WAITS_MADE, PORT_WAITS_COMPARED, PORT_WAITS_DIFFERENT, PORT_WAITS_COUNTS };
+static unsigned long port_resource_waits[PORT_WAITS_COUNTS];
 
 static void port_resource_wait(int step, DWORD data, DWORD bytes)
 {
@@ -321,14 +318,14 @@ static void port_resource_wait(int step, DWORD data, DWORD bytes)
 		char const *v = getenv("HALO2_PORT_RESOURCE_WAITS");
 		port_resource_waits_mode = v && !strcmp(v, "0") ? 0 : v && !strcmp(v, "check") ? 2 : 1;
 	}
-	if (!port_resource_waits_mode || !bytes || data < 0x61000u ||
+	if (!port_resource_waits_mode || !bytes || data < PORT_PHYSICAL_START ||
 		(unsigned long long)data + bytes > PORT_VIDEO_PHYSICAL_END)
 	{
 		port_raster_wait(step);
 		return;
 	}
 	at = (BYTE const *)port_video_pointer(data);
-	port_resource_waits[0]++;
+	port_resource_waits[PORT_WAITS_MADE]++;
 	port_stop_begin();
 	port_raster_wait_memory(at, bytes);
 	port_stop_end();
@@ -336,8 +333,8 @@ static void port_resource_wait(int step, DWORD data, DWORD bytes)
 		return;
 	before = port_hash64(PORT_HASH64, at, bytes);
 	port_raster_wait(PORT_STEP_CHECK);
-	port_resource_waits[1]++;
-	if (before != port_hash64(PORT_HASH64, at, bytes) && !port_resource_waits[2]++)
+	port_resource_waits[PORT_WAITS_COMPARED]++;
+	if (before != port_hash64(PORT_HASH64, at, bytes) && !port_resource_waits[PORT_WAITS_DIFFERENT]++)
 		port_graphics_note("graphics: a draw left queued by a wait for some memory alone wrote that memory");
 }
 
@@ -354,28 +351,29 @@ void port_resource_wait_counts(unsigned long counts[3])
    every block at each allocation which can go. So a texture or a surface (the common word's type,
    graphics_target.h) marks the kept textures over its own memory alone (port_memory_changes_of): its
    header's every face and level at the device's layout (port_container_bytes), widened to whole
-   4,096-byte pages, as the caches' blocks are.
+   pages, as the caches' blocks are.
 
    The geometry cache asks about its blocks' vertex words through headers of type 0
    (fixup_group_is_busy), which give their start but no size. Such a test moves the whole
    epoch, and so does any other kind of header (a palette, a header with no size). */
 static void port_busy_memory(struct D3DResource const *resource)
 {
+	DWORD const within = PORT_VIDEO_PAGE - 1;   /* an address's bits within its page */
 	DWORD type = resource ? resource->Common & PORT_COMMON_TYPE_MASK : 0, bytes = 0;
 	unsigned long long low, high;
-	if (resource && resource->Data >= 0x61000u && (type == PORT_COMMON_TYPE_TEXTURE || type == PORT_COMMON_TYPE_SURFACE))
+	if (resource && resource->Data >= PORT_PHYSICAL_START && (type == PORT_COMMON_TYPE_TEXTURE || type == PORT_COMMON_TYPE_SURFACE))
 		bytes = port_container_bytes((struct D3DPixelContainer const *)resource);
-	low = bytes ? (unsigned long long)(resource->Data & ~0xfffu) : 0;
-	high = bytes ? ((unsigned long long)resource->Data + bytes + 0xfffu) & ~0xfffull : 0;
+	low = bytes ? resource->Data & ~within : 0;
+	high = bytes ? ((unsigned long long)resource->Data + bytes + within) & ~(unsigned long long)within : 0;
 	if (!bytes || high > PORT_VIDEO_PHYSICAL_END)
 	{
-		/* finished with everything means every queued draw drawn; but for the geometry cache's
-		   blocks on the software path alone (port_resource_wait) */
+		/* not busy means here that every queued draw is drawn. For the geometry cache's blocks, on the
+		   software path alone, those on the block's first page are enough (port_resource_wait) */
 		if (resource && type == 0 && !port_vulkan_on())
-			port_resource_wait(PORT_STEP_BUSY_VERTEX, resource->Data & ~0xfffu, 0x1000);
+			port_resource_wait(PORT_STEP_BUSY_VERTEX, resource->Data & ~within, PORT_VIDEO_PAGE);
 		else
 			port_raster_wait(resource && type == 0 ? PORT_STEP_BUSY_VERTEX : PORT_STEP_BUSY);
-		port_busy_marks[resource && type == 0 ? 2 : 3]++;
+		port_busy_marks[resource && type == 0 ? PORT_BUSY_VERTICES : PORT_BUSY_OTHER]++;
 		port_memory_changes();
 		return;
 	}
@@ -384,14 +382,14 @@ static void port_busy_memory(struct D3DResource const *resource)
 	port_stop_begin();
 	port_raster_wait_memory(port_video_pointer((DWORD)low), (size_t)(high - low));
 	port_stop_end();
-	port_busy_marks[0]++;
-	port_busy_marks[1] += port_memory_changes_of(port_video_pointer((DWORD)low), (size_t)(high - low));
+	port_busy_marks[PORT_BUSY_OWN_MEMORY]++;
+	port_busy_marks[PORT_BUSY_MARKED] += port_memory_changes_of(port_video_pointer((DWORD)low), (size_t)(high - low));
 }
 
 void port_busy_counts(unsigned long long counts[4])
 {
 	int i;
-	for (i = 0; i < 4; i++)
+	for (i = 0; i < PORT_BUSY_COUNTS; i++)
 		counts[i] = port_busy_marks[i];
 }
 
@@ -436,9 +434,8 @@ static void port_lock(struct D3DPixelContainer const *container, DWORD face, UIN
 	void const *rectangle)
 {
 	struct port_level l;
-	/* the game reads or writes the bits after a lock: every
-	   queued software draw is drawn first; Every one that reads
-	   or writes the container's memory (port_resource_wait) */
+	/* the game reads or writes the bits after a lock, so the queued draws on
+	   the container's memory are drawn first */
 	port_resource_wait(PORT_STEP_LOCK, container ? container->Data : 0, container ? port_container_bytes(container) : 0);
 	port_memory_changes();
 	if (!locked)
@@ -551,7 +548,7 @@ void WINAPI port_D3DPalette_Unlock(struct D3DPalette *palette)
 /* ---- surfaces ---- */
 
 /* D3DTexture_GetSurfaceLevel2(texture, level): small_render_targets_create takes level
-   0 of its two 64 x 64 render textures (g_surface_resource_pairs.pairs[0].surface, g_surface_resource_pairs.pairs[1].surface), tests each
+   0 of its two 64 x 64 render textures (the surfaces of g_surface_resource_pairs), tests each
    for null and releases them before the textures (small_render_targets_dispose). So:
    a surface header (0x18 bytes) over the level's memory, with the
    texture as its parent, holding a reference on the texture. */
@@ -637,8 +634,8 @@ void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
    exposure_histogram_read_back (the histogram texture, a header of the game's own in
    g_render_targets) pass face 0 and level 0 and read the bits (screen_overlay_draw
    ORs 0xf0000000 into them), the pitch (exposure_histogram_read_back reads pitch / 4
-   pixels a row) and the width and height. A container with no data gives
-   null bits and zero sizes. The memory holds what the device has put in
+   pixels a row) and the width and height. A header with no such level gives
+   null bits and zero sizes, one with no data null bits. The memory holds what the device has put in
    the target so far (the clear), and what the game writes there is part
    of the frame (graphics_target.c). */
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,

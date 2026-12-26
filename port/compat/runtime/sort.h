@@ -1,15 +1,13 @@
-/* The game's qsort, the same on every host. Equal entries end in the order
-   that the game's own quicksort gives them (array_quicksort in
-   src/array_sort.cpp): the console library's is not decompiled, and this is
-   the nearest to it. Some game comparisons disagree with themselves, so the
-   ends of a part bound every loop. */
+/* Sort on every host in the order of array_quicksort in src/array_sort.cpp.
+   That order matters for ties in the lobby. Some game comparators give
+   inconsistent results, so every scan stops at the partition boundary. */
 
 #define PORT_SORT_FEW 8
 #define PORT_SORT_PARTS 30 /* the smaller part goes first, so this many wait at most */
 
 typedef int (*port_compare)(const void *, const void *);
 
-/* the entries from the one at LOW to the one at HIGH */
+/* Both ends are inclusive. */
 struct port_sort_part { char *low, *high; };
 
 static void port_sort_swap(char *a, char *b, size_t size)
@@ -34,8 +32,8 @@ static void port_sort_selection(struct port_sort_part part, size_t size, port_co
 	}
 }
 
-/* The middle entry divides the others: it comes to its place, the smaller
-   ones below it and the larger above. */
+/* Move the middle entry to the front as the pivot. Scan from both
+   ends, swap misplaced entries, then put the pivot between the parts. */
 static void port_sort_divide(struct port_sort_part part, size_t size, port_compare compare,
                              struct port_sort_part *lower, struct port_sort_part *upper)
 {
@@ -55,7 +53,9 @@ static void port_sort_divide(struct port_sort_part part, size_t size, port_compa
 	}
 	port_sort_swap(part.low, down, size);
 	lower->low = part.low;
-	lower->high = down - size;
+	/* An empty lower part needs no work, just like a single entry.
+	   Keep its end at the first entry so it never points before the array. */
+	lower->high = down == part.low ? part.low : down - size;
 	upper->low = up;
 	upper->high = part.high;
 }
@@ -78,7 +78,7 @@ void port_qsort(void *base, size_t count, size_t size, port_compare compare)
 			port_sort_selection(part, size, compare);
 		else {
 			port_sort_divide(part, size, compare, &lower, &upper);
-			lower_waits = lower.high + size - 1 - lower.low >= upper.high - upper.low;
+			lower_waits = lower.high - lower.low >= upper.high - upper.low;
 			waiting[parts] = lower_waits ? lower : upper;
 			parts += waiting[parts].low < waiting[parts].high; /* (one entry alone is in its place) */
 			part = lower_waits ? upper : lower;

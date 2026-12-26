@@ -2,17 +2,8 @@
    stage. A graphics card may round a division a step or two of the last
    place off. Where the quotient is a texel's place, the number of a level or
    the depth a shadow is compared with, that step can read another texel
-   (graphics_shader_spirv.c's port_inverse). Each frame here is one kind of read
-   made so that it shows all over: a place that lies on the line between two
-   texels at every pixel, on slanted rectangles whose corners have a w and a
-   fourth coordinate of their own, read with the nearest filter from textures
-   whose neighbours have nothing in common; a change across a pixel that lies
-   between two levels; a shadow compared with the depth the map holds. A
-   blended colour never lies on the line between two bytes, but some of many
-   lie within a step of it, so one frame blends some two million filtered
-   texels with others. The same shows whether a card joined, or its compiler
-   turned round, the sums and products of the colour combiners, so one frame
-   has forty combiner programs of any kind.
+   (graphics_shader_spirv.c's port_inverse). Each frame here is one kind of
+   read (enum kind), made so that such a step shows all over the picture.
 
    test.py runs it on both paths, and on the backend as a card without a
    divider would draw it (HALO2_PORT_VULKAN_DIVISION): the pictures have to
@@ -20,7 +11,13 @@
 
 #include "test_drawing.h"
 
-enum { WIDTH = 640, HEIGHT = 480, SIDE = 64, LEVELS = 5, SOLID = 16, MAP = 128, DRAWS = 40 };
+enum
+{
+	WIDTH = 640, HEIGHT = 480,
+	SIDE = 64, LEVELS = 5,   /* of the flat textures and the cube map, */
+	SOLID = 16, MAP = 128,   /* the sides of the volume and of the shadow map */
+	DRAWS = 40               /* a frame */
+};
 
 /* a corner at a window place with its w, its colour and its four texture
    coordinates */
@@ -43,12 +40,28 @@ static void quad(corner_of const corners[4])
 	D3DDevice_End();
 }
 
-/* the reads, a frame each */
-enum kind { FLAT, VOLUME, CUBE, SHADOW, PRODUCTS, REFLECTED, PUSHED, ONE_W, BLENDED, LEVEL, FAR_LEVEL, CUBE_LEVEL,
-	MIRROR_LEVEL, COMBINED, KINDS };
+/* the reads, a frame each. Up to PUSHED the nearest texel is read at a place that lies on the line between two at every
+   pixel, on rectangles whose corners have a w and a fourth coordinate of their own; neighbouring texels have nothing
+   in common */
+enum kind
+{
+	FLAT, VOLUME, CUBE,
+	SHADOW,         /* a shadow compared with the very depth the map holds */
+	PRODUCTS,       /* a flat texture at the dot products of a texel with two stages' coordinates */
+	REFLECTED,      /* a cube map where the eye's reflection points */
+	PUSHED,         /* a flat texture at a place moved by a texel of a target */
+	ONE_W,          /* a flat texture on a rectangle with one w, whose place comes from the change across a pixel */
+	/* a blended colour never lies on the line between two bytes, but of two million some lie within a step of it */
+	BLENDED,
+	/* a change across a pixel whose level lies half-way between two: of a flat texture, one repeated thousands of times
+	   before the rectangle, a cube map, and a cube map by reflection */
+	LEVEL, FAR_LEVEL, CUBE_LEVEL, MIRROR_LEVEL,
+	/* combiner programs of any kind: whether a card, or its compiler, joined or turned round their sums and products */
+	COMBINED,
+	KINDS
+};
 static char const *const kind_names[KINDS] = { "flat", "volume", "cube", "shadow", "products", "reflected", "pushed", "one-w",
-	"blended", "level", "far-level", "cube-level", "mirror-level",
-	"combined" };
+	"blended", "level", "far-level", "cube-level", "mirror-level", "combined" };
 
 static D3DTexture *flat, *vectors, *up, *target_memory, *map_memory;
 static D3DVolumeTexture *volume;
@@ -61,8 +74,8 @@ static void fill_textures(void)
 	D3DLOCKED_RECT locked;
 	D3DLOCKED_BOX box;
 	seed = 0x2545f491u;
-	flat = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
-	cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)6, D3DRTYPE_CUBETEXTURE);
+	flat = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, D3DFMT_A8R8G8B8, D3DRTYPE_CUBETEXTURE);
 	for (int level = 0; level < LEVELS; level++)
 		for (int face = -1; face < 6; face++)
 		{
@@ -78,7 +91,7 @@ static void fill_textures(void)
 			else
 				D3DCubeTexture_UnlockRect(cube, (D3DCUBEMAP_FACES)face, level);
 		}
-	volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(SOLID, SOLID, SOLID, 1, 0, (D3DFORMAT)6, D3DRTYPE_VOLUMETEXTURE);
+	volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(SOLID, SOLID, SOLID, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_VOLUMETEXTURE);
 	D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0);
 	for (DWORD z = 0; z < SOLID; z++)
 		for (DWORD y = 0; y < SOLID; y++)
@@ -87,12 +100,12 @@ static void fill_textures(void)
 	D3DVolumeTexture_UnlockBox(volume, 0);
 	/* vectors: any bytes at all; and one that points along the third axis
 	   (0, 0, 1 where a byte less 128 is taken over 127) */
-	vectors = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+	vectors = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(vectors, 0, &locked, NULL, 0);
 	for (DWORD i = 0; i < SIDE * SIDE; i++)
 		((DWORD *)locked.pBits)[i] = next();
 	D3DTexture_UnlockRect(vectors, 0);
-	up = D3DDevice_CreateTexture2(2, 2, 1, 1, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+	up = D3DDevice_CreateTexture2(2, 2, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DTexture_LockRect(up, 0, &locked, NULL, 0);
 	for (DWORD i = 0; i < 4; i++)
 		((DWORD *)locked.pBits)[i] = 0xff8080ffu;
@@ -146,7 +159,9 @@ static void sampler_states(DWORD stage, DWORD mip, DWORD address)
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* the four stages' modes; the pixel is the texel of stage `shown` */
+/* the pixel is the texel of stage `shown`. A stage's mode is five bits: 1 reads a flat texture, 2 a volume or a shadow
+   map, 3 a cube map, 6 a flat one at a place moved by the texel before; 17 is a dot product and no read, 9 the second
+   of two whose products are a place on a flat texture, 12 the third of three that turn the eye about a vector */
 static void use_pixel_program(DWORD modes, DWORD mappings, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
@@ -215,19 +230,19 @@ static void use_kind(DWORD kind, DWORD mapping)
 	D3DBaseTexture *read[4] = { NULL, NULL, NULL, NULL };
 	for (DWORD stage = 0; stage < 4; stage++)
 		sampler_states(stage, kind >= LEVEL ? D3DTEXF_POINT : D3DTEXF_NONE,
-			kind == SHADOW || ((kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL) && stage == 0) ? 3 : 1);
+			kind == SHADOW || ((kind == PUSHED || kind == CUBE || kind == CUBE_LEVEL) && stage == 0) ? D3DTADDRESS_CLAMP :
+			D3DTADDRESS_WRAP);
 	for (DWORD stage = 0; stage < 2 && (kind == BLENDED || kind == COMBINED); stage++)
 	{
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 	}
-	/* (added to the target, or taken from it: the target's byte over 255
-	   counts whole) */
+	/* the texel added to the target's colour, or taken from it (0x800b), both whole */
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, kind == BLENDED);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, mapping & 1 ? 0x8006 : 0x800b);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, mapping & 1 ? D3DBLENDOP_ADD : 0x800b);
 	switch (kind)
 	{
 	case FLAT: case ONE_W: case BLENDED: case LEVEL: case FAR_LEVEL:
@@ -264,8 +279,8 @@ static void use_kind(DWORD kind, DWORD mapping)
 		break;
 	default:
 	{
-		/* stage 1 read at its own place moved by what stage 0 read out of
-		   the target: its blue across, its green down */
+		/* PUSHED: stage 1 read at its own place moved by what stage 0 read
+		   out of the target: its blue across, its green down */
 		static float const numbers[4] = { 255.0f / SIDE, 0.0f, 0.0f, 255.0f / SIDE };
 		read[0] = (D3DBaseTexture *)&target;
 		read[1] = (D3DBaseTexture *)flat;
@@ -278,7 +293,8 @@ static void use_kind(DWORD kind, DWORD mapping)
 	}
 	for (DWORD stage = 0; stage < 4; stage++)
 		D3DDevice_SetTexture(stage, read[stage]);
-	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, kind == SHADOW ? 0x204 : 0x200);
+	/* (0x200: no compare) */
+	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, kind == SHADOW ? D3DCMP_GREATER : 0x200);
 }
 
 /* the logarithm to the base 2 of a number from 0.5 to 2 */
@@ -311,22 +327,23 @@ static float line_of(DWORD side)
 /* what a draw has in common at its four corners */
 struct draw_numbers
 {
-	DWORD kind, mapping, turned, flip;   /* the mapping of a dot product's bytes; which coordinate stays on its line */
-	float wide, high, x0, y0;
+	DWORD kind;
+	DWORD mapping;                       /* how a dot product takes its texel's bytes */
+	DWORD turned, flip;                  /* 0 or 1: which coordinate stays on its line; the other one on a line too */
+	float wide, high, x0, y0;            /* the rectangle */
 	float lines[3];                      /* lines between texels */
 	float w, depth, rate;                /* rate: texels a pixel */
 };
 
-/* the coordinates of a draw whose level of detail lies half-way between two, or far out: in the default's place */
+/* a corner's coordinates in the four kinds whose level of detail counts, LEVEL to MIRROR_LEVEL */
 static void level_corner(draw_numbers const &d, int i, corner_of &c)
 {
 	bool const right = i == 1 || i == 2, low = i >= 2;
 	float *s = c.sets[0];
-	/* w's that are not all the same, so that the level is worked out
-	   at each pixel, but nearly: so many texels a pixel both ways as x
-	   (or y) grows, whose level is half-way between two everywhere.
-	   Or the level changes over the rectangle, and the texture is
-	   repeated thousands of times before it: the change is then the
+	/* the ws differ, so that the level is worked out at each pixel, but
+	   hardly: the texture grows by `rate` texels a pixel both ways as x (or
+	   y) does, and random_draw's bias puts that level half-way between two.
+	   FAR_LEVEL: the level changes over the rectangle, and the change is the
 	   small difference of two large numbers */
 	float const x = (d.turned ? c.y - d.y0 : c.x - d.x0) * d.rate, y = (d.turned ? c.x - d.x0 : c.y - d.y0) * 0.125f;
 	float const u = (x + y) / SIDE, v = (x - y) / SIDE;
@@ -360,7 +377,7 @@ static void level_corner(draw_numbers const &d, int i, corner_of &c)
 	}
 }
 
-/* a corner's coordinates by the draw's kind. Q: its fourth coordinate; ALONG: a coordinate that crosses the texels while
+/* a corner's coordinates by the draw's kind. q: its fourth coordinate; along: a coordinate that crosses the texels while
    the other one stays on its line */
 static void corner_sets(draw_numbers const &d, int i, float q, float along, corner_of &c)
 {
@@ -449,7 +466,7 @@ static void corner_sets(draw_numbers const &d, int i, float q, float along, corn
 		for (int k = 0; k < 4; k++)
 			c.sets[1][k] = s[k == 3 ? 3 : 1 - (k & 1)] * (k == 3 ? 1.0f : 0.7f);
 		break;
-	default:
+	default:         /* (LEVEL to MIRROR_LEVEL) */
 		level_corner(d, i, c);
 	}
 }
@@ -473,8 +490,8 @@ static void random_draw(DWORD kind)
 	d.mapping = 1 + next() % 5;
 	d.turned = next() % 2;
 	d.flip = next() % 2;
-	/* (a cube map's face is 64 texels and is drawn a texel to a pixel; with
-	   one w the area is no whole number) */
+	/* (a cube map's face is 64 texels and is drawn a texel to a pixel, so its
+	   rectangles are small; with one w the area is no whole number) */
 	d.wide = kind >= CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
 	d.high = kind >= CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
 	d.x0 = (float)(next() % 520);

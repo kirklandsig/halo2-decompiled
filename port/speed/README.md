@@ -18,18 +18,21 @@ document. The drawing itself is in `port/graphics/`:
 | `graphics_queue.c` | the queue of draws, as the game's thread sees it: puts them in, waits where it must |
 | `graphics_bands.c`, `graphics_meets.c` | the queued draws drawn band by band, and which draws must wait for which |
 | `graphics_threads.c` | the threads that draw: how many, asleep or called |
-| `graphics_raster.c` | which pixels of a band a draw's triangles cover (the *raster stage*) |
-| `graphics_pixel.c` | a pixel's texture reads, colour program, tests and blend, one pixel at a time: the plain way (the *pixel stage*, with the next three) |
-| `graphics_plan.c` | the same for four or eight pixels at once, from what is worked out once a draw |
-| `graphics_combiners.c` | a draw's colour program as machine code, or as a list of steps |
+| `graphics_raster.c`, `graphics_raster_list.c`, `graphics_raster_hidden.c` | which pixels of a band a draw's triangles cover (the *raster stage*); which bands each triangle has pixels in; the parts of a triangle that lie behind what is drawn |
+| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_pixel_colour.c` | a draw's state, a pixel's tests and blend; its texture reads; its colour program: one pixel at a time, the plain way (the *pixel stage*, with the rows down to `graphics_kept.c`) |
+| `graphics_plan.c` | what is worked out once a draw for all its pixels, its *plan* |
+| `graphics_plan_reads.c`, `graphics_plan_colour.c`, `graphics_plan_levels.c`, `graphics_plan_unchanged.c` | from the plan: a pixel's texture reads, its colour program, its levels of detail, and which pixels a draw leaves as they were |
+| `graphics_wide.c` | from the plan: four or eight pixels side by side, the way nearly every draw goes |
+| `graphics_combiners.c`, `graphics_combiners_eight.c` | a draw's colour program as machine code for four pixels; for eight, as code or as a list of steps |
 | `graphics_kept.c` | textures' levels kept worked out |
 | `graphics_texels.c` | a whole level as bytes, for the graphics card |
 | `graphics_census.c` | the draws counted by their shape, for measuring |
 
 What the files share is in `graphics_stages.h`, `graphics_queue.h` and
-`graphics_plan.h`; the parts built once for each form ("the forms", below) are
-`graphics_raster_lanes.h` and `graphics_pixel_lanes.h`, with the forms' steps in
-`graphics_lanes.h`, `graphics_halves.h` and `graphics_neon.h`.
+`graphics_plan.h`. The parts built once for each form ("the forms", below) are
+`graphics_raster_lanes.h` and `graphics_pixel_lanes.h` with the headers it takes in,
+and the forms' steps are in `graphics_lanes.h`, `graphics_halves.h` and
+`graphics_neon.h`.
 
 In this folder:
 
@@ -380,17 +383,16 @@ those out of range. A picture is therefore the PC's, byte for byte.
 
 ### A pixel's colour
 
-*The plan.* What the draw's program does is decoded once a draw and not at
-every pixel ("the draw's pixel program, compiled once a draw"). The plain way,
-kept as the reference, interprets the program at each pixel; the plan takes
-the same single-precision steps on the same numbers in the same order.
+*The plan.* What the draw's program does is decoded once a draw and not at every
+pixel (`graphics_plan_colour.c`). The plain way, kept as the reference, interprets
+the program at each pixel; the plan takes the same single-precision steps on the
+same numbers in the same order.
 
 *Machine code.* The colour program is written as an x86 processor's own
-instructions, once a draw, or found again among those written before ("the
-draw's program for eight pixels" in `graphics_combiners.c`; "the plan's combiners
-as machine code" there is the form for four). Any other processor gets the same
-program as a list of steps, each a few instructions that end with the jump to
-the next.
+instructions, once a draw, or found again among those written before
+(`graphics_combiners_eight.c`; for four pixels `graphics_combiners.c`). Any other
+processor gets the same program as a list of steps, each a few instructions that
+end with the jump to the next.
 
 *Levels of detail.* The level comes from how far a texture's coordinates move
 from one pixel to the next. It is not worked out where it cannot matter: where
@@ -439,13 +441,11 @@ heading names the reasons.
 
 *The lights' depth maps.* A light that casts shadows has a picture of the
 depths it sees, and a lit pixel asks four of its texels whether something
-stands nearer to the light ("a light's depth map read through the shadow
-compare" in `graphics_pixel_lanes.h`). Eight pixels ask together: the four
-texels' places, the compare and the weighing are the plain way's steps on eight
-lanes.
-Past the map's edge stands a border, whose colour and alpha may differ (the
-game's one-light draws have a black border with an alpha of 1), so each
-different part is weighed by itself. Maps the game does not make (in the
+stands nearer to the light (`graphics_pixel_lanes_levels.h`). Eight pixels ask
+together: the four texels' places, the compare and the weighing are the plain
+way's steps on eight lanes. Past the map's edge stands a border, whose colour and
+alpha may differ (the game's one-light draws have a black border with an alpha of
+1), so each different part is weighed by itself. Maps the game does not make (in the
 swizzled order, mirrored, or repeating on a size that is no power of two) go
 pixel by pixel.
 
@@ -475,10 +475,10 @@ the scene). Six kinds have a shorter way:
   one colour"). A pass takes an eighth of the time.
 - *A texel a pixel.* A picture or a blur whose texture moves on by exactly
   one texel a pixel: the place is the pixel's own plus a number that is the
-  same for the whole triangle, and eight pixels' texels are one load ("the
-  stages of a pass over the screen as one step"). It is taken only where
-  every step of the longer way is exact, so no rounding is lost: q is 1 and
-  the numbers lie on a grid of 1/256 no farther out than 4096.
+  same for the whole triangle, and eight pixels' texels are one load
+  (`graphics_pixel_lanes_passes.h`). It is taken only where every step of the
+  longer way is exact, so no rounding is lost: q is 1 and the numbers lie on a
+  grid of 1/256 no farther out than 4096.
 - *Two, four or eight texels a pixel, or a half, a quarter, an eighth.* The
   glow is made by shrinking the scene to 160 by 120 and laid back over it
   four times as large. Which columns a pixel reads, and with what weights, is

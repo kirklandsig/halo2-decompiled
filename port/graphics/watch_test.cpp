@@ -1,5 +1,5 @@
 /* port/graphics/watch_test.cpp: the backend's order, layouts and lost cards, one part of the
-   program for each fault that was once there. test.py runs each part, most of them with the stand-in
+   program for each fault this guards against. test.py runs each part, most of them with the stand-in
    for the host's Vulkan loader (host/vulkan_watch.c), which follows the order of the commands, what
    is still in use, and can stand for host devices this machine has not.
 
@@ -721,6 +721,77 @@ static DWORD again_pixel(int x, int y)
 	return g_pixels[y * WIDTH + x] & 0xffffff;
 }
 
+/* what the scene draws on and reads: a texture written once, before the first frame; a target of its own, drawn anew in
+   each; and one drawn once, by a card that took a lost one's place, and only read since */
+static D3DTexture again_still, again_small_read, again_once_read;
+static D3DSurface again_small, again_once;
+
+static void again_begin(void)
+{
+	BYTE *block = (BYTE *)port_video_alloc(64 * K, 4096);
+	DWORD const base = port_video_physical(block);
+	for (int i = 0; i < 64 * 64; i++)
+		((DWORD *)block)[i] = 0xff000000 | (i < 64 * 32 ? 0x3366cc : 0xcc6633);
+	rows_header(&again_still, 0x12, base, 64, 64, 0x40001);
+	rows_header(&again_small, 0x12, base + 32 * K, 64, 64, 0x50001);
+	rows_header(&again_small_read, 0x12, base + 32 * K, 64, 64, 0x40001);
+	rows_header(&again_once, 0x12, base + 48 * K, 64, 64, 0x50001);
+	rows_header(&again_once_read, 0x12, base + 48 * K, 64, 64, 0x40001);
+}
+
+static DWORD again_ground(int n) { return 0xff000000 | (n * 0x030201); }
+static DWORD again_mark(int n) { return 0xff000000 | (0x10 + n * 0x040302); }
+
+/* frame N. once: 1 where the target drawn once holds its picture, 0 where it is drawn when a card has taken a lost
+   one's place, below 0 after another loss */
+static void again_scene(int n, int *once)
+{
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+	fill(&again_small, 64, again_mark(n));
+	if (!*once && port_vulkan_on_other_card())
+	{
+		fill(&again_once, 64, 0xff5577aa);
+		*once = 1;
+	}
+	D3DDevice_SetRenderTarget(back, depth);
+	clear_all(again_ground(n));
+	again_draw(&again_still, 64, 64, 0, 20, 20, 0.5f);
+	again_draw(&again_small_read, 64, 64, 0, 80, 20, 0.5f);
+	if (*once > 0)
+		again_draw(&again_once_read, 64, 64, 0, 240, 20, 0.5f);
+	/* the depth buffer: a near rectangle, then a farther one over it, whose pixels are counted */
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
+	again_draw(NULL, 0, 0, 0xff00ff00, 140, 20, 0.25f);
+	begin_count();
+	again_draw(NULL, 0, 0, 0xffff0000, 160, 20, 0.75f);
+	D3DDevice_EndVisibilityTest(n % 3);
+	D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
+}
+
+/* whether the picture read back is frame N's */
+static bool again_right(int n, int once)
+{
+	return again_pixel(40, 30) == 0x3366cc && again_pixel(40, 50) == 0xcc6633 &&
+		again_pixel(100, 40) == (again_mark(n) & 0xffffff) && again_pixel(150, 40) == 0x00ff00 &&
+		again_pixel(170, 40) == 0x00ff00 && again_pixel(190, 40) == 0xff0000 &&
+		again_pixel(300, 300) == (again_ground(n) & 0xffffff) && (once <= 0 || again_pixel(260, 40) == 0x5577aa);
+}
+
+/* the test read two frames after it, as the game reads its own: 1 where the count is wrong. unknown: the first frames a
+   device was lost in, a bit each, whose tests may have no count known */
+static int again_count_wrong(int n, int unknown)
+{
+	UINT pixels = 0;
+	while (D3DDevice_GetVisibilityTestResult(n % 3, &pixels, NULL) != 0)
+		;
+	if (pixels || n >= 30 || !(unknown & 1 << n))
+		return pixels != 20 * 40;
+	printf("note frame %d: no count was known yet\n", n);
+	return 0;
+}
+
 /* LOSSES devices are lost on the way; the backend is on (ON) or off at the
    end, opened again OPENED times. REST milliseconds a frame while there is no
    device, or another one than the first: such a run lasts until the last one
@@ -728,64 +799,15 @@ static DWORD again_pixel(int x, int y)
 static void again_part(int losses, int opened, int on, int rest)
 {
 	enum { FRAMES = 40, MOST = 1200 };
-	int frames = FRAMES;
-	static D3DTexture still, small_read, once_read;
-	static D3DSurface small, once;
-	BYTE *block = (BYTE *)port_video_alloc(64 * K, 4096);
-	DWORD base = port_video_physical(block);
 	unsigned long counts[3], last = 0;
-	int wrong = 0, wrong_counts = 0, looked = 0, skipped = 0, software = 0, late = 0, unknown = 0;
+	int frames = FRAMES, wrong = 0, wrong_counts = 0, looked = 0, skipped = 0, software = 0, late = 0, unknown = 0, once = 0;
 	int const from_software = !port_vulkan_on();
-	/* drawn once, by a card that took a lost one's place, and
-	   only read since: 1 from then on, until a device is lost */
-	int drawn_once = 0;
-	/* a texture written once, before the first frame */
-	for (int i = 0; i < 64 * 64; i++)
-		((DWORD *)block)[i] = 0xff000000 | (i < 64 * 32 ? 0x3366cc : 0xcc6633);
-	rows_header(&still, 0x12, base, 64, 64, 0x40001);
-	rows_header(&small, 0x12, base + 32 * K, 64, 64, 0x50001);
-	rows_header(&small_read, 0x12, base + 32 * K, 64, 64, 0x40001);
-	rows_header(&once, 0x12, base + 48 * K, 64, 64, 0x50001);
-	rows_header(&once_read, 0x12, base + 48 * K, 64, 64, 0x40001);
+	again_begin();
 	for (int n = 0; n < frames; n++)
 	{
-		DWORD const ground = 0xff000000 | (n * 0x030201), mark = 0xff000000 | (0x10 + n * 0x040302);
-		UINT pixels = 0;
-		int bad;
-		/* a target of its own, drawn anew in this frame */
-		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-		fill(&small, 64, mark);
-		if (!drawn_once && port_vulkan_on_other_card())
-		{
-			fill(&once, 64, 0xff5577aa);
-			drawn_once = 1;
-		}
-		D3DDevice_SetRenderTarget(back, depth);
-		clear_all(ground);
-		again_draw(&still, 64, 64, 0, 20, 20, 0.5f);
-		again_draw(&small_read, 64, 64, 0, 80, 20, 0.5f);
-		if (drawn_once > 0)
-			again_draw(&once_read, 64, 64, 0, 240, 20, 0.5f);
-		/* the depth buffer: a near rectangle, then a farther one over it */
-		D3DDevice_SetRenderState(D3DRS_ZENABLE, 1);
-		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
-		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-		again_draw(NULL, 0, 0, 0xff00ff00, 140, 20, 0.25f);
-		begin_count();
-		again_draw(NULL, 0, 0, 0xffff0000, 160, 20, 0.75f);
-		D3DDevice_EndVisibilityTest(n % 3);
-		D3DDevice_SetRenderState(D3DRS_ZENABLE, 0);
-		/* a test read two frames after it, as the game reads its own */
+		again_scene(n, &once);
 		if (n >= 2)
-		{
-			while (D3DDevice_GetVisibilityTestResult((n - 2) % 3, &pixels, NULL) != 0)
-				;
-			/* (a device lost in a test's first use leaves no count known) */
-			if (pixels == 0 && n < 32 && (unknown & 1 << (n - 2)))
-				printf("note frame %d: no count was known yet\n", n - 2);
-			else
-				wrong_counts += pixels != 20 * 40;
-		}
+			wrong_counts += again_count_wrong(n - 2, unknown);
 		/* (in some frames the picture is read, in others only presented) */
 		if (n % 4 != 3)
 			read_back();
@@ -799,7 +821,7 @@ static void again_part(int losses, int opened, int on, int rest)
 		{
 			last = counts[0];
 			skipped++;
-			drawn_once = drawn_once ? -1 : 0;
+			once = once ? -1 : 0;
 			if (n < 3)
 				unknown |= 1 << n;
 			continue;
@@ -808,10 +830,7 @@ static void again_part(int losses, int opened, int on, int rest)
 			continue;
 		looked++;
 		software += !port_vulkan_on();
-		bad = again_pixel(40, 30) != 0x3366cc || again_pixel(40, 50) != 0xcc6633 || again_pixel(100, 40) != (mark & 0xffffff) ||
-			again_pixel(150, 40) != 0x00ff00 || again_pixel(170, 40) != 0x00ff00 || again_pixel(190, 40) != 0xff0000 ||
-			again_pixel(300, 300) != (ground & 0xffffff) || (drawn_once > 0 && again_pixel(260, 40) != 0x5577aa);
-		if (bad && !wrong++)
+		if (!again_right(n, once) && !wrong++)
 			printf("note frame %d: %06lx %06lx %06lx %06lx %06lx %06lx %06lx %06lx\n", n, again_pixel(40, 30), again_pixel(40, 50),
 				again_pixel(100, 40), again_pixel(150, 40), again_pixel(170, 40), again_pixel(190, 40), again_pixel(300, 300),
 				again_pixel(260, 40));

@@ -200,12 +200,10 @@ def windows_image(args, tag):
 
 def checked_windows_image(args):
     """The same with the undefined-behaviour checker in its smallest form."""
-    words = checks.minimal_words() + ["-Wno-unused-command-line-argument"]
-    options = ["--jobs", args.jobs, "--game-opt", checks.CHECKED_GAME_OPT, "--define", checks.MINIMAL_DEFINE]
-    options += ["--flag=" + flag for flag in checks.CHECKED_GAME_FLAGS + ["-fno-wrapv"]]
-    env = dict(os.environ, **{checks.OVERRIDE_SETTING: "# " + " ".join("+" + w for w in words)})
+    options, env = checks.minimal_link()
     # (the source has one function in two files, once marked inline; with nothing put into its callers both are there)
-    return states_windows.program(checked_folder(args).name, SOURCE, NAMES, options, env, ["/FORCE:MULTIPLE"])
+    return states_windows.program(checked_folder(args).name, SOURCE, NAMES, ["--jobs", args.jobs] + options, env,
+                                  ["/FORCE:MULTIPLE"])
 
 
 def windows_settings(args, name, rest, drives, whole=None):

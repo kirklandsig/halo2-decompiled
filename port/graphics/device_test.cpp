@@ -1,13 +1,8 @@
-/* port/graphics/device_test.cpp: tests of the headless graphics device through the game's
-   declarations, in the order the game's start-up reaches the calls: creating the device and its
-   first frame (render_device_create_basic, render_device_show_blank_frame), the push buffer size
-   (render_device_initialize), creating again (render_device_configure), the palette
-   (device_palette_new, palette_create_from_colors), the start-up states, the frame buffers and the
-   render textures (frame_buffers_create, small_render_targets_create,
-   placeholder_textures_create), the vertical blank (main_frame_timing_reset), the reset
-   (render_device_configure), then the calls of a frame: the push buffer (immediate_primitive_end,
-   push_buffer_reserve, push_buffer_draw_vertices, the visibility tests), resources and locks,
-   states, shaders, drawing, presenting. Each check is one thing the game's callers rely on. */
+/* port/graphics/device_test.cpp: every call the game makes of the graphics device, through the game's
+   own declarations and on the software path. Each check is one thing the game's callers rely on; one
+   that says "returns" has nothing else to look at. The calls come as the game makes them: first those
+   of its start-up, in its order, then those of a frame, then the shutdown. Above each part stands the
+   function of the game it follows. test.py asks for a check of every name the device defines. */
 
 #include "test.h"
 
@@ -49,10 +44,10 @@ static volatile long g_vblank_calls;
 static volatile DWORD g_vblank_last_word4;
 static volatile DWORD g_vblank_changes;
 
-/* the calling thread's alternate signal stack as the host's C
-   library tells it (Linux, 32-bit: the stack's start, its flags, its
-   size; flag 2 when the thread has none), asked on the vertical blank's
-   thread at its first call: 1 it has one, 0 none, -1 not asked yet */
+/* a thread's alternate signal stack as Linux's sigaltstack tells it: its
+   start, its flags (2: the thread has none), its size. A 64-bit host's
+   C library fills in 8 bytes for each also where the game's own addresses
+   have 4 */
 struct test_signal_stack
 {
 #ifdef PORT_ARM64_32
@@ -66,6 +61,8 @@ struct test_signal_stack
 #endif
 };
 extern "C" int __cdecl sigaltstack(const test_signal_stack *stack, test_signal_stack *old);
+/* whether the vertical blank's thread has one, asked at its first call: 1
+   yes, 0 no, -1 not asked yet */
 static volatile long g_vblank_alternate = -1;
 
 static void __cdecl vblank_callback(D3DVBLANKDATA *data)
@@ -95,9 +92,9 @@ static void __cdecl push_callback(DWORD context)
 
 static DWORD video_used(void)
 {
-	unsigned int used = 0, free_bytes = 0;
+	size_t used = 0, free_bytes = 0;
 	port_video_usage(&used, &free_bytes);
-	return used;
+	return (DWORD)used;
 }
 
 /* the frame buffers (frame_buffers_create) */
@@ -200,11 +197,11 @@ static void start_up_states(void)
 	D3DDevice_SetShaderConstantMode(D3DSCM_192CONSTANTS | D3DSCM_NORESERVEDCONSTANTS);
 	TEST_CHECK("D3DDevice_SetShaderConstantMode", "0x11 (render_device_initialize)", true);
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, D3DZB_USEW);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	D3DDevice_SetRenderState(D3DRS_SPECULARENABLE, 1);
 	DWORD value = 0;
 	D3DDevice_GetRenderState(D3DRS_ZFUNC, &value);
-	TEST_CHECK("D3DDevice_SetRenderState", "a state reads back (z function 0x203)", value == 0x203);
+	TEST_CHECK("D3DDevice_SetRenderState", "a state reads back (z function 0x203)", value == D3DCMP_LESSEQUAL);
 	TEST_CHECK("D3D__RenderState", "holds the states set (z enable 2, specular 1)",
 		D3D__RenderState[D3DRS_ZENABLE] == D3DZB_USEW && D3D__RenderState[D3DRS_SPECULARENABLE] == 1);
 	D3DDevice_GetRenderState(D3DRS_SPECULARENABLE, &value);
@@ -212,9 +209,9 @@ static void start_up_states(void)
 	D3D__RenderState[D3DRS_ALPHATESTENABLE] = 1; /* sprite_set_default_states writes the table itself */
 	D3DDevice_GetRenderState(D3DRS_ALPHATESTENABLE, &value);
 	TEST_CHECK("D3DDevice_GetRenderState", "a table entry the game wrote itself", value == 1);
-	D3DDevice_SetRenderStateNotInline(D3DRS_FRONTFACE, 0x900);
+	D3DDevice_SetRenderStateNotInline(D3DRS_FRONTFACE, D3DCULL_CW);
 	D3DDevice_GetRenderState(D3DRS_FRONTFACE, &value);
-	TEST_CHECK("D3DDevice_SetRenderStateNotInline", "reads back", value == 0x900);
+	TEST_CHECK("D3DDevice_SetRenderStateNotInline", "reads back", value == D3DCULL_CW);
 	for (int stage = 0; stage < 4; stage++)
 		D3DDevice_SetTextureStageState(stage, D3DTSS_TEXCOORDINDEX, stage);
 	D3DDevice_GetTextureStageState(3, D3DTSS_TEXCOORDINDEX, &value);
@@ -239,9 +236,9 @@ static void start_up_states(void)
 	D3D__DirtyFlags |= D3DDIRTYFLAG_TEXTURE_STATE_0;
 	TEST_CHECK("D3DDevice_SetRenderState_Simple", "sets the state its method word names",
 		D3D__RenderState[D3DRS_ALPHATESTENABLE] == 0);
-	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_CULLMODE], 0x901);
+	D3DDevice_SetRenderState_Simple(D3DSIMPLERENDERSTATEENCODE[D3DRS_CULLMODE], D3DCULL_CCW);
 	TEST_CHECK("D3DDevice_SetRenderState_Simple", "another state's entry names that state",
-		D3D__RenderState[D3DRS_CULLMODE] == 0x901);
+		D3D__RenderState[D3DRS_CULLMODE] == D3DCULL_CCW);
 	TEST_CHECK("D3D__DirtyFlags", "writable by the game", (D3D__DirtyFlags & 1) == 1);
 	D3DDevice_SetRenderState_ZEnable(1);
 	TEST_CHECK("D3DDevice_SetRenderState_ZEnable", "sets the z enable", D3D__RenderState[D3DRS_ZENABLE] == 1);
@@ -308,7 +305,7 @@ static void frame_buffers(void)
 static void cube_map(void)
 {
 	D3DLOCKED_RECT locked;
-	D3DCubeTexture *cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(32, 32, 1, 1, 1, 6, D3DRTYPE_CUBETEXTURE);
+	D3DCubeTexture *cube = (D3DCubeTexture *)D3DDevice_CreateTexture2(32, 32, 1, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_CUBETEXTURE);
 	TEST_CHECK("D3DDevice_CreateTexture2", "a cube map (texture_build_cubemap)", cube && (cube->Format & 4));
 	bool faces = cube != NULL, distinct = true;
 	void *seen[6];
@@ -329,7 +326,7 @@ static void cube_map(void)
 /* texture_build_volume: a volume */
 static void volume(void)
 {
-	D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(16, 16, 8, 1, 1, 6, D3DRTYPE_VOLUMETEXTURE);
+	D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(16, 16, 8, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_VOLUMETEXTURE);
 	TEST_CHECK("D3DDevice_CreateTexture2", "a volume (texture_build_volume)", volume && ((volume->Format >> 4) & 0xf) == 3);
 	D3DLOCKED_BOX box = { 0 };
 	D3DVolumeTexture_LockBox(volume, 0, &box, NULL, 0);
@@ -350,7 +347,7 @@ static void linear_texture(void)
 	TEST_CHECK("D3DTexture_LockRect", "a linear texture: rows 448 bytes apart, 60 of them",
 		locked.Pitch == 448 && test_writable(locked.pBits, 448 * 60, 4));
 	TEST_CHECK("D3DDevice_CreateTexture2", "a swizzled format needs powers of two (null)",
-		D3DDevice_CreateTexture2(100, 60, 1, 1, 1, 6, D3DRTYPE_TEXTURE) == NULL);
+		D3DDevice_CreateTexture2(100, 60, 1, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE) == NULL);
 	D3DResource_Release(linear);
 }
 
@@ -359,7 +356,7 @@ static void render_textures(void)
 {
 	/* texture_create_2d(11, 0, 64, 64, 0, 1): format g_texture_hardware_format_table[0][11] = 6,
 	   one level, usage g_texture_usage_flags_table[1] = 1 */
-	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 1, 6, D3DRTYPE_TEXTURE);
+	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	TEST_CHECK("D3DDevice_CreateTexture2", "a 64 x 64 texture (small_render_targets_create)", texture != NULL);
 	TEST_CHECK("D3DDevice_CreateTexture2", "the game's created-texture common word 0x1040001",
 		texture && texture->Common == 0x1040001);
@@ -408,7 +405,7 @@ static void render_textures(void)
 /* the game's own headers: render_target_create, texture_cache_level_build_texture */
 static void headers_of_the_games(void)
 {
-	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 1, 6, D3DRTYPE_TEXTURE);
+	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	void *data = (void *)(texture->Data | 0x80000000);
 	DWORD header[6] = { 0x40001, 0, 0, 0x11229, 0x271df27f, 0 };
 	D3DResource_Register((D3DResource *)header, data);
@@ -437,14 +434,34 @@ static void headers_of_the_games(void)
 	D3DResource_Release(texture);
 }
 
+/* A busy PC wakes this thread and the vertical blank's late, by many blanks at times. So the checks of the pace below
+   may try this often: a right pace is met in one of the tries, a wrong one in none. */
+enum { PACE_TRIES = 5 };
+
+/* whether the callback comes RATE times a second: its calls while this thread sleeps, against the time that really went
+   by, to 70 milliseconds */
+static bool blanks_keep_to(int rate, unsigned milliseconds)
+{
+	double const apart = rate * 0.07;
+	for (int i = 0; i < PACE_TRIES; i++)
+	{
+		double const began = now_ms();
+		long const before = g_vblank_calls;
+		usleep(milliseconds * 1000);
+		long const blanks = g_vblank_calls - before;
+		double const due = (now_ms() - began) * rate / 1000.0;
+		if (blanks >= due - apart && blanks <= due + apart)
+			return true;
+	}
+	return false;
+}
+
 /* main_frame_timing_reset: the vertical blank */
 static void vertical_blank(void)
 {
 	D3DDevice_SetVerticalBlankCallback(vblank_callback);
-	usleep(200000);
-	long calls = g_vblank_calls;
-	TEST_CHECK("D3DDevice_SetVerticalBlankCallback", "called about 60 times a second (8 to 16 in 0.2 s)",
-		calls >= 8 && calls <= 16);
+	TEST_CHECK("D3DDevice_SetVerticalBlankCallback", "called about 60 times a second (12 in 0.2 s, 4 more or less)",
+		blanks_keep_to(60, 200));
 	DWORD changes = g_vblank_changes;
 	D3DDevice_Swap(0);
 	usleep(60000);
@@ -485,23 +502,21 @@ static void resets(void)
 	TEST_CHECK("D3DDevice_Reset", "forty resets between two sizes: each gets its size, so no memory is lost", fits);
 }
 
-/* another rate (video_settings_read's 50 Hz) from the next blank on: the blanks in half a second at 200 Hz and
-   then at 50 */
+/* another rate from the next blank on: 200 Hz, then video_settings_read's 50. (Half a second tells 50 from 60) */
 static void refresh_rates(void)
 {
+	static int const rates[2] = { 200, 50 };
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
-	long blanks[2];
+	bool kept = true;
 	for (int i = 0; i < 2; i++)
 	{
-		parameters.FullScreen_RefreshRateInHz = i ? 50 : 200;
+		parameters.FullScreen_RefreshRateInHz = rates[i];
 		D3DDevice_Reset(&parameters);
 		usleep(40000);
-		long before = g_vblank_calls;
-		usleep(500000);
-		blanks[i] = g_vblank_calls - before;
+		kept = blanks_keep_to(rates[i], 500) && kept;
 	}
-	TEST_CHECK("D3DDevice_Reset", "a reset to another refresh rate paces the vertical blank from the next one (200 "
-		"Hz: more than 60 in half a second; 50 Hz: 15 to 35)", blanks[0] > 60 && blanks[1] >= 15 && blanks[1] <= 35);
+	TEST_CHECK("D3DDevice_Reset", "a reset to another refresh rate paces the vertical blank from the next one (in half a "
+		"second 100 at 200 Hz, 14 more or less, and 25 at 50 Hz, 3 more or less)", kept);
 }
 
 /* the vertical blanks that so many frames take */
@@ -513,33 +528,44 @@ static long blanks_of_frames(int frames)
 	return g_vblank_calls - before;
 }
 
-/* the blanks of 6 frames with that interval, after a frame that ends on a blank */
-static long blanks_at_interval(DWORD interval)
+/* whether 6 frames with that interval, after a frame that ends on a blank, take so many blanks */
+static bool six_frames_take(DWORD interval, long least, long most)
 {
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
 	parameters.FullScreen_PresentationInterval = interval;
 	D3DDevice_Reset(&parameters);
-	D3DDevice_Swap(0);
-	return blanks_of_frames(6);
+	for (int i = 0; i < PACE_TRIES; i++)
+	{
+		D3DDevice_Swap(0);
+		long const blanks = blanks_of_frames(6);
+		if (blanks >= least && blanks <= most)
+			return true;
+	}
+	return false;
+}
+
+/* whether a frame that comes late, after six blanks and more, takes one more at most */
+static bool late_frame_goes_on(void)
+{
+	for (int i = 0; i < PACE_TRIES; i++)
+	{
+		usleep(100000);
+		if (blanks_of_frames(1) <= 1)
+			return true;
+	}
+	return false;
 }
 
 /* render_device_configure's intervals: the presentation paces the frames (the same size and formats as the resets', so
    the memory is kept) */
 static void intervals(void)
 {
-	long const one = blanks_at_interval(1);
 	TEST_CHECK("D3DDevice_Swap", "interval 1 (render_device_configure's mode 1): 6 frames take about 6 blanks (5 to 9)",
-		one >= 5 && one <= 9);
-	long const two = blanks_at_interval(2 | D3DPRESENT_INTERVAL_IMMEDIATE);
+		six_frames_take(1, 5, 9));
 	TEST_CHECK("D3DDevice_Swap", "interval 2 with the late-frame bit (mode 2): 6 frames take about 12 blanks (11 to 15)",
-		two >= 11 && two <= 15);
-	/* 0 is one blank */
-	long const zero = blanks_at_interval(0);
-	TEST_CHECK("D3DDevice_Swap", "interval 0 (the default mode): one blank a frame (5 to 9 for 6)",
-		zero >= 5 && zero <= 9);
-	/* a late frame: no wait for it, with the bit or without */
-	usleep(100000);
-	TEST_CHECK("D3DDevice_Swap", "a late frame is not held back (at most 1 blank)", blanks_of_frames(1) <= 1);
+		six_frames_take(2 | D3DPRESENT_INTERVAL_IMMEDIATE, 11, 15));
+	TEST_CHECK("D3DDevice_Swap", "interval 0 (the default mode): one blank a frame (5 to 9 for 6)", six_frames_take(0, 5, 9));
+	TEST_CHECK("D3DDevice_Swap", "a late frame is not held back (at most 1 blank)", late_frame_goes_on());
 	/* mode 0 and render_device_create_basic: the immediate value, no wait */
 	D3DPRESENT_PARAMETERS parameters = wide_parameters();
 	parameters.SwapEffect = D3DSWAPEFFECT_FLIP;
@@ -631,15 +657,23 @@ static void push_buffer(void)
 	if (push >= (DWORD *)device[1])
 		push = D3DDevice_MakeSpace();
 	TEST_CHECK("D3DDevice_MakeSpace", "room below the limit again", push && push < (DWORD *)device[1]);
+	TEST_CHECK("D3DDevice_MakeSpace", "a segment's words writable", test_writable(push, 0x8000, 1));
 	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
 	push[1] = 0;
 	device[0] = (DWORD)(push + 2);
-	TEST_CHECK("D3DDevice_MakeSpace", "a segment's words writable", test_writable(push, 0x8000, 1));
 	device[2] |= 0x1000;
 	DWORD flags = device[2];
 	device[2] = flags & ~0x1800;
 	DWORD fence = D3D::SetFence(1);
 	TEST_CHECK("D3D::SetFence", "each fence after the last", D3D::SetFence(1) == fence + 1);
+	/* the device reads what the game wrote at the next request for space (the last two counts: words read, and words it
+	   could make nothing of) */
+	unsigned long before[10], after[10];
+	port_backend_draw_counts(before);
+	D3DDevice_MakeSpace();
+	port_backend_draw_counts(after);
+	TEST_CHECK("D3DDevice_MakeSpace", "the device reads the two words the game wrote (immediate_primitive_end) and knows them",
+		after[8] == before[8] + 2 && after[9] == before[9]);
 
 	requested_space();
 	push_batches();
@@ -690,8 +724,8 @@ static void states_and_shaders(void)
 	float constants[4][4] = { { 1, 2, 3, 4 } };
 	D3DDevice_SetVertexShaderConstant(-96, constants, 4);
 	TEST_CHECK("D3DDevice_SetVertexShaderConstant", "4 vectors at -96 (render_projection_set_constants)", true);
-	D3DDevice_SetVertexShaderConstantFast(90, constants, 4);
-	TEST_CHECK("D3DDevice_SetVertexShaderConstantFast", "past the last address is ignored", true);
+	D3DDevice_SetVertexShaderConstantFast(94, constants, 4);
+	TEST_CHECK("D3DDevice_SetVertexShaderConstantFast", "4 vectors at 94: the two past the last address (95) are left out", true);
 	static const DWORD program[4] = { 0x2078, 1, 2, 3 };
 	D3DDevice_LoadVertexShaderProgram(program, 0);
 	TEST_CHECK("D3DDevice_LoadVertexShaderProgram", "returns", true);
@@ -710,7 +744,7 @@ static void states_and_shaders(void)
 	TEST_CHECK("D3DDevice_SetDepthClipPlanes", "stored at +0x1c10 and +0x1c14, flag 2 at +0x1c18",
 		*(float *)(device + 0x1c10) == 0.0625f && *(float *)(device + 0x1c14) == 1024.0f &&
 		(*(DWORD *)(device + 0x1c18) & 2));
-	D3DTexture *texture = D3DDevice_CreateTexture2(8, 8, 1, 1, 1, 6, D3DRTYPE_TEXTURE);
+	D3DTexture *texture = D3DDevice_CreateTexture2(8, 8, 1, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DDevice_SetTexture(0, texture);
 	D3DDevice_SetTexture(0, NULL);
 	TEST_CHECK("D3DDevice_SetTexture", "a texture and null", true);

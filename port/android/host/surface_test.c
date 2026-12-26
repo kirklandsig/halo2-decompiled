@@ -79,9 +79,16 @@ static VkResult offer_format(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_
 	return result;
 }
 
+static int reject_chain;
 static VkResult swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
 	const VkAllocationCallbacks *allocator, VkSwapchainKHR *chain)
 {
+	if (reject_chain)
+	{
+		/* A failed create need not leave its output untouched. */
+		*chain = (VkSwapchainKHR)(uintptr_t)1;
+		return VK_ERROR_OUT_OF_DATE_KHR;
+	}
 	VkSwapchainCreateInfoKHR copy = *info;
 	assert(copy.presentMode == VK_PRESENT_MODE_FIFO_KHR);
 	copy.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -247,6 +254,15 @@ int main(void)
 	assert(!view.device && gone.refs == 1);
 	port_window(NULL);
 	puts("PASS negative window width during detach");
+	ANativeWindow rotated = {96, 72};
+	port_window(&rotated);
+	reject_chain = 1;
+	assert(!open_surface(&rotated));
+	assert(!view.chain);
+	port_window(NULL);
+	assert(!view.device && !rotated.refs);
+	reject_chain = 0;
+	puts("PASS failed swapchain creation leaves no handle to destroy");
 	check(96, 72, 32, 24);
 	check(101, 159, 37, 23);
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;

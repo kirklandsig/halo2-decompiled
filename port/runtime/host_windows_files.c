@@ -727,6 +727,19 @@ int port_host_unlink(const char *path)
 	return port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0 ? -1 : port_delete(wide);
 }
 
+/* all that a mode says of a file here is whether it may be written to */
+int port_host_chmod(const char *path, unsigned int mode)
+{
+	unsigned short wide[PORT_HOST_WIDE_SIZE];
+	struct port_file_data data;
+	if (port_host_wide_name(path, wide, PORT_HOST_WIDE_SIZE) != 0)
+		return -1;
+	if (!GetFileAttributesExW(wide, 0, &data) || !SetFileAttributesW(wide, (mode & 0200) ?
+		data.attributes & ~PORT_FILE_READ_ONLY : data.attributes | PORT_FILE_READ_ONLY))
+		return port_fails_with(port_name_error());
+	return 0;
+}
+
 int port_host_mkdir(const char *path)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -905,7 +918,7 @@ int port_host_stat(const char *path, struct stat *status)
 }
 
 /* what tells a link to a folder from the folder: a tree is removed without
-   what its links lead to (save_folders.c) */
+   what its links lead to (save_renames.c) */
 int port_host_lstat(const char *path, struct stat *status)
 {
 	return port_name_status(path, status, 1);

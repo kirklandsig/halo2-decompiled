@@ -29,6 +29,7 @@ extern "C" int __cdecl fclose(void *file);
    for "r" that reads a line's CR LF as LF, as the console's C library does */
 #ifdef __ELF__
 extern "C" int __cdecl access(const char *path, int mode);
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 extern "C" int *__cdecl __errno_location(void);
 static int host_errno() { return *__errno_location(); }
 enum { HOST_ENAMETOOLONG = 36 };
@@ -38,6 +39,12 @@ static bool host_same_path(const char *a, const char *b) { return test_same(a, b
 extern "C" int __cdecl _access(const char *path, int mode);
 extern "C" int *__cdecl _errno(void);
 static int access(const char *path, int mode) { return _access(path, mode); }
+#define chmod port_host_chmod
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
+extern "C" __declspec(dllimport) void *__stdcall CreateFileW(const unsigned short *path, unsigned long access,
+	unsigned long share, void *security, unsigned long disposition, unsigned long flags, void *pattern);
+extern "C" __declspec(dllimport) long __stdcall NtClose(void *handle);
+extern "C" int __cdecl port_host_wide_name(const char *path, unsigned short *wide, int size);
 static int host_errno() { return *_errno(); }
 enum { HOST_ENAMETOOLONG = 38 };
 static const char host_first_line[] = "first\n";
@@ -334,80 +341,152 @@ static bool sized(HANDLE file, DWORD length)
 	return SetFilePointer(file, (LONG)length, NULL, FILE_BEGIN) == length && SetEndOfFile(file);
 }
 
-/* the file of a map's copy, as the game opens it (cache_files_open_slots,
-   disc_error_overlay.cpp): its whole length first, then as many bytes as a
-   map has, its header last. On a stick only what was written goes to the disk */
-static void copy_lengths()
+/* The file of a map's copy, as the game opens it (cache_files_open_slots,
+   cache_file_reads.cpp): its whole length first, then as many bytes as a map
+   has, its header last. */
+enum { WHOLE = 0x5000000, MAP = 0x180000, HEADER = 0x800 };
+static const char g_copy[] = "n:\\cache003.map";
+static char g_page[0x1000]; /* what is read back of it */
+
+static HANDLE open_unbuffered(const char *name)
 {
-	enum { WHOLE = 0x5000000, MAP = 0x180000 };
-	static char piece[0x80000], back[0x1000];
-	static const char name[] = "n:\\cache003.map";
+	return create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+}
+
+/* reads ASKED bytes from POSITION on into g_page, which held 'k' before: whether COUNT of them came */
+static bool page_at(HANDLE file, DWORD position, DWORD asked, DWORD count)
+{
+	DWORD done = 0;
+	test_fill(g_page, 'k', sizeof(g_page));
+	return SetFilePointer(file, (LONG)position, NULL, FILE_BEGIN) == position && ReadFile(file, g_page, asked, &done, NULL) && done == count;
+}
+
+/* on a disk that writes empty room out, as a stick does, only what was written goes to it */
+static void copy_on_a_stick()
+{
+	static char piece[0x80000];
+	static const long header[3] = {0x68656164, 8, HEADER + MAP};
 	DWORD count = 0;
-	g_fills_room = true;
 	g_longest_length = 0;
-	HANDLE file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	HANDLE file = open_unbuffered(g_copy);
 	bool good = GetFileSize(file, NULL) == 0 && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE;
 	TEST_CHECK("SetEndOfFile", "a map's copy on a disk that writes empty room out: it has the length, and the disk is not given it",
 		good && g_longest_length <= 0x200000);
 	test_fill(piece, 'm', sizeof(piece));
 	SetFilePointer(file, 0, NULL, FILE_BEGIN);
-	WriteFile(file, piece, 0x800, &count, NULL);
-	test_fill(back, 'k', sizeof(back));
-	good = SetFilePointer(file, 0, NULL, FILE_BEGIN) == 0 && ReadFile(file, back, 0x1000, &count, NULL) && count == 0x1000 &&
-		bytes_are(back, 0x800, 'm') && bytes_are(back + 0x800, 0x800, 0) && SetFilePointer(file, 0, NULL, 1) == 0x1000;
+	WriteFile(file, piece, HEADER, &count, NULL);
+	good = page_at(file, 0, 0x1000, 0x1000) && bytes_are(g_page, HEADER, 'm') && bytes_are(g_page + HEADER, 0x800, 0) &&
+		SetFilePointer(file, 0, NULL, 1) == 0x1000;
 	TEST_CHECK("ReadFile", "there, across what was written: zeros after it, and the position goes on", good);
-	test_fill(back, 'k', sizeof(back));
-	good = SetFilePointer(file, WHOLE - 0x10, NULL, FILE_BEGIN) == WHOLE - 0x10 && ReadFile(file, back, 0x20, &count, NULL) &&
-		count == 0x10 && bytes_are(back, 0x10, 0) && bytes_are(back + 0x10, 0x10, 'k') &&
-		ReadFile(file, back, 0x20, &count, NULL) && count == 0;
+	good = page_at(file, WHOLE - 0x10, 0x20, 0x10) && bytes_are(g_page, 0x10, 0) && bytes_are(g_page + 0x10, 0x10, 'k') &&
+		ReadFile(file, g_page, 0x20, &count, NULL) && count == 0;
 	TEST_CHECK("ReadFile", "there, across the length the game gave: no more than that", good);
-	SetFilePointer(file, 0x800, NULL, FILE_BEGIN);
+	SetFilePointer(file, HEADER, NULL, FILE_BEGIN);
 	for (int at = 0; at < MAP; at += sizeof(piece))
 		WriteFile(file, piece, sizeof(piece), &count, NULL);
-	const long header[3] = {0x68656164, 8, 0x800 + MAP};
 	SetFilePointer(file, 0, NULL, FILE_BEGIN);
 	WriteFile(file, header, sizeof(header), &count, NULL);
 	CloseHandle(file);
 
 	g_longest_length = 0;
-	file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
-	good = GetFileSize(file, NULL) == WHOLE && g_longest_length <= 0x800 + MAP + 0x100000 && ReadFile(file, back, 0x800, &count, NULL) &&
-		count == 0x800 && *(long *)back == header[0] && back[0x7ff] == 'm';
+	file = open_unbuffered(g_copy);
+	good = GetFileSize(file, NULL) == WHOLE && g_longest_length <= HEADER + MAP + 0x100000 && page_at(file, 0, HEADER, HEADER) &&
+		*(long *)g_page == header[0] && g_page[HEADER - 1] == 'm';
 	TEST_CHECK("GetFileSize", "such a copy at the next start: the whole length, and the map is in it", good);
 	CloseHandle(file);
+}
 
-	g_fills_room = false;
+/* the copy that the stick had, on another disk */
+static void copy_on_any_other_disk()
+{
 	g_longest_length = 0;
-	file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
-	good = GetFileSize(file, NULL) == WHOLE && !g_longest_length;
+	HANDLE file = open_unbuffered(g_copy);
+	bool good = GetFileSize(file, NULL) == WHOLE && !g_longest_length;
 	TEST_CHECK("GetFileSize", "a short copy on any other disk, where a folder was moved to: the whole length too", good);
 	good = sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && g_longest_length == WHOLE;
 	TEST_CHECK("SetEndOfFile", "a map's copy on any other disk: it gets the whole length", good);
 #ifndef __ELF__
-	good = sized(file, 0x800 + MAP);
+	good = sized(file, HEADER + MAP);
 	g_little_room = true;
 	g_longest_length = 0;
 	good = good && sized(file, WHOLE) && GetFileSize(file, NULL) == WHOLE && !g_longest_length;
 	g_little_room = false;
 	TEST_CHECK("SetEndOfFile", "a Windows disk with too little room for all copies: it is not given the length", good);
 #endif
-	sized(file, 0x800);
+	sized(file, HEADER);
 	CloseHandle(file);
 
-	file = create(name, GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
-	TEST_CHECK("GetFileSize", "a copy that is shorter than its own map: its length as it is, so the game makes it anew", GetFileSize(file, NULL) == 0x800);
+	file = open_unbuffered(g_copy);
+	TEST_CHECK("GetFileSize", "a copy that is shorter than its own map: its length as it is, so the game makes it anew", GetFileSize(file, NULL) == HEADER);
 	CloseHandle(file);
-	DeleteFileA(name);
+	DeleteFileA(g_copy);
+}
+
+static void copy_lengths()
+{
+	g_fills_room = true;
+	copy_on_a_stick();
+	g_fills_room = false;
+	copy_on_any_other_disk();
 
 	g_fills_room = true;
-	file = create("z:\\test\\other.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
+	HANDLE file = open_unbuffered("z:\\test\\other.bin");
 	g_longest_length = 0;
-	good = sized(file, WHOLE / 16) && GetFileSize(file, NULL) == WHOLE / 16 && g_longest_length == WHOLE / 16;
-	TEST_CHECK("SetEndOfFile", "any other file there has its length on the disk", good);
+	const bool good = sized(file, WHOLE / 16) && GetFileSize(file, NULL) == WHOLE / 16 && g_longest_length == WHOLE / 16;
+	TEST_CHECK("SetEndOfFile", "any other file on a disk that writes empty room out has its length on it", good);
 	CloseHandle(file);
 	DeleteFileA("z:\\test\\other.bin");
 	g_fills_room = false;
 }
+
+/* a file of four bytes that may only be read, as one from a backup can be, and the game's open of it */
+static HANDLE open_marked(const char *name, const char *host_name)
+{
+	DWORD count;
+	HANDLE file = create(name, GENERIC_WRITE, CREATE_ALWAYS, 0);
+	WriteFile(file, "kept", 4, &count, NULL);
+	CloseHandle(file);
+	chmod(host_name, 0400);
+	return open_unbuffered(name);
+}
+
+static void marked_files()
+{
+	HANDLE file = open_marked("z:\\marked.bin", host("z/marked.bin"));
+	TEST_CHECK("CreateFileA", "a file of the game's own that may not be written to: the mark is taken off, and it has what it had",
+		file != INVALID_HANDLE_VALUE && GetFileSize(file, NULL) == 4);
+	CloseHandle(file);
+	DeleteFileA("z:\\marked.bin");
+	file = open_marked("d:\\marked.bin", host("d/marked.bin"));
+	TEST_CHECK("CreateFileA", "one of the player's stays as it is", file == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
+	chmod(host("d/marked.bin"), 0600);
+	DeleteFileA("d:\\marked.bin");
+}
+
+#ifndef __ELF__
+static DWORD WINAPI let_go_later(void *held)
+{
+	Sleep(1500);
+	NtClose(held);
+	return 0;
+}
+
+/* a program that copies the folder reads a map's copy, and lets nobody write to it meanwhile */
+static void copy_held_by_another()
+{
+	unsigned short wide[1100];
+	CloseHandle(create(g_copy, GENERIC_WRITE, CREATE_ALWAYS, 0));
+	port_host_wide_name(host("n/cache003.map"), wide, 1100);
+	void *held = CreateFileW(wide, 0x80000000ul, 1 /* reading */, NULL, 3, 0, NULL);
+	HANDLE thread = CreateThread(NULL, 0, let_go_later, held, 0, NULL);
+	HANDLE file = open_unbuffered(g_copy);
+	TEST_CHECK("CreateFileA", "a map's copy that another program reads just now: opened when that is done", file != INVALID_HANDLE_VALUE);
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	CloseHandle(file);
+	DeleteFileA(g_copy);
+}
+#endif
 
 static char g_bytes[1000], g_back[1000]; /* what the tests write, and read back */
 
@@ -760,12 +839,17 @@ static int waited_for(DWORD (WINAPI *work)(void *), HANDLE file, bool *whole)
 	return most;
 }
 
-/* whether the runtime counts it as KIND; a busy PC may stop either thread for long in the middle, so with some tries */
+/* whether the runtime counts it as KIND; a busy PC may stop either thread for long in the middle, so with some tries. A
+   flush that an earlier one left has to be over, or the next begins none to wait for */
 static bool waited_for_kind(DWORD (WINAPI *work)(void *), HANDLE file, int kind, bool *whole)
 {
-	for (int i = 0; i < 5; i++)
+	for (int i = 0; i < 10; i++)
+	{
+		if (file)
+			FlushFileBuffers(file);
 		if (waited_for(work, file, whole) == kind)
 			return true;
+	}
 	return false;
 }
 
@@ -1224,7 +1308,10 @@ int main()
 	flush_beside_a_failing_one(false);
 	flush_beside_a_failing_one(true);
 	copy_lengths();
-#ifdef __ELF__
+	marked_files();
+#ifndef __ELF__
+	copy_held_by_another();
+#else
 	failed_listing();
 #endif
 	missing_names();

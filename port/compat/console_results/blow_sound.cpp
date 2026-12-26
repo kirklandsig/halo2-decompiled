@@ -1,7 +1,5 @@
-// port/compat/console_results/blow_sound.cpp: the first child of a body with several shapes, for the sound that a blow
-// makes (src/physics_model_shapes.cpp). The source makes two calls in a row through a class that declares them with
-// other arguments than the real functions take. The console's stack made it come out right; an unoptimised build of
-// the port lost its own variables by it.
+// A blow on a collection of shapes takes its sound from the first child's material. Check that the two virtual
+// calls pass the child key and the buffer in the right argument slots.
 
 #include "../../../src/physics_model_shapes.cpp"
 #include "check.h"
@@ -28,7 +26,12 @@ struct s_port_shape
 	virtual long child_count() { return 2; }
 	virtual long first_key() const { return 0x1234; }
 	virtual unsigned long next_key(unsigned long key) const { return NONE; }
-	virtual void const *make_shape(unsigned long key, void *buffer) const { port_asked_key = key; port_given = buffer; return child; }
+	virtual void const *make_shape(unsigned long key, void *buffer) const
+	{
+		port_asked_key = key;
+		port_given = buffer;
+		return child;
+	}
 	long field_4;
 	byte *user;
 	s_port_shape *child;

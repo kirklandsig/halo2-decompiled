@@ -65,6 +65,8 @@ extern __typeof__(port_gamepad_seat) port_gamepad_seat __attribute__((weak));
 /* a game that read nothing for longer than this was not in a long frame but away,
    as in a level's loading (seconds) */
 #define PORT_WINDOW_AWAY 1.0
+#define PORT_WINDOW_FOURTH 3 /* the port of the fourth gamepad */
+static const char port_window_shares[] = "four gamepads are plugged in: the last one and the keyboard are one player's";
 
 /* what the game's reads had last, kept until an update has seen it
    (port_window_kept) */
@@ -446,7 +448,7 @@ static void port_window_hand_over(const struct port_window_pad *pad)
 	else if (!port_window_player.beside && port_gamepad_lend(port, buttons, analog, left_x, left_y, right_x, right_y))
 	{
 		port_window_player.beside = 1;
-		port_window_note("four gamepads are plugged in: the last one and the keyboard are one player's");
+		port_window_note(port_window_shares);
 	}
 	if (!port_window_player.beside)
 		return;
@@ -774,14 +776,14 @@ void port_window_on_wheel(int steps)
 /* ---- the opening, and what is told of it ---- */
 
 #ifndef __ANDROID__
-/* The keyboard and mouse as a gamepad in the lowest free port (lock held). With a
-   gamepad script, never in the script's: that port is plugged in here for the script,
-   whose own plug-in at the game's input start then finds it plugged and keeps it, so the
-   state the window gives after every frame never covers the script's presses (README.md,
-   "A gamepad script beside the window"). With HALO2_PORT_WINDOW_PLAYER=first the first
-   gamepad's player has the keyboard too, unless a script plays the gamepads. The
-   runtime's call before each read of the window's port is one call per port, so the
-   gamepad backends keep their own */
+/* The keyboard and mouse as a gamepad in the lowest free port (lock held), or beside the
+   fourth gamepad where four were there before the window. With a gamepad script, never in
+   the script's: that port is plugged in here for the script, whose own plug-in at the
+   game's input start then finds it plugged and keeps it, so the state the window gives
+   after every frame never covers the script's presses (README.md, "A gamepad script beside
+   the window"). With HALO2_PORT_WINDOW_PLAYER=first the first gamepad's player has the
+   keyboard too, unless a script plays the gamepads. The runtime's call before each read of
+   the window's port is one call per port, so the gamepad backends keep their own */
 static void port_window_plug_in(void)
 {
 	static const unsigned char nothing[8];
@@ -792,8 +794,14 @@ static void port_window_plug_in(void)
 		port_gamepad_connect(script_port);
 	port_window_player.beside = script_port < 0 && player && strcmp(player, "first") == 0;
 	port_window_player.port = port_window_player.beside ? 0 : port_gamepad_claim();
+	if (port_window_player.port < 0 && script_port < 0)
+	{
+		port_window_player.beside = 1;
+		port_window_player.port = PORT_WINDOW_FOURTH;
+		port_window_note(port_window_shares);
+	}
 	if (port_window_player.beside)
-		port_gamepad_beside(0, 0, nothing, 0, 0, 0, 0);
+		port_gamepad_beside(port_window_player.port, 0, nothing, 0, 0, 0, 0);
 	if (port_window_player.port >= 0)
 		port_gamepad_port_calls(port_window_player.port, port_window_before_read);
 }

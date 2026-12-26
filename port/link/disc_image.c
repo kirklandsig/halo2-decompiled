@@ -34,6 +34,7 @@
 #else
 #define _GNU_SOURCE
 #define _FILE_OFFSET_BITS 64
+#define _TIME_BITS 64 /* a file may have a date after 2038 */
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>

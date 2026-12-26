@@ -25,14 +25,14 @@ ITEM_HOLDERS = (7, 11)
 
 def definition_field(watcher, kind, offset, form):
     """The values at OFFSET of the definition KIND, as struct's FORM has them; None where they cannot be read."""
-    at = watcher.record("!", kind) if kind is not None and hasattr(watcher, "record") else None
+    at = watcher.record("!", kind)
     raw = watcher.read_at(at + offset, struct.calcsize(form)) if at else None
     return None if raw is None else struct.unpack(form, raw)
 
 
 def weapon_kind(watcher, obj):
     """The kind of the weapon at OBJ: its definition's handle, or None."""
-    raw = watcher.read_at(obj, 4) if hasattr(watcher, "record") else None
+    raw = watcher.read_at(obj, 4)
     return None if raw is None else struct.unpack("<i", raw)[0]
 
 

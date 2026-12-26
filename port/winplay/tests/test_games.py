@@ -6,6 +6,10 @@ from winplay.paths import load_script
 from winplay.tests.support import HERE, check
 
 
+def games_file():
+    return load_script("winplay_games_test", os.path.join(HERE, "games.py"))
+
+
 class LobbyLists:
     """The lobby's lists, the squad settings, the game options and a setting's values as games.py steers them: a made-up game
     that moves by the taps it is sent, with games.Lobby's reading of it."""
@@ -57,75 +61,98 @@ class LobbyLists:
             self.row = self.rows.index(self.setting) + 1
 
 
+class OtherPlanner:
+    """In the place of menu_run.py's Planner: it notes its own steps and hands the taps to the made-up lobby."""
+
+    def __init__(self, copy, plan):
+        self.copy, self.steps, self.index, self.wait_until = copy, plan, 0, 0
+        self.shown, self.since, self.stopped, self.notes, self.passed = None, None, None, [], []
+        self.game = self.lobbies["image"]
+
+    def step(self, t, screens, history):
+        self.passed.append(self.index)
+
+    def note(self, t, text):
+        self.notes.append(text)
+
+    def tap(self, t, button, why):
+        self.game.tap(button)
+
+    def halt(self):
+        self.stopped, self.index = self.index + 1, len(self.steps)
+
+
+class MenuRun:
+    """In the place of menu_run.py."""
+    Planner, LOBBY_SCREEN, SETTLE, MOVE_WAIT = OtherPlanner, "lobby", 1.0, 2.0
+
+
+def planner_for(games, lobby, plan):
+    """games.py's planner at the head of PLAN, with a made-up LOBBY in the copy it steers."""
+    made = games.with_options(MenuRun, None)
+    made.lobbies["image"] = lobby
+    return made(type("Copy", (), {"windows": ("image", "map")})(), plan)
+
+
+def tap_through(planner, screens):
+    """The planner asked twice a second until it is past its first step or gives up, 400 s at most; the second then."""
+    t = 0.0
+    while planner.index == 0 and planner.stopped is None and t < 400:
+        planner.step(t, screens if len(planner.game.stack) == 1 else ("another",), [])
+        t += 0.5
+    return t
+
+
 @check
 def games_options():
     """games.py: the score to win and the time limit set through the lobby's lists, begun from a lobby that is shown with
     another screen under it."""
-    g = load_script("winplay_games_test", os.path.join(HERE, "games.py"))
+    g = games_file()
     assert g.nearest([0, 1, 5, 25], 5) == 2 and g.nearest([0, 300, 480], 360) == 1
     assert g.nearest([0, 5], 0) == 0 and g.nearest([1, 5], 0) is None and g.nearest([0], 5) is None
-    made = []
-
-    class Copy:
-        windows = ("image", "map")
-
-    class Base:
-        def __init__(self, copy, plan):
-            self.copy, self.steps, self.index, self.wait_until = copy, plan, 0, 0
-            self.shown, self.since, self.stopped, self.notes, self.passed = None, None, None, [], []
-
-        def step(self, t, screens, history):
-            self.passed.append(self.index)
-
-        def note(self, t, text):
-            self.notes.append(text)
-
-        def tap(self, t, button, why):
-            made.append(button)
-            self.game.tap(button)
-
-        def halt(self):
-            self.stopped, self.index = self.index + 1, len(self.steps)
-
-    class Menus:
-        Planner, LOBBY_SCREEN, SETTLE, MOVE_WAIT = Base, "lobby", 1.0, 2.0
-
-    for wanted, screens in (((5, 0), ("lobby",)), ((0, 300), ("under", "lobby")), ((7, 0), ("under", "lobby"))):
-        del made[:]
+    for wanted, screens, got in (((5, 0), ("lobby",), (5, 0)), ((0, 300), ("under", "lobby"), (0, 300)),
+                                 ((7, 0), ("under", "lobby"), (5, 0))):
         game = LobbyLists(g)
-        planner = g.with_options(Menus, None, {"image": game})(Copy(), [("options",) + wanted, ("next",)])
-        planner.game = game
-        t = 0.0
-        while planner.index == 0 and t < 400:
-            planner.step(t, screens if len(game.stack) == 1 else ("another",), [])
-            t += 0.5
-        want = {(5, 0): (5, 0), (0, 300): (0, 300), (7, 0): (5, 0)}[wanted]
-        assert (game.now[2], game.now[0xa]) == want, (wanted, game.now, planner.notes)
+        planner = planner_for(g, game, [("options",) + wanted, ("next",)])
+        t = tap_through(planner, screens)
+        assert (game.now[2], game.now[0xa]) == got, (wanted, game.now, planner.notes)
         assert planner.index == 1 and game.stack == [g.SCREEN_LOBBY] and game.row == 1, (game.stack, game.row, t)
         planner.step(t + 5, screens, [])
         assert planner.passed == [1], "the steps of menu_run.py's own do not go on"
+    return "three lobbies set"
+
+
+@check
+def games_menu_focus():
+    """games.py: a profile that has been used opens the main menu on the item it chose last, so the focus is read there, once,
+    before menu_run.py's own step moves it."""
+    g = games_file()
     menu = LobbyLists(g)
     menu.main_menu = lambda copy: menu.item
-    planner = g.with_options(Menus, None, {"image": menu})(Copy(), [("menu", 2), ("next",)])
+    planner = planner_for(g, menu, [("menu", 2), ("next",)])
+    planner.focus = 0
     for menu.item, passes, focus in ((None, 0, 0), (2, 1, 2), (3, 2, 2)):
-        planner.focus = 0 if menu.item is None else planner.focus
         planner.step(1.0, ("menu",), [])
         assert (len(planner.passed), planner.focus) == (passes, focus), "the main menu's focus is read once, and first"
+    return "waited for until it can be read, then left alone"
+
+
+@check
+def games_lobby_stuck():
+    """games.py: a lobby that takes no press ends the plan after a while."""
+    g = games_file()
     stuck = LobbyLists(g)
     stuck.tap = lambda button: None
-    planner = g.with_options(Menus, None, {"image": stuck})(Copy(), [("options", 5, 0), ("next",)])
-    planner.game, t = stuck, 0.0
-    while planner.stopped is None and t < 400:
-        planner.step(t, ("lobby",), [])
-        t += 0.5
+    planner = planner_for(g, stuck, [("options", 5, 0), ("next",)])
+    t = tap_through(planner, ("lobby",))
     assert planner.stopped == 1 and g.OPTION_SECONDS < t < g.OPTION_SECONDS + 10, (planner.stopped, t)
-    return "three lobbies set, one that takes no press given up after %d s" % g.OPTION_SECONDS
+    return "given up after %d s" % g.OPTION_SECONDS
 
 
 @check
 def games_account():
     """games.py: the plans for each kind of end, and what it makes of a run."""
-    g = load_script("winplay_games_test", os.path.join(HERE, "games.py"))
+    g = games_file()
 
     class Menus:
         TO_MAIN_MENU, TO_SYSTEM_LINK = [("title",)], [("title",), ("link",)]

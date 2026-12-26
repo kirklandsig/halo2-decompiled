@@ -1,4 +1,4 @@
-/* External signals must reach the handler installed before the port. */
+/* Install a handler before the port. External signals must still reach it. */
 #include <assert.h>
 #include <signal.h>
 #include <stdio.h>

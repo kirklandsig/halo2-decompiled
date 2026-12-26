@@ -1,11 +1,35 @@
-/* The open file and the save operations that use it. Include after the
-   host file and thread declarations and runtime.h. */
+/* port/runtime/save_files.h: the open file and the save operations that use
+   it. Include after the host file and thread declarations and runtime.h. */
 #ifndef PORT_RUNTIME_SAVE_FILES_H
 #define PORT_RUNTIME_SAVE_FILES_H
 
 #define PORT_PATH_SIZE 1024
-#define PORT_SAVE_SIDE ".port-new-"
 #define PORT_SAVE_PATH_SIZE (PORT_PATH_SIZE + 32)
+
+/* what a save's folder holds beside the game's files: its display name, and
+   while a file is written its new form (this and a number behind the file's
+   name), then the same one, whole (saves.c) */
+#define PORT_SAVE_NAME_FILE "savename.port"
+#define PORT_SAVE_SIDE ".port-new-"
+#define PORT_SAVE_WHOLE ".port-whole"
+/* the game's file for the campaign in a profile's folder */
+#define PORT_SAVE_CAMPAIGN_FILE "auxilary.bin"
+
+/* whether the 8 hex digits of a save's folder stand here */
+static inline int port_save_folder_digits(const char *name)
+{
+	int i;
+	for (i = 0; i < 8; i++)
+		if (!((name[i] >= '0' && name[i] <= '9') || (name[i] >= 'A' && name[i] <= 'F')))
+			return 0;
+	return 1;
+}
+
+/* whether a folder has a name the runtime gives a save's */
+static inline int port_save_folder_named(const char *name)
+{
+	return port_save_folder_digits(name) && !name[8];
+}
 
 struct port_file
 {
@@ -15,7 +39,7 @@ struct port_file
 	char *delete_path; /* FILE_FLAG_DELETE_ON_CLOSE: removed at close */
 	int is_save_write; /* flush this file before closing it */
 	int failed;      /* a write did not work */
-	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (port_behind_add) */
+	int unbuffered;  /* FILE_FLAG_NO_BUFFERING: never far ahead of the disk (map_copies.c) */
 	int work;        /* what it holds, while the game waits for it (enum port_file_work) */
 	off_t copy_length; /* a map's copy: the length the game gives its file; else 0 */
 	off_t promised;  /* that length, where the file itself is shorter (port_length_costs) */
@@ -40,12 +64,19 @@ static inline void port_writing_pause(int milliseconds)
 }
 
 /* a file on the disk. Not every file system has the call (EINVAL), and
-   EBADF is all the Windows C library says of a failure it has no word for
-   (save_folders.c) */
+   EBADF is all the Windows C library says of a failure it has no word for */
 static inline int port_file_flush(int descriptor)
 {
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;
 }
+
+/* open, for a file of z: or n: that is to be written. It may have a mark
+   against writing, as from a backup. The game wrote it itself, and if it may
+   not go on it forgets its settings at each start and copies every map again,
+   so the mark is taken off (files.c) */
+int port_open_own(const char *host_path, int open_flags);
+
+/* ---- what files.c asks saves.c ---- */
 
 int port_file_of_save(const char *host_path);
 int port_save_open(struct port_file *file, const char *host_path, int open_flags, int write_only, char *newest);
@@ -57,5 +88,20 @@ int port_side_finish(struct port_file *file, int error);
 void port_side_forget(struct port_file *file);
 void port_save_file_end(struct port_file *file, int error);
 void port_save_remove_waiting(const char *host_path);
+
+/* ---- what the files about the saves ask each other ---- */
+
+/* a save's folder on the host: the whole files a program that ended has left
+   beside the save's own put in their places (saves.c) */
+void port_save_settle(const char *folder);
+/* room for one more campaign on the disk of the saves, kept for the day the
+   disk is full (saves.c) */
+void port_save_room_keep(const char *host_root);
+/* whether a file of a save is one the game would take: it ends in the
+   signature of the rest of it (save_signatures.c) */
+int port_save_file_whole(const char *host_path);
+/* a file of a save was written, and is on the disk: an old save that waited
+   for this one goes (save_renames.c) */
+void port_save_file_done(const char *host_path);
 
 #endif

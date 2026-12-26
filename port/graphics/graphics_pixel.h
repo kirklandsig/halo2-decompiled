@@ -1,4 +1,4 @@
-/* port/graphics/graphics_pixel.h: the pixel stage (graphics_pixel.c): the textures a draw reads, its state,
+/* port/graphics/graphics_pixel.h: the pixel stage (graphics_pixel.c, graphics_samplers.c): the textures a draw reads, its state,
    and the steps from a triangle's numbers to a pixel. */
 #ifndef PORT_GRAPHICS_PIXEL_H
 #define PORT_GRAPHICS_PIXEL_H
@@ -22,7 +22,7 @@ struct port_sampler_level
 struct port_sampler
 {
 	int on;
-	int kind;                    /* how a texel is read (graphics_pixel.c) */
+	int kind;                    /* how a texel is read (graphics_samplers.c) */
 	unsigned signs;              /* the parts of a texel that are signed numbers (port_sampler_signs; a pair's
 	                                are in its kind) */
 	BYTE const *bits;            /* level 0, at the cached view */

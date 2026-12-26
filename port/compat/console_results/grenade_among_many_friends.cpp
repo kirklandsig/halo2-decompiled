@@ -1,11 +1,9 @@
-// port/compat/console_results/grenade_among_many_friends.cpp: before an actor throws a grenade, the game lists the
-// friends near its path in a table of 32 on the stack (src/ai_projectile_clearance.cpp). The list stops at 32 for the
-// friends of the computer, but it puts every player behind them (src/ai.cpp). So a player beside 32 friends is written
-// past the end of the original's table, over whatever the compiler placed there.
+// Test a grenade throw near more than 32 friendly actors and up to four players. The game caps the actor
+// list at 32 and appends the players. Check that it tests every player without overwriting the stack.
 // @with src/ai.cpp
 // @flags -fstack-protector-all
 //
-// The compiler is asked to put a word behind each function's arrays and to hand it over as the function ends.
+// The compiler puts a guard word after the array and asks __security_check_cookie to check it on return.
 
 #include "../../../src/ai_projectile_clearance.cpp"
 #include "actor_datum.h"
@@ -18,7 +16,7 @@
 #include "check.h"
 #include <string.h>
 
-enum { k_friends = 40, k_most_players = 4, k_units = k_friends + k_most_players, k_actor_salt = 0x10000 };
+enum { k_friend_limit = 32, k_friends = 40, k_most_players = 4, k_units = k_friends + k_most_players, k_actor_salt = 0x10000 };
 
 static s_record_pool actors, clumps, players, objects;
 s_record_pool *g_actors = &actors, *g_clumps = &clumps, *g_player_records = &players, *g_object_headers = &objects;
@@ -78,7 +76,7 @@ static void throw_beside(long player_count)
 	tested = players_tested = 0;
 	bool is_clear = ai_projectile_path_is_clear(k_actor_salt | k_friends, &origin, &velocity, 0.2f, -1.0f, NONE, false);
 	port_check(is_clear, "nobody is in the grenade's way");
-	port_check(tested == 32 + player_count && players_tested == player_count,
+	port_check(tested == k_friend_limit + player_count && players_tested == player_count,
 		"each player is looked at, behind the 32 friends");
 }
 

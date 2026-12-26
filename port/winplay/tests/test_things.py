@@ -433,7 +433,6 @@ def level_flight_onward():
     assert got == [True, False, False, True, False], (got, ly.goals())
 
 
-
 @check
 def level_vehicles():
     """Each vehicle near the unit is kept once, as first read: its place, whether anybody sits in it (its children in the

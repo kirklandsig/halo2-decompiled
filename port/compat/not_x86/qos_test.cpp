@@ -1,5 +1,6 @@
-/* Run the original checks, including the change from the previous
-   transport's base. The host here can bind even privileged ports. */
+/* Run the transport probe checks twice without opening sockets.
+   The host accepts port 1002 on the first run and refuses it on the
+   second. Close the first transport before changing the base. */
 #define main all_online_checks
 #include "../../online/online_native_test.cpp"
 #undef main

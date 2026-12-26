@@ -16,6 +16,7 @@
 #define BLOCK_LIMIT (PORT_HEAP_BLOCK_MAX - sizeof(struct port_low_block))
 #else
 #include "app_space.h"
+#include <dlfcn.h>
 #define HEAP 0x20000000u
 #define STACKS 0x40000000u
 #define STACKS_END 0x50000000u
@@ -259,43 +260,136 @@ int port_link_real_thread(pthread_t *, const pthread_attr_t *, void *(*)(void *)
 int __real_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*function)(void *), void *argument);
 #endif
 
+/* The standalone Linux link supplies its own stacks. libc keeps the thread
+   descriptor on the stack until join, even after the start routine returns.
+   Keep detached threads joinable until a later creation needs their space. */
+struct low_stack
+{
+	pthread_t thread;
+	size_t size;
+	int detached;
+};
+
+static pthread_mutex_t stack_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Only the slot at the bottom of a stack has a nonzero size. */
+enum { STACK_SLOTS = (STACKS_END - STACKS) / PORT_STACK_STEP };
+static struct low_stack stacks[STACK_SLOTS];
+
+static struct low_stack *stack_for(pthread_t thread)
+{
+	for (size_t i = 0; i < STACK_SLOTS; i++)
+		if (stacks[i].size && pthread_equal(stacks[i].thread, thread))
+			return &stacks[i];
+	return NULL;
+}
+
+static void release_stack(struct low_stack *slot)
+{
+	void *base = (void *)(STACKS + (slot - stacks) * PORT_STACK_STEP);
+	if (munmap(base, slot->size))
+		perror("cannot unmap a joined stack");
+	slot->size = 0;
+}
+
+/* As for pthread_create in thread_start.c, a library can also call these
+   entries. Leave a thread with a system stack to the system. */
+int pthread_join(pthread_t thread, void **answer)
+{
+	int (*join)(pthread_t, void **) = dlsym(RTLD_NEXT, "pthread_join");
+	if (!join)
+		return EAGAIN;
+	pthread_mutex_lock(&stack_lock);
+	struct low_stack *slot = stack_for(thread);
+	int detached = slot && slot->detached;
+	pthread_mutex_unlock(&stack_lock);
+	if (detached)
+		return EINVAL;
+	int error = join(thread, answer);
+	if (slot && !error)
+	{
+		pthread_mutex_lock(&stack_lock);
+		release_stack(slot);
+		pthread_mutex_unlock(&stack_lock);
+	}
+	return error;
+}
+
+int pthread_detach(pthread_t thread)
+{
+	pthread_mutex_lock(&stack_lock);
+	struct low_stack *slot = stack_for(thread);
+	if (slot)
+	{
+		int error = slot->detached ? EINVAL : 0;
+		slot->detached = 1;
+		pthread_mutex_unlock(&stack_lock);
+		return error;
+	}
+	pthread_mutex_unlock(&stack_lock);
+	int (*detach)(pthread_t) = dlsym(RTLD_NEXT, "pthread_detach");
+	return detach ? detach(thread) : EAGAIN;
+}
+
+/* Scan whole stacks, leaving a guard step between neighbours. The lock
+   covers both the reservation and publication of the new thread ID. */
+static void *take_stack(size_t size)
+{
+	size_t gap = 0;
+	for (size_t i = 0; i < STACK_SLOTS; i++)
+	{
+		struct low_stack *slot = &stacks[i];
+		if (slot->size && slot->detached && !pthread_tryjoin_np(slot->thread, NULL))
+			release_stack(slot);
+		if (slot->size)
+		{
+			i += slot->size / PORT_STACK_STEP;
+			gap = 0;
+			continue;
+		}
+		gap += PORT_STACK_STEP;
+		if (gap >= size + PORT_STACK_STEP)
+		{
+			uintptr_t at = STACKS + i * PORT_STACK_STEP - size;
+			void *stack = port_low_map(at, size);
+			if (stack)
+				return stack;
+		}
+	}
+	return NULL;
+}
+
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*function)(void *), void *argument)
 {
-	static uintptr_t next = STACKS;
 	pthread_attr_t own;
 	size_t size = 0;
-	uintptr_t at;
-	void *stack;
-	int state = PTHREAD_CREATE_JOINABLE, result;
-	if (attributes)
-	{
-		pthread_attr_getstacksize(attributes, &size);
-		pthread_attr_getdetachstate(attributes, &state);
-	}
+	int state = PTHREAD_CREATE_JOINABLE;
+	if (attributes && (pthread_attr_getstacksize(attributes, &size) || pthread_attr_getdetachstate(attributes, &state)))
+		return EINVAL;
 	size = port_stack_size(size);
-	at = __atomic_fetch_add(&next, size + PORT_STACK_STEP, __ATOMIC_SEQ_CST);
-	stack = at + size <= STACKS_END ? port_low_map(at, size) : NULL;
-	if (!stack)
-		return EAGAIN;
-	result = pthread_attr_init(&own);
+	int result = pthread_attr_init(&own);
+	if (result)
+		return result;
+	pthread_mutex_lock(&stack_lock);
+	void *stack = take_stack(size);
+	result = stack ? pthread_attr_setstack(&own, stack, size) : EAGAIN;
+	if (!result)
+		result = __real_pthread_create(thread, &own, function, argument);
 	if (!result)
 	{
-		result = pthread_attr_setstack(&own, stack, size);
-		if (!result)
-			result = pthread_attr_setdetachstate(&own, state);
-		if (!result)
-			result = __real_pthread_create(thread, &own, function, argument);
-		pthread_attr_destroy(&own);
+		size_t index = ((uintptr_t)stack - STACKS) / PORT_STACK_STEP;
+		stacks[index] = (struct low_stack){*thread, size, state == PTHREAD_CREATE_DETACHED};
 	}
-	if (result)
+	else if (stack)
 		munmap(stack, size);
+	pthread_mutex_unlock(&stack_lock);
+	pthread_attr_destroy(&own);
 	return result;
 }
 
 /* ---- the start ---- */
 
-/* The link's main is game code. Test drivers such as same_answers.c
-   have a native main, so their argv entries are native pointers. */
+/* The game's main reads four-byte argv entries. A native test driver
+   such as arm64_test.c reads full-width pointers. */
 #ifdef PORT_LOW_LINK
 typedef uint32_t port_low_word;
 #else
@@ -355,8 +449,7 @@ int main(int count, char **words)
 			; /* nothing else to tell it to */
 		return 125;
 	}
-	pthread_join(thread, NULL);
-	return port_low_status;
+	return pthread_join(thread, NULL) ? 125 : port_low_status;
 }
 #endif
 #endif

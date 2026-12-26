@@ -6,15 +6,17 @@ from measure.folders import ROOT
 
 # the software drawing's files in port/graphics (graphics_NAME), by its three stages
 DRAWING_STAGES = [
-    ("software pixel stage", "pixel.c plan.c plan.h combiners.c kept.c texels.c lod.h lanes.h halves.h neon.h"),
-    ("software raster stage", "triangles.c planes.c raster.c stages.h"),
+    ("software pixel stage", "pixel.c samplers.c pixel_colour.c plan.c plan_reads.c plan_colour.c plan_levels.c "
+     "plan_unchanged.c wide.c combiners.c combiners_eight.c kept.c texels.c plan.h combiners.h lod.h lanes.h halves.h "
+     "neon.h"),
+    ("software raster stage", "triangles.c planes.c raster.c raster_list.c raster_hidden.c raster_internal.h stages.h"),
     ("software drawing's queue", "queue.c queue.h bands.c meets.c threads.c census.c"),
 ]
 # a source file's stage: the first row whose beginning it has
 FILE_STAGES = [("port/graphics/graphics_" + name, "%s (graphics_%s)" % (stage, name))
                for stage, names in DRAWING_STAGES for name in names.split()] + [
     # (each a part of the file that takes it in)
-    ("port/graphics/graphics_pixel_lanes.h", "software pixel stage (graphics_plan.c)"),
+    ("port/graphics/graphics_pixel_lanes", "software pixel stage (graphics_wide.c)"),
     ("port/graphics/graphics_raster_lanes.h", "software raster stage (graphics_raster.c)"),
     ("port/graphics/graphics_shader_", "shader words (graphics_shader_*.c)"),
     ("port/graphics/graphics_program", "vertex stage (graphics_program.c)"),

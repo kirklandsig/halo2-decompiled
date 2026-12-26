@@ -1,10 +1,7 @@
-/* port/compat/console_results/unit_vectors.h: vectors made unit length, for unit_vector.cpp and
-   unit_vector_copies.cpp. */
-
-/* a vector, its length and the unit vector, as the console's float unit gives
-   them: the squares and their sums are kept to 64 bits, the root is rounded to
-   a real once. With the squares added as reals each of these lengths is one
-   step of the last bit off. */
+/* Compare a normalization routine with the console's results.
+   Each row holds a vector, its length and the unit vector as float bits.
+   Rounding the products and sums to float before taking the square root
+   moves each length by one step in the last bit. */
 static unsigned long const port_vectors[][7] =
 {
 	{ 0x3f6de45f, 0x3f4f3450, 0x3e0d883c, 0x3f9eba5a, 0x3f3fd6bf, 0x3f271788, 0x3de4442a },
@@ -21,7 +18,7 @@ static void port_normal(real (*normalize)(vector3f *), char const *what)
 {
 	int wrong = 0;
 
-	for (int i = 0; i < 8; i++)
+	for (int i = 0; i < (int)(sizeof(port_vectors) / sizeof(port_vectors[0])); i++)
 	{
 		vector3f v = *(vector3f const *)port_vectors[i];
 		real volatile length = normalize(&v);

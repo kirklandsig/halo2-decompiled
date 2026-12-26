@@ -1,5 +1,5 @@
-/* port/compat/msvc_runtime_test_sort.h: the part of msvc_runtime_test.cpp for qsort, which is the runtime's own on every
-   host. */
+/* Compare the port's qsort with the game's own quicksort, including ties.
+   Check that every entry survives and the bytes on either side stay intact. */
 
 #include "../../src/array_sort.cpp" /* the game's own sort, against which the port's is held */
 
@@ -18,8 +18,8 @@ struct sort_wide
 	long payload[8];
 };
 
-/* the test's own generator, so every host sorts the same arrays (and the
-   rand check below still starts from rand's first value) */
+/* Give every host the same arrays. Leave rand at its initial seed
+   for the runtime's separate sequence test. */
 static unsigned long sort_seed = 261;
 
 static unsigned long sort_random(void)

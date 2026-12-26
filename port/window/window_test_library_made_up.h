@@ -1,0 +1,454 @@
+/* port/window/window_test_library_made_up.h: a part of window_test_library.c,
+   the made-up library itself: one window, its events a list, one renderer, and
+   the loader's calls that hand it to the window. Any of its calls can be
+   missing or fail. */
+
+/* ---- the made-up library: one window, its events a list, one renderer
+   that says what it was last told ---- */
+
+#define FLAG_SHOWN 0x4u
+#define FLAG_FOCUS 0x200u
+#define XRGB32 0x16161804u
+#define THE_LIBRARY ((void *)(uintptr_t)0x10)
+#define THE_WINDOW ((void *)(uintptr_t)0x20)
+#define THE_RENDERER ((void *)(uintptr_t)0x30)
+#define A_TEXTURE 0x40u /* and the ones after it */
+
+struct place
+{
+	int x, y, width, height;
+};
+struct format
+{
+	uint32_t format;
+	void *palette;
+	uint8_t bits, bytes;
+};
+struct surface
+{
+	uint32_t flags;
+	struct format *format;
+	int width, height, pitch;
+	void *pixels;
+};
+struct renderer_info
+{
+	const char *name;
+	uint32_t flags, format_count, formats[16];
+	int width, height;
+};
+
+static struct
+{
+	/* what a check sets */
+	const char *lacks, *fails; /* a call the library has not; one that fails */
+	long fails_after, fails_for; /* the uses before the first failure, and how many fail (-1: all) */
+	const char *loader_says; /* the library cannot be loaded: the loader's words */
+	int no_focus, no_renderer;
+	double show_takes; /* the seconds the display takes for a frame */
+	/* the state */
+	uint32_t events[64][14], flags;
+	unsigned first, last;
+	int width, height, textures;
+	struct { int width, height; } texture[256];
+	unsigned target;    /* the texture drawn into, 0: the window */
+	struct place drawn; /* the last copy into the window */
+	unsigned long handed; /* frames the display got */
+	/* the window's place; where the library puts the window on the way back
+	   from full screen (from its old place), in how long its size is the
+	   old one again; how often it was then placed */
+	int x, y, back_x, back_y, old_width, old_height, placed;
+	double back_takes;
+	long long back_at;
+	unsigned long let_go, taken; /* how often the mouse was */
+	int captured;       /* the mouse is the window's now */
+	int displays, hidden, shown; /* the displays; how often the window was hidden and shown */
+	unsigned long given_back;    /* the pieces of memory that are free again */
+	int saver;          /* the display may go to its rest now */
+	char driver[32], drivers[64]; /* the driver asked for, and all that were started */
+	char title[128];              /* the window's title as it was last set */
+	unsigned long titles;         /* how often it was */
+	const char *no_driver; /* one that does not start */
+	long uses;
+	void *real;
+	intptr_t failure;
+} library = {.fails_for = -1};
+/* set by the random walk (window_test_library_walk.c): its own surface and
+   its own way in and out of full screen */
+static struct surface *(*other_surface)(void);
+static void (*other_fullscreen)(int on);
+static unsigned char surface_pixels[1024 * 768 * 4];
+
+static int my_start(uint32_t parts)
+{
+	snprintf(library.drivers + strlen(library.drivers), sizeof(library.drivers) - strlen(library.drivers), "[%s]",
+		library.driver);
+	return library.no_driver && strcmp(library.no_driver, library.driver) == 0 ? -1 : 0;
+}
+static void my_stop(void)
+{
+}
+static const char *my_error(void)
+{
+	return "the made-up library's reason";
+}
+static int my_set(const char *name, const char *value)
+{
+	if (strcmp(name, "SDL_VIDEODRIVER") == 0)
+		snprintf(library.driver, sizeof(library.driver), "%s", value);
+	return 1;
+}
+/* set: the library takes a while to open its window, so that the other
+   threads are sure to ask something meanwhile */
+static int slow_window;
+static void *my_window(const char *title, int x, int y, int width, int height, uint32_t flags)
+{
+	if (slow_window)
+		usleep(30000);
+	library.width = width;
+	library.height = height;
+	library.flags = FLAG_SHOWN | (library.no_focus ? 0 : FLAG_FOCUS);
+	return THE_WINDOW;
+}
+static void my_set_size(void *window, int width, int height)
+{
+	library.width = width;
+	library.height = height;
+}
+static void my_get_size(void *window, int *width, int *height)
+{
+	if (library.back_at && clock_now >= library.back_at)
+	{
+		library.back_at = 0;
+		library.width = library.old_width;
+		library.height = library.old_height;
+		library.x += library.back_x;
+		library.y += library.back_y;
+	}
+	*width = library.width;
+	*height = library.height;
+}
+static void my_minimum(void *window, int width, int height)
+{
+}
+static int my_fullscreen(void *window, uint32_t flags)
+{
+	static int old_x, old_y;
+	if (other_fullscreen)
+	{
+		other_fullscreen(flags != 0);
+		return 0;
+	}
+	if (flags)
+	{
+		old_x = library.x;
+		old_y = library.y;
+		library.old_width = library.width;
+		library.old_height = library.height;
+		library.x = library.y = 0;
+		library.width = 1024;
+		library.height = 768;
+	}
+	else
+	{
+		library.x = old_x;
+		library.y = old_y;
+		library.back_at = clock_now + (long long)(library.back_takes * 1e9);
+	}
+	return 0;
+}
+static void my_get_place(void *window, int *x, int *y)
+{
+	*x = library.x;
+	*y = library.y;
+}
+static void my_set_place(void *window, int x, int y)
+{
+	library.x = x;
+	library.y = y;
+	library.placed++;
+}
+static struct surface *my_surface(void *window)
+{
+	static struct format format = {XRGB32, NULL, 32, 4};
+	static struct surface surface;
+	if (other_surface)
+		return other_surface();
+	surface.format = &format;
+	surface.width = library.width;
+	surface.height = library.height;
+	surface.pitch = library.width * 4;
+	surface.pixels = surface_pixels;
+	return &surface;
+}
+static int my_update_surface(void *window)
+{
+	pass(library.show_takes);
+	library.handed++;
+	return 0;
+}
+static int my_event(uint32_t *event)
+{
+	if (library.first == library.last)
+		return 0;
+	memcpy(event, library.events[library.first++ % 64], 56);
+	return 1;
+}
+static int my_relative(int on)
+{
+	if (on)
+		library.taken++;
+	else
+		library.let_go++;
+	library.captured = on;
+	return 0;
+}
+static int my_saver(void)
+{
+	return library.saver;
+}
+static void my_saver_on(void)
+{
+	library.saver = 1;
+}
+static void my_saver_off(void)
+{
+	library.saver = 0;
+}
+static uint32_t my_flags(void *window)
+{
+	return library.flags;
+}
+static uint32_t my_number(void *window)
+{
+	return 1;
+}
+static const char *driver_name = "made-up";
+static const char *my_driver(void)
+{
+	return driver_name;
+}
+static int my_convert(int width, int height, uint32_t from, const void *pixels, int pitch, uint32_t to, void *out,
+	int out_pitch)
+{
+	return 0;
+}
+static void my_version(uint8_t *version)
+{
+	version[0] = 2;
+	version[1] = 30;
+	version[2] = 0;
+}
+static int my_usable(int display, struct place *place)
+{
+	const struct place all = {0, 0, 1024, 768};
+	*place = all;
+	return 0;
+}
+static void my_title(void *window, const char *title)
+{
+	snprintf(library.title, sizeof(library.title), "%s", title);
+	library.titles++;
+}
+static void my_hide(void *window)
+{
+	library.flags = (library.flags & ~FLAG_SHOWN) | 0x8u;
+	library.hidden++;
+}
+static void my_show(void *window)
+{
+	library.flags = (library.flags & ~0x8u) | FLAG_SHOWN;
+	library.shown++;
+}
+static int my_displays(void)
+{
+	return library.displays;
+}
+/* the library's pieces of memory: a program may put its own calls in the
+   place of these, and the library then asks those */
+static void my_give_back(void *piece)
+{
+	__atomic_add_fetch(&library.given_back, 1, __ATOMIC_RELAXED);
+	free(piece);
+}
+static void (*give_back)(void *) = my_give_back;
+static void my_memory(void *(**make)(size_t), void *(**make_clear)(size_t, size_t), void *(**again)(void *, size_t),
+	void (**back)(void *))
+{
+	*make = malloc;
+	*make_clear = calloc;
+	*again = realloc;
+	*back = give_back;
+}
+static int my_memory_set(void *(*make)(size_t), void *(*make_clear)(size_t, size_t), void *(*again)(void *, size_t),
+	void (*back)(void *))
+{
+	(void)make, (void)make_clear, (void)again;
+	give_back = back;
+	return 0;
+}
+static int (*event_watch)(void *, uint32_t *);
+static void my_watch(int (*call)(void *, uint32_t *), void *with)
+{
+	event_watch = call;
+}
+static void *my_renderer(void *window, int index, uint32_t kinds)
+{
+	return library.no_renderer ? NULL : THE_RENDERER;
+}
+static void my_let_go(void *renderer)
+{
+}
+static int my_renderer_info(void *renderer, struct renderer_info *info)
+{
+	info->name = "made-up";
+	info->flags = 0x2u | 0x8u; /* accelerated, and draws into textures */
+	return 0;
+}
+/* as the library documents it: the size of what is drawn into now */
+static int my_output_size(void *renderer, int *width, int *height)
+{
+	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width;
+	*height = library.target ? library.texture[library.target - A_TEXTURE].height : library.height;
+	return 0;
+}
+static void *my_texture(void *renderer, uint32_t format, int access, int width, int height)
+{
+	int number = library.textures++ % 256;
+	library.texture[number].width = width;
+	library.texture[number].height = height;
+	return (void *)(uintptr_t)(A_TEXTURE + number);
+}
+static void my_texture_gone(void *texture)
+{
+}
+static int my_texture_set(void *texture, int value)
+{
+	return 0;
+}
+static int my_texture_update(void *texture, const void *place, const void *pixels, int pitch)
+{
+	return 0;
+}
+static int my_colour(void *renderer, int red, int green, int blue, int alpha)
+{
+	return 0;
+}
+static int my_viewport(void *renderer, const struct place *place)
+{
+	return 0;
+}
+static int my_clear(void *renderer)
+{
+	return 0;
+}
+static int my_copy(void *renderer, void *texture, const struct place *from, const struct place *to)
+{
+	if (!library.target && to)
+		library.drawn = *to;
+	return 0;
+}
+static int my_target(void *renderer, void *texture)
+{
+	library.target = (unsigned)(uintptr_t)texture;
+	return 0;
+}
+static void my_present(void *renderer)
+{
+	pass(library.show_takes);
+	/* what is drawn into a texture is on no display */
+	library.handed += !library.target;
+}
+static int my_read(void *renderer, const void *place, uint32_t format, void *pixels, int pitch)
+{
+	return 0;
+}
+static int my_refresh(void *renderer, int on)
+{
+	return 0;
+}
+static int my_mode(void *window, void *mode)
+{
+	return -1;
+}
+
+/* the calls by name, and what each gives when it fails (void: it only did
+   nothing) */
+static const struct
+{
+	const char *name;
+	void *call;
+	intptr_t failure;
+	int needed; /* 1: no window without it; 2: no renderer without it */
+} calls[] = {
+	{"SDL_Init", (void *)my_start, -1, 1}, {"SDL_Quit", (void *)my_stop, 0, 1},
+	{"SDL_GetError", (void *)my_error, (intptr_t)"", 1}, {"SDL_SetHint", (void *)my_set, 0, 1},
+	{"SDL_CreateWindow", (void *)my_window, 0, 1}, {"SDL_SetWindowSize", (void *)my_set_size, 0, 1},
+	{"SDL_GetWindowSize", (void *)my_get_size, 0, 1}, {"SDL_SetWindowMinimumSize", (void *)my_minimum, 0, 1},
+	{"SDL_SetWindowFullscreen", (void *)my_fullscreen, -1, 1}, {"SDL_GetWindowSurface", (void *)my_surface, 0, 1},
+	{"SDL_UpdateWindowSurface", (void *)my_update_surface, -1, 1}, {"SDL_PollEvent", (void *)my_event, 0, 1},
+	{"SDL_SetRelativeMouseMode", (void *)my_relative, -1, 1}, {"SDL_GetWindowFlags", (void *)my_flags, 0, 1},
+	{"SDL_GetWindowID", (void *)my_number, 0, 1}, {"SDL_GetCurrentVideoDriver", (void *)my_driver, 0, 1},
+	{"SDL_ConvertPixels", (void *)my_convert, -1, 1}, {"SDL_GetVersion", (void *)my_version, 0, 1},
+	{"SDL_StopTextInput", (void *)my_stop, 0, 0}, {"SDL_GetDisplayUsableBounds", (void *)my_usable, -1, 0},
+	{"SDL_SetWindowTitle", (void *)my_title, 0, 0}, {"SDL_HideWindow", (void *)my_hide, 0, 0},
+	{"SDL_GetWindowPosition", (void *)my_get_place, 0, 0}, {"SDL_SetWindowPosition", (void *)my_set_place, 0, 0},
+	{"SDL_CreateRenderer", (void *)my_renderer, 0, 2}, {"SDL_DestroyRenderer", (void *)my_let_go, 0, 2},
+	{"SDL_GetRendererInfo", (void *)my_renderer_info, -1, 2},
+	{"SDL_GetRendererOutputSize", (void *)my_output_size, -1, 2}, {"SDL_CreateTexture", (void *)my_texture, 0, 2},
+	{"SDL_DestroyTexture", (void *)my_texture_gone, 0, 2}, {"SDL_UpdateTexture", (void *)my_texture_update, -1, 2},
+	{"SDL_SetTextureBlendMode", (void *)my_texture_set, -1, 2}, {"SDL_SetRenderDrawColor", (void *)my_colour, -1, 2},
+	{"SDL_RenderSetViewport", (void *)my_viewport, -1, 2}, {"SDL_RenderClear", (void *)my_clear, -1, 2},
+	{"SDL_RenderCopy", (void *)my_copy, -1, 2}, {"SDL_RenderPresent", (void *)my_present, 0, 2},
+	{"SDL_RenderReadPixels", (void *)my_read, -1, 2}, {"SDL_SetTextureScaleMode", (void *)my_texture_set, -1, 0},
+	{"SDL_RenderSetVSync", (void *)my_refresh, -1, 0}, {"SDL_GetWindowDisplayMode", (void *)my_mode, -1, 0},
+	{"SDL_SetRenderTarget", (void *)my_target, -1, 0}, {"SDL_IsScreenSaverEnabled", (void *)my_saver, 0, 0},
+	{"SDL_EnableScreenSaver", (void *)my_saver_on, 0, 0}, {"SDL_DisableScreenSaver", (void *)my_saver_off, 0, 0},
+	{"SDL_ShowWindow", (void *)my_show, 0, 0}, {"SDL_GetNumVideoDisplays", (void *)my_displays, -1, 0},
+	{"SDL_GetMemoryFunctions", (void *)my_memory, 0, 0}, {"SDL_SetMemoryFunctions", (void *)my_memory_set, -1, 0},
+	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}};
+#define CALLS (sizeof(calls) / sizeof(calls[0]))
+
+/* the call that fails: through to the made-up one but for its failures
+   (none takes more words than eight) */
+typedef intptr_t (*any_call)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
+static intptr_t failing_call(intptr_t a, intptr_t b, intptr_t c, intptr_t d, intptr_t e, intptr_t f, intptr_t g,
+	intptr_t h)
+{
+	long use = library.uses++ - library.fails_after;
+	if (use >= 0 && (library.fails_for < 0 || use < library.fails_for))
+		return library.failure;
+	return ((any_call)library.real)(a, b, c, d, e, f, g, h);
+}
+
+void *__wrap_dlopen(const char *name, int flags);
+void *__wrap_dlsym(void *from, const char *name);
+int __wrap_dlclose(void *from);
+char *__wrap_dlerror(void);
+void *__wrap_dlopen(const char *name, int flags)
+{
+	return library.loader_says ? NULL : THE_LIBRARY;
+}
+void *__wrap_dlsym(void *from, const char *name)
+{
+	unsigned i;
+	for (i = 0; i < CALLS && strcmp(calls[i].name, name) != 0; i++)
+		;
+	if (i == CALLS || (library.lacks && strcmp(library.lacks, name) == 0))
+		return NULL;
+	if (library.fails && strcmp(library.fails, name) == 0)
+	{
+		library.real = calls[i].call;
+		library.failure = calls[i].failure;
+		return (void *)failing_call;
+	}
+	return calls[i].call;
+}
+int __wrap_dlclose(void *from)
+{
+	return 0;
+}
+char *__wrap_dlerror(void)
+{
+	return (char *)library.loader_says;
+}

@@ -117,7 +117,7 @@ class VolumeAnswer(DeviceAnswer):
         """The player's own path: the reads since the walk test, a point every VOLUME_SPACING, begun again after a jump."""
         if self.keeper is not None:
             self.keeper.update(samples)
-        since = getattr(view, "walked_at", None)
+        since = view.walked_at
         points, last = [], None
         for k, (second, v) in enumerate(samples):
             p, d = v[self.cols["point"]], v[self.cols["direction"]]

@@ -38,8 +38,8 @@ static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 		{PORT_GAME_PLACE_END, 0xf3144000}, {0xf4000000, 0x100000000},
 		{0x10000, PORT_GAME_PLACE}
 	};
-	/* First skip quickly across a large occupied range. Return for
-	   the smaller gaps on the second pass, even without /proc. */
+	/* Try at 1 MB intervals first, then look in the gaps at each
+	   16 KB boundary. Both passes work without reading /proc. */
 	static const uintptr_t steps[] = {0x100000, 0x4000};
 	for (unsigned pass = 0; pass < sizeof(steps) / sizeof(*steps); pass++)
 		for (unsigned i = 0; i < sizeof(ranges) / sizeof(*ranges); i++)

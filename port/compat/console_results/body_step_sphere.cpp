@@ -1,5 +1,4 @@
-// port/compat/console_results/body_step_sphere.cpp: the angle that a rigid body turned in a physics step, for a sphere
-// (src/havok_sphere_solver_results.cpp).
+// Check the angle swept by a sphere in one tick. Interpolation uses the sphere's saved angular velocity.
 
 #include "../../../src/havok_sphere_solver_results.cpp"
 #include "check.h"

@@ -1,21 +1,9 @@
-/* port/compat/reciprocal_block_test.c: the five routines of msvc_runtime.c
-   that stand where the game's assembly blocks had the processor's approximate
-   reciprocal (the names in compat/msvc.h). reciprocal_test.py builds it,
-   links it with the runtime and runs it.
-
-   A routine is called in an instruction's place, so it must be the
-   instruction to everything around it. Each call is made twice from one
-   state of the whole processor: once to a routine that does nothing, once to
-   the port's. The two states afterwards must be the same in every register,
-   the flags, the stack's place, the float unit and the control word, but for
-   the result: the processor's own word without the setting, the table's word
-   (compat/reciprocal.h) with it, and in the scalar forms the result
-   register's three other elements kept.
-
-   On a processor of the maker the tables were measured on, the two words are
-   the same, and the results cannot say which way a call went. A mark in the
-   unused stack below the caller says it: the instruction leaves it, and the
-   way through the table saves the processor's state over it. */
+/* Check the five routines that replace reciprocal instructions in
+   assembly blocks. Run each from the same processor state as an empty
+   routine and compare every register and flag except the result.
+   Check the result against the instruction or the table as selected.
+   A mark below the stack shows whether the routine saved registers
+   for a table lookup even when both paths give the same answer. */
 
 #include <stdio.h>
 #include <string.h>
@@ -151,9 +139,13 @@ static unsigned int processor_reciprocal(unsigned int word)
 }
 
 static unsigned int seed = 0x2f6e2b1;
-static unsigned int next(void) { seed = seed * 1664525 + 1013904223; return seed ^ seed >> 15; }
+static unsigned int next(void)
+{
+	seed = seed * 1664525 + 1013904223;
+	return seed ^ seed >> 15;
+}
 
-/* nought, the infinite, the tiny, what is not a number, and ordinary reals */
+/* Signed zeros, infinities, NaNs, subnormals and normal inputs. */
 static const unsigned int special[] =
 {
 	0x00000000, 0x80000000, 0x7f800000, 0xff800000, 0x7fc00000, 0x7f800001, 0x00000001, 0x807fffff,
@@ -208,7 +200,10 @@ static void fill(struct registers *in, unsigned int arguments[4], const struct r
 		in->xmm[0][lane] = arguments[lane];
 	}
 	if (routine->from)
-		in->pushed = arguments[0], in->xmm[0][0] = next();
+	{
+		in->pushed = arguments[0];
+		in->xmm[0][0] = next();
+	}
 }
 
 /* whether a call left every register, flag and the stack as a call of an

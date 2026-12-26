@@ -24,7 +24,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../../graphics/graphics_pixel.c"
+#include "../../graphics/graphics_plan.h"
 #include "test_random.h"
 #include "test_target.h"
 

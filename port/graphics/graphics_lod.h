@@ -3,11 +3,12 @@
    (a cube map at a direction, a flat texture or a cube map at dot
    products, a cube map at a reflection). Written once and compiled
    for each: graphics_plan.h includes it with each step as single-precision
-   C arithmetic (the software path; graphics_plan.c once more on four
-   pixels at once), graphics_shader_texture.c with each step as
-   a SPIR-V instruction marked NoContraction (the drawing backend's
-   fragment shader). So both take the same steps in the same order, and
-   choose the same face, the same filter and the same level.
+   C arithmetic (the software path; graphics_plan_levels.c and
+   graphics_pixel_lanes_levels.h once more on several pixels at once),
+   graphics_shader_lod.c with each step as a SPIR-V instruction marked
+   NoContraction (the drawing backend's fragment shader). So both take the
+   same steps in the same order, and choose the same face, the same filter
+   and the same level.
 
    The includer defines, before the include:
      LOD_T                a value: a float, or an instruction's id
@@ -24,7 +25,7 @@
    name here may be s: that is the leading parameter's name in the shader.
 
    What the game's code shows is in graphics_pixel.c (the texture modes its
-   programs use, the order of a cube map's faces); the rules here are the
+   programs use) and graphics_samplers.c (a cube map's faces); the rules here are the
    port's own choices where it shows no value (port/graphics/README.md):
    the vector a dot-product mode reads from an earlier stage's texel is
    taken as the same at the pixel's neighbours, so a lookup's place changes

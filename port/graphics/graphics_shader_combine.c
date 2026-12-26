@@ -79,7 +79,7 @@ static uint32_t port_shader_dot3(struct port_spirv *s, uint32_t const a[3], uint
 	return port_add(s, port_add(s, port_mul(s, a[0], b[0]), port_mul(s, a[1], b[1])), port_mul(s, a[2], b[2]));
 }
 
-/* an input's mapping (graphics_pixel.c's port_map) */
+/* an input's mapping (graphics_pixel_colour.c's port_map) */
 static uint32_t port_shader_map_input(struct port_spirv *s, uint32_t value, unsigned mapping)
 {
 	uint32_t c;

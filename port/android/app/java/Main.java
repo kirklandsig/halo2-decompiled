@@ -1,3 +1,6 @@
+// Run the launcher in its own process, separate from the game.
+// One worker checks, copies and deletes files. Only the UI thread updates
+// the buttons and shows the result.
 package io.github.kirklandsig.halo2port;
 
 import android.app.*;
@@ -10,6 +13,7 @@ import android.widget.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.*;
+import java.util.function.LongSupplier;
 
 public final class Main extends Activity {
     private static final int PICK = 1, PLAY = 2, PICK_PACKS = 3;
@@ -136,20 +140,37 @@ public final class Main extends Activity {
                 busy = false;
                 installed = ready;
                 status.setText(message != null ? message : text);
+                message = null;
                 buttons();
             });
         });
     }
 
-    private void forget() {
-        String tree = preferences.getString("tree", null);
-        if (tree != null) {
-            preferences.edit().remove("tree").commit();
-            try {
-                getContentResolver().releasePersistableUriPermission(Uri.parse(tree), READ);
-            } catch (SecurityException revoked) {
-                // The player or the document provider already withdrew access.
-            }
+    // A restart must see the folder and the kind of copy that go together.
+    private void remember(String tree, boolean packs) throws IOException {
+        String previous = preferences.getString("tree", null);
+        boolean previousPacks = preferences.getBoolean("packs", false);
+        SharedPreferences.Editor edit = preferences.edit();
+        if (tree == null)
+            edit.remove("tree").remove("packs");
+        else
+            edit.putString("tree", tree).putBoolean("packs", packs);
+        if (!edit.commit()) {
+            // commit updates the in-memory values even if the write fails.
+            preferences.edit().putString("tree", previous).putBoolean("packs", previousPacks).apply();
+            if (tree != null && !tree.equals(previous))
+                release(tree);
+            throw new IOException();
+        }
+        if (previous != null && !previous.equals(tree))
+            release(previous);
+    }
+
+    private void release(String tree) {
+        try {
+            getContentResolver().releasePersistableUriPermission(Uri.parse(tree), READ);
+        } catch (SecurityException revoked) {
+            // The player or the document provider already withdrew access.
         }
     }
 
@@ -157,7 +178,7 @@ public final class Main extends Activity {
         return path.equals(GameFiles.level) ? getString(R.string.level) : getString(R.string.missing, path);
     }
 
-    // Copies the game's files, or with PACKS map packs beside those that are there.
+    // Check the selection before replacing the saved request to continue a copy.
     private void copy(Uri tree, boolean picked, boolean packs) {
         copy = new Copy(parent);
         checking();
@@ -174,19 +195,15 @@ public final class Main extends Activity {
                 } else {
                     if (picked)
                         getContentResolver().takePersistableUriPermission(tree, READ);
-                    if (!tree.toString().equals(preferences.getString("tree", null))) {
-                        forget();
-                        preferences.edit().putString("tree", tree.toString()).commit();
-                    }
-                    preferences.edit().putBoolean("packs", packs).commit();
+                    remember(tree.toString(), packs);
                     // The port keeps working maps and saves on internal storage.
                     long reserve = 2L << 30;
-                    long available = parent.getUsableSpace() - reserve;
+                    LongSupplier available = () -> parent.getUsableSpace() - reserve;
                     if (packs)
                         copy.add(source, tree.toString(), available, this::progress);
                     else
                         copy.run(source, tree.toString(), available, this::progress);
-                    forget();
+                    remember(null, false);
                 }
             } catch (Copy.NoRoom error) {
                 note = getString(R.string.space, Formatter.formatFileSize(this, error.shortfall));
@@ -204,6 +221,7 @@ public final class Main extends Activity {
         nextUpdate = now + 200;
         runOnUiThread(() -> {
             progress.setIndeterminate(false);
+            // The progress bar in the launcher layout has 1,000 steps.
             progress.setProgress((int)(1000.0 * (total - left) / total));
             status.setText(getString(R.string.copying, Formatter.formatFileSize(this, left)));
         });
@@ -214,7 +232,7 @@ public final class Main extends Activity {
         worker.execute(() -> {
             try {
                 new Copy(parent).delete();
-                forget();
+                remember(null, false);
                 done(null);
             } catch (IOException | RuntimeException error) {
                 done(getString(R.string.failed));
@@ -260,6 +278,7 @@ public final class Main extends Activity {
     }
 
     private void share() {
+        String snapshot = last;
         worker.execute(() -> {
             String driver;
             try {
@@ -272,7 +291,7 @@ public final class Main extends Activity {
             try {
                 build += " " + getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
-            String log = last.isEmpty() ? new LastRun(getFilesDir()).read() : last;
+            String log = snapshot.isEmpty() ? new LastRun(getFilesDir()).read() : snapshot;
             String report = Report.make(build, Build.MODEL, Build.VERSION.RELEASE, driver, log);
             Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report);
             runOnUiThread(() -> startActivity(Intent.createChooser(send, getString(R.string.share))));

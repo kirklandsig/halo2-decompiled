@@ -726,7 +726,7 @@ static int port_package_behind(const char *console_path, struct port_package *pa
 	pthread_mutex_lock(&port_packs_lock);
 	searched = port_packs != NULL;
 	pthread_mutex_unlock(&port_packs_lock);
-	/* the start asks for the pack of a kept copy before the game has searched (port_copies_compare, drives.c) */
+	/* the start asks for the pack of a kept copy before the game has searched (port_copies_compare, map_copies.c) */
 	if (!searched)
 		port_packs_search(0);
 	console_path += place;

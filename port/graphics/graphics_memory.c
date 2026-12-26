@@ -19,8 +19,8 @@
 #include "../runtime/host_memory.h"
 
 #ifdef _WIN32
-/* what the system says of the program's memory (kernel32's; its plain
-   sister is the runtime's own there, for the game) */
+/* what the system says of the program's memory: kernel32's own call (the
+   older one of nearly this name is the runtime's there, for the game) */
 struct port_system_memory
 {
 	uint32_t length, load;
@@ -29,7 +29,7 @@ struct port_system_memory
 __declspec(dllimport) int __stdcall GlobalMemoryStatusEx(struct port_system_memory *memory);
 #endif
 
-/* ---- the window ---- */
+/* ---- the memory's two views, and the blocks in use ---- */
 
 #define PORT_VIDEO_LENGTH (PORT_VIDEO_PHYSICAL_END - PORT_VIDEO_PHYSICAL_START)
 
@@ -200,11 +200,22 @@ void *port_video_pointer(DWORD physical)
 
 /* ---- the program's own addresses ---- */
 
+#ifndef _WIN32
+/* The megabytes of addresses a 32-bit program has on Linux: 4 GB, or 3 where the
+   system itself is a 32-bit one. The first thread's stack lies at their end, so
+   this is looked at once as the program starts: another thread's stack may lie
+   anywhere */
+static unsigned port_addresses_all;
+__attribute__((constructor(102))) static void port_addresses_count(void)
+{
+	int here;
+	port_addresses_all = (uintptr_t)&here > 0xc0000000u ? 4096 : 3072;
+}
+#endif
+
 /* Whether the program has so many megabytes of addresses left, as the system
-   counts them. (Taking them to see would leave a driver without, for a moment,
-   just where there are few.) A 32-bit program on Linux has 4 GB, its stack at
-   their end, or 3 where the system itself is a 32-bit one; 1 where nothing can
-   be told */
+   counts them; 1 where nothing can be told. (Taking them to see would leave a
+   driver without, for a moment, just where there are few.) Any thread may ask */
 int port_addresses_left(unsigned megabytes)
 {
 #ifdef _WIN32
@@ -216,9 +227,8 @@ int port_addresses_left(unsigned megabytes)
 	unsigned long pages = 0;
 	FILE *counts = sizeof(void *) == 4 ? fopen("/proc/self/statm", "r") : NULL;
 	int const read = counts && fscanf(counts, "%lu", &pages) == 1;
-	unsigned const all = (uintptr_t)&pages > 0xc0000000u ? 4096 : 3072;
 	if (counts)
 		fclose(counts);
-	return !read || (pages >> 8) + megabytes <= all;
+	return !read || (pages >> 8) + megabytes <= port_addresses_all;   /* (256 pages of 4 KB are a megabyte) */
 #endif
 }

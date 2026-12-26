@@ -1,6 +1,9 @@
+// Check controller state across a pause and device changes.
+// Record the snapshots and motor requests that would cross the Android bridge.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
+import android.os.Vibrator;
 import java.util.Arrays;
 
 class Overlay {
@@ -14,7 +17,8 @@ class Overlay {
 class Bridge {
     static int[][] states = new int[4][];
     static void pad(int slot, int[] state) { states[slot] = state; }
-    static int rumble(int slot) { return 0; }
+    static int force;
+    static int rumble(int slot) { return slot == 0 ? force : 0; }
     static boolean film(boolean tap) { return false; }
 }
 
@@ -36,5 +40,21 @@ public class PadsTest {
                 assert Arrays.equals(Bridge.states[i], new int[13]);
         }
         System.out.println("PASS neutral touch and four controllers on pause, two removed in background");
+
+        pads.listen();
+        int stops = Vibrator.stops;
+        pads.poll();
+        pads.poll();
+        assert Vibrator.stops == stops;
+        Bridge.force = 65535;
+        pads.poll();
+        pads.poll();
+        assert Vibrator.pulses == 2 && Vibrator.stops == stops;
+        Bridge.force = 0;
+        pads.poll();
+        pads.poll();
+        assert Vibrator.stops == stops + 1;
+        pads.pause();
+        System.out.println("PASS repeated pulses, one stop and no idle motor requests");
     }
 }

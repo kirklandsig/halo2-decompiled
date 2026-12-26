@@ -259,7 +259,8 @@ static int host(const char *directory)
    src/network_session_host_and_peers.cpp, at state_payload): the join's start at
    +0x1e8, the time the channel to the host connected at +0x1ec (0 until then)
    and the join requests sent at +0x1f0; and whether the host's membership came
-   (value4c and update_count set, network_session_update_joining 0x617c0) */
+   (membership_version and update_count set, network_session_update_joining
+   0x617c0) */
 struct join_view
 {
 	long state, connected_after, requests, members;

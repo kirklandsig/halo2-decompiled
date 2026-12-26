@@ -1,7 +1,8 @@
-/* port/compat/not_x86/arm64_test.c: the other side of arm64_test.py: ordinary 64-bit C, as the port's own files would be.
-   It calls arm64_test_game.cpp and one file of the game (src/array_sort.cpp), and they call it. low_memory.c puts what
-   it hands over below 4 GB. */
+/* Check calls between native AArch64 C and game code with four-byte
+   pointers. The C side calls arm64_test_game.cpp and the game's array
+   sort. Both call back into C using memory and stacks below 4 GB. */
 #include <pthread.h>
+#include <semaphore.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,7 @@
 
 #include "arm64_test.h"
 
+enum { record_count = 1000 };
 static int checks, failures;
 
 static void check(const char *what, int good)
@@ -75,9 +77,11 @@ int dirty_index(const int *numbers, int index, _Bool twice);
 
 static _Bool by_key(const void *a, const void *b, const void *context)
 {
-	++*(int *)HIGH(int, *(const uint32_t *)context);
+	++*HIGH(int, *(const uint32_t *)context);
 	return ((const struct test_record *)a)->key > ((const struct test_record *)b)->key; /* whether a comes after b */
 }
+
+enum { stack_sum = 30 + 3 + 'x' + 'y' + 'c' };
 
 static void *thread(void *argument)
 {
@@ -99,12 +103,15 @@ static void sorting(struct test_record *records)
 {
 	int i, called = 0, sorted = 1;
 	uint32_t context = LOW(&called);
-	for (i = 0; i < 1000; i++)
-		records[i].key = (i * 7919) % 1009, records[i].next = LOW(&records[i]);
-	array_quicksort(records, 1000, sizeof *records, by_key, &context);
-	for (i = 1; i < 1000; i++)
+	for (i = 0; i < record_count; i++)
+	{
+		records[i].key = (i * 7919) % 1009;
+		records[i].next = LOW(&records[i]);
+	}
+	array_quicksort(records, record_count, sizeof *records, by_key, &context);
+	for (i = 1; i < record_count; i++)
 		sorted = sorted && records[i - 1].key <= records[i].key;
-	check("a file of the game's own sorts 1000 records in low memory and calls a C function through a pointer", sorted && called > 1000);
+	check("a file of the game's own sorts 1000 records in low memory and calls a C function through a pointer", sorted && called > record_count);
 }
 
 static void values_one_by_one(void)
@@ -129,16 +136,91 @@ static void values_one_by_one(void)
 
 static void lists(struct test_record *records)
 {
-	int from_thread = 0;
-	pthread_t other;
-	records[0].key = 5, records[0].next = LOW(&records[1]), records[0].text = LOW(strcpy(malloc(4), "A"));
-	records[1].key = 6, records[1].next = 0, records[1].text = LOW("B");
+	char *text = malloc(sizeof("A"));
+	if (!text)
+	{
+		check("allocate the list text", 0);
+		return;
+	}
+	records[0] = (struct test_record){5, LOW(&records[1]), LOW(strcpy(text, "A"))};
+	records[1] = (struct test_record){6, 0, LOW("B")};
 	check("the game walks a list that C made", game_sum(&records[0]) == 5 + 6 + 'A' + 'B');
 	check("C walks a list of the game's data", c_sum(game_records()) == 1 + 3 + 'a' + 'c');
-	check("C walks a list on the game's stack", game_sum_of_own_stack() == 30 + 3 + 'x' + 'y' + 'c');
-	pthread_create(&other, NULL, thread, &from_thread);
-	pthread_join(other, NULL);
-	check("the same in another thread", from_thread == 30 + 3 + 'x' + 'y' + 'c');
+	check("C walks a list on the game's stack", game_sum_of_own_stack() == stack_sum);
+	free(text);
+}
+
+/* A standalone link has 256 MB for all stacks. Keep one worker alive
+   while the others use more than that in succession. */
+static pthread_mutex_t hold = PTHREAD_MUTEX_INITIALIZER;
+
+static void *held_thread(void *argument)
+{
+	pthread_mutex_lock(&hold);
+	pthread_mutex_unlock(&hold);
+	return thread(argument);
+}
+
+static void stack_reuse(void)
+{
+	pthread_t held, other;
+	enum { runs = 300 };
+	int i, first = 0, sum;
+	pthread_mutex_lock(&hold);
+	if (pthread_create(&held, NULL, held_thread, &first))
+	{
+		pthread_mutex_unlock(&hold);
+		check("start the waiting thread", 0);
+		return;
+	}
+	for (i = 0; i < runs; i++)
+	{
+		sum = 0;
+		if (pthread_create(&other, NULL, thread, &sum))
+			break;
+		if (pthread_join(other, NULL))
+			exit(1);
+		if (sum != stack_sum)
+			break;
+	}
+	pthread_mutex_unlock(&hold);
+	if (pthread_join(held, NULL))
+		exit(1);
+	check("reuse joined stacks while another thread still owns its stack", i == runs && first == stack_sum);
+}
+
+static sem_t finished;
+
+static void *detached_thread(void *unused)
+{
+	if (sem_post(&finished))
+		exit(1);
+	return unused;
+}
+
+/* Test both ways the port detaches a thread. Wait for each to run so
+   that a backlog of live threads cannot exhaust the stack area. */
+static void detached_stacks(void)
+{
+	enum { runs = 300 };
+	pthread_attr_t attr;
+	if (sem_init(&finished, 0, 0) || pthread_attr_init(&attr) ||
+		pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED))
+		exit(1);
+	int i;
+	for (i = 0; i < runs; i++)
+	{
+		pthread_t other;
+		if (pthread_create(&other, i % 2 ? &attr : NULL, detached_thread, NULL))
+			break;
+		if (!(i % 2) && pthread_detach(other))
+			exit(1);
+		if (sem_wait(&finished))
+			exit(1);
+	}
+	pthread_attr_destroy(&attr);
+	sem_destroy(&finished);
+	check("reuse detached stacks after their threads finish", i == runs);
 }
 
 static void records_by_value(void)
@@ -187,12 +269,17 @@ static void as_on_a_pc(void)
 
 int main(void)
 {
-	struct test_record *records = calloc(1000, sizeof *records);
+	struct test_record *records = calloc(record_count, sizeof *records);
 	setvbuf(stdout, NULL, _IONBF, 0);
 	memory_and_sizes(records);
+	if (!records)
+		return 1;
 	sorting(records);
 	values_one_by_one();
 	lists(records);
+	free(records);
+	stack_reuse();
+	detached_stacks();
 	records_by_value();
 	any_number_of_values();
 	before_main();

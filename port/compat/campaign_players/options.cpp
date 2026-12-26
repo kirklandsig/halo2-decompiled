@@ -11,7 +11,7 @@ static bool campaign_is_valid(long players)
 	static s_game_options options;
 	memset(&options, 0, sizeof(options));
 	options.game_type = _game_state_campaign;
-	options.ticks_per_second = 30;
+	options.ticks_per_second = TEST_TICKS_PER_SECOND;
 	strcpy(options.map_path, "a");
 	options.is_cooperative = players > 1;
 	options.machine_mask = 1;
@@ -20,7 +20,7 @@ static bool campaign_is_valid(long players)
 	for (long i = 0; i < players; i++)
 	{
 		options.players[i].active = true;
-		options.players[i].index = (short)(i % 4);
+		options.players[i].index = (short)(i % MOST_PLAYERS);
 		options.players[i].machine = options.machines[0];
 		memset(&options.players[i].id, 1 + i, sizeof(options.players[i].id));
 	}
@@ -30,6 +30,6 @@ static bool campaign_is_valid(long players)
 void campaign_test()
 {
 	for (setting = 2; setting <= 4; setting++)
-		for (long players = 1; players <= 5; players++)
+		for (long players = 1; players <= MOST_PLAYERS + 1; players++)
 			check(campaign_is_valid(players) == (players <= setting), "the options of a campaign", setting, players);
 }

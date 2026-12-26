@@ -1,16 +1,13 @@
-// port/compat/console_results/path_round_an_obstacle.cpp: a path round an obstacle
-// (src/path_obstacles_and_smoothing.cpp): the lengths of four functions, and the choice between two corners.
+// Check how a path goes around an obstacle. Rounding a length too soon can change which corner the actor
+// chooses.
 
 #include "../../../src/path_obstacles_and_smoothing.cpp"
 #include <string.h>
 #include "check.h"
 
-/* sixteen reals, and the thirteen words the console's own code of four
-   functions of the obstacle paths makes of them in the calls below. The
-   console adds the two squares of a length on its float unit and takes the
-   root of the unrounded sum; where a direction has just been taken from two
-   points it squares the second part by the difference it still holds
-   unrounded; and it compares two sums of roots it never rounds. */
+/* Each row holds 16 inputs followed by 13 results from four functions. The console keeps the
+   second coordinate difference unrounded when squaring it. It takes the root of the unrounded
+   sum of squares and compares paths before rounding their lengths. */
 static unsigned long const port_paths[][29] =
 {
 	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,
@@ -35,10 +32,12 @@ static unsigned long const port_paths[][29] =
 	  0x3f7ff944, 0xbc6ae57a, 0x3f7f9270, 0x3d6cbf7e, 0x401666b5 }
 };
 
-/* three functions of other files that the game's file only names; the first
-   is the game's own, the other two are not reached with a result that the
-   rows below depend on */
-inline void point2f_set(point2f *point, real x, real y) { point->x = x; point->y = y; }
+/* Only point2f_set affects the results for these paths. */
+inline void point2f_set(point2f *point, real x, real y)
+{
+	point->x = x;
+	point->y = y;
+}
 real normalize2d(point2f *v) { return 1.0f; }
 real vector2f_signed_angle_between(vector2f const *a, vector2f const *b) { return 0.25f; }
 

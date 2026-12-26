@@ -29,7 +29,8 @@ folder of `port/` into the game. Nothing here is a part of the port.
 | `vulkan_watch_card.c` | the cards it plays: limits, features, formats, kinds of memory, queue families |
 | `vulkan_watch_objects.c` | the objects a program made, and the order of the reads and writes of each |
 | `vulkan_watch_memory.c` | images, buffers and the memory under them |
-| `vulkan_watch_commands.c`, `vulkan_watch_draw.c` | the recorded commands: passes, barriers, clears, copies; shaders, pipelines, sets, draws, queries |
+| `vulkan_watch_shaders.c` | shaders and pipelines, held to the rules; the finished code a driver keeps of them |
+| `vulkan_watch_commands.c`, `vulkan_watch_draw.c` | the recorded commands: passes, barriers, clears, copies; bound pipelines and sets, draws, queries |
 | `vulkan_watch_submit.c` | what is given to the card: queue, fences, command buffers |
 | `watch_bridge.c` | what a test program asks the stand-in and tells it while it runs |
 | `rules_test.c` | a program that breaks one rule a run, so that `test.py` sees each reported, and one run that keeps them all |

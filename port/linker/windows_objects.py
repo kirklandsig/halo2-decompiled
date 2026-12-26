@@ -97,37 +97,6 @@ def pe_reader(path, code_only=False):
 PE_CODE_FLAGS = 0x00000020 | 0x20000000
 
 
-def follows_call(before):
-    """Whether an address follows a call instruction, by the 7 bytes before it, and so is a return address: a call by
-    displacement, or through a register or memory in each of its forms. Data on a stack seldom does."""
-    if len(before) != 7:
-        return False
-    if before[2] == 0xE8:
-        return True
-    for length in range(2, 8):
-        at = 7 - length
-        if before[at] != 0xFF:
-            continue
-        modrm = before[at + 1]
-        mod, reg, rm = modrm >> 6, (modrm >> 3) & 7, modrm & 7
-        if reg != 2:
-            continue
-        size = 2
-        if mod != 3 and rm == 4:
-            size += 1                                   # a SIB byte
-            if mod == 0 and (before[at + 2] & 7) == 5:
-                size += 4                               # [index*scale + disp32]
-        if mod == 0 and rm == 5:
-            size += 4                                   # [disp32]
-        elif mod == 1:
-            size += 1
-        elif mod == 2:
-            size += 4
-        if size == length:
-            return True
-    return False
-
-
 def windows_map(map_file):
     """lld-link's map: [(address, name)] sorted, and {name: the object or library that defines it}."""
     rows, owner = [], {}
@@ -143,15 +112,6 @@ def windows_map(map_file):
             owner.setdefault(parts[1], parts[-1])
     rows.sort()
     return rows, owner
-
-
-def windows_where(rows, keys, dem, address):
-    """An address of the Windows image by the map's name at or before it."""
-    i = bisect.bisect_right(keys, address) - 1
-    if i < 0 or address - rows[i][0] >= 0x100000:
-        return "0x%08x (outside the image's names)" % address
-    name = rows[i][1]
-    return "%s+0x%x" % (dem.get(name, name), address - rows[i][0])
 
 
 def coff_section(path, name):
@@ -192,9 +152,14 @@ class WindowsCode(ImageCode):
     def function(self, address):
         at = address - self.delta
         i = bisect.bisect_right(self.keys, at) - 1
-        if i < 0 or at - self.rows[i][0] >= 0x100000:
+        if at < WINDOWS_BASE or i < 0 or at - self.rows[i][0] >= 0x100000:     # (the map has the names nobody defines at 0)
             return None
         start, name = self.rows[i]
         if name not in self.names:
             self.names[name] = demangle_all([name]).get(name, name)
         return start + self.delta, self.names[name], self.owner.get(name)
+
+    def place(self, address):
+        """An address in words, or None outside the program's functions."""
+        function = self.function(address)
+        return function and "%s+0x%x" % (function[1], address - function[0])

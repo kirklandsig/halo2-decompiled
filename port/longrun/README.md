@@ -12,17 +12,15 @@ something, and has a PC that sleeps. This folder tries all of that:
 | `campaign.py` | holds a campaign's saves against the game's own rules | the same |
 | `keys.py` | presses every key and button of the window's default map in a real game, and checks what the game did | the same |
 
-No script opens a window you can see. Contents:
+No script opens a window you can see. Their parts:
 
-- [Counters that come round](#counters-that-come-round)
-- [Counters that need no care](#counters-that-need-no-care)
-- [An evening, played by a program](#an-evening-played-by-a-program)
-- [Four players](#four-players)
-- [What a player and a PC do to it](#what-a-player-and-a-pc-do-to-it)
-- [What holds the addresses](#what-holds-the-addresses)
-- [A campaign, held against the game's own rules](#a-campaign-held-against-the-games-own-rules)
-- [What the game asks for when a gamepad goes](#what-the-game-asks-for-when-a-gamepad-goes)
-- [Every key, in a real game](#every-key-in-a-real-game)
+| Folder | What is in it |
+| --- | --- |
+| `person/` | the made-up player: what it reads of the running game (`reading.py`, `screens.py`, `body.py`), its hands (`hands.py`, `keyboard.py`), and the ways it knows (`menus.py`, `games.py` and one file for each kind of trouble) |
+| `rules/` | what must come of each thing: every rule gives the faults it finds |
+| `starts/` | one start of the game as a player's start file does it, on Linux and under Wine, and the options of `trouble.py` and `keys.py` |
+| `tests/` | the checks of `evening_test.py`, by subject |
+| `host/` | what is put before the game, or tries that: a clock, a sound card, gamepads |
 
 ## Counters that come round
 
@@ -91,7 +89,7 @@ window's keyboard would take one of them otherwise. The word after `evening.py` 
 | `maps` | the campaign begun and left, then one short split screen game after another, each on the next map of the list: what each new map adds to the memory and keeps |
 | `four`, `two` | split screen with four gamepads (or two), games of 6 minutes, each on the next map; half way through, one gamepad is out for 30 seconds in the middle of a game |
 | `row4`, `row2` | ten games of a minute in a row on one map, with four gamepads or two, measured in the lobby after each: what a game keeps when it is over |
-| `again` | the game started once more on the drives an evening left (`--port-root`, and the evening's `OUT` in place of the seconds): the saved player, the settings and the campaign must be as they were left |
+| `again` | the game started once more on the drives an evening left (both runs with the same `--port-root`, the evening with `--keep-run-files`, or `link.py` deletes what it saved; the evening's `OUT` in place of the seconds): the saved player, the settings and the campaign must be as they were left |
 
 It waits for the screen each press is meant for, read from the running game, so a slow machine only makes
 it slower. A press with no answer is made again and counted as lost. What it leaves in `OUT`:
@@ -120,14 +118,14 @@ reads and loses, in place of the script. `pads.py` makes them from terminal pair
 `HALO2_PORT_INPUT_DIR` to an empty folder, `LD_PRELOAD` to the library `pads.build(FOLDER)` makes, and no
 gamepad script. `plugs` wants its first gamepad to be player one, so give it no window: the window opens
 before the game asks for its gamepads, and its keyboard then has the first port, whatever is plugged in.
-These gamepads hold a button for 0.9 seconds: the game reads a gamepad once a frame, so a press that
-begins and ends within one long frame is not seen.
+These gamepads hold a button until the game has read it: it reads a gamepad once a frame, and the
+runtime forgets a press that began and ended in a frame of more than a second.
 Each answers only on the terminal it was made with. The system gives a closed terminal's number out again,
 and a game that read another program's terminal would take a part of what is written there.
 
 **The test** (`python3 port/longrun/evening_test.py`; no data, no window) checks
 
-- the places in memory the scripts read, and the names of the game's records, against the game's headers;
+- the places in memory the player reads, and the names of the game's records, against the game's headers;
 - the made-up gamepads against a small reader, and the player against a made-up game that forgets a
   setting and loses a press;
 - the measure of the addresses, and `campaign.py`'s rules against made-up campaigns;
@@ -176,6 +174,7 @@ the campaign as the start before left them, goes on to the next place and closes
 | `closes-menus` | while a new player's name is typed, the title, the list of players, the main menu, the settings, the controller's page with a change taken, the moment the profile is written, the sign-in, the lobby, its list of maps | the program ends as at Ctrl+C within 10 seconds, no crash; the next start finds the settings as before the change or with it, nothing else; no half written file lies beside the saves |
 | `closes-campaign` | the campaign's menu, the difficulty, the loading screen, the opening scene, a level that is played, a scene in the middle of it, its pause screen, the question behind "save and quit" | from the scene on the level is left first (`port/window/README.md`, "Closed in a campaign level"); the next start goes on at the save the rules of `campaign.py` name |
 | `closes-own-scene` | a scene of a level's own in its middle, two seconds into it; and in the next start, which goes on without the scene | the same; the level is played on, and the scene, which had made a save as it began, is not shown again |
+| `closes-together` | a level; in the next start a level that two play on one screen, which the game never saves; and once more the first player's own | the second close ends the program at once, and the player's own campaign goes on where it was left before |
 | `closes-shared` | a split screen game's loading screen, the game, its pause screen, the statistics | as in the menus |
 
 **The PC.**
@@ -201,9 +200,9 @@ With the software Vulkan driver, on a busy machine, every case comes out as the 
 program and for the Windows program under Wine:
 
 - **The closes** take 0.4 to 4.3 seconds to the end in the menus, a loading screen, a split screen game and
-  its statistics, and 7 to 34 where a level is left first, the longest with four programs for each of the
-  machine's processors. A level goes on at its last save in the next
-  start. One that has no save yet keeps the very place, a scene that plays included.
+  its statistics, and a level that two play, and 7 to 34 where a level is left first, the longest with four
+  programs for each of the machine's processors. A level goes on at its last save in the next start. One that
+  has no save yet keeps the very place, a scene that plays included.
 - **Asleep** for 40 seconds, or eight hours on the clock, the game goes on by 0 to 16 ticks and then runs at
   its own pace (30 ticks a second at the most); the pause screen's level stands still.
 - **With the card away** for 8, 3 and 3 seconds the level goes on, and the ten sounds of the place play after
@@ -281,23 +280,23 @@ save beside the game's time and writes a line to `progress.tsv` for each
 step that touches the progress, with the word `FAULT` where the game did not
 do what its code says:
 
-    python3 port/longrun/campaign.py --leave 4600 --out OUT --script pad.txt --drive \
-        --difficulty easy --seconds 5000 --xbe FILE --data FOLDER --keep-saves FOLDER
+    python3 port/longrun/campaign.py --leave 4600 --out OUT --script campaign --drive \
+        --difficulty easy --seconds 5000 --xbe FILE --data FOLDER --keep-saves NAME
 
 | line | the game's rule |
 | --- | --- |
-| `SAVED` | a checkpoint keeps the game time it is made at (`0x123e20`) |
-| `SET BACK` | a death, and going back to the last save, come back to exactly that time on the same map (`0x12ba30`, `0x123f60`); so does the end of a level's opening scene, to the save made at its first tick |
+| `SAVED` | a checkpoint keeps the game time it is made at (`game_state_write_next_copy`) |
+| `SET BACK` | a death, and going back to the last save, come back to exactly that time on the same map (`main_perform_revert`, `game_state_restore_last_save`); so does the end of a level's opening scene, to the save made at its first tick |
 | `BEGUN AGAIN` | with no save yet in the level, it begins again |
-| `LEFT` | save and quit goes back to the last save first and keeps that (`0x1241b0`) |
-| `WENT ON` | going on comes back to the time the profile has, on the same map, and makes a save of its own there (`0x1240b0`) |
+| `LEFT` | save and quit goes back to the last save first and keeps that (`game_state_save_to_profile`) |
+| `WENT ON` | going on comes back to the time the profile has, on the same map, and makes a save of its own there (`game_state_load_from_profile`) |
 | `NEW LEVEL` | a new level has no save of the level before |
 
 `DIED` stands before a `SET BACK` that a death made: the player's unit is
 gone then. `--leave SECONDS` saves, leaves and closes the game
 from the menu. `OUT/kept.tsv` then says what the profile must hold; a second
-run on the same saves with `--kept` of that file holds it against what the
-game goes on with.
+run on the same saves (`--saves-from NAME`) with `--kept` of that file holds it
+against what the game goes on with.
 
 ## What the game asks for when a gamepad goes
 

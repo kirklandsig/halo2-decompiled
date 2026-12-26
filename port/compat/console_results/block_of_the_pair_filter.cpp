@@ -1,5 +1,5 @@
-// port/compat/console_results/block_of_the_pair_filter.cpp: the pair filter that a new physics world makes keeps its
-// block's size (src/havok_world_construction.cpp).
+// Build a physics world to check the allocation of its pair filter. The constructor must preserve the filter's
+// block size.
 
 #include "../../../src/havok_world_construction.cpp"
 #include "check.h"

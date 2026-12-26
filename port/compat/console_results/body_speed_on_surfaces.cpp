@@ -94,10 +94,10 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 	{
 		port_surfaces[i][3] = (short)(i == 3 ? 1 : i + 1);
 		contacts[i].rigid_body_index_a = 0;
-		*(long *)((char *)&contacts[i] + 0xc) = i < 6 ? i / 2 : 3;
+		contacts[i].surface_index = i < 6 ? i / 2 : 3;
 		for (int j = 0; j < 3; j++)
 			memcpy((float *)&contacts[i].normal + j, &in[from[i][j]], 4);
-		contacts[i].surface_flags = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count)) ? 0x20 : 0;
+		contacts[i].surface_flags = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count)) ? k_havok_contact_moving_surface_flag : 0;
 	}
 	for (int m = 1; m < 4; m++)
 	{

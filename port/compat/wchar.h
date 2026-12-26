@@ -1,9 +1,6 @@
-/* port/compat/wchar.h: the wide (16-bit) text calls the game makes, each
-   __cdecl: the wide string calls, the wide character tests the game reaches
-   through the console's <wchar.h> (towlower, iswspace, iswalnum), wide
-   formatted print under Microsoft's name (_vsnwprintf) and the case-blind
-   wide compare (_wcsicmp, 0 for equal text). On an ELF host every one of
-   them goes to the port's 16-bit runtime (see port_crt.h). */
+/* Declare the game's 16-bit string, character and print functions.
+   On ELF hosts the port supplies these because the host C library
+   uses 32-bit wide characters. */
 
 #ifndef PORT_WCHAR_H
 #define PORT_WCHAR_H

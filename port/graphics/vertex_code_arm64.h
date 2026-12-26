@@ -32,8 +32,9 @@ enum
 	PORT_V_SELECT,                      /* a's bits where set: b, else c */
 	PORT_V_ROW_AT,                      /* the constant at imm + the address in lane b of a */
 	PORT_V_TRN1S, PORT_V_TRN2S, PORT_V_TRN1D, PORT_V_TRN2D,
-	PORT_V_CALL,                        /* scalar operation imm (5 to 7) on the parts a, b, c, d; no value of its own.
-	                                       With PORT_V_EXPONENT only the exponents are taken: the parts from bit 4 on */
+	/* scalar operation imm (past PORT_SCALAR_OVER_ROOT) on the parts a, b, c, d; no value of its own. With
+	   PORT_V_EXPONENT only the exponents are taken: the parts from bit 4 on */
+	PORT_V_CALL,
 	PORT_V_RESULT                       /* part imm of the call a's result */
 };
 
@@ -141,7 +142,11 @@ struct port_state
 	int address;
 };
 
-static int port_state_row(int row) { return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row; }
+/* a row as the state has it: temporary 12's are output 0's */
+static int port_state_row(int row)
+{
+	return row >= PORT_ROW_POSITION && row < PORT_ROW_POSITION + 4 ? PORT_ROW_OUTPUT + row - PORT_ROW_POSITION : row;
+}
 
 /* an operand's part, its place among the rows as the plan has it (bytes) */
 static int port_step_part(struct port_state const *s, unsigned short const place, int const negated,
@@ -160,14 +165,175 @@ static int port_step_part(struct port_state const *s, unsigned short const place
 	return negated ? port_v1(PORT_V_NEG, value, 0) : value;
 }
 
+/* the step's constant, a value a part: one for every lane, or each lane's by the address register; zeros for a step
+   that reads none */
+static void port_step_constant(struct port_state const *s, struct port_row_step const *step, int constant[4])
+{
+	int const index = (int)step->constant_index;
+	int lane[4], pair[4], i;
+	for (i = 0; i < 4; i++)
+		constant[i] = port_v0(PORT_V_ZERO, 0);
+	if (step->constant == 1 && step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS)
+	{
+		int const row = port_v0(PORT_V_CONSTANT, index);
+		for (i = 0; i < 4; i++)
+			constant[i] = port_v1(PORT_V_DUP, row, i);
+	}
+	else if (step->constant == 2)
+	{
+		for (i = 0; i < 4; i++)
+			lane[i] = port_value_make(PORT_V_ROW_AT, s->address, i, 0, 0, index);
+		/* (four lanes' constants turned to four parts) */
+		pair[0] = port_v2(PORT_V_TRN1S, lane[0], lane[1]);
+		pair[1] = port_v2(PORT_V_TRN2S, lane[0], lane[1]);
+		pair[2] = port_v2(PORT_V_TRN1S, lane[2], lane[3]);
+		pair[3] = port_v2(PORT_V_TRN2S, lane[2], lane[3]);
+		constant[0] = port_v2(PORT_V_TRN1D, pair[0], pair[2]);
+		constant[1] = port_v2(PORT_V_TRN1D, pair[1], pair[3]);
+		constant[2] = port_v2(PORT_V_TRN2D, pair[0], pair[2]);
+		constant[3] = port_v2(PORT_V_TRN2D, pair[1], pair[3]);
+	}
+}
+
+/* a dot product, in the loops' order (port_rows_dot) */
+static int port_step_dot(int vector_op, int const a[4], int const b[4])
+{
+	int sum = port_v2(PORT_V_ADD, port_v_mul(a[0], b[0]), port_v_mul(a[1], b[1]));
+	sum = port_v2(PORT_V_ADD, port_v_mul(a[2], b[2]), sum);
+	if (vector_op == PORT_VECTOR_DOT_POINT)
+		return port_v2(PORT_V_ADD, sum, b[3]);
+	return vector_op == PORT_VECTOR_DOT4 ? port_v2(PORT_V_ADD, port_v_mul(a[3], b[3]), sum) : sum;
+}
+
+/* a part of a vector operation that works each part from the operands' same part; ZERO for another operation */
+static int port_step_part_alone(int vector_op, int a, int b, int c, int one, int zero)
+{
+	switch (vector_op)
+	{
+	case PORT_VECTOR_MOVE: return a;
+	case PORT_VECTOR_MULTIPLY: return port_v_mul(a, b);
+	case PORT_VECTOR_ADD: return port_v2(PORT_V_ADD, a, c);
+	case PORT_VECTOR_MULTIPLY_ADD: return port_v2(PORT_V_ADD, port_v_mul(a, b), c);
+	case PORT_VECTOR_LEAST: return port_value_make(PORT_V_SELECT, port_v2(PORT_V_GT, b, a), a, b, 0, 0);
+	case PORT_VECTOR_MOST: return port_value_make(PORT_V_SELECT, port_v2(PORT_V_GE, a, b), a, b, 0, 0);
+	case PORT_VECTOR_BELOW: return port_v2(PORT_V_AND, port_v2(PORT_V_GT, b, a), one);
+	case PORT_VECTOR_NOT_BELOW: return port_v2(PORT_V_AND, port_v2(PORT_V_GE, a, b), one);
+	default: return zero;
+	}
+}
+
+/* the vector operation's result, a value a part; zeros for the parts nothing takes */
+static void port_step_vector(struct port_state *s, struct port_row_step const *step, int const a[4], int const b[4],
+	int const c[4], int vector[4])
+{
+	int const zero = port_v0(PORT_V_ZERO, 0), one = port_v0(PORT_V_ONE, 0), op = step->vector_op;
+	unsigned const parts = step->vector_parts;
+	int i;
+	for (i = 0; i < 4; i++)
+		vector[i] = zero;
+	switch (op)
+	{
+	case PORT_VECTOR_DOT3: case PORT_VECTOR_DOT_POINT: case PORT_VECTOR_DOT4:
+		if (parts)
+			vector[0] = vector[1] = vector[2] = vector[3] = port_step_dot(op, a, b);
+		break;
+	case PORT_VECTOR_DISTANCE:
+		vector[0] = one;
+		if (parts & 4)
+			vector[1] = port_v_mul(a[1], b[1]);
+		vector[2] = a[2];
+		vector[3] = b[3];
+		break;
+	case PORT_VECTOR_ADDRESS:
+		s->address = a[0];
+		break;
+	default:
+		for (i = 0; i < 4; i++)
+			if (parts & (8u >> i))
+				vector[i] = port_step_part_alone(op, a[i], b[i], c[i], one, zero);
+	}
+}
+
+static int port_v_float(float value)
+{
+	DWORD bits;
+	memcpy(&bits, &value, sizeof(bits));
+	return port_v0(PORT_V_BITS, (int)bits);
+}
+
+/* one over X held within the console's range (port_row_rcc) */
+static int port_step_over_held(int x)
+{
+	int const least = port_v_float(5.42101e-20f), most = port_v_float(1.884467e19f);
+	int const over = port_v2(PORT_V_DIV, port_v0(PORT_V_ONE, 0), x);
+	int size = port_v1(PORT_V_ABS, over, 0), negative;
+	size = port_value_make(PORT_V_SELECT, port_v2(PORT_V_GT, least, size), least, size, 0, 0);
+	size = port_value_make(PORT_V_SELECT, port_v2(PORT_V_GT, size, most), most, size, 0, 0);
+	negative = port_v2(PORT_V_GT, port_v0(PORT_V_ZERO, 0), over);
+	return port_v2(PORT_V_XOR, size, port_v2(PORT_V_AND, negative, port_v_float(-0.0f)));
+}
+
+/* the scalar operation's, likewise */
+static void port_step_scalar(struct port_row_step const *step, int const c[4], int scalar[4])
+{
+	int const one = port_v0(PORT_V_ONE, 0);
+	int value = port_v0(PORT_V_ZERO, 0), imm = step->scalar_op, i;
+	switch (step->scalar_parts ? step->scalar_op : PORT_SCALAR_NONE)
+	{
+	case PORT_SCALAR_NONE:
+		break;
+	case PORT_SCALAR_MOVE:
+		memcpy(scalar, c, 4 * sizeof(int));
+		return;
+	case PORT_SCALAR_OVER:
+		value = port_v2(PORT_V_DIV, one, c[0]);
+		break;
+	case PORT_SCALAR_OVER_HELD:
+		value = port_step_over_held(c[0]);
+		break;
+	case PORT_SCALAR_OVER_ROOT:
+		value = port_v2(PORT_V_DIV, one, port_v1(PORT_V_SQRT, port_v1(PORT_V_ABS, c[0], 0), 0));
+		break;
+	default:
+		if (port_row_exponent_only(step->scalar_op, step->scalar_parts))
+			imm |= PORT_V_EXPONENT | step->scalar_parts << 4;
+		/* (imm keeps each call apart from another with the same parts) */
+		value = port_value_make(PORT_V_CALL, c[0], c[1], c[2], c[3], imm);
+		for (i = 0; i < 4; i++)
+			scalar[i] = port_v1(PORT_V_RESULT, value, i);
+		return;
+	}
+	for (i = 0; i < 4; i++)
+		scalar[i] = value;
+}
+
+/* the step's writes, in the loops' order; temporary 12 is output 0 itself, where an output the step writes there too
+   stays */
+static void port_step_writes(struct port_state *s, struct port_row_step const *step, int const vector[4],
+	int const scalar[4])
+{
+	int const *output = step->output_from_scalar ? scalar : vector;
+	int i;
+	for (i = 0; i < 4; i++)
+	{
+		if (step->vector_mask & (8u >> i))
+			s->row[port_state_row(step->vector_row + i)] = vector[i];
+		if (step->scalar_mask & (8u >> i))
+			s->row[port_state_row(step->scalar_row + i)] = scalar[i];
+	}
+	for (i = 0; i < 4; i++)
+		if (step->output_mask & (8u >> i))
+			s->row[step->output_row + i] = output[i];
+}
+
+/* The plan's steps as values. The plan knows every part read before its first write: it gets its value here, so that a
+   block need only fill the inputs */
 static void port_values_from_plan(struct port_state *s, int count)
 {
 	int const zero = port_v0(PORT_V_ZERO, 0), one = port_v0(PORT_V_ONE, 0);
-	int k, i, l;
+	int k, i;
 	for (i = 0; i < 2 * 64; i++)
 		s->row[i] = -1;
-	/* The plan knows every part read before its first write. Give it
-	   its value here so that a block need only fill the inputs. */
 	s->address = zero;
 	for (i = 0; i < port_row_shape.zero_count; i++)
 		s->row[port_row_shape.zeros[i]] = zero;
@@ -176,32 +342,10 @@ static void port_values_from_plan(struct port_state *s, int count)
 	for (k = 0; k < count && !port_values.refused; k++)
 	{
 		struct port_row_step const *step = &port_row_steps[k];
-		int constant[4], a[4], b[4], c[4], vector[4], scalar[4];
 		int const negate_a = _mm_movemask_ps(step->sign[0]) != 0, negate_b = _mm_movemask_ps(step->sign[1]) != 0,
 			negate_c = _mm_movemask_ps(step->sign[2]) != 0;
-		unsigned const parts = step->vector_parts, want = step->scalar_parts;
-		for (i = 0; i < 4; i++)
-			constant[i] = vector[i] = scalar[i] = zero;
-		if (step->constant == 1 && step->constant_index >= 0 && step->constant_index < PORT_VERTEX_CONSTANTS)
-		{
-			int const row = port_v0(PORT_V_CONSTANT, (int)step->constant_index);
-			for (i = 0; i < 4; i++)
-				constant[i] = port_v1(PORT_V_DUP, row, i);
-		}
-		else if (step->constant == 2)
-		{
-			int lane[4], t[4];
-			for (l = 0; l < 4; l++)
-				lane[l] = port_value_make(PORT_V_ROW_AT, s->address, l, 0, 0, (int)step->constant_index);
-			t[0] = port_v2(PORT_V_TRN1S, lane[0], lane[1]);
-			t[1] = port_v2(PORT_V_TRN2S, lane[0], lane[1]);
-			t[2] = port_v2(PORT_V_TRN1S, lane[2], lane[3]);
-			t[3] = port_v2(PORT_V_TRN2S, lane[2], lane[3]);
-			constant[0] = port_v2(PORT_V_TRN1D, t[0], t[2]);
-			constant[1] = port_v2(PORT_V_TRN1D, t[1], t[3]);
-			constant[2] = port_v2(PORT_V_TRN2D, t[0], t[2]);
-			constant[3] = port_v2(PORT_V_TRN2D, t[1], t[3]);
-		}
+		int constant[4], a[4], b[4], c[4], vector[4], scalar[4];
+		port_step_constant(s, step, constant);
 		/* every operand is read before any write (those not used are never made) */
 		for (i = 0; i < 4; i++)
 		{
@@ -209,118 +353,9 @@ static void port_values_from_plan(struct port_state *s, int count)
 			b[i] = port_step_part(s, step->b[i], negate_b, constant);
 			c[i] = port_step_part(s, step->c[i], negate_c, constant);
 		}
-		switch (step->vector_op)
-		{
-		case 1:
-			for (i = 0; i < 4; i++) vector[i] = a[i];
-			break;
-		case 2:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i)) vector[i] = port_v_mul(a[i], b[i]);
-			break;
-		case 3:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i)) vector[i] = port_v2(PORT_V_ADD, a[i], c[i]);
-			break;
-		case 4:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i))
-				vector[i] = port_v2(PORT_V_ADD, port_v_mul(a[i], b[i]), c[i]);
-			break;
-		case 5: case 6: case 7:
-			if (parts)
-			{
-				int d = port_v2(PORT_V_ADD, port_v_mul(a[0], b[0]), port_v_mul(a[1], b[1]));
-				d = port_v2(PORT_V_ADD, port_v_mul(a[2], b[2]), d);
-				if (step->vector_op == 6)
-					d = port_v2(PORT_V_ADD, d, b[3]);
-				else if (step->vector_op == 7)
-					d = port_v2(PORT_V_ADD, port_v_mul(a[3], b[3]), d);
-				for (i = 0; i < 4; i++)
-					vector[i] = d;
-			}
-			break;
-		case 8:
-			vector[0] = one;
-			if (parts & 4)
-				vector[1] = port_v_mul(a[1], b[1]);
-			vector[2] = a[2];
-			vector[3] = b[3];
-			break;
-		case 9:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i))
-				vector[i] = port_value_make(PORT_V_SELECT, port_v2(PORT_V_GT, b[i], a[i]), a[i], b[i], 0, 0);
-			break;
-		case 10:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i))
-				vector[i] = port_value_make(PORT_V_SELECT, port_v2(PORT_V_GE, a[i], b[i]), a[i], b[i], 0, 0);
-			break;
-		case 11:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i))
-				vector[i] = port_v2(PORT_V_AND, port_v2(PORT_V_GT, b[i], a[i]), one);
-			break;
-		case 12:
-			for (i = 0; i < 4; i++) if (parts & (8u >> i))
-				vector[i] = port_v2(PORT_V_AND, port_v2(PORT_V_GE, a[i], b[i]), one);
-			break;
-		case 13:
-			s->address = a[0];
-			break;
-		default:
-			break;
-		}
-		if (step->scalar_op && want)
-		{
-			if (step->scalar_op == 1)
-				for (i = 0; i < 4; i++)
-					scalar[i] = c[i];
-			else if (step->scalar_op <= 4)
-			{
-				int r;
-				if (step->scalar_op == 2)
-					r = port_v2(PORT_V_DIV, one, c[0]);
-				else if (step->scalar_op == 3)
-				{
-					/* port_row_rcc's clamped reciprocal */
-					float const least_f = 5.42101e-20f, most_f = 1.884467e19f;
-					DWORD bits;
-					int least, most, size, negative;
-					memcpy(&bits, &least_f, 4);
-					least = port_v0(PORT_V_BITS, (int)bits);
-					memcpy(&bits, &most_f, 4);
-					most = port_v0(PORT_V_BITS, (int)bits);
-					r = port_v2(PORT_V_DIV, one, c[0]);
-					size = port_v1(PORT_V_ABS, r, 0);
-					size = port_value_make(PORT_V_SELECT, port_v2(PORT_V_GT, least, size), least, size, 0, 0);
-					size = port_value_make(PORT_V_SELECT, port_v2(PORT_V_GT, size, most), most, size, 0, 0);
-					negative = port_v2(PORT_V_GT, zero, r);
-					r = port_v2(PORT_V_XOR, size, port_v2(PORT_V_AND, negative,
-						port_v0(PORT_V_BITS, (int)0x80000000u)));
-				}
-				else
-					r = port_v2(PORT_V_DIV, one, port_v1(PORT_V_SQRT, port_v1(PORT_V_ABS, c[0], 0), 0));
-				for (i = 0; i < 4; i++)
-					scalar[i] = r;
-			}
-			else
-			{
-				/* (imm keeps each call apart from another with the same parts) */
-				int const call = port_value_make(PORT_V_CALL, c[0], c[1], c[2], c[3], step->scalar_op |
-					(port_row_exponent_only(step->scalar_op, want) ? PORT_V_EXPONENT | (int)want << 4 : 0));
-				for (i = 0; i < 4; i++)
-					scalar[i] = port_v1(PORT_V_RESULT, call, i);
-			}
-		}
-		/* the writes, in the loops' order; temporary 12 is output 0 itself, where an output the step writes there
-		   too stays */
-		for (i = 0; i < 4; i++)
-		{
-			unsigned const bit = 8u >> i;
-			if (step->vector_mask & bit)
-				s->row[port_state_row(step->vector_row + i)] = vector[i];
-			if (step->scalar_mask & bit)
-				s->row[port_state_row(step->scalar_row + i)] = scalar[i];
-		}
-		for (i = 0; i < 4; i++)
-			if (step->output_mask & (8u >> i))
-				s->row[step->output_row + i] = step->output_from_scalar ? scalar[i] : vector[i];
+		port_step_vector(s, step, a, b, c, vector);
+		port_step_scalar(step, c, scalar);
+		port_step_writes(s, step, vector, scalar);
 	}
 }
 
@@ -449,7 +484,7 @@ static void port_a64_bases(void)
 	port_a64_address(PORT_A64_NOTHING, port_row_code_nothing);
 }
 
-/* a scalar operation that calls the C library (5 to 7): the group's scratch rows hold C's parts, and take the
+/* a scalar operation that calls the C library: the group's scratch rows hold C's parts, and take the
    result's, each lane by port_program_scalar, as the loops have it */
 static void port_row_code_library(float *group, unsigned op)
 {
@@ -602,51 +637,99 @@ static void port_value_used(int k, int place)
 	}
 }
 
+/* a call for a group's scalar operation (port_row_code_library, or port_row_code_exponent where only the exponents are
+   taken), and its results out of the scratch rows, which are the next call's too */
+static void port_value_emit_call(int k, struct port_value const *v, int const operands[4])
+{
+	struct port_values *p = &port_values;
+	int i, from, to, result;
+	for (i = 0; i < 4; i++)
+	{
+		memset(p->pinned, 0, sizeof(p->pinned));
+		from = port_value_in_register(operands[i]);
+		port_a64_q(PORT_A64_STR_Q, from, PORT_A64_GROUP, (size_t)PORT_ROW_PLACE(PORT_ROW_SCRATCH + i));
+	}
+	for (i = 0; i < 4; i++)
+		port_value_used(operands[i], k);
+	/* the call keeps only the low halves of v8 to v15: every value goes to its slot */
+	for (i = 0; i < PORT_V_REGISTERS; i++)
+		port_register_give_up(i);
+	port_a64_q(PORT_A64_STR_Q, PORT_V_NAN, PORT_A64_SP, 0);
+	port_a64_q(PORT_A64_STR_Q, PORT_V_NAN + 1, PORT_A64_SP, 16);
+	port_a64(0xaa1303e0u);                  /* mov x0, x19 */
+	port_a64_word(1, (uint32_t)v->imm);
+	port_a64_address(16, (void const *)(uintptr_t)(v->imm & PORT_V_EXPONENT ? &port_row_code_exponent :
+		&port_row_code_library));
+	port_a64(0xd63f0200u);                  /* blr x16 */
+	port_a64_bases();
+	port_a64_q(PORT_A64_LDR_Q, PORT_V_NAN, PORT_A64_SP, 0);
+	port_a64_q(PORT_A64_LDR_Q, PORT_V_NAN + 1, PORT_A64_SP, 16);
+	for (i = 0; i < 4; i++)
+	{
+		result = port_v1(PORT_V_RESULT, k, i);
+		if (!p->v[result].live)
+			continue;
+		memset(p->pinned, 0, sizeof(p->pinned));
+		to = port_register_take();
+		port_a64_q(PORT_A64_LDR_Q, to, PORT_A64_GROUP, (size_t)PORT_ROW_PLACE(PORT_ROW_SCRATCH + i));
+		port_register_hold(to, result);
+	}
+}
+
+/* the constant at imm + the address in a lane of register A (port_address_step): a size of 256 or more, or no number,
+   is -256; else the whole number not above; the constant there, or zeros outside the file */
+static void port_value_emit_row_at(int lane, int imm, int to, int a)
+{
+	port_a64_2(0x5e000400u | (uint32_t)(lane << 3 | 4) << 16, to, a);      /* mov s(to), a.s[lane] */
+	port_a64_2(0x1e260000u, 10, to);                /* fmov w10, s */
+	port_a64_2(0x12007800u, 10, 10);                /* and w10, w10, #0x7fffffff */
+	port_a64_word(11, 0x43800000u);                 /* 256.0f */
+	port_a64(0x6b0b015fu);                          /* cmp w10, w11 */
+	port_a64_2(0x1e300000u, 10, to);                /* fcvtms w10, s */
+	port_a64(0x12801febu);                          /* mov w11, #-256 */
+	port_a64(0x1a8b314au);                          /* csel w10, w10, w11, lo */
+	port_a64(0x11000000u | (uint32_t)imm << 10 | 10u << 5 | 10u);             /* add w10, w10, #imm */
+	port_a64(0x7100001fu | (uint32_t)PORT_VERTEX_CONSTANTS << 10 | 10u << 5); /* cmp w10, #192 */
+	port_a64(0x8b2a5000u | (uint32_t)PORT_A64_CONSTANTS << 5 | 12u);          /* add x12, x9, w10, uxtw #4 */
+	port_a64(0x9a800000u | (uint32_t)PORT_A64_NOTHING << 16 | 3u << 12 | 12u << 5 | 12u);   /* csel x12, x12, x14, lo */
+	port_a64_q(PORT_A64_LDR_Q, to, 12, 0);
+}
+
+/* the instruction of an operation that takes its operands' registers and nothing else, on four floats; 0: another */
+static uint32_t port_a64_of(int op)
+{
+	switch (op)
+	{
+	case PORT_V_MUL: return 0x6e20dc00u;            /* fmul */
+	case PORT_V_ADD: return 0x4e20d400u;            /* fadd */
+	case PORT_V_DIV: return 0x6e20fc00u;            /* fdiv */
+	case PORT_V_NEG: return 0x6ea0f800u;            /* fneg */
+	case PORT_V_ABS: return 0x4ea0f800u;            /* fabs */
+	case PORT_V_SQRT: return 0x6ea1f800u;           /* fsqrt */
+	case PORT_V_GT: return 0x6ea0e400u;             /* fcmgt */
+	case PORT_V_GE: return 0x6e20e400u;             /* fcmge */
+	case PORT_V_AND: return 0x4e201c00u;            /* and */
+	case PORT_V_XOR: return 0x6e201c00u;            /* eor */
+	case PORT_V_TRN1S: return 0x4e802800u;          /* trn1, by single floats */
+	case PORT_V_TRN2S: return 0x4e806800u;          /* trn2 */
+	case PORT_V_TRN1D: return 0x4ec02800u;          /* trn1, by pairs */
+	case PORT_V_TRN2D: return 0x4ec06800u;          /* trn2 */
+	default: return 0;
+	}
+}
+
+/* a value's instructions, and its register */
 static void port_value_emit(int k)
 {
 	struct port_values *p = &port_values;
 	struct port_value *v = &p->v[k];
-	int operands[4], at[4], n = port_value_operands(v, operands), i, d;
+	int operands[4], at[4] = { 0, 0, 0, 0 }, n = port_value_operands(v, operands), i, d;
+	uint32_t const plain = port_a64_of(v->op);
 	memset(p->pinned, 0, sizeof(p->pinned));
 	if (v->op == PORT_V_CALL)
-	{
-		for (i = 0; i < 4; i++)
-		{
-			memset(p->pinned, 0, sizeof(p->pinned));
-			at[0] = port_value_in_register(operands[i]);
-			port_a64_q(PORT_A64_STR_Q, at[0], PORT_A64_GROUP, (size_t)PORT_ROW_PLACE(PORT_ROW_SCRATCH + i));
-		}
-		for (i = 0; i < 4; i++)
-			port_value_used(operands[i], k);
-		/* the call keeps only the low halves of v8 to v15: every value goes to its slot */
-		for (i = 0; i < PORT_V_REGISTERS; i++)
-			port_register_give_up(i);
-		port_a64_q(PORT_A64_STR_Q, PORT_V_NAN, PORT_A64_SP, 0);
-		port_a64_q(PORT_A64_STR_Q, PORT_V_NAN + 1, PORT_A64_SP, 16);
-		port_a64(0xaa1303e0u);                  /* mov x0, x19 */
-		port_a64_word(1, (uint32_t)v->imm);
-		port_a64_address(16, (void const *)(uintptr_t)(v->imm & PORT_V_EXPONENT ? &port_row_code_exponent :
-			&port_row_code_library));
-		port_a64(0xd63f0200u);                  /* blr x16 */
-		port_a64_bases();
-		port_a64_q(PORT_A64_LDR_Q, PORT_V_NAN, PORT_A64_SP, 0);
-		port_a64_q(PORT_A64_LDR_Q, PORT_V_NAN + 1, PORT_A64_SP, 16);
-		/* its results are read out at once, the scratch rows being the next call's too */
-		for (i = 0; i < 4; i++)
-		{
-			int const result = port_v1(PORT_V_RESULT, k, i);
-			struct port_value *r = &p->v[result];
-			if (!r->live)
-				continue;
-			memset(p->pinned, 0, sizeof(p->pinned));
-			d = port_register_take();
-			port_a64_q(PORT_A64_LDR_Q, d, PORT_A64_GROUP, (size_t)PORT_ROW_PLACE(PORT_ROW_SCRATCH + i));
-			port_register_hold(d, result);
-		}
-		return;
-	}
-	if (v->op == PORT_V_RESULT)
-		return;                             /* made with its call */
+		port_value_emit_call(k, v, operands);
+	if (v->op == PORT_V_CALL || v->op == PORT_V_RESULT)
+		return;                             /* (a result is made with its call) */
 	for (i = 0; i < n; i++)
 		at[i] = port_value_in_register(operands[i]);
 	/* a register an operand no longer needs may take the result (not the selection's two sides: its register first
@@ -659,90 +742,30 @@ static void port_value_emit(int k)
 				p->pinned[at[i]] = 0;
 		}
 	d = port_register_take();
-	switch (v->op)
-	{
-	case PORT_V_DUP:
+	if (plain)
+		port_a64_3(plain, d, at[0], at[1]);
+	else if (v->op == PORT_V_DUP)
 		port_a64_2(0x4e000400u | (uint32_t)(v->imm << 3 | 4) << 16, d, at[0]);
-		break;
-	case PORT_V_MUL:
-		port_a64_3(0x6e20dc00u, d, at[0], at[1]);
-		break;
-	case PORT_V_MUL_LANE:
+	else if (v->op == PORT_V_MUL_LANE)
 		port_a64_3(0x4f809000u | (uint32_t)(v->imm & 1) << 21 | (uint32_t)(v->imm >> 1) << 11, d, at[0], at[1]);
-		break;
-	case PORT_V_ADD:
-		port_a64_3(0x4e20d400u, d, at[0], at[1]);
-		break;
-	case PORT_V_DIV:
-		port_a64_3(0x6e20fc00u, d, at[0], at[1]);
-		break;
-	case PORT_V_NEG:
-		port_a64_2(0x6ea0f800u, d, at[0]);
-		break;
-	case PORT_V_ABS:
-		port_a64_2(0x4ea0f800u, d, at[0]);
-		break;
-	case PORT_V_SQRT:
-		port_a64_2(0x6ea1f800u, d, at[0]);
-		break;
-	case PORT_V_GT:
-		port_a64_3(0x6ea0e400u, d, at[0], at[1]);
-		break;
-	case PORT_V_GE:
-		port_a64_3(0x6e20e400u, d, at[0], at[1]);
-		break;
-	case PORT_V_AND:
-		port_a64_3(0x4e201c00u, d, at[0], at[1]);
-		break;
-	case PORT_V_XOR:
-		port_a64_3(0x6e201c00u, d, at[0], at[1]);
-		break;
-	case PORT_V_SELECT:
+	else if (v->op == PORT_V_SELECT)
+	{
 		if (d != at[0])
 			port_a64_3(0x4ea01c00u, d, at[0], at[0]);
 		port_a64_3(0x6e601c00u, d, at[1], at[2]);
 		port_value_used(operands[1], k);
 		port_value_used(operands[2], k);
-		break;
-	case PORT_V_TRN1S:
-		port_a64_3(0x4e802800u, d, at[0], at[1]);
-		break;
-	case PORT_V_TRN2S:
-		port_a64_3(0x4e806800u, d, at[0], at[1]);
-		break;
-	case PORT_V_TRN1D:
-		port_a64_3(0x4ec02800u, d, at[0], at[1]);
-		break;
-	case PORT_V_TRN2D:
-		port_a64_3(0x4ec06800u, d, at[0], at[1]);
-		break;
-	case PORT_V_ROW_AT:
-	{
-		/* port_address_step: a size of 256 or more, or no number, is -256; else the whole number not above; the
-		   constant there, or zeros outside the file. v->b is the lane, not a value */
-		int const lane = v->b;
-		port_a64_2(0x5e000400u | (uint32_t)(lane << 3 | 4) << 16, d, at[0]);   /* mov s(d), a.s[lane] */
-		port_a64_2(0x1e260000u, 10, d);                 /* fmov w10, s */
-		port_a64_2(0x12007800u, 10, 10);                /* and w10, w10, #0x7fffffff */
-		port_a64_word(11, 0x43800000u);                 /* 256.0f */
-		port_a64(0x6b0b015fu);                          /* cmp w10, w11 */
-		port_a64_2(0x1e300000u, 10, d);                 /* fcvtms w10, s */
-		port_a64(0x12801febu);                          /* mov w11, #-256 */
-		port_a64(0x1a8b314au);                          /* csel w10, w10, w11, lo */
-		port_a64(0x11000000u | (uint32_t)v->imm << 10 | 10u << 5 | 10u);       /* add w10, w10, #imm */
-		port_a64(0x7100001fu | (uint32_t)PORT_VERTEX_CONSTANTS << 10 | 10u << 5); /* cmp w10, #192 */
-		port_a64(0x8b2a5000u | (uint32_t)PORT_A64_CONSTANTS << 5 | 12u);       /* add x12, x9, w10, uxtw #4 */
-		port_a64(0x9a800000u | (uint32_t)PORT_A64_NOTHING << 16 | 3u << 12 | 12u << 5 | 12u); /* csel x12, x12, x14, lo */
-		port_a64_q(PORT_A64_LDR_Q, d, 12, 0);
-		break;
 	}
-	default:
+	else if (v->op == PORT_V_ROW_AT)
+		port_value_emit_row_at(v->b, v->imm, d, at[0]);
+	else
 		port_value_emit_leaf(v, d);
-		break;
-	}
 	port_register_hold(d, k);
 	if (v->check)
-		port_a64_3(0x4e20f400u, PORT_V_NAN + (int)(p->checks & 1), PORT_V_NAN + (int)(p->checks & 1), d), p->checks++;
+	{
+		int const maximum = PORT_V_NAN + (int)(p->checks++ & 1);
+		port_a64_3(0x4e20f400u, maximum, maximum, d);   /* fmax */
+	}
 	port_value_used(k, k - 1);              /* frees it where nothing reads it */
 }
 

@@ -7,7 +7,10 @@ the game of a menu path. test.py runs it."""
 
 import os
 import re
+import signal
+import subprocess
 import sys
+from unittest import mock
 
 from testing import CHECKS, HOST_CC, OUT, ROOT, check, must, run
 
@@ -123,6 +126,11 @@ def test_reports(reports):
           "reports: each place is one finding, named by the game's function below the checker's own", str(rows))
     check(found[0]["callers"] == ["c_thing::update", "main"] and found[0]["where"] == "src/unknown_000000.cpp:12:9",
           "reports: a finding has its place and its callers", str(found[0]))
+    found = reports.findings("port/runtime/a_test.cpp:9:5: runtime error: division by zero\n"
+                             "    #0 0x8143442 in ends(void) a_test.cpp\n"
+                             "    #1 0x8142c08 in main (/somewhere/a_test+0x8142c08) (BuildId: 00)\n")
+    check([(f["function"], f["callers"]) for f in found] == [("ends", ["main"])],
+          "reports: a frame that ends with its source file counts like one that ends with the program", str(found))
 
 
 def test_list(reports):
@@ -237,7 +245,7 @@ def test_names(checks, states):
 
 
 def test_menus(checks, log):
-    """menus.py: a menu path's game gets the checkers through port/menus' runner."""
+    """menus.py: a menu path's game gets the checkers through port/menus' runner, on both systems."""
     p = run([sys.executable, CHECKS / "menus_runner.py", "settings", "--ready", "90", "--dry-run"], log, timeout=60)
     found = checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
     lacking = [word for word in found["link_args"] if "--link-arg=" + word not in p.stdout]
@@ -245,9 +253,57 @@ def test_menus(checks, log):
     check(p.returncode == 0 and not lacking and p.stdout.count("log_path=%s" % logs) == len(found["run"]) == 2,
           "menus: a path's game is built with both checkers, and their reports have the path's folder",
           "exit %d, without %s: %s" % (p.returncode, lacking, (p.stdout + p.stderr)[-300:]))
+    p = run([sys.executable, CHECKS / "menus_runner.py", "settings", "--windows", "--ready", "90", "--dry-run"], log, timeout=60)
+    folder = OUT.parent / "menus-windows"
+    check(p.returncode == 0 and "--port-out %s" % (folder / "programs") in p.stdout and "--out %s" % folder in p.stdout,
+          "menus: with --windows a path is played on the checked Windows program, and its reports have a folder of their own",
+          "exit %d: %s" % (p.returncode, (p.stdout + p.stderr)[-300:]))
     p = run([sys.executable, CHECKS / "menus.py", "--list"], log, timeout=60)
     check(p.returncode == 0 and re.search(r"\d+ paths in \d+ groups", p.stdout) and "checks:" not in p.stdout,
           "menus: the set's own words reach it", p.stdout[-300:])
+
+
+def test_menus_image():
+    """The checked Windows program is laid where port/menus' runner looks for its own, with what makes it take that one."""
+    import menus_runner
+    folder = OUT / "menus-windows"
+    folder.mkdir(parents=True, exist_ok=True)
+    made = [folder / "linked.exe", folder / "linked.map"]
+    for path in made:
+        path.write_text(path.suffix)
+    with mock.patch.object(menus_runner, "WINDOWS_PROGRAMS", folder / "programs"), \
+            mock.patch.object(menus_runner.image, "build_image", return_value=1) as linked:
+        menus_runner.lay_windows(made)
+        problem = menus_runner.menus_windows.build_windows_image(str(menus_runner.WINDOWS_PROGRAMS))
+        with open(menus_runner.windows_map()) as f:
+            laid = f.read()
+    check(problem is None and not linked.called and laid == ".map",
+          "menus: port/menus' runner takes the checked Windows program for the image it asked for", str(problem))
+
+
+PLAYING_SUITE = """import signal, sys, time
+signal.signal(signal.SIGTERM, lambda number, frame: sys.exit(130))
+with open(r"%s/a-path/log.1", "w") as log:
+    log.write("src/unknown_000000.cpp:50:5: runtime error: shift exponent 40 is too large for 32-bit type 'long'\\n")
+print("a path is played", flush=True)
+time.sleep(60)
+"""
+
+
+def test_menus_ended(log):
+    """menus.py asked to end while a stand-in for port/menus' suite plays."""
+    folder = OUT / "menus"
+    (folder / "a-path").mkdir(parents=True, exist_ok=True)
+    (folder / "suite.py").write_text(PLAYING_SUITE % folder)
+    start = ("import pathlib, sys; sys.path.insert(0, %r); import menus; menus.FOLDER = pathlib.Path(%r); "
+             "menus.SUITE = menus.FOLDER / 'suite.py'; sys.exit(menus.main(['a-path']))" % (str(CHECKS), str(folder)))
+    playing = subprocess.Popen([sys.executable, "-c", start], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+    playing.stdout.readline()       # (the suite's word that it plays)
+    playing.send_signal(signal.SIGTERM)
+    said = playing.communicate(timeout=60)[0]
+    log.write(said)
+    check(playing.returncode == 1 and "1 new" in said, "menus: asked to end early, it ends the suite and sorts what has come",
+          "exit %d: %s" % (playing.returncode, said[-300:]))
 
 
 MINIMAL_CASES = """int cases_table[4];

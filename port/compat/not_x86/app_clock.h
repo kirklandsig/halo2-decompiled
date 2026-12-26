@@ -59,7 +59,7 @@ int port_app_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *lock,
 	return pthread_cond_clockwait(cond, lock, clock, &end);
 }
 
-/* Hold the session lock across the wait and the caller's next step. */
+/* Enter and return with the session lock held. */
 static void wait_for_resume(void)
 {
 	while (session->pause_start && !session->stop)
@@ -100,21 +100,23 @@ void port_app_output_end(void)
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* Allow short gaps between files of one save, as at shutdown. */
+/* A save may span several files. Wait for a quiet interval, with
+   a limit on how long the host waits for the pause. */
+enum { save_wait_ms = 3000, save_quiet_ms = 250, save_poll_ns = 5000000 };
 static void wait_for_saves(void)
 {
-	int64_t until = port_monotonic_ms() + 3000;
+	int64_t until = port_monotonic_ms() + save_wait_ms;
 	while (port_monotonic_ms() < until)
 	{
 		int rest = port_host_saves_rest();
-		if (rest < 0 || rest >= 250)
+		if (rest < 0 || rest >= save_quiet_ms)
 			break;
 		pthread_mutex_lock(&session->lock);
 		int stop = session->stop;
 		pthread_mutex_unlock(&session->lock);
 		if (stop)
 			break;
-		nanosleep(&(struct timespec){0, 5000000}, NULL);
+		nanosleep(&(struct timespec){0, save_poll_ns}, NULL);
 	}
 }
 

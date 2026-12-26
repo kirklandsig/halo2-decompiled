@@ -1,5 +1,5 @@
-// port/compat/console_results/stalking_without_tracking.cpp: an actor that would stalk a target it sees, of which it
-// has no tracking record yet (src/actor_behavior_stalk.cpp).
+// An actor can see a target before it has a tracking record. Check that the actor cannot begin stalking without
+// an attention rating.
 
 #include "../../../src/actor_behavior_stalk.cpp"
 #include "check.h"

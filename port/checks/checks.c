@@ -61,7 +61,8 @@ int32_t PORT_CHECKS_STD port_checks_pages_free(void *address, uint32_t size, uin
 void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_t protection)
 	PORT_CHECKS_WRAP(NAME_NEW_OWNER);
 
-int port_checks_pool_mode = -1, port_checks_cache_mode = -1, port_checks_heap_mode = -1, port_checks_level_mode = -1;
+int port_checks_pool_mode, port_checks_cache_mode, port_checks_heaps_on, port_checks_level_on;
+static int port_checks_settings_read;
 uintptr_t port_checks_state_start, port_checks_state_end;
 #define PORT_CHECKS_REGIONS 1024
 /* the blocks of the game's page allocator that are in use */
@@ -97,19 +98,23 @@ void port_checks_give(void)
 	__sync_lock_release(&port_checks_lock);
 }
 
+static int port_checks_setting_is(const char *name, const char *value)
+{
+	const char *setting = getenv(name);
+	return setting && !strcmp(setting, value);
+}
+
 void port_checks_settings(void)
 {
-	const char *setting;
-	if (port_checks_pool_mode >= 0)
+	if (port_checks_settings_read)
 		return;
-	setting = getenv("HALO2_PORT_CHECKS_CACHES");
-	port_checks_cache_mode = !setting ? 2 : !strcmp(setting, "0") ? 0 : !strcmp(setting, "pages") ? 1 : 2;
-	setting = getenv("HALO2_PORT_CHECKS_HEAPS");
-	port_checks_heap_mode = !setting || strcmp(setting, "0") != 0;
-	setting = getenv("HALO2_PORT_CHECKS_LEVEL");
-	port_checks_level_mode = !setting || strcmp(setting, "0") != 0;
-	setting = getenv("HALO2_PORT_CHECKS_POOLS");
-	port_checks_pool_mode = !setting ? 2 : !strcmp(setting, "0") ? 0 : !strcmp(setting, "state") ? 1 : 2;
+	port_checks_pool_mode = port_checks_setting_is("HALO2_PORT_CHECKS_POOLS", "0") ? PORT_CHECKS_NO_POOLS :
+		port_checks_setting_is("HALO2_PORT_CHECKS_POOLS", "state") ? PORT_CHECKS_STATE_POOLS : PORT_CHECKS_ALL_POOLS;
+	port_checks_cache_mode = port_checks_setting_is("HALO2_PORT_CHECKS_CACHES", "0") ? PORT_CHECKS_NO_CACHES :
+		port_checks_setting_is("HALO2_PORT_CHECKS_CACHES", "pages") ? PORT_CHECKS_FREE_PAGES : PORT_CHECKS_ENTRY_ENDS;
+	port_checks_heaps_on = !port_checks_setting_is("HALO2_PORT_CHECKS_HEAPS", "0");
+	port_checks_level_on = !port_checks_setting_is("HALO2_PORT_CHECKS_LEVEL", "0");
+	port_checks_settings_read = 1;
 }
 
 /* the game state's memory: a pool in [start, start + size) is marked. The
@@ -186,8 +191,8 @@ void PORT_CHECKS_STD port_checks_new_owner(void *address, uint32_t size, uint32_
 {
 	uintptr_t start = (uintptr_t)address & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
 	uintptr_t end = ((uintptr_t)address + size + PORT_CHECKS_PAGE - 1) & ~(uintptr_t)(PORT_CHECKS_PAGE - 1);
-	if (port_checks_pool_mode != 0 || port_checks_cache_mode != 0 || port_checks_heap_mode != 0 ||
-		port_checks_level_mode != 0)
+	port_checks_settings();
+	if (port_checks_pool_mode || port_checks_cache_mode || port_checks_heaps_on || port_checks_level_on)
 		port_checks_handed(start, end - start);
 	port_checks_real_new_owner(address, size, protection);
 }

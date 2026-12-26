@@ -1,12 +1,13 @@
-// port/compat/console_results/unit_aiming_mode.cpp: a unit's aiming mode decides whether its walking speed is spread
-// out (src/bipeds.cpp). A level's recorded animation puts any number into that byte, and the console tests all of it,
-// where the source calls it a bool.
+// Check which aiming modes let a biped vary its walking speed.
+// A recorded animation can set any byte value. The console tests all
+// eight bits, so only zero allows the speed to vary.
 
 #include "../../../src/bipeds.cpp"
 #include "check.h"
 #include "one_object.h"
 
-/* one biped of one definition in one physics world, of zeros but for what the way to the speed reads */
+/* The movement code only needs one biped with a fixed body.
+   Capture the speed before the physics code applies it. */
 s_tag_instance *g_tag_instances;
 vector3f *g_real_math_zero_vector3d;
 s_record_pool *g_havok_components;
@@ -57,12 +58,12 @@ static void port_test(void)
 	((s_havok_component *)component)->rigid_bodies.data = &rigid_body;
 	rigid_body.rigid_body = (hkRigidBody *)body;
 	rigid_body.rigid_body->m_fixed = true;
-	BIPED_DEFINITION(biped)->biped.flags = 1 << 6; /* the kind of biped whose speed is spread */
-	biped->control_flags = 1;
-	biped->physics_mode = 3; /* the mode with the least to it */
+	BIPED_DEFINITION(biped)->biped.flags = 1 << _biped_definition_spread_speed_bit;
+	biped->control_flags = k_control_crouch;
+	biped->physics_mode = _biped_physics_ragdoll;
 	for (int mode = 0; mode < 256; mode++)
 	{
-		*((byte *)biped + 0x1bc) = (byte)mode;
+		*(byte *)&biped->aiming_mode = (byte)mode;
 		port_speed = 0.0f;
 		biped_build_movement_input(index, (s_biped_movement_input *)world);
 		spread += port_speed != 1.0f;

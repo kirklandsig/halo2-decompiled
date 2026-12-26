@@ -1,15 +1,17 @@
-// port/compat/two_forms/gamepad_sticks.cpp: the sticks of a gamepad, input_apply_layouts.
+// Compare input_apply_layouts across the full range of signed stick positions.
+// Each pass maps four pads and records both triggers and all five movement and look values.
 // @part a agree: a gamepad's sticks
 
 #include "../../../src/input_gamepad_mapping.cpp"
 #include "numbers.h"
 
 s_input_globals g_input_globals;
-byte g_input_gamepad_globals[0x1bc];
+byte g_input_gamepad_globals[0x1bc]; /* storage declared in globals.h */
 bool input_is_using_flight_controls(long) { return true; }
 
 static void port_test(void)
 {
+	s_mapped_gamepad_state *mapped = (s_mapped_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset);
 	for (int i = 0; i < 65536; i += 4)
 	{
 		for (int j = 0; j < 4; j++)
@@ -28,6 +30,6 @@ static void port_test(void)
 		input_apply_layouts();
 		for (int j = 0; j < 4; j++)
 			for (int k = 0; k < 7; k++)
-				port_put('a', false, 0, port_bits((&((s_mapped_gamepad_state *)(g_input_gamepad_globals + 0x70))[j].left_trigger)[k]));
+				port_put('a', false, 0, port_bits((&mapped[j].left_trigger)[k]));
 	}
 }

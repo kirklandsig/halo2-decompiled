@@ -7,6 +7,7 @@ import java.util.*;
 public class Test {
     private static final class Folder implements GameFiles.Tree {
         final Map<String, byte[]> files = new HashMap<>();
+        final Map<String, Long> sizes = new HashMap<>();
         String extra;
         long skipped;
         boolean shortRead;
@@ -29,7 +30,7 @@ public class Test {
                     continue;
                 boolean directory = !path.equals(folder + name);
                 list.add(new GameFiles.Entry(name.toUpperCase(Locale.ROOT), folder + name + (directory ? "/" : ""),
-                        directory, files.get(path).length, 0));
+                        directory, sizes.getOrDefault(path, (long)files.get(path).length), 0));
             }
             list.add(new GameFiles.Entry(null, "empty", false, 0, 0));
             list.add(new GameFiles.Entry("no-id", null, true, 0, 0));
@@ -64,6 +65,14 @@ public class Test {
             } catch (IOException expected) {}
         }
         folder.extra = null;
+        for (long invalid : new long[] {-1, Long.MAX_VALUE}) {
+            folder.sizes.put("maps/shared.map", invalid);
+            try {
+                new GameFiles(folder, "");
+                throw new AssertionError();
+            } catch (IOException expected) {}
+        }
+        folder.sizes.clear();
         byte[] level = folder.files.remove("maps/level.map");
         assert new GameFiles(folder, "").missing().equals("maps/*.map");
         folder.files.put("maps/level.map", level);
@@ -72,7 +81,7 @@ public class Test {
         Copy first = new Copy(parent);
         File game = first.installed();
         try {
-            first.run(source, "one", 10, (total, left) -> {});
+            first.run(source, "one", () -> 10, (total, left) -> {});
             throw new AssertionError();
         } catch (Copy.NoRoom expected) {
             assert expected.shortfall == 899995;
@@ -80,7 +89,7 @@ public class Test {
         assert !game.exists();
         System.out.println("PASS missing files, unsafe names, duplicates, optional films and free space");
 
-        first.run(source, "one", 1000000, (total, left) -> {
+        first.run(source, "one", () -> 1000000, (total, left) -> {
             if (left < 800000)
                 first.stopped = true;
         });
@@ -93,7 +102,7 @@ public class Test {
         assert !game.exists();
         assert !new File(parent, "incoming/ready/maps/level.map").exists();
         long[] previous = {800000};
-        next.run(new GameFiles(folder, ""), "one", 800000, (total, left) -> {
+        next.run(new GameFiles(folder, ""), "one", () -> 800000, (total, left) -> {
             assert total == 900005 && left <= previous[0];
             previous[0] = left;
         });
@@ -106,14 +115,17 @@ public class Test {
         folder.shortRead = true;
         folder.files.put("bink/movie.bik", new byte[] {1,2,3});
         try {
-            next.run(new GameFiles(folder, ""), "two", 1000000, (total, left) -> {});
+            next.run(new GameFiles(folder, ""), "two", () -> 1000000, (total, left) -> {});
             throw new AssertionError();
         } catch (EOFException expected) {}
         assert level.exists() && !new File(game, "bink").exists();
         assert game.renameTo(new File(parent, "previous"));
         assert next.installed().exists();
         folder.shortRead = false;
-        next.run(new GameFiles(folder, ""), "two", 1000000, (total, left) -> {});
+        File discarded = new File(parent, "incoming/parts/bink/movie.bik");
+        assert discarded.isFile();
+        next.run(new GameFiles(folder, ""), "three", () -> discarded.exists() ? 0 : 1000000,
+                (total, left) -> {});
         assert new File(game, "bink/movie.bik").length() == 3;
         next.delete();
         assert parent.list().length == 0;
@@ -137,26 +149,58 @@ public class Test {
         Copy copy = new Copy(parent);
         File game = copy.installed();
         try {
-            copy.run(source, "whole", 900000, (total, left) -> {});
+            copy.run(source, "whole", () -> 900000, (total, left) -> {});
             throw new AssertionError();
         } catch (Copy.NoRoom expected) {
             assert expected.shortfall == 9;
         }
-        copy.run(source, "whole", 900009, (total, left) -> {});
+        copy.run(source, "whole", () -> 900009, (total, left) -> {});
         assert GameFiles.installed(game).packs().size() == 2;
+
+        // Space left after the reserve can be negative. A reported size
+        // near the long limit must never turn the shortfall negative too.
+        Folder huge = new Folder();
+        huge.files.put("content/one/patch.lvl", new byte[] {1});
+        huge.sizes.put("content/one/patch.lvl", Long.MAX_VALUE);
+        GameFiles oversized = GameFiles.packs(huge, "");
+        try {
+            copy.add(oversized, "huge", () -> -1, (total, left) -> {});
+            throw new AssertionError();
+        } catch (Copy.NoRoom error) {
+            assert error.shortfall > 0;
+        } catch (IOException expected) {}
 
         Folder later = new Folder();
         later.files.clear();
         later.files.put("downloads/x.jpg", new byte[] {1});
+        later.files.put("one/patchXlvl", new byte[] {2});
         assert GameFiles.packs(later, "").packs().isEmpty();
+        assert GameFiles.packs(later, "").files.isEmpty();
         try {
-            copy.add(GameFiles.packs(later, ""), "later", 900, (total, left) -> {});
+            copy.add(GameFiles.packs(later, ""), "later", () -> 900, (total, left) -> {});
             throw new AssertionError();
         } catch (IOException expected) {}
         later.files.put("one/patch.lvl", new byte[] {7});
+        later.files.remove("one/patchXlvl");
         later.files.put("two/patch.lvl", new byte[] {8, 8});
+        later.files.put("two/inner/patch.lvl", new byte[] {9});
+        assert GameFiles.packs(later, "").packs().size() == 2;
+        later.files.remove("two/inner/patch.lvl");
+        later.files.put("bundle/patchXlvl", new byte[] {6});
+        // Make the last rename fail after the replacement has been staged.
+        GameFiles addition = GameFiles.packs(later, "");
+        File staged = new File(parent, "incoming/ready/content/one");
+        try {
+            copy.add(addition, "later", () -> 3, (total, left) -> {
+                if (left == 0)
+                    assert staged.renameTo(new File(parent, "incoming/lost"));
+            });
+            throw new AssertionError();
+        } catch (IOException expected) {}
+        assert new File(game, "content/one/map.map").length() == 2;
+        assert Files.readAllBytes(new File(game, "content/one/patch.lvl").toPath())[0] == 1;
         long modified = new File(game, "maps/level.map").lastModified();
-        copy.add(GameFiles.packs(later, ""), "later", 3, (total, left) -> {
+        copy.add(addition, "later", () -> 3, (total, left) -> {
             assert total == 3;      // the maps are not copied again
         });
         assert new File(game, "maps/level.map").lastModified() == modified;
@@ -167,9 +211,30 @@ public class Test {
         later.files.clear();
         later.files.put("content/three/patch.lvl", new byte[] {9});
         later.files.put("maps/level.map", new byte[5]);
-        copy.add(GameFiles.packs(later, ""), "game folder", 1, (total, left) -> {});
+        copy.add(GameFiles.packs(later, ""), "game folder", () -> 1, (total, left) -> {});
         assert GameFiles.installed(game).packs().size() == 4;
-        copy.run(new GameFiles(new Folder(), ""), "again", 1000000, (total, left) -> {});
+        // The new game is in place, but the old one still holds the packs.
+        File old = new File(parent, "previous");
+        assert old.mkdir();
+        File content = new File(game, "content");
+        assert content.renameTo(new File(old, "content"));
+        assert GameFiles.installed(new Copy(parent).installed()).packs().size() == 4;
+
+        // Interrupt a single pack replacement on either side of the last rename.
+        File backup = new File(parent, "incoming/previous/one");
+        assert backup.getParentFile().mkdirs();
+        File one = new File(content, "one");
+        assert one.renameTo(backup);
+        assert GameFiles.installed(new Copy(parent).installed()).packs().size() == 4;
+        assert Files.readAllBytes(new File(one, "patch.lvl").toPath())[0] == 7;
+        assert backup.mkdirs();
+        Files.write(new File(backup, "patch.lvl").toPath(), new byte[] {1});
+        new Copy(parent).installed();
+        assert !backup.exists() && Files.readAllBytes(new File(one, "patch.lvl").toPath())[0] == 7;
+        System.out.println("PASS pack names, nested markers and recovery during game and pack replacement");
+        Folder replacement = new Folder();
+        replacement.files.put("content", new byte[] {1});
+        copy.run(new GameFiles(replacement, ""), "again", () -> 1000000, (total, left) -> {});
         assert GameFiles.installed(game).packs().size() == 4;
         severalMaps(copy, game);
         copy.delete();
@@ -191,7 +256,7 @@ public class Test {
         for (int time = 0; time < 2; time++) {
             GameFiles source = GameFiles.packs(packs, "");
             assert source.packs().size() == 2 && source.files.size() == names.length + 1;
-            copy.add(source, "several maps", 1000, (total, left) -> {});
+            copy.add(source, "several maps", () -> 1000, (total, left) -> {});
             for (int i = 0; i < names.length; i++)
                 assert new File(game, "content/4d53006400000003/" + names[i].toLowerCase(Locale.ROOT)).length() == i + 1;
             assert new File(game, "content/4d53006400000003").list().length == names.length;

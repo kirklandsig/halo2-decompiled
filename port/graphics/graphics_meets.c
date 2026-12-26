@@ -122,7 +122,7 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 	struct port_sampler const *s = &q->pixel.samplers[stage];
 	unsigned long long *sources = d->sources[stage];
 	/* a swizzled texture's coordinate is a fraction of its height
-	   (graphics_pixel.c's reads multiply it out at level 0, the only level
+	   (graphics_samplers.c's reads multiply it out at level 0, the only level
 	   here); a texture in rows has it in texels */
 	double scale = s->linear ? 1.0 : (double)s->height;
 	unsigned t, i;
@@ -131,6 +131,8 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 		s->format == PORT_SHADOW_FORMAT || !s->height || s->height > 8192 || !d->y1 || q->y0 >= d->y1)
 		return 0;
 	memset(sources, 0, sizeof(d->sources[stage]));
+	/* for each triangle: its corners with the texture's row at each, the plane those
+	   rows lie in, and then the rows each of the draw's bands reads */
 	for (t = 0; t < q->count; t++)
 	{
 		struct port_triangle const *triangle = &q->triangles[t];

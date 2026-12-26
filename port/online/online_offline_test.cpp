@@ -141,7 +141,7 @@ static void byte_order_and_sets(void)
 #endif
 	check(htonl(0x01020304UL) == 0x04030201UL, "htonl");
 	check(htons(0x1234) == 0x3412, "htons");
-#if defined(PORT_CONSOLE_SELECT) && !defined(PORT_ONLINE_NATIVE)
+#ifndef PORT_ONLINE_NATIVE
 	fd_set write_set;
 	fd_set error_set;
 	memset(&write_set, 0, sizeof(write_set));
@@ -152,16 +152,6 @@ static void byte_order_and_sets(void)
 	FD_SET(9, &error_set);
 	check(write_set.port_count == 1 && FD_ISSET(7, &write_set) && !FD_ISSET(9, &write_set), "console FD_SET");
 	check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select fails");
-#endif
-#if defined(PORT_HOST_SELECT) && !defined(PORT_ONLINE_NATIVE)
-	fd_set write_set;
-	fd_set error_set;
-	memset(&write_set, 0, sizeof(write_set));
-	memset(&error_set, 0, sizeof(error_set));
-	timeval timeout = {0, 0};
-	FD_SET(7, &write_set);
-	FD_SET(9, &error_set);
-	check(select(0, NULL, &write_set, &error_set, &timeout) == -1, "select (the port's, with the host's sets) fails");
 #endif
 }
 

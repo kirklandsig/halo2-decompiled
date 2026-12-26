@@ -1,0 +1,428 @@
+/* port/runtime/saves_test_steps.h: part of the test of the saves
+   (saves_test.cpp): a save made again and again, each time with something
+   else in its way. Each check goes on with the save the one before it left. */
+
+#ifndef __ELF__
+static DWORD WINAPI let_go_later(void *held)
+{
+	Sleep(400);
+	NtClose(held);
+	return 0;
+}
+#endif
+
+/* Two users of a save being rewritten in memory share one position. */
+static DWORD WINAPI write_bytes(void *file)
+{
+	DWORD done;
+	for (int i = 0; i < 1024; ++i)
+		if (!WriteFile(file, "a", 1, &done, NULL) || done != 1)
+			break;
+	return 0;
+}
+
+/* the campaign that lies there: save_campaign wrote it with this number */
+static DWORD g_number = 1;
+
+static void two_saves()
+{
+	watch();
+	bool good = save_campaign(g_number);
+	TEST_CHECK("CloseHandle", "a first save is whole", good && campaign_is(g_number));
+	TEST_CHECK("CloseHandle", "a first save is on the disk when its close is done", !g_writes_not_flushed);
+	watch();
+	good = save_campaign(++g_number) && campaign_is(g_number);
+	TEST_CHECK("CloseHandle", "a second save is whole", good);
+	TEST_CHECK("CloseHandle", "it is on the disk before it is renamed, and then takes the first one's name",
+		!g_writes_not_flushed && g_renames == 2 && !g_renamed_not_flushed && !left_over());
+}
+
+static void failing_disk()
+{
+	watch();
+	g_fail_write = 6; /* four copy the old one, the fifth is the empty header */
+	const bool good = save_campaign(g_number + 1);
+	unwatch();
+	TEST_CHECK("WriteFile", "the disk is full in the middle: the game is told, the save before stays", !good && campaign_is(g_number) &&
+		!left_over());
+	watch();
+	g_fail_flush = true;
+	save_campaign(g_number + 1);
+	unwatch();
+	TEST_CHECK("CloseHandle", "the disk says only at the end that it failed: the save before stays", campaign_is(g_number) && !left_over());
+}
+
+static void empty_write()
+{
+	DWORD written = 1;
+	watch();
+	HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	g_empty_write = true;
+	const bool good = WriteFile(file, g_back, HEADER, &written, NULL) != 0;
+	CloseHandle(file);
+	TEST_CHECK("WriteFile", "a write of no bytes stops and keeps the old save",
+		!g_empty_write && !good && !written && campaign_is(g_number) && !left_over());
+	unwatch();
+}
+
+static void failed_flush()
+{
+	watch();
+	HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	const bool good = put(file, 0, g_data, HEADER);
+	g_fail_flush = true;
+	FlushFileBuffers(file);
+	g_fail_flush = false;
+	CloseHandle(file);
+	unwatch();
+	TEST_CHECK("FlushFileBuffers", "a disk error before the close keeps the old save even if the close succeeds",
+		good && campaign_is(g_number) && !left_over());
+}
+
+static void no_room_for_a_name()
+{
+	static const WCHAR name[] = {'n', 'o', ' ', 'r', 'o', 'o', 'm', 0};
+	char folder[260];
+	const int before = list();
+	watch();
+	host_error(0);
+	g_empty_write = true;
+	const DWORD result = XCreateSaveGame("u:\\", name, CREATE_NEW, 0, folder, sizeof(folder));
+	const bool refused = !g_empty_write && result == (0x20000000u | HOST_NO_ROOM);
+	unwatch();
+	TEST_CHECK("XCreateSaveGame", "no room for a new save's name: the game is told so, and nothing of the save stays",
+		refused && list() == before && !left_over() &&
+		XCreateSaveGame("u:\\", name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS && list() == before + 1);
+	XDeleteSaveGame("u:\\", name);
+}
+
+static void two_writers()
+{
+	watch();
+	g_room = 0;
+	HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_EXISTING, 0, NULL);
+	HANDLE thread = CreateThread(NULL, 0, write_bytes, file, 0, NULL);
+	write_bytes(file);
+	WaitForSingleObject(thread, INFINITE);
+	CloseHandle(thread);
+	TEST_CHECK("WriteFile", "two writers in place advance the position once for each byte",
+		SetFilePointer(file, 0, NULL, 1) == 2048);
+	/* Restore the bytes read by campaign_is above. */
+	put(file, 0, g_back, 2048);
+	CloseHandle(file);
+	unwatch();
+}
+
+static void no_second_file()
+{
+	watch();
+	g_room = 0;
+	const bool good = save_campaign(++g_number);
+	unwatch();
+	TEST_CHECK("CreateFileA", "no room for a second file: the save is written in place", good && campaign_is(g_number) && !left_over());
+}
+
+/* the room kept for a second file: its name on the disk */
+static const char *kept_room()
+{
+	static char room[1100];
+	port_host_path("u:\\port~saves.room", room, sizeof(room));
+	return room;
+}
+
+static void saves_with_kept_room()
+{
+	const char *room = kept_room();
+	bool good = true;
+	port_saves_start();
+	TEST_CHECK("XMountSecondaryUtilityDrive", "the start keeps room for a second file", host_there(room));
+	for (int i = 0; i < 3; i++)
+	{
+		watch();
+		g_room = 0;
+		good = good && save_campaign(++g_number) && g_renames == 2 && campaign_is(g_number) && !left_over() && host_there(room);
+		unwatch();
+	}
+	TEST_CHECK("CreateFileA", "a full disk with that room: the save is written beside the old one, again and again", good);
+}
+
+/* the game wants 281 blocks of 16 KB free as a player signs in; that much is never taken from it */
+static void how_much_is_kept()
+{
+	const char *room = kept_room();
+	const unsigned long wanted = 0x464000, kept = 0x3ff000, some = 0x10000;
+	static const struct { const char *what; unsigned long room; bool there, after; } rooms[] = {
+		{"with the game's own room there is some to keep", wanted + kept + some, false, true},
+		{"a disk without both: the game has it", wanted + kept - some, false, false},
+		{"with too little for the game anyway, the save has it", wanted - some, false, true},
+		{"no room for either", kept - some, false, false},
+		{"kept, and the game has its own beside it", wanted + some, true, true},
+		{"kept, and the game misses it: given back", wanted - some, true, false},
+		{"kept, and too little for the game with it", wanted - kept - some, true, true}};
+	g_disk_named = true;
+	for (int i = 0; i < (int)(sizeof(rooms) / sizeof(rooms[0])); i++)
+	{
+		g_disk_room = 0x7fff0000;
+		DeleteFileA("u:\\port~saves.room");
+		if (rooms[i].there)
+			port_saves_start();
+		const bool good = host_there(room) == rooms[i].there;
+		g_disk_room = rooms[i].room;
+		port_saves_start();
+		TEST_CHECK("XMountSecondaryUtilityDrive", rooms[i].what, good && host_there(room) == rooms[i].after);
+	}
+	g_disk_named = false;
+	port_saves_start();
+}
+
+static void first_save_with_kept_room()
+{
+	const char *room = kept_room();
+	watch();
+	g_room = 0;
+	DeleteFileA(g_campaign);
+	const bool good = host_there(room) && save_campaign(++g_number) && campaign_is(g_number);
+	unwatch();
+	TEST_CHECK("WriteFile", "and a campaign's first save has it too", good && !left_over());
+	HOST_UNLINK(__real_)(room);
+}
+
+static void refused_names()
+{
+	watch();
+	g_refuse_name = g_refuse_whole = 4;
+	bool good = save_campaign(++g_number);
+	TEST_CHECK("CloseHandle", "the names refused for a moment: the save is there", good && g_renames == 2 && campaign_is(g_number) &&
+		!left_over());
+	watch();
+	g_refuse_name = -1;
+	good = save_campaign(++g_number);
+	unwatch();
+	TEST_CHECK("CloseHandle", "the save's name refused for good: written in place, whole", good && campaign_is(g_number) && !left_over());
+	watch();
+	g_refuse_name = g_refuse_whole = -1;
+	good = save_campaign(++g_number);
+	unwatch();
+	TEST_CHECK("CloseHandle", "both names refused for good: written in place, whole", good && campaign_is(g_number) && !left_over());
+}
+
+/* the save there may be opened, and at the end neither replaced nor
+   written to */
+static void save_held_by_another()
+{
+	watch();
+	HANDLE file = CreateFileA(g_campaign, GENERIC_WRITE, 0, NULL, OPEN_ALWAYS, 0, NULL);
+	BYTE mark[MARK];
+	fill(++g_number, CAMPAIGN);
+	sign(g_data, CAMPAIGN, mark);
+	const bool good = put(file, 0, g_data, CAMPAIGN) && put(file, CAMPAIGN, mark, MARK);
+	g_refuse_name = -1;
+	g_refuse_open = true;
+	CloseHandle(file);
+	TEST_CHECK("CreateFileA", "a save held by another program: the new one is kept beside it, and is what the game reads",
+		good && host_there(beside(g_campaign_host, ".port-whole")) && campaign_is(g_number));
+	unwatch();
+	TEST_CHECK("XFindFirstSaveGame", "let go again, the new one is in its place", list() == 1 && !left_over() &&
+		campaign_is(g_number));
+}
+
+/* a program ended between its last steps, or on a system that
+   takes the old name away first */
+static void ended_between_its_steps()
+{
+	static BYTE older[CAMPAIGN + MARK];
+	DWORD got = 0;
+	HANDLE file = CreateFileA(g_campaign, GENERIC_READ, 0, NULL, OPEN_EXISTING, 0, NULL);
+	ReadFile(file, older, sizeof(older), &got, NULL);
+	CloseHandle(file);
+	HOST_RENAME(__real_)(g_campaign_host, beside(g_campaign_host, ".port-whole"));
+	TEST_CHECK("XFindFirstSaveGame", "a save under its second name alone is found", list() == 1 &&
+		GetFileAttributesA(g_campaign) == FILE_ATTRIBUTE_NORMAL && campaign_is(g_number) && !left_over());
+	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
+	make_file(g_campaign_host, "cut", 3);
+	TEST_CHECK("XCreateSaveGame", "a save cut while it was written in place is whole again", open_save(OPEN_EXISTING) &&
+		!left_over() && campaign_is(g_number));
+	/* The held name now accepts writes, but the disk loses them at flush. */
+	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
+	make_file(g_campaign_host, "cut", 3);
+	watch();
+	g_room = 0;
+	g_refuse_name = -1;
+	g_fail_flush = true;
+	const bool written = save_campaign(g_number + 1);
+	unwatch();
+	TEST_CHECK("CloseHandle", "a failed write in place leaves the waiting save intact",
+		written && campaign_is(g_number) && !left_over());
+	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
+	watch();
+	g_room = 0;
+	g_refuse_name = -1;
+	const bool good = save_campaign(++g_number);
+	unwatch();
+	list();
+	TEST_CHECK("CreateFileA", "a save written in place is not replaced by an older one", good && campaign_is(g_number) && !left_over());
+	make_file(beside(g_campaign_host, ".port-whole"), older, sizeof(older));
+	DeleteFileA(g_campaign);
+	TEST_CHECK("DeleteFileA", "a file that is deleted does not come back", list() == 1 &&
+		GetFileAttributesA(g_campaign) == 0xFFFFFFFF && !left_over());
+	save_campaign(++g_number);
+}
+
+/* what programs that ended have left */
+static void left_by_ended_programs()
+{
+	make_file(beside(g_campaign_host, ".port-new-00000abc"), "half", 4);
+	host_age(beside(g_campaign_host, ".port-new-00000abc"), 1000000000);
+	make_file(beside(g_campaign_host, ".port-new-00000abd"), "half", 4);
+	const bool good = campaign_is(g_number) && save_campaign(++g_number) && campaign_is(g_number);
+	TEST_CHECK("CloseHandle", "an old second file is of no account and goes at the next save, another program's stays", good &&
+		!host_there(beside(g_campaign_host, ".port-new-00000abc")) && host_there(beside(g_campaign_host, ".port-new-00000abd")));
+}
+
+#ifdef __ELF__
+static void rights_and_links()
+{
+	char aim[1100], found[1100];
+	chmod(g_campaign_host, 0640);
+	bool good = save_campaign(++g_number) && campaign_is(g_number);
+	TEST_CHECK("CloseHandle", "the file's rights stay", good && access(g_campaign_host, 2) == 0);
+	test_copy(aim, beside(g_campaign_host, ".elsewhere"));
+	HOST_RENAME(__real_)(g_campaign_host, aim);
+	symlink(aim, g_campaign_host);
+	good = save_campaign(++g_number) && campaign_is(g_number);
+	const int length = readlink(g_campaign_host, found, sizeof(found));
+	TEST_CHECK("CloseHandle", "a link to a file elsewhere stays one", good && length == (int)test_length(aim));
+	HOST_UNLINK(__real_)(g_campaign_host);
+	HOST_RENAME(__real_)(aim, g_campaign_host);
+}
+#else
+/* the save there really open in another program (share: 1 for reading,
+   2 for writing, not its name; 0 nothing), for a moment and for good */
+static void save_open_elsewhere()
+{
+	static const struct { unsigned long share; bool good; const char *moment, *always; } others[] = {
+		{3, true, "a save another program holds for a moment is replaced", "one it holds for good is written in place"},
+		{1, true, "the same, held against writing", "held for good, the new one is what the game reads"},
+		{0, false, "the same, held against all", "held for good, the game is told"}};
+	unsigned short wide[1100];
+	void *held, *thread;
+	port_host_wide_name(g_campaign_host, wide, 1100);
+	for (int i = 0; i < 3; i++)
+	{
+		held = CreateFileW(wide, 0x80000000ul, others[i].share, NULL, 3, 0, NULL);
+		thread = CreateThread(NULL, 0, let_go_later, held, 0, NULL);
+		bool good = save_campaign(++g_number) && campaign_is(g_number);
+		TEST_CHECK("CloseHandle", others[i].moment, good);
+		WaitForSingleObject(thread, INFINITE);
+		CloseHandle(thread);
+		held = CreateFileW(wide, 0x80000000ul, others[i].share, NULL, 3, 0, NULL);
+		good = save_campaign(++g_number);
+		TEST_CHECK("CloseHandle", others[i].always, good == others[i].good && (!good || campaign_is(g_number)));
+		NtClose(held);
+		if (!good)
+			g_number--;
+		TEST_CHECK("XFindFirstSaveGame", "and when that program has ended", list() == 1 && campaign_is(g_number) &&
+			!host_there(beside(g_campaign_host, ".port-whole")));
+	}
+}
+#endif
+
+static void profile()
+{
+	DWORD own = 1;
+	const bool good = save_profile(own) && save_profile(++own) && read_back(g_profile, PROFILE) == own;
+	TEST_CHECK("CloseHandle", "a profile is written in the same way", good);
+}
+
+static void new_name_for_a_save()
+{
+	DWORD kept = g_number;
+	bool good = rename_save(g_name, g_other_name, 3) && list() == 1 && !open_save(OPEN_EXISTING) && open_save(OPEN_EXISTING, g_other_name) &&
+		read_back(g_profile, PROFILE) == 3 && campaign_is(kept);
+	TEST_CHECK("XDeleteSaveGame", "a save with a new name is there once, with its campaign", good);
+#ifdef __ELF__
+	TEST_CHECK("SetEndOfFile", "a length set takes its room on the disk", g_reserved > 0);
+#endif
+	/* the old one waits for the new one's file */
+	char old[1100];
+	test_copy(old, g_profile_host);
+	good = rename_save(g_other_name, g_name, 0, true);
+	other_drive();
+	good = good && list() == 1 && !open_save(OPEN_EXISTING, g_other_name) && host_there(old);
+	TEST_CHECK("XDeleteSaveGame", "the old one stays on the disk until the new one's file is written, but not in the list", good);
+	good = open_save(OPEN_EXISTING) && save_profile(4) && !host_there(old) && read_back(g_profile, PROFILE) == 4;
+	TEST_CHECK("CloseHandle", "and goes then", good && list() == 1);
+	/* the player deletes the new one, which was never written */
+	good = rename_save(g_name, g_other_name, 0, true);
+	XDeleteSaveGame("u:\\", g_other_name);
+	TEST_CHECK("XDeleteSaveGame", "a new name that was never written goes: the old save is back", good && list() == 1 &&
+		open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4 && campaign_is(kept));
+}
+
+/* another program holds the old save's name as it is to go */
+static void new_name_beside_a_hold()
+{
+	char old[1100];
+	open_save(OPEN_EXISTING);
+	test_copy(old, g_profile_host);
+	g_old_name_held = true;
+	bool good = rename_save(g_name, g_other_name, 0, true) && host_there(old);
+	g_old_name_held = false;
+	good = good && open_save(OPEN_EXISTING, g_other_name) && save_profile(5) && !host_there(old) && list() == 1;
+	TEST_CHECK("XDeleteSaveGame", "the old name held for a moment: the old save goes all the same, once the new one is whole", good);
+	good = rename_save(g_other_name, g_name, 4) && list() == 1 && open_save(OPEN_EXISTING) && read_back(g_profile, PROFILE) == 4;
+	TEST_CHECK("XDeleteSaveGame", "and the first name can be had again", good);
+}
+
+/* a new save whose file could not be written, and another one deleted to make room */
+static void deleted_to_make_room()
+{
+	char folder[1100];
+	XCreateSaveGame("u:\\", g_other_name, CREATE_NEW, 0, folder, sizeof(folder));
+	test_copy(folder + test_length(folder), "profile");
+	CloseHandle(CreateFileA(folder, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	XDeleteSaveGame("u:\\", g_name);
+	TEST_CHECK("XDeleteSaveGame", "a save deleted beside a new empty one goes at once", !host_there(g_profile_host) &&
+		!host_there(g_campaign_host));
+	XDeleteSaveGame("u:\\", g_other_name);
+	open_save(CREATE_NEW);
+	save_campaign(++g_number);
+	CloseHandle(CreateFileA(g_profile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL));
+	save_profile(1);
+}
+
+static void deleted_save()
+{
+	make_file(beside(g_campaign_host, ".port-whole"), "half", 4);
+	XDeleteSaveGame("u:\\", g_name);
+	TEST_CHECK("XDeleteSaveGame", "a save is deleted with all of it", list() == 0 && !host_there(g_campaign_host) &&
+		!host_there(beside(g_campaign_host, ".port-whole")) && !host_there(beside(g_campaign_host, ".port-new-00000abd")));
+}
+
+static void steps()
+{
+	two_saves();
+	failing_disk();
+	empty_write();
+	failed_flush();
+	no_room_for_a_name();
+	two_writers();
+	no_second_file();
+	saves_with_kept_room();
+	how_much_is_kept();
+	first_save_with_kept_room();
+	refused_names();
+	save_held_by_another();
+	ended_between_its_steps();
+	left_by_ended_programs();
+#ifdef __ELF__
+	rights_and_links();
+#else
+	save_open_elsewhere();
+#endif
+	profile();
+	new_name_for_a_save();
+	new_name_beside_a_hold();
+	deleted_to_make_room();
+	deleted_save();
+}

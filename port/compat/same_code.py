@@ -17,7 +17,7 @@ __assume(0) reports count as equal. A file is left out when nothing but comments
 it reaches: its code cannot be other code. --all takes those too. It needs git and clang, and about two minutes for
 every file; its files are in build/port/same-code/.
 
-A small program of its own comes first: two renamed ones must come out the same, and four changed ones must not. The exit
+A small program of its own comes first: two renamed ones must come out the same, and six changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
 behaviour.
 
@@ -122,6 +122,24 @@ def functions(path, rename):
             for i in range(s[5] // 8):
                 offset, info = struct.unpack_from("<II", data, s[4] + 8 * i)
                 refers[s[7]].append((offset, info & 255, info >> 8))
+    with_code = {i for i, s in enumerate(sections) if s[2] & 4}
+    entries = {i: {offset for offset, _, _ in refers[i]} for i in range(count) if i not in with_code}
+    tables = collections.defaultdict(set)                       # where code refers to a place with no name
+    for i in with_code:
+        for offset, _, index in refers[i]:
+            if symbols[index][3] == 3:
+                tables[symbols[index][4]].add(struct.unpack("<i", content(i, offset, 4))[0])
+
+    def unnamed(section, at, start):
+        """What lies at a place with no name: a constant's bytes, or the places a switch's table goes to, each counted from
+        the start of its function, which may lie elsewhere in the other object."""
+        if at not in entries[section]:
+            return content(section, at, sections[section][9] or 16)
+        end = at + 4
+        while end in entries[section] and end not in tables[section]:
+            end += 4
+        return tuple(place - start for place, in struct.iter_unpack("<i", content(section, at, end - at)))
+
     out = {}
     for name, start, size, kind, section in symbols:
         if kind not in (1, 2) or not size or not 0 < section < 0xff00 or name.startswith("??_C@"):
@@ -137,8 +155,7 @@ def functions(path, rename):
                 target = content(target_section, value, length)
             elif target_kind == 3:  # a constant with no name, by what it holds; a jump by where it goes
                 code[at:at + 4] = bytes(4)
-                executable = sections[target_section][2] & 4
-                target = added - start if executable else content(target_section, added, 16)
+                target = added - start if target_section in with_code else unnamed(target_section, added, start)
                 added = 0
             else:
                 target = plain(rename(target))
@@ -246,14 +263,26 @@ SMALL = """
 long g_%(variable)s, g_another;
 struct s_%(type)s { long a, b; long %(member)s(); };
 long s_%(type)s::%(member)s() { return a - b; }
-long read_points(void) { return g_another; }
+long read_points(void) { return g_another%(more)s; }
+void change_points(long kind)
+{
+	switch (kind)
+	{
+	case 0: g_another = 5; break;
+	case 1: case %(late)s: g_another += 7; break;
+	case 2: case %(last)s: g_another *= 11; break;
+	case 3: g_another ^= 13; break;
+	case 4: g_another |= 17; break;
+	}
+}
 long %(function)s(s_%(type)s const *it) { __assume(it != 0); return it->a * %(number)s + g_%(used)s; }
 char const *%(function)s_name(void) { return "%(text)s"; }
 """
 
 
 def check_itself(probe, jobs):
-    first = dict(variable="points", type="1a2b3c", member="v1", function="function_1a2b3c", number="3", used="points", text="a name")
+    first = dict(variable="points", type="1a2b3c", member="v1", function="function_1a2b3c", number="3", used="points", text="a name",
+                 more="", late="5", last="6")
     renamed = dict(first, variable="score", type="player", member="lead", function="player_score", used="score")
     names = Names([("identifier", "function_1a2b3c", "player_score"), ("identifier", "function_1a2b3c_name", "player_score_name"),
                    ("identifier", "s_1a2b3c", "s_player"), ("identifier", "s_1a2b3c::v1", "s_player::lead"),
@@ -263,6 +292,8 @@ def check_itself(probe, jobs):
     # (each with how many functions differ, and how many are in one of the two only)
     cases = [("new names alone", renamed, 0, 0), ("another number", dict(renamed, number="5"), 1, 0),
              ("another variable", dict(renamed, used="another"), 1, 0), ("another text", dict(renamed, text="a nome"), 1, 0),
+             ("a longer function before a switch", dict(renamed, more=" * g_another + g_score"), 1, 0),
+             ("two cases of a switch changed about", dict(renamed, late="6", last="5"), 1, 0),
              ("a name on no list", unlisted, 0, 0), ("such a name and another number", dict(unlisted, number="5"), 0, 2)]
     folder, right = OUT / "itself", True
     made = {}
@@ -273,7 +304,7 @@ def check_itself(probe, jobs):
         made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
     for i, (what, _, other, alone) in enumerate(cases, 1):
         both, differ, single, named_anew = compare(made[0], made[i], names)
-        good = both + named_anew + alone // 2 >= 6 and (len(differ), len(single)) == (other, alone)
+        good = both + named_anew + alone // 2 >= 7 and (len(differ), len(single)) == (other, alone)
         right &= good
         print("%s: %s: %d differ, %d in one only, %d the same" %
               ("ok" if good else "FAIL", what, len(differ), len(single), both + named_anew - len(differ)))
@@ -283,6 +314,49 @@ def check_itself(probe, jobs):
 def variables(text):
     """[(address, name)] of a config/globals.csv."""
     return [(row["address"], row["name"]) for row in csv.DictReader(text.splitlines())]
+
+
+def in_commit(commit, path):
+    """The text of a file in a commit; nothing where it has none."""
+    return subprocess.run(["git", "show", "%s:%s" % (commit, path)], capture_output=True, encoding="utf-8").stdout
+
+
+def unpack(commit, tree, this_port):
+    """COMMIT's source in the folder TREE, with its own port/ or this checkout's."""
+    tree.mkdir()
+    archive = subprocess.run(["git", "archive", commit, "src", "include"] + ([] if this_port else ["port"]),
+                             capture_output=True)
+    if archive.returncode:
+        sys.exit(archive.stderr.decode(errors="replace"))
+    subprocess.run(["tar", "x", "-C", str(tree)], input=archive.stdout, check=True)
+    if this_port:
+        (tree / "port").symlink_to(ROOT / "port")
+
+
+def renamed_since(commit):
+    """The rows [what, old, new] that docs/RENAMES.tsv has and COMMIT's list lacks. (With the others a name that was given
+    up and taken again later would be carried on twice.)"""
+    listed = set(in_commit(commit, "docs/RENAMES.tsv").splitlines())
+    lines = Path("docs/RENAMES.tsv").read_text(encoding="utf-8").splitlines()[1:]
+    return [line.split("\t")[:3] for line in lines if line not in listed]
+
+
+def before_renaming(files, rows, tree):
+    """What these files of this checkout were called in TREE."""
+    back = {}
+    for _, old, new in rows:
+        back.setdefault(new, old)
+    return sorted({f if (tree / f).exists() else back.get(f, f) for f in files})
+
+
+def report(both, differ, single, named_anew):
+    """Prints what compare() found: whether all code is the same."""
+    for words, found in (("differs", differ), ("in one only", single)):
+        for file, name in found:
+            print("%s: %s: %s" % (words, file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))
+    print("same code: %d functions and tables in both, %d differ, %d in one only; %d more have a new name and the same code" %
+          (both, len(differ), len(single), named_anew))
+    return not (differ or single)
 
 
 def main():
@@ -295,55 +369,33 @@ def main():
     ap.add_argument("--name", action="append", default=[], metavar="OLD=NEW", help="a name that changed and that neither "
                     "docs/RENAMES.tsv nor config/globals.csv has")
     args = ap.parse_args()
+    given = [name.partition("=")[::2] for name in args.name]
+    if not all(old and new for old, new in given):
+        ap.error("--name takes OLD=NEW")
     sys.dont_write_bytecode = True
     os.chdir(ROOT)
     shutil.rmtree(OUT, ignore_errors=True)
-    probe = load("probe", ROOT / "port" / "probe.py")
+    probe, tree = load("probe", ROOT / "port" / "probe.py"), OUT / "before"
     if not check_itself(probe, args.jobs):
         return 1
-    tree = OUT / "before"
-    tree.mkdir()
-    archive = subprocess.run(["git", "archive", args.commit, "src", "include"] + ([] if args.this_port else ["port"]),
-                             capture_output=True)
-    if archive.returncode:
-        sys.exit(archive.stderr.decode(errors="replace"))
-    subprocess.run(["tar", "x", "-C", str(tree)], input=archive.stdout, check=True)
-    if args.this_port:
-        (tree / "port").symlink_to(ROOT / "port")
-    # (only what COMMIT's own list lacks: a name that was given up and taken again later would be carried on twice)
-    listed = subprocess.run(["git", "show", args.commit + ":docs/RENAMES.tsv"], capture_output=True, encoding="utf-8").stdout
-    listed = set(listed.splitlines())
-    lines = Path("docs/RENAMES.tsv").read_text(encoding="utf-8").splitlines()[1:]
-    rows = [line.split("\t")[:3] for line in lines if line not in listed]
-    before = subprocess.run(["git", "show", args.commit + ":config/globals.csv"], capture_output=True, text=True).stdout
-    names = Names(rows, variables(Path("config/globals.csv").read_text(encoding="utf-8")), variables(before))
-    for given in args.name:
-        old, _, new = given.partition("=")
-        if not old or not new:
-            ap.error("--name takes OLD=NEW, not %s" % given)
-        names.new[old] = new
+    unpack(args.commit, tree, args.this_port)
+    rows = renamed_since(args.commit)
+    names = Names(rows, variables(Path("config/globals.csv").read_text(encoding="utf-8")),
+                  variables(in_commit(args.commit, "config/globals.csv")))
+    names.new.update(given)
     now = sorted(args.files or map(str, Path("src").glob("*.cpp")))
-    was = sorted(str(p.relative_to(tree)) for p in (tree / "src").glob("*.cpp"))
-    if not args.files and not args.all:
-        every, now = now, changed_files(tree, now)
-        same = set(every) - set(now)
-        was = [f for f in was if f not in same]
-        print("%d of %d files compared; in the others nothing changed but comments" % (len(now), len(every)))
     if args.files:
-        back = {}
-        for kind, old, new in rows:
-            back.setdefault(new, old)
-        was = sorted({f if (tree / f).exists() else back.get(f, f) for f in now})
+        was = before_renaming(now, rows, tree)
+    else:
+        was = sorted(str(p.relative_to(tree)) for p in (tree / "src").glob("*.cpp"))
+        if not args.all:
+            every, now = now, changed_files(tree, now)
+            same = set(every) - set(now)
+            was = [f for f in was if f not in same]
+            print("%d of %d files compared; in the others nothing changed but comments" % (len(now), len(every)))
     old_probe = load("old_probe", tree / "port" / "probe.py")
-    both, differ, single, named_anew = compare(objects(tree, old_probe, was, OUT / "old", args.jobs),
-                                               objects(ROOT, probe, now, OUT / "new", args.jobs), names)
-    for file, name in differ:
-        print("differs: %s: %s" % (file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))
-    for file, name in single:
-        print("in one only: %s: %s" % (file.replace("src_", "", 1).replace("_cpp", ".cpp"), name))
-    print("same code: %d functions and tables in both, %d differ, %d in one only; %d more have a new name and the same code" %
-          (both, len(differ), len(single), named_anew))
-    return 1 if differ or single else 0
+    return 0 if report(*compare(objects(tree, old_probe, was, OUT / "old", args.jobs),
+                                objects(ROOT, probe, now, OUT / "new", args.jobs), names)) else 1
 
 
 if __name__ == "__main__":

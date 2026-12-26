@@ -1,0 +1,94 @@
+/* port/compat/console_code/call.h: one call of a function, with its arguments in whatever registers the console's linker
+   chose, that may fault or go round for ever. */
+
+enum { ARGUMENTS = 12 };
+enum { EAX, ECX, EDX, EBX, ESI, EDI, REGISTERS };
+
+struct call
+{
+	void *at;
+	unsigned registers[REGISTERS];
+	float vectors[4];
+	int count;
+	unsigned stack[ARGUMENTS];
+	unsigned whole; /* what came back in eax, in xmm0 and on the float unit */
+	float vector;
+	double unit;
+};
+
+void __attribute__((naked, cdecl)) make_call(struct call *call)
+{
+	__asm__("push %ebp\n mov %esp, %ebp\n push %ebx\n push %esi\n push %edi\n"
+		"mov 8(%ebp), %eax\n mov 44(%eax), %ecx\n"
+		"1: test %ecx, %ecx\n jz 2f\n pushl 44(%eax,%ecx,4)\n dec %ecx\n jmp 1b\n"
+		"2: pushl (%eax)\n"
+		"movss 28(%eax), %xmm0\n movss 32(%eax), %xmm1\n movss 36(%eax), %xmm2\n movss 40(%eax), %xmm3\n"
+		"mov 8(%eax), %ecx\n mov 12(%eax), %edx\n mov 16(%eax), %ebx\n mov 20(%eax), %esi\n mov 24(%eax), %edi\n mov 4(%eax), %eax\n"
+		"push %ebp\n mov 4(%esp), %ebp\n mov %ebp, called\n pop %ebp\n add $4, %esp\n call *called\n"
+		"mov 8(%ebp), %ecx\n mov %eax, 96(%ecx)\n movss %xmm0, 100(%ecx)\n fstpl 104(%ecx)\n fninit\n fldcw control\n"
+		"lea -12(%ebp), %esp\n pop %edi\n pop %esi\n pop %ebx\n pop %ebp\n ret\n"
+		".bss\n .p2align 2\n called: .long 0\n .text\n .data\n .globl control\n control: .word 0x27f\n .text\n");
+}
+
+static sigjmp_buf out_of_the_call;
+static volatile sig_atomic_t call_state;
+enum { IDLE, IN_CALL, ONE_TICK };
+enum { WRITTEN_OVER = 3 };         /* the exit status of a test that an earlier call has written over */
+static volatile unsigned fault_at; /* the address that the last call could not read or write; GOES_ROUND: it did not end */
+enum { GOES_ROUND = 0xffffffffu };
+
+static void faulted(int number, siginfo_t *about, void *state)
+{
+	(void)state;
+	if (call_state == IDLE)
+		_exit(WRITTEN_OVER);
+	fault_at = (unsigned)about->si_addr;
+	siglongjmp(out_of_the_call, number);
+}
+
+/* comes every hundredth of a second of the process's own time: a call that is there for the second time will not end */
+static void looked_at_the_clock(int number)
+{
+	if (call_state == ONE_TICK)
+	{
+		fault_at = GOES_ROUND;
+		siglongjmp(out_of_the_call, number);
+	}
+	if (call_state == IN_CALL)
+		call_state = ONE_TICK;
+}
+
+/* 0 when the call faulted or did not end */
+static int calls(struct call *call)
+{
+	if (sigsetjmp(out_of_the_call, 0))
+	{
+		call_state = IDLE;
+		__asm__("fninit\n fldcw control");
+		return 0;
+	}
+	call_state = IN_CALL;
+	make_call(call);
+	call_state = IDLE;
+	return 1;
+}
+
+/* 0 when the system refuses it */
+static int catch_faults(void)
+{
+	static char room[65536];
+	static int const signals[] = {SIGSEGV, SIGFPE, SIGILL, SIGBUS, SIGTRAP};
+	const stack_t own = {room, 0, sizeof(room)};
+	struct sigaction act = {0};
+	unsigned i;
+	if (sigaltstack(&own, NULL))
+		return 0;
+	act.sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO;
+	act.sa_sigaction = faulted;
+	for (i = 0; i < sizeof(signals) / sizeof(signals[0]); i++)
+		if (sigaction(signals[i], &act, NULL))
+			return 0;
+	act.sa_flags = SA_ONSTACK | SA_NODEFER;
+	act.sa_handler = looked_at_the_clock;
+	return !sigaction(SIGVTALRM, &act, NULL);
+}

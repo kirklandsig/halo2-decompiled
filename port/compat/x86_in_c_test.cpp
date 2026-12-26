@@ -1,10 +1,7 @@
-/* port/compat/x86_in_c_test.cpp: the game's assembly blocks beside the calls
-   of plain C bodies (x86_in_c.h) that not_x86/source.py puts in their place.
-   x86_in_c_test.py writes each block, as the game's source has it, and its
-   call to files that the functions of x86_in_c_test_blocks.h include, then
-   builds and runs this. Each body gets a million inputs or more: numbers of every size,
-   numbers half way between two integers, and the special ones. Two answers are
-   the same when every bit is, or when both are not a number. */
+/* Compare the game's assembly blocks with their C++ replacements.
+   x86_in_c_test.py extracts each block and the call that replaces it.
+   Give both the same inputs, including halfway cases and special values.
+   Compare every bit except when both floating-point results are NaNs. */
 
 #include <pthread.h>
 #include <stdint.h>
@@ -182,9 +179,23 @@ static void every(void)
 {
 	pthread_t threads[k_parts];
 	for (long i = 0; i < k_parts; i++)
-		pthread_create(&threads[i], NULL, every_part, (void *)i);
+	{
+		int error = pthread_create(&threads[i], NULL, every_part, (void *)i);
+		if (error)
+		{
+			fprintf(stderr, "Cannot start float test worker %ld (%s)\n", i, strerror(error));
+			exit(1);
+		}
+	}
 	for (int i = 0; i < k_parts; i++)
-		pthread_join(threads[i], NULL);
+	{
+		int error = pthread_join(threads[i], NULL);
+		if (error)
+		{
+			fprintf(stderr, "Cannot join float test worker %d (%s)\n", i, strerror(error));
+			exit(1);
+		}
+	}
 	for (int k = 0; k < k_kinds; k++)
 	{
 		unsigned long long wrong = 0;
@@ -441,5 +452,5 @@ int main(int argc, char **argv)
 	if (argc > 2)
 		every();
 #endif
-	return failed;
+	return fflush(stdout) || ferror(stdout) || failed;
 }

@@ -1,12 +1,10 @@
 /* port: the voice chat engine header, as the game uses it: the engine the
    game creates and drives, the callback interface the game implements for
    it (c_voice_xhv), its startup parameters, voice masks, processing modes
-   and talker status. Declarations only. Offline the port stubs the voice
-   engine (what the stand-in must return for the game to carry on without
-   voice is noted at XHVEngineCreate, below; the stand-in is in
-   port/online/online_offline.cpp); with the port's native networking the
-   engine is native too (port/online/voice_engine.cpp; what it answers is
-   noted after the offline note).
+   and talker status. The engine is port/online/voice_engine.cpp. A build
+   without the port's native network has a stand-in instead
+   (port/online/online_offline.cpp), whose answers let the game carry on
+   without voice. The notes at XHVEngineCreate, below, have both.
 
    Every layout and constant here was read from the game's own code: the
    matched voice functions named beside them (in our own build, which is

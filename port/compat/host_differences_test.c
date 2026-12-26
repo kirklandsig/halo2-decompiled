@@ -1,21 +1,11 @@
-/* port/compat/host_differences_test.c: short tests of three behaviours of
-   the host's C library that differ from the console's, or could
-   (port/README.md, "Host differences"): the order the host's own qsort
-   leaves equal elements in, the last bits of the math functions, and what
-   the game's 53-bit x87 precision does to the double math functions. Each
-   prints what it measured, one finding a line; nothing here fails. The
-   console's own library code is not read: the tests measure the host, and
-   the README says what a player could notice.
+/* Measure how the host sorts ties and rounds math results.
+   Repeat the math calls at the game's 53-bit x87 precision.
+   The game uses its own sort so every host orders ties alike.
+   host_differences_test.py builds this for 32-bit hosts and passes
+   an optional sample count for each function. Differences are printed
+   for inspection and leave the exit status unchanged. */
 
-   The game does not meet the first: its qsort is the port's own sort on
-   every host (port_qsort in runtime/sort.h, which the runtime test
-   checks), and the sort test shows why it has one. The other two are left
-   as the host has them.
-
-   Host code, for the host's own 32-bit ABI (host_differences_test.py
-   builds and runs it). An optional argument gives the number of random
-   arguments per function (default 200000). */
-
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +14,8 @@
 /* ------------------------------------------------------------------------
    A small random generator of its own, so every host draws the same
    arguments. */
-static unsigned long long port_seed = 258;
+enum { port_default_cases = 200000, port_first_seed = 258, port_float_seed = 358 };
+static unsigned long long port_seed = port_first_seed;
 
 static double port_random(void) /* in [0, 1) */
 {
@@ -38,13 +29,9 @@ static double port_uniform(double low, double high)
 }
 
 /* ------------------------------------------------------------------------
-   1. Sort ties, with the host's own qsort. The game sorts with 13 qsort
-   calls; several compare functions return 0 for different elements (the
-   lobby's and matchmaking's team compares), and two return 1 or -1 for
-   equal priorities whichever comes first, so with a library's qsort equal
-   elements end up wherever that library's algorithm leaves them. (The
-   game's calls go to the port's own sort, which gives them one order on
-   every host.) */
+   The lobby compares teams alone. Two AI comparisons even give a
+   preference when the keys match. Measure how often the host changes
+   the order in each case. */
 
 struct port_player {
 	int index; /* join order */
@@ -313,19 +300,19 @@ static void port_math_test(int cases)
 	printf("math: %d random arguments per function; double results against the host's long "
 	       "double result rounded to double, float results after rounding both to float\n", cases);
 	for (k = 0; k < PORT_COUNT(port_functions); k++) {
-		port_seed = 258 + k;
+		port_seed = port_first_seed + k;
 		port_double_test(&port_functions[k], cases);
 	}
 	for (k = 0; k < PORT_COUNT(port_float_functions); k++) {
-		port_seed = 358 + k;
+		port_seed = port_float_seed + k;
 		port_float_test(&port_float_functions[k], cases);
 	}
 }
 
 int main(int argc, char **argv)
 {
-	int cases = argc > 1 ? atoi(argv[1]) : 200000;
+	long long cases = argc > 1 ? strtoll(argv[1], NULL, 10) : port_default_cases;
 	port_sort_test();
-	port_math_test(cases > 0 ? cases : 200000);
+	port_math_test(cases > 0 && cases <= INT_MAX ? (int)cases : port_default_cases);
 	return 0;
 }

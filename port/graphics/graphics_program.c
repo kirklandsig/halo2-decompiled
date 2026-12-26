@@ -271,25 +271,30 @@ static void port_program_vector(DWORD vector_op, float const a[4], float const b
 	memset(vector, 0, 4 * sizeof(float));
 	switch (vector_op)
 	{
-	case 0: break;                                     /* none */
-	case 1: memcpy(vector, a, 4 * sizeof(float)); break;  /* move */
+	case PORT_VECTOR_NONE: break;
+	case PORT_VECTOR_MOVE: memcpy(vector, a, 4 * sizeof(float)); break;
 	/* the products and sums with their first operand named
 	   (port_word_mul, port_word_add above) */
-	case 2: for (i = 0; i < 4; i++) vector[i] = port_word_mul(a[i], b[i]); break;
-	case 3: for (i = 0; i < 4; i++) vector[i] = port_word_add(a[i], c[i]); break;
-	case 4: for (i = 0; i < 4; i++) vector[i] = port_word_add(port_word_mul(a[i], b[i]), c[i]); break;
-	case 5: vector[0] = port_word_dot3(a, b);
+	case PORT_VECTOR_MULTIPLY: for (i = 0; i < 4; i++) vector[i] = port_word_mul(a[i], b[i]); break;
+	case PORT_VECTOR_ADD: for (i = 0; i < 4; i++) vector[i] = port_word_add(a[i], c[i]); break;
+	case PORT_VECTOR_MULTIPLY_ADD: for (i = 0; i < 4; i++) vector[i] = port_word_add(port_word_mul(a[i], b[i]), c[i]); break;
+	case PORT_VECTOR_DOT3: vector[0] = port_word_dot3(a, b);
 		vector[1] = vector[2] = vector[3] = vector[0]; break;
-	case 6: vector[0] = port_word_add(port_word_dot3(a, b), b[3]);
+	case PORT_VECTOR_DOT_POINT: vector[0] = port_word_add(port_word_dot3(a, b), b[3]);
 		vector[1] = vector[2] = vector[3] = vector[0]; break;
-	case 7: vector[0] = port_word_add(port_word_mul(a[3], b[3]), port_word_dot3(a, b));
+	case PORT_VECTOR_DOT4: vector[0] = port_word_add(port_word_mul(a[3], b[3]), port_word_dot3(a, b));
 		vector[1] = vector[2] = vector[3] = vector[0]; break;
-	case 8: vector[0] = 1.0f; vector[1] = port_word_mul(a[1], b[1]); vector[2] = a[2]; vector[3] = b[3]; break;
-	case 9: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? a[i] : b[i]; break;
-	case 10: for (i = 0; i < 4; i++) vector[i] = a[i] >= b[i] ? a[i] : b[i]; break;
-	case 11: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? 1.0f : 0.0f; break;
-	case 12: for (i = 0; i < 4; i++) vector[i] = a[i] >= b[i] ? 1.0f : 0.0f; break;
-	case 13: *address = a[0]; break;                    /* the address register */
+	case PORT_VECTOR_DISTANCE:
+		vector[0] = 1.0f;
+		vector[1] = port_word_mul(a[1], b[1]);
+		vector[2] = a[2];
+		vector[3] = b[3];
+		break;
+	case PORT_VECTOR_LEAST: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? a[i] : b[i]; break;
+	case PORT_VECTOR_MOST: for (i = 0; i < 4; i++) vector[i] = a[i] >= b[i] ? a[i] : b[i]; break;
+	case PORT_VECTOR_BELOW: for (i = 0; i < 4; i++) vector[i] = a[i] < b[i] ? 1.0f : 0.0f; break;
+	case PORT_VECTOR_NOT_BELOW: for (i = 0; i < 4; i++) vector[i] = a[i] >= b[i] ? 1.0f : 0.0f; break;
+	case PORT_VECTOR_ADDRESS: *address = a[0]; break;
 	default:
 		port_program_faults++;
 		port_graphics_note("graphics: a vertex program operation the vertex stage does not know was skipped");
@@ -302,18 +307,18 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 	float s;
 	switch (scalar_op)
 	{
-	case 1: memcpy(scalar, c, 4 * sizeof(float)); break;
-	case 2: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / s; break;
-	case 3: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = port_rcc(s); break;
-	case 4: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
-	case 5:
+	case PORT_SCALAR_MOVE: memcpy(scalar, c, 4 * sizeof(float)); break;
+	case PORT_SCALAR_OVER: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / s; break;
+	case PORT_SCALAR_OVER_HELD: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = port_rcc(s); break;
+	case PORT_SCALAR_OVER_ROOT: s = c[0]; scalar[0] = scalar[1] = scalar[2] = scalar[3] = 1.0f / sqrtf(fabsf(s)); break;
+	case PORT_SCALAR_POWER:
 		s = c[0];
 		scalar[0] = exp2f(port_floorf(s));
 		scalar[1] = s - port_floorf(s);
 		scalar[2] = exp2f(s);
 		scalar[3] = 1.0f;
 		break;
-	case 6:
+	case PORT_SCALAR_LOGARITHM:
 		s = c[0];
 		if (s == 0.0f)
 		{
@@ -329,7 +334,7 @@ void port_program_scalar(DWORD scalar_op, float const c[4], float scalar[4])
 		}
 		scalar[3] = 1.0f;
 		break;
-	case 7:
+	case PORT_SCALAR_LIGHT:
 	{
 		float power = c[3] < -127.9961f ? -127.9961f : c[3] > 127.9961f ? 127.9961f : c[3];
 		scalar[0] = scalar[3] = 1.0f;
@@ -481,7 +486,7 @@ static int port_program_run_words(float const inputs[PORT_VERTEX_REGISTERS][4], 
 		   multiply into a texture output, and its last instruction reads
 		   the reciprocal from temporary 1's w); one of them to an output
 		   or a constant */
-		if (vector_op && vector_op != 13)
+		if (vector_op && vector_op != PORT_VECTOR_ADDRESS)
 			port_write(r.temporaries[result_temporary], vector, vector_mask);
 		if (scalar_op)
 			port_write(r.temporaries[vector_op ? 1 : result_temporary], scalar, scalar_mask);
@@ -534,7 +539,7 @@ static int port_program_run_steps(float const inputs[PORT_VERTEX_REGISTERS][4], 
 			port_program_fetch(operand[k], &step->operand[k], &r, inputs[step->input], constant);
 		port_program_vector(step->vector_op, operand[0], operand[1], operand[2], vector, &r.address);
 		port_program_scalar(step->scalar_op, operand[2], scalar);
-		if (step->vector_op && step->vector_op != 13)
+		if (step->vector_op && step->vector_op != PORT_VECTOR_ADDRESS)
 			port_write(r.temporaries[step->result_temporary], vector, step->vector_mask);
 		if (step->scalar_op)
 			port_write(r.temporaries[step->vector_op ? 1 : step->result_temporary], scalar, step->scalar_mask);
@@ -618,7 +623,7 @@ int port_program_four_ready(void)
 		struct port_program_step const *step = port_program_step_at(pc);
 		int k;
 		found->steps++;
-		if (step->vector_op > 13)
+		if (step->vector_op > PORT_VECTOR_ADDRESS)
 			found->ready = 0;
 		for (k = 0; k < 3; k++)
 			if (port_program_step_reads(step, k, PORT_OPERAND_INPUT))

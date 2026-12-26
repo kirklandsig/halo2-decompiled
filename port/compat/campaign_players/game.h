@@ -17,11 +17,12 @@
 #include <string.h>
 
 #define MOST_PLAYERS 4
+#define TEST_TICKS_PER_SECOND 30
 #define MACHINE MOST_PLAYERS          /* the machine's number: it stands behind the units */
 #define HANDLE(number) (0x10000 | (number))
 #define PLAYER(number) PLAYER_DATUM_AT(HANDLE(number))
 
-/* the setting, as port/runtime/console.c would answer it */
+/* the campaign limit returned by port_campaign_players */
 extern long setting;
 
 extern s_vehicle_record units[MOST_PLAYERS + 1];
@@ -45,7 +46,7 @@ extern long arguments[4];
 void campaign_test();
 void check(bool right, char const *what, long asked = 4, long players = 4);
 
-/* a game of so many players, who all have their unit but for one (NONE: for nobody) */
+/* Each player starts with a unit except without_unit. Pass NONE to give everybody a unit. */
 void campaign_begin(long players, long without_unit = NONE);
 void multiplayer_begin(long players);
 s_players_globals *players_state();

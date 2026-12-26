@@ -46,6 +46,8 @@ final class Pad {
         axes[4 + index] = Math.round(255 * Math.max(0, Math.min(1, value)));
     }
 
+    // JNI copies these 13 words before returning. Reuse them on the next event.
+    // Buttons come first, then eight pressures and the four stick axes.
     int[] snapshot() {
         words[0] = (keys & 255) | hat;
         for (int i = 0; i < 8; i++)

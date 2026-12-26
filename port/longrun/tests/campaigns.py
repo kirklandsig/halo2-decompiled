@@ -1,0 +1,54 @@
+"""campaign.py's rules against made-up games: a right one with every step in it has no fault, and one in which a step goes wrong has
+just that one. And the leaving at the end."""
+
+import signal
+from unittest import mock
+
+import campaign
+from person.reading import CAMPAIGN, MENU
+from rules.progress import Progress
+from tests.checks import check
+
+# what the game shows, look by look: (state, map, tick, whether there is a save, of when)
+RIGHT = [(MENU, "A", 50, 0, 0), (CAMPAIGN, "B", 1, 0, 0), (CAMPAIGN, "B", 30, 1, 2), (CAMPAIGN, "B", 60, 1, 2), (CAMPAIGN, "B", 90, 1, 70),
+         (CAMPAIGN, "B", 120, 1, 70), (CAMPAIGN, "B", 72, 1, 70), (CAMPAIGN, "B", 100, 1, 70), (CAMPAIGN, "C", 1, 0, 0),
+         (CAMPAIGN, "C", 30, 0, 0), (CAMPAIGN, "C", 5, 0, 0), (CAMPAIGN, "C", 40, 1, 12), (CAMPAIGN, "C", 70, 1, 12), (MENU, "A", 5, 0, 0),
+         (MENU, "A", 35, 0, 0), (CAMPAIGN, "C", 0, 0, 0), (CAMPAIGN, "C", 14, 1, 13), (CAMPAIGN, "C", 44, 1, 13)]
+# (the save the game makes as it goes on is seen with it, in the one look: three saves are told, not four)
+STEPS = {"BEGAN": 1, "SAVED": 3, "SET BACK": 1, "NEW LEVEL": 1, "BEGUN AGAIN": 1, "LEFT": 1, "WENT ON": 1}
+LEVEL_ENDS = [(CAMPAIGN, "B", 900, 1, 1), (CAMPAIGN, "B", 974, 1, 1), (CAMPAIGN, "B", 2, 1, 1), (CAMPAIGN, "C", 0, 0, 0)]
+WRONG = (("a death that comes back to another time", 6, (CAMPAIGN, "B", 10, 1, 70)),
+         ("a save of a time that was not", 4, (CAMPAIGN, "B", 90, 1, 300)),
+         ("another place after going on", 16, (CAMPAIGN, "C", 400, 1, 399)))
+
+
+def told(looks):
+    """The rules on a made-up run: (what they counted, their faults, their lines)."""
+    lines = []
+    progress = Progress(lines.append)
+    for second, look in enumerate(looks):
+        progress.look(float(second), *look)
+    return progress.counts, progress.faults, lines
+
+
+def campaigns():
+    counts, faults, lines = told(RIGHT)
+    bad = check(faults == 0 and counts == STEPS, "a right campaign has every step and no fault", "%d, %s, %s" % (faults, counts, lines))
+    counts, faults, lines = told(LEVEL_ENDS)            # (its time falls a look before the map changes)
+    bad += check(counts == {"NEW LEVEL": 1} and "left at 974" in lines[0], "a level's end is not a way back to a save", lines)
+    for what, at, look in WRONG:
+        faults, lines = told(RIGHT[:at] + [look, look])[1:]
+        bad += check(faults == 1 and "FAULT" in lines[-1], what + " is a fault", "%d, %s" % (faults, lines[-1:]))
+    return bad + leaving()
+
+
+def leaving():
+    """The pause screen's lines, then, once the menus stand, the end."""
+    sent, notes = [], []
+    with mock.patch.object(campaign.os, "kill") as kill:
+        leave = campaign.Leave(10, sent.append, notes.append)
+        held = [leave.hold(second, state, ["+1 tap start-button"], 12) for second, state in (
+            (9, CAMPAIGN), (10, CAMPAIGN), (11, CAMPAIGN), (20, MENU), (30, MENU), (36, MENU), (60, MENU))]
+    return check(held == [False] + [True] * 6 and len(sent) == 1 and sent[0][-1] == "+1 tap start-button" and
+                 kill.mock_calls == [mock.call(12, signal.SIGTERM)], "the leaving, and the end from the menu",
+                 "%s, %s, %s" % (held, sent, kill.mock_calls))

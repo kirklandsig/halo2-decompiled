@@ -23,7 +23,7 @@
    larger than the staging ring, a target larger than the depth buffer or overlapping it) goes to
    the software path, counted by its reason. */
 
-#define PORT_VULKAN_TEXTURES 1024                /* before 256 (port_vk_texture_rooms) */
+#define PORT_VULKAN_TEXTURES 1024                /* the most kept (port_vk_texture_rooms) */
 #define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the texture images together, at most */
 /* the same where the processor draws, whose memory is the program's own addresses: past this many
    bytes those textures go that no draw has read for ten seconds. What a view reads stays, up to the
@@ -31,9 +31,10 @@
    every frame */
 #define PORT_VULKAN_TEXTURE_BYTES_PROCESSOR (384u << 20)
 #define PORT_VULKAN_STAGING_BYTES (32u << 20)    /* the ring the textures' texels pass through */
-#define PORT_VULKAN_UNIFORM_SLOTS 4096           /* draws between two waits for the host device (with the corners' room) */
-#define PORT_VULKAN_UNIFORM_SLOT 1024            /* 51 vectors of four floats (graphics_shader.h) and 8 of the
-                                                    stipple pattern's rows, rounded up to 256 bytes, the
+#define PORT_VULKAN_UNIFORM_SLOTS 4096           /* one for each draw that is not joined to the one before (like_draws.h):
+                                                    four players' 4,600 draws of a frame take some 500 */
+#define PORT_VULKAN_UNIFORM_SLOT 1024            /* PORT_U_VECTORS vectors of four floats (graphics_shader.h) and 8
+                                                    of the stipple pattern's rows, rounded up to 256 bytes, the
                                                     largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 4096
 /* a pixel stage triangle in the corners' buffer: its three corners (the place, the two colours,
@@ -103,8 +104,8 @@ struct port_vulkan_texture
 };
 static struct port_vulkan_texture port_vk_textures[PORT_VULKAN_TEXTURES];
 static size_t port_vk_texture_total;
-/* the textures kept. The fourth level reads more than 512 textures, and
-   with room for 256 some 65 were let go and made anew at every frame.
+/* the textures kept. The fourth level reads more than 512; with room for
+   fewer than a view reads, some are let go and made anew at every frame.
    HALO2_PORT_VULKAN_TEXTURE_ROOM: how many the backend keeps (8 to 1,024;
    unset, 1,024) and, after a comma, the megabytes of images past which
    those go that no draw has read lately (port_vk_texture_over). On a
@@ -279,10 +280,10 @@ static int port_vk_pixel_draw_ready(void)
 		port_vk_texture_fours_mode = 0;
 	port_vk_pipeline_table = calloc(PORT_VULKAN_PIPELINES, sizeof(*port_vk_pipeline_table));
 	if (!port_vk_pipeline_table ||
-		!port_vk_host_buffer((VkDeviceSize)PORT_VULKAN_UNIFORM_SLOTS * PORT_VULKAN_UNIFORM_SLOT * PORT_VULKAN_SUBMITS,
+		!port_vk_host_buffer((VkDeviceSize)PORT_VULKAN_UNIFORM_SLOTS * PORT_VULKAN_UNIFORM_SLOT * PORT_VK_PARTS,
 			VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, PORT_VK_FOR_CARD, &port_vk_uniform_buffer, &port_vk_uniform_memory,
 			&port_vk_uniform_bytes) ||
-		!port_vk_host_buffer((VkDeviceSize)PORT_VULKAN_STAGING_BYTES * PORT_VULKAN_SUBMITS,
+		!port_vk_host_buffer((VkDeviceSize)PORT_VULKAN_STAGING_BYTES * PORT_VK_PARTS,
 			VK_BUFFER_USAGE_TRANSFER_SRC_BIT, PORT_VK_FOR_CARD, &port_vk_texture_staging,
 			&port_vk_texture_staging_memory, &port_vk_texture_staging_bytes))
 	{
@@ -304,7 +305,7 @@ static int port_vk_pixel_draw_ready(void)
 	pool_info.pPoolSizes = sizes;
 	{
 		int part;
-		for (part = 0; part < PORT_VULKAN_SUBMITS; part++)
+		for (part = 0; part < PORT_VK_PARTS; part++)
 			if (vkCreateDescriptorPool(port_vk_device, &pool_info, NULL, &port_vk_descriptor_pools[part]) != VK_SUCCESS)
 			{
 				port_graphics_note("graphics: no descriptor pool: the pixel stage stays in the software path");

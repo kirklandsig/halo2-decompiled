@@ -1,3 +1,5 @@
+// Exercise the touch layout and input without an Android display.
+// Feed timed drags to the same pad snapshots the game reads.
 package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;

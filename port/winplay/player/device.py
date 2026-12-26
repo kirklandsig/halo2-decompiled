@@ -83,6 +83,7 @@ class DeviceAnswer(Pushes):
     columns and the camera's."""
 
     name = "device"
+    restarts = 0                    # how often it was begun again
 
     def __init__(self, cols, obj=DEVICE_OBJECT, group=DEVICE_GROUP, near_flag=DEVICE_NEAR):
         self.init_args = (cols, obj, group, near_flag)     # restart() makes the answer anew from these
@@ -116,13 +117,10 @@ class DeviceAnswer(Pushes):
 
     def restart(self, second):
         """The answer begins again as it was made, for the level was set back; its rows are kept."""
-        kept = dict((k, getattr(self, k)) for k in ("rows", "watcher", "keeper") if hasattr(self, k))
-        restarts = getattr(self, "restarts", 0) + 1
-        state = self.state
+        state, restarts = self.state, self.restarts + 1
+        kept = {k: v for k, v in vars(self).items() if k in ("rows", "watcher", "keeper")}
         type(self).__init__(self, *self.init_args)
-        for k, v in kept.items():
-            setattr(self, k, v)
-        self.restarts = restarts
+        vars(self).update(kept, restarts=restarts)
         self.rows.append({"run second": round(second, 1), "what": "a revert (the answer was %s): begun again" % state})
 
     def near(self, samples, second):

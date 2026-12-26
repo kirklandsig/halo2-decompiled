@@ -1,6 +1,6 @@
 /* port/speed/host/shadow_maps_test.c: the reads of the lights' depth maps in
-   the software path (graphics_pixel.c, PORT_W(shadow) and port_sample_shadow),
-   a host C test of port/speed/test.py's.
+   the software path (port_sample_shadow in graphics_samplers.c, PORT_W(shadow)
+   in graphics_pixel_lanes_levels.h), a host C test of port/speed/test.py's.
 
    Each draw is a rectangle whose first three stages each read a depth map of
    random depths, of any size from 1 by 1 to 64 by 64, in rows (now and then in
@@ -28,7 +28,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "../../graphics/graphics_pixel.c"
+#include "../../graphics/graphics_plan.h"
 #include "test_random.h"
 #include "test_target.h"
 
