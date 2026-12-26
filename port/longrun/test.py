@@ -180,7 +180,8 @@ def from_zero(plain):
         if status is None:
             unfit.append((vulkan, "it never ended"))
         elif not whole(status, lines) or vulkan and status:
-            unfit.append((vulkan, "exit status %d after %d lines" % (status, len(lines))))
+            wrong = [line for line in lines if line.startswith("FAIL ")] if vulkan else []
+            unfit.append((vulkan, "; ".join(["exit status %d after %d lines" % (status, len(lines))] + wrong[:3])))
     return ["%s: %s" % ("Vulkan" if vulkan else "no picture", what) for vulkan, what in unfit]
 
 
