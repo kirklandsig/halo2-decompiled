@@ -54,7 +54,7 @@ Look in `types.log` itself for float conversions.
 | `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
 
 Where a `bool` holds a number, the game build may need the whole byte. For example,
-`src/items.cpp` uses a `byte` under `GAME_BUILD` to keep the damage kind and both flags.
+`include/damage_event.h` uses a `byte` under `GAME_BUILD` to keep the damage kind and both flags.
 
 ## Waits on plain memory
 

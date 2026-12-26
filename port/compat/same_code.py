@@ -25,6 +25,7 @@ behaviour.
 port's own headers have changed as well. --name carries over a name that the two lists do not have."""
 
 import argparse
+import bisect
 import collections
 import concurrent.futures
 import csv
@@ -40,6 +41,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "build" / "port" / "same-code"
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+PC_RELATIVE = 2     # R_386_PC32, how a call refers to a function
 # included after compat/msvc.h: what __assume(0) and the game's random numbers say of their place
 NO_PLACES = '#undef __LINE__\n#define __LINE__ 0\n#undef __FILE__\n#define __FILE__ ""\n#define __FUNCTION__ ""\n'
 
@@ -96,72 +98,92 @@ def plain(name):
     return name if end < 0 else name[:end + 2] + re.sub(r"([UVT]|W4)\w+@@", r"\1*@@", name[end + 2:])
 
 
+class Elf:
+    """An object file: its sections, its symbols, and the places that the linker fills in."""
+
+    def __init__(self, path):
+        self.data = path.read_bytes()
+        table, = struct.unpack_from("<I", self.data, 32)
+        count, = struct.unpack_from("<H", self.data, 48)
+        self.sections = [struct.unpack_from("<IIIIIIIIII", self.data, table + 40 * i) for i in range(count)]
+        self.symbols = []                                       # (name, start, size, kind, section)
+        self.refers = collections.defaultdict(list)             # {section: [(offset, how, symbol)]}
+        for s in self.sections:
+            if s[1] == 2:                                       # the symbols, with their names in section s[6]
+                for i in range(s[5] // 16):
+                    name, start, size, info, _, section = struct.unpack_from("<IIIBBH", self.data, s[4] + 16 * i)
+                    self.symbols.append((self.text(self.sections[s[6]][4] + name), start, size, info & 15, section))
+            elif s[1] == 9:                                     # places to be filled in, for section s[7]
+                for i in range(s[5] // 8):
+                    offset, info = struct.unpack_from("<II", self.data, s[4] + 8 * i)
+                    self.refers[s[7]].append((offset, info & 255, info >> 8))
+        self.with_code = {i for i, s in enumerate(self.sections) if s[2] & 4}
+        self.starts = collections.defaultdict(list)             # {section: [(start, name)] of its functions}
+        for name, start, _, kind, section in sorted(self.symbols, key=lambda symbol: symbol[1]):
+            if kind == 2:
+                self.starts[section].append((start, name))
+        self.entries = {i: {offset for offset, _, _ in self.refers[i]} for i in range(count) if i not in self.with_code}
+        self.tables = collections.defaultdict(set)              # where code refers to a place with no name
+        for i in self.with_code:
+            for offset, _, index in self.refers[i]:
+                if self.symbols[index][3] == 3:
+                    self.tables[self.symbols[index][4]].add(struct.unpack("<i", self.content(i, offset, 4))[0])
+
+    def text(self, at):
+        return self.data[at:self.data.index(b"\0", at)].decode("latin1")
+
+    def content(self, section, offset, size):
+        at = self.sections[section][4] + offset
+        return b"" if self.sections[section][1] == 8 else self.data[at:at + size]
+
+    def function_at(self, section, at):
+        """(the function that this place in the code lies in, how far from its start)"""
+        starts = self.starts[section]
+        start, name = starts[bisect.bisect_right([start for start, _ in starts], at) - 1]
+        return name, at - start
+
+    def unnamed(self, section, at, start):
+        """What lies at a place with no name: a constant's bytes, or the places a switch's table goes to, each counted from
+        the start of its function, which may lie elsewhere in the other object."""
+        if at not in self.entries[section]:
+            return self.content(section, at, self.sections[section][9] or 16)
+        end = at + 4
+        while end in self.entries[section] and end not in self.tables[section]:
+            end += 4
+        return tuple(place - start for place, in struct.iter_unpack("<i", self.content(section, at, end - at)))
+
+
+def made_of(elf, start, size, section, rename):
+    """(the bytes, their number, the places that refer to something) of a function or table of ELF."""
+    code, places = bytearray(elf.content(section, start, size)), []
+    for offset, how, index in sorted(elf.refers[section]):
+        at = offset - start
+        if not 0 <= at < size:
+            continue
+        target, value, length, kind, target_section = elf.symbols[index]
+        added, = struct.unpack_from("<i", code, at) if at + 4 <= len(code) else (0,)
+        if target.startswith("??_C@") and 0 < target_section < 0xff00:
+            target = elf.content(target_section, value, length)
+        elif kind == 3 and target_section in elf.with_code:  # a static function; a call counts from its own end
+            code[at:at + 4] = bytes(4)
+            target, added = elf.function_at(target_section, added + (4 if how == PC_RELATIVE else 0))
+            target = plain(rename(target))
+        elif kind == 3:  # a constant with no name, by what it holds
+            code[at:at + 4] = bytes(4)
+            target, added = elf.unnamed(target_section, added, start), 0
+        else:
+            target = plain(rename(target))
+        places.append((at, how, target, added))
+    return bytes(code), size, tuple(places)
+
+
 def functions(path, rename):
     """{name: what it is made of} for each function and data object with a size, except string literals: its bytes,
     size and references, with strings and unnamed constants given by their contents."""
-    data = path.read_bytes()
-    table, = struct.unpack_from("<I", data, 32)
-    count, = struct.unpack_from("<H", data, 48)
-    sections = [struct.unpack_from("<IIIIIIIIII", data, table + 40 * i) for i in range(count)]
-    symbol_table = next((s for s in sections if s[1] == 2), None)
-    if not symbol_table:
-        return {}
-
-    def text(at):
-        return data[at:data.index(b"\0", at)].decode("latin1")
-
-    def content(section, offset, size):
-        return b"" if sections[section][1] == 8 else data[sections[section][4] + offset:sections[section][4] + offset + size]
-
-    strings, symbols, refers = sections[symbol_table[6]][4], [], collections.defaultdict(list)
-    for i in range(symbol_table[5] // 16):
-        name, value, size, info, _, section = struct.unpack_from("<IIIBBH", data, symbol_table[4] + 16 * i)
-        symbols.append((text(strings + name), value, size, info & 15, section))
-    for s in sections:
-        if s[1] == 9:  # places to be filled in, for section s[7]
-            for i in range(s[5] // 8):
-                offset, info = struct.unpack_from("<II", data, s[4] + 8 * i)
-                refers[s[7]].append((offset, info & 255, info >> 8))
-    with_code = {i for i, s in enumerate(sections) if s[2] & 4}
-    entries = {i: {offset for offset, _, _ in refers[i]} for i in range(count) if i not in with_code}
-    tables = collections.defaultdict(set)                       # where code refers to a place with no name
-    for i in with_code:
-        for offset, _, index in refers[i]:
-            if symbols[index][3] == 3:
-                tables[symbols[index][4]].add(struct.unpack("<i", content(i, offset, 4))[0])
-
-    def unnamed(section, at, start):
-        """What lies at a place with no name: a constant's bytes, or the places a switch's table goes to, each counted from
-        the start of its function, which may lie elsewhere in the other object."""
-        if at not in entries[section]:
-            return content(section, at, sections[section][9] or 16)
-        end = at + 4
-        while end in entries[section] and end not in tables[section]:
-            end += 4
-        return tuple(place - start for place, in struct.iter_unpack("<i", content(section, at, end - at)))
-
-    out = {}
-    for name, start, size, kind, section in symbols:
-        if kind not in (1, 2) or not size or not 0 < section < 0xff00 or name.startswith("??_C@"):
-            continue
-        code, places = bytearray(content(section, start, size)), []
-        for offset, how, index in sorted(refers[section]):
-            at = offset - start
-            if not 0 <= at < size:
-                continue
-            target, value, length, target_kind, target_section = symbols[index]
-            added, = struct.unpack_from("<i", code, at) if at + 4 <= len(code) else (0,)
-            if target.startswith("??_C@") and 0 < target_section < 0xff00:
-                target = content(target_section, value, length)
-            elif target_kind == 3:  # a constant with no name, by what it holds; a jump by where it goes
-                code[at:at + 4] = bytes(4)
-                target = added - start if target_section in with_code else unnamed(target_section, added, start)
-                added = 0
-            else:
-                target = plain(rename(target))
-            places.append((at, how, target, added))
-        out[plain(rename(name))] = bytes(code), size, tuple(places)
-    return out
+    elf = Elf(path)
+    return {plain(rename(name)): made_of(elf, start, size, section, rename)
+            for name, start, size, kind, section in elf.symbols
+            if kind in (1, 2) and size and 0 < section < 0xff00 and not name.startswith("??_C@")}
 
 
 def objects(tree, probe, sources, folder, jobs, defines=()):
@@ -277,6 +299,8 @@ void change_points(long kind)
 }
 long %(function)s(s_%(type)s const *it) { __assume(it != 0); return it->a * %(number)s + g_%(used)s; }
 char const *%(function)s_name(void) { return "%(text)s"; }
+static long halve(long points) { return points / 2; }
+long (*g_steps[])(long) = {halve};
 """
 
 
@@ -292,7 +316,7 @@ def check_itself(probe, jobs):
     # (each with how many functions differ, and how many are in one of the two only)
     cases = [("new names alone", renamed, 0, 0), ("another number", dict(renamed, number="5"), 1, 0),
              ("another variable", dict(renamed, used="another"), 1, 0), ("another text", dict(renamed, text="a nome"), 1, 0),
-             ("a longer function before a switch", dict(renamed, more=" * g_another + g_score"), 1, 0),
+             ("a longer function before a switch and a static function in a table", dict(renamed, more=" * g_another + g_score"), 1, 0),
              ("two cases of a switch changed about", dict(renamed, late="6", last="5"), 1, 0),
              ("a name on no list", unlisted, 0, 0), ("such a name and another number", dict(unlisted, number="5"), 0, 2)]
     folder, right = OUT / "itself", True
@@ -304,7 +328,7 @@ def check_itself(probe, jobs):
         made[i] = objects(ROOT, probe, [str(source)], folder / ("made%d" % i), jobs)
     for i, (what, _, other, alone) in enumerate(cases, 1):
         both, differ, single, named_anew = compare(made[0], made[i], names)
-        good = both + named_anew + alone // 2 >= 7 and (len(differ), len(single)) == (other, alone)
+        good = both + named_anew + alone // 2 >= 9 and (len(differ), len(single)) == (other, alone)
         right &= good
         print("%s: %s: %d differ, %d in one only, %d the same" %
               ("ok" if good else "FAIL", what, len(differ), len(single), both + named_anew - len(differ)))
