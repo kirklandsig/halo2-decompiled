@@ -4,6 +4,9 @@
 #ifndef HAVOK_WORLD_CONTACT_EVENTS_H
 #define HAVOK_WORLD_CONTACT_EVENTS_H
 
+#include "havok_growable_array.h"
+#include "layout_checks.h"
+
 struct s_havok_contact_event_world;
 struct s_havok_contact_event_header;
 
@@ -14,5 +17,61 @@ void __cdecl havok_world_notify_contact_created(
 
 /* Destruction listeners receive the world itself after the bodies and query volumes have left. */
 void __cdecl havok_world_notify_destruction(s_havok_contact_event_world *world);
+
+HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
+
+/* The boundary volumes and the speed limiter detach when the world is destroyed. */
+class c_havok_boundary_world_view
+{
+public:
+	char unknown0[0x6c];
+	s_havok_world_pointer_list pointers;
+
+	void havok_world_add_destruction_listener(void *destruction_listener);
+};
+
+/* Registration appends a listener. Removal clears its slot until the world finishes the event. */
+class c_havok_world_contact_subscription
+{
+public:
+	char unknown0[0xb4];
+	s_havok_world_pointer_list pointers;
+
+	void havok_world_add_contact_listener(void *contact_listener);
+};
+
+CHECK_OFFSET(c_havok_boundary_world_view, pointers, 0x6c);
+CHECK_OFFSET(c_havok_world_contact_subscription, pointers, 0xb4);
+
+class c_havok_world_contact_listener;
+
+struct s_havok_world_contact_listeners
+{
+	c_havok_world_contact_listener **data;
+	int size;
+	int capacity;
+
+	int index_of(c_havok_world_contact_listener *listener) const
+	{
+		for (int i = 0; i < size; i++)
+		{
+			if (data[i] == listener)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+};
+
+class c_havok_world_contact_unsubscription
+{
+public:
+	char unknown0[0xb4];
+	s_havok_world_contact_listeners listeners;
+
+	void havok_world_remove_contact_listener(c_havok_world_contact_listener *listener);
+};
+CHECK_OFFSET(c_havok_world_contact_unsubscription, listeners, 0xb4);
 
 #endif

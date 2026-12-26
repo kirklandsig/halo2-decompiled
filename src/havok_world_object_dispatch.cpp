@@ -92,13 +92,12 @@ public:
 
 class c_havok_collision_group_filter;
 
-struct s_havok_world_option
-{
-	byte is_enabled;
-
-	s_havok_world_option(byte value) : is_enabled(value) {}
+// The dispatcher constructs s_havok_world_option from a byte and copies it by value to match the original's code.
+#define HAVOK_WORLD_OPTION_CONSTRUCTORS \
+	s_havok_world_option(byte value) : is_enabled(value) {} \
 	s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
-};
+#include "havok_world_option.h"
+#undef HAVOK_WORLD_OPTION_CONSTRUCTORS
 
 // The world uses the first matching type and ignores objects with no match. Installing a filter
 // here also triggers a check of existing collision pairs and volume overlaps.

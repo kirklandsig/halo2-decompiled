@@ -7,65 +7,11 @@
 #include "globals.h"
 #include "havok_components.h"
 #include "boundary_overlap_listener.h"
+#include "havok_world_contact_events.h"
 
-class c_contact_query_allocator
-{
-public:
-    virtual void slot0() = 0;
-    virtual void slot1() = 0;
-    virtual void slot2() = 0;
-    virtual void slot3() = 0;
-    virtual void *allocate_block(long, long) = 0;
-};
-
-// Game view of havok_bounds_description.h with hkVector4 corners and game property storage.
-struct c_contact_query_bounds_info
-{
-    long collision_filter;
-    void *collision_shape;
-    byte broadphase_type;
-    byte pad09[3];
-    s_havok_array pairs;
-    byte unknown18[8];
-    hkVector4 minimum, maximum;
-    c_contact_query_bounds_info();
-    __forceinline ~c_contact_query_bounds_info()
-    {
-        if (!(pairs.capacity_and_flags & 0x80000000))
-            g_havok_memory_allocator->release_block((long)pairs.data,
-                (pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
-    }
-};
-
-struct s_contact_body_view;
-class c_contact_query_bounds_volume
-{
-public:
-    c_contact_query_bounds_volume(c_contact_query_bounds_info const *);
-    byte unknown00[0x80];
-    s_contact_body_view **bodies;
-    long count;
-    byte unknown88[8];
-    static void *operator new(size_t size)
-    {
-        void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate_block(size, 0x2c);
-        ((c_havok_reference_counted *)block)->allocation_size = (word)size;
-        return block;
-    }
-};
-
-class c_contact_query_world
-{
-public:
-    void *add(void *);
-    void remove(void *);
-};
-
-class c_havok_boundary_world_view
-{
-public:
-    void havok_world_add_destruction_listener(void *listener);
-};
+#define HAVOK_BOUNDARY_QUERIES
+#include "havok_component_query_volumes.h"
+#undef HAVOK_BOUNDARY_QUERIES
 #include "havok_volume_overlap_listeners.h"
 
 // Adding a volume can report overlaps immediately, so the listener must be in place first.

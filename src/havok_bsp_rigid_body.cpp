@@ -5,6 +5,7 @@
 #include "havok_components.h"
 #include "havok_bsp_shape_owner.h"
 #include "havok_bsp_rigid_body.h"
+#include "havok_rigid_body_factory.h"
 #include <new>
 #include "game_state_module_callbacks.h"
 
@@ -75,14 +76,6 @@ struct s_havok_body_description
 				k_havok_array_block_tag);
 		}
 	}
-};
-class c_havok_rigid_body
-{
-public:
-	long field_0;
-	word allocation_size;
-	byte field_6[0x9a];
-	c_havok_rigid_body(const s_havok_body_description *description);
 };
 
 struct s_havok_body_observer_list;

@@ -5,7 +5,20 @@
 
 #include "base_definitions.h"
 
-class c_havok_rigid_body;
+/* This view of c_havok_rigid_body exposes the size before placement construction to match the original's code. */
+class c_havok_rigid_body_storage_view
+{
+public:
+	long unknown00;
+	word allocation_size;
+	byte unknown06[0x9a];
+};
+
+#define HAVOK_RIGID_BODY_ALLOCATION_VIEW c_havok_rigid_body_storage_view
+#include "havok_body_motion_entity.h"
+#undef HAVOK_RIGID_BODY_ALLOCATION_VIEW
+CHECK_OFFSET(c_havok_rigid_body_storage_view, allocation_size, 0x4);
+
 struct s_havok_component;
 struct s_havok_shape_wrapper;
 struct hkVector4;

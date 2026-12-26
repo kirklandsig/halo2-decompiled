@@ -37,6 +37,7 @@ typedef c_havok_default_collision_filter c_havok_world_default_filter;
 class c_havok_world_pair_filter;
 typedef c_havok_world_pair_filter c_havok_immovable_body_filter;
 class c_havok_collision_group_filter;
+class c_havok_island_listener;
 struct s_havok_world_option;
 struct s_havok_world_settings;
 struct s_havok_collision_step_settings;
@@ -146,9 +147,15 @@ struct s_havok_solver_iteration_factors
 void __cdecl havok_world_free_storage(s_havok_world_allocation *object);
 
 /* The world owns the collision system, the fixed island and the lists of active and sleeping islands. */
-class c_havok_world : public c_havok_object_base
+class c_havok_world :
+#ifdef HAVOK_WORLD_LISTENERS_AND_FILTERS
+	public c_havok_world_view
+#else
+	public c_havok_object_base
+#endif
 {
 public:
+#ifndef HAVOK_WORLD_LISTENERS_AND_FILTERS
 	s_havok_groups active_islands;
 	s_havok_groups inactive_islands;
 	s_havok_merges pending;
@@ -301,10 +308,12 @@ public:
 	};
 
 	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_world_allocation, havok_world_free_storage)
+#endif
 
 	/* Report a version other than 0x4f4c and continue building the world from the settings. */
 	c_havok_world(s_havok_world_settings const &description, long version);
 
+#ifndef HAVOK_WORLD_LISTENERS_AND_FILTERS
 	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
 	virtual ~c_havok_world();
 
@@ -314,6 +323,7 @@ public:
 	/* Insert a body, volume, constraint or action. A filter replaces the current one and refreshes pairs.
 	   Ignore other types. */
 	virtual void add_referenced_object(dword object);
+#endif
 
 	/* A null filter restores the default that accepts all pairs and rays. Request a refresh to recheck
 	   existing pairs and volume overlaps. */
@@ -322,6 +332,12 @@ public:
 	/* Create the listener that flags new contacts below the separation threshold for rejection.
 	   Registration is optional. Ignore calls while enabled. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
+	/* Disabling removes a registered listener and frees it even if it was never registered. */
+	void havok_world_disable_contact_threshold();
+
+	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
+	/* Selects which pairs need a search for the time of first contact. */
+	void havok_world_set_pair_filter(unsigned char *filter);
 };
 
 #endif

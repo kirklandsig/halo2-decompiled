@@ -2,73 +2,7 @@
 // A new Havok world description starts with gravity (0, -9.8, 0) and bounds from -500 to 500
 // on each axis. The game overrides these defaults when it builds a world for the loaded BSP.
 
-struct s_havok_world_vector
-{
-	float x;
-	float y;
-	float z;
-	float w;
-
-	// The references to the second and fourth components match the original's store order.
-	void set(float x_value, float y_value, float z_value)
-	{
-		x = x_value;
-		float &y_component = y;
-		y_component = y_value;
-		z = z_value;
-		float &w_component = w;
-		w_component = 0.0f;
-	}
-};
-
-struct s_havok_world_setting_flag
-{
-	char value;
-
-	s_havok_world_setting_flag() {}
-	s_havok_world_setting_flag(bool value_) : value((char)value_) {}
-};
-
-// Defaults set distances and times as floats. The constructor in havok_world_construction.cpp
-// copies several of them, including both sleep periods, as words.
-struct s_havok_world_settings
-{
-	s_havok_world_vector gravity_vector;
-	s_havok_world_setting_flag uses_separate_islands;
-	char unknown11[3];
-	long pair_capacity;
-	char unknown18[8];
-	s_havok_world_vector bounds_minimum;
-	s_havok_world_vector bounds_maximum;
-	// The sweep reads an integer count. The float store of zero below matches the original's code.
-	float grid_subdivision_count;
-	float solver_error_scale;
-	float solver_velocity_scale;
-	long solver_iteration_count;
-	s_havok_world_setting_flag uses_contact_threshold;
-	s_havok_world_setting_flag uses_threshold_listener;
-	char unknown52[2];
-	float penetration_limit;
-	float penetration_step_ratio;
-	float minimum_search_step_time;
-	float contact_margin;
-	s_havok_world_setting_flag can_cache_separation;
-	char unknown65[3];
-	float contact_merge_distance;
-	float contact_slide_limit;
-	float weld_plane_tolerance;
-	float weld_alignment_limit;
-	s_havok_world_setting_flag flag_78;
-	char unknown79[3];
-	float cast_tolerance;
-	long cast_iteration_count;
-	s_havok_world_setting_flag allows_island_sleep;
-	char unknown85[3];
-	float strict_sleep_test_time;
-	float relaxed_sleep_test_time;
-
-	s_havok_world_settings();
-};
+#include "havok_world_settings.h"
 
 // By default, separate simulation islands can go to sleep independently.
 // A subdivision count of zero makes the broad phase use a single cell along the X axis.

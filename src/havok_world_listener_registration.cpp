@@ -5,9 +5,9 @@
 #include "contact_threshold_listener.h"
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
+#include "havok_world_view.h"
+#include "havok_world_option.h"
 #include "havok_world_membership_events.h"
-
-HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 
 class c_havok_constraint_owner_island
 {
@@ -72,49 +72,12 @@ hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void
 	return result;
 }
 
-class c_havok_island_listener;
-
-HAVOK_GROWABLE_ARRAY(s_havok_world_callback_array, c_havok_island_listener *);
-
-// The world receives the registration option as a single byte passed by value.
-struct s_havok_world_option
-{
-	byte is_enabled;
-};
-
-class c_havok_world
-{
-public:
-	char unknown0[0x78];
-	s_havok_world_callback_array interfaces;
-	char unknown84[0xb4 - 0x84];
-	s_havok_world_pointer_list listeners;
-	char unknownc0[0x23e - 0xc0];
-	bool started;
-	byte uses_threshold_listener;
-	bool listener_added;
-	char unknown241[0x254 - 0x241];
-	c_havok_contact_threshold_listener *listener;
-
-	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
-	void havok_world_enable_contact_threshold(s_havok_world_option registration);
-};
-
 // Island listeners hear about activation and deactivation before the individual bodies' listeners.
 // @retail 0x30cab0
 void c_havok_world::havok_world_add_island_listener(c_havok_island_listener *island_listener)
 {
-	interfaces.append(island_listener);
+	island_activation_listeners.append(island_listener);
 }
-
-class c_havok_world_contact_subscription
-{
-public:
-	char unknown0[0xb4];
-	s_havok_world_pointer_list pointers;
-
-	void havok_world_add_contact_listener(void *pointer);
-};
 
 // World listeners receive events when contact points appear or disappear and after contact processing.
 // @retail 0x30caf0
@@ -122,15 +85,6 @@ void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *
 {
 	pointers.append(contact_listener);
 }
-
-class c_havok_boundary_world_view
-{
-public:
-	char unknown0[0x6c];
-	s_havok_world_pointer_list pointers;
-
-	void havok_world_add_destruction_listener(void *destruction_listener);
-};
 
 // Destruction listeners run after the last body leaves and before the world releases its collision system.
 // @retail 0x30cb30
@@ -144,20 +98,20 @@ void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *des
 // @retail 0x30cb70
 void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option registration)
 {
-	if (!started)
+	if (!is_contact_threshold_enabled)
 	{
-		started = true;
+		is_contact_threshold_enabled = true;
 		uses_threshold_listener = registration.is_enabled;
-		listener = new c_havok_contact_threshold_listener;
+		threshold_listener = new c_havok_contact_threshold_listener;
 		if (uses_threshold_listener)
 		{
 			// The contact list stores the interface eight bytes into the listener.
-			listeners.append(static_cast<c_havok_contact_event_interface *>(listener));
-			listener_added = true;
+			contact_listeners.append(static_cast<c_havok_contact_event_interface *>(threshold_listener));
+			is_listener_registered = true;
 		}
 		else
 		{
-			listener_added = false;
+			is_listener_registered = false;
 		}
 	}
 }

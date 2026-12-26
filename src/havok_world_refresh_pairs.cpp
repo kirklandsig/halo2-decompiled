@@ -3,11 +3,9 @@
 // their collision pairs and checks every query volume against the new filter.
 #include "havok_growable_array.h"
 #include "havok_volume_notifications.h"
+#include "havok_world_refresh_pairs.h"
 
 class c_havok_indexed_island_entity;
-class c_havok_overlap_query_volume;
-
-struct s_havok_refiltered_island;
 
 struct s_havok_refiltered_entity
 {
@@ -25,17 +23,6 @@ struct s_havok_refiltered_island
 	s_havok_refiltered_entities members;
 };
 
-HAVOK_GROWABLE_ARRAY(s_havok_refiltered_islands, s_havok_refiltered_island *);
-struct s_havok_refiltered_volumes
-{
-	HAVOK_GROWABLE_ARRAY_MEMBERS(c_havok_overlap_query_volume *)
-
-	inline c_havok_overlap_query_volume *&operator[](int index)
-	{
-		return data[index];
-	}
-};
-
 class c_havok_entity_remover
 {
 public:
@@ -48,24 +35,6 @@ class c_havok_entity_inserter
 {
 public:
 	void havok_broadphase_insert_entity(s_havok_world_entity *member);
-};
-
-class c_havok_volume_refilter
-{
-public:
-	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify = true);
-};
-
-class c_havok_world_pair_refresher
-{
-public:
-	char unknown0[8];
-	s_havok_refiltered_islands active_islands;
-	s_havok_refiltered_islands inactive_islands;
-	char unknown20[0x120 - 0x20];
-	s_havok_refiltered_volumes objects;
-
-	void havok_world_refresh_collision_pairs();
 };
 
 // The world removes and reinserts bodies from active and inactive islands in the broad phase to

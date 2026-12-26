@@ -4,6 +4,7 @@
 #include "havok_world_factory.h"
 #include "havok_default_filter_construction.cpp"
 #include "havok_world.h"
+#include "havok_world_option.h"
 #include "havok_simulation_island.h"
 #include "world_pair_filter.h"
 #include "havok_text_stream.h"
@@ -24,13 +25,6 @@
 
 typedef s_havok_collision_dispatcher s_havok_world_collision_dispatcher;
 
-// Each pair of collision response types selects a factory for its contact manager.
-class c_havok_pair_factory_setup
-{
-public:
-	void havok_world_register_contact_factories();
-};
-
 // The temporary description releases its own property storage once the body has copied it.
 struct s_havok_fixed_body_description : s_havok_body_description
 {
@@ -44,15 +38,18 @@ struct s_havok_fixed_body_description : s_havok_body_description
 	}
 };
 
-class c_havok_rigid_body : public hkEntity
+// This view of c_havok_rigid_body uses the fixed body's hkEntity base and allocator to match the original's code.
+class c_havok_fixed_body_view : public hkEntity
 {
 public:
 	REFERENCED_NEW_WITH_RELEASE(0x28, s_havok_entity_allocation_header, havok_entity_free_block)
 
 	char unknown3c[0xa0 - sizeof(hkEntity)];
-
-	c_havok_rigid_body(s_havok_body_description const *description);
 };
+
+#define HAVOK_RIGID_BODY_ALLOCATION_VIEW c_havok_fixed_body_view
+#include "havok_body_motion_entity.h"
+#undef HAVOK_RIGID_BODY_ALLOCATION_VIEW
 
 // These blocks use a pool tag and take their size from the delete call.
 #define HAVOK_BLOCK_NEW(tag) \
@@ -93,14 +90,8 @@ struct s_havok_collision_step_settings
 	}
 };
 
-struct s_havok_world_option
-{
-	unsigned char field_0;
-};
-
-// Several floating-point settings are copied as raw words here. Their defaults
-// are in havok_world_defaults.cpp.
-struct s_havok_world_settings
+// This view of s_havok_world_settings copies contact distances and sleep times as words to match the original's code.
+struct s_havok_world_construction_settings_view
 {
 	__m128 gravity_vector;
 	bool uses_separate_islands;
@@ -135,6 +126,10 @@ struct s_havok_world_settings
 	long strict_sleep_test_time;
 	long relaxed_sleep_test_time;
 };
+
+#define HAVOK_WORLD_SETTINGS_VIEW s_havok_world_construction_settings_view
+#include "havok_world_settings.h"
+#undef HAVOK_WORLD_SETTINGS_VIEW
 
 // The version identifies the Havok build used by the caller. A mismatch triggers a report
 // before the world sets up collision detection and creates its fixed island.

@@ -8,7 +8,10 @@
 #include "havok_components.h"
 #include "havok_contact_presence.h"
 #include "havok_reference.h"
+#include "observed_query_volume.h"
+#if !defined(HAVOK_WORLD_QUERIES) && !defined(HAVOK_BOUNDARY_QUERIES)
 #include "havok_transform_query_volume.h"
+#endif
 
 enum
 {
@@ -35,12 +38,13 @@ PRIVATE __forceinline void *contact_query_allocate(long size)
 	return block;
 }
 
-/* Game view of havok_bounds_description.h with hkVector4 corners. It releases the property pairs itself.
-   Both descriptions here start with broad phase type 1. The volumes themselves use type 2.
+/* Both descriptions start with broad phase type 1. The volumes themselves use type 2.
    The box ignores collision_shape.
    For vehicle boxes, collision_filter holds the collision layer in the low 16 bits and the object slot plus one
    in the high 16 bits. */
-struct c_contact_query_bounds_info
+
+// This view of c_contact_query_bounds_info uses game vectors and releases its own properties to match the original's code.
+struct c_contact_query_bounds_info_view
 {
 	long collision_filter;
 	void *collision_shape;
@@ -50,18 +54,9 @@ struct c_contact_query_bounds_info
 	byte unknown18[8];
 	hkVector4 minimum;
 	hkVector4 maximum;
-
-	/* Both corners start at the origin. */
-	c_contact_query_bounds_info();
-	__forceinline ~c_contact_query_bounds_info()
-	{
-		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)pairs.data,
-				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
-				k_havok_array_block_tag);
-	}
 };
 
+#if !defined(HAVOK_WORLD_QUERIES) && !defined(HAVOK_BOUNDARY_QUERIES)
 /* The game fills the settings from placed_query_shape.h with its own hkTransform and property array.
    The filter uses the same packing as the box. */
 struct c_contact_query_transform_info
@@ -84,15 +79,14 @@ struct c_contact_query_transform_info
 				k_havok_array_block_tag);
 	}
 };
+#endif
 
 struct s_contact_body_view;
 
-/* havok_bounds_volume.h includes the listeners and owns the overlap list. The game
-   only needs the box layout and its own allocation function. */
-class c_contact_query_bounds_volume
+// This view of c_contact_query_bounds_volume omits virtual methods and owns no lists to match the original's code.
+class c_contact_query_bounds_volume_view
 {
 public:
-	c_contact_query_bounds_volume(c_contact_query_bounds_info const *info);
 	byte unknown00[0x60];
 	real lower[4];
 	real upper[4];
@@ -103,8 +97,28 @@ public:
 		dword capacity_and_flags;
 	} overlapping_bodies;
 	byte pad8c[4];
+
 	static void *operator new(size_t size) { return contact_query_allocate(size); }
 };
+
+#ifdef HAVOK_BOUNDARY_QUERIES
+// This view of c_contact_query_bounds_volume allocates the six boundary boxes directly to match the original's code.
+class c_contact_query_boundary_volume_view : public c_contact_query_bounds_volume_view
+{
+public:
+	static void *operator new(size_t size)
+	{
+		void *block = ((c_contact_query_allocator *)g_havok_memory_allocator)->allocate_block(size, 0x2c);
+		((c_havok_reference_counted *)block)->allocation_size = (word)size;
+		return block;
+	}
+};
+#define HAVOK_BOX_VOLUME_VIEW c_contact_query_boundary_volume_view
+#else
+#define HAVOK_BOX_VOLUME_VIEW c_contact_query_bounds_volume_view
+#endif
+#include "havok_bounds_volume.h"
+#undef HAVOK_BOX_VOLUME_VIEW
 
 /* Tests the placed shape for penetration against the bodies overlapping its bounds,
    starting with the last body in the list. Reports penetrating pairs to the callback. */

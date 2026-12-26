@@ -23,14 +23,39 @@ struct s_havok_query_volume_bounds
 
 /* Both corners start at the origin. The game view in havok_component_query_volumes.h
    uses hkVector4 and frees the property array through the game allocator. */
-struct c_contact_query_bounds_info : s_havok_query_volume_description
+struct c_contact_query_bounds_info
+#ifdef HAVOK_BOX_VOLUME_VIEW
+	: c_contact_query_bounds_info_view
+#else
+	: s_havok_query_volume_description
+#endif
 {
 	c_contact_query_bounds_info();
 
+#ifdef HAVOK_BOX_VOLUME_VIEW
+	__forceinline ~c_contact_query_bounds_info()
+	{
+#if defined(HAVOK_WORLD_QUERIES) || defined(HAVOK_BOUNDARY_QUERIES)
+		if (!(pairs.capacity_and_flags & 0x80000000))
+			g_havok_memory_allocator->release_block((long)pairs.data,
+				(pairs.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+#else
+		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)pairs.data,
+				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+				k_havok_array_block_tag);
+#endif
+	}
+#else
 	s_havok_query_volume_bounds bounds;
+#endif
 };
 
+#ifdef HAVOK_BOX_VOLUME_VIEW
+CHECK_OFFSET(c_contact_query_bounds_info, minimum, 0x20);
+#else
 CHECK_OFFSET(c_contact_query_bounds_info, bounds, 0x20);
+#endif
 CHECK_SIZE(c_contact_query_bounds_info, 0x40);
 
 #endif

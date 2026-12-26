@@ -77,14 +77,6 @@ struct s_havok_body_description
    g_havok_memory_allocator->release_block((long)properties, (property_capacity_and_flags & 0x7fffffff) * 8, 0x12);
  }
 };
-class c_havok_rigid_body
-{
-public:
- long field_0;
- word allocation_size;
- byte field_6[0x9a];
- c_havok_rigid_body(const s_havok_body_description *description);
-};
 
 struct s_havok_object_motion_flags
 {

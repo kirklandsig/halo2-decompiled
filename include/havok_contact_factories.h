@@ -39,4 +39,16 @@ public:
 	void *owner; // World shared by the managers
 };
 
+class c_havok_contact_factory_table;
+
+/* The world registers one factory for each pair of collision response types. */
+class c_havok_pair_factory_setup
+{
+public:
+	char unknown0[0xc8];
+	c_havok_contact_factory_table *table;
+
+	void havok_world_register_contact_factories();
+};
+
 #endif

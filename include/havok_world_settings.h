@@ -1,0 +1,90 @@
+/* World settings give the solver its starting values and set the bounds of the broad phase. */
+
+#ifndef HAVOK_WORLD_SETTINGS_H
+#define HAVOK_WORLD_SETTINGS_H
+
+#include "layout_checks.h"
+
+#ifndef HAVOK_WORLD_SETTINGS_VIEW
+struct s_havok_world_vector
+{
+	float x;
+	float y;
+	float z;
+	float w;
+
+	// The references to the second and fourth components match the original's store order.
+	void set(float x_value, float y_value, float z_value)
+	{
+		x = x_value;
+		float &y_component = y;
+		y_component = y_value;
+		z = z_value;
+		float &w_component = w;
+		w_component = 0.0f;
+	}
+};
+
+struct s_havok_world_setting_flag
+{
+	char value;
+
+	s_havok_world_setting_flag() {}
+	s_havok_world_setting_flag(bool value_) : value((char)value_) {}
+};
+#endif
+
+/* The defaults use floats. The game fills in vectors for the level and the world copies several
+   floats as words. All three views share the constructor name. */
+struct s_havok_world_settings
+#ifdef HAVOK_WORLD_SETTINGS_VIEW
+	: HAVOK_WORLD_SETTINGS_VIEW
+#endif
+{
+#ifndef HAVOK_WORLD_SETTINGS_VIEW
+	s_havok_world_vector gravity_vector;
+	s_havok_world_setting_flag uses_separate_islands;
+	char unknown11[3];
+	long pair_capacity;
+	char unknown18[8];
+	s_havok_world_vector bounds_minimum;
+	s_havok_world_vector bounds_maximum;
+	// The sweep reads an integer count. The float store of zero below matches the original's code.
+	float grid_subdivision_count;
+	float solver_error_scale;
+	float solver_velocity_scale;
+	long solver_iteration_count;
+	s_havok_world_setting_flag uses_contact_threshold;
+	s_havok_world_setting_flag uses_threshold_listener;
+	char unknown52[2];
+	float penetration_limit;
+	float penetration_step_ratio;
+	float minimum_search_step_time;
+	float contact_margin;
+	s_havok_world_setting_flag can_cache_separation;
+	char unknown65[3];
+	float contact_merge_distance;
+	float contact_slide_limit;
+	float weld_plane_tolerance;
+	float weld_alignment_limit;
+	s_havok_world_setting_flag flag_78;
+	char unknown79[3];
+	float cast_tolerance;
+	long cast_iteration_count;
+	s_havok_world_setting_flag allows_island_sleep;
+	char unknown85[3];
+	float strict_sleep_test_time;
+	float relaxed_sleep_test_time;
+#endif
+
+	s_havok_world_settings();
+};
+
+CHECK_OFFSET(s_havok_world_settings, bounds_minimum, 0x20);
+#ifndef HAVOK_WORLD_SETTINGS_VIEW
+CHECK_OFFSET(s_havok_world_settings, uses_threshold_listener, 0x51);
+CHECK_OFFSET(s_havok_world_settings, strict_sleep_test_time, 0x88);
+#endif
+CHECK_SIZE(s_havok_world_settings, 0x90);
+
+#endif

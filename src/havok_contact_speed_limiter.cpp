@@ -13,37 +13,19 @@
 #include "havok_reference.h"
 #include "havok_contact_listener_free.h"
 #include "havok_contact_impact.h"
+#include "havok_world_contact_events.h"
 
 enum
 {
 	k_destroy_free_memory_flag = 1
 };
 
-class c_havok_world_contact_listener;
 class hkWorld;
-
-class c_havok_world_contact_subscription
-{
-public:
-	void havok_world_add_contact_listener(void *pointer);
-};
-
-class c_havok_boundary_world_view
-{
-public:
-	void havok_world_add_destruction_listener(void *listener);
-};
 
 class c_havok_world_listener_list
 {
 public:
 	void detach(void *callback);
-};
-
-class c_havok_world_contact_unsubscription
-{
-public:
-	void havok_world_remove_contact_listener(c_havok_world_contact_listener *listener);
 };
 
 class c_havok_listener_deletion_view

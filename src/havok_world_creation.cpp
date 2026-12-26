@@ -3,6 +3,7 @@
 // It sets up collision groups, contact handling and listeners for the world bounds and island activity.
 
 #include "havok_world_factory.h"
+#include "havok_world_view.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -15,6 +16,9 @@
 #include "havok_world_body_access.h"
 #include "havok_growable_array.h"
 #include "havok_contact_speed_limiter.h"
+#define HAVOK_BOUNDARY_LISTENER_STORAGE
+#include "boundary_overlap_listener.h"
+#undef HAVOK_BOUNDARY_LISTENER_STORAGE
 
 class c_havok_world_allocator
 {
@@ -41,35 +45,40 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
  return havok_allocate_sized_block(size, 0x22);
 }
 
-// The game overrides part of the description initialized in havok_world_defaults.cpp.
-struct s_havok_world_settings
+// This view of s_havok_world_settings uses game vectors for the padded level bounds to match the original's code.
+struct s_havok_world_creation_settings_view
 {
- hkVector4 gravity_vector;
- byte field_10[0x10];
- hkVector4 bounds_minimum;
- hkVector4 bounds_maximum;
- long grid_subdivision_count;
- real solver_error_scale;
- real solver_velocity_scale;
- long solver_iteration_count;
- long field_50;
- real penetration_limit;
- byte field_58[8];
- real contact_margin;
- long field_64;
- real contact_merge_distance;
- real contact_slide_limit;
- long weld_plane_tolerance;
- real weld_alignment_limit;
- byte field_78[0x18];
- s_havok_world_settings();
+	hkVector4 gravity_vector;
+	byte unknown10[0x10];
+	hkVector4 bounds_minimum;
+	hkVector4 bounds_maximum;
+	long grid_subdivision_count;
+	real solver_error_scale;
+	real solver_velocity_scale;
+	long solver_iteration_count;
+	long unknown50;
+	real penetration_limit;
+	byte unknown58[8];
+	real contact_margin;
+	long unknown64;
+	real contact_merge_distance;
+	real contact_slide_limit;
+	long weld_plane_tolerance;
+	real weld_alignment_limit;
+	byte unknown78[0x18];
 };
-struct s_havok_world_option
-{
- byte is_enabled;
- s_havok_world_option(bool enabled) : is_enabled(enabled) {}
- s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
-};
+
+#define HAVOK_WORLD_SETTINGS_VIEW s_havok_world_creation_settings_view
+#include "havok_world_settings.h"
+#undef HAVOK_WORLD_SETTINGS_VIEW
+
+// The game constructs s_havok_world_option from a bool and copies it by value to match the original's code.
+#define HAVOK_WORLD_OPTION_CONSTRUCTORS \
+	s_havok_world_option(bool enabled) : is_enabled(enabled) {} \
+	s_havok_world_option(s_havok_world_option const &other) : is_enabled(other.is_enabled) {}
+#include "havok_world_option.h"
+#undef HAVOK_WORLD_OPTION_CONSTRUCTORS
+
 struct s_havok_axis_sweep_arrays
 {
  byte field_0[0x40];
@@ -83,27 +92,6 @@ public:
  virtual ~c_havok_island_listener();
  virtual void on_island_activated(s_havok_island_collision_view *group);
  virtual void on_island_deactivated(s_havok_island_collision_view *group);
-};
-class c_havok_world
-{
-public:
- c_havok_world(s_havok_world_settings const &description, long version);
- void havok_world_set_pair_filter(byte *filter);
- void havok_world_enable_contact_threshold(s_havok_world_option register_listener);
- void havok_world_disable_contact_threshold();
- void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option mode);
- void havok_world_add_island_listener(c_havok_island_listener *listener);
- byte field_0[0xc4];
- s_havok_axis_sweep_arrays *axis_sweep_arrays;
- s_havok_collision_dispatcher *collision_dispatcher;
- byte field_cc[0x260 - 0xcc];
-};
-class c_havok_boundary_world_view;
-class c_havok_overlap_listener
-{
-public:
- c_havok_overlap_listener(c_havok_boundary_world_view *owner_world);
- byte field_0[0x14];
 };
 extern hkWorld *g_physics_simulation_world;
 extern c_havok_reference_counted *g_havok_island_listener;
@@ -243,7 +231,7 @@ void havok_world_create()
  // The world takes a reference to the filter and skips the refresh of existing pairs.
  ((c_havok_world *)g_physics_simulation_world)->havok_world_set_collision_filter(filter, s_havok_world_option(false));
  havok_reference_remove((c_havok_reference_counted *)filter);
- havok_register_collision_agents(((c_havok_world *)g_physics_simulation_world)->collision_dispatcher);
+ havok_register_collision_agents(((c_havok_world *)g_physics_simulation_world)->dispatcher);
  if (g_havok_swept_collision_enabled)
   havok_contact_speed_limiter_create(g_physics_simulation_world);
  if (g_havok_island_listener_enabled)
