@@ -670,49 +670,6 @@ void item_stand_upright(long object_index)
 	}
 }
 
-struct s_item_collision_surface
-{
-	short plane_index;
-	byte unknown02[4];
-	short material_index;
-};
-
-struct s_item_collision_data
-{
-	byte unknown00[0x2c];
-	s_item_collision_surface *surfaces;
-};
-
-struct s_item_collision_instance
-{
-	transform4x3f matrix;
-	short definition_index;
-	byte unknown36[0x58 - 0x36];
-};
-
-struct s_item_instance_definition
-{
-	byte unknown00[0x70];
-	s_item_collision_data collision;
-	byte unknowna0[0xc8 - 0xa0];
-};
-CHECK_SIZE(s_item_collision_surface, 8);
-CHECK_OFFSET(s_item_collision_data, surfaces, 0x2c);
-CHECK_SIZE(s_item_collision_instance, 0x58);
-CHECK_OFFSET(s_item_collision_instance, definition_index, 0x34);
-CHECK_SIZE(s_item_instance_definition, 0xc8);
-CHECK_OFFSET(s_item_instance_definition, collision, 0x70);
-
-struct s_item_collision_bsp
-{
-	byte unknown000[0x13c];
-	s_item_instance_definition *definitions;
-	byte unknown140[4];
-	s_item_collision_instance *instances;
-};
-CHECK_OFFSET(s_item_collision_bsp, definitions, 0x13c);
-CHECK_OFFSET(s_item_collision_bsp, instances, 0x144);
-
 /* Level planes already use world coordinates. An instance's plane needs its rotation, scale
    and translation before the item can measure its distance from the surface. */
 static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
@@ -720,17 +677,17 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 	short instance_index = item.item.rest.surface.instance_index;
 	if (instance_index == NONE)
 	{
-		s_item_collision_data *collision = (s_item_collision_data *)g_structure_collision_bsp;
-		bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
+		s_bsp3d *collision = (s_bsp3d *)g_structure_collision_bsp;
+		bsp3d_get_plane(collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
 	}
 	else
 	{
-		s_item_collision_bsp *bsp = (s_item_collision_bsp *)g_loaded_level_section;
-		s_item_collision_instance const &instance = bsp->instances[instance_index];
-		s_item_collision_data *collision = &bsp->definitions[instance.definition_index].collision;
-		bsp3d_get_plane((s_bsp3d *)collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
-		matrix_transform_vector(&instance.matrix, &plane.n, &plane.n);
-		plane.d = dot3f((vector3f const *)&instance.matrix.position, &plane.n) + instance.matrix.scale * plane.d;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
+		s_structure_geometry_instance const &instance = bsp->instances[instance_index];
+		s_bsp3d *collision = &bsp->instance_definitions[instance.definition_index].bsp;
+		bsp3d_get_plane(collision, collision->surfaces[item.item.rest.surface.surface_index].plane_index, &plane);
+		matrix_transform_vector(&instance.transform, &plane.n, &plane.n);
+		plane.d = dot3f((vector3f const *)&instance.transform.position, &plane.n) + instance.transform.scale * plane.d;
 	}
 }
 
@@ -1234,7 +1191,7 @@ void __stdcall item_update_motion(long object_index)
 						vector3f flow;
 
 						if (structure_get_surface_velocity(
-							((s_item_collision_data *)g_structure_collision_bsp)->surfaces[collision.surface_index].material_index, &flow))
+							((s_bsp3d *)g_structure_collision_bsp)->surfaces[collision.surface_index].material_index, &flow))
 						{
 							real length = vector3f_normalize_get_length(&flow);
 
@@ -1371,7 +1328,7 @@ bool __stdcall item_advance_tick(long object_index)
 					keep_awake = true;
 				}
 			}
-			// Dampen any remaining angular velocity before updating the spin flag.
+			// Angular velocity decays before the spin flag is updated.
 			if (TEST_FIELD_BIT(item->item.is_spinning))
 			{
 				vector3f_scale(&item->object.velocities.angular, k_rest_spin_decay, &item->object.velocities.angular);
@@ -1397,11 +1354,11 @@ bool __stdcall item_advance_tick(long object_index)
 				if (damage_index != NONE)
 				{
 					point3f position;
-					// Search for targets and measure blast distance from the item.
+					// The blast uses the item position for both the search and the distance test.
 					s_damage_event blast;
 					object_get_world_position(object_index, &position);
 					damage_event_initialize(&blast, damage_index);
-					*(byte *)&blast.attack_category = _damage_kind_item_detonation;
+					blast.attack_category = _damage_kind_item_detonation;
 					blast.owner = owner;
 					blast.scale = 1.0f;
 					object_get_root_location(object_index, &blast.location);

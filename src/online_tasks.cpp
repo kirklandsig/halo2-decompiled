@@ -16,6 +16,7 @@
 #include "window_channels.h"
 #include "online_clan_name_cache.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "transport_state.h"
 #include "online_presence.h"
 #include "online_messages.h"
@@ -124,16 +125,16 @@ PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, lon
 }
 
 /* Saves the slot number and the task index including its salt. Returns null at the end. */
-PRIVATE __forceinline byte *online_task_iterator_advance(s_record_pool_iterator *iterator)
+PRIVATE __forceinline s_online_operation_record *online_task_iterator_advance(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
 	long absolute_index = online_tasks_next_used_index(pool, iterator->index + 1);
-	byte *task;
+	s_online_operation_record *task;
 	if (absolute_index != NONE)
 	{
-		task = pool->data + pool->size * absolute_index;
+		task = (s_online_operation_record *)(pool->data + pool->size * absolute_index);
 		iterator->index = absolute_index;
-		iterator->datum_index = (*(short *)task << (int)k_online_task_salt_shift) | absolute_index;
+		iterator->datum_index = (task->salt << (int)k_online_task_salt_shift) | absolute_index;
 	}
 	else
 	{
@@ -154,7 +155,7 @@ long online_task_find(long type, long controller_index)
 	long result = NONE;
 
 	online_task_iterator_new(&iterator);
-	while ((task = (s_online_operation_record *)online_task_iterator_advance(&iterator)) != 0)
+	while ((task = online_task_iterator_advance(&iterator)) != 0)
 	{
 		if (task->type == type && (task->controller_index == controller_index || controller_index == NONE ||
 			controller_index == k_online_task_any_controller))
@@ -210,13 +211,13 @@ static __forceinline void online_task_iterator_begin(s_online_task_iterator *ite
 static __forceinline s_online_operation_record *online_task_iterator_step(s_online_task_iterator *iterator)
 {
 	long index = data_next_absolute_index_inlined(iterator->iterator.data, iterator->iterator.index + 1);
-	byte *result;
+	s_record_pool_slot *result;
 
 	if (index != NONE)
 	{
-		result = iterator->data->data + iterator->data->size * index;
+		result = (s_record_pool_slot *)(iterator->data->data + iterator->data->size * index);
 		iterator->iterator.index = index;
-		iterator->iterator.datum_index = (*(short *)result << (int)k_online_task_salt_shift) | index;
+		iterator->iterator.datum_index = (result->salt << (int)k_online_task_salt_shift) | index;
 	}
 	else
 	{

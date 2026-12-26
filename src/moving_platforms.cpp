@@ -193,10 +193,10 @@ PRIVATE inline void carrier_vector_from_havok(vector3f *vector, s_carrier_vector
 	carrier_make_vector3f(vector, (*havok)(0), (*havok)(1), (*havok)(2));
 }
 
-// Read the fixed flag as a byte in both velocity lookups. Fixed bodies contribute no velocity.
+// Fixed bodies contribute no linear or angular velocity.
 PRIVATE inline void carrier_body_velocity_get(hkRigidBody const *body, vector3f *velocity)
 {
-	if (!*(byte const *)&body->m_fixed)
+	if (!body->m_fixed)
 	{
 		carrier_vector_from_havok(velocity, (s_carrier_vector4 const *)&body->m_motion->m_linear_velocity);
 	}
@@ -208,7 +208,7 @@ PRIVATE inline void carrier_body_velocity_get(hkRigidBody const *body, vector3f 
 
 PRIVATE inline void carrier_body_angular_velocity_get(hkRigidBody const *body, vector3f *velocity)
 {
-	if (!*(byte const *)&body->m_fixed)
+	if (!body->m_fixed)
 	{
 		carrier_vector_from_havok(velocity, (s_carrier_vector4 const *)&body->m_motion->m_angular_velocity);
 	}

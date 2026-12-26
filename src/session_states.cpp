@@ -37,6 +37,7 @@
 #include "session_local_users.h"
 #include "network_session_client.h"
 #include "online_round_state.h"
+#include "layout_checks.h"
 
 /* Times of the session manager, in milliseconds. */
 enum
@@ -1216,7 +1217,7 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		network_session_choose_best_host(host_index, members, NULL, NULL, NULL, &host_player_limit);
 		setup->player_limit = NONE;
 		s_matchmaking_hopper *hopper = (s_matchmaking_hopper *)setup->hopper_definition;
-		long type = *(long *)hopper;
+		long type = hopper->type;
 		bool has_teams = type == _matchmaking_hopper_type_teams_party_of_team || type == _matchmaking_hopper_type_teams ||
 			type == _matchmaking_hopper_type_teams_party_limits;
 		if (has_teams)
@@ -1372,7 +1373,8 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 			c_network_game_session *match = state->owner->match_session;
 			if (match && session_state_is_live(match) && !network_session_has_begun_leaving(match))
 			{
-				byte *membership = (byte *)match + offsetof(c_network_game_session, membership_version);
+				const s_network_session_membership *membership = (const s_network_session_membership *)
+					((byte *)match + offsetof(c_network_game_session, membership_version));
 				s_matchmaking_hopper *hopper = matchmaking_hopper_get(match->get_hopper_index());
 				if (hopper)
 				{
@@ -1383,14 +1385,14 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 						if (maximum)
 							*maximum = matchmaking_hopper_get_player_capacity(hopper);
 						if (players)
-							*players = *(long *)(membership + offsetof(s_network_session_membership, player_count));
+							*players = membership->player_count;
 					}
 				}
 				else if (membership)
 				{
 					long player_limit = network_session_get_maximum_players(match);
 					if (players)
-						*players = *(long *)(membership + offsetof(s_network_session_membership, player_count));
+						*players = membership->player_count;
 					if (maximum)
 					{
 						*maximum = player_limit;
@@ -1597,17 +1599,16 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 }
 
 // The summary packs occupied slots together. Every player starts at party index 0 with no level or rating.
-static __forceinline void matchmaking_summary_add_players(byte *membership, s_session_summary *roster)
+static __forceinline void matchmaking_summary_add_players(const s_network_session_membership *membership,
+	s_session_summary *roster)
 {
 	roster->player_count = 0;
-	dword player_mask = *(dword *)(membership + offsetof(s_network_session_membership, player_mask));
+	dword player_mask = membership->player_mask;
 	for (long slot = 0; slot < MAXIMUM_PLAYERS_PER_SESSION; slot++)
 	{
 		if (player_mask & (1 << slot))
 		{
-			roster->player_users[roster->player_count] =
-				*(XUID *)(membership + offsetof(s_network_session_membership,
-					players) + slot * sizeof(s_network_session_player));
+			roster->player_users[roster->player_count] = *(const XUID *)(membership->players + slot);
 			roster->hopper_levels[roster->player_count] = NONE;
 			roster->hopper_ratings[roster->player_count] = NONE;
 			roster->party_indices[roster->player_count] = 0;
@@ -1622,7 +1623,7 @@ static __forceinline void matchmaking_summary_add_players(byte *membership, s_se
 void matchmaking_start(c_session_state_matchmaking *state)
 {
 	c_network_game_session *party = state->owner->party_session;
-	byte *membership = (byte *)&party->membership_version;
+	const s_network_session_membership *membership = (const s_network_session_membership *)&party->membership_version;
 	s_session_summary summary;
 	memset(&summary, 0, sizeof(summary));
 	matchmaking_summary_add_players(membership, &summary);
@@ -1631,8 +1632,7 @@ void matchmaking_start(c_session_state_matchmaking *state)
 	if (party->state && party->has_session_key)
 		party_id = (const s_session_id *)&party->session_id_low;
 	summary.party_session_ids[0] = *party_id;
-	session_players_share_group((const s_network_session_membership *)&party->membership_version,
-		(s_message_identity *)&summary.party_clan_ids[0], NULL, NULL);
+	session_players_share_group(membership, (s_message_identity *)&summary.party_clan_ids[0], NULL, NULL);
 	state->status = _matchmaking_status_inactive;
 	if (party->is_session_host())
 	{

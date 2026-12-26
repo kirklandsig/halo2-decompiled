@@ -26,7 +26,7 @@
 #define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
-// For 0.2 seconds on entry, boarding or exit, apply the rider's weight at its position each tick.
+// Applies the rider's weight at its position each tick for 0.2 seconds on entry, boarding or exit.
 // Only attached vehicles receive the push. Boarding uses the entry scale.
 // The body search can hang if the seat node and its parent both lack bodies.
 // @retail 0xe5300
@@ -52,7 +52,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 
 				object_get_world_position(biped_index, &position);
 
-				// Select the offset before loading the scale. Direct field reads split the load.
+				// The offset is selected before a single load of the scale to match the original's code.
 				switch (impulse_type)
 				{
 				case _seat_impulse_exit:

@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 
 struct s_havok_component;
+struct s_biped_movement;
 struct s_physics_model_owner;
 struct s_physics_body_groups;
 struct s_havok_sweep_body_view;
@@ -36,7 +37,7 @@ bool __fastcall havok_component_build_model_body(
    physics_state starts at the physics mode. In modes 4 and 5 the body follows the point at +0x10
    and skips the sweep. Byte +0x23 selects the fallen sphere. is_crouched selects the living shape. */
 void __stdcall havok_component_add_character_body(
-	s_havok_component *component, void *character_physics, byte *physics_state, long living_layer,
+	s_havok_component *component, s_biped_movement *character_physics, byte *physics_state, long living_layer,
 	long fallen_layer, bool is_crouched, bool is_fallen);
 
 #endif

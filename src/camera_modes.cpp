@@ -26,8 +26,6 @@
 #include "camera_scripting_view.h"
 #include "game_loop.h"
 
-CHECK_LAYOUT(sizeof(((s_camera_mode_state *)0)->command) == sizeof(s_observer_command));
-
 byte g_camera_director_scripting_enabled;
 
 void camera_update_player_mode(long local_index, bool reset);
@@ -600,15 +598,13 @@ void camera_modes_update(real elapsed)
 					}
 					entry->transition_time_remaining = remaining;
 				}
-				*(s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)) = command;
+				entry->command = command;
 			}
 			else
 			{
-				((s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)))->flags &=
-					~k_camera_command_sets_view_flag;
+				entry->command.flags &= ~k_camera_command_sets_view_flag;
 			}
-			camera_observer_submit_command(index,
-				(s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)));
+			camera_observer_submit_command(index, &entry->command);
 		}
 	}
 }

@@ -93,7 +93,7 @@ long sound_interpolate_gain(long curve, real lower, real upper, real progress)
 		real upper_gain = sound_decibels_to_gain(upper);
 		real fraction;
 
-		// Reverse the curve on a fade out so the gain changes fastest at the quieter end.
+		// A fade-out reverses the curve so the gain changes fastest at the quieter end.
 		if (upper_gain > lower_gain)
 			fraction = (real)sqrt(progress);
 		else

@@ -57,8 +57,7 @@ public:
 };
 
 /* Each visible row can keep one saved profile. NONE marks a free entry. The display name has
-   room for the gamertag in parentheses. Cache refresh uses s_profile_list_cached_entry
-   in profile_select_screen.cpp to access the fields without running a constructor. */
+   room for the gamertag in parentheses. */
 struct s_profile_list_entry
 {
 	s_profile_list_entry();
@@ -80,8 +79,6 @@ public:
 	s_profile_list_entry profiles[k_profile_mode_row_count];
 };
 
-struct s_profile_list_cached_entry;
-
 /* The six visible rows of the profile editor and their cached settings. */
 class c_profile_select_list : public c_profile_selection_list_base
 {
@@ -96,9 +93,9 @@ public:
 };
 
 /* The screen builds its copy of s_profile_list_entry inline to match the original's code. */
-struct s_profile_list_entry_inline
+struct s_profile_list_cached_entry
 {
-	__forceinline s_profile_list_entry_inline()
+	__forceinline s_profile_list_cached_entry()
 	{
 		profile_index = NONE;
 		memset(&settings, 0, sizeof(settings));
@@ -126,7 +123,7 @@ public:
 	bool profile_select_is_new_entry();
 
 	c_profile_select_list profile_choices;
-	s_profile_list_entry_inline selected;
+	s_profile_list_cached_entry selected;
 	bool is_new_entry_focused;
 };
 

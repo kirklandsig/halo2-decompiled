@@ -320,7 +320,7 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 			if (has_next_direction && travel_mode == _travel_forward)
 			{
 				long path_index = actor->path_index;
-				// Keep the byte stride for the compiler's original waypoint address calculation.
+				// The waypoint offset is measured in bytes to match the original's code.
 				long path_entry_byte_offset = path_index * (long)sizeof(s_actor_point_entry);
 				turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
 					(point2f const *)((byte *)&actor->path_entries[0].point + path_entry_byte_offset),

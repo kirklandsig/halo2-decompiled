@@ -554,13 +554,14 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 				if (!state->can_ignore_facing && (state->strike_type == _actor_strike_normal ||
 					state->strike_type == _actor_strike_restricted || state->strike_type == _actor_strike_extended))
 				{
-					vector2f horizontal_direction = *(vector2f *)&strike_direction;
-					if (normalize2d((point2f *)&horizontal_direction) > 0.0f &&
+					vector2f horizontal_direction;
+					horizontal_direction.xy = strike_direction.xy;
+					if (normalize2d(&horizontal_direction.xy) > 0.0f &&
 						k_strike_facing_cosine > dot_product2d((vector2f const *)&actor->forward, &horizontal_direction))
 						goto update_movement;
 				}
 
-				// Supply horizontal facing only. Fall back to the actor's forward direction.
+				// If the strike has no horizontal direction, the actor uses its own heading, then the x axis.
 				s_unit_request request;
 				memset(&request, 0, sizeof(request));
 				request.melee_animation.animation_variant = state->strike_type;
@@ -572,9 +573,9 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 					(long)offsetof(s_unit_request, melee_animation.facing));
 				if (normalize2d(request_facing) == 0.0f)
 				{
-					*request_facing = *(point2f *)&actor->forward;
+					*request_facing = actor->forward.xy;
 					if (normalize2d(request_facing) == 0.0f)
-						*request_facing = *(point2f const *)g_real_math_unit_i2d;
+						*request_facing = g_real_math_unit_i2d->xy;
 				}
 				if (unit_request_dispatch(actor->unit_index, &request))
 				{
@@ -721,15 +722,15 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 									&actor->position, &target_motion->position, NULL, NULL, NULL, false,
 									&arc_direction, NULL, NULL, NULL, &arc_vertical_speed, &arc_horizontal_speed)))
 							{
-								if (normalize2d((point2f *)&arc_direction) == 0.0f)
+								if (normalize2d(&arc_direction.xy) == 0.0f)
 								{
 									arc_direction = actor->forward;
-									if (normalize2d((point2f *)&arc_direction) == 0.0f)
+									if (normalize2d(&arc_direction.xy) == 0.0f)
 										arc_direction = *g_real_math_forward3d;
 								}
 								state->jump_parameters.horizontal_jump_speed = arc_horizontal_speed;
 								state->is_leap_pending = true;
-								state->jump_parameters.jump_direction = *(point2f *)&arc_direction;
+								state->jump_parameters.jump_direction = arc_direction.xy;
 								state->jump_parameters.vertical_jump_speed = arc_vertical_speed;
 							}
 						}
@@ -761,7 +762,7 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 				// A poor facing angle postpones both takeoff and the strike.
 				if (state->is_leap_pending || (should_strike && !state->can_ignore_facing))
 				{
-					point2f horizontal_direction = *(point2f const *)&strike_direction;
+					point2f horizontal_direction = strike_direction.xy;
 					if (normalize2d(&horizontal_direction) > 0.0f)
 					{
 						/* The facing limit is about 18 degrees before the leap request and 90 degrees after. */
@@ -784,13 +785,13 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 					request.type = _unit_request_melee;
 					point2f *request_facing = (point2f *)((byte *)&request +
 						(long)offsetof(s_unit_request, melee_animation.facing));
-					*request_facing = *(point2f *)&strike_direction;
+					*request_facing = strike_direction.xy;
 					request.melee_animation.has_melee_facing = true;
 					if (normalize2d(request_facing) == 0.0f)
 					{
-						*request_facing = *(point2f *)&actor->forward;
+						*request_facing = actor->forward.xy;
 						if (normalize2d(request_facing) == 0.0f)
-							*request_facing = *(point2f const *)g_real_math_unit_i2d;
+							*request_facing = g_real_math_unit_i2d->xy;
 					}
 					if (unit_request_dispatch(actor->unit_index, &request))
 					{

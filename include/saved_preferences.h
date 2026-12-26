@@ -91,9 +91,11 @@ void __fastcall global_preferences_get_profile_index(long *profile_index, long c
 /* Remembers up to 31 wide characters and marks the preferences dirty. */
 void __fastcall global_preferences_set_game_variant_name(wchar_t const *name);
 
-/* Loads the last variant by name into buffer and returns its file index. An empty name or failed lookup gives
-   Slayer defaults and returns NONE. Supply room for one s_game_variant. */
-long __stdcall global_preferences_get_game_variant(byte *buffer);
+struct s_game_variant;
+
+/* Loads the last variant by name and returns its file index. An empty name or failed lookup gives
+   Slayer defaults and returns NONE. */
+long __stdcall global_preferences_get_game_variant(s_game_variant *variant);
 
 /* Remembers the selected playlist unless hopper_index is NONE. */
 void __fastcall global_preferences_set_playlist(long hopper_index);

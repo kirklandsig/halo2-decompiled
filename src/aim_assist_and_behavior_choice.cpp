@@ -25,6 +25,7 @@
 #include "actor_behavior_command_script.h"
 #include "bipeds.h"
 #include "actor_behavior.h"
+#include "character_tag_accessors.h"
 #include "command_scripts.h"
 #include "object_queries.h"
 #include "simulation_entity_create.h"
@@ -169,8 +170,8 @@ struct s_definition_view
 	byte unknown8c[0xd4 - 0x8c];
 };
 
-/* A style: the set of behavior types it allows. A command script (style_tag_index), a character's entry for a
-   vehicle (tag_index) and the character itself (at offset 0x20) can each name one. */
+/* A command script, a character's vehicle entry and the character itself can each name a style
+   that limits the allowed behavior types. */
 struct s_type_mask_definition
 {
 	byte unknown00[0x38];
@@ -932,11 +933,12 @@ void actor_behavior_get_allowed_types(long owner_index, s_flag_bits *result)
 		}
 	}
 
-	byte *character_definition = tags[owner->character_index & 0xffff].bytes;
+	s_character_definition *character_definition = (s_character_definition *)tags[owner->character_index & 0xffff].bytes;
 
-	if (*(long *)(character_definition + 0x20) != NONE)
+	if (character_definition->style_tag_index != NONE)
 	{
-		bit_vector_intersect(result->words, result->words, ((s_type_mask_definition *)tags[*(long *)(character_definition + 0x20) & 0xffff].bytes)->enabled_types, k_slot_type_count);
+		bit_vector_intersect(result->words, result->words,
+			((s_type_mask_definition *)tags[character_definition->style_tag_index & 0xffff].bytes)->enabled_types, k_slot_type_count);
 	}
 }
 
@@ -2113,18 +2115,6 @@ byte aim_assist_line_is_clear(real radius, point3f const *origin, point3f const 
 	return !collision_trace_line(k_collision_sight_line_mask, origin, &sight_line, excluded_root_index, target_root_index, (s_collision_test_result *)&collision);
 }
 
-struct s_leaf_cluster_view
-{
-	short cluster_index;
-	byte field_2[6];
-};
-
-struct s_structure_leaf_table
-{
-	byte field_0[0x30];
-	s_leaf_cluster_view *bsp_leaf_entries;
-};
-
 // Finds the best aiming candidate that nothing hides from the origin; false when there is none.
 // @retail 0x1a5370
 bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *weights, point3f const *origin,
@@ -2135,7 +2125,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, (point3f *)origin);
 	if (leaf_index != NONE)
 	{
-		short origin_cluster = ((s_structure_leaf_table *)g_loaded_level_section)->bsp_leaf_entries[leaf_index].cluster_index;
+		short origin_cluster = g_loaded_level_section->leaves[leaf_index].cluster_index;
 		if (origin_cluster != NONE)
 		{
 			long candidate_count = aim_assist_collect_candidates(weights, origin_cluster, origin, direction, excluded_index, team, candidates);

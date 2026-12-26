@@ -42,7 +42,7 @@ enum e_widget_role
 
 // Makes a bitmap or progress bar widget from its definition. A bar starts with zero width and a bitmap
 // with the first image's size. update_tree sizes the bitmap to the selected frame.
-// Keep the jumps, small structs and volatile pointer.
+// The jumps, small structs and volatile pointer match the original's code.
 // @retail 0x2b01eb
 c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	c_ui_widget(_ui_widget_image, 0),

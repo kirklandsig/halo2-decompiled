@@ -25,6 +25,7 @@
 #include "path.h"
 #include "axis_rotation.h"
 #include "normalize3d.h"
+#include "vector_magnitudes.h"
 #include "vector_products.h"
 #include <math.h>
 #include <string.h>
@@ -527,14 +528,14 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 					s_vertical_move_request request;
 					request.type = _unit_request_enter_vertical;
 					request.point = position;
-					request.direction = *(point2f *)&forward;
+					request.direction = forward.xy;
 					request.is_immediate = true;
 					unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request);
 				}
 				else if (action->pose_mode == _unit_pose_none)
 				{
 					s_actor_path_surface *surface = (s_actor_path_surface *)
-						((s_pathfinding_data *)pathfinding_get_current_block())->surfaces + surface_index;
+						pathfinding_get_current_block()->surfaces + surface_index;
 					// A vertical exit counts as reached without starting a climb.
 					if (surface->vertex_or_vertical_mode == _vertical_exit)
 					{
@@ -542,7 +543,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 					}
 					else
 					{
-						pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+						pathfinding = pathfinding_get_current_block();
 						surface = (s_actor_path_surface *)pathfinding->surfaces + step->surface_index;
 						point3f const *start = &pathfinding->vertices[surface->first_vertex];
 						point3f const *end = &pathfinding->vertices[surface->second_vertex];
@@ -563,9 +564,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		}
 		else if (step->type == NONE && action->pose_mode == _unit_pose_perch)
 		{
-			byte const *general_flags = (byte const *)character_general_settings_get(actor->identity.character_index);
+			s_actor_creation_definition const *general_settings = character_general_settings_get(actor->identity.character_index);
 			if (!TEST_FIELD_BIT(movement->flags & k_movement_flight_flag) &&
-				(!general_flags || !TEST_FIELD_BIT(*general_flags & k_character_flying_flag)))
+				(!general_settings || !TEST_FIELD_BIT((byte)general_settings->flags & k_character_flying_flag)))
 				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_exit_pose);
 			else
 				unit_request_by_type(actor->identity.unit.unit_index, _unit_request_resume_flight);
@@ -586,7 +587,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				!unit_animation_supports_weapon(unit_index, mode, _string_id_current, _string_id_current))
 			{
 				bool replaced_weapon = false;
-				// Keep the primary slot lookup inline here for the original order of loads.
+				// The primary slot lookup is written out to match the original's code.
 				long weapon_index = unit_inventory_weapon_index(actor->identity.unit.unit_index,
 					((s_unit_record const *)((s_object_header_view *)g_object_headers->data)
 						[actor->identity.unit.unit_index & 0xffff].object)->weapon_slots[_unit_hand_primary]);
@@ -740,7 +741,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				path_node_vector_from_world(actor->input.path_location.point.output_index, &turned, &sector_direction);
 				s_sector_trace_result trace;
 				sector_index = actor->input.path_location.sector_index;
-				pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+				pathfinding = pathfinding_get_current_block();
 				path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
 					sector_index, NONE, &sector_direction, k_weave_probe_distance, NULL, (s_path_trace_result *)&trace);
 				if (trace.blocked)
@@ -853,7 +854,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 						vector3f sector_direction;
 						path_node_vector_from_world(actor->input.path_location.point.output_index, &direction, &sector_direction);
 						sector_index = actor->input.path_location.sector_index;
-						pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+						pathfinding = pathfinding_get_current_block();
 						s_sector_trace_result trace;
 						if (path_trace_sectors(pathfinding, &actor->input.path_location.point.point,
 							sector_index, NONE, &sector_direction, k_forward_probe_distance, NULL, (s_path_trace_result *)&trace))
@@ -947,7 +948,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 	if (current->control.path.has_valid_path && current->control.path.route_status == k_route_following && !movement_actor_unit_busy(actor) &&
 		!handled && step->type != NONE)
 	{
-		pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+		pathfinding = pathfinding_get_current_block();
 		s_actor_path_surface *surface = NULL;
 		handled = true;
 		if (step->surface_index != NONE && pathfinding)
@@ -1205,8 +1206,8 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 		actor->output.last_jump_attempt_time = g_game_time_globals->game_time;
 	}
 
-	/* Skip the jump in a vehicle or when the actor counts as airborne. Save the velocity
-	   even when a preparation animation delays the jump. */
+	/* An airborne actor or a rider skips the jump. A jump with a direction retains its launch
+	   velocity even when a preparation animation delays takeoff. */
 	if (actor->input.unit.is_airborne || actor->input.unit.seat.vehicle_index != NONE)
 	{
 		actor->control.leap.has_jump_velocity = false;
@@ -1227,9 +1228,9 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 			}
 			else
 			{
-				request.direction = *(point2f *)&actor->input.forward;
+				request.direction = actor->input.forward.xy;
 				if (normalize2d(&request.direction) == 0.0f)
-					request.direction = *(point2f const *)g_real_math_unit_i2d;
+					request.direction = g_real_math_unit_i2d->xy;
 			}
 			if (unit_request_dispatch(actor->identity.unit.unit_index, (s_unit_request *)&request))
 			{

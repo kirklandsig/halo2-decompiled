@@ -287,7 +287,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				vector3f *offset = &camera->point.offset;
 				vector3f *right;
 
-				*offset = *(vector3f *)&matrix.position;
+				offset->xyz = matrix.position;
 				right = offset + 1;
 				vector3f const *up = &camera->up;
 				vector3f const *forward = &camera->forward;
@@ -301,7 +301,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 		}
 		camera->object_index = object_index;
 		camera_modes_update(0);
-		// A zero step accepts the command but skips camera_observer_advance.
+		// A small step lets the observer advance as soon as it accepts the command.
 		camera_observer_update_all(0.0001f);
 	}
 }
@@ -505,18 +505,6 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 	return result;
 }
 
-struct s_camera_leaf
-{
-	short cluster_index;
-	byte unknown02[6];
-};
-
-struct s_camera_leaves_view
-{
-	byte unknown00[0x30];
-	s_camera_leaf *leaves;
-};
-
 static __forceinline long camera_cluster_from_point(point3f *point)
 {
 	long leaf_index = bsp3d_find_leaf(g_structure_bsp3d, 0, point);
@@ -524,7 +512,7 @@ static __forceinline long camera_cluster_from_point(point3f *point)
 
 	if (leaf_index != NONE)
 	{
-		result = ((s_camera_leaves_view *)g_loaded_level_section)->leaves[leaf_index].cluster_index;
+		result = g_loaded_level_section->leaves[leaf_index].cluster_index;
 	}
 	else
 	{

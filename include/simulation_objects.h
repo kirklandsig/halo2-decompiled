@@ -284,9 +284,9 @@ public:
 
 	/* Write only fields that fit before reserved_bits. Success can leave requested fields unwritten.
 	   The reader adds present fields to read_flags and rejects invalid values and stream overflow. */
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags, long state_size,
 		long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Compare at network precision and clear the compared fields in both states. v17 always succeeds. */
 	virtual bool v16(long first_state, long second_state, long unused);
@@ -373,9 +373,9 @@ struct s_object_update_flags
 bool simulation_object_build_initial_state(s_entity_info const *info, s_simulation_object_state *state,
 	c_object_type_definition const *object_definition);
 
-/* Reads present fields into the existing state and adds their bits to the mask at flags_address.
+/* Reads present fields into the existing state and adds their bits to the mask in read_flags.
    Returns false on invalid values or overflow. Earlier writes remain in place. */
-bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream,
+bool simulation_object_read_update(dword *read_flags, long state_address, s_bitstream *stream,
 	c_object_type_definition const *definition);
 
 /* Returns the identifier of the locally owned entity for the object, or NONE. */
@@ -400,8 +400,8 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream,
 	c_object_type_definition const *definition);
 
 /* Returns false if the presence bits and reserved bits do not fit. Adds each field that fits to the
-   mask at written_flags_address. Creation also enables the search for an interior position. */
-bool simulation_object_write_update(long is_creation, long requested_flags, long written_flags_address,
+   mask in written_flags. Creation also enables the search for an interior position. */
+bool simulation_object_write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_address, long stream_address, bool keep_inside_world, long reserved_bits);
 
 /* Compares pose, velocities and vitality at network precision. Clears these fields and smoothing in

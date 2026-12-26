@@ -67,6 +67,7 @@
 #include "bloom_overrides.h"
 #include "shader_pass_parameters.h"
 #include "fixed_hash_table.h"
+#include "fixed_hash_table_layout.h"
 #include "main_frame_timing.h"
 #include "timed_effects.h"
 #include "fullscreen_passes.h"
@@ -1662,10 +1663,13 @@ long __stdcall transparent_plane_key_equal(s_transparent_plane_key const *a, s_t
 struct s_transparent_queue_item
 {
 	long type;
-	byte depth[8];
+	real depth;
+	long flags;
 	byte active;
 	byte unknown0d[0x63];
 };
+CHECK_OFFSET(s_transparent_queue_item, depth, 4);
+CHECK_OFFSET(s_transparent_queue_item, flags, 8);
 
 /* depth is negated, so that depth sorts farthest first. The callback draws the item from its payload. */
 struct s_transparent_draw_item
@@ -1684,27 +1688,27 @@ enum { k_transparent_queue_limit = 1024 };
 
 s_transparent_queue_state g_transparent_queue;
 
-/* The plane by which a transparent part of the level is sorted: the part, by the number of its cluster or
-   instanced geometry, and the plane, a plane3f */
+/* Each part of a cluster or an instanced geometry definition can have a sort plane. */
 struct s_transparent_plane
 {
 	short index;
 	word is_instance : 1;
 	word part : 15;
-	byte sort_plane[16];
+	plane3f sort_plane;
 };
+CHECK_OFFSET(s_transparent_plane, sort_plane, 4);
 
 // Finds the sort plane of a part of a cluster or an instanced geometry, or null.
 // @retail 0x1e280
-void *transparent_plane_find(short index, bool is_instance, short part)
+plane3f *transparent_plane_find(short index, bool is_instance, short part)
 {
 	s_transparent_plane key;
 	key.index = index;
 	key.is_instance = is_instance;
 	key.part = (word)part;
 	hash_node *node = hash_table_lookup_node(g_transparent_plane_table, &key);
-	if (node && *(byte **)node)
-		return *(byte **)node + 4;
+	if (node && node->key)
+		return (plane3f *)((byte *)node->key + (long)offsetof(s_transparent_plane, sort_plane));
 	return 0;
 }
 
@@ -2255,7 +2259,7 @@ void transparent_queue_add_object_callback(long first, long second, point3f cons
 			real y = position->y - g_frame_storage.camera.position.y;
 			real z = position->z - g_frame_storage.camera.position.z;
 			record->type = k_transparent_type_usual;
-			*(real *)record->depth = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
+			record->depth = 0.0f - (g_frame_storage.camera.forward.k * z + g_frame_storage.camera.forward.j * y + g_frame_storage.camera.forward.i * x);
 			((s_transparent_draw_item *)record)->callback = (t_transparent_draw_callback)transparent_item_run_object_callback;
 			((s_transparent_draw_item *)record)->position = *position;
 			s_render_pair_request *request = (s_render_pair_request *)((s_transparent_draw_item *)record)->payload;
@@ -2349,25 +2353,17 @@ bool transparent_queue_initialize(void)
 	return result;
 }
 
-/* The transparent planes of g_loaded_level_section */
-struct s_structure_transparent_planes_view
-{
-	byte unknown00[0x158];
-	long count;
-	s_transparent_plane *entries;
-};
-
 // Adds the current level section's sort planes to the table used to order transparent draws.
 // @retail 0x1e1c0
 void transparent_planes_load(void)
 {
-	s_structure_transparent_planes_view *source = (s_structure_transparent_planes_view *)g_loaded_level_section;
+	s_structure_bsp_tag *source = g_loaded_level_section;
 	if (g_transparent_plane_table)
 	{
-		for (long i = 0; i < source->count; ++i)
+		for (long i = 0; i < source->transparent_plane_count; ++i)
 		{
-			s_transparent_plane *key = &source->entries[i];
-			hash_table_insert_copy(g_transparent_plane_table, key, key->sort_plane);
+			s_transparent_plane *key = &source->transparent_planes[i];
+			hash_table_insert_copy(g_transparent_plane_table, key, &key->sort_plane);
 		}
 	}
 }
@@ -2715,7 +2711,7 @@ void visible_entry_set_transform(s_render_transform_record const *record)
 	else if (record->handle != NONE)
 	{
 		byte *data = (byte *)table_entry_data(record->handle);
-		long entry_count = *(word *)data;
+		long entry_count = (word)((s_render_model_matrix_set const *)data)->base_matrix_count;
 		long size = 0;
 		if (entry_count > 0)
 			size = entry_count * sizeof(((s_shader_transform_table *)0)->transforms[0]) + offsetof(s_shader_transform_table, transforms);
@@ -3875,7 +3871,7 @@ void back_buffer_swap(long bitmap_address, long read_depth_buffer)
 	s_bitmap_element *bitmap = (s_bitmap_element *)bitmap_address;
 	if (bitmap && bitmap->base_address)
 	{
-		short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.screen_rectangles.display;
+		short_rectangle2d bounds = g_render_display_setup.screen_rectangles.display;
 		bounds.right = bounds.right > bounds.left + bitmap->width ?
 			bounds.left + bitmap->width : bounds.right;
 		bounds.bottom = bounds.bottom > bounds.top + bitmap->height ?
@@ -4073,10 +4069,10 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 			else if (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_instance_bit))
 			{
 				s_structure_geometry_instance const *instance = g_loaded_level_section->instances + VISIBLE_ENTRY_INSTANCE(entry->flags);
-				void *plane = transparent_plane_find(instance->definition_index, true, part);
+				plane3f const *plane = transparent_plane_find(instance->definition_index, true, part);
 				context->active = plane != NULL;
 				if (context->active)
-					context->plane = *(plane3f const *)plane;
+					context->plane = *plane;
 				context->position = instance->center;
 				if (context->active)
 				{
@@ -4094,10 +4090,10 @@ bool visible_part_get_sort_info(short index, s_visible_part_sort_context *contex
 			}
 			else
 			{
-				void *plane = transparent_plane_find((short)VISIBLE_ENTRY_SECTION(entry->flags), false, part);
+				plane3f const *plane = transparent_plane_find((short)VISIBLE_ENTRY_SECTION(entry->flags), false, part);
 				context->active = plane != NULL;
 				if (context->active)
-					context->plane = *(plane3f const *)plane;
+					context->plane = *plane;
 				context->position = record->position;
 			}
 		}
@@ -4864,13 +4860,13 @@ void shader_load_textures(s_render_reset_state *state, word const *range)
 					if (SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) != location->bitmap_tag_index
 						|| SHADER_STATE_SLOT_FIELD(state, binding->stage, real, frame) != (real)g_reset_storage.bitmap_index)
 					{
-						byte *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].bytes;
-						byte *bitmap = *(byte **)(definition + offsetof(s_bitmap_tag, bitmaps)) + g_reset_storage.bitmap_index * sizeof(s_bitmap_element);
+						s_bitmap_tag *definition = g_tag_instances[location->bitmap_tag_index & 0xffff].group;
+						s_bitmap_element *bitmap = &definition->bitmaps[g_reset_storage.bitmap_index];
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, real, detail_level) = k_shader_texture_unbound_level;
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, long, bitmap_tag) = location->bitmap_tag_index;
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, real, frame) = (real)g_reset_storage.bitmap_index;
-						short width = *(short *)(bitmap + offsetof(s_bitmap_element, width));
-						short height = *(short *)(bitmap + offsetof(s_bitmap_element, height));
+						short width = bitmap->width;
+						short height = bitmap->height;
 						long maximum = width > height ? width : height;
 						SHADER_STATE_SLOT_FIELD(state, binding->stage, real, detail_bias) = (real)log((double)maximum) * k_natural_log_of_two;
 					}
@@ -4913,7 +4909,7 @@ void shader_pass_set(long tag, long group, long stage, long pass_index, long var
 		g_texture_stage_storage.textures[1][3] = NULL;
 		g_render_shader_state_dirty = false;
 	}
-	if (tag != NONE && *(dword *)&g_tag_instances[(short)tag] == _tag_code_shader)
+	if (tag != NONE && g_tag_instances[(short)tag].group_tag == _tag_code_shader)
 	{
 		s_material_shader *definition = (s_material_shader *)g_tag_instances[tag & 0xffff].bytes;
 		g_reset_storage.secondary_color_mode = definition->secondary_color_mode;
@@ -5120,16 +5116,16 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
 	// The number of passes that the effect's shader has in the transparent stage
 	long material = definition->material_tag;
 	s_tag_instance const *instance = &g_tag_instances[(short)material];
-	dword group = *(dword const *)instance->group_and_index;
-	byte const *parameters;
+	dword group = instance->group_tag;
+	long const *template_index;
 	if (group == _tag_code_particle_model || group == _tag_code_particle)
-		parameters = (byte const *)particle_get_tag_interface(material)->shader_reference();
+		template_index = particle_get_tag_interface(material)->shader_reference();
 	else
 	{
 		s_material_shader const *shader_definition = (s_material_shader const *)g_tag_instances[material & 0xffff].bytes;
-		parameters = (byte const *)shader_definition->data;
+		template_index = &shader_definition->data->template_index;
 	}
-	s_material_shader_template const *shader = (s_material_shader_template const *)g_tag_instances[*(long const *)parameters & 0xffff].bytes;
+	s_material_shader_template const *shader = (s_material_shader_template const *)g_tag_instances[*template_index & 0xffff].bytes;
 	s_shader_pass_tables const *tables = shader->tables;
 	s_shader_stage_group const *shader_entry = tables->groups;
 	word range = *(tables->stage_ranges + SHADER_RANGE_FIRST(shader_entry->stage_range) + _render_mode_transparent);
@@ -5350,7 +5346,7 @@ void screen_effect_draw(long tag, real const *weights, long columns, long rows, 
 struct s_shader_variant_lookup
 {
 	s_tag_instance const *instance;
-	byte const *parameters;
+	long const *template_index;
 	s_material_shader_template *definition;
 	s_shader_pass_tables *tables;
 	s_shader_stage_group *entry;
@@ -5370,12 +5366,12 @@ void material_pass_select(long tag, long group, long variant, long stage, long p
 	long selected = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
 	s_shader_variant_lookup lookup;
 	lookup.instance = &g_tag_instances[(short)tag];
-	dword tag_group = *(dword const *)lookup.instance->group_and_index;
+	dword tag_group = lookup.instance->group_tag;
 	if (tag_group == _tag_code_particle_model || tag_group == _tag_code_particle)
-		lookup.parameters = (byte const *)particle_get_tag_interface(tag)->shader_reference();
+		lookup.template_index = particle_get_tag_interface(tag)->shader_reference();
 	else
-		lookup.parameters = (byte const *)((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data;
-	lookup.definition = (s_material_shader_template *)g_tag_instances[*(long const *)lookup.parameters & 0xffff].bytes;
+		lookup.template_index = &((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data->template_index;
+	lookup.definition = (s_material_shader_template *)g_tag_instances[*lookup.template_index & 0xffff].bytes;
 	lookup.tables = lookup.definition->tables;
 	lookup.entry = TABLE_ENTRY(s_shader_stage_group, lookup.tables->groups, group);
 	lookup.range = lookup.tables->stage_ranges + (SHADER_RANGE_FIRST(lookup.entry->stage_range) + stage);
@@ -5422,15 +5418,6 @@ struct s_placement_definition_lookup
 	s_placement_definition *definition;
 };
 
-struct s_structure_placements_view
-{
-	s_structure_bsp_tag base;
-	long table_count;
-	s_placement_table_view const *tables;
-};
-
-CHECK_OFFSET(s_structure_placements_view, tables, 0x238);
-
 // Draws placed models one by one. Each placement gives the position, rotation, size and color. Distance
 // determines the fade. The repeated lookups are there to match the original's code.
 // @retail 0x4e260
@@ -5448,7 +5435,7 @@ void __stdcall placement_draw_models(long tag, long context, long group, long st
 	shader_inputs_set_context(0);
 	// The batch, the model that it repeats and the block with its placements
 	s_octree_output *node = &g_placement_visible_cells[PLACEMENT_HANDLE_CELL(handle)];
-	s_placement_table_view const *table = ((s_structure_placements_view const *)g_loaded_level_section)->tables;
+	s_placement_table_view const *table = g_loaded_level_section->placement_tables;
 	s_tag_reference const *references = g_scenario->references;
 	s_placement_batch const *record = table->placements + PLACEMENT_HANDLE_BATCH(handle);
 	s_placement_definition_lookup model;
@@ -5570,7 +5557,7 @@ void __stdcall placement_draw_quads(long tag, long context, long group, long sta
 		g_placement_quad_small_middle_size = 32.0f;
 		g_placement_quad_small_maximum_size = 64.0f;
 	}
-	s_placement_table_view const *table = ((s_structure_placements_view const *)g_loaded_level_section)->tables;
+	s_placement_table_view const *table = g_loaded_level_section->placement_tables;
 	s_placement_batch const *record = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH(handle));
 	s_placement_block *block = TABLE_ENTRY(s_placement_block, table->pages, record->page);
 	if (geometry_cache_block_acquire(&block->block, k_geometry_block_read_and_wait))
@@ -5638,7 +5625,7 @@ void __stdcall placement_draw_flat_shapes(long tag, long context, long group, lo
 		g_placement_flat_small_maximum_size = 64.0f;
 	}
 	// The batch pairs a page of vertices with a shape group.
-	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_table_view const *table = placement_table_get();
 	s_placement_batch const *record = TABLE_ENTRY(s_placement_batch const, table->placements, PLACEMENT_HANDLE_BATCH(handle));
 	s_placement_block *block = TABLE_ENTRY(s_placement_block, table->pages, record->page);
 	s_tag_reference const *entry = g_scenario->references + record->model;
@@ -5818,7 +5805,7 @@ void __stdcall interface_quad_set_material(void *material)
 		for (long i = 0; i < (int)k_interface_quad_stage_count; ++i)
 		{
 			color3f const *color = source->colors[i].color;
-			*(color3f *)&colors[i].red = color ? *color : *(color3f *)g_color_rgb_white;
+			colors[i].rgb = color ? *color : *(color3f *)g_color_rgb_white;
 		}
 		real *alpha = source->alphas[0];
 		colors[0].alpha = alpha ? *alpha : 1.0f;
@@ -7019,9 +7006,9 @@ void __stdcall light_beam_draw(void *payload)
 				real color_time = tag_function_evaluate_fraction(&entry->color, position, time);
 				color4f color;
 				if (entry->color.address && entry->color.size > 0)
-					unpack_color3f(tag_function_get_packed_color(&entry->color, color_time), (color3f *)&color.red);
+					unpack_color3f(tag_function_get_packed_color(&entry->color, color_time), &color.rgb);
 				else
-					*(color3f *)&color.red = *(color3f *)&g_color_argb_white->red;
+					color.rgb = g_color_argb_white->rgb;
 				real red = state->color.i * color.red;
 				color.red = clamp_callback(red, 0.0f, 1.0f);
 				real green = state->color.j * color.green;

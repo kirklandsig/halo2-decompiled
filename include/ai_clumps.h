@@ -54,7 +54,8 @@ static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
    and losses even as its membership changes. */
 struct s_clump
 {
-	byte unknown0[4];
+	short salt;
+	byte unknown02[2];
 	point3f center;
 	short member_count;
 	short team;
@@ -96,6 +97,7 @@ struct s_clump
 	long last_provocation_time; /* Game tick, or NONE before the first provocation. */
 };
 CHECK_SIZE(s_clump, 0x50);
+CHECK_OFFSET(s_clump, salt, 0x0);
 CHECK_OFFSET(s_clump, last_provocation_time, 0x4c);
 CHECK_OFFSET(s_clump, member_count, 0x10);
 CHECK_OFFSET(s_clump, team, 0x12);

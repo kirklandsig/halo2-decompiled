@@ -173,7 +173,7 @@ long matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper *hopper)
 	case _matchmaking_hopper_type_players_alone:
 		break;
 	case _matchmaking_hopper_type_teams:
-		if (*(byte*)&hopper->teams.maximum_imbalance)
+		if ((byte)hopper->teams.maximum_imbalance)
 		{
 			result = 1;
 		}

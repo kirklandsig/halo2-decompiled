@@ -10,6 +10,7 @@
 #include "globals.h"
 #include "screen_widgets.h"
 #include "player_slot_online_status.h"
+#include "online_presence.h"
 #include "player_slot_sign_in.h"
 #include "layout_checks.h"
 #include "player_profile_storage.h"
@@ -65,8 +66,7 @@ struct s_player_slot_view
 	long session_user_index;
 	/* The session user can switch from a local ID to an online ID. */
 	XUID xuid;
-	// The game never reads these four bytes.
-	byte unknown14[4];  /* Sign-out stores NONE here. */
+	long unknown14;  /* Sign-out stores NONE here. The game never reads it. */
 	s_player_profile profile;
 	union
 	{
@@ -99,7 +99,7 @@ struct s_player_slot_view
 	/* What the friends of the online user get to see (player_slot_update_friends_status): the four bytes of an
 	   s_online_presence, the XONLINE_FRIENDSTATE flags and the session. friends_status_changed is set until they
 	   are sent. */
-	dword presence;
+	s_online_presence presence;
 	dword friends_status_flags;
 	bool has_session;
 	bool friends_status_changed;
@@ -107,6 +107,7 @@ struct s_player_slot_view
 	byte unknownc6e[sizeof(s_player_slot) - 0xc6e];
 };
 CHECK_SIZE(s_player_slot_view, sizeof(s_player_slot));
+CHECK_OFFSET(s_player_slot_view, unknown14, 0x14);
 CHECK_OFFSET(s_player_slot_view, profile, 0x18);
 CHECK_OFFSET(s_player_slot_view, profile_index, 0x1f8);
 CHECK_OFFSET(s_player_slot_view, team, 0x1fc);
@@ -118,6 +119,7 @@ CHECK_OFFSET(s_player_slot_view, clan, 0x4e0);
 CHECK_OFFSET(s_player_slot_view, clan_roster_entry, 0xb82);
 CHECK_OFFSET(s_player_slot_view, clan_task, 0xc14);
 CHECK_OFFSET(s_player_slot_view, name, 0xc1c);
+CHECK_OFFSET(s_player_slot_view, presence, 0xc5c);
 CHECK_OFFSET(s_player_slot_view, session_id, 0xc66);
 
 /* NONE starts the walk at slot zero. The last slot ends it with NONE. */

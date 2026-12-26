@@ -18,7 +18,7 @@ struct s_path_surface_link_view
 	short next;
 	union
 	{
-		word edge_index_words[2];
+		long edge_index;
 		word vertices[4]; /* Takeoff pair then landing pair for jumps. */
 		struct
 		{
@@ -46,7 +46,7 @@ struct s_path_surface_link_view
 	short destination_output_index;
 };
 
-CHECK_OFFSET(s_path_surface_link_view, edge_index_words, offsetof(s_pathfinding_surface, index));
+CHECK_OFFSET(s_path_surface_link_view, edge_index, offsetof(s_pathfinding_surface, index));
 CHECK_SIZE(s_path_surface_link_view, sizeof(s_pathfinding_surface));
 CHECK_OFFSET(s_path_surface_link_view, vertical_mode, offsetof(s_pathfinding_surface, vertical_mode));
 

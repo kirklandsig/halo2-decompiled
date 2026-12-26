@@ -72,8 +72,8 @@ struct s_unit_request
 		   its children at once. Otherwise should_hold_animation pauses the playing channels. */
 		struct
 		{
-			bool finish_immediately;
-			bool should_hold_animation;
+			byte finish_immediately;
+			byte should_hold_animation;
 		} playback_options;
 		/* A hurried exit changes the velocity on dismount. */
 		struct

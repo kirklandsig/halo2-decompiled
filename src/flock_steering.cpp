@@ -35,10 +35,10 @@ PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member *member, 
 
 	real projection = vector3d_dot_product_zyx(current, direction);
 	if (projection < 0.0f)
-		*current = *(vector3f *)g_real_math_origin3d;
+		current->xyz = *g_real_math_origin3d;
 	projection = vector3d_dot_product_zyx(previous, direction);
 	if (projection < 0.0f)
-		*previous = *(vector3f *)g_real_math_origin3d;
+		previous->xyz = *g_real_math_origin3d;
 }
 
 // Normalizes direction and trims this force in place to fit the remaining share of 3.

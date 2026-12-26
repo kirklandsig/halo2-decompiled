@@ -41,18 +41,6 @@ enum e_game_focus
 #define k_game_finish_countdown_seconds 7.0f
 #define k_game_finish_sound_fade_seconds 2.0f
 
-/* The loaded structure BSP keeps one visibility row per cluster. Each bit marks a cluster that may be
-   visible from there. Each row starts on a dword boundary. */
-struct s_game_cluster_bsp
-{
-	byte unknown00[0x58];
-	dword *cluster_visibility;
-	byte unknown5c[0x9c - 0x5c];
-	long cluster_count;
-};
-CHECK_OFFSET(s_game_cluster_bsp, cluster_visibility, 0x58);
-CHECK_SIZE(s_game_cluster_bsp, 0xa0);
-
 /* players_update_dead_flags records deaths in g_local_player_assignments for the revert countdown.
    Players awaiting their first spawn count as alive. In the port a unit kept for later affects neither flag. */
 struct s_game_players_view

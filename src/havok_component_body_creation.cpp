@@ -8,6 +8,9 @@
 #include <string.h>
 #include "havok_component_body_creation.h"
 #include "physics_model_body_assembly.h"
+#include "physics_part_tables.h"
+#include "object_model_transforms.h"
+#include "object_tag_definitions.h"
 #include "havok_rigid_body_factory.h"
 #include "havok_component_shape_sweeps.h"
 #include "character_physics_walking.h"
@@ -38,16 +41,17 @@ bool havok_component_build_model_body(s_havok_component *component, s_physics_mo
   body_groups, node_index, visited_nodes, &mass, &mass_center, &inertia, &is_anchored, highest_level, &records_impacts, &has_phantom);
  if (shape)
  {
-  s_shape_block_table *physics_model = *(s_shape_block_table **)((byte *)owner + 0x48);
+  s_shape_block_table *physics_model = (s_shape_block_table *)((s_physics_node_matrices *)owner)->physics_model_data;
   long first_body_index = body_indices[0];
-  s_physics_rigid_body *first_definition = (s_physics_rigid_body *)((byte *)physics_model->rigid_bodies + first_body_index * 0x90);
+  s_physics_rigid_body *first_definition = (s_physics_rigid_body *)((byte *)physics_model->rigid_bodies +
+   first_body_index * (long)sizeof(s_physics_rigid_body));
   // The first body sets the requested motion (2 to 5 movable, 6 keyframed, 7 fixed) unless a link to the
   // world fixes the group. The starting pose comes from its node or, without a node, the owner.
   long motion_kind = is_anchored ? 7 : motion_kinds[first_body_index];
   long collision_layer = havok_component_select_collision_layer(component, motion_kind, owner, *highest_level, first_body_index);
   long first_node_index = first_definition->node_index;
-  transform4x3f *node_matrix = first_node_index == NONE ? (transform4x3f *)((byte *)owner + 8) :
-   *(transform4x3f **)((byte *)owner + 0x50) + first_node_index;
+  transform4x3f *node_matrix = first_node_index == NONE ? &((s_physics_node_matrices *)owner)->root_matrix :
+   ((s_physics_node_matrices *)owner)->bone_transforms + first_node_index;
   hkTransform transform;
   transform.m_rotation.m_col0.set(node_matrix->forward.i, node_matrix->forward.j, node_matrix->forward.k);
   transform.m_rotation.m_col1.set(node_matrix->left.i, node_matrix->left.j, node_matrix->left.k);
@@ -114,17 +118,20 @@ struct s_character_shape_reference
  c_havok_character_shape *living_collider;
 };
 
-// Entry 0 is the standing shape and entry 1 the crouched shape. Use the capsule block when
-// present. Otherwise take the transform wrapper of the corresponding sphere.
-PRIVATE __forceinline s_character_shape_reference character_physics_get_living_shape(void *character_physics, long is_crouched)
+// Entry 0 is the standing shape and entry 1 the crouched shape. Capsules take precedence
+// over the corresponding transformed spheres.
+PRIVATE __forceinline s_character_shape_reference character_physics_get_living_shape(
+ s_biped_movement *character_physics, long is_crouched)
 {
  long shape_index = (byte)is_crouched != 0;
  s_character_shape_reference reference;
- if (*(long *)((byte *)character_physics + 0x28))
-  reference.living_collider = (c_havok_character_shape *)(
-   *(byte **)((byte *)character_physics + 0x2c) + shape_index * 0x50 + 0x20);
- else reference.living_collider = (c_havok_character_shape *)(
-  *(byte **)((byte *)character_physics + 0x34) + shape_index * 0x80 + 0x30);
+ if (character_physics->pill_shapes.count)
+  reference.living_collider = (c_havok_character_shape *)
+   ((byte *)character_physics->pill_shapes.address + shape_index * (long)sizeof(s_physics_capsule_element) +
+    (long)offsetof(s_physics_capsule_element, capsule));
+ else reference.living_collider = (c_havok_character_shape *)
+  ((byte *)character_physics->sphere_shapes.address + shape_index * (long)sizeof(s_physics_transformed_sphere) +
+   (long)offsetof(s_physics_transformed_sphere, placement));
  return reference;
 }
 
@@ -137,13 +144,13 @@ PRIVATE __forceinline bool character_physics_is_point_tracked(long physics_mode)
 // Builds a rotation-locked character body that tracks contacts. Only fallen characters have friction.
 // Physics flag bit 6 forces layer 10 for both states. Bit 5 clears the main body index and skips body creation.
 // @retail 0x1d6d00
-void __stdcall havok_component_add_character_body(s_havok_component *component, void *character_physics, byte *physics_state,
+void __stdcall havok_component_add_character_body(s_havok_component *component, s_biped_movement *character_physics, byte *physics_state,
  long living_layer, long fallen_layer, bool is_crouched, bool is_fallen)
 {
  // Living characters ignore pushes from moving surfaces.
  if (!is_fallen) component->flags |= k_havok_component_ignores_surface_velocity_flag;
  else component->flags &= ~k_havok_component_ignores_surface_velocity_flag;
- dword physics_flags = *(dword *)character_physics;
+ dword physics_flags = character_physics->flags;
  if ((bool)((physics_flags >> 6) & 1)) fallen_layer = living_layer = 10;
  if ((bool)((physics_flags >> 5) & 1))
  {
@@ -151,17 +158,17 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
   return;
  }
  long owner_object_index = component->object_index;
- // Request fixed motion (7) outside the active set and kind 5 inside it.
- // The body factory can still force fixed motion from the object's own flag.
+ // The body requests kind 5 in the active set and fixed motion (7) outside it.
+ // The object's own flag can still force fixed motion.
  long motion_kind = (~((long)g_object_headers->data[(owner_object_index & 0xffff) * 12 + 2] << 1) & 2) | 5;
  transform4x3f matrix = *g_real_math_identity_matrix4x3;
  byte no_model_body = 0xff;
  hkVector4 working_vector;
  working_vector.set(0.0f, 0.0f, 0.0f);
  c_havok_character_shape *shape;
- // Byte 0x23 selects a dead sphere. Its transform wrapper starts at 0x30 in the sphere record.
- if (is_fallen) shape = (c_havok_character_shape *)(
-  *(byte **)((byte *)character_physics + 0x24) + physics_state[0x23] * 0x80 + 0x30);
+ // Byte 0x23 selects the fallen character's sphere.
+ if (is_fallen) shape = (c_havok_character_shape *)
+  &((s_physics_transformed_sphere *)character_physics->dead_sphere_shapes.address)[physics_state[0x23]].placement;
  else shape = character_physics_get_living_shape(character_physics, is_crouched).living_collider;
  hkRotation zero_inertia;
  zero_inertia.m_col0 = working_vector;
@@ -222,7 +229,7 @@ void __stdcall havok_component_add_character_body(s_havok_component *component, 
  if (is_fallen) { collision_layer = fallen_layer; friction = 1.0f; }
  else { collision_layer = living_layer; friction = 0.0f; }
  hkRigidBody *body = (hkRigidBody *)havok_component_create_rigid_body(component, (s_havok_shape_wrapper *)shape, false, false,
-  &working_vector, friction, 0.0f, &transform.rotation_part(), *(real *)((byte *)character_physics + 0x10),
+  &working_vector, friction, 0.0f, &transform.rotation_part(), character_physics->mass,
   motion_kind, &transform, collision_layer, false, 0.0f, 0.0f);
  // Zero inverse inertia prevents collisions from turning the body.
  if (!body->m_fixed) ((c_havok_character_motion *)body->m_motion)->function_c(&zero_inertia);

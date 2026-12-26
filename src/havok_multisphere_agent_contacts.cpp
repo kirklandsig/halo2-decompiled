@@ -4,10 +4,11 @@
 
 // The entry selects the sphere, but the child key counts down as the entries advance.
 // @retail 0x2e7dc0
-void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *multisphere_body, void const *other_body, void const *input, void *collector)
+void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok_transform_agent_side const *multisphere_body,
+	s_havok_transform_agent_side const *other_body, void const *input, void *collector)
 {
 	s_havok_multisphere const *shape = (s_havok_multisphere const *)multisphere_body->shape;
-	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)multisphere_body->placement);
+	s_havok_transform_agent_placement placement(*multisphere_body->placement);
 	c_havok_sphere_shape sphere(0.0f);
 	s_havok_sphere_body child(multisphere_body, &placement);
 	s_havok_sphere_entry const *entry = agents.entries;
@@ -16,8 +17,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, point);
-		havok_set_add(placement.transform.columns[3],
-			((s_havok_transform_agent_placement const *)multisphere_body->placement)->transform.columns[3], rotated);
+		havok_set_add(placement.transform.columns[3], multisphere_body->placement->transform.columns[3], rotated);
 		sphere.radius = point.m128_f32[3];
 		child.shape = &sphere;
 		child.key = child_key;

@@ -219,15 +219,13 @@ void new_hud_status_set_target_flags(long object_index, s_hud_player_status *sta
 			if (model_index != NONE && aim->target_marker_index != NONE &&
 				aim->primary_aim_strength >= k_full_aim_strength)
 			{
-				byte *model = g_tag_instances[model_index & 0xffff].bytes;
-				if (aim->target_marker_index < ((s_model_tag_view *)model)->target_count)
+				s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+				if (aim->target_marker_index < model->target_count)
 				{
-					byte *marker =
-						*(byte **)(model + offsetof(s_model_tag_view,
-						targets)) + aim->target_marker_index * sizeof(s_model_target);
-					if (marker[offsetof(s_model_target, lock_on_flags)] & k_model_target_first_hud_mark_flag)
+					s_model_target *marker = &model->targets[aim->target_marker_index];
+					if (marker->lock_on_flags & k_model_target_first_hud_mark_flag)
 						status->target_flags |= k_hud_target_first_mark_flag;
-					if (marker[offsetof(s_model_target, lock_on_flags)] & k_model_target_second_hud_mark_flag)
+					if (marker->lock_on_flags & k_model_target_second_hud_mark_flag)
 						status->target_flags |= k_hud_target_second_mark_flag;
 				}
 			}
@@ -1240,7 +1238,7 @@ void __stdcall new_hud_update_local_player(long user_index)
 	byte local_status[sizeof(s_hud_player_status)];
 	s_hud_player_status *status = (s_hud_player_status *)local_status;
 	new_hud_warning_icons_update(user_index);
-	hud_player_status_build((byte *)status, user_index);
+	hud_player_status_build(status, user_index);
 	new_hud_update_warning_sounds(user_index, status);
 
 	/* Move the score lead indicator. The byte is read without its field to match the original's code. */

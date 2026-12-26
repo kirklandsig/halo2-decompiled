@@ -257,8 +257,8 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 			report.hit_node_index = input->hit_node_index;
 			report.shield_damage = input->shield_damage;
 			report.damage_kind = input->damage_kind_and_modifier;
-			*(real *)report.unused_real = 0.0f;
-			// The event omits the damage origin and distance. Use the target's position here.
+			report.unused_real = 0.0f;
+			// The event omits the origin and distance, so the hit plays at the target's position.
 			object_get_world_position(object_index, &report.origin);
 			report.distance = 0.0f;
 			if (input->flags & k_damage_report_shield_depleted)

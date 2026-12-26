@@ -103,7 +103,7 @@ void __stdcall render_target_release(void *unused, long index)
 		entry->height = 0;
 		entry->data = 0;
 		entry->is_pending_release = 0;
-		*(long *)entry->allocation_kind = _render_target_memory_none;
+		entry->allocation_kind = _render_target_memory_none;
 	}
 }
 
@@ -231,15 +231,15 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 			result = false;
 		else
 		{
-			*(long *)entry->allocation_kind = kind;
+			entry->allocation_kind = kind;
 			long offset = 0;
 			entry->width = width;
 			entry->height = height;
 			entry->data = data;
-			*(long *)entry->allocation_offset = 0;
+			entry->allocation_offset = 0;
 			entry->element_count = mipmap_count < 0 ? 0 :
 				mipmap_count > k_render_target_level_limit ? k_render_target_level_limit : mipmap_count;
-			*(long *)entry->level_byte_count = 0;
+			entry->level_byte_count = 0;
 			entry->sub_header[_resource_header_data] = 0;
 			entry->sub_header[_resource_header_lock] = 0;
 			entry->is_linear = linear;
@@ -260,7 +260,7 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 				entry->elements[i][_resource_header_parent] = (long)entry->sub_header;
 				++entry->sub_header[_resource_header_common];
 				offset += bytes;
-				*(long *)entry->level_byte_count += bytes;
+				entry->level_byte_count += bytes;
 			}
 		}
 	}
@@ -312,7 +312,7 @@ void render_targets_update(void)
 		entry->height = 0;
 		entry->data = 0;
 		entry->is_pending_release = 0;
-		*(long *)entry->allocation_kind = _render_target_memory_none;
+		entry->allocation_kind = _render_target_memory_none;
 	entry_in_use:;
 	}
 	bool needed = false;
@@ -332,8 +332,8 @@ void render_targets_update(void)
 // Hands out the next piece of a render target's memory, for a smaller target to lie in.
 PRIVATE __forceinline void *allocate_entry_bytes(long index, long size)
 {
-	void *result = (byte *)g_render_targets[index].data + *(long *)g_render_targets[index].allocation_offset;
-	*(long *)g_render_targets[index].allocation_offset += size;
+	void *result = (byte *)g_render_targets[index].data + g_render_targets[index].allocation_offset;
+	g_render_targets[index].allocation_offset += size;
 	return result;
 }
 
@@ -372,8 +372,8 @@ bool render_targets_initialize()
 			k_object_shadow_map_size, k_object_shadow_map_size, false, true, 1,
 			allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
 
-		// Start again at the base of the shadow map for the two quarter-size targets and fog sheets.
-		(*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = k_quarter_size_bytes,
+		// The two quarter-size targets and fog sheets reuse the shadow map from its start.
+		(g_render_targets[_render_target_shadow_map].allocation_offset = k_quarter_size_bytes,
 			render_target_create(_render_target_quarter_size_first, _render_target_memory_shared,
 				160, 120, false, true, 1, g_render_targets[_render_target_shadow_map].data)) &&
 		(render_target_create(_render_target_quarter_size_second, _render_target_memory_shared,
@@ -384,12 +384,12 @@ bool render_targets_initialize()
 		// The shader texture and the pair of water textures also start at the base of the shadow map.
 		(render_target_create(_render_target_shader_texture, _render_target_memory_shared,
 			256, 256, false, false, 3, g_render_targets[_render_target_shadow_map].data)) &&
-		(*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = k_reflection_bytes,
+		(g_render_targets[_render_target_shadow_map].allocation_offset = k_reflection_bytes,
 			render_target_create(_render_target_sky_reflection, _render_target_memory_shared,
 				512, 256, false, false, 1, g_render_targets[_render_target_shadow_map].data)) &&
 		(render_target_create(_render_target_water_refraction, _render_target_memory_shared,
 			512, 256, false, false, 1, allocate_entry_bytes(_render_target_shadow_map, k_reflection_bytes)));
-	*(long *)g_render_targets[_render_target_shadow_map].allocation_offset = 0;
+	g_render_targets[_render_target_shadow_map].allocation_offset = 0;
 	if (!success)
 		goto failure;
 	data = allocate_entry_bytes(_render_target_shadow_map, k_half_size_bytes);

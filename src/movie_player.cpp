@@ -69,7 +69,7 @@ int __stdcall bink_copy_decoded_frame(void *movie, void *destination, long pitch
 byte g_immediate_draw_interrupted;
 
 /* Playback clears this value to let the movie set the frame timing. */
-byte g_main_time_vblank_sync_override;
+bool g_main_time_vblank_sync_override;
 
 s_bink_sound_settings *g_sound_driver_globals;
 
@@ -616,7 +616,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 
 					// Decode the first frame and switch frame timing to the movie player.
 					bink_decode_frame();
-					g_main_time_vblank_sync_override = 0;
+					g_main_time_vblank_sync_override = false;
 					g_movie_player_state.has_vblank_override = true;
 					g_main_time_vblank_sync_overridden = 1;
 					return;

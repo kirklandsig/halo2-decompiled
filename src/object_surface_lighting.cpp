@@ -1452,7 +1452,7 @@ bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, col
 				bitmap_index = entry->bitmap_index;
 			}
 
-			color3f color = *(color3f *)g_color_rgb_gray;
+			color3f color = *g_color_rgb_gray;
 			lightmap_interpolate_uv(geometry, triangle->triangle_index, triangle->u, triangle->v, &u, &v);
 			if (lightmap_sample_bitmap(0, bitmap_index, palette_index, u, v, &color) == _light_sample_taken)
 			{

@@ -136,11 +136,7 @@ CHECK_SIZE(s_hover_point, 0xa8);
 struct s_friction_point
 {
 	s_physics_point base;
-	union
-	{
-		bool has_surface_velocity;
-		byte has_surface_velocity_byte;
-	};
+	bool has_surface_velocity;
 	byte unknown71[3];
 	vector3f ground_velocity;
 	bool touching;

@@ -532,7 +532,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 {
 	// Taking the address keeps the unused argument on the stack.
 	long const *unused_reference = &unused;
-	s_game_cluster_bsp *bsp = (s_game_cluster_bsp *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	memset(clusters, 0, sizeof(g_current_game->visible_clusters));
 	s_current_game *options = g_current_game;
 	if (options->game_type != _game_loop_state_main_menu)
@@ -580,7 +580,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 // @retail 0x138c10
 void game_clusters_update(void)
 {
-	s_game_cluster_bsp *bsp = (s_game_cluster_bsp *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	dword old_visible[k_game_cluster_mask_words];
 	dword actor_clusters[k_game_cluster_mask_words];
 	dword old_active[k_game_cluster_mask_words];

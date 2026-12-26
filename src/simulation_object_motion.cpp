@@ -14,7 +14,7 @@
 #include "simulation_object_correction_choice.h"
 #include "object_kinds.h"
 
-// Keep the original byte addressing for the separate reads of the object's pose.
+// Byte addressing keeps the pose reads separate to match the original's code.
 #define OBJECT_HEADER_BYTES(index) (g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum))
 #define OBJECT_BYTES(index) (*(byte **)(OBJECT_HEADER_BYTES(index) + (long)offsetof(s_object_header_datum, object)))
 

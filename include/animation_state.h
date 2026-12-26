@@ -95,7 +95,7 @@ struct s_animation_names
 /* One sampled pose. s_blend_orientation in animation_blend_counter.cpp indexes translation as an array. */
 struct s_animation_node_orientation
 {
-	real quaternion[k_animation_quaternion_component_count];
+	quaternionf quaternion;
 	point3f translation;
 	real scale;
 };

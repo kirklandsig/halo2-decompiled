@@ -25,16 +25,18 @@ struct s_avoidance_trace
 
 struct s_collision_test_result;
 
-/* Callers provide this storage for a sector trace. Only the low byte of blocked is written.
-   s_sector_trace_result below shows how to read the indices and jump data. */
+/* Callers provide this storage for a sector trace. s_sector_trace_result below shows how
+   to read the indices and jump data. */
 struct s_path_trace_result
 {
-	long blocked;
+	bool blocked;
+	byte unknown01[3];
 	point3f point;
 	byte sector_and_edge_indices[2 * sizeof(long)];
 	real distance;
 	byte jump_transition_data[0x24 - 0x1c];
 };
+CHECK_OFFSET(s_path_trace_result, point, 4);
 
 /* At a blocking edge, sector_index is the sector being left and point keeps the origin's height.
    Otherwise edge_index is 0xffff. A clear trace gives the requested end point and distance even
@@ -113,6 +115,6 @@ long __fastcall path_probe_ground_along_axis(
 	vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision);
 
 /* The same probe along world up, with optional output. The last argument is ignored. */
-long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
+long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, s_pathfinding_data const *unused);
 
 #endif

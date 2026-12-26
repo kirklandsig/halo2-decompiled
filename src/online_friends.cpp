@@ -375,12 +375,12 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 		online_logon_connected() && XOnlineTitleIdIsSameTitle(friend_record->dwTitleID) &&
 		friend_record->StateDataSize >= (long)sizeof(s_online_presence))
 	{
-		const byte *encoded_state = friend_record->StateData;
+		const s_online_presence *presence = (const s_online_presence *)friend_record->StateData;
 		long signature = k_online_presence_signature;
-		if (!memcmp(encoded_state, &signature, sizeof(word)))
+		if (!memcmp(presence, &signature, sizeof(word)))
 		{
-			// Codes 0 to 126 describe the activity, 127 onward the session. Report the upper end of
-			// each interval, so even code 0 displays as one minute. The other duration stays zero.
+			// Codes 0 to 126 describe the activity, 127 onward the session. The upper end of each
+			// interval gives the time, so even code 0 displays as one minute. The other duration stays zero.
 			byte time = friend_record->StateData[offsetof(s_online_presence, encoded.time)];
 			recognized = true;
 			if (time <= k_presence_five_minute_start - 1)
@@ -416,9 +416,8 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_record, s_fr
 			// Only the four-byte format defines the upper bits.
 			if (friend_record->StateDataSize == (long)sizeof(s_online_presence))
 			{
-				status->lobby_privacy = (*(const dword *)encoded_state >> k_presence_privacy_shift) &
-					k_presence_privacy_mask;
-				status->multiplayer_mode = *(const dword *)encoded_state >> k_presence_mode_shift;
+				status->lobby_privacy = presence->lobby_privacy;
+				status->multiplayer_mode = presence->multiplayer_mode;
 			}
 		}
 	}

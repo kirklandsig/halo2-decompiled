@@ -85,11 +85,11 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 	state->emblem_settings = object->emblem_settings;
 
 	definition = (s_object_definition *)g_tag_instances[variant_source->definition_index & k_tag_index_mask].bytes;
-	// Test the unsigned sentinel before using the signed variant index.
-	if (*(byte *)&variant_source->variant_index != k_no_model_variant && definition->model_tag_index != NONE)
+	// The sentinel is unsigned, but the model uses a signed index.
+	if ((byte)variant_source->variant_index != k_no_model_variant && definition->model_tag_index != NONE)
 	{
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_tag_index_mask].bytes;
-		state->variant_name = model->variants[(char)*(byte *)&variant_source->variant_index].name;
+		state->variant_name = model->variants[variant_source->variant_index].name;
 	}
 	else
 	{

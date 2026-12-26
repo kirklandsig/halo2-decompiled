@@ -222,13 +222,13 @@ __declspec(noinline) bool object_get_tint_color(long object_index, long tint_ind
 bool object_get_tint_color(long object_index, long tint_index, point3f *color)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
-	byte *base = object->change_colors_offset + (byte *)object;
+	point3f *base = (point3f *)(object->change_colors_offset + (byte *)object);
 	bool result = false;
 	long count = (long)((dword)(long)object->change_colors_size / (long)sizeof(color3f)) / k_object_tint_array_count;
 
 	if (tint_index >= 0 && tint_index < count)
 	{
-		*color = *(point3f *)(base + (count + tint_index) * (long)sizeof(point3f));
+		*color = base[count + tint_index];
 		result = true;
 	}
 	return result;

@@ -208,7 +208,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 			s_sector_trace_result trace;
 
 			if ((real)sqrt(direction->i * direction->i + direction->j * direction->j + direction->k * direction->k) > 0.0f &&
-				(path_trace_sectors((s_pathfinding_data const *)pathfinding_get_current_block(), &observation->path_position.point,
+				(path_trace_sectors(pathfinding_get_current_block(), &observation->path_position.point,
 					observation->sector_index, NONE, direction, k_search_trace_distance, NULL, (s_path_trace_result *)&trace),
 					!trace.blocked || trace.distance > k_search_clearance))
 			{

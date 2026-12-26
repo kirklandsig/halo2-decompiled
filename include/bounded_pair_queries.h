@@ -11,9 +11,9 @@
 #include "layout_checks.h"
 
 /* The query methods expect the array pointer and count at the same offsets as in c_havok_part_agent_list. */
-CHECK_LAYOUT(offsetof(c_havok_bounded_pair_agent, elements) == offsetof(c_havok_part_agent_list, entries));
+CHECK_LAYOUT(offsetof(c_havok_bounded_pair_agent, elements) == offsetof(c_havok_part_agent_list, children.data));
 CHECK_LAYOUT(offsetof(c_havok_bounded_pair_agent, elements) + offsetof(s_havok_child_agent_array, size) ==
-	offsetof(c_havok_part_agent_list, entry_count));
+	offsetof(c_havok_part_agent_list, children.size));
 CHECK_SIZE(s_havok_child_agent_entry, sizeof(s_havok_part_agent_entry));
 
 /* The pair agent keeps child agents for the tree in the second body. */

@@ -146,7 +146,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	s_particle_model_definition *model = (s_particle_model_definition *)definition;
 	long const render_tag_index = model->render_tag_index;
 	lookup.instance = &g_tag_instances[(short)model->render_tag_index];
-	dword group = *(dword const *)lookup.instance->group_and_index;
+	dword group = lookup.instance->group_tag;
 
 	// Particle tags supply their material through the interface. Other tags store it directly.
 	if (group == _tag_code_particle_model || group == _tag_code_particle)

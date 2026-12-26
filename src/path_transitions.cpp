@@ -72,14 +72,6 @@ struct s_transition_character
 	word marker_flags;
 };
 
-/* The animation helpers read this block before probing the ground but do not use the pointer. */
-struct s_transition_path_block
-{
-	byte unknown00[0xc4];
-	long count;
-	s_pathfinding_data *data;
-};
-
 /* A whole collision result, as path_probe_ground_along_axis reads fields near its end. */
 struct s_transition_collision
 {
@@ -565,11 +557,11 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 		if (location || node_index)
 		{
 			// Read into a volatile local to match the original's code; unused.
-			s_transition_path_block *level_section = (s_transition_path_block *)g_loaded_level_section;
+			s_structure_bsp_tag *level_section = g_loaded_level_section;
 			s_pathfinding_data *volatile unused_pathfinding = NULL;
-			if (level_section->count > 0)
+			if (level_section->pathfinding_count > 0)
 			{
-				unused_pathfinding = level_section->data;
+				unused_pathfinding = level_section->pathfinding;
 			}
 			s_transition_collision collision;
 			collision.prefix.material_type = NONE;
@@ -610,11 +602,11 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 			if (location || node_index)
 			{
 				// Read into a volatile local to match the original's code; unused.
-				s_transition_path_block *level_section = (s_transition_path_block *)g_loaded_level_section;
+				s_structure_bsp_tag *level_section = g_loaded_level_section;
 				s_pathfinding_data *volatile unused_pathfinding = NULL;
-				if (level_section->count > 0)
+				if (level_section->pathfinding_count > 0)
 				{
-					unused_pathfinding = level_section->data;
+					unused_pathfinding = level_section->pathfinding;
 				}
 				s_transition_collision collision;
 				collision.prefix.material_type = NONE;
@@ -640,11 +632,11 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 		if (node_index || location)
 		{
 			// Read into a volatile local to match the original's code; unused.
-			s_transition_path_block *level_section = (s_transition_path_block *)g_loaded_level_section;
+			s_structure_bsp_tag *level_section = g_loaded_level_section;
 			s_pathfinding_data *volatile unused_pathfinding = NULL;
-			if (level_section->count > 0)
+			if (level_section->pathfinding_count > 0)
 			{
-				unused_pathfinding = level_section->data;
+				unused_pathfinding = level_section->pathfinding;
 			}
 			s_transition_collision collision;
 			collision.prefix.material_type = NONE;
@@ -746,7 +738,8 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 		   no actor or the animation is unavailable. */
 		{
 			point3f const *position = &pathfinding->vertices[surface->vertices[2]];
-			vector3f direction = *(vector3f const *)&pathfinding->vertices[surface->vertices[3]];
+			vector3f direction;
+			direction.xyz = pathfinding->vertices[surface->vertices[3]];
 			vector3f_scale(&direction, -1.f, &direction);
 			if (actor_index != NONE && path_get_animation_start_location(actor_index, _animation_climb, _animation_enter,
 				position, &direction, NULL, (long *)start_out, NULL, parent_node_index_out))

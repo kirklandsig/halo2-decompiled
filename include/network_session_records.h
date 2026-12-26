@@ -723,7 +723,7 @@ public:
 
 	void *out_of_band_sender;
 	struct s_network_observer *observer;
-	byte session_list[sizeof(c_network_game_session **)]; /* pointer to the session list */
+	struct s_network_session_list *session_list;
 	long owner_index;               /* an e_network_session_slot */
 	long session_kind;              /* an e_network_session_kind */
 	long network_type;              /* e_network_session_type, initially NONE */
@@ -911,6 +911,7 @@ public:
 };
 #pragma pack(pop)
 CHECK_SIZE(c_network_game_session, 0x78b8);
+CHECK_OFFSET(c_network_game_session, session_list, 0xc);
 CHECK_OFFSET(c_network_game_session, update_count, 0x4978);
 CHECK_OFFSET(c_network_game_session, baseline_parameters_version, 0x5e28);
 CHECK_OFFSET(c_network_game_session, state_data, 0x7420);

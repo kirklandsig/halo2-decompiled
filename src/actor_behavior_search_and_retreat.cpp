@@ -808,9 +808,8 @@ short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot 
 		s_character_grenade_settings *grenade = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
 		s_prop_node_view *node = prop_node_get(actor->threat_prop_ref_index);
 
-		// Check visual detection as a signed byte before spending a random draw.
 		if (g_ai_shared_state->grenades_enabled && grenade && grenade->throw_setting != NONE &&
-			*(signed char *)&node->visual_detection_level >= _detection_faint && node->distance > grenade->minimum_distance &&
+			node->visual_detection_level >= _detection_faint && node->distance > grenade->minimum_distance &&
 			actor->grenade_attempt_ticks <= 0 &&
 			(actor->last_throw_time == NONE ||
 			 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >=

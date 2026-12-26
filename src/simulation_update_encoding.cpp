@@ -265,8 +265,8 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 			result->target_marker_index = bitstream_read_number(stream, k_target_marker_bits);
 	}
 
-	// Only the slot crosses the network. Rebuild the player index with the local record's
-	// 16-bit identifier in the high half. A direct field read widens the local identifier load.
+	// Only the slot crosses the network. The local identifier supplies the high half of the index.
+	// The identifier is read as a short to match the original's code. A direct field read widens the load.
 	if (bitstream_read_flag(stream))
 	{
 		long player_slot = bitstream_read_number(stream, k_session_index_bits);
@@ -280,7 +280,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	return player_action_input_has_valid_values(action) != false;
 }
 
-// Keep both x87 instructions here so the encoded values use the current rounding mode.
+// The x87 conversion uses the current rounding mode.
 static __forceinline long action_round(real value)
 {
 	long result;

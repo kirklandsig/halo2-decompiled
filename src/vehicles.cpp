@@ -43,6 +43,7 @@
 #include "vehicles.h"
 #include "record_pool.h"
 #include "unit_object_type.h"
+#include "unit_record.h"
 #include "unit_animation_control.h"
 #include "object_memory_and_update.h"
 #include "unit_eye_position.h"
@@ -414,8 +415,7 @@ struct s_vehicle
 	{
 		struct
 		{
-			byte driving_flags;
-			byte suspension_and_reverse_flags;
+			word driving_flags;
 			byte idle_ticks;
 			byte inverted_contact_ticks;
 			byte airborne_ticks;
@@ -478,7 +478,7 @@ struct s_vehicle
 	vector3f root_displacement;
 	real average_hover_compression;
 	long animation_graph_index;
-	// Store graph and animation indices in pairs without running animation constructors.
+	// Index pairs store the graph and clip without running animation constructors.
 	short driving_overlays[k_driving_overlay_count * 2];
 	short acceleration_overlays[3][2];
 };
@@ -640,9 +640,9 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	c_animation_in_graph *overlay;
 	long i;
 
-	// Forget the previous drive and any shift or trick in progress.
+	// A reset cancels any shift or trick in progress.
 	vehicle->idle_ticks = 0;
-	*(word *)&vehicle->driving_flags = 0;
+	vehicle->driving_flags = 0;
 	vehicle->inverted_contact_ticks = 0;
 	vehicle->airborne_ticks = 0;
 	vehicle->flip_mode = _vehicle_not_flipping;
@@ -673,11 +673,11 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	vehicle->engine_load = 0.0f;
 	vehicle->gear = NONE;
 
-	// Request a fresh suspension sample even if the vehicle starts at rest.
+	// The suspension needs a fresh sample even if the vehicle starts at rest.
 	memset(vehicle->suspension_compression, 0, sizeof(vehicle->suspension_compression));
 	memset(vehicle->suspension_samples, 0, sizeof(vehicle->suspension_samples));
 	vehicle->script_query_value = 0;
-	word *flags = (word *)&vehicle->driving_flags;
+	word *flags = &vehicle->driving_flags;
 	*flags |= FLAG(_vehicle_update_suspension_bit);
 	object_get_center_of_mass(vehicle_index, &vehicle->support_position);
 	vehicle->ground_query_time = NONE;
@@ -686,7 +686,7 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	vehicle->ground_sector_index = NONE;
 	vehicle->ground_bsp_key = NONE;
 
-	// Invalidate all overlays so the next graph lookup fills them again.
+	// The next graph lookup fills all the overlays again.
 	vehicle->animation_graph_index = NONE;
 	VEHICLE_OVERLAY(vehicle, _overlay_steering).graph_index = NONE;
 	VEHICLE_OVERLAY(vehicle, _overlay_steering).index = NONE;
@@ -864,21 +864,21 @@ void vehicle_update_direct_steering(long vehicle_index)
 	real input_magnitude_squared = length_sq3f((vector3f const *)&vehicle->throttle);
 
 	// The driver's heading puts the stick direction in world space.
-	stick_forward = *(vector2f const *)&vehicle->facing_goal;
+	stick_forward.xy = vehicle->facing_goal.xy;
 	planar_normalize(&stick_forward);
 	vector2f_assign(&input,
 		vehicle->throttle * stick_forward.i - vehicle->steering * stick_forward.j,
 		vehicle->throttle * stick_forward.j + vehicle->steering * stick_forward.i);
-	forward = *(vector2f const *)&vehicle->forward;
+	forward.xy = vehicle->forward.xy;
 	if (planar_normalize(&forward) == 0.0f)
-		forward = *(vector2f const *)g_real_math_unit_i2d;
+		forward = *g_real_math_unit_i2d;
 
 	vector2f left;
 	vector2f_perpendicular(&forward, &left);
 
-	heading = *(vector2f const *)&vehicle->facing_goal;
+	heading.xy = vehicle->facing_goal.xy;
 	if (planar_normalize(&heading) == 0.0f)
-		heading = *(vector2f const *)g_real_math_unit_i2d;
+		heading = *g_real_math_unit_i2d;
 
 	// The vehicle's heading gains weight as the two headings diverge.
 	real forward_weight = 1.0f - dot_product2d(&heading, &forward);
@@ -909,7 +909,7 @@ void vehicle_update_direct_steering(long vehicle_index)
 	real dt = g_game_time_globals->seconds_per_tick;
 
 	vehicle_approach(&vehicle->turn, rates, bound, dt);
-	word_flags_set((word *)&vehicle->driving_flags, _vehicle_reversing_bit, reversing && input_magnitude_squared > 0.09f);
+	word_flags_set(&vehicle->driving_flags, _vehicle_reversing_bit, reversing && input_magnitude_squared > 0.09f);
 }
 
 // Flight tuning. Trick durations and cooldown are in seconds.
@@ -965,19 +965,19 @@ void __stdcall vehicle_update_controls(long vehicle_index, real *steering)
 	*steering = 0.0f;
 
 	// A reverse command can brake even when the brake button is up.
-	word_flags_set((word *)&vehicle->driving_flags, _vehicle_braking_bit, (vehicle->control_flags & k_vehicle_brake_button) ||
+	word_flags_set(&vehicle->driving_flags, _vehicle_braking_bit, (vehicle->control_flags & k_vehicle_brake_button) ||
 		TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->brakes_on_reverse) &&
 		(vehicle->throttle > 0.0f && 0.0f > vehicle->speed || 0.0f > vehicle->throttle && vehicle->speed > 0.0f));
 	if (TEST_FIELD_BIT(VEHICLE_DEFINITION_FLAGS(definition)->has_handbrake))
-		word_flags_set((word *)&vehicle->driving_flags, _vehicle_handbrake_bit,
+		word_flags_set(&vehicle->driving_flags, _vehicle_handbrake_bit,
 			TEST_FIELD_BIT(((s_vehicle_control_bits const *)&vehicle->control_flags)->is_boost_pressed));
 
 	// A boost request or trick overrides stick input on vehicles that can boost.
-	*(word *)&vehicle->driving_flags &= ~FLAG(_vehicle_boosting_bit);
+	vehicle->driving_flags &= ~FLAG(_vehicle_boosting_bit);
 	if (TEST_FIELD_BIT(((s_vehicle_unit_definition_bits const *)&definition->unit.flags)->can_boost) &&
 		(boost_requested || vehicle->boost_time > 0.0f))
 	{
-		word_flags_set((word *)&vehicle->driving_flags, _vehicle_boosting_bit, vehicle->boost_time > vehicle->boost_cooldown_time);
+		word_flags_set(&vehicle->driving_flags, _vehicle_boosting_bit, vehicle->boost_time > vehicle->boost_cooldown_time);
 		if (boost_requested)
 		{
 			vector3f *input = (vector3f *)&vehicle->throttle;
@@ -1060,7 +1060,7 @@ bool vehicle_update_flip_recovery(long vehicle_index)
 	{
 		vehicle->flip_ticks = 0;
 		vehicle->flip_mode = _vehicle_not_flipping;
-		word_flags_set((word *)&vehicle->driving_flags, _vehicle_flipping_bit, false);
+		word_flags_set(&vehicle->driving_flags, _vehicle_flipping_bit, false);
 	}
 	else
 	{
@@ -1152,17 +1152,6 @@ void vehicle_decay_controls(long vehicle_index)
 	vehicle_decay(&vehicle->turn_rate_fraction, scale);
 }
 
-// Flight bounds can constrain height and distance from a center. Zero disables each limit.
-struct s_vehicle_structure_bsp
-{
-	byte unknown000[0x1c];
-	real height_lower;
-	real height_upper;
-	byte unknown024[0x1c0 - 0x24];
-	real radius;
-	point3f center;
-};
-
 PRIVATE __forceinline void reset_vehicle_contact(s_friction_point *contact)
 {
 	contact->normal = *g_real_math_up3d;
@@ -1186,8 +1175,7 @@ void vehicle_apply_contact_result(
 		contact->normal = result->normal;
 		contact->compression = PIN(definition->radius - result->distance, 0.001f, definition->radius);
 		contact->contact_handle = NONE;
-		// Copy the stored byte without converting it to a boolean.
-		contact->has_surface_velocity_byte = *(byte const *)&result->has_surface_velocity;
+		contact->has_surface_velocity = result->has_surface_velocity;
 		contact->ground_velocity = result->surface_vector;
 	}
 }
@@ -1267,10 +1255,11 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			vehicle_update_controls(vehicle_index, &steering);
 			changed |= vehicle_update_flip_recovery(vehicle_index);
 
-			// At rest, let the suspension settle once without running the drive.
+			// At rest, the suspension settles once without running the drive.
 			if (field_bit_test(vehicle->body_state_flags, _vehicle_body_at_rest_bit) && !vehicle_has_active_controls(vehicle_index))
 			{
-				if ((vehicle->suspension_and_reverse_flags & k_suspension_update_high) && vehicle->havok_component_index != NONE)
+				// The high byte of the flags is tested alone to match the original's code.
+				if ((((byte const *)&vehicle->driving_flags)[1] & k_suspension_update_high) && vehicle->havok_component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 					s_vehicle_query_bounds bounds;
@@ -1288,13 +1277,13 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 			}
 			else
 			{
-				// Set up the contacts before choosing how the driver powers them.
+				// Each tick starts with no ground material at any contact.
 				vehicle_clear_contact_materials(&state);
 				changed = true;
 				object_root_read_velocities(vehicle_index, &linear_velocity, NULL);
 				if (vehicle_prepare_physics_state(&state, vehicle_index))
 				{
-					if (!field_bit_test(*(word *)&vehicle->driving_flags, _vehicle_fixed_motion_bit))
+					if (!field_bit_test(vehicle->driving_flags, _vehicle_fixed_motion_bit))
 					{
 						switch (definition->type)
 						{
@@ -1342,10 +1331,10 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 							!TEST_FIELD_BIT(VEHICLE_VITALITY_FLAGS(vehicle->vitality_flags)->body_depleted))
 					{
 						// Pull piloted hover and flight vehicles back inside the level.
-						s_vehicle_structure_bsp const *bsp = (s_vehicle_structure_bsp const *)g_loaded_level_section;
-						real lower = bsp->height_lower;
-						real upper = bsp->height_upper;
-						real radius = bsp->radius;
+						s_structure_bsp_tag const *bsp = g_loaded_level_section;
+						real lower = bsp->flight_height_lower;
+						real upper = bsp->flight_height_upper;
+						real radius = bsp->flight_radius;
 						real rate = g_game_time_globals->seconds_per_tick * 6.0f;
 						real damping = (real)pow(0.30000001192092896, (double)g_game_time_globals->seconds_per_tick);
 						point3f const *position = &vehicle->position;
@@ -1360,7 +1349,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 							vector3f offset;
 							real distance_squared;
 
-							vector3d_from_points3d(position, &bsp->center, &offset);
+							vector3d_from_points3d(position, &bsp->flight_center, &offset);
 
 							distance_squared = length_sq3f(&offset);
 
@@ -1451,13 +1440,13 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 				object_set_region_state_flag(vehicle_index, NONE, _region_fast_bit, mask);
 				if (TEST_FIELD_BIT(VEHICLE_DRIVING_FLAGS(vehicle->driving_flags)->is_handbrake_engaged))
 				{
-					word_flags_set((word *)&vehicle->driving_flags, _vehicle_masked_fast_regions_bit, fast);
-					word_flags_set((word *)&vehicle->driving_flags, _vehicle_fast_regions_bit, false);
+					word_flags_set(&vehicle->driving_flags, _vehicle_masked_fast_regions_bit, fast);
+					word_flags_set(&vehicle->driving_flags, _vehicle_fast_regions_bit, false);
 				}
 				else
 				{
-					word_flags_set((word *)&vehicle->driving_flags, _vehicle_masked_fast_regions_bit, false);
-					word_flags_set((word *)&vehicle->driving_flags, _vehicle_fast_regions_bit, fast);
+					word_flags_set(&vehicle->driving_flags, _vehicle_masked_fast_regions_bit, false);
+					word_flags_set(&vehicle->driving_flags, _vehicle_fast_regions_bit, fast);
 				}
 			}
 		}
@@ -1724,7 +1713,7 @@ void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 	if (vehicle_index != NONE)
 	{
 		s_vehicle *vehicle = VEHICLE_GET(vehicle_index);
-		bool was_set = (vehicle->driving_flags >> (long)_vehicle_fixed_motion_bit) & 1;
+		bool was_set = ((byte)vehicle->driving_flags >> (long)_vehicle_fixed_motion_bit) & 1;
 
 		if (fixed_motion)
 		{
@@ -2570,7 +2559,7 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 		vector3f_add(&force, &push, &force);
 	}
 
-	// Choose a bank from sideways drift and the requested forward and sideways speeds.
+	// Sideways drift and the requested forward and sideways speeds determine the bank.
 	real turn_rate = definition->turn_torque_scale * 15.0f;
 	real maximum_turn = k_hover_turn_limit;
 	real maximum_bank = k_vehicle_right_angle;
@@ -2581,8 +2570,9 @@ void __stdcall vehicle_apply_hover_thrust(long vehicle_index, s_vehicle_physics_
 		maximum_bank = k_vehicle_eighth_turn;
 	}
 
-	vector2f forward2d = *(vector2f const *)forward;
-	vector2f velocity2d = *(vector2f const *)&linear_velocity;
+	vector2f forward2d, velocity2d;
+	forward2d.xy = forward->xy;
+	velocity2d.xy = linear_velocity.xy;
 	real slide_ratio = 0.001f > definition->slide.maximum ? 0.0f : (real)(vehicle->turn / fabs(definition->slide.maximum));
 	real speed_ratio = 0.001f > maximum_speed ? 0.0f : speed / maximum_speed;
 	real bank_factor = MAX(0.0f, ABSOLUTE(speed_ratio) - ABSOLUTE(slide_ratio));
@@ -2723,10 +2713,10 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 
 		vector2f aim;
 		vector2f_assign(&aim, vehicle->facing_goal.i, vehicle->facing_goal.j);
-		normalize2d((point2f *)&aim);
+		normalize2d(&aim.xy);
 		vector2f facing;
 		vector2f_assign(&facing, vehicle->forward.i, vehicle->forward.j);
-		normalize2d((point2f *)&facing);
+		normalize2d(&facing.xy);
 		vector3f throttle;
 		throttle.i = dot_product2d_stepwise(&aim, &facing) * vehicle->throttle - cross_product2d(&facing, &aim) * vehicle->steering;
 		throttle.j = dot_product2d_stepwise(&aim, &facing) * vehicle->steering + cross_product2d(&facing, &aim) * vehicle->throttle;
@@ -2831,16 +2821,17 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 				vehicle->skating.motion.traction.fraction, &torque);
 		}
 
-		// As grip falls, let the driver tilt the vehicle and damp the lean.
+		// As grip falls, the driver controls more of the tilt. Damping slows the lean.
 		if (1.0f > vehicle->skating.motion.traction.fraction)
 		{
 			vector3f left;
 			cross3f_staged(&vehicle->up, &vehicle->forward, &left);
-			vector2f tilt = *(vector2f const *)g_real_math_zero_vector2d;
-			vector2f forward2d = *(vector2f const *)&vehicle->forward;
-			vector2f left2d = *(vector2f const *)&left;
-			normalize2d((point2f *)&forward2d);
-			normalize2d((point2f *)&left2d);
+			vector2f tilt, forward2d, left2d;
+			tilt.xy = *g_real_math_zero_vector2d;
+			forward2d.xy = vehicle->forward.xy;
+			left2d.xy = left.xy;
+			normalize2d(&forward2d.xy);
+			normalize2d(&left2d.xy);
 			if (vehicle->up.k > 0.0f)
 			{
 				vector2f lean;
@@ -2848,7 +2839,8 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 				vector2f lean_rate;
 				lean_rate.i = dot_product2d((vector2f const *)&vehicle->angular_velocity, &left2d);
 				lean_rate.j = 0.0f - dot_product2d((vector2f const *)&vehicle->angular_velocity, &forward2d);
-				vector2f error = *(vector2f const *)g_real_math_zero_vector2d;
+				vector2f error;
+				error.xy = *g_real_math_zero_vector2d;
 				error.i -= lean.i;
 				error.j -= lean.j;
 				error.i -= lean_rate.i * 0.5f;
@@ -3608,7 +3600,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 			object_request_late_update(vehicle_index);
 		}
 	}
-	word_flags_set((word *)&vehicle->driving_flags, _vehicle_update_suspension_bit, update);
+	word_flags_set(&vehicle->driving_flags, _vehicle_update_suspension_bit, update);
 	return sounded;
 }
 
@@ -3872,9 +3864,9 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 		{
 			/* Root tracking uses the displacement since the previous update directly, without dividing by dt.
 			   The reference and the second lookup match the original's code. */
-			bool const &tracked = word_flag_is_set(_vehicle_tracks_root_bit, (word *)&vehicle->driving_flags);
+			bool const &tracked = word_flag_is_set(_vehicle_tracks_root_bit, &vehicle->driving_flags);
 			vector3f const *velocity = tracked ? &vehicle->root_displacement : &vehicle->linear_velocity;
-			bool tracked_speed = word_flag_is_set(_vehicle_tracks_root_bit, (word *)&vehicle->driving_flags);
+			bool tracked_speed = word_flag_is_set(_vehicle_tracks_root_bit, &vehicle->driving_flags);
 			vehicle = VEHICLE_GET(vehicle_index);
 			real speed = tracked_speed ? vehicle->root_speed : vehicle->speed;
 			real moving = vehicle_get_limit_fraction((real)fabs(dot3f(&vehicle->forward, velocity)),
@@ -4338,13 +4330,13 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	}
 	cross3f_staged(&desired.up, &desired.forward, &desired.left);
 
-	// Use the shorter rotation from the current orientation to the target.
+	// The vehicle turns toward the target by the shorter arc.
 	quaternionf rotation;
 	vector3f axis;
 	real angle;
 	matrix3x3_swap_rows_and_columns(&current, &current);
 	quaternion_from_matrix3x3(matrix3x3_concatenate(&desired, &current, &trick_orientation), &rotation);
-	axis = *(vector3f const *)&rotation;
+	axis = rotation.vector;
 	angle = (real)atan2(normalize3d(&axis), rotation.w) * 2.0f;
 	if (angle > g_vector_half_turn_radians)
 	{

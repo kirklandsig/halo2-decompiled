@@ -10,6 +10,7 @@
 #include "liquids.h"
 #include "object_widgets.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "object_queries.h"
 #include "simulation_entity_create.h"
 #include "liquid_draw.h"
@@ -187,7 +188,7 @@ static __forceinline long liquid_datum_get(s_record_pool *pool, long index)
 {
 	long result = NONE;
 	if (index != NONE)
-		result = (*(short *)(pool->data + index * pool->size) << 16) | index;
+		result = (((s_record_pool_slot *)(pool->data + index * pool->size))->salt << k_record_pool_salt_shift) | index;
 	return result;
 }
 

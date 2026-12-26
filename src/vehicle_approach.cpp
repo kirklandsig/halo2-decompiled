@@ -17,16 +17,6 @@
 #define k_detour_push_range 2.0f
 #define k_direct_approach_range 2.0f
 
-// The current structure may have no pathfinding block.
-struct s_vehicle_approach_structure
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	long pathfinding_address;
-};
-CHECK_OFFSET(s_vehicle_approach_structure, pathfinding_count, 0xc4);
-CHECK_OFFSET(s_vehicle_approach_structure, pathfinding_address, 0xc8);
-CHECK_SIZE(s_vehicle_approach_structure, 0xcc);
 CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
@@ -131,10 +121,10 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 		}
 
 		// Probe below the chosen destination even when the route needed no detour.
-		s_vehicle_approach_structure *level_section = (s_vehicle_approach_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *level_section = g_loaded_level_section;
 		volatile long saved_pathfinding = 0; // Keep the volatile store, to match the original's code. The probe takes no pathfinding address.
 		if (level_section->pathfinding_count > 0)
-			saved_pathfinding = level_section->pathfinding_address;
+			saved_pathfinding = (long)level_section->pathfinding;
 		s_collision_test_result ground_hit;
 		ground_hit.material_type = NONE;
 		long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &destination,

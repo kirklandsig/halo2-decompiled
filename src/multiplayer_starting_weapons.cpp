@@ -451,7 +451,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		material_pass_select(tag, group, ((s_sorted_draw_record_view *)sort_record)->variant, stage, pass);
 		long material = tag == NONE ? render_globals_get()->default_material.tag_index : tag;
 		s_material_shader_data const *reference;
-		dword material_group = *(dword *)g_tag_instances[(short)material].group_and_index;
+		dword material_group = g_tag_instances[(short)material].group_tag;
 		if (material_group == _tag_code_particle_model || material_group == _tag_code_particle)
 			reference = (s_material_shader_data const *)particle_get_tag_interface(material)->shader_reference();
 		else

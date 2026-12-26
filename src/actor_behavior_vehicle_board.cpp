@@ -360,7 +360,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 						result = false;
 				}
 
-				// Save the entry direction for the control callback once within horizontal aiming range.
+				// The control callback uses the entry direction within horizontal aiming range.
 				real x_offset = approach.point.x - actor->position.x;
 				real y_offset = approach.point.y - actor->position.y;
 				real distance_squared = x_offset * x_offset;
@@ -368,7 +368,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 				if ((real)sqrt(distance_squared) < k_boarding_aim_distance)
 				{
 					state->has_aim_direction = true;
-					state->aim_direction = *(point3f *)&approach.direction;
+					state->aim_direction = approach.direction.xyz;
 				}
 				else
 					state->has_aim_direction = false;

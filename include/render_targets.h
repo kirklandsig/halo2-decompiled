@@ -5,6 +5,7 @@
 #define RENDER_TARGETS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 /* The targets the renderer draws into or reads as textures. In src/render_device.cpp,
    surface_select_with_viewport selects the surface and texture_stage_bind_render_target selects the
@@ -126,19 +127,22 @@ enum
    The texture cache can reclaim one after a limited wait for the graphics chip. */
 struct s_render_target
 {
-	byte allocation_kind[sizeof(long)];
+	long allocation_kind;
 	long sub_header[k_render_target_texture_words];
 	long elements[k_render_target_level_limit][k_render_target_surface_words];
 	long element_count;  /* number of surface headers, at most k_render_target_level_limit */
-	byte level_byte_count[sizeof(long)];  /* total bytes of the levels with surface headers */
+	long level_byte_count;  /* total bytes of the levels with surface headers */
 	long width;
 	long height;
 	void *data;
-	byte allocation_offset[2 * sizeof(long)];  /* first word is the next free byte offset */
+	long allocation_offset;
+	byte unknown90[4];
 	bool is_linear;
 	byte is_pending_release;
 	byte unknown96[2];
 };
+CHECK_SIZE(s_render_target, 0x98);
+CHECK_OFFSET(s_render_target, allocation_offset, 0x8c);
 
 extern s_render_target g_render_targets[k_render_target_count];
 

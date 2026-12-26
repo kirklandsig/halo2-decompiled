@@ -680,7 +680,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	// Particle tags supply the same material data through their interface.
 	long material_index = tag_index == NONE ? render_globals_get()->default_material.tag_index : tag_index;
 	s_material_shader_data const *reference;
-	dword kind = *(dword *)g_tag_instances[(short)material_index].group_and_index;
+	dword kind = g_tag_instances[(short)material_index].group_tag;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(material_index);

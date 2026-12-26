@@ -29,6 +29,7 @@
 #include "layout_checks.h"
 
 CHECK_SIZE(s_sound_driver_globals, 0x2ad8);
+CHECK_OFFSET(s_sound_stream, last_interpolation, 0x4);
 CHECK_OFFSET(s_sound_driver_globals, direct_sound, 0x2ab0);
 CHECK_OFFSET(s_bink_sound_settings, surround, offsetof(s_sound_driver_globals, surround));
 CHECK_OFFSET(s_bink_sound_settings, direct_sound, offsetof(s_sound_driver_globals, direct_sound));
@@ -694,11 +695,10 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 		seed = parameters->seed;
 		channel_type = stream->channel_type;
 
-		// Reuse the filter if interpolation has barely changed since the previous update.
 		s_sound_filter_parameters const *filter = parameters->filter;
 		if (filter)
 		{
-			if (!force && fabs(parameters->interpolation - *(real *)stream->last_interpolation) < k_filter_interpolation_threshold)
+			if (!force && fabs(parameters->interpolation - stream->last_interpolation) < k_filter_interpolation_threshold)
 				goto finished;
 			DSFILTERDESC description = {0};
 			real first_frequency = sound_evaluate_random_parameter(&filter->coefficients[0], &seed, interpolation);
@@ -790,7 +790,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 				combined_set = true;
 			}
 
-			// Clear settings left over from the previous sound on this channel.
+			// Unused filters and oscillators are cleared when a new sound starts.
 			if (!filter_set)
 			{
 				DSFILTERDESC description;
@@ -815,7 +815,7 @@ void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_para
 
 	finished:
 		// Processor blocks still apply when the channel filter was unchanged.
-		*(real *)stream->last_interpolation = interpolation;
+		stream->last_interpolation = interpolation;
 		sound_driver_apply_effect_blocks(parameters->effect_data_size, parameters->effect_words);
 	}
 }
@@ -1155,7 +1155,7 @@ void sound_driver_begin_frame(void)
 			DWORD status;
 
 			stream->stream->GetStatus(&status);
-			// Keep the device status test in its own stack slot.
+			// The device status test has its own stack slot to match the original's code.
 			volatile bool stopped = !((status >> k_stream_playing_status_bit) & 1);
 			if (stopped)
 			{

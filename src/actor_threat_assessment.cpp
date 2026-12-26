@@ -426,7 +426,7 @@ short actor_rate_audibility(long actor_index, s_actor_perception_origin const *o
 		{
 			long listener_cluster = origin->location.cluster_index;
 			long sound_cluster = location->cluster_index;
-			s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+			s_structure_bsp_tag *bsp = g_loaded_level_section;
 			if (!sound_cluster_pair_is_blocked(bsp, sound_cluster, listener_cluster))
 			{
 				// The path through clusters counts a third extra and never less than direct distance.
@@ -976,7 +976,7 @@ real unit_get_combat_strength(long object_index)
 			long primary_weapon;
 			if (actor)
 			{
-				result = ((s_actor_creation_definition *)character_general_settings_get(actor->character_index))->combat_strength;
+				result = character_general_settings_get(actor->character_index)->combat_strength;
 				primary_weapon = actor_find_active_weapon(actor_index);
 			}
 			else
@@ -1038,7 +1038,7 @@ short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direct
 	if (offset)
 		*offset = *g_real_math_zero_vector3d;
 	// Optional outputs give horizontal distance from point and, inside the cone, offset toward the line.
-	point2f planar = *(point2f const *)direction;
+	point2f planar = direction->xy;
 	real magnitude = (real)sqrt(planar.x * planar.x + planar.y * planar.y);
 	if (fabs(magnitude) < k_real_epsilon)
 		magnitude = 0.0f;
@@ -1160,15 +1160,15 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 // @retail 0x267550
 bool actor_has_high_base_strength(long actor_index)
 {
-	s_actor_creation_definition *definition = (s_actor_creation_definition *)character_general_settings_get(actor_get(actor_index)->character_index);
+	s_actor_creation_definition *definition = character_general_settings_get(actor_get(actor_index)->character_index);
 	bool result = false;
 	if (definition && g_globals_tag->ai_globals_count > 0)
 		result = definition->combat_strength >= g_globals_tag->ai_globals->actor_threshold;
 	return result;
 }
 
-// Compare the selected weapon with the global strength threshold.
-// Keep the header table load after the empty slot check.
+// Compares the selected weapon with the global strength threshold.
+// The header table is read after the empty slot check to match the original's code.
 // @retail 0x2675f0
 bool unit_weapon_is_high_threat(long object_index)
 {
@@ -1191,7 +1191,7 @@ bool unit_weapon_is_high_threat(long object_index)
 
 #pragma inline_depth(0)
 // Returns the threat level of the actor's current target, or no threat if the actor has no tracked target.
-// Keeps the target lookup out of line.
+// The target lookup stays out of line to match the original's code.
 // @retail 0x2684f0
 short actor_get_target_threat_level(s_actor_view *actor)
 {
@@ -1401,7 +1401,7 @@ bool prop_has_strong_actor(long prop_ref_index)
 }
 
 // Checks whether the unit behind a prop has a selected weapon that meets the global strength threshold.
-// Keeps the prop lookup separate from the header read that checks the object type.
+// The prop lookup and the header read that checks the object type stay separate to match the original's code.
 // @retail 0x267680
 bool prop_has_powerful_weapon(long prop_ref_index)
 {
@@ -1415,7 +1415,7 @@ bool prop_has_powerful_weapon(long prop_ref_index)
 }
 
 // Checks whether the actor's unit has a selected weapon that meets the global strength threshold.
-// Reads the unit index before looking up its selected weapon.
+// The unit index is read before the weapon lookup to match the original's code.
 // @retail 0x2676d0
 bool actor_has_powerful_weapon(long actor_index)
 {
@@ -1478,7 +1478,7 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 	s_actor_object_observation *state = prop_state_get_from_ref(node);
 	s_prop_tracking_view *view = countdown_prop_view(node);
-	// Keep this timer byte addressed so the compiler preserves the observation reads.
+	// The timer uses a byte offset to preserve the observation reads and match the original's code.
 	if (state->has_depleted_body)
 		++*(short *)((byte *)state + offsetof(s_actor_object_observation, depleted_body_ticks));
 	else
@@ -1956,7 +1956,7 @@ void actor_assess_combat_situation(long actor_index)
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	if (*(byte *)&actor->is_swarm && actor->swarm_index != NONE)
+	if (actor->is_swarm && actor->swarm_index != NONE)
 		return swarm_sample_nearest_creature(actor->swarm_index, point, sample);
 	memcpy(sample, (byte *)actor + offsetof(s_actor_view, head_position), sizeof(*sample));
 	return true;

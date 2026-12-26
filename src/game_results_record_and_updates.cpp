@@ -1238,7 +1238,7 @@ void game_results_finish(void)
 		}
 		if (online_round_get_status(g_game_results.round_id_low, g_game_results.round_id_high) == _online_round_status_registered)
 		{
-			online_round_report_results(&g_game_results.valid);
+			online_round_report_results((s_match_player_rating_collection *)&g_game_results.valid);
 		}
 		else if (ONLINE_ROUND->state)
 		{
@@ -1357,13 +1357,8 @@ struct s_result_player_identity
 
 CHECK_SIZE(s_result_player_identity, sizeof(s_game_results_player_view));
 
-// A single dword store clears both head-to-head counters.
-struct s_counter_pair
-{
-	s_game_results_counter counters[k_results_pair_statistics];
-};
-
-CHECK_SIZE(s_counter_pair, sizeof(dword));
+// Kills and deaths against one opponent move together in a single dword.
+CHECK_LAYOUT(sizeof(s_game_results_counter) * k_results_pair_statistics == sizeof(dword));
 
 // Use the global pool directly here to preserve the original lookup in the roster loop.
 static inline s_player_datum *record_player_try_get(long index)
@@ -1395,12 +1390,12 @@ void game_results_rearrange_players(void)
 	{
 		long old_slot_for_player[k_results_slot_count];
 		long player_for_old_slot[k_results_slot_count];
-		s_counter_pair pairs[k_results_slot_count][k_results_slot_count];
+		dword pairs[k_results_slot_count][k_results_slot_count];
 		s_result_player_identity previous_players[k_results_slot_count];
 		s_game_results_counter previous_groups[k_results_slot_count][k_results_player_stride];
 		s_result_player_identity *current_players = (s_result_player_identity *)game_results_get_player_view(0);
-		s_counter_pair (*current_pairs)[k_results_slot_count] =
-			(s_counter_pair (*)[k_results_slot_count])g_game_results.counters.pairs;
+		dword (*current_pairs)[k_results_slot_count] =
+			(dword (*)[k_results_slot_count])g_game_results.counters.pairs;
 		s_result_event *sample =
 			(s_result_event *)(*(s_game_results_event_words (*)[k_results_event_capacity])g_game_results.samples);
 		s_result_player_identity *player_record;
@@ -1478,7 +1473,7 @@ void game_results_rearrange_players(void)
 					sizeof(g_game_results.counters.groups[player_index]));
 		}
 
-		// Remap both sides of each matchup.
+		// Each matchup follows both players to their new slots.
 		memcpy(pairs, current_pairs, sizeof(pairs));
 		for (i = 0; i < (long)k_results_slot_count; i++)
 		{
@@ -1489,7 +1484,7 @@ void game_results_rearrange_players(void)
 				if (old_slot_for_player[j] != NONE && first_slot != NONE)
 					current_pairs[i][j] = pairs[first_slot][old_slot_for_player[j]];
 				else
-					*(dword *)&current_pairs[i][j] = 0;
+					current_pairs[i][j] = 0;
 			}
 		}
 
@@ -1616,7 +1611,7 @@ void game_results_start(void)
 		g_game_results.round_id_low = options->id_a;
 		g_game_results.round_id_high = options->id_b;
 
-		// Copy matchmaking restrictions and localized hopper names.
+		// The hopper supplies the matchmaking restrictions and localized names.
 		g_game_results.hopper_index = options->hopper_index;
 		if (g_game_results.hopper_index != NONE)
 		{
@@ -1626,9 +1621,9 @@ void game_results_start(void)
 			{
 				g_game_results.uses_team_parties = hopper->type == _matchmaking_hopper_type_teams_party_of_team;
 				long party_limited = matchmaking_hopper_is_party_limited(hopper);
-				*(byte *)&g_game_results.is_party_limited = (byte)party_limited;
+				g_game_results.is_party_limited = (byte)party_limited;
 				long has_teams = matchmaking_hopper_has_teams(hopper);
-				*(byte *)&g_game_results.hopper_has_teams = (byte)has_teams;
+				g_game_results.hopper_has_teams = (byte)has_teams;
 				char const (*names)[k_matchmaking_hopper_name_length] = hopper->names;
 				for (long i = 0; i < k_language_count; i++)
 					utf8_string_to_utf16_string(names[i], g_game_results.names[i], k_matchmaking_hopper_name_length);

@@ -47,8 +47,7 @@ void object_match_baked_lighting(long object_index)
 	s_structure_bsp_tag *structure = g_loaded_level_section;
 	long header_index = object_index & 0xffff;
 	s_object_common_datum *object = headers[header_index].object;
-	// Both the tag index and the placement ID are read as unsigned dwords here.
-	if (TEST_FIELD_BIT(g_tag_instances[*(dword *)&object->definition_index & 0xffff].flags->uses_baked_lighting))
+	if (TEST_FIELD_BIT(g_tag_instances[object->definition_index & 0xffff].flags->uses_baked_lighting))
 	{
 		for (long i = 0; i < structure->count; i++)
 		{
@@ -56,7 +55,7 @@ void object_match_baked_lighting(long object_index)
 			bool match = true;
 			match &= entry->object_type == object->object_type;
 			match &= entry->placement_source == object->placement_source;
-			match &= entry->placement_id == *(dword *)&object->identifier;
+			match &= entry->placement_id == (dword)object->identifier;
 			if (match && entry->placement_source == _placement_source_with_origin_bsp)
 				match &= entry->origin_bsp_index == object->origin_bsp_index;
 			if (match)
@@ -219,7 +218,7 @@ bool object_get_lightmap_models(long object_index, long *render_index, long *col
 {
 	bool result = false;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	s_object_definition *definition = (s_object_definition *)g_tag_instances[*(dword *)&object->definition_index & 0xffff].bytes;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	if (definition->model_tag_index != NONE)
 	{
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;

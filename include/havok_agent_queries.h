@@ -26,13 +26,24 @@ struct s_havok_part_agent_entry
 	c_havok_part_agent *agent;
 };
 
+struct s_havok_part_agent_array
+{
+	s_havok_part_agent_entry *data;
+	long size;
+};
+
+/* The end of the list comes from a helper to match the original's code. */
+inline s_havok_part_agent_entry *havok_part_agents_end(s_havok_part_agent_array &array)
+{
+	return array.data + array.size;
+}
+
 /* Queries walk the child list of the bounded pair agent. */
 class c_havok_part_agent_list
 {
 public:
 	char unknown0[0xc];
-	s_havok_part_agent_entry *entries;
-	long entry_count;
+	s_havok_part_agent_array children;
 };
 
 /* The dispatcher selects a factory by the two shape types. */
@@ -264,7 +275,7 @@ class c_havok_sphere_contact_welder
 {
 public:
 	void havok_sphere_welder_update_contacts(
-		void const *sphere_body, void const *wrapper_body, void const *collision_input, void *collector);
+		void const *sphere_body, void const *wrapper_body, void const *collision_input, s_havok_collision_output *collector);
 	void havok_reversed_sphere_welder_update(
 		void const *wrapper_body, void const *sphere_body, void const *input,
 		s_havok_collision_output *collector);

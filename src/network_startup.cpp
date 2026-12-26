@@ -137,11 +137,11 @@ void network_create_subsystems(void)
 
 		/* the sessions, and then all that works with them */
 		if (sessions_ready &&
-			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list->sessions,
+			network_session_initialize(g_network_game_sessions + _network_session_slot_party, _network_session_slot_party, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_party, _session_key_party, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + _network_session_slot_joining, _network_session_slot_joining, g_network_channel_monitor, g_network_session_list->sessions,
+			network_session_initialize(g_network_game_sessions + _network_session_slot_joining, _network_session_slot_joining, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_party, _session_key_joining, g_network_out_of_band_sender) &&
-			network_session_initialize(g_network_game_sessions + _network_session_slot_match, _network_session_slot_match, g_network_channel_monitor, g_network_session_list->sessions,
+			network_session_initialize(g_network_game_sessions + _network_session_slot_match, _network_session_slot_match, g_network_channel_monitor, g_network_session_list,
 				_network_session_kind_match, _session_key_match, g_network_out_of_band_sender))
 		{
 			// System Link and online searches share one results list.

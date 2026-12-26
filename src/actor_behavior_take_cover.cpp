@@ -311,7 +311,7 @@ bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// When cover ends, keep the pose for a peek unless a regroup or the current decision rules it out.
+// When cover ends, the actor keeps the pose for a peek unless a regroup or the current decision rules it out.
 // @retail 0x1ac570
 short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_slot *next)
 {
@@ -327,7 +327,7 @@ short __stdcall actor_behavior_cover_evaluate(long actor_index, s_slot *slot, s_
 			(g_actor_behavior_handler_table[_behavior_peek]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
 			TEST_FIELD_BIT(SLOT_TYPE_BITS->can_peek))
 		{
-			*(s_cover_slot *)next = *current;
+			*next = *slot;
 			current->cover.should_keep_pose = true;
 			result = _behavior_peek;
 		}
@@ -786,15 +786,6 @@ done:
 	return result;
 }
 
-struct s_cover_pathfinding_view
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	void *pathfinding;
-};
-
-CHECK_OFFSET(s_cover_pathfinding_view, pathfinding_count, 0xc4);
-CHECK_OFFSET(s_cover_pathfinding_view, pathfinding, 0xc8);
 // Collects up to 32 markers and their types from the nearest eligible object among the first 20 found
 // in a four-unit search.
 // An upright marker facing away from target_position lets the actor attach to the cover record.
@@ -807,10 +798,10 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 	bool result = false;
 	if (actor->unit_index != NONE)
 	{
-		// Start the search in the unit's cluster.
+		// The search starts in the unit's cluster.
 		s_object_common_datum *unit = OBJECT_DATUM_AT(actor->unit_index);
 		dword unit_location[2];
-		// The compiler needs byte addressing for these two location words.
+		// Both location words are read by byte offset to match the original's code.
 		unit_location[0] = *(dword *)((byte *)unit + (long)offsetof(s_object_common_datum, leaf_bits));
 		unit_location[1] = *(dword *)((byte *)unit + (long)offsetof(s_object_common_datum, cluster_and_bsp_bits));
 		point3f unit_position;
@@ -821,7 +812,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 			object_indices, k_cover_object_capacity);
 		if (object_count > 0)
 		{
-			// Compare the centers of the bounding spheres of objects that offer cover.
+			// Distance to cover is measured between the centers of the bounding spheres.
 			long closest_object_index = NONE;
 			real closest_distance_squared = k_initial_cover_distance_squared;
 			for (short list_index = 0; list_index < object_count; ++list_index)
@@ -833,7 +824,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 					s_object_definition *object_definition =
 						(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 					if (object_definition->ai_properties.count > 0 &&
-						(*(dword *)object_definition->ai_properties.address & k_object_has_cover_flag) &&
+						(((s_object_ai_properties *)object_definition->ai_properties.address)->flags_low & k_object_has_cover_flag) &&
 						dynamic_firing_points_can_attach(actor_index, object_index, false))
 					{
 						vector3f offset;
@@ -857,8 +848,8 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 			{
 				short marker_count = dynamic_firing_points_collect_markers(closest_object_index,
 					markers, marker_types, k_dynamic_firing_point_limit);
-				if (marker_count > 0 && ((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding_count > 0 &&
-					((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding)
+				if (marker_count > 0 && g_loaded_level_section->pathfinding_count > 0 &&
+					g_loaded_level_section->pathfinding)
 				{
 					long record_index = NONE;
 					s_dynamic_firing_set *record = NULL;
@@ -879,7 +870,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 							target_alignment += marker_direction->i * target_offset.i;
 							if (0.0f > target_alignment)
 							{
-								// Attach the actor as soon as the first marker qualifies.
+								// The first qualifying marker triggers attachment.
 								if (record_index == NONE)
 								{
 									record_index = dynamic_firing_points_find(closest_object_index, _dynamic_firing_set_cover);
@@ -893,7 +884,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 									result = true;
 								}
 
-								// Project only markers that have no firing position yet.
+								// Only markers without a firing position need projection.
 								if (record_index != NONE &&
 									!(record->active[marker_index >> (long)k_marker_word_shift] & (1UL << (marker_index & (long)k_marker_bit_mask))))
 								{
@@ -913,7 +904,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 		}
 	}
 
-	// Release the old set if no new attachment succeeded.
+	// A failed search releases the old set.
 	if (!result)
 	{
 		actor = actor_get(actor_index);

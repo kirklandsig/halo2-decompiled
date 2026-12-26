@@ -474,7 +474,7 @@ struct s_rating_counters_team
 struct s_match_player_rating_collection
 {
 	byte unknown00[2];
-	bool is_incomplete;                  /* the map was left before the game ended */
+	byte is_incomplete;                  /* the map was left before the game ended */
 	byte unknown03;
 	long hopper_index;
 	byte unknown08[0x12b - 8];
@@ -1212,7 +1212,7 @@ void c_session_listing::update()
 // Builds the description of the match session, laid out as s_session_description_payload: version, language,
 // id and key, the host's address, the best host candidate's bandwidth, the players and free slots, the hopper and the levels.
 // @retail 0x73530
-void matchmaking_session_build_description(c_session_listing *listing, void *description)
+void matchmaking_session_build_description(c_session_listing *listing, s_session_description_payload *description)
 {
 	c_network_game_session *session = listing->source->match_session;
 	long member = session->host_member_index;
@@ -1222,12 +1222,12 @@ void matchmaking_session_build_description(c_session_listing *listing, void *des
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 	byte *bytes = (byte *)description;
 	memset(bytes, 0, sizeof(s_session_description_payload));
-	*(word *)(bytes + offsetof(s_session_description_payload, uses_local_transport)) = 0;
-	*(long *)(bytes + offsetof(s_session_description_payload, build)) = k_game_build_number;
-	*(long *)(bytes + offsetof(s_session_description_payload, compatible_build)) = k_game_build_number;
-	*(word *)(bytes + offsetof(s_session_description_payload, version)) = k_session_description_version;
-	*(long *)(bytes + offsetof(s_session_description_payload, protocol)) = k_network_session_protocol;
-	s_session_description_payload *output = (s_session_description_payload *)description;
+	description->uses_local_transport = 0;
+	description->build = k_game_build_number;
+	description->compatible_build = k_game_build_number;
+	description->version = k_session_description_version;
+	description->protocol = k_network_session_protocol;
+	s_session_description_payload *output = description;
 	// A live session supplies its own language.
 	long language = g_game_language;
 	if (language == NONE)
@@ -1941,17 +1941,16 @@ long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 // the hopper is unknown, the round ID differs or this machine is absent from the results. Failure to start
 // the report ends the round. Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
-void online_round_report_results(byte *results)
+void online_round_report_results(s_match_player_rating_collection *results)
 {
 	byte storage[k_statistics_report_size];
 	bool valid = true;
 	bool local_host = false;
 	if (results)
 	{
-		s_matchmaking_hopper *hopper = matchmaking_hopper_get(
-			*(long *)(results + offsetof(s_match_player_rating_collection, hopper_index)));
-		if (!hopper || ONLINE_ROUND->results_round_id.low != *(long *)RESULTS_FIELD(results, round_id_low) ||
-			ONLINE_ROUND->results_round_id.high != *(long *)RESULTS_FIELD(results, round_id_high))
+		s_matchmaking_hopper *hopper = matchmaking_hopper_get(results->hopper_index);
+		if (!hopper || ONLINE_ROUND->results_round_id.low != results->round_id_low ||
+			ONLINE_ROUND->results_round_id.high != results->round_id_high)
 			valid = false;
 		// The original has a loop over the players here that does nothing.
 		for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION && valid; i++)
@@ -1963,8 +1962,8 @@ void online_round_report_results(byte *results)
 				g_transport_and_bandwidth_globals.hardware_address);
 			if (local == NONE)
 				valid = false;
-			else if (!*RESULTS_FIELD(results, is_incomplete))
-				local_host = local == game_results_find_host_machine(results);
+			else if (!results->is_incomplete)
+				local_host = local == game_results_find_host_machine((byte *)results);
 		}
 	}
 	else
@@ -1974,7 +1973,7 @@ void online_round_report_results(byte *results)
 	if (valid)
 	{
 		s_statistics_report *report = (s_statistics_report *)storage;
-		online_round_build_statistics((s_match_player_rating_collection *)results, report);
+		online_round_build_statistics(results, report);
 		count = report->operation_count;
 		procedures = (const XONLINE_STAT_PROC *)report->operations;
 	}

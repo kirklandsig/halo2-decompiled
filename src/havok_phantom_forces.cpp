@@ -6,6 +6,8 @@
 #include "object_tag_definitions.h"
 #include "base_definitions.h"
 #include "model_tag.h"
+#include "object_datum.h"
+#include "physics_model_blocks.h"
 #include "havok_components.h"
 #include "physics_globals.h"
 #include "object_markers.h"
@@ -16,7 +18,6 @@
 #include "vector2f_products.h"
 #include "vector2f_normalize.h"
 #include "havok_phantom_forces.h"
-#include "object_queries.h"
 #include "bipeds.h"
 #include "creature_object_type.h"
 #include "object_transforms.h"
@@ -30,29 +31,6 @@
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
-
-struct s_havok_phantom_force_definition
-{
- dword flags;
- long field_4;
- long marker_name;
- long alignment_marker_name;
- real field_10;
- real field_14;
- real distance_exponent;
- real target_distance;
- real point_acceleration;
- real point_speed_limit;
- real radial_acceleration;
- real radial_speed_limit;
- real forward_acceleration;
- real forward_speed_limit;
- byte field_38[0x54-0x38];
- real angle_exponent;
- real alignment_strength;
- real angular_speed_limit;
- byte field_60[8];
-};
 
 PRIVATE __forceinline double vector3f_dot_product_double(vector3f const *left, vector3f const *right)
 {
@@ -98,19 +76,23 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
  real peak_ratio = 0.0f;
  if (component->phantom_overlaps && enabled)
  {
-  byte *owner = (byte *)havok_object_get(component->object_index);
-  const s_object_definition *definition = (const s_object_definition *)g_tag_instances[*(long *)owner & 0xffff].bytes;
+  s_object_common_datum *owner = (s_object_common_datum *)havok_object_get(component->object_index);
+  const s_object_definition *definition = (const s_object_definition *)g_tag_instances[owner->definition_index & 0xffff].bytes;
   s_model_tag_view *model_data = (s_model_tag_view *)g_tag_instances[definition->model.tag_index & 0xffff].bytes;
   byte *physics_model = g_tag_instances[model_data->physics_model_index & 0xffff].bytes;
   for (long overlap_index = 0; overlap_index < component->phantom_overlaps->size; ++overlap_index)
   {
    s_havok_component_phantom_overlap *pair = &component->phantom_overlaps->data[overlap_index];
-   byte *material = *(byte **)(physics_model + 0x44) + pair->material_index * 12;
-   s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model + 0x2c))[*(short *)(material + 8)];
-   byte *other_object = pair->object_index != NONE ? (byte *)object_try_get(pair->object_index, (dword)-1) : NULL;
-   if (pair->object_index != NONE && other_object && *(long *)(other_object + 0xb4) != NONE)
+   // The material and its rule are found by byte offsets to match the original's code.
+   byte *material = *(byte **)(physics_model + (long)offsetof(s_shape_block_table, materials)) +
+    pair->material_index * (long)sizeof(s_physics_model_material);
+   s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model +
+    (long)offsetof(s_shape_block_table, phantom_forces)))[*(short *)(material + (long)offsetof(s_physics_model_material, phantom_force_index))];
+   s_object_common_datum *other_object = pair->object_index != NONE ?
+    (s_object_common_datum *)object_try_get(pair->object_index, (dword)-1) : NULL;
+   if (pair->object_index != NONE && other_object && other_object->havok_component_index != NONE)
    {
-    s_havok_component *other = havok_component_get(*(long *)(other_object + 0xb4));
+    s_havok_component *other = havok_component_get(other_object->havok_component_index);
     long clamped_index = pair->body_index < 0 ? 0 :
      pair->body_index > other->rigid_bodies.size ? other->rigid_bodies.size : pair->body_index;
     if (clamped_index == pair->body_index)
@@ -206,7 +188,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
        vector3f_scale(&toward_axis, radial_step, &radial_change);
        if (axis_distance - rule->target_distance >= 0.0f)
        {
-        // Remove the axial and radial components to isolate motion around the axis.
+        // Subtracting the axial and radial components leaves motion around the axis.
         vector3f tangent_velocity;
         vector3f_scale(&marker.matrix.forward, dot3f(&linear_velocity, &marker.matrix.forward), &tangent_velocity);
         vector3d_from_points3d((point3f const *)&tangent_velocity, (point3f const *)&linear_velocity, &tangent_velocity);
@@ -294,7 +276,7 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
      continue;
     }
    }
-   // Removal moves the last pair into this slot. Visit the replacement on the next iteration.
+   // Removal moves the last pair into this slot. The next iteration checks that pair.
    component->phantom_overlaps->remove_at(overlap_index);
    --overlap_index;
   }

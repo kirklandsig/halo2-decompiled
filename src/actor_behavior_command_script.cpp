@@ -44,8 +44,8 @@ short actor_behavior_find_level(long actor_index, short type)
 	return result;
 }
 
-/* Keep the behavior the script started while it continues to run. Otherwise let the script choose the next
-   behavior, even if the child proposed a replacement. The volatile read of result matches the original's code. */
+/* The child runs until it stops asking to continue. The script then chooses the next behavior, even if
+   the child proposed a replacement. The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
 {
@@ -58,7 +58,7 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 	{
 		s_slot *child = level + 1 < k_actor_behavior_depth ? &actor->slots[level + 1] : NULL;
 		short type = child->type;
-		/* Check the child here so its evaluator receives the original slot argument. */
+		/* The child evaluator receives the original slot argument. */
 		if (type >= 0 && type < k_slot_type_count &&
 			g_actor_behavior_handler_table[type]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&

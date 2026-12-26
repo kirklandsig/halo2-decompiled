@@ -892,7 +892,7 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			long refresh = g_video_refresh_rate;
 			if (refresh <= 0)
 				refresh = k_default_video_refresh_rate;
-			// Read the two halves of the refresh counter together.
+			// Taking the address of the count matches the original's code here and in the other functions that read it.
 			CHANNEL_MEMBER(__int64, channel, send_clock_vblank_count) =
 				*(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
 
@@ -1505,7 +1505,7 @@ void network_observer_channel_start_bandwidth(s_network_observer *observer, long
 	long budget = observer->configuration->initial_channel_budget;
 	long requested = budget + allocated_budget;
 	long limit;
-	// Keep the byte addressing here too. Direct access changes the generated code.
+	// Both budget caps are read by byte offset to match the original's code.
 	if (observer->estimate_is_reliable[0])
 	{
 		long available = observer->estimated_bandwidth * 3 / 4;
@@ -2852,8 +2852,7 @@ void __stdcall network_observer_answer_connect_request(void *observer_pointer, s
 	{
 		if (transport_address_is_own_machine(address))
 			goto invalid_request;
-		// Read the two unsigned message fields as signed longs, as the connection does here.
-		dword flags = *(long const *)&request->flags;
+		dword flags = request->flags;
 		if (flags & _link_connection_loopback_flags)
 			goto invalid_request;
 
@@ -2906,7 +2905,7 @@ invalid_request:
 					link_connection_get_address(connection, &previous);
 
 					// Replace a live connection only for a different address or a changed known sequence.
-					dword sequence_delta = *(long const *)&request->sequence - connection->remote_sequence;
+					dword sequence_delta = (long)request->sequence - connection->remote_sequence;
 					if (connection->state > _link_connection_state_closed)
 					{
 						if (!transport_address_is_equal(&previous, address, false))
@@ -2939,7 +2938,7 @@ invalid_request:
 					}
 
 					// Only the first handshake queues an establishment reply on the message stream.
-					link_connection_establish(connection, *(long const *)&request->sequence);
+					link_connection_establish(connection, request->sequence);
 					network_observer_channel_check_connect(observer, index);
 					network_observer_update_connection(observer, index);
 					return;
@@ -2951,7 +2950,7 @@ invalid_request:
 
 send_refusal:
 	// Echo the sequence so the sender can identify the refused attempt.
-	outcome.refusal.receiver_sequence = *(long const *)&request->sequence;
+	outcome.refusal.receiver_sequence = request->sequence;
 	outcome.refusal.reason = refusal_reason;
 	network_message_out_of_band_queue(observer->link, (long)address, _network_message_type_connect_refuse,
 		sizeof(outcome), &outcome.refusal);

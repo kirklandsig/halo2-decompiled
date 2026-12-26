@@ -194,8 +194,8 @@ void game_engine_record_kill(long player_index, s_statborg *statistics, long cha
 			game_results_set_statistic(NONE, team, k_longest_streak_counter, row->player.kill_streak);
 	}
 
-	// Keep the byte offsets because field access changes the generated code. The player starts
-	// four bytes into row, so last_kill_time is at 0x1c and kill_chain at 0x18.
+	// The player starts four bytes into row. The game reads last_kill_time at 0x1c
+	// and updates kill_chain at 0x18 by byte offset to match the original's code.
 	if (*(long *)((byte *)row + 0x1c) >= chain_cutoff)
 		++*(short *)((byte *)row + 0x18);
 	else
@@ -221,12 +221,12 @@ static inline bool player_list_contains(long const *players, long count, long pl
    A reported enemy has sole claim to the kill. Otherwise the largest qualifying damage total among
    the reported player and recent enemy attackers wins, with the reported player as the fallback. */
 // @retail 0x1e9fa0
-void __stdcall game_engine_score_unit_death(void *score_table, long object_index, long reported_player,
+void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object_index, long reported_player,
 	word reported_team, byte reported_damage_code)
 {
-	if (!*(byte *)&((s_statborg *)score_table)->valid)
+	if (!score_table->valid)
 		return;
-	s_statborg *statistics = (s_statborg *)score_table;
+	s_statborg *statistics = score_table;
 	long victim = unit_get_player_index(object_index);
 	long victim_team = NONE;
 	long killer_team = NONE;
@@ -268,7 +268,7 @@ void __stdcall game_engine_score_unit_death(void *score_table, long object_index
 				continue;
 		}
 		// The unsigned cutoff excludes all normal hit times during the first six seconds.
-		if (*(dword *)&record->time > (dword)credit_cutoff && record->amount > most_damage)
+		if ((dword)record->time > (dword)credit_cutoff && record->amount > most_damage)
 		{
 			credited_slot = i;
 			most_damage = record->amount;
@@ -453,20 +453,20 @@ void game_engine_reset_player_statistics(long player_index, s_statborg_columns *
 // Round scores carry into the totals and player streaks start over. During the finish
 // countdown the last round's scores stay in the table.
 // @retail 0x1e97b0
-void game_engine_accumulate_round_scores(s_statborg_columns *table)
+void game_engine_accumulate_round_scores(s_statborg *table)
 {
-	s_statborg_columns *const *table_reference = &table;
+	s_statborg *const *table_reference = &table;
 	for (long i = 0; i < k_variant_player_limit; i++)
 	{
-		short *row = (*table_reference)->players[i];
-		row[k_kill_streak_field] = 0;
-		*(long *)&row[k_last_kill_time_field] = 0;
-		row[k_kill_chain_field] = 0;
-		if (row[k_round_score_field] != 0)
+		s_statborg_player *row = &(*table_reference)->players[i];
+		row->kill_streak = 0;
+		row->last_kill_time = 0;
+		row->kill_chain = 0;
+		if (row->round_score != 0)
 		{
-			row[k_total_score_field] += row[k_round_score_field];
+			row->total_score += row->round_score;
 			if (!g_current_game->finish_countdown_started)
-				row[k_round_score_field] = 0;
+				row->round_score = 0;
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << i);
 		}
@@ -474,12 +474,12 @@ void game_engine_accumulate_round_scores(s_statborg_columns *table)
 	long team = 0;
 	do
 	{
-		short *row = (*table_reference)->teams[team];
-		if (row[k_round_score_field] != 0)
+		s_statborg_team *row = &(*table_reference)->teams[team];
+		if (row->round_score != 0)
 		{
-			row[k_total_score_field] += row[k_round_score_field];
+			row->total_score += row->round_score;
 			if (!g_current_game->finish_countdown_started)
-				row[k_round_score_field] = 0;
+				row->round_score = 0;
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 				simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << (team + k_variant_player_limit));
 		}
@@ -867,7 +867,7 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {
 	s_hud_globals_definition *definition = g_hud_tag_settings;
 	long shader_index = definition->hint_shader_index;
-	// Keep the byte base so the compiler selects offsets before loading the four tag indices.
+	// The byte base lets the compiler select offsets before loading the four tag indices to match the original's code.
 	byte *bitmaps = (byte *)definition;
 	bool result = true;
 	long diagonal, corner, edge, center;
@@ -880,8 +880,8 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 		if (player_index != NONE)
 		{
 			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
-			alternate = *(byte *)&player->settings.representation_index == k_first_alternate_style_model ||
-				*(byte *)&player->settings.representation_index == k_second_alternate_style_model;
+			alternate = player->settings.representation_byte == k_first_alternate_style_model ||
+				player->settings.representation_byte == k_second_alternate_style_model;
 		}
 	}
 	if (alternate)

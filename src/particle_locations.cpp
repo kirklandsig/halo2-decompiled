@@ -67,8 +67,8 @@ PRIVATE __forceinline void particle_location_list_append(s_particle_location_dat
 	*last_index = location_index;
 }
 
-// Adds an emitter to the end of a location's list. Keep the volatile salt read here
-// and in particle_system_link_location.
+// Adds an emitter to the end of a location's list.
+// Both link functions read the salt through a volatile pointer to match the original's code.
 // @retail 0x2483f0
 void particle_location_link_emitter(s_particle_emitter_datum *emitter, long *first_index, long *last_index)
 {
@@ -84,7 +84,7 @@ void particle_system_link_location(s_particle_location_datum *particle_location,
 	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, location_salt);
 }
 
-// Keep the factor order of the original camera transform. cross3f reverses two products.
+// The factors stay in this order to match the original's code. cross3f reverses two products.
 static inline void particle_cross_product3d(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	result->i = first->j * second->k - second->j * first->k;

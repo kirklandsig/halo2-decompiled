@@ -282,10 +282,9 @@ void online_connect_to_service_20(void)
 	}
 }
 
-/* Of an s_player_slot, read here as bytes. */
+/* The online user follows the profile in each controller slot. */
 enum
 {
-	k_player_slot_live_bit = 5,                 /* bit 4 marks the profile, bit 5 the online user */
 	k_player_slot_online_user_offset = 0x470
 };
 
@@ -333,7 +332,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 			users[controller] = *user;
 			for (long i = 0; i < XONLINE_MAX_LOGON_USERS; i++)
 			{
-				if (i != controller && (bool)((*(dword *)&g_player_slots[i] >> k_player_slot_live_bit) & 1))
+				if (i != controller && (bool)g_player_slots[i].live)
 					users[i] =
 						*(const XONLINE_USER *)((const byte *)&g_player_slots[i] + k_player_slot_online_user_offset);
 			}
@@ -459,7 +458,7 @@ long __stdcall online_logon_remove_user(long controller)
 		do
 		{
 			const s_player_slot &slot = g_player_slots[i];
-			if (i != controller && (bool)((*(const dword *)&slot >> k_player_slot_live_bit) & 1))
+			if (i != controller && (bool)slot.live)
 			{
 				users[i] = *(const XONLINE_USER *)((const byte *)&slot + k_player_slot_online_user_offset);
 				count++;

@@ -108,7 +108,7 @@ void ui_play_sound(long sound)
 		if (tag_index != NONE)
 		{
 			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-			if (*(byte *)&tag->flags & _sound_definition_has_language_ranges_flag)
+			if (tag->flags & _sound_definition_has_language_ranges_flag)
 			{
 				long name;
 				// The language name identifies the pitch range.

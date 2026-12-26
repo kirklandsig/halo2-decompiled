@@ -70,6 +70,7 @@ void ai_players_update_vehicles()
 				if (unit->parent_seat_index != NONE &&
 					((s_object_header_datum *)g_object_headers->data)[unit->parent_index & 0xffff].type == _object_kind_vehicle)
 				{
+					// The parent index is read twice to match the original's code.
 					long vehicle_index = *(long const volatile *)&unit->parent_index;
 					s_vehicle_record *vehicle = (s_vehicle_record *)havok_object_get(vehicle_index);
 					vector3f up;

@@ -102,12 +102,6 @@ void widget_text_measure_prefix(c_ui_text_base *text, short_rectangle2d const *b
 extern dword g_window_manager_time_ms;
 #endif
 
-/* a widget's bounds, to copy them as a whole */
-struct s_screen_bounds
-{
-	short bounds[4];
-};
-
 #include "camera_storage.h"
 
 // A new widget is visible and white, has no bounds, parent or children, and stands still.
@@ -1219,7 +1213,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	type = _ui_widget_screen;
 	unique_id = ++last_widget_id;
 	is_drawable = true;
-	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.safe_area;
+	bounds = *(s_widget_bounds const *)&g_render_display_setup.screen_rectangles.safe_area;
 }
 
 // @retail 0x2c883c deleting c_ui_screen
@@ -1567,7 +1561,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			color4f color;
 			color4f shadow;
 			color.alpha = alpha;
-			*(color3f *)&color.red = text->color;
+			color.rgb = text->color;
 			shadow.alpha = text->flags & k_text_no_shadow_flag ? 0.0f : alpha;
 			shadow.blue = 0.0f;
 			shadow.green = 0.0f;

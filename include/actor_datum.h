@@ -560,7 +560,7 @@ struct s_actor_view
 	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
 	dword requested_animation_mode; /* NONE lets the actor choose from its activity and flags. */
-	byte axis_override[sizeof(short)]; /* Facing axis, or NONE for automatic selection. */
+	short axis_override; /* Facing axis, or NONE for automatic selection. */
 	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
 	vector3f direct_movement_vector;

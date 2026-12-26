@@ -159,7 +159,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		bool raised_priority = (flags >> _geometry_block_raised_priority_bit) & 1;
 		bool urgent = false;
 		bool structure = false;
-		dword group_tag = *(dword *)g_tag_instances[block->owner_tag_index].group_and_index;
+		dword group_tag = g_tag_instances[block->owner_tag_index].group_tag;
 		long priority;
 
 		// A structure-only wait includes the lightmap for the level.
@@ -203,7 +203,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			priority = !optional + (long)_geometry_read_priority_optional;
 		}
 
-		// Start a read only if requested and absent. Even a caller checking availability can join an existing read.
+		// A caller checking availability can join an existing read.
 		if (block->cache_block_index == NONE && load)
 		{
 			geometry_cache_block_start_read(wait, block, urgent, priority);
@@ -228,7 +228,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 					async_wait_until_done(&cache_block->done, true);
 			}
 
-			// Check again after a possible wait. Only the first caller links the block.
+			// The read may have finished during the wait. Only the first caller links the block.
 			if (cache_block->done)
 			{
 				result = true;
@@ -246,7 +246,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			g_geometry_cache_load_failed = true;
 		}
 
-		// Count missing structure even when the caller only checked for availability.
+		// Missing structure blocks count even when the caller only checked for availability.
 		if (!result && structure)
 		{
 			g_geometry_cache_missing_structure_count++;

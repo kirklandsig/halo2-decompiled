@@ -60,7 +60,6 @@ enum
 	k_first_button_frame = 1,
 	_thumbstick_left_x = 0,
 	_thumbstick_left_y = 1,
-	k_menu_axis_count = 2,
 
 	// Stick events use the first value beyond the button range.
 	k_menu_event_value_stick = k_all_gamepad_buttons_count,
@@ -68,9 +67,6 @@ enum
 	k_look_sensitivity_setting_count = k_highest_look_sensitivity - k_lowest_look_sensitivity + 1,
 	k_highest_session_team = 16
 };
-
-// The upper two bits of s_online_presence hold the multiplayer mode.
-#define PRESENCE_MULTIPLAYER_MODE_MASK 0xc0000000
 
 // The controller settings start at profile.type_flags. The rumble code reads vibration_disabled separately.
 struct s_controller_settings
@@ -157,9 +153,16 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
+struct s_menu_direction
+{
+	short x;
+	short y;
+};
+CHECK_SIZE(s_menu_direction, sizeof(dword));
+
 struct s_controller_input_globals
 {
-	short last_direction[k_player_slot_count][k_menu_axis_count];
+	s_menu_direction last_direction[k_player_slot_count];
 	dword last_time[k_player_slot_count];
 	bool active[k_player_slot_count];
 };
@@ -557,7 +560,7 @@ void player_slot_set_presence(long index, long state, long multiplayer_mode, lon
 		online_presence_build(packed_presence, &source);
 		if (memcmp(&controller->presence, packed_presence, sizeof(controller->presence)) != 0)
 		{
-			controller->presence = *(dword *)&presence;
+			controller->presence = *packed_presence;
 			controller->friends_status_changed = true;
 		}
 	}
@@ -866,21 +869,21 @@ PRIVATE __forceinline long controller_direction_sign(short axis)
 // sends an event at once, and one that is held sends another after each k_menu_repeat_milliseconds. Horizontal
 // input wins diagonals. The event identifies the pad button or the stick.
 // @retail 0x190a3d
-void controller_send_direction_event(long controller, short *direction, dword time, long direction_source)
+void controller_send_direction_event(long controller, s_menu_direction const *direction, dword time, long direction_source)
 {
-	if (direction[0] == 0 && direction[1] == 0)
+	if (direction->x == 0 && direction->y == 0)
 	{
 		g_controller_menu_directions.last_time[controller] = 0;
 	}
 	else
 	{
-		short horizontal = direction[0];
+		short horizontal = direction->x;
 
 		if ((controller_direction_magnitude(horizontal) >= k_menu_stick_threshold &&
-				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller][0]) <
+				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller].x) <
 					k_menu_stick_threshold) ||
-			(controller_direction_magnitude(direction[1]) >= k_menu_stick_threshold &&
-				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller][1]) <
+			(controller_direction_magnitude(direction->y) >= k_menu_stick_threshold &&
+				controller_direction_magnitude(g_controller_menu_directions.last_direction[controller].y) <
 					k_menu_stick_threshold) ||
 			time - g_controller_menu_directions.last_time[controller] >= k_menu_repeat_milliseconds)
 		{
@@ -896,7 +899,7 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 			}
 			else
 			{
-				short vertical = direction[1];
+				short vertical = direction->y;
 				if (controller_direction_magnitude(vertical) < k_menu_stick_threshold)
 				{
 					goto done;
@@ -909,8 +912,8 @@ void controller_send_direction_event(long controller, short *direction, dword ti
 		}
 	}
 done:
-	// Save both axes together, even when the repeat interval suppressed the event.
-	*(dword *)g_controller_menu_directions.last_direction[controller] = *(dword *)direction;
+	// The menu remembers both axes even when the repeat timer blocks the event.
+	g_controller_menu_directions.last_direction[controller] = *direction;
 }
 
 // Sends a button press to the menus with the gamepad button number.
@@ -995,9 +998,9 @@ void controllers_update_menu_input(dword time)
 		}
 
 		long direction_source = k_menu_event_value_stick;
-		short direction[k_menu_axis_count] = { 0 };
+		s_menu_direction direction = { 0 };
 
-		// Stop at the first new press, checking buttons in menu priority order.
+		// The first new press in menu priority order wins.
 		if (state->analog_button_frames_down[_gamepad_button_a] == k_first_button_frame)
 		{
 			controller_send_button_event(controller, _gamepad_button_a);
@@ -1059,47 +1062,47 @@ void controllers_update_menu_input(dword time)
 			return;
 		}
 
-		// Ignore each stick axis until it crosses the menu threshold.
+		// Each stick axis counts only once it reaches the menu threshold.
 		if (state->thumbsticks[_thumbstick_left_x] != 0 || state->thumbsticks[_thumbstick_left_y] != 0)
 		{
 			short horizontal = state->thumbsticks[_thumbstick_left_x];
-			direction[0] = controller_direction_magnitude(horizontal) >= k_menu_stick_threshold ? horizontal : 0;
+			direction.x = controller_direction_magnitude(horizontal) >= k_menu_stick_threshold ? horizontal : 0;
 			short vertical = state->thumbsticks[_thumbstick_left_y];
-			direction[1] = controller_direction_magnitude(vertical) >= k_menu_stick_threshold ? vertical : 0;
+			direction.y = controller_direction_magnitude(vertical) >= k_menu_stick_threshold ? vertical : 0;
 		}
 
-		// Use the pad when neither stick axis reaches the threshold.
-		if (direction[0] == 0 && direction[1] == 0)
+		// The pad takes over when neither stick axis reaches the threshold.
+		if (direction.x == 0 && direction.y == 0)
 		{
 			bool pad_pressed = true;
 
 			if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_right)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_right)]))
 			{
-				direction[0] = 1;
-				direction[1] = 0;
+				direction.x = 1;
+				direction.y = 0;
 				direction_source = _gamepad_button_pad_right;
 			}
 			else if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_left)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_left)]))
 			{
-				direction[0] = -1;
-				direction[1] = 0;
+				direction.x = -1;
+				direction.y = 0;
 				direction_source = _gamepad_button_pad_left;
 			}
 			else if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_up)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_up)]))
 			{
-				direction[1] = 1;
+				direction.y = 1;
 				direction_source = _gamepad_button_pad_up;
-				direction[0] = 0;
+				direction.x = 0;
 			}
 			else if (controller_button_is_repeating(state->button_frames_down[DIGITAL_BUTTON(_gamepad_button_pad_down)],
 				state->button_msec_down[DIGITAL_BUTTON(_gamepad_button_pad_down)]))
 			{
-				direction[1] = -1;
+				direction.y = -1;
 				direction_source = _gamepad_button_pad_down;
-				direction[0] = 0;
+				direction.x = 0;
 			}
 			else
 			{
@@ -1109,20 +1112,20 @@ void controllers_update_menu_input(dword time)
 			// A pad press acts like a fully deflected stick.
 			if (pad_pressed)
 			{
-				direction[0] *= (long)k_full_stick_deflection;
-				direction[1] *= (long)k_full_stick_deflection;
+				direction.x *= (long)k_full_stick_deflection;
+				direction.y *= (long)k_full_stick_deflection;
 			}
 		}
 
-		// Report a return to neutral once to reset the repeat timer.
-		if (direction[0] != 0 || direction[1] != 0)
+		// Returning to neutral resets the repeat timer once.
+		if (direction.x != 0 || direction.y != 0)
 		{
-			controller_send_direction_event(controller, direction, time, direction_source);
+			controller_send_direction_event(controller, &direction, time, direction_source);
 			g_controller_menu_directions.active[controller] = true;
 		}
 		else if (g_controller_menu_directions.active[controller])
 		{
-			controller_send_direction_event(controller, direction, time, direction_source);
+			controller_send_direction_event(controller, &direction, time, direction_source);
 			g_controller_menu_directions.active[controller] = false;
 		}
 	}
@@ -1186,7 +1189,7 @@ void player_slot_sign_out(long index)
 	controller->session_user_index = NONE;
 	controller->flags = 0;
 	memset(&controller->xuid, 0, sizeof(controller->xuid));
-	*(long *)controller->unknown14 = NONE;
+	controller->unknown14 = NONE;
 	controller->team = 0;
 	controller->handicap = 0;
 	controller->name[0] = 0;
@@ -1490,7 +1493,7 @@ void player_slot_update_friends_status(long index)
 				*(XNKID *)controller->session_id = *session_id;
 				controller->friends_status_changed = true;
 			}
-			if (controller->presence & PRESENCE_MULTIPLAYER_MODE_MASK)
+			if (controller->presence.multiplayer_mode)
 				flags |= XONLINE_FRIENDSTATE_FLAG_PLAYING;
 			if (session_party_can_add_player())
 				flags |= XONLINE_FRIENDSTATE_FLAG_JOINABLE;

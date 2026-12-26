@@ -502,7 +502,7 @@ void __stdcall firing_position_score_cover_edges(
 		// Find a cover corner along a scenario pathfinding edge, or validate a dynamic cover marker.
 		if (!(position->reference.block_or_type & k_dynamic_firing_position_flag))
 		{
-			s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+			s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 			vector3f direction;
 			s_sector_trace_result trace;
 
@@ -518,7 +518,7 @@ void __stdcall firing_position_score_cover_edges(
 					(s_path_trace_result *)&trace, pathfinding, &position->definition->position, NONE,
 					&direction, k_cover_trace_distance, 0) ||
 				!trace.blocked || trace.edge_index == k_pathfinding_edge_none ||
-				!(pathfinding->edges[trace.edge_index].flags_and_surface_index[1] & k_pathfinding_edge_cover_flag))
+				!(pathfinding->edges[trace.edge_index].flag_bytes[1] & k_pathfinding_edge_cover_flag))
 			{
 				continue;
 			}

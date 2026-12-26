@@ -136,7 +136,7 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 		{
 			location->flags |= (long)_sound_location_ambient_flag;
 			location->spatial.velocity = *g_real_math_zero_vector3d;
-			location->spatial.position = *(point3f *)g_real_math_forward3d;
+			location->spatial.position = g_real_math_forward3d->xyz;
 			vector3d_rotate_about_axis((vector3f *)&location->spatial.position, g_real_math_up3d,
 				(real)sin(placement->angle), (real)cos(placement->angle));
 			result = true;
@@ -193,7 +193,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 							short listener_cluster_index = camera->cluster_index;
 							if (listener_cluster_index != NONE)
 							{
-								s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+								s_structure_bsp_tag *bsp = g_loaded_level_section;
 								long audibility_index = sound_find_door_by_portal_reference(bsp, machine->first_portal_reference);
 								if (audibility_index != NONE)
 								{
@@ -201,7 +201,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 									if (door_side != NONE)
 									{
 										// Each portal starts with the back and front cluster indices.
-										object_location.cluster_index = bsp->portals[
+										object_location.cluster_index = ((short const *)bsp->portals)[
 											door_side + (long)k_portal_stride_in_shorts *
 											bsp->portal_references->portal_indices[(word)machine->first_portal_reference]];
 									}
@@ -400,7 +400,7 @@ dword g_sound_audible_clusters[k_maximum_clusters / 32];
 // @retail 0x18cb10
 void sound_audible_clusters_update(void)
 {
-	s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_local_camera *listener;
 	long listener_index;
 

@@ -2091,20 +2091,20 @@ static inline long *hs_frame_allocate_value(long thread_index)
 void __stdcall hs_evaluate_select_conditional_branch(short function_index, long thread_index, bool initialize)
 {
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
-	long *condition = hs_frame_allocate_value(thread_index);
+	script_value *condition = (script_value *)hs_frame_allocate_value(thread_index);
 	long *branch = hs_frame_allocate_value(thread_index);
 	long *value = hs_frame_allocate_value(thread_index);
 	if (initialize)
 	{
-		*condition = 0;
+		condition->long_integer = 0;
 		*branch = NONE;
 		s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
 		s_hs_expression_node *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
+		hs_thread_evaluate_expression(thread_index, &condition->long_integer, name->next_node_index);
 	}
 	else if (*branch == NONE)
 	{
-		if (*(bool *)condition)
+		if (condition->boolean)
 		{
 			s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
 			s_hs_expression_node *name = hs_expression_get(expression->value);
@@ -2232,7 +2232,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 {
 	s_hs_thread *thread = hs_thread_get(thread_index);
 	long *next = hs_frame_allocate_value(thread_index);
-	long *value = hs_frame_allocate_value(thread_index);
+	script_value *value = (script_value *)hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
 	bool *result = (bool *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
 	frame->size++;
@@ -2246,7 +2246,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	}
 	else
 	{
-		bool operand = *(bool *)value;
+		bool operand = value->boolean;
 		if (conjunction)
 			*result = *result && operand;
 		else
@@ -2254,7 +2254,7 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 	}
 	if (*next != NONE && *result == conjunction)
 	{
-		hs_thread_evaluate_expression(thread_index, value, *next);
+		hs_thread_evaluate_expression(thread_index, &value->long_integer, *next);
 		*next = hs_expression_get(*next)->next_node_index;
 	}
 	else
@@ -2284,8 +2284,8 @@ extern s_hs_builtin_signature const g_hs_logical_or_signature =
 void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread_index, bool initialize)
 {
 	s_hs_frame *const *frame_reference = &hs_thread_get(thread_index)->frame;
-	long *delay = hs_frame_allocate_value(thread_index);
-	long *script = hs_frame_allocate_value(thread_index);
+	script_value *delay = (script_value *)hs_frame_allocate_value(thread_index);
+	script_value *script = (script_value *)hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
 	short *state = (short *)((byte *)frame + offsetof(s_hs_frame, data) + frame->size);
 	frame->size += sizeof(short);
@@ -2295,7 +2295,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 	{
 		s_hs_expression_node *expression = hs_expression_get((*frame_reference)->expression_node_index);
 		s_hs_expression_node *name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, delay, name->next_node_index);
+		hs_thread_evaluate_expression(thread_index, &delay->long_integer, name->next_node_index);
 		*state = _hs_delay_read_script;
 	}
 	else
@@ -2310,17 +2310,17 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 			*state = _hs_delay_apply;
 			if (script_expression != NONE)
 			{
-				hs_thread_evaluate_expression(thread_index, script, script_expression);
+				hs_thread_evaluate_expression(thread_index, &script->long_integer, script_expression);
 				return;
 			}
-			*script = NONE;
+			script->long_integer = NONE;
 		}
 		if (*state != _hs_delay_read_script)
 		{
-			if (*(short *)script != NONE)
-				target_thread_index = hs_thread_for_script(*(short *)script);
+			if (script->short_integer != NONE)
+				target_thread_index = hs_thread_for_script(script->short_integer);
 			long delay_value;
-			if (target_thread_index != NONE && (delay_value = *(short *)delay) >= 0)
+			if (target_thread_index != NONE && (delay_value = delay->short_integer) >= 0)
 			{
 				// The game rounds the delay to whole ticks.
 				real seconds = (real)delay_value * k_hs_seconds_per_delay_unit;
@@ -2365,8 +2365,8 @@ PRIVATE inline long hs_delay_ticks(long delay)
 void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_index, bool initialize)
 {
 	s_hs_thread *thread = hs_thread_get(thread_index);
-	long *condition = hs_frame_allocate_value(thread_index);
-	long *interval = hs_frame_allocate_value(thread_index);
+	script_value *condition = (script_value *)hs_frame_allocate_value(thread_index);
+	script_value *interval = (script_value *)hs_frame_allocate_value(thread_index);
 	long *timeout = hs_frame_allocate_value(thread_index);
 	long *start = hs_frame_allocate_value(thread_index);
 	s_hs_frame *frame = hs_thread_get(thread_index)->frame;
@@ -2378,15 +2378,15 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long interval_node_index = test->next_node_index;
 	if (initialize)
 	{
-		// Start the timeout before evaluating either optional argument.
-		*(bool *)condition = false;
+		// The timeout starts before either optional argument is evaluated.
+		condition->boolean = false;
 		*start = g_game_time_globals->game_time;
 		*state = _hs_wait_read_timeout;
-		*(short *)interval = k_hs_default_poll_interval;
+		interval->short_integer = k_hs_default_poll_interval;
 		*timeout = NONE;
 		if (interval_node_index != NONE)
 		{
-			hs_thread_evaluate_expression(thread_index, interval, interval_node_index);
+			hs_thread_evaluate_expression(thread_index, &interval->long_integer, interval_node_index);
 			return;
 		}
 	}
@@ -2408,16 +2408,16 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 	long duration = NONE;
 	if (*timeout != NONE)
 		duration = hs_delay_ticks(*timeout);
-	if (*(bool *)condition || (duration != NONE && g_game_time_globals->game_time >= *start + duration))
+	if (condition->boolean || (duration != NONE && g_game_time_globals->game_time >= *start + duration))
 		hs_thread_return_value(thread_index, 0);
 	else
 	{
 		expression = hs_expression_get(thread->frame->expression_node_index);
 		name = hs_expression_get(expression->value);
-		hs_thread_evaluate_expression(thread_index, condition, name->next_node_index);
+		hs_thread_evaluate_expression(thread_index, &condition->long_integer, name->next_node_index);
 
-		// Wake at the earlier of the next poll and the deadline.
-		long ticks = hs_delay_ticks(*(short *)interval);
+		// The thread wakes at the next poll or the deadline, whichever comes first.
+		long ticks = hs_delay_ticks(interval->short_integer);
 		thread->sleep_until = g_game_time_globals->game_time + (ticks < 1 ? 1 : ticks);
 		if (duration != NONE)
 			thread->sleep_until = *start + duration > thread->sleep_until ? thread->sleep_until : *start + duration;
@@ -2898,13 +2898,13 @@ void __stdcall hs_on_object_deleted(long object_index)
 		globals.iterator.index = NONE;
 		while ((globals.value = (s_hs_global_value *)data_iterator_next_inlined(&globals.iterator)) != NULL)
 		{
-			// Recover the global index and its external bit from the pool slot.
+			// The pool slot gives the global index and its external bit.
 			bool external = (short)globals.iterator.datum_index < k_hs_engine_global_count;
 			long index = globals.iterator.datum_index;
 			if (!external)
 				index -= k_hs_engine_global_count;
 			short global_index = (index & k_hs_global_index_mask) | (external ? k_hs_external_global_flag : 0);
-			// Byte addressing keeps the scenario type load at two bytes.
+			// Byte addressing keeps the scenario type load at two bytes to match the original's code.
 			short type = (global_index & k_hs_external_global_flag) ?
 				g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask]->type :
 				*(short *)(g_scenario->global_data + (global_index & k_hs_global_index_mask) * (long)sizeof(s_hs_global) +
@@ -2930,11 +2930,11 @@ void __stdcall hs_on_object_deleted(long object_index)
 				{
 					if (list_index != NONE)
 					{
-						// Indexing the typed array changes the generated address calculation.
+						// The list address uses byte arithmetic to match the original's code.
 						byte *list = g_object_list_headers->data +
 							(list_index & k_record_pool_index_mask) * (long)sizeof(s_script_object_list);
 
-						// Keep a list that still has other members.
+						// A list with other members stays in use.
 						if (*(short *)(list + (long)offsetof(s_script_object_list, count)) != 0)
 							continue;
 						reference_list_free(g_object_list_references,

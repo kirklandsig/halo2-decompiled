@@ -602,7 +602,7 @@ short __stdcall actor_behavior_retreat_wait_choose(long actor_index, short level
 		source.object_index = threat_object_index;
 		source.link_penalty = 0.0f;
 		source.has_point = true;
-		*(s_path_node_position *)&source.point = threat_state->path_position;
+		source.point = threat_state->path_position;
 		source.start_node_index = threat_state->sector_index;
 		source.ignored_object_index = actor->unit_index;
 

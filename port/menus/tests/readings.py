@@ -368,13 +368,13 @@ def session_player_records_in_the_consoles_layout():
     body = body[:body.index("\n}")]
     assert "record->handicap = (char)controller->handicap;" in body and \
         "team = controller->team;" in body, body
-    # The host tests the low byte of the rule flags checked against the layout above.
+    # The host tests the teams bit in the rule flags checked against the layout above.
     assert VARIANT_FLAGS == 0x48
     host = source_in_numbers("src/session_local_users.cpp")
     body = host[host.index("void network_session_interface_update_player_properties("):]
     body = body[:body.index("\n}")]
     assert re.search(r"if \(team == -1\)\s*properties\.team = team;\s*"
-                     r"else if \(\*\(const byte \*\)&variant->rule_flags & 1\)", body), body
+                     r"else if \(variant->rule_flags & 1\)", body), body
     assert "properties.team = (char)player_index;" in body and "requested_team > 7" in body, body
     # the rule that ends a team game: the teams with an active player are
     # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends it

@@ -1321,7 +1321,7 @@ void network_session_interface_update_player_properties(c_network_game_session *
 					char team = REQUESTED(session, player_index)->team;
 					if (team == NONE)
 						properties.team = team;
-					else if (*(const byte *)&variant->rule_flags & k_variant_teams_flag)
+					else if (variant->rule_flags & k_variant_teams_flag)
 					{
 						if (team < 0)
 							properties.team = k_first_custom_game_team;

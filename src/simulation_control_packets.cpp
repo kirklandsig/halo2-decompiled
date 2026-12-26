@@ -265,23 +265,23 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 
 	// Setting a flag writes a word. Clearing one writes only the low byte.
 	if (input->buttons & k_control_crouch)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_crouch;
+		output->buttons |= k_packet_crouch;
 	else
 		output->low_buttons &= ~k_packet_crouch;
 	if (input->buttons & k_control_jump)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_jump;
+		output->buttons |= k_packet_jump;
 	else
 		output->low_buttons &= ~k_packet_jump;
 	if (input->buttons & k_control_boost)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_boost;
+		output->buttons |= k_packet_boost;
 	else
 		output->low_buttons &= ~k_packet_boost;
 	if (input->buttons & k_control_lower_weapon)
-		*(word *)((byte *)output + (long)offsetof(s_simulation_control_packet, buttons)) |= k_packet_lower_weapon;
+		output->buttons |= k_packet_lower_weapon;
 	else
 		output->low_buttons &= ~k_packet_lower_weapon;
 
-	// Fall back to the current loadout when the requested revision is stale.
+	// A stale weapon request leaves the current loadout in place.
 	if (object_index != NONE)
 	{
 		s_unit_record *object = control_unit_get(object_index);

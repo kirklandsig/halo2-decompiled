@@ -91,7 +91,7 @@ static inline void actor_recovery_get_probe_point(point3f const *point, vector3f
 bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *direction, s_path_search_state *path)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_evasion_structure *bsp = (s_evasion_structure *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_pathfinding_data *pathfinding = NULL;
 	point3f origin;
 	real height;

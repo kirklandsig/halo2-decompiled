@@ -28,8 +28,6 @@ enum
 {
 	k_zoom_restore_after_frames = 15,
 	k_maximum_hold_frames = 0x7f,
-	_slot_signed_in_bit = 4,
-	_profile_recenter_pitch_bit = 3,
 	k_online_session_type_plus_one = 3,
 	k_raise_weapon_on_melee_or_fire = (1 << _input_melee_bit) | (1 << _input_fire_bit),
 	// Bit 22 is secondary fire for the offhand weapon. The gamepad sets neither bit here.
@@ -201,12 +199,10 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			player_control_apply_look_delta(player_record->user_index, input_sample.yaw_delta, input_sample.pitch_delta);
 		if (unit->parent_index == NONE)
 		{
-			// Use the previous frame's movement. The pitch test is one-sided, so any negative delta passes.
+			// Recentering uses the previous frame's movement. Any negative pitch delta passes the test.
 			bool is_recentering_enabled = false;
-			if ((bool)((*(dword *)&g_player_slots[player_record->controller_index] >> _slot_signed_in_bit) & 1))
-				is_recentering_enabled =
-					(bool)((*(dword *)&g_player_slots[player_record->controller_index].settings >>
-						_profile_recenter_pitch_bit) & 1);
+			if ((bool)g_player_slots[player_record->controller_index].signed_in)
+				is_recentering_enabled = (bool)g_player_slots[player_record->controller_index].settings.recenter_pitch;
 			if (is_recentering_enabled &&
 				(real)fabs((double)control_state->movement.i) > k_recenter_movement_threshold &&
 				input_sample.pitch_delta < k_recenter_pitch_threshold && !control_state->has_aim_assist)
@@ -285,14 +281,14 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		}
 	}
 
-	// Publish the same selection and targets to the simulation.
+	// The simulation receives the same selection and targets.
 	player_control_action_set_defaults(action);
 	action->facing_yaw = control_state->facing_yaw;
 	action->facing_pitch = control_state->facing_pitch;
 	action->flags = control_state->interaction_flags;
 	action->buttons = control_state->action_buttons;
 	action->desired_weapons.bits = *(long *)&control_state->weapon_set_identifier;
-	*(word *)&action->next_grenade_index = control_state->next_grenade_index;
+	action->next_grenade_index = control_state->next_grenade_index;
 	action->zoom_bits = control_state->desired_zoom_level;
 	action->throttle_i = control_state->movement.i;
 	action->throttle_j = control_state->movement.j;

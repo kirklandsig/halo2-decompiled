@@ -181,7 +181,7 @@ PRIVATE __forceinline s_clump *actor_point_next_group(s_actor_point_request *req
 		{
 			group = (s_clump *)(pool->data + pool->size * index);
 			request->datum_index = index;
-			request->iterator_index = (*(short *)group << 16) | index;
+			request->iterator_index = (group->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
@@ -485,7 +485,7 @@ void actor_refresh_movement_state(long actor_index)
 	else
 	{
 		// Sample the unit before checking which vehicle controls it.
-		byte *general_flags = (byte *)character_general_settings_get(actor->character_index);
+		s_actor_creation_definition *general_settings = character_general_settings_get(actor->character_index);
 		s_unit_record *object = (s_unit_record *)moving_object_get(actor->unit_index);
 		long parent_index = object->parent_index;
 		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
@@ -494,7 +494,7 @@ void actor_refresh_movement_state(long actor_index)
 		point3f point;
 		unit_get_body_marker_position(actor->unit_index, &point);
 		motion->submerged_flag = location_point_in_zone_inline(&motion->object_location, &point, NULL);
-		actor->is_flying = (*general_flags & k_character_flying_flag) != 0 ||
+		actor->is_flying = (general_settings->flags & k_character_flying_flag) != 0 ||
 			(type == _object_kind_biped && ((s_biped_record *)moving_object_get(actor->unit_index))->physics_mode == _biped_physics_flying);
 		actor->is_driver = false;
 		motion->is_passenger = 0;
@@ -827,7 +827,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 	{
 		s_character_definition *definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
 		long unit_index = NONE, swarm_index = NONE;
-		byte *general_flags = (byte *)character_general_settings_get(character_index);
+		s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
 		s_squad_placement_definition *squad = squad_index == NONE ? NULL :
 			(s_squad_placement_definition *)(g_scenario->squad_data + (squad_index & 0xffff) * sizeof(s_squad_placement_definition));
 
@@ -846,18 +846,18 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 				{
 					character_index = definition->substitute_character_index;
 					definition = (s_character_definition *)g_tag_instances[character_index & 0xffff].bytes;
-					general_flags = (byte *)character_general_settings_get(character_index);
+					general_settings = character_general_settings_get(character_index);
 				}
 			}
 		}
-		if (general_flags)
+		if (general_settings)
 		{
 			bool start_inactive = false;
 			if (squad)
 				start_inactive = (squad->flags >> k_start_inactive_bit) & 1;
 
 			// A swarm supplies its own creatures. A single unit needs a model and a loadout.
-			if (*general_flags & k_character_swarm_flag)
+			if (general_settings->flags & k_character_swarm_flag)
 			{
 				swarm_index = swarm_create_from_placement(character_index, (s_swarm_placement const *)placement);
 			}
@@ -1048,8 +1048,8 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 		long weapon = object_new_from_placement(placement);
 		if (weapon != NONE)
 		{
-			byte *general_flags = (byte *)character_general_settings_get(character_index);
-			if (!((*general_flags & k_character_try_offhand_flag) && unit_give_weapon(unit_index, weapon, _give_weapon_offhand)) &&
+			s_actor_creation_definition *general_settings = character_general_settings_get(character_index);
+			if (!((general_settings->flags & k_character_try_offhand_flag) && unit_give_weapon(unit_index, weapon, _give_weapon_offhand)) &&
 				!unit_give_weapon(unit_index, weapon, _give_weapon_best_immediate))
 				object_request_deletion(weapon);
 		}
@@ -1090,11 +1090,11 @@ void actor_run_behavior_tick(long actor_index)
 		actor_update_threat_and_friendly_fire(actor_index);
 		actor_update_timers(actor_index);
 
-		// Clear last tick's orders but keep the movement goal.
+		// The movement goal survives when last tick's orders are cleared.
 		s_actor_view *current = actor_get(actor_index);
 		memset(&current->aiming_mode, 0, offsetof(s_actor_view, goal_type) - offsetof(s_actor_view, aiming_mode));
-		*(long *)&current->requested_animation_mode = NONE;
-		*(short *)current->axis_override = NONE;
+		current->requested_animation_mode = NONE;
+		current->axis_override = NONE;
 		command_script_update_queue(actor_index);
 		actor_behavior_run_decision_step(actor_index);
 		actor_behavior_current_tick(actor_index);
@@ -1430,7 +1430,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 					delay = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0, k_death_fire_minimum_seconds, k_death_fire_maximum_seconds);
 				long ticks = game_time_seconds_to_ticks(delay);
 				unit_force_buttons_for_ticks(actor->unit_index, (short)ticks, k_death_fire_buttons);
-				*(byte *)&((s_unit_record *)unit)->weapon_drop_ticks = (byte)ticks;
+				((s_unit_record *)unit)->weapon_drop_ticks = (byte)ticks;
 			}
 		}
 	}
@@ -1440,7 +1440,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		s_character_grenade_settings *grenade_options = (s_character_grenade_settings *)character_grenade_settings_get(actor->character_index,
 			unit->selected_grenade_type);
 
-		// Save both held weapons before deciding which grenades and ammunition to leave.
+		// The actor records both weapons in hand before adjusting the drops.
 		long weapons[k_unit_hand_count];
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
 		{
@@ -1458,8 +1458,8 @@ void actor_remove_and_adjust_drops(long actor_index)
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
 
-		// Both hands use the active weapon's settings. Apply the fraction first, then any
-		// round count as the first magazine's total, leaving the other magazine empty.
+		// Both hands use the active weapon's settings. A round count overrides the fraction,
+		// puts all rounds in the first magazine and leaves the other magazine empty.
 		if (weapon_options)
 		{
 			for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -1490,7 +1490,7 @@ void actor_remove_and_adjust_drops(long actor_index)
 		}
 	}
 
-	// Count the loss while the actor still belongs to its clump.
+	// The clump counts the loss before the actor leaves.
 	if (actor->clump_index != NONE)
 	{
 		s_clump *clump = (s_clump *)clump_get_by_index(actor->clump_index);

@@ -1589,7 +1589,7 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
 	// A sustained approach can trigger entry even before the actor faces the marker.
 	if (approach.approaching)
 	{
-		// Keep the increment on a short pointer so the load stays 16 bits.
+		// The increment uses a short pointer for a 16-bit load to match the original's code.
 		++*(short *)((byte *)selection + (long)offsetof(s_seat_selection, approach_ticks));
 		if ((real)selection->approach_ticks * g_game_time_globals->seconds_per_tick >= k_seat_approach_seconds)
 			goto submit_request;

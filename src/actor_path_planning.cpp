@@ -161,9 +161,9 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 			}
 			else if (actor->goal_type == _goal_firing_position)
 			{
-				long general_settings = character_general_settings_get(actor->character_index);
+				s_actor_creation_definition *general_settings = character_general_settings_get(actor->character_index);
 
-				if (!general_settings || (*(byte *)general_settings & k_character_flying_flag) ||
+				if (!general_settings || (general_settings->flags & k_character_flying_flag) ||
 					!(firing_position_resolve_reference(actor->firing_position_reference)->flags & k_firing_position_standing_flag))
 				{
 					break;
@@ -327,7 +327,7 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
-// Resolve the destination before searching. Direct goals and flying perches select a flight route.
+// Resolves the destination before searching. Direct goals and flying perches select a flight route.
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
 {
 	switch (actor->goal_type)
@@ -348,7 +348,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 		s_firing_position_definition_view *target = firing_position_resolve_reference(actor->firing_position_reference);
 		if (!target)
 			return false;
-		actor->destination = *(s_path_node_position *)target;
+		actor->destination = target->point;
 		actor->destination_node = target->sector_index;
 		actor->destination_radius = 0.0f;
 		break;
@@ -358,7 +358,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 		s_firing_position_definition_view *target = firing_position_resolve_reference(actor->firing_position_reference);
 		if (!target)
 			return false;
-		actor->destination = *(s_path_node_position *)target;
+		actor->destination = target->point;
 		actor->destination_node = NONE;
 		actor->destination_radius = 0.0f;
 		*direct = true;
@@ -375,7 +375,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 		// Without perch movement the previous destination stays in effect.
 		if (movement->flags & k_movement_perch_flag)
 		{
-			actor->destination = *(s_path_node_position *)target;
+			actor->destination = target->point;
 			actor->destination_node = target->sector_index;
 			actor->destination_radius = 0.0f;
 			if (movement->flags & k_movement_flight_flag)
@@ -448,9 +448,9 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 				/* A perched unit that can take off switches to flight. */
 				if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 				{
-					byte *general_flags = (byte *)character_general_settings_get(actor->character_index);
+					s_actor_creation_definition *general_settings = character_general_settings_get(actor->character_index);
 					s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
-					if (general_flags && !(*general_flags & k_character_flying_flag) && movement && (movement->flags & k_movement_flight_flag))
+					if (general_settings && !(general_settings->flags & k_character_flying_flag) && movement && (movement->flags & k_movement_flight_flag))
 						route_mode = _route_flight;
 				}
 			}

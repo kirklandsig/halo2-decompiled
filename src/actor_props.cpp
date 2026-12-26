@@ -288,7 +288,7 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 			}
 			if (direction && actor->unit_index != NONE && !unit_animation_blocks_new_action(actor->unit_index))
 			{
-				point2f planar_direction = *(point2f const *)direction;
+				point2f planar_direction = direction->xy;
 				if (normalize2d(&planar_direction) != 0.f)
 				{
 					real facing_cosine = actor->forward.i * planar_direction.x + actor->forward.j * planar_direction.y;
@@ -1384,7 +1384,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 		long controlling_actor_index = NONE;
 		if ((1 << object->type) & k_object_unit_mask)
 		{
-			// Keep the separate read used by the original compiler.
+			// The actor index is read separately to match the original's code.
 			long unused_actor_index = object->actor_index;
 			unit = (long)object;
 			if (object->actor_index != NONE)
@@ -1575,7 +1575,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 				enemy_state->leaf_index = body_state->leaf_index;
 				enemy_state->cluster_and_bsp = body_state->cluster_and_bsp;
 				enemy_state->sector_index = body_state->sector_index;
-				*(s_path_node_position *)&enemy_state->path_point = *(s_path_node_position *)&body_state->path_point;
+				enemy_state->path_position = body_state->path_position;
 				long combat_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_body_visit_request_seconds);
 				actor_behavior_queue_request(actor_index, _behavior_ally_body, (short)combat_request_ticks,
 					k_reaction_priority, _behavior_combat, _behavior_vehicle_combat, _insertion_after);
@@ -1644,7 +1644,7 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 							shooter_state->location = ((s_object_common_datum const *)root)->location;
 							s_path_node_position ground_point;
 							shooter_state->sector_index = path_find_sector_below(&projectile_position, &ground_point, pathfinding_get_current_block());
-							*(s_path_node_position *)&shooter_state->path_point = ground_point;
+							shooter_state->path_position = ground_point;
 						}
 
 						// Only a shooter already tracked before the knowledge update gets a search

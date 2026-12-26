@@ -25,7 +25,7 @@ struct s_script_item
 };
 CHECK_OFFSET(s_script_item, item_flags, 0x12c);
 
-// Inline in the recursive scale change. Two files had a copy of this under one name, and the linker kept this form.
+// Forced inline in the recursive scale change to match the original's code.
 PRIVATE __forceinline s_object_common_datum *scripted_object_get(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);

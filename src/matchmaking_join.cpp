@@ -38,13 +38,13 @@ void matchmaking_follow_leader(c_session_state *context)
 	c_network_game_session *match = context->owner->match_session;
 	s_session_join_destination destination;
 
-	// Keep both live tests. The destination check also tests the party state in the original.
+	// The party state is tested twice to match the original's code.
 	if (session_state_is_live(party) && network_session_has_join_target(party))
 	{
 		long match_state = match->state;
 		memcpy(&destination, &party->join_destination, sizeof(party->join_destination));
 
-		// Close any other match; skip joining if this machine is already in the target match.
+		// The machine leaves any other match and skips joining if already in the target match.
 		if (match_state != _network_session_state_none)
 		{
 			const s_session_id *match_id = NULL;
@@ -67,7 +67,7 @@ void matchmaking_follow_leader(c_session_state *context)
 			{
 				if (party->player_mask & (1 << player_index))
 				{
-					// The volatile read keeps a separate lookup for each occupied slot.
+					// The local member index is read for each occupied slot to match the original's code.
 					long local_member = *(const volatile long *)&party->local_member_index;
 					if (party->players[player_index].member_index == local_member)
 					{
@@ -80,7 +80,7 @@ void matchmaking_follow_leader(c_session_state *context)
 				player_index++;
 			} while (player_index < MAXIMUM_PLAYERS_PER_SESSION);
 
-			// Identify this machine's party. The host finds reserved places by player ID.
+			// The host finds the party's reserved places by player ID.
 			if (local_count > 0)
 			{
 				const s_session_id *party_id = NULL;

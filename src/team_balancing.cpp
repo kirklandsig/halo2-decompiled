@@ -530,7 +530,7 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize, long *team_indices)
 {
-	// Build each party in descending weight order.
+	// Each party lists its players in descending order of weight.
 	s_balance_party parties[k_maximum_parties];
 	long i;
 	for (i = 0; i < player_count; i++)
@@ -558,7 +558,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 		}
 	}
 
-	// Reject an overfull team before trying swaps.
+	// An overfull team rules out the initial assignment before any swaps.
 	s_balance_problem problem;
 	bool result = false;
 	if (balance_teams_greedy(&problem, team_count, &pool, maximum_team_size))
@@ -571,7 +571,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 		if (!optimize || !optimizer.optimize(&problem.solution))
 			solution = &problem.solution;
 
-		// Return team numbers in the caller's original player order.
+		// Team numbers follow the caller's original player order.
 		for (long team = 0; team < solution->team_count; team++)
 		{
 			s_balance_party const *members = &solution->teams[team].roster;

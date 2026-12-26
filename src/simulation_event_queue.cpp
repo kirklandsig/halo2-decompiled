@@ -286,7 +286,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 
 // Queues controls for the actors in the mask in every client's view, after the player slots.
 // Preparing controls clears the dry-fire flags it reports.
-// Keep the destination byte-based in both loops so the compiler copies the packet unaligned.
+// Both loops use byte addresses for unaligned packet copies to match the original's code.
 // @retail 0x69b50
 void simulation_world_distribute_actor_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {

@@ -15,12 +15,6 @@ enum
 	k_default_swarm_creature_count = 10
 };
 
-// The spawn test uses only the low byte of the general flags.
-struct s_swarm_character_flags
-{
-	byte flags;
-};
-
 // Creates a swarm and spawns its creatures at the given placement. Requires the character's swarm flag
 // and a creature definition. A nonpositive count selects the default swarm size.
 // Returns the swarm handle if even one creature joins and NONE otherwise.
@@ -29,7 +23,7 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 {
 	long swarm_handle = NONE;
 	s_character_definition *character = character_definition_get(character_index);
-	if (((s_swarm_character_flags *)character_general_settings_get(character_index))->flags & k_character_swarm_flag &&
+	if (character_general_settings_get(character_index)->flags & k_character_swarm_flag &&
 		character->creature_definition_index != NONE)
 	{
 		swarm_handle = record_pool_allocate(g_swarms);

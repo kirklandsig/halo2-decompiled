@@ -312,8 +312,9 @@ PRIVATE bool actor_direction_is_within_cone(real cosine, vector3f const *referen
 	}
 	else
 	{
-		vector2f aim_horizontal = *(vector2f const *)aim;
-		point2f reference_horizontal = *(point2f const *)reference;
+		vector2f aim_horizontal;
+		aim_horizontal.xy = aim->xy;
+		point2f reference_horizontal = reference->xy;
 		if (normalize2d_fast(&aim_horizontal) > 0.f &&
 			normalize2d(&reference_horizontal) > 0.f)
 		{
@@ -1018,7 +1019,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 {
 	bool result = false;
 	s_actor_looking_view *actor = actor_looking_get(actor_index);
-	s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_pathfinding_data *pathfinding = NULL;
 	if (structure->pathfinding_count > 0)
 		pathfinding = structure->pathfinding;
@@ -1038,8 +1039,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 				s_path_trace_result trace;
 				path_trace_sectors(actor->path_location.sector_index, NULL, &trace, pathfinding,
 					origin, NONE, &forward, k_blocked_ahead_distance, 0);
-				// The trace reports blockage in its first byte even when its return value is ignored.
-				bool blocked = *(byte *)&trace.blocked != 0;
+				bool blocked = trace.blocked != false;
 				if (blocked)
 				{
 					// Score each eighth turn by its clear distance and alignment.
@@ -1055,7 +1055,7 @@ PRIVATE bool actor_find_open_direction(long actor_index, s_actor_direction_speci
 						vector3d_apply_axis_rotation(&directions[turn], g_real_math_up3d, (real)sin(angle), (real)cos(angle));
 						path_trace_sectors(actor->path_location.sector_index, NULL, &trace, pathfinding,
 							origin, NONE, &directions[turn], k_open_direction_distance, 0);
-						blocked = *(byte *)&trace.blocked != 0;
+						blocked = trace.blocked != false;
 						if (blocked)
 						{
 							real distance = trace.distance;
@@ -1284,7 +1284,7 @@ void actor_update_looking(long actor_index)
 			{
 			case _actor_look_default:
 			case _actor_look_idle:
-				// Keep the eyes on the aim while engaged or unable to glance around.
+				// The actor looks where it aims while engaged or unable to glance around.
 				if (actor->aiming_mode >= _actor_aim_to_fire || actor->threat_level >= _threat_remembered ||
 					(actor->activity_mode >= _activity_alert && actor->is_moving) ||
 					!actor_can_choose_idle_direction(actor_index) ||
@@ -1359,8 +1359,8 @@ void actor_update_looking(long actor_index)
 					goto turn_done;
 				}
 				/* Aiming over 20 degrees to the other side triggers a request to switch perch sides. */
-				point2f aiming = *(point2f const *)&actor->aiming_direction;
-				point2f forward = *(point2f const *)&actor->forward;
+				point2f aiming = actor->aiming_direction.xy;
+				point2f forward = actor->forward.xy;
 				if (normalize2d(&aiming) > 0.f && normalize2d(&forward) > 0.f)
 				{
 					real yaw = vector2f_signed_angle_between((vector2f *)&forward, (vector2f *)&aiming);
@@ -1390,7 +1390,7 @@ turn_done:
 	actor->output_reference = actor->reference_vector;
 	actor->output_aiming = actor->aiming_direction;
 	actor->output_looking = actor->looking_direction;
-	// Keep the separate lookup for the facing flag in the original compiler.
+	// The facing flag uses a separate actor lookup to match the original's code.
 	s_actor_looking_view *output = actor_looking_get(actor_index);
 	if (actor->requires_precise_facing)
 		output->output_flags |= (long)k_precise_facing_flag;

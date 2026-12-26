@@ -630,7 +630,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 continue;
             vector3f difference;
             vector3d_from_points3d(position, &center, &difference);
-            /* Count vertical separation twice when testing the sphere against the search radius. */
+            /* The radius test doubles vertical separation before squaring it. */
             real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
             if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
@@ -1002,7 +1002,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 	long current_edge = edge_index;
 	for (;;)
 	{
-		/* Find the open side of the current edge and stop if a portal leads to another open sector. */
+		/* A portal to another open sector ends the walk at the previous vertex. */
 		s_pathfinding_edge const *edge = &pathfinding->edges[current_edge];
 		bool first_open = path_edge_sector_is_open(pathfinding, edge, 0);
 		long node_index = edge->nodes[!first_open];
@@ -1013,7 +1013,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		s_pathfinding_node const *node = &pathfinding->nodes[node_index];
 		if (previous_vertex != NONE)
 		{
-			short surface_index = *(short const *)(edge->flags_and_surface_index + 2);
+			short surface_index = edge->surface_index;
 			if (surface_index != NONE && pathfinding->surface_count > 0)
 			{
 				s_pathfinding_edge const *portal = &pathfinding->edges[pathfinding->surfaces[surface_index].index];
@@ -1095,7 +1095,7 @@ bool path_find_boundary_corner(s_pathfinding_data const *pathfinding, byte const
 		}
 		if (first_vertex == NONE)
 		{
-			if (edge->flags_and_surface_index[0] & 0x40)
+			if (edge->flag_bytes[0] & 0x40)
 			{
 				*result = *(point2f const *)&pathfinding->vertices[vertex];
 				return true;
@@ -1296,7 +1296,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 	   Written this way to match the original's code. */
 	real source_radius = query->source.radius;
 	real radius = source_radius + 0.05;
-	s_pathfinding_data *data = (s_pathfinding_data *)pathfinding_get_current_block();
+	s_pathfinding_data *data = pathfinding_get_current_block();
 	if (data)
 	{
 		if (count > 1)

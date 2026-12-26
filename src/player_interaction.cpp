@@ -573,7 +573,7 @@ void player_interaction_consider_weapon(long object_index, long player_index, s_
 	s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 	bool objective = definition->objective_type != k_no_weapon_objective;
 	real radius = unit->bounds_radius + (objective ? k_objective_extra_reach : 0.0f) + k_item_touch_distance;
-	if (!(*(dword *)&weapon->item_flags & k_item_carried_flag) && weapon->ignore_object_index != player->unit_index)
+	if (!(weapon->item_flags & k_item_carried_flag) && weapon->ignore_object_index != player->unit_index)
 	{
 		vector3f delta;
 		vector3d_from_points3d(&unit->bounds_center, &((s_object_common_datum *)weapon)->bounds_center, &delta);
@@ -1366,11 +1366,6 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 	}
 }
 
-struct s_player_configuration_copy
-{
-	dword words[sizeof(s_player_settings_block) / sizeof(dword)];
-};
-
 // Reapplies each player's stored configuration after the teams in play change.
 // A change of team can kill the player's unit.
 // @retail 0x1523c0
@@ -1383,9 +1378,9 @@ void players_reapply_configurations()
 	byte *player;
 	while ((player = data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		s_player_configuration_copy configuration;
+		s_player_settings_block configuration;
 		memcpy(&configuration, &((s_player_datum *)player)->submitted_settings, sizeof(configuration));
-		player_set_configuration(iterator.datum_index, configuration.words);
+		player_set_configuration(iterator.datum_index, &configuration);
 	}
 }
 
@@ -1454,25 +1449,19 @@ long weapon_create_from_loadout(s_saved_weapon_state const *state, long owner_in
 	return weapon_index;
 }
 
-struct s_level_movement
-{
-	real i;
-	real j;
-};
-
 // Snaps a walking player's facing along or across the movement direction. Recomputes the horizontal
 // input to keep the same world direction and limits its length to one. The output always has zero lift.
 // @retail 0x150400
 void player_align_facing_to_movement(long player_index, vector3f const *forward, vector3f const *movement,
 	vector3f *new_forward, vector3f *new_movement)
 {
-	// Keep the parameter addresses so the original compiler uses the same stack slots.
+	// Taking the parameter addresses preserves the stack slots to match the original's code.
 	vector3f const *const *forward_reference = &forward;
 	vector3f *const *new_forward_reference = &new_forward;
 	vector3f *const *new_movement_reference = &new_movement;
 	s_player_datum *player = interaction_player_get(player_index);
 	vector3f facing = *(*forward_reference);
-	s_level_movement xy = *(s_level_movement const *)movement;
+	point2f xy = movement->xy;
 	if (player_is_walking(player_index))
 	{
 		s_object_common_datum *unit = interaction_object_get(g_object_headers, player->unit_index);
@@ -1491,9 +1480,9 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 		world.k += axis_left->k * move_j;
 		unit_snap_facing_to_axis(&world, *forward_reference, &unit->forward, false, &facing, NULL);
 		vector3f_get_level_forward_and_left(&facing, &unit->forward, &axes);
-		xy.i = axes.forward.j * world.j + axes.forward.k * world.k + axes.forward.i * world.i;
-		xy.j = axes.left.k * world.k + axes.left.j * world.j + axes.left.i * world.i;
-		real square = xy.j * xy.j + xy.i * xy.i;
+		xy.x = axes.forward.j * world.j + axes.forward.k * world.k + axes.forward.i * world.i;
+		xy.y = axes.left.k * world.k + axes.left.j * world.j + axes.left.i * world.i;
+		real square = xy.y * xy.y + xy.x * xy.x;
 		if (square > 1.0f)
 		{
 #if GAME_BUILD
@@ -1502,13 +1491,13 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 #else
 			real inverse = 1.0f / (real)sqrt(square);
 #endif
-			xy.i *= inverse;
-			xy.j *= inverse;
+			xy.x *= inverse;
+			xy.y *= inverse;
 		}
 	}
 	**new_forward_reference = facing;
-	(*new_movement_reference)->j = xy.j;
-	(*new_movement_reference)->i = xy.i;
+	(*new_movement_reference)->j = xy.y;
+	(*new_movement_reference)->i = xy.x;
 	(*new_movement_reference)->k = 0.0f;
 }
 
@@ -1567,7 +1556,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 {
 	s_player_datum *player = interaction_player_get(player_index);
 
-	// Keep the two reads separate for the original compiler.
+	// The unit index is read twice to match the original's code.
 	long controlled_unit_index = player->unit_index;
 	long player_unit_index = player->unit_index;
 
@@ -1597,14 +1586,13 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	control.desired_heading = desired_heading;
 	control.throttle = projected_movement;
 
-	// Transfer the pressures as floats and the selections as packed words.
 	*(real *)&control.main_fire_pull = input->main_weapon_pressure;
 	*(real *)&control.offhand_fire_pull = input->offhand_weapon_pressure;
-	*(dword *)&control.weapons = *(dword const *)&input->desired_weapons;
-	*(word *)&control.grenade_index = *(word const *)&input->next_grenade_index;
-	*(word *)&control.magnification_step = input->zoom_bits;
-	*(dword *)&control.stance_name = _animation_mode_default;
-	*(word *)&control.aiming_mode = _unit_aim_default;
+	control.weapons = input->desired_weapons;
+	control.grenade_index = input->next_grenade_index;
+	control.magnification_step = input->desired_zoom_level;
+	control.stance_name = _animation_mode_default;
+	control.aiming_mode = _unit_aim_default;
 	memcpy(&control.tail, &input->target_object_index, sizeof(control.tail));
 
 	dword *flags = &((s_unit_record *)interaction_object_get(g_object_headers, unit_index))->state_flags;

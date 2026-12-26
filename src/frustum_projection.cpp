@@ -542,18 +542,6 @@ struct s_projection_clip_bounds
 	real margin;
 };
 
-struct s_structure_plane_block_view
-{
-	byte unknown00[0xc];
-	s_plane *planes;
-};
-
-struct s_structure_planes_view
-{
-	byte unknown00[0x18];
-	s_structure_plane_block_view *block;
-};
-
 /* Returns the signed distance in units of the ray direction, or zero for a parallel ray. */
 PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const *direction,
 	s_plane const *plane)
@@ -599,7 +587,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 	long edge_count;
 	if (source->plane_index != NONE)
 	{
-		s_plane const *plane = &((s_structure_planes_view *)g_loaded_level_section)->block->planes[source->plane_index];
+		s_plane const *plane = (s_plane const *)&g_loaded_level_section->bsp->planes[source->plane_index];
 		for (long i = 0; i < k_frustum_corner_count; i++)
 		{
 			real fraction = ray_get_plane_distance(&source->corners[_pyramid_tip], &source->edges[i], plane);

@@ -7,7 +7,7 @@
 #include "layout_checks.h"
 
 struct s_sound_listener_rotation;
-struct s_sound_portal_bsp;
+struct s_structure_bsp_tag;
 union point3f;
 
 /* The azimuths bound the audible arc in radians. For each speaker the driver scales
@@ -38,7 +38,7 @@ CHECK_OFFSET(s_sound_environment, angles, 0xc);
    Scale is one minus that height and can be negative. For portal_index NONE or a portal at
    least radius away, use a full circle with offset zero and scale 1 inside, 0 outside. */
 void __fastcall sound_portal_compute_angles(
-	s_sound_listener_rotation const *listener, s_sound_portal_bsp const *bsp, long portal_index,
+	s_sound_listener_rotation const *listener, s_structure_bsp_tag const *bsp, long portal_index,
 	point3f const *point, real radius, bool reverse, s_sound_portal_angles *angles);
 
 #endif

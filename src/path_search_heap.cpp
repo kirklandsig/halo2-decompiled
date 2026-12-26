@@ -15,7 +15,7 @@
 void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
 	s_path_source const *source, long avoidance_cache_address)
 {
-	s_evasion_structure *bsp;
+	s_structure_bsp_tag *bsp;
 	s_pathfinding_data *pathfinding;
 
 	state->destination_valid = 0;
@@ -31,7 +31,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 		state->location.exclusion_mask = 0;
 		state->location.entry_count = 0;
 	}
-	bsp = (s_evasion_structure *)g_loaded_level_section;
+	bsp = g_loaded_level_section;
 	pathfinding = NULL;
 	if (bsp->pathfinding_count > 0)
 	{

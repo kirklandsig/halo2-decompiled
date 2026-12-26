@@ -37,7 +37,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 		if (g_scenario_loaded_structure == requested_index && previous_index == requested_index)
 			return true;
 
-		/* Notify subsystems of the pending switch and leave the active BSP. */
+		/* Subsystems hear about the switch before the game leaves the active BSP. */
 		for (dword subsystem_index = 0; subsystem_index < k_game_subsystem_count; subsystem_index++)
 		{
 			if (g_game_subsystem_callback_table[subsystem_index].before_bsp_change)
@@ -49,7 +49,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			bsp_index = g_current_game->active_bsp_index;
 		}
 
-		/* Clear and optionally unload the previously loaded structure BSP. */
+		/* The old BSP can stay in the cache after the game clears its pointers. */
 		if (g_scenario_loaded_structure != NONE && g_scenario_loaded_structure != requested_index)
 		{
 			if (unload_previous)
@@ -64,28 +64,27 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 			g_structure_bsp3d = NULL;
 		}
 
-		/* Load the requested structure BSP and bind its lightmap and collision data. */
+		/* The new BSP supplies the lightmap and collision data. */
 		bool loaded = true;
 		if (g_scenario_loaded_structure != requested_index)
 		{
-			byte *reference = g_scenario->structures + requested_index * k_structure_bsp_reference_size;
+			s_structure_bsp_reference *reference = (s_structure_bsp_reference *)(g_scenario->structures +
+				requested_index * k_structure_bsp_reference_size);
 			g_loaded_level_section = NULL;
 			g_level_baked_lighting = NULL;
 			g_structure_collision_bsp = NULL;
 			g_structure_bsp3d = NULL;
 			g_scenario_loaded_structure = requested_index;
-			if (cache_files_load_structure_bsp((s_structure_bsp_reference *)reference))
+			if (cache_files_load_structure_bsp(reference))
 			{
-				structure_bsp_build_instance_shapes(*(long *)(reference + (long)offsetof(s_structure_bsp_reference, bsp_tag_index)));
-				long lightmap_index = *(long *)(reference + (long)offsetof(s_structure_bsp_reference, lightmap_tag_index));
+				structure_bsp_build_instance_shapes(reference->bsp_tag_index);
+				long lightmap_index = reference->lightmap_tag_index;
 				if (lightmap_index != NONE)
 					g_level_baked_lighting = (s_lightmap_tag_view *)g_tag_instances[lightmap_index & 0xffff].bytes;
 				else
 					g_level_baked_lighting = NULL;
-				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[
-					*(long *)(reference + (long)offsetof(s_structure_bsp_reference, bsp_tag_index)) & 0xffff].bytes;
-				g_structure_collision_bsp = *(s_collision_surface_list **)
-					((byte *)g_loaded_level_section + (long)offsetof(s_structure_bsp_tag, bsp));
+				g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances[reference->bsp_tag_index & 0xffff].bytes;
+				g_structure_collision_bsp = (s_collision_surface_list *)g_loaded_level_section->bsp;
 				g_structure_bsp3d = (s_bsp3d *)g_structure_collision_bsp;
 			}
 			else
@@ -99,7 +98,7 @@ bool __stdcall structure_change(short bsp_index, bool unload_previous)
 		if (bsp_index != requested_index)
 			game_bsp_begin();
 	finish_change:
-		// Exclude the time spent switching BSPs from the next frame, even if loading failed.
+		// Time spent switching BSPs never counts toward the next frame, even if loading failed.
 		g_main_time_last_frame_vblank_count = g_counters_storage.current;
 		result = loaded;
 	}

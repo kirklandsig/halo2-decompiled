@@ -1247,8 +1247,8 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
-		// In a team game the place belongs to the team. Keep byte addressing here and for
-		// appearance so the compiler forms both addresses from the same player base.
+		// In a team game the place belongs to the team. Byte offsets from the same player
+		// address locate the team and appearance to match the original's code.
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{
@@ -1356,7 +1356,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 		s_scoreboard_player_entry const *entry = &panel.players[player];
 
 		// A missing icon leaves a cell for the background to fill.
-		if (*(short const *)&entry->row.icon.text[0] == _score_icon_none)
+		if (entry->row.icon.text[0] == _score_icon_none)
 			DRAW_CELL_BACKGROUND(entry->row.icon);
 		DRAW_CELL_BACKGROUND(entry->row.place);
 		DRAW_CELL_BACKGROUND(entry->row.name);
@@ -1369,8 +1369,8 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 			score_panel_draw_row_border((s_engine_border_state const *)entry);
 	}
 
-	// Use a common font and shadow for every text cell.
-	s_default_color_view const *backdrop_tint = g_color_argb_black;
+	// All text cells share a font and shadow.
+	color4f const *backdrop_tint = (color4f const *)g_color_argb_black;
 	color4f const *label_tint = g_color_argb_white;
 	font_get(g_font_index_table[k_scoreboard_font]);
 	g_text_draw_state.font = k_scoreboard_font;
@@ -1378,7 +1378,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	if (backdrop_tint)
 	{
 		g_text_draw_state.shadow = true;
-		g_text_draw_state.drop_shadow_tint = *(color4f const *)backdrop_tint;
+		g_text_draw_state.drop_shadow_tint = *backdrop_tint;
 	}
 	else
 		g_text_draw_state.shadow = false;

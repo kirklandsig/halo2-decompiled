@@ -381,7 +381,7 @@ bool player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_no
 	return result;
 }
 
-// Restore progress for players with controllers. Signed-out players start with a blank profile.
+// Restores hint progress for players with controllers. Signed-out players start with a blank profile.
 // @retail 0x1e73b0
 void player_hint_state_load_profiles()
 {
@@ -397,7 +397,7 @@ void player_hint_state_load_profiles()
 				s_player_profile profile;
 				long profile_index;
 				s_player_slot_view *slot = (s_player_slot_view *)&g_player_slots[player->controller_index];
-				if (slot && (*(byte *)slot & _player_slot_flag_signed_in))
+				if (slot && (slot->flags & _player_slot_flag_signed_in))
 				{
 					profile = slot->profile;
 					profile_index = slot->profile_index;
@@ -411,7 +411,7 @@ void player_hint_state_load_profiles()
 					profile.hint_progress, sizeof(profile.hint_progress));
 				g_player_hint_globals->players[local_index].profile_index = profile_index;
 
-				// Restore four transitions at a time, keeping the original unrolled loop.
+				// The loop resets four hints at a time to match the original's code.
 				for (long i = 0; i < k_player_hint_count; i += 4)
 				{
 					g_player_hint_globals->players[local_index].transitions[i].ticks = 0;

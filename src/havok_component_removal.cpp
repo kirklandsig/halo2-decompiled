@@ -6,12 +6,12 @@
 #include "model_tag.h"
 #include "object_tag_definitions.h"
 #include "unit_record.h"
-#include "physics_model_blocks.h"
 #include "havok_components.h"
 #include "havok_world_object_dispatch.h"
 #include "globals.h"
 #include "havok_constraint_manager.h"
 #include "havok_constraint_entities.h"
+#include "physics_model_blocks.h"
 
 #define k_component_tracks_contacts_flag 1
 #define k_phantom_biped_carrier_flag 0x1000000
@@ -79,19 +79,19 @@ void havok_component_remove_from_world(s_havok_component *component)
 		s_object_common_datum *owner_object = (s_object_common_datum *)
 			((s_havok_overlap_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
 		byte *tag_data = (byte *)g_tag_instances[owner_object->definition_index & 0xffff].data;
-		// Follow the object's model reference to the physics model that defines the phantoms.
+		// The object's model links to the physics model that defines the phantoms.
 		tag_data = (byte *)g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & 0xffff].data;
 		tag_data = (byte *)g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & 0xffff].data;
 		for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
 		{
 			s_havok_component_phantom_overlap *overlap = &component->phantom_overlaps->data[overlap_index];
-			byte *phantoms = ((s_shape_block_table *)tag_data)->materials.address;
-			short rule_index = *(short *)(phantoms + overlap->material_index * 0xc + 8);
-			byte *rule = *(byte **)(tag_data + 0x2c) + rule_index * 0x68;
+			s_physics_model_material *materials = ((s_shape_block_table *)tag_data)->materials;
+			short rule_index = materials[overlap->material_index].phantom_force_index;
+			s_havok_phantom_force_definition *rule = &((s_shape_block_table *)tag_data)->phantom_forces[rule_index];
 			if (havok_object_get_if_valid(overlap->object_index))
 			{
 				object_set_physics_at_rest(overlap->object_index, false);
-				if (*(dword *)rule & k_phantom_biped_carrier_flag)
+				if (rule->flags & k_phantom_biped_carrier_flag)
 				{
 					s_havok_overlap_object_header *other_header =
 						&((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];

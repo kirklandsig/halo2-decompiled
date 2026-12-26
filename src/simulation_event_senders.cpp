@@ -7,6 +7,7 @@
 #include "object_kinds.h"
 #include "object_script_values.h"
 #include "collision_damage_entry.h"
+#include "damage_event.h"
 #include "simulation_unit_events.h"
 #include "simulation_item_events.h"
 #include "base_definitions.h"
@@ -639,7 +640,7 @@ void __stdcall simulation_event_send_grenade_start(long unit_index)
 	}
 }
 
-// s_projectile_effect_payload reads the vectors by component and the signed material as a word.
+// s_projectile_effect_payload reads the signed material as a word.
 struct s_projectile_effect_message
 {
 	long definition_index;
@@ -737,7 +738,7 @@ CHECK_OFFSET(s_collision_damage_entry, direction, 0x3c);
 // The host sends the damage effect and origin for a broken surface. The origin may differ from the impact point.
 // The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
 // @retail 0xa87a0
-void simulation_event_send_surface_damage(long instance_index, long breakable_index, long collision_surface_index, byte const *damage_event)
+void simulation_event_send_surface_damage(long instance_index, long breakable_index, long collision_surface_index, s_damage_event const *damage_event)
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
@@ -749,15 +750,14 @@ void simulation_event_send_surface_damage(long instance_index, long breakable_in
 		message.instance_index = instance_index;
 		message.breakable_index = breakable_index;
 		message.collision_surface_index = collision_surface_index;
-		message.damage_definition_index = ((s_collision_damage_entry const *)damage_event)->definition_index;
-		vector3f const *direction = &((s_collision_damage_entry const *)damage_event)->direction;
+		message.damage_definition_index = damage_event->definition_index;
+		vector3f const *direction = &damage_event->direction;
 		if (memcmp(direction, g_real_math_up3d, sizeof(*direction)) && memcmp(direction, &zero, sizeof(*direction)))
 			message.direction = *direction;
 		else
 			message.no_direction = true;
-		// The message stores the damage origin as a vector.
-		*(point3f *)&message.origin = ((s_collision_damage_entry const *)damage_event)->origin;
-		message.leaf_index = ((s_collision_damage_entry const *)damage_event)->leaf_index;
+		message.origin.xyz = damage_event->origin;
+		message.leaf_index = damage_event->leaf_index;
 		message.cluster_and_bsp = ((s_collision_damage_entry const *)damage_event)->cluster_and_bsp;
 		simulation_event_send_excluding_player(NONE, _simulation_event_surface_damage, 0, 0, sizeof(message), &message,
 			g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);

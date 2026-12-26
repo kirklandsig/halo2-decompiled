@@ -38,6 +38,7 @@ CHECK_OFFSET(s_sky_model_view, scale, 0x14);
 CHECK_OFFSET(s_sky_model_view, camera_position_scale, 0x18);
 CHECK_OFFSET(s_sky_model_view, yaw, 0x80);
 
+struct s_placement_table_view;
 struct s_placement_tint_settings;
 struct color3f;
 struct s_lens_flare_record;
@@ -164,7 +165,7 @@ void __stdcall overlay_object_render(void *payload);
 void __stdcall transparent_objects_render(void *payload);
 
 /* Collects the octree's cells that are near the camera and in view, for drawing the placed models. */
-void __stdcall placement_octree_find_visible(byte const *tree, point3f const *center);
+void __stdcall placement_octree_find_visible(s_placement_table_view const *tree, point3f const *center);
 
 /* Queues placed models in visible octree cells with loaded geometry and a visible cluster and sphere. */
 void __fastcall placement_submit_visible(void);

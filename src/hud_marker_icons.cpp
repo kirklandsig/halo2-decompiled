@@ -139,7 +139,7 @@ long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_ico
 				}
 
 				/* The colors and the timer of the icon. */
-				g_interface_draw_inputs.marker_color = *(color3f const *)&list->items[index].primary_color;
+				g_interface_draw_inputs.marker_color = list->items[index].primary_color.rgb;
 				g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->items[index].secondary_color;
 				g_interface_draw_inputs.marker_input = 0.0f;
 				g_interface_draw_inputs.marker_opacity =

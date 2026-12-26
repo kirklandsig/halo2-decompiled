@@ -314,7 +314,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 				view->search_flags[k_search_restart_index] = 0;
 				state->header.child_index = NONE;
 			}
-			// Read the full address of the candidate slot even though the console callback declares a bool.
+			// The console callback declares a bool, but the caller passes the full slot address.
 			result = actor_behavior_choose_looping(actor_index, *(long *)&candidate_slot, level);
 			if (result == g_actor_behavior_result_none)
 				prop_search_finish(actor->prop_ref_index, _search_finish_silently, actor_index);

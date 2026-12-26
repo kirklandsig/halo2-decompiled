@@ -23,6 +23,7 @@ struct s_network_message_player_refuse;
 struct s_network_message_player_remove;
 struct s_network_message_session_query;
 struct s_network_observer;
+struct s_network_session_list;
 struct s_session_game_variant;
 struct s_session_id;
 struct s_session_join_destination;
@@ -283,15 +284,15 @@ long __fastcall network_session_evaluate_join_request(
    the peers to confirm. It can look for a better host once the transition settles. */
 void __stdcall network_session_become_host(c_network_game_session *session, bool should_find_better_host);
 
-/* Register a closed party or match with the session list and observer under the same owner index.
+/* Registers a closed party or match with the session list and observer under the same owner index.
    The key index selects its transport key slot. Always returns true. */
 bool __fastcall network_session_initialize(
 	c_network_game_session *session, long owner_index, s_network_observer *observer,
-	c_network_game_session **sessions, long session_kind, long key_index, void *out_of_band_sender);
+	s_network_session_list *session_list, long session_kind, long key_index, void *out_of_band_sender);
 
-/* Close any local copy of the destination session before trying to join it. True means the join started.
-   Supply an XUID, playlist level and rating per player, up to MAXIMUM_PLAYERS_PER_SESSION. Use NONE
-   for missing levels and ratings. Optional s_matchmaking_join_details describe the party's search.
+/* Closes any local copy of the destination session before trying to join it. True means the join started.
+   Each player supplies an XUID, playlist level and rating. Missing levels and ratings are NONE.
+   The request takes up to MAXIMUM_PLAYERS_PER_SESSION players and optional s_matchmaking_join_details.
    If reserving places, the timeout is in milliseconds or NONE to hold them indefinitely. */
 bool __stdcall network_session_join(
 	c_network_game_session *session, long network_type, long uses_local_addresses,

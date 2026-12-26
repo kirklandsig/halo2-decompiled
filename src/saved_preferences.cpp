@@ -40,15 +40,15 @@ s_global_preferences_globals global_preferences_globals;
 
 void global_preferences_write_if_changed(void);
 
-// Return the file index of the last variant. An empty name or a failed lookup gives default
+// Returns the file index of the last variant. An empty name or a failed lookup gives default
 // Slayer settings and NONE. The lookup itself handles the empty name.
 // @retail 0x120e70
-long __stdcall global_preferences_get_game_variant(byte *buffer)
+long __stdcall global_preferences_get_game_variant(s_game_variant *variant)
 {
 	long file_index = NONE;
 	if (!game_variant_find_by_name(
 		(word const *)global_preferences_globals.current.names[k_preferences_game_variant_name],
-		(s_game_variant *)buffer, &file_index))
+		variant, &file_index))
 	{
 		// The union aligns the default variant to match the original code.
 		union
@@ -103,7 +103,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.primary_starting_weapon = _variant_map_weapon;
 		result.secondary_starting_weapon = _variant_map_weapon;
 		result.engine_flags = (result.engine_flags & ~k_slayer_default_off) | k_slayer_default_on;
-		*(s_game_variant *)buffer = result;
+		*variant = result;
 		return NONE;
 	}
 	return file_index;

@@ -143,7 +143,7 @@ long c_replication_entity_channel::list_candidates(long observers, long max_coun
 						s_replication_update_candidate *out = cursor;
 						count++;
 						cursor++;
-						out->channel_index = *(long *)child_index;
+						out->channel_index = child_index;
 						out->index = index;
 						out->priority = priority;
 						out->entity_operation = operation;

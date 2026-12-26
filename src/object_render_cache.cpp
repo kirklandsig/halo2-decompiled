@@ -200,7 +200,7 @@ void render_model_get_shown_sections(
 			else if (index > region->permutation_count - 1)
 				index = region->permutation_count - 1;
 			s_render_model_permutation_sections *permutation = &region->permutations[index];
-			sections[i] = *(signed char *)&permutation->section_indices[detail_level];  // the low byte
+			sections[i] = (signed char)permutation->section_indices[detail_level];
 		}
 		else
 			sections[i] = NONE;

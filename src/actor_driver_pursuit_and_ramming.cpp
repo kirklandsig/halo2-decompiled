@@ -432,8 +432,8 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 	return result;
 }
 
-// End the drive at the next evaluation for a blocking edge marked with k_edge_stops_ram_flag
-// or a blocking jump edge inside the arrival radius.
+// The driver stops ramming at the next evaluation if an edge blocks the way and either
+// carries k_edge_stops_ram_flag or requires a jump inside the arrival radius.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
@@ -445,7 +445,7 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 		if (actor->path_location.sector_index != NONE)
 		{
 			real radius = actor_get_arrival_radius(actor_index);
-			s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+			s_structure_bsp_tag *structure = g_loaded_level_section;
 			s_pathfinding_data *pathfinding = NULL;
 			vector3f direction;
 			s_path_trace_result trace;
@@ -459,8 +459,8 @@ bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 			if (result->blocked && result->edge_index != k_pathfinding_invalid_index)
 			{
 				s_pathfinding_edge *edge = &pathfinding->edges[result->edge_index];
-				if ((*(word *)&edge->flags_and_surface_index & k_edge_stops_ram_flag) ||
-					((*(word *)&edge->flags_and_surface_index & k_edge_jump_transition_flag) && radius > result->distance))
+				if ((edge->flags & k_edge_stops_ram_flag) ||
+					((edge->flags & k_edge_jump_transition_flag) && radius > result->distance))
 					((s_vehicle_ram_slot *)slot)->drive_ticks = 0;
 			}
 		}

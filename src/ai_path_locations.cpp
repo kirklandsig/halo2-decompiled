@@ -85,7 +85,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 		{
 			/* The separate probe point and contact wrapper match the original's code. */
 			point3f probe_point;
-			s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+			s_structure_bsp_tag *structure = g_loaded_level_section;
 
 			if (structure->pathfinding_count > 0 && structure->pathfinding)
 			{
@@ -208,7 +208,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 	}
 	else if (!observation->is_path_location_valid)
 	{
-		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		// Keep the pathfinding pointer beside the collision result for the original stack layout.
 		struct
 		{

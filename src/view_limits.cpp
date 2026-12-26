@@ -137,12 +137,11 @@ struct c_default_response_initializer
 	{
 		s_projectile_response_effects_view *response =
 			(s_projectile_response_effects_view *)&g_projectile_impact_fallback;
-		// The initializer stores both words of each reference as signed longs.
-		*(long *)&response->response_effect.group_tag = _tag_code_effect;
+		response->response_effect.group_tag = _tag_code_effect;
 		response->response_effect.tag_index = NONE;
-		*(long *)&response->potential_effect.group_tag = _tag_code_effect;
+		response->potential_effect.group_tag = _tag_code_effect;
 		response->potential_effect.tag_index = NONE;
-		*(long *)&response->third_effect.group_tag = _tag_code_effect;
+		response->third_effect.group_tag = _tag_code_effect;
 		response->third_effect.tag_index = NONE;
 	}
 };

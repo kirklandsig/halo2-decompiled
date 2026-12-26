@@ -120,7 +120,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 			for (int i = 0; i < count; i++)
 			{
 				long *owner = owners->data[i];
-				((s_havok_sweep_endpoint *)lower_ends.data)[i].id = *(unsigned short *)owner;
+				((s_havok_sweep_endpoint *)lower_ends.data)[i].id = (unsigned short)*owner;
 				((s_havok_sweep_endpoint *)lower_ends.data)[i].value = elements.data[*owner].slots[_havok_sweep_slot_lower_x];
 			}
 		}

@@ -69,7 +69,7 @@ struct s_camera_mode_state
 	byte unknown57;
 	word seat_phase; /* an e_camera_seat_phase */
 	byte unknown5a[2];
-	byte command[sizeof(s_observer_command)]; /* the last s_observer_command */
+	s_observer_command command;
 	/* set with each new routine; nothing reads them */
 	byte unused108;
 	byte unknown109[3];

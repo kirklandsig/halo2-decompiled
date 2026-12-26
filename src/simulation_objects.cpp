@@ -489,7 +489,7 @@ void simulation_object_blend_position(long index, s_object_smoothing_state *stat
 	{
 		vector3f difference;
 	} geometry;
-	// Keep byte addressing here so the inlined blend uses the same loads.
+	// The inlined blend uses byte addressing for these loads to match the original's code.
 	vector3f const *position = (vector3f const *)((byte *)object + (long)offsetof(s_object_common_datum, position));
 	vector3f *saved = &state->position;
 	vector3f &difference = geometry.difference;
@@ -802,13 +802,13 @@ PRIVATE inline bool object_scalar_is_finite(real value)
 // values or a short stream. Earlier writes stand. The joint count comes from the stream once and is reloaded from the state for
 // each of the two joint masks to match the original's code.
 // @retail 0xa6d50
-bool simulation_object_read_update(long flags_address, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
+bool simulation_object_read_update(dword *read_flags, long state_address, s_bitstream *stream, c_object_type_definition const *definition)
 {
 	bool result = true;
-	long *flags = (long *)flags_address;
+	dword *flags = read_flags;
 	s_simulation_object_state *state = (s_simulation_object_state *)state_address;
 
-	// Read the transform and check the axes before accepting the update.
+	// The axes must be orthonormal.
 	if (bitstream_read_flag(stream))
 	{
 		state->dead = bitstream_read_flag(stream);
@@ -978,7 +978,7 @@ PRIVATE inline void write_object_scalar(s_bitstream *stream, real value, real mi
 // Returns false if the presence bits and reserved bits do not fit. Otherwise it skips individual fields
 // that do not fit and reports only those it wrote.
 // @retail 0xa69a0
-bool simulation_object_write_update(long is_creation, long requested_flags, long written_flags_address,
+bool simulation_object_write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_address, long stream_address, bool keep_inside_world, long reserved_bits)
 {
 	bool result = false;
@@ -1049,7 +1049,7 @@ bool simulation_object_write_update(long is_creation, long requested_flags, long
 			}
 		}
 		flags_writer_end(&writer);
-		*(dword *)written_flags_address |= writer.written;
+		*written_flags |= writer.written;
 		result = true;
 	}
 	return result;

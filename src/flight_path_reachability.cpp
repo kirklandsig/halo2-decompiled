@@ -61,13 +61,6 @@ struct s_pathfinding_flight_routes
 	s_flight_group_directory *group_tables;
 };
 
-struct s_structure_flight_navigation
-{
-	byte field_0[0xc4];
-	long pathfinding_count;
-	s_pathfinding_flight_routes *pathfinding;
-};
-
 // Returns whether the path to a cached flight point is clear or blocked. Only the first request tests the line,
 // even if the origin or ignored object changes later. Without a flight group table it records the point as blocked.
 // @retail 0x29de20
@@ -77,10 +70,10 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 	short access = cached_point->access_state;
 	if (access == _flight_point_access_untested)
 	{
-		s_structure_flight_navigation *structure = (s_structure_flight_navigation *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		s_pathfinding_flight_routes *flight_routes = NULL;
 		if (structure->pathfinding_count > 0)
-			flight_routes = structure->pathfinding;
+			flight_routes = (s_pathfinding_flight_routes *)structure->pathfinding;
 		access = _flight_point_access_blocked;
 		if (flight_routes && flight_routes->group_table_count > 0)
 		{

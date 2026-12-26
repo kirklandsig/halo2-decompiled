@@ -149,7 +149,7 @@ void sound_effect_tracks_restore(void)
 	sound_effect_tracks_update(0);
 }
 
-// Sample the initial scale of a damage response before starting its companion sounds.
+// Samples the initial scale of a damage response before its companion sounds start.
 static inline real sound_track_function_evaluate(s_function_data const *function)
 {
 	real scale;
@@ -228,7 +228,7 @@ void sound_effect_start_script_track(long label)
 	}
 }
 
-// Keep the variable-time sample separate from the initial sample for the original compiler.
+// The initial and later samples use separate helpers to match the original's code.
 static inline real sound_track_function_at_time(s_function_data const *function, real input)
 {
 	real scale;
@@ -289,7 +289,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				break;
 			}
 
-			// Send the same scale to the companion sounds, if the track has any, and to the processor.
+			// The companion sounds and the processor use the same scale.
 			if (track->effect_index != NONE)
 				((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[track->effect_index & 0xffff].scale = update.scale;
 			if (sound_get_platform_playback(NONE, update.handle))
@@ -300,7 +300,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				inputs.values[_effect_input_time] = track->elapsed_time;
 				inputs.values[_effect_input_scale] = update.scale;
 				inputs.values[_effect_input_position_gain] = 1.0f;
-				inputs.direction = *(vector3f *)g_real_math_origin3d;
+				inputs.direction.xyz = *g_real_math_origin3d;
 				sound_platform_build_effect_buffer(update.handle, &buffer, &inputs);
 				if (buffer.size > 0)
 					output = buffer;
@@ -313,8 +313,8 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 				long finished_effect_index = track->effect_index;
 				if (finished_effect_index != NONE)
 				{
-					/* sound_effect_stop, written out here to match the original's code. Mark the effect unmanaged and
-					   stopped before playing its end entries, then leave deletion to sound_effects_update. */
+					/* sound_effect_stop is written out here to match the original's code. The effect is unmanaged
+					   and stopped when its end entries play. sound_effects_update deletes it later. */
 					s_sound_effect *effect =
 						&((s_sound_effect *)((s_record_pool *)g_sound_effects)->data)[finished_effect_index & 0xffff];
 					effect->source_stop_flags = k_sound_effect_source_stopped;

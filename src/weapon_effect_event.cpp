@@ -93,7 +93,7 @@ bool c_weapon_effect_event::v11(
 
 			if (effect_index != NONE)
 			{
-				// The bomb has no incoming shot. Use world up for the incident direction.
+				// The bomb has no incoming shot, so the incident direction is world up.
 				point3f const *source_position = &event->position;
 				vector3f up = *g_real_math_up3d;
 				s_effect_marker markers[k_bomb_marker_count];
@@ -113,7 +113,7 @@ bool c_weapon_effect_event::v11(
 				markers[_bomb_reverse].name = _marker_effect_reverse;
 				markers[_bomb_node_zero].name = _marker_effect_node_zero_fallback;
 
-				// Force the effect at the event position without attaching it to the weapon.
+				// The effect starts at the event position without attaching to the weapon.
 				s_effect_parameters parameters;
 				memset(&parameters, 0, sizeof(parameters));
 				parameters.color_b = parameters.color_a = k_default_effect_color;

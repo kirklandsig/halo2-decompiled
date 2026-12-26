@@ -755,7 +755,7 @@ void clump_unlink_prop_reference(s_prop_datum *node)
 	node->next_for_prop = NONE;
 }
 
-// Declare both walks here so the original compiler can inline them before their definitions.
+// These declarations let the compiler inline both walks before their definitions to match the original's code.
 PRIVATE __forceinline s_prop_node_view *clump_member_prop_next(s_iterator *iterator);
 PRIVATE __forceinline s_ai_prop *clump_next_prop(s_iterator *iterator);
 
@@ -1186,8 +1186,7 @@ void clump_detach_member(long clump_index, long actor_index)
 	}
 }
 
-// This view of s_ai_prop copies damage and current_area as whole words and the history counters as bytes.
-// Initialization writes the damage as floats.
+// Cloning copies damage and current_area as 32-bit values and the history counters as bytes.
 struct s_prop_copy_view
 {
 	short salt;
@@ -1233,7 +1232,7 @@ CHECK_OFFSET(s_prop_copy_view, state, 0x58);
 // Sets up the clump's prop for an object with its type, priority, controller and team allegiance.
 // The clump has no observations to share yet, but prop types that share immediately count as noticed.
 // @retail 0x26a310
-void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index, s_clump *clump, short priority)
+void clump_prop_initialize(s_ai_prop *prop, short type, long object_index, s_clump *clump, short priority)
 {
 	prop->type = type;
 	prop->object_index = object_index;
@@ -1294,17 +1293,17 @@ void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index
 		prop->is_swarm = false;
 	}
 
-	// Start with no location, damage or previous callouts.
+	// The clump has no search area, damage or previous callouts for this object.
 	prop_state_initialize(&prop->state);
-	*(short *)&prop->current_area = NONE;
-	*((short *)&prop->current_area + 1) = NONE;
+	prop->current_area.entry_index = NONE;
+	prop->current_area.block_or_type = NONE;
 	prop->last_attack_callout_time = NONE;
-	*(real *)&prop->damage_dealt = 0.0f;
-	*(real *)&prop->damage_taken = 0.0f;
+	prop->damage_dealt = 0.0f;
+	prop->damage_taken = 0.0f;
 	prop->is_body_claimed = false;
 	prop->history_count = false;
 	prop->history_index = false;
-	*(bool *)&prop->is_allegiance_announcement_pending = false;
+	prop->is_allegiance_announcement_pending = false;
 	prop->was_enemy_seen = false;
 	prop->was_search_start_announced = false;
 	prop->was_report_announced = false;
@@ -1673,7 +1672,7 @@ long clump_create_prop_from_candidate(s_clump *clump, s_prop_candidate_view cons
 	long result = clump_prop_allocate(clump, candidate->priority);
 	if (result != NONE)
 	{
-		s_prop_copy_view *prop = (s_prop_copy_view *)(g_props->data + (result & 0xffff) * sizeof(s_prop_copy_view));
+		s_ai_prop *prop = (s_ai_prop *)(g_props->data + (result & 0xffff) * sizeof(s_ai_prop));
 		clump_prop_initialize(prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
 	}
 	return result;
@@ -1688,9 +1687,9 @@ long clump_prop_clone(s_clump *clump, s_prop_copy_view const *source)
 	long result = clump_prop_allocate(clump, source->shared_priority);
 	if (result != NONE)
 	{
-		s_prop_copy_view *prop = (s_prop_copy_view *)(g_props->data + (result & 0xffff) * sizeof(s_prop_copy_view));
+		s_ai_prop *prop = (s_ai_prop *)(g_props->data + (result & 0xffff) * sizeof(s_ai_prop));
 		clump_prop_initialize(prop, copy.type, copy.object_index, (s_clump *)clump, copy.shared_priority);
-		clump_prop_copy_observations(prop, &copy);
+		clump_prop_copy_observations((s_prop_copy_view *)prop, &copy);
 	}
 	return result;
 }
@@ -2121,7 +2120,7 @@ int __cdecl clump_prop_compare_priority(void const *first, void const *second);
 void clump_update_prop_list(long clump_index)
 {
 	s_clump *clump = (s_clump *)clump_get(clump_index);
-	s_game_cluster_bsp *structure = (s_game_cluster_bsp *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	short count = 0;
 	short cursor = 0;
 	short selected = 0;
@@ -2233,7 +2232,7 @@ void clump_update_prop_list(long clump_index)
 			long index = clump_prop_allocate(clump, candidate->priority);
 			if (index != NONE)
 			{
-				s_prop_copy_view *new_prop = (s_prop_copy_view *)prop_get(index);
+				s_ai_prop *new_prop = prop_get(index);
 				clump_prop_initialize(new_prop, candidate->type, candidate->object_index, (s_clump *)clump, candidate->priority);
 				clump_share_object_with_members((s_clump *)clump, index);
 				++selected;

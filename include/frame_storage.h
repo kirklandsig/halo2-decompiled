@@ -93,7 +93,7 @@ struct s_frame_storage
 				real projection[k_frame_projection_reals];
 				struct
 				{
-					byte world_to_camera[0x34];
+					transform4x3f world_to_camera;
 					union
 					{
 						transform4x3f transform;
@@ -170,6 +170,7 @@ struct s_frame_storage
 	};
 };
 
+CHECK_OFFSET(s_frame_storage, world_to_camera, 0x8c);
 CHECK_LAYOUT(offsetof(s_frame_storage, camera) == 0x18 &&
 	offsetof(s_frame_storage, camera.angle) == 0x40 &&
 	offsetof(s_frame_storage, top) == 0x48 &&

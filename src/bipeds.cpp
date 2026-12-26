@@ -389,40 +389,12 @@ struct s_biped_collision_bsp
 };
 CHECK_OFFSET(s_biped_collision_bsp, surfaces, 0x2c);
 
-struct s_biped_instance
-{
-	byte unknown00[0x34];
-	short definition_index;
-	byte unknown36[0x58 - 0x36];
-};
-CHECK_SIZE(s_biped_instance, 0x58);
-CHECK_OFFSET(s_biped_instance, definition_index, 0x34);
-
 struct s_biped_instance_collision
 {
 	byte unknown00[0xc];
 	s_biped_collision_bsp *bsp;
 };
 CHECK_OFFSET(s_biped_instance_collision, bsp, 0xc);
-
-struct s_biped_instance_definition
-{
-	byte unknown00[0xb4];
-	s_biped_instance_collision *collision;
-	byte unknownb8[0xc8 - 0xb8];
-};
-CHECK_SIZE(s_biped_instance_definition, 0xc8);
-CHECK_OFFSET(s_biped_instance_definition, collision, 0xb4);
-
-struct s_biped_structure
-{
-	byte unknown00[0x13c];
-	s_biped_instance_definition *definitions;
-	long instance_count;
-	s_biped_instance *instances;
-};
-CHECK_OFFSET(s_biped_structure, definitions, 0x13c);
-CHECK_OFFSET(s_biped_structure, instances, 0x144);
 
 /* where one of an object's variable blocks is: its size and its offset from
    the object, in bytes */
@@ -1178,7 +1150,7 @@ bool __stdcall biped_tick_movement_and_animation(long biped_object_index)
 			}
 			else
 			{
-				*(byte *)&biped->biped_flags &= ~k_biped_ground_state;
+				biped->biped_flags &= ~(long)k_biped_ground_state;
 			}
 		}
 		else
@@ -1346,10 +1318,10 @@ void __stdcall biped_late_update(long biped_object_index)
 							break;
 						case _ground_instance:
 						{
-							s_biped_structure *structure = (s_biped_structure *)g_loaded_level_section;
-							s_biped_instance *instance = &structure->instances[index];
-							s_biped_instance_definition *definition = &structure->definitions[instance->definition_index];
-							s_biped_collision_bsp *bsp = definition->collision->bsp;
+							s_structure_bsp_tag *structure = g_loaded_level_section;
+							s_structure_geometry_instance *instance = &structure->instances[index];
+							s_structure_instance_definition *definition = &structure->instance_definitions[instance->definition_index];
+							s_biped_collision_bsp *bsp = ((s_biped_instance_collision *)definition->shape_storage)->bsp;
 
 							if (!BIPED_SURFACE_UNCACHEABLE(bsp, surface))
 							{
@@ -2038,7 +2010,7 @@ void __stdcall biped_get_collision_capsule(long object_index, point3f *center, r
 
 	object_get_world_position(object_index, center);
 
-	// Keep the byte addresses here because the capsule test is inlined into the melee trace.
+	// This test uses byte addresses to match the original's code when inlined into the melee trace.
 	if (!(*(dword *)(definition + (long)offsetof(s_biped_definition, biped.physics.flags)) & k_biped_centered_shape))
 	{
 		center->z += *(real *)(definition + (long)offsetof(s_biped_definition, biped.physics.radius));
@@ -2085,7 +2057,7 @@ real biped_get_speed_scale(long biped_object_index)
 			sprint = curve_evaluate_transition(PIN(fraction, 0.0f, 1.0f), _sprint_square_root_curve);
 			if (sprint > 0.0f)
 			{
-				*(byte *)&biped->biped_flags |= k_biped_sprinting;
+				biped->biped_flags |= (long)k_biped_sprinting;
 			}
 		}
 		speed = (globals->sprint_speed - 1.0f) * sprint + speed;
@@ -2679,8 +2651,8 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool unused_delay
 			havok_component_add_to_world(havok_component_get(current->havok_component_index));
 		}
 
-		// Enable physics on the rebuilt body.
-		*(byte *)&current->havok_state_flags |= k_havok_active;
+		// Physics resumes on the rebuilt body.
+		current->havok_state_flags |= (long)k_havok_active;
 	}
 
 	// Start the joint timer and preserve the pose only after placement succeeds.
@@ -2763,9 +2735,7 @@ byte g_biped_ragdoll_disabled;
 
 PRIVATE inline point3f *biped_rigid_body_position(s_havok_component *component, long rigid_body_index)
 {
-	return (point3f *)(*(byte **)(*(byte **)((byte *)component->rigid_bodies.data +
-		rigid_body_index * (long)sizeof(s_havok_component_rigid_body) + (long)offsetof(s_havok_component_rigid_body, rigid_body)) +
-		(long)offsetof(hkRigidBody, m_motion)) + (long)offsetof(c_havok_body_motion_state, m_center_of_mass));
+	return &component->rigid_bodies.data[rigid_body_index].rigid_body->m_motion->m_center_of_mass;
 }
 
 /* Starts a ragdoll when ground contact, animation and the active ragdoll limit allow it. An active
@@ -4351,7 +4321,7 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 			// A later ragdoll can use a recent hit to distribute the impulse.
 			biped->fallen.hit_node_index = hit_node_index;
 			biped->fallen.hit_time = g_game_time_globals->game_time;
-			*(point3f *)&biped->fallen.hit_direction = *hit_direction;
+			biped->fallen.hit_direction.xyz = *hit_direction;
 		}
 	}
 	if (placed_dead)
@@ -4361,10 +4331,10 @@ void __stdcall biped_on_death(long biped_object_index, long hit_node_index, poin
 		unit_animation_base_change(biped_object_index, _string_id_current, _string_id_current, _string_id_current,
 			_animation_death_grounded, 0.0f, false, k_death_animation_flags);
 		state->channels_finish();
-		*(byte *)&((s_animation_state *)state)->flags |= (long)k_animation_state_is_frozen_flag;
-		((s_animation_state *)state)->pose_blend.duration_ticks = 0;
-		((s_animation_state *)state)->pose_blend.progress_ticks = 0;
-		((s_animation_state *)state)->pose_blend.blend_flags = 0;
+		state->flags |= (long)k_animation_state_is_frozen_flag;
+		state->pose_blend.duration_ticks = 0;
+		state->pose_blend.progress_ticks = 0;
+		state->pose_blend.blend_flags = 0;
 		*((byte *)&biped->biped_flags + 1) |= k_block_ragdoll_high_byte;
 	}
 }

@@ -947,9 +947,9 @@ void __stdcall window_manager_set_target_player(s_target_player_selection *reque
 	}
 	if (request)
 	{
-		s_target_player_selection *selection = (s_target_player_selection *)&g_window_manager.target_player;
+		s_target_player_selection *selection = &g_window_manager.target_player;
 
-		g_window_manager.target_player = *(s_target_player_selection *)request;
+		g_window_manager.target_player = *request;
 		if (clan == _target_player_clan_look_up)
 		{
 			XUID *xuid = selection_get_xuid(selection);
@@ -1584,7 +1584,7 @@ PRIVATE inline long saved_game_next_controller(long index)
 }
 
 // Tries to delete a saved file and adjusts later signed-in profile indices on the same storage unit even if deletion fails.
-// Keep the second read of the profile index.
+// The profile index is read twice to match the original's code.
 // @retail 0x148b27
 void __stdcall saved_game_delete_and_reindex(long index)
 {

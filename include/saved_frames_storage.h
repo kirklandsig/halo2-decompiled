@@ -25,7 +25,7 @@ struct s_saved_view_effects
 	long unknown1c;  /* The renderer clears this and never reads it. */
 	byte unknown20[4];
 	s_exposure_state *exposure;  /* or NULL */
-	bool unused_effect_flag;  /* Always clear and never tested. */
+	byte unused_effect_flag;  /* Always clear and never tested. */
 	byte unknown29[3];
 };
 CHECK_SIZE(s_saved_view_effects, 0x2c);

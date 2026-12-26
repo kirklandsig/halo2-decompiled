@@ -512,11 +512,11 @@ bool light_allowed_in_view_mode(long index)
 	if (index != NONE)
 	{
 		s_light_datum *entry = &((s_light_datum *)g_lights->data)[index & 0xffff];
-		byte *tag = g_tag_instances[entry->tag_index & 0xffff].bytes;
+		s_light_settings *tag = (s_light_settings *)g_tag_instances[entry->tag_index & 0xffff].bytes;
 		bool in_first_person = false;
 		if (entry->attachment_index != NONE)
 			in_first_person = object_is_in_first_person_view(entry->owner_index);
-		dword flags = *(dword *)tag;
+		dword flags = tag->flags;
 		if ((!(flags & k_light_in_first_person_flag) || in_first_person) && (!(flags & k_light_in_third_person_flag) || !in_first_person))
 			result = true;
 	}
@@ -761,7 +761,7 @@ void visible_clusters_mark_seen(void);
 // @retail 0x2b990
 void render_view_build_visibility(long local_player_index)
 {
-	byte const *tree = placement_table_get();
+	s_placement_table_view const *tree = placement_table_get();
 	long object_index;
 	long player_index = player_get_index(local_player_index);
 	if (player_index != NONE && !camera_get_view_type(local_player_index))
@@ -798,14 +798,14 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	}
 	else
 	{
-		long offset = (object_index & 0xffff) * sizeof(s_render_object_header);
-		s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
+		long offset = (object_index & 0xffff) * sizeof(s_object_header_datum);
+		s_object_common_datum *object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
 		long model_tag = model->render_model_index;
 		s_render_model_tag_view *geometry = (s_render_model_tag_view *)g_tag_instances[model_tag & 0xffff].bytes;
 		*tag = model_tag;
-		object = (s_object_common_datum *)(*(byte **)(offset + (dword)g_object_headers->data + 8));
+		object = ((s_object_header_datum *)(g_object_headers->data + offset))->object;
 		**count_reference = (dword)(long)object->node_matrices_size / sizeof(transform4x3f);
 		*transforms = (transform4x3f *)((byte *)object + object->node_matrices_offset);
 		**count_reference = geometry->unsigned_node_count;
@@ -846,7 +846,7 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 			{
 				s_structure_geometry_instance *instances = structure->instances;
 				short definition_index = TABLE_ENTRY(s_structure_geometry_instance, instances, VISIBLE_ENTRY_INSTANCE(entry->flags))->definition_index;
-				data = (s_draw_geometry *)*(dword const *)&TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
+				data = TABLE_ENTRY(s_structure_instance_definition, structure->instance_definitions, definition_index)->section.geometry;
 			}
 		}
 		s_geometry_part_range *part = TABLE_ENTRY(s_geometry_part_range, data->parts, part_index);

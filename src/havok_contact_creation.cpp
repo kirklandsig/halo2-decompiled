@@ -112,10 +112,9 @@ long __stdcall havok_component_record_contact_and_impact(void *listener, bool is
             }
             if (linked_impact_index != NONE)
             {
-                // Each 0xa0-byte impact record counts its references at offset 8.
-                byte *impact_record = (byte *)g_impacts->data + (linked_impact_index & 0xffff) * 0xa0;
+                s_impact *impact_record = (s_impact *)(g_impacts->data + (linked_impact_index & 0xffff) * (long)sizeof(s_impact));
                 contact->impact_index = linked_impact_index;
-                ++*(short *)(impact_record + 8);
+                ++impact_record->reference_count;
             }
         }
     }

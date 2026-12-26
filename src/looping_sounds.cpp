@@ -487,7 +487,7 @@ struct s_looping_track_sound
 		};
 	};
 	short sound_flags;	/* e_sound_flag */
-	byte platform_playback[sizeof(long)];
+	long platform_playback;
 	long definition_index;
 	long looping_sound_index;
 	s_sound_source_callbacks const *source;
@@ -514,6 +514,7 @@ struct s_looping_track_sound
 	long fade_end_time;
 };
 CHECK_SIZE(s_looping_track_sound, sizeof(s_sound_playback));
+CHECK_OFFSET(s_looping_track_sound, platform_playback, offsetof(s_sound_playback, platform_playback));
 CHECK_OFFSET(s_looping_track_sound, loop, offsetof(s_sound_playback, marker));
 
 static inline s_looping_track_state *looping_track_get(long index, short track_index)
@@ -1654,7 +1655,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	s_sound_definition *definition = sound_definition_get(definition_index);
 	s_sound_class_routing_view *sound_class =
 		(s_sound_class_routing_view *)sound_class_definition_get(definition->sound_class_index);
-	// Keep the byte pointer for the class store to preserve the original stack layout.
+	// The byte pointer preserves the stack layout to match the original's code.
 	byte *output = (byte *)properties;
 	byte const *spatial = (byte const *)spatialization;	/* the first byte of output_flags */
 	properties->sample_rate_index = (char)definition->sample_rate_index;
@@ -1697,7 +1698,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	if (properties->mixbin != NONE)
 		properties->effects.routing_flags |= _channel_source_mixed_flag;
 
-	// Divide before converting to real so effect time advances in whole seconds.
+	// Integer division advances effect time in whole seconds.
 	s_effect_inputs inputs;
 	inputs.values[_effect_input_none] = 0.0f;
 	inputs.values[_effect_input_time] = (real)((((s_looping_sound_system *)g_sound_system_globals)->time - sound->start_time) /
@@ -1705,12 +1706,12 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 	inputs.values[_effect_input_scale] = sound->location.scale;
 	inputs.values[_effect_input_position_gain] = spatialization->position_gain;
 	inputs.direction = spatialization->relative_position;
-	sound_playback_build_effects(definition_index, *(long *)sound->platform_playback, &inputs,
+	sound_playback_build_effects(definition_index, sound->platform_playback, &inputs,
 		(s_sound_playback_effects *)&properties->effects.playback_effects);
-	sound_effect_get_impulse_parameters(definition_index, *(long *)sound->platform_playback, &properties->effects.impulse_parameters);
+	sound_effect_get_impulse_parameters(definition_index, sound->platform_playback, &properties->effects.impulse_parameters);
 	properties->effects.playback_effects.seed = sound->seed;
 	real scale;
-	// Test just the high byte of the location flags, as the original compiler does.
+	// Only the high byte of the location flags is tested to match the original's code.
 	if (*((byte *)sound + offsetof(s_looping_track_sound, location.flags) + 1) &
 		(1 << (_sound_location_forces_audibility_bit - 8)))
 		scale = (real)(sqrt(1.0f - spatialization->position_gain) * sound->location.scale);

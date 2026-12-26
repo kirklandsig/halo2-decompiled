@@ -1816,7 +1816,7 @@ void session_lobby_restore_custom_game(void)
 		map_id = level_first_multiplayer_map();
 		session_lobby_set_map(NONE, map_id);
 	}
-	if (global_preferences_get_game_variant((byte *)&variant) == NONE || !session_lobby_set_variant(&variant))
+	if (global_preferences_get_game_variant(&variant) == NONE || !session_lobby_set_variant(&variant))
 	{
 		game_variant_initialize_defaults(&variant, _variant_defaults_slayer);
 		session_lobby_set_variant(&variant);

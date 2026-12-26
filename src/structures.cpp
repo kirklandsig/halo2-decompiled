@@ -354,7 +354,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			if (bsp_node >= bsp->node_count)
 				continue;
 			s_bsp3d_node *bsp_nodes = bsp->nodes;
-			if (*(word *)&bsp_nodes[bsp_node].plane != (collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask))
+			if ((word)bsp_nodes[bsp_node].plane != (collision->bsp_surface_reference[_bsp_link_to_plane] & k_bsp3d_plane_index_mask))
 				continue;
 			section_mesh = (s_render_model_section_geometry *)section->geometry;
 			word *indices = section_mesh->geometry.indices + reference->first_index;

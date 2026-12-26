@@ -44,9 +44,9 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_segmen
 	int crossed = end_above | start_above;
 	int entry_faces = start_above;
 	float leave = hit->fraction;
-	// Check positive faces first, then negative faces. A start on or beyond a face sets a lower
+	// The positive faces come first, then the negative faces. A start on or beyond a face sets a lower
 	// bound on the entry fraction. An end on or beyond a face sets an upper bound on the exit.
-	// Visit z, y, x in each pass. Equal entry fractions give the normal of the last face visited.
+	// Each pass visits z, y, x. Equal entry fractions give the normal of the last face visited.
 	// axis_byte_offset selects the same axis in the masks, the endpoints and the normal.
 	// The inner loop is written this way to match the original's code.
 	for (int pass = 1; pass >= 0; pass--)

@@ -151,7 +151,7 @@ struct c_simulation_entity_database
 
 	/* The entity definitions come first in s_simulation_definition_registry. handlers[1] stands
 	   for the start of the array indexed by entity type. */
-	struct
+	struct s_entity_handlers
 	{
 		long count;
 		c_simulation_entity_definition *handlers[1];

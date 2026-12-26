@@ -52,23 +52,6 @@ struct s_portal_path_list
 	byte unknown0c[8];
 };
 
-struct s_portal_path_bsp
-{
-	byte unknown00[0x60];
-	s_portal_path_portal *portals;
-	byte unknown64[0xa0 - 0x64];
-	s_level_cluster *clusters;
-	byte unknowna4[0xd4 - 0xa4];
-	long sound_count;
-	s_loop_path_sound *sounds;
-	long environment_count;
-	s_listener_environment_definition *environments;
-	byte unknowne4[0x14c - 0xe4];
-	s_portal_path_list *sound_paths;
-	long environment_path_count;
-	s_portal_path_list *environment_paths;
-};
-
 static inline real portal_path_pin(real fraction)
 {
 	return 0.0f > fraction ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
@@ -178,7 +161,7 @@ __forceinline long portal_path_gain(real distance, real range)
 // The gains, portals, clusters and count are optional. Without count, unused slots up to the level's
 // sound count get NONE and silence.
 // @retail 0x18d730
-void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
+void __stdcall sound_portal_find_ambient_paths(s_structure_bsp_tag *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
 	dword valid[k_background_sound_mask_words];
@@ -205,14 +188,14 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 	{
 		short encoded = paths->portals[i];
 		short portal_index = (short)(encoded & k_portal_index_mask);
-		s_portal_path_portal *portal = &bsp->portals[portal_index];
+		s_portal_path_portal *portal = (s_portal_path_portal *)&bsp->portals[portal_index];
 		long other_index = portal->clusters[((dword)encoded >> k_portal_side_bit) & 1];
 		s_level_cluster *other = &bsp->clusters[other_index];
 		if (!(portal->flags & k_portal_blocks_sound_bit3_flag) && !(portal->flags & k_portal_blocks_sound_bit5_flag) &&
 			other->sound_index != cluster->sound_index)
 		{
-			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+			real travel = sound_cluster_pair_distance(bsp, cluster_index, other_index);
+			real distance = structure_portal_distance_to_point(bsp,
 				(s_structure_portal *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->sound_index != NONE)
 			{
@@ -221,7 +204,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			}
 			if (other->sound_index != NONE)
 			{
-				s_loop_path_sound *sound = &bsp->sounds[other->sound_index];
+				s_loop_path_sound *sound = &bsp->background_sounds[other->sound_index];
 				real limit = sound ? sound->range : maximum_range;
 				if (limit >= travel)
 				{
@@ -240,7 +223,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 	}
 
 	// Sort by distance, putting unreachable entries last.
-	for (long i = 0; i < bsp->sound_count; i++)
+	for (long i = 0; i < bsp->background_sound_count; i++)
 	{
 		order[i] = i;
 		if (!bit_vector_test(valid, i))
@@ -248,13 +231,13 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 	}
 
 	c_array_sorter sorter;
-	sorter.sort_4byte(order, bsp->sound_count, (t_sort_4byte_compare_function)sound_path_is_farther, distances);
+	sorter.sort_4byte(order, bsp->background_sound_count, (t_sort_4byte_compare_function)sound_path_is_farther, distances);
 	if (count)
 		*count = 0;
 
 	// A caller without a count expects unused results filled with NONE and silence.
-	for (long i = 0, limit = bsp->sound_count < k_maximum_background_sounds ?
-		bsp->sound_count : k_maximum_background_sounds;
+	for (long i = 0, limit = bsp->background_sound_count < k_maximum_background_sounds ?
+		bsp->background_sound_count : k_maximum_background_sounds;
 		i < limit; i++)
 	{
 		long index = order[i];
@@ -265,7 +248,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			{
 				if (index != NONE)
 				{
-					s_loop_path_sound *sound = &bsp->sounds[index];
+					s_loop_path_sound *sound = &bsp->background_sounds[index];
 					gains[i] = portal_path_gain(distances[index],
 						sound->range > k_minimum_sound_path_distance ? sound->range : k_minimum_sound_path_distance);
 				}
@@ -297,7 +280,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 // Does for the sound environments what sound_portal_find_ambient_paths does for the ambient loops, but lists
 // only the nearest two. Never writes past the level's environment count.
 // @retail 0x18dc90
-void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
+void __stdcall sound_portal_find_environment_paths(s_structure_bsp_tag *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
 	dword valid[k_background_sound_mask_words];
@@ -324,14 +307,14 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 	{
 		short encoded = paths->portals[i];
 		short portal_index = (short)(encoded & k_portal_index_mask);
-		s_portal_path_portal *portal = &bsp->portals[portal_index];
+		s_portal_path_portal *portal = (s_portal_path_portal *)&bsp->portals[portal_index];
 		long other_index = portal->clusters[((dword)encoded >> k_portal_side_bit) & 1];
 		s_level_cluster *other = &bsp->clusters[other_index];
 		if (!(portal->flags & k_portal_blocks_sound_bit3_flag) && !(portal->flags & k_portal_blocks_sound_bit5_flag) &&
 			other->environment_index != cluster->environment_index)
 		{
-			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+			real travel = sound_cluster_pair_distance(bsp, cluster_index, other_index);
+			real distance = structure_portal_distance_to_point(bsp,
 				(s_structure_portal *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->environment_index != NONE)
 			{
@@ -340,7 +323,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			}
 			if (other->environment_index != NONE)
 			{
-				s_listener_environment_definition *environment = &bsp->environments[other->environment_index];
+				s_listener_environment_definition *environment = &bsp->sound_environments[other->environment_index];
 				real limit = environment ? environment->radius : maximum_range;
 				if (limit >= travel)
 				{
@@ -359,7 +342,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 	}
 
 	// Sort by distance, putting unreachable entries last.
-	for (long i = 0; i < bsp->environment_count; i++)
+	for (long i = 0; i < bsp->sound_environment_count; i++)
 	{
 		order[i] = i;
 		if (!bit_vector_test(valid, i))
@@ -367,13 +350,13 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 	}
 
 	c_array_sorter sorter;
-	sorter.sort_4byte(order, bsp->environment_count, (t_sort_4byte_compare_function)sound_path_is_farther, distances);
+	sorter.sort_4byte(order, bsp->sound_environment_count, (t_sort_4byte_compare_function)sound_path_is_farther, distances);
 	if (count)
 		*count = 0;
 
 	// A caller without a count expects unused results filled with NONE and silence.
-	for (long i = 0, limit = bsp->environment_count < k_sound_environment_count ?
-		bsp->environment_count : k_sound_environment_count;
+	for (long i = 0, limit = bsp->sound_environment_count < k_sound_environment_count ?
+		bsp->sound_environment_count : k_sound_environment_count;
 		i < limit; i++)
 	{
 		long index = order[i];
@@ -384,7 +367,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			{
 				if (index != NONE)
 				{
-					s_listener_environment_definition *environment = &bsp->environments[index];
+					s_listener_environment_definition *environment = &bsp->sound_environments[index];
 					gains[i] = portal_path_gain(distances[index],
 						environment->radius > k_minimum_sound_path_distance ? environment->radius : k_minimum_sound_path_distance);
 				}

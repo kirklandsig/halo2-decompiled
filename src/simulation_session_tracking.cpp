@@ -68,7 +68,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 			watcher_session_membership(session))
 			watcher->session = session;
 	}
-	// Register the watcher as the simulation owner of the session channels.
+	// The watcher owns the simulation channels for this session.
 	if (watcher->session)
 	{
 		s_network_session_membership *membership = 0;
@@ -91,7 +91,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 		s_machine_address machines[k_machine_mask_bits];
 		memset(machines, 0, sizeof(machines));
 		for (long i = 0; i < membership->member_count; i++)
-			machines[i] = *(s_machine_address *)((XNADDR *)&membership->members[i])->abEnet;
+			machines[i] = membership->members[i].identity.machine;
 		watcher->machine_update_number = watcher->session->membership_change_count;
 		watcher->membership_version = membership->version;
 		watcher->machine_mask = mask;
@@ -104,7 +104,7 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 	}
 	else
 	{
-		// Without a session, find the local address in the map's starting roster.
+		// Without a session, the local address comes from the map's starting roster.
 		watcher->machine_mask = options->machine_mask;
 		memcpy(watcher->machine_addresses, options->machines, sizeof(options->machines));
 		watcher->has_machine_changes = false;
@@ -460,8 +460,8 @@ void simulation_watcher_reset(s_simulation_world_owner *watcher)
 	watcher->needs_player_acknowledgment = true;
 }
 
-/* Rebuild the watcher's collection from the game and remember the game's machine list. The host must confirm the
-   players again. The inlining setting matches the original's code. */
+/* Rebuilds the player list and saves the game's machine list. The host must confirm the players
+   again. The inlining setting matches the original's code. */
 #pragma auto_inline(off)
 // @retail 0x83510
 void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher)
@@ -469,7 +469,7 @@ void simulation_watcher_rebuild_players(s_simulation_world_owner *watcher)
 	simulation_player_collection_clear(&watcher->players);
 	simulation_player_collection_build(&watcher->players);
 	s_players_globals *machines = (s_players_globals *)g_local_player_assignments;
-	watcher->checked_machine_mask = *(long *)&machines->machine_valid_mask;
+	watcher->checked_machine_mask = machines->machine_valid_mask;
 	memcpy(watcher->checked_machine_addresses, machines->machine_addresses, sizeof(watcher->checked_machine_addresses));
 	watcher->player_update_number = NONE;
 	watcher->needs_player_acknowledgment = true;
@@ -582,8 +582,8 @@ CHECK_OFFSET(c_network_game_session, member_states, 0x72dc);
 CHECK_OFFSET(s_network_session_member_state, has_channel, 1);
 CHECK_OFFSET(s_network_session_member_state, channel_index, 4);
 
-// A missing or failed authority view disconnects the client. Try to reopen it on the host's channel.
-// Return false only when recovery has given up. A missing channel can wait for another update.
+// A missing or failed authority view disconnects the client, which tries to reopen the view on the host's channel.
+// Returns false only when recovery has given up. A missing channel can wait for another update.
 // @retail 0x84560
 bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 {
@@ -606,7 +606,7 @@ bool simulation_watcher_update_authority_view(s_simulation_world_owner *watcher)
 			long channel = NONE;
 			if (member >= 0 && member < session->member_count)
 			{
-				// Keep byte addressing so the compiler preserves the host lookup.
+				// The host lookup uses byte addressing to match the original's code.
 				byte *entry = (byte *)session + (long)offsetof(c_network_game_session, member_states) +
 					member * (long)sizeof(s_network_session_member_state);
 				if (entry[offsetof(s_network_session_member_state, has_channel)])
@@ -695,9 +695,9 @@ void __stdcall simulation_watcher_collect_player_updates(s_simulation_world_owne
 	{
 		s_machine_address machines[k_machine_mask_bits];
 		for (long i = 0; i < session->member_count; i++)
-			machines[i] = *(s_machine_address *)((XNADDR *)&session->members[i])->abEnet;
+			machines[i] = session->members[i].identity.machine;
 
-		// Record departures before reusing any slots.
+		// The watcher records departures before it reuses any slots.
 		for (long i = 0; i < k_player_control_count; i++)
 		{
 			s_simulation_owner_player *player = &watcher->players.players[i];
@@ -766,7 +766,7 @@ void __stdcall simulation_watcher_after_game_state_load(void *watcher_address, d
 	if (!(flags & k_load_local_machine_only))
 	{
 		s_players_globals *source = (s_players_globals *)g_local_player_assignments;
-		dword mask = *(long *)&source->machine_valid_mask;
+		dword mask = source->machine_valid_mask;
 		const s_machine_address *machines = source->machine_addresses;
 		c_simulation_world_state *world = watcher->world;
 		s_machine_address addresses[k_machine_mask_bits];
@@ -871,7 +871,7 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
 				if (i >= 0 && i < current->member_count)
 				{
 					s_network_session_member_state *entry = &current->member_states[i];
-					if (*(byte *)&entry->has_channel)
+					if (entry->has_channel)
 						channel = entry->channel_index;
 				}
 				simulation_watcher_create_view(channel, watcher, i, (const XNADDR *)&session->members[i]);
@@ -900,12 +900,12 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 	bool result = true;
 	if (!(watcher->machine_update_number == change_count))
 	{
-		// Locate this machine in the new list before touching the existing views.
+		// The views stay unchanged if the new list omits this machine.
 		dword mask = (1 << count) - 1;
 		s_machine_address machines[k_machine_mask_bits];
 		memset(machines, 0, sizeof(machines));
 		for (long i = 0; i < count; i++)
-			machines[i] = *(const s_machine_address *)((const XNADDR *)&members[i])->abEnet;
+			machines[i] = members[i].identity.machine;
 		c_simulation_world_state *world = watcher->world;
 		long local = watcher_find_current_machine(mask, machines, world->local_address);
 		if (local == NONE)
@@ -916,7 +916,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 		if (local != world->local_member_index)
 			world->local_member_index = local;
 
-		// Match by address because the session compacts its member list after a departure.
+		// Addresses identify machines even when a departure shifts the remaining members down a slot.
 		c_simulation_view *view;
 		s_view_iterator iterator;
 		iterator.mask = NONE;
@@ -932,7 +932,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 						simulation_view_close_channel(view);
 					if (view->world)
 					{
-						// Return any outstanding join buffer before detaching the view.
+						// The view returns its join buffer before it leaves the world.
 						if (view->type == _view_synchronous_client && view->buffer)
 						{
 							view->join_queue.size = 0;
@@ -981,7 +981,7 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 			}
 		}
 
-		// Publish the list for the next tick and the next player acknowledgment.
+		// The next tick and player acknowledgment use the new list.
 		watcher->machine_update_number = change_count;
 		watcher->membership_version = membership_version;
 		watcher->machine_mask = mask;

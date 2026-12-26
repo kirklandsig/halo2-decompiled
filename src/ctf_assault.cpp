@@ -697,10 +697,10 @@ bool ctf_build_goal_marker(s_marker_list *list, point3f const *position)
 }
 
 // Adds a flag or bomb icon in the given color. Returns true even if nothing is added.
-// Its fill shows the remaining return time
-// or bomb fuse as a fraction. A zero fuse setting uses 5 seconds here but 10 in assault_plant_bomb.
+// The fill shows the fraction of the return time or fuse left. A zero fuse setting gives
+// the icon 5 seconds and the planted bomb 10 seconds.
 // @retail 0x2440a0
-bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f const *color)
+bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, s_color_bits const *color)
 {
 	s_slot_object *object = ((s_slot_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 
@@ -711,8 +711,8 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 		long fuse_seconds = options->bomb_fuse_time == 0 ? k_marker_default_fuse_seconds : options->bomb_fuse_time;
 		long remaining_seconds = NONE;
 
-		list->items[list->count].primary_color = *(s_color_bits *)color;
-		list->items[list->count].secondary_color = *(s_color_bits *)color;
+		list->items[list->count].primary_color = *color;
+		list->items[list->count].secondary_color = *color;
 		list->items[list->count].kind = (options->engine_index == _match_engine_assault) + k_marker_icon_flag;
 		list->items[list->count].player_index = NONE;
 
@@ -1883,7 +1883,7 @@ void c_game_engine_markers::initialize_mode_state(long state_size, s_engine_sett
 	memset(update, 0, sizeof(s_ctf_globals_update));
 	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)update_address);
 	update->defensive_team = game_engine_next_playing_team(NONE);
-	*(long *)&update->flag_swap_timer = 0;
+	update->flag_swap_timer = 0;
 	memset(update->seconds_left, 0xff, sizeof(update->seconds_left));
 	memset(update->triples, 0xff, sizeof(update->triples));
 	update->unknown80 = 0;
@@ -2447,7 +2447,7 @@ void ctf_award_objective_point(long player_index, long team)
 
 // Builds the HUD marker over a flag or bomb, with its icon, in the given color.
 // @retail 0x244240
-bool ctf_build_objective_marker(s_marker_list *list, long object_index, point3f const *color)
+bool ctf_build_objective_marker(s_marker_list *list, long object_index, s_color_bits const *color)
 {
 	list->never_fades = 1;
 	list->has_border = 0;
@@ -2465,8 +2465,8 @@ bool ctf_build_objective_marker(s_marker_list *list, long object_index, point3f 
 	}
 	list->screen_height_offset = 0.0f;
 	list->ignored_object_index = object_index;
-	list->primary_color = *(s_color_bits const *)color;
-	list->secondary_color = *(s_color_bits const *)color;
+	list->primary_color = *color;
+	list->secondary_color = *color;
 	list->alpha = 1.0f;
 	list->fill_fraction = 1.0f;
 	list->count = 0;
@@ -2842,14 +2842,14 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 				if (neutral_entry && (neutral_entry->carrier_player_index == NONE ||
 					ctf_player_get(neutral_entry->carrier_player_index)->team != own_player->team))
 				{
-					if (ctf_build_objective_marker(&marker_list, neutral_entry->object_index, (point3f *)&neutral_color))
+					if (ctf_build_objective_marker(&marker_list, neutral_entry->object_index, &neutral_color))
 						hud_marker_draw_list(&marker_list);
 				}
 			}
 		}
 	}
 
-	/* Draw scoring goals and team objective markers for each active team. */
+	/* Each active team can have scoring goals and an objective marker. */
 	for (long team_index = 0; team_index < k_variant_team_limit; ++team_index)
 	{
 		if (ctf_team_is_active(team_index))
@@ -2936,14 +2936,14 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 				}
 				if (shows_item)
 				{
-					if (ctf_build_objective_marker(&item_marker_list, entry->object_index, (point3f *)&team_color_bits))
+					if (ctf_build_objective_marker(&item_marker_list, entry->object_index, &team_color_bits))
 						hud_marker_draw_list(&item_marker_list);
 				}
 			}
 		}
 	}
 
-	/* Draw teammate markers and attach an icon for any flag or bomb they carry. */
+	/* Teammate markers show any flag or bomb the player carries. */
 	if (player_index != NONE)
 	{
 		s_player_view *player = ctf_player_get(player_index);
@@ -2977,7 +2977,7 @@ void c_game_engine_markers::draw_player_hud(long local_player_index)
 										color3f item_color = team_get_color((short)item_slot);
 										item_color_bits = *(s_color_bits *)&item_color;
 									}
-									ctf_marker_add_item_icon(&marker_list, carried_item_index, (point3f *)&item_color_bits);
+									ctf_marker_add_item_icon(&marker_list, carried_item_index, &item_color_bits);
 								}
 							}
 							hud_marker_draw_list(&marker_list);

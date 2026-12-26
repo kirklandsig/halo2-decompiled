@@ -47,6 +47,7 @@
 #include "player_hints.h"
 #include "game_engine_defaults.h"
 #include "record_pool.h"
+#include "record_pool_slot.h"
 #include "decal_records.h"
 #include "render_geometry.h"
 #include "firing_position_scoring.h"
@@ -501,7 +502,7 @@ static __forceinline long record_pool_next_used_index(s_record_pool *array, long
 }
 
 // Unlike data_iterator_next_inlined, this leaves the cursor on the last record at the end.
-static __forceinline byte *record_pool_iterator_next_used(s_record_pool_iterator *iterator)
+static __forceinline s_record_pool_slot *record_pool_iterator_next_used(s_record_pool_iterator *iterator)
 {
 	s_record_pool *array = iterator->data;
 	long index = record_pool_next_used_index(array, iterator->index + 1);
@@ -509,10 +510,10 @@ static __forceinline byte *record_pool_iterator_next_used(s_record_pool_iterator
 	if (index == NONE)
 		return NULL;
 
-	byte *datum = array->data + array->size * index;
+	s_record_pool_slot *datum = (s_record_pool_slot *)(array->data + array->size * index);
 
 	iterator->index = index;
-	iterator->datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
+	iterator->datum_index = (datum->salt << k_record_pool_salt_shift) | index;
 	return datum;
 }
 
@@ -592,7 +593,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 				if (!(looping_sound_has_detached_track(tag_index) && keep_cinematic_music))
 				{
 					if ((bool)((loop_flags >> (long)_object_looping_sound_detached_in_cutscene_bit) & 1) ||
-						(*(byte *)g_tag_instances[tag_index & 0xffff].flags & _looping_sound_plays_once_flag))
+						(((s_looping_sound_tag const *)g_tag_instances[tag_index & 0xffff].bytes)->flags & _looping_sound_plays_once_flag))
 						record_pool_release(g_object_looping_sounds, loop_index);
 					else
 						looping_sound_set_active_instance(tag_index, loop_index);
@@ -604,14 +605,14 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 			data_find_index(g_object_looping_sounds, loop_index == NONE ? 0 : (loop_index & k_record_pool_index_mask) + 1));
 	}
 
-	// Clear only the rate limits referenced by loaded sound tags.
+	// Only the rate limits referenced by loaded sound tags are reset.
 	iterator.next_index = 0;
-	*(dword *)&iterator.unsigned_group_tag = _tag_code_sound;
+	iterator.unsigned_group_tag = _tag_code_sound;
 	while ((tag_datum = cache_list_find_next(&iterator)) != NONE)
 	{
 		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[tag_datum & 0xffff].flags;
 
-		if (*(byte *)&definition->rate_limit_index != k_no_sound_rate_limit)
+		if ((byte)definition->rate_limit_index != k_no_sound_rate_limit)
 		{
 			s_sound_rate_limit *entry = (s_sound_rate_limit *)((byte *)g_sound_globals_definition->rate_limits +
 				definition->rate_limit_index * (long)sizeof(s_sound_rate_limit));
@@ -631,7 +632,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 	memset(globals->slots, 0xff, (long)sizeof(globals->slots));
 	sound_effect_tracks_restore();
 
-	// Refresh the environment of sounds that continued across the revert unless a script opted out.
+	// Sounds that continued across the revert get the new environment unless a script opted out.
 	if ((flags & k_load_keep_sounds_flag) && !g_object_looping_sound_globals->skip_environment_refresh)
 		sound_listener_update_environments(3.4028235e38f);
 	g_object_looping_sound_globals->skip_environment_refresh = 0;
@@ -710,14 +711,14 @@ extern D3DResource *g_decal_vertex_buffer;
 // @retail 0x43890
 void decal_vertex_cache_initialize()
 {
-	// Access the header through bytes so both writes to Data survive.
+	// The header is accessed by byte offset to preserve both writes to Data and match the original's code.
 	byte *resource = (byte *)VirtualAlloc(0, (long)sizeof(D3DResource), MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!resource)
 		GetLastError();
 	*(long *)(resource + (long)offsetof(D3DResource, Common)) = 1;
 	g_decal_vertex_buffer = (D3DResource *)resource;
 
-	// Reserve the pages at the video end and include them in the save layout checksum.
+	// The pages at the video end count toward the save layout checksum.
 	long size = k_decal_vertex_page_count << k_decal_vertex_page_shift;
 	game_state_globals.video_bytes_allocated += size;
 	byte *buffer = (byte *)game_state_globals.base_address + k_game_state_size - game_state_globals.video_bytes_allocated;

@@ -47,7 +47,7 @@ __declspec(noinline) void havok_component_build_vehicle_bodies(s_havok_component
 void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
 	s_vehicle_record *object = (s_vehicle_record *)OBJECT_DATUM_AT(component->object_index);
-	byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	bool force_fixed_motion = (bool)((object->vehicle_flags_low >> k_vehicle_fixed_motion_bit) & 1);
 	component->maximum_body_level = (byte)havok_component_build_from_model(component, force_fixed_motion, false, true);
 	char main_body_index = component->main_rigid_body_index;
@@ -57,18 +57,16 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 		short const &converted_index = (short)main_body_index;
 		if (converted_index != NONE)
 		{
-			byte *physics = (byte *)&((s_vehicle_tag_definition *)definition)->physics;
+			s_vehicle_physics_definition *physics = &definition->physics;
 			bool allow_when_disabled = false;
-			// definition + 0x2f8 and physics + 0x4c both address geometry_count.
-			// The geometry pointer at physics + 0x50 leads to the list and its sphere_set_count at +0x38.
-			if (*(long *)(definition + 0x2f8))
+			if (definition->physics.geometry_count)
 			{
-				byte *shape = *(byte **)(physics + 0x50);
-				if (*(long *)(shape + 0x38) > 0)
+				byte *shape = (byte *)physics->geometry;
+				if (((s_vehicle_contact_geometry *)shape)->sphere_set_count > 0)
 				{
 					// A single sphere set serves as the shape without its enclosing list.
 					if (((c_havok_vehicle_shape_list *)shape)->child_count() <= 1)
-						shape += 0x60;
+						shape += (long)sizeof(s_vehicle_contact_geometry);
 					if (shape)
 					{
 						c_contact_query_transform_info info;
@@ -82,13 +80,12 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 							c_contact_query_transform_volume(&info);
 					}
 				}
-				if (*(long *)(physics + 0x4c))
+				if (physics->geometry_count)
 				{
-					allow_when_disabled = (bool)((*(dword *)(*(byte **)(physics + 0x50) + 0x3c) >>
-						k_vehicle_query_allow_when_disabled_bit) & 1);
+					allow_when_disabled = (bool)((physics->geometry->flags >> k_vehicle_query_allow_when_disabled_bit) & 1);
 				}
 			}
-			// Bit 0 at +0x3c marks a box. Bit 1 allows its use even when damage disables the vehicle.
+			// The box can stay active even when damage disables the vehicle.
 			if (allow_when_disabled || !vehicle_is_disabled_by_damage(component->object_index))
 			{
 				s_vehicle_query_bounds bounds;

@@ -223,7 +223,7 @@ struct s_unit_record : s_object_common_datum
 	/* Both leaving a seat and flipping a vehicle update this pair. */
 	long last_vehicle_index;
 	long last_vehicle_interaction_time;
-	byte seat_impulse_ticks;
+	char seat_impulse_ticks;
 	byte unknown259;
 	short last_squad_index;
 	real seat_power[k_unit_seat_power_count]; /* Driver then gunner, fading between 0 and 1. */

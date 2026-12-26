@@ -546,7 +546,7 @@ void unit_animation_channel_blend_reset(long object_index);
 void unit_animation_periodic_layer_reset(long object_index);
 
 // Tells whether both the base animation and the action overlay allow the requested layer.
-// Keep the two-byte read starting at the playback flags.
+// Each test reads two bytes starting at the playback flags to match the original's code.
 // @retail 0x111590
 bool unit_animation_allows_layer(long unit_index, long bit)
 {
@@ -1840,7 +1840,7 @@ bool __stdcall unit_animation_can_change_to(long unit_index, long requested, boo
 
 bool unit_is_playing_hit_reaction(long object_index);
 
-// Keep this declaration here so the original compiler inlines the test below.
+// This declaration lets the compiler inline the test below to match the original's code.
 PRIVATE __forceinline bool unit_channel_has_animation(c_animation_channel const *channel);
 
 PRIVATE __forceinline bool aim_angle_is_near_zero(real value)
@@ -1899,7 +1899,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 		TAG_BYTES(((s_unit_animation_model *)TAG_BYTES(definition->object.model_tag_index))->render_model_tag_index);
 	c_animation_channel channel;
 	dword flags;
-	// Layer the two actions before the seat scales any reaction.
+	// Both actions play before the seat scales the flinch.
 	if (unit_channel_has_animation(&control->action_channel))
 		control->action_channel.sample(render_model, 1.0f, node_mask, node_count, transforms, 0, unit_index);
 	if (unit_channel_has_animation(&control->secondary_action_channel))
@@ -1940,8 +1940,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 					if (id.valid())
 					{
 						// Acceleration from -1 to 1 selects the overlay position.
-						real ratio = *(real *)((byte *)unit + (long)offsetof(s_unit_record, smoothed_ride_acceleration) +
-							i * (long)sizeof(real)) * k_ride_overlay_midpoint;
+						real ratio = ((s_unit_record *)unit)->smoothed_ride_acceleration.n[i] * k_ride_overlay_midpoint;
 						ratio += k_ride_overlay_midpoint;
 						if (ratio < 0.0f)
 							ratio = 0.0f;
@@ -1952,7 +1951,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 					}
 				}
 			}
-			// Project aim and look into the same frame so the head can turn relative to the weapon.
+			// Aim and look share a frame so the head can turn relative to the weapon.
 			if (!bit_vector_test(&definition->unit.flags, _unit_skip_aim_update_bit))
 			{
 				vector2f angles;
@@ -1996,7 +1995,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 							{
 								if (raised_screen && lowered_screen)
 								{
-									// Split the aim weight between the raised and lowered poses.
+									// The raised and lowered poses share the aim weight.
 									real raised_weight = (1.0f - blend) * weight;
 									real lowered_weight = blend * weight;
 									if (k_real_epsilon > raised_weight)
@@ -2062,7 +2061,7 @@ void __stdcall unit_adjust_node_orientations(long unit_index, dword const *node_
 			}
 		}
 	}
-	// Apply grips last, after the arm poses have been aimed.
+	// Grips adjust the arms after aiming.
 	if ((unit_weapon_view_get(unit_index)->current_weapon_index != NONE &&
 		unit_weapon_view_get(unit_index)->secondary_weapon_index != NONE) == false)
 	{

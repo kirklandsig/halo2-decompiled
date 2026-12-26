@@ -181,7 +181,7 @@ static inline long sound_effect_new(s_sound_companion_event_group *definition)
 bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_companion_event_group **definition)
 {
 	bool result = false;
-	// Keep the handle addressable for the original compiler.
+	// The handle is read through a pointer to match the original's code.
 	long const *playback_handle = &platform_playback;
 	s_sound_companion_event_block *playback =
 		(s_sound_companion_event_block *)sound_get_platform_playback(tag_index, *playback_handle);
@@ -215,7 +215,7 @@ bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound
 void sound_effect_attach(long effect_index, s_sound_play_state *state)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
-	// Keep the marker store after the source is saved, as in the original.
+	// The marker index is stored after saving the source to match the original's code.
 	volatile long *marker_effect_index = &state->effect_marker.link.effect_index;
 	state->source_data_size = sizeof(s_sound_effect_marker);
 	if (state->flags & _sound_play_state_has_source_flag)
@@ -364,7 +364,7 @@ long sound_effect_start_standalone(long platform_playback, real scale, short sou
 		{
 			s_sound_effect *effect = sound_effect_get(effect_index);
 			effect->type = _sound_effect_standalone;
-			// Keep the separate lookup for the scale store for the original compiler.
+			// Setting the scale looks up the effect again to match the original's code.
 			sound_effect_get(effect_index)->scale = scale;
 			effect->sound_flags = sound_flags;
 			sound_effect_play_entries(effect_index, _sound_effect_starts);
@@ -686,13 +686,13 @@ struct s_effect_loop_snapshot
 	bool alternate;
 };
 
-// Start one-shot sounds at the beginning or end of the effect and advance companion loops at its current position.
+// Starts one-shot sounds at the beginning or end of the effect and advances companion loops at its current position.
 // @retail 0x21d630
 void __stdcall sound_effect_play_entries(long effect_index, long mode)
 {
 	s_sound_effect *effect = sound_effect_get(effect_index);
 
-	// Use the fallback controller when the effect has no synchronization group of its own.
+	// Effects without a synchronization group use the fallback controller.
 	s_effect_controller_view *controller = (s_effect_controller_view *)g_sound_playback_fallback_controller;
 	if (effect->controller_index != NONE)
 		controller = &((s_effect_controller_view *)((s_record_pool *)g_looping_sound_controllers)->data)[effect->controller_index & 0xffff];
@@ -742,7 +742,7 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				}
 				*(long *)&state.gain = *(long *)&entry->gain;
 				state.flags |= _sound_play_state_has_gain_flag;
-				// Start the companion directly to avoid starting another effect.
+				// Starting the companion directly avoids starting another effect.
 				s_sound_system_effect_view *sound_system = (s_sound_system_effect_view *)g_sound_system_globals;
 				if (sound_system->initialized && sound_system->hardware_available && sound_system->enabled)
 				{

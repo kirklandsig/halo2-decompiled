@@ -66,10 +66,10 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 	return true;
 }
 
-// This test reads only the low byte of the account flags.
+// The low two flag bits give the guest number.
 static inline bool cached_player_is_guest(s_recent_player const *player)
 {
-	return (*(byte const *)&player->xuid_flags & k_user_guest_number_mask) != 0;
+	return (player->xuid_flags & k_user_guest_number_mask) != 0;
 }
 
 /* Gets the next player met recently who is neither local nor a guest and has an online account and a name.
@@ -84,8 +84,8 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 		more = player_configuration_cache_iterate(iterator, &entry))
 	{
 		if (!(entry->flags & k_recent_player_local_flag) && (entry->flags & k_recent_player_met_flag) &&
-			*(unsigned __int64 *)entry->player.xuid != 0 &&
-			!xuid_is_offline(*(unsigned __int64 *)entry->player.xuid) &&
+			entry->player.xuid != 0 &&
+			!xuid_is_offline(entry->player.xuid) &&
 			!cached_player_is_guest(&entry->player) &&
 			entry->player.name[0] != 0)
 		{
@@ -124,8 +124,8 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 			record_index++;
 			record_capacity--;
 
-			// Reserve one text buffer and three consecutive numeric properties.
-			*(short *)&first_property->id = k_recent_player_name_statistic;
+			// Three consecutive numeric properties follow the name.
+			first_property->id = (word)k_recent_player_name_statistic;
 			properties[property_index].type = _cache_property_text;
 			properties[property_index].value = (long)&buffers[k_statistic_text_size * buffer_index];
 			property_index++;
@@ -134,7 +134,7 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 			buffer_capacity--;
 			for (long j = 0; j < k_recent_player_number_count; j++)
 			{
-				*(short *)&properties[property_index].id = (short)(j + k_recent_player_first_number_statistic);
+				properties[property_index].id = (word)(j + k_recent_player_first_number_statistic);
 				properties[property_index].type = _cache_property_number;
 				properties[property_index].value = 0;
 				property_index++;
@@ -565,7 +565,7 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 
 			// The write owns a copy of the name while the request is pending.
 			memcpy(&buffers[k_statistic_text_size * buffer_index], entry->player.name, k_statistic_text_size);
-			*(short *)&record_properties->id = k_recent_player_name_statistic;
+			record_properties->id = (word)k_recent_player_name_statistic;
 			properties[property_index].type = _cache_property_text;
 			properties[property_index].value = (long)&buffers[k_statistic_text_size * buffer_index];
 			property_index++;
@@ -573,7 +573,7 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 			property_capacity--;
 			for (long j = 0; j < k_recent_player_number_count; j++)
 			{
-				*(short *)&properties[property_index].id = (short)(j + k_recent_player_first_number_statistic);
+				properties[property_index].id = (word)(j + k_recent_player_first_number_statistic);
 				properties[property_index].type = _cache_property_number;
 				properties[property_index].value = packed_appearance_and_level[j];
 				property_index++;

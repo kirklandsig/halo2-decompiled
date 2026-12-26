@@ -34,13 +34,6 @@ enum
 
 #define k_perch_approach_distance 1.5f
 
-struct s_structure_flight_paths_view
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	s_firing_position_flight_tables *pathfinding;
-};
-
 // Flight writes the start point and output index separately. s_path_result_view writes the whole node.
 // Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
 struct s_flight_path_result
@@ -111,10 +104,10 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 	bool is_found = false;
 
 	// Only a fixed firing position in this structure can use the area links.
-	s_structure_flight_paths_view *structure = (s_structure_flight_paths_view *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 	s_firing_position_flight_tables *flight_block = NULL;
 	if (structure->pathfinding_count > 0)
-		flight_block = structure->pathfinding;
+		flight_block = (s_firing_position_flight_tables *)structure->pathfinding;
 	if (flight_block && flight_block->flight_table_count > 0 &&
 		!(firing_position.block_or_type & k_dynamic_firing_position_flag) && firing_position.block_or_type >= 0)
 	{
@@ -300,7 +293,7 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 	long ignored_target_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
-	// Keep both actor lookups explicit for the original compiler, including the one on failure.
+	// Both actor lookups, including the one on failure, are written out to match the original's code.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 
 	// Both the direct test and the detour search ignore the flying unit's root.
@@ -357,11 +350,11 @@ bool __stdcall path_build_flight_route(s_actor_flight_request *request, long act
 		goto plan_route;
 	}
 
-	// Standing positions take a landing animation unless the character has k_character_flying_flag.
+	// At a standing firing position, only characters with the flying flag clear try to land.
 	if (request->goal_type == _goal_firing_position)
 	{
-		long general_settings = character_general_settings_get(actor->character_index);
-		if (!general_settings || (*(byte *)general_settings & k_character_flying_flag))
+		s_actor_creation_definition const *general_settings = character_general_settings_get(actor->character_index);
+		if (!general_settings || (general_settings->flags & k_character_flying_flag))
 			goto use_requested_point;
 		s_firing_position_definition_view *position_definition = firing_position_resolve_reference(request->firing_position_reference);
 		if (!position_definition || !((byte)position_definition->flags & k_firing_position_standing_flag))

@@ -170,8 +170,8 @@ void sound_cache_initialize(void)
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(k_sound_cache_page_count << k_sound_cache_page_shift, PAGE_READWRITE);
 }
 
-/* Finds the next occupied slot through iterator->data and reads its entry through pool_reference. The volatile reads
-   and the second pointer to the pool are there to match the original's code. */
+/* Finds the next occupied slot through iterator->data and reads its entry through pool_reference. The volatile accesses
+   and the second pointer to the pool match the original's code. */
 PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s_record_pool *volatile *pool_reference)
 {
 	long absolute_index = *(long volatile *)&iterator->index + 1;
@@ -185,7 +185,7 @@ PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s
 			s_record_pool *element_pool = *pool_reference;
 			element = element_pool->data + element_pool->size * absolute_index;
 			*(long volatile *)&iterator->index = absolute_index;
-			iterator->datum_index = (*(short *)element << k_record_pool_salt_shift) | absolute_index;
+			iterator->datum_index = (((s_sound_cache_entry *)element)->salt << k_record_pool_salt_shift) | absolute_index;
 		}
 	}
 	iterator->datum = element;
@@ -202,7 +202,7 @@ static inline bool sound_cache_wait_has_expired(dword now, dword start_time, dwo
 // @retail 0x2186f0
 void sound_cache_unload_map(void)
 {
-	// Keep the original start time in a stack slot across the polling loop.
+	// The start time stays on the stack throughout polling to match the original's code.
 	dword volatile start_time = GetTickCount();
 	s_record_pool *cache = g_sound_cache_entries;
 	s_data_datum_iterator iterator;
@@ -221,7 +221,7 @@ void sound_cache_unload_map(void)
 				break;
 		}
 
-		// Reuse the iterator slot for the chunk before deleting its block.
+		// The iterator slot holds the chunk while its block is deleted.
 		iterator.datum = (byte *)((s_sound_cache_entry *)iterator.datum)->chunk;
 		long cache_index = ((s_sound_chunk *)iterator.datum)->cache_index;
 		if (cache_index != NONE)

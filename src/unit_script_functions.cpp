@@ -684,7 +684,7 @@ struct s_unit_scripted_animation
 {
 	union
 	{
-		byte flags;
+		word flags;
 		struct
 		{
 			word : _script_playback_bit;
@@ -718,10 +718,10 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 	if (unit_index != NONE && animation_graph_index != NONE)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-		bool hold_last_pose = *(bool *)&g_object_globals->holds_final_pose;
+		bool hold_last_pose = g_object_globals->holds_final_pose;
 		if (unit_animation_play_from_graph(animation_graph_index, unit_index, animation_name, loop, hold_last_pose))
 		{
-			// Fetch the object flags again after changing graphs.
+			// The object flags are read again after changing graphs.
 			s_unit_record *object = UNIT_RECORD_AT(unit_index);
 			s_unit_scripted_animation *animation =
 				(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
@@ -733,16 +733,16 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				object_make_active(unit_index);
 			}
 
-			// Blend out of the previous pose only when the script requests it.
+			// The script decides whether to blend out of the previous pose.
 			if (interpolate)
 				object_blend_node_orientations(unit_index, k_script_blend_seconds);
 			else
 				object_cancel_pose_blend(unit_index);
-			*(word *)&animation->flags |= (long)k_scripted_playback_flags;
+			animation->flags |= (long)k_scripted_playback_flags;
 			animation->attached_object_index = attached_object_index;
 			if (attached_object_index != NONE)
 			{
-				// Remove the old parent and physics transform before starting relative motion.
+				// Relative motion starts without the old parent or physics transform.
 				object_detach_by_type(unit_index);
 				// The test for _unit_physics_active_bit uses a bit field to match the original's code.
 				struct s_physics_world_flags
@@ -759,7 +759,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 				object_change_velocities_and_wake(unit_index, g_real_math_zero_vector3d, g_real_math_zero_vector3d);
 				object_wake_with_parents(unit_index);
 
-				// Make the newly detached unit visible again.
+				// The detached unit becomes visible again.
 				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
 				placed->is_placement_hidden = false;
 				if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)

@@ -1319,12 +1319,12 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		color3f tint;
 		color4f second, first, pair_second, pair_first;
 		tint = *(color3f *)g_color_rgb_white;
-		*(color3f *)&first.red = definition->first_primary_color;
-		*(color3f *)&second.red = definition->second_primary_color;
+		first.rgb = definition->first_primary_color;
+		second.rgb = definition->second_primary_color;
 		second.alpha = 1.0f;
 		first.alpha = 1.0f;
-		*(color3f *)&pair_first.red = definition->first_secondary_color;
-		*(color3f *)&pair_second.red = definition->second_secondary_color;
+		pair_first.rgb = definition->first_secondary_color;
+		pair_second.rgb = definition->second_secondary_color;
 		pair_second.alpha = 1.0f;
 		pair_first.alpha = 1.0f;
 		real *fraction = &light->fraction;
@@ -1380,7 +1380,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 			light->secondary_color.blue *= scale;
 		}
 	}
-	// Keep all in range, and turn the light on or off.
+	// An enabled light needs a positive radius and at least one nonzero color component.
 	light->primary_color.red = PIN(light->primary_color.red, 0.0f, 1.0f);
 	light->primary_color.green = PIN(light->primary_color.green, 0.0f, 1.0f);
 	light->primary_color.blue = PIN(light->primary_color.blue, 0.0f, 1.0f);
@@ -1399,7 +1399,7 @@ void __stdcall light_update_color_and_intensity(long light_index)
 		{
 			light->flags |= k_light_datum_lit_flag;
 			if ((object_index == NONE || (!object_or_parent_hidden(object_index) && object_root_is_in_clusters(object_index))) &&
-				g_object_globals && *(byte *)g_object_globals)
+				g_object_globals && g_object_globals->structure_loaded)
 				light_connect_to_map(light_index);
 		}
 	}

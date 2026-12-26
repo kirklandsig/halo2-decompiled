@@ -458,7 +458,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 long unit_get_player_index(long unit_index);
 void __stdcall camera_effects_on_damage(long user_index, long definition_index, void *owner, void *direction, long unused,
 	real scale, real priority, bool directional);
-bool havok_component_has_fixed_body(byte const *component);
+bool havok_component_has_fixed_body(s_havok_component const *component);
 
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *event);
 
@@ -860,14 +860,14 @@ bool damage_can_affect_object(long object_index, s_damage_event const *event)
 // Returns whether any rigid body of the physics component is fixed. If so, the blast uses the object's
 // bounds center to aim the impulse.
 // @retail 0xd74b0 standard
-bool havok_component_has_fixed_body(byte const *component)
+bool havok_component_has_fixed_body(s_havok_component const *component)
 {
 	bool result = false;
-	long count = ((s_havok_component const *)component)->rigid_bodies.size;
+	long count = component->rigid_bodies.size;
 
 	for (long i = 0; i < count; i++)
 	{
-		if (*(byte const *)&((s_havok_component const *)component)->rigid_bodies.data[i].rigid_body->m_fixed)
+		if (component->rigid_bodies.data[i].rigid_body->m_fixed)
 		{
 			result = true;
 			break;
@@ -974,7 +974,7 @@ long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_
 	long last_object_index = NONE;
 	long preferred_unit_index = NONE;
 
-	*(dword *)event->flag_bytes |= k_damage_blast;
+	event->flags |= k_damage_blast;
 
 	// Add players who can feel the blast beyond the ordinary search radius.
 	if (definition->player_radius > radius)
@@ -1090,7 +1090,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 			s_havok_component *component = (s_havok_component *)(g_havok_components->data +
 				(object->havok_component_index & 0xffff) * (long)sizeof(s_havok_component));
 			point3f node_center;
-			if (component && component->rigid_bodies.size && !havok_component_has_fixed_body((byte const *)component))
+			if (component && component->rigid_bodies.size && !havok_component_has_fixed_body(component))
 			{
 				point3f *body_center = &component->rigid_bodies.data[0].rigid_body->m_motion->m_center_of_mass;
 
@@ -1176,7 +1176,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 		if (outside)
 		{
 			event->damage_multiplier = 0.0f;
-			*(dword *)event->flag_bytes |= k_damage_outside_blast;
+			event->flags |= k_damage_outside_blast;
 		}
 		if (!(definition->area_flags & k_area_preserve_scale))
 			event->scale = scale;
@@ -1228,7 +1228,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 			{
 				damage_apply_to_object(event, object_index, NONE, NONE, NONE, NULL);
 				if (creature_hit)
-					*(dword *)event->flag_bytes |= k_damage_creature_hit;
+					event->flags |= k_damage_creature_hit;
 				if (info && (info->flags_low & k_damage_info_blast_hits_children) && object->first_child_object_index != NONE)
 					damage_apply_area_to_object(event, object->first_child_object_index, true);
 			}
@@ -1268,7 +1268,7 @@ short *object_lookup_model_material(long object_index, long model_material_index
 	return material;
 }
 
-// Select every unmasked constraint in the named group.
+// Selects every unmasked constraint in the named group.
 // Both selectors need the byte address of constraint_name when the compiler inlines them.
 // @retail 0xdaa50
 void damage_select_constraint_group(byte const *info, byte const *stage, word excluded, word *selected)
@@ -1466,7 +1466,7 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 	if (owner)
 		event.owner = *owner;
 
-	dword flags = *(dword *)event.flag_bytes | k_damage_kill_outright;
+	dword flags = event.flags | k_damage_kill_outright;
 	if (suppress_reaction)
 		flags |= k_damage_no_reaction;
 	else
@@ -1479,7 +1479,7 @@ void damage_apply_default_kill(long object_index, s_damage_owner const *owner, b
 		flags |= k_damage_kill_option_11;
 	else
 		flags &= ~k_damage_kill_option_11;
-	*(dword *)event.flag_bytes = flags;
+	event.flags = flags;
 	damage_apply_to_object(&event, object_index, NONE, NONE, NONE, NULL);
 }
 
@@ -1972,7 +1972,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 				if (g_current_game->game_type != _game_state_campaign || object->type != _object_kind_biped ||
 					DAMAGE_OBJECT(object_index)->player_index == NONE)
 				{
-					*(byte *)&event->attack_category = (*(byte *)&event->attack_category & k_damage_reporting_mask) | k_damage_lethal_region;
+					event->attack_category = (event->attack_category & k_damage_reporting_mask) | k_damage_lethal_region;
 					object->body_vitality = 0.0f;
 					accumulator->flags |= (k_damage_result_killed_outright | k_damage_result_lethal_region | k_damage_result_force_reaction);
 				}
@@ -2115,7 +2115,7 @@ void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner,
 
 		damage_event_initialize(&event, definition_index);
 		event.owner = *owner;
-		*(byte *)&event.attack_category = damage_kind;
+		event.attack_category = damage_kind;
 		event.scale = 1.0f;
 		object_get_root_location(object_index, (s_location *)&event.leaf_index);
 		event.origin = marker.matrix.position;
@@ -2673,7 +2673,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 		report->flags |= k_damage_report_killed_outright;
 	if (accumulator->flags & k_damage_result_lethal_region)
 		report->flags |= k_damage_report_lethal_region;
-	if (*(dword const *)event->flag_bytes & k_damage_outside_blast)
+	if (event->flags & k_damage_outside_blast)
 		report->flags |= k_damage_report_outside_blast;
 	if (accumulator->flags & k_damage_result_direct_target)
 		report->flags |= k_damage_report_direct_target;
@@ -2697,7 +2697,7 @@ void __stdcall biped_apply_damage_impulse(long biped_object_index, vector3f cons
 void creature_apply_impulse(long creature_index, vector3f const *impulse);
 struct s_statborg;
 s_statborg *game_engine_get_statborg();
-void __stdcall game_engine_score_unit_death(void *engine_globals, long object_index, long player_index, word team, byte kind);
+void __stdcall game_engine_score_unit_death(s_statborg *score_table, long object_index, long player_index, word team, byte kind);
 void player_hint_on_enemy_kill(long player_index, long object_index, byte kind);
 void __stdcall unit_on_damaged(long unit_index, s_damage_report const *report);
 void simulation_event_send_damage_aftermath(long object_index, s_damage_report const *report);
@@ -3169,7 +3169,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 						game_is_team_hostile(event->owner.team, DAMAGE_OBJECT(current_index)->team))
 					{
 						kill = true;
-						*(byte *)&event->attack_category = (*(byte *)&event->attack_category & k_damage_reporting_mask) | k_damage_from_behind_or_attachment;
+						event->attack_category = (event->attack_category & k_damage_reporting_mask) | k_damage_from_behind_or_attachment;
 					}
 				}
 
@@ -3293,7 +3293,7 @@ void __stdcall damage_propagate_to_riders(s_damage_event const *event, long vehi
 				real radius = ((s_damage_seat *)entry)->radius;
 				real scale;
 
-				// Keep the multiplier loads relative to the byte pointer so the compiler preserves their order.
+				// Byte offsets preserve the order of the multiplier loads to match the original's code.
 				if (radius * radius > distance_squared)
 					scale = *(real *)(entry + offsetof(s_damage_seat, inner_multiplier)) * definition->inner_rider_multiplier;
 				else
@@ -3638,7 +3638,7 @@ void object_restore_damage_state(long object_index)
 		s_damage_object *object = DAMAGE_OBJECT(object_index);
 		s_damage_info *info = (s_damage_info *)object_get_damage_info(object_index);
 
-		*(word *)&object->damage_flags = 0;
+		object->damage_flags_word = 0;
 		if (info)
 		{
 			s_object_region_state *states = (s_object_region_state *)((byte *)object + object->region_states_offset);

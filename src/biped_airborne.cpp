@@ -21,7 +21,7 @@ bool biped_is_airborne(long object_index)
 
 	return !TEST_FIELD_BIT(biped->motion_state_flags & k_motion_at_rest) &&
 		TEST_FIELD_BIT(biped->biped_flags_low & k_biped_airborne_flag) &&
-		*(char *)&biped->airborne_ticks >= real_to_long(g_game_time_globals->ticks_per_second * k_airborne_delay_seconds) &&
+		biped->airborne_ticks >= real_to_long(g_game_time_globals->ticks_per_second * k_airborne_delay_seconds) &&
 		(biped->physics_mode == _biped_physics_walking || biped->physics_mode == _biped_physics_ragdoll) &&
 		biped->parent_index == NONE;
 }

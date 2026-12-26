@@ -2187,7 +2187,7 @@ void c_xbox_live_appear_offline_list::bind_item_row(c_ui_widget *widget, long un
 // @retail 0x2c5c63
 void c_xbox_live_appear_offline_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short index = *(short *)item;
+	short index = (short)*item;
 	long controller_index = (*controller)->controller_index;
 	c_xbox_live_appear_offline_list *list = this;
 	bool end_edit = true;
@@ -2255,7 +2255,7 @@ void c_controller_settings_edit_list::handle_item(s_controller_reference **contr
 
 	if (kept)
 	{
-		short index = *(short *)item;
+		short index = (short)*item;
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
@@ -2339,7 +2339,7 @@ void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **cont
 {
 	if (record_pool_lookup(data, *item))
 	{
-		switch (*(short *)item)
+		switch ((short)*item)
 		{
 		case _appearance_setting_model:
 			window_manager_open_submenu_screen(1 << (*controller)->controller_index, (long)player_model_screen_load);
@@ -2433,7 +2433,7 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 // @retail 0x2c5e42
 void c_voice_mask_list::handle_item(s_controller_reference **controller, long *item)
 {
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _voice_mask_none:
 		g_window_manager.profile_edit.settings.voice_mask = _voice_mask_none;
@@ -2509,7 +2509,7 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 // @retail 0x2c5fab
 void c_voice_through_tv_list::handle_item(s_controller_reference **controller, long *item)
 {
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _voice_output_automatic:
 		g_window_manager.profile_edit.settings.voice_output = _voice_output_automatic;
@@ -2584,7 +2584,7 @@ void c_thumbstick_settings_edit_list::handle_item(s_controller_reference **contr
 {
 	byte layout;
 
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _stick_layout_default:
 		layout = _stick_layout_default;
@@ -2679,7 +2679,7 @@ void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, l
 // @retail 0x2c630e
 void c_look_sensitivity_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
-	long sensitivity = *(short *)item + 1;
+	long sensitivity = (short)*item + 1;
 	byte value;
 
 	if (sensitivity < k_lowest_look_sensitivity)
@@ -2747,7 +2747,7 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 void c_invert_look_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	bool invert;
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _setting_row_on:
 		invert = true;
@@ -2821,7 +2821,7 @@ void c_button_settings_edit_list::handle_item(s_controller_reference **controlle
 {
 	byte layout;
 
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _button_layout_default:
 		layout = _button_layout_default;
@@ -2892,7 +2892,7 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 void c_auto_level_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	bool auto_level;
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _setting_row_on:
 		auto_level = true;
@@ -2959,7 +2959,7 @@ void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long unu
 void c_vibration_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
 	bool vibration_disabled;
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _setting_row_on:
 		vibration_disabled = false;
@@ -3055,7 +3055,7 @@ void c_subtitle_setting_list::handle_item(s_controller_reference **controller, l
 {
 	byte subtitles = _subtitle_setting_default;
 
-	switch (*(short *)item)
+	switch ((short)*item)
 	{
 	case _subtitle_setting_default:
 		subtitles = _subtitle_setting_default;
@@ -3099,7 +3099,7 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 // @retail 0x2cb102
 void c_choose_emblem_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short emblem = *(short *)item;
+	short emblem = (short)*item;
 
 	switch (mode)
 	{
@@ -3359,7 +3359,7 @@ c_choose_player_color_list::c_choose_player_color_list(word user_flags) :
 // @retail 0x2cb30a
 void c_choose_player_color_list::handle_item(s_controller_reference **controller, long *item)
 {
-	short chosen_color = *(short *)item;
+	short chosen_color = (short)*item;
 	long color = 0;
 
 	if (chosen_color >= NONE && chosen_color < k_player_palette_count)
@@ -3390,7 +3390,7 @@ c_choose_model_list::c_choose_model_list(word user_flags) :
 // @retail 0x2cb4a2
 void c_choose_model_list::handle_item(s_controller_reference **controller, long *item)
 {
-	g_window_manager.profile_edit.settings.model = *(byte *)item;
+	g_window_manager.profile_edit.settings.model = (byte)*item;
 	if (!player_model_is_valid(&g_window_manager.profile_edit.settings.model))
 	{
 		g_window_manager.profile_edit.settings.model = 0;
@@ -3667,7 +3667,7 @@ void c_game_engine_variant_category_list::select_variant_engine()
 {
 	s_game_variant variant;
 
-	if (global_preferences_get_game_variant((byte *)&variant) != NONE)
+	if (global_preferences_get_game_variant(&variant) != NONE)
 	{
 		s_list_item_iterator iterator;
 

@@ -102,7 +102,7 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 		{
 			output->matchmaking_list_index = hopper_index;
 			output->hopper_rating = summary->hopper_ratings[summary_index];
-			output->hopper_level = *(short *)&summary->hopper_levels[summary_index];
+			output->hopper_level = (short)summary->hopper_levels[summary_index];
 			output->adjusted_level = (short)session_summary_get_player_value(summary, summary_index, hopper_index);
 		}
 	}
@@ -642,7 +642,7 @@ bool network_session_build_game_roster(c_network_game_session *session)
 			machines.data[0] = (1 << member_count) - 1;
 			s_machine_address *addresses = (s_machine_address *)&machines.data[1];
 			for (long member_index = 0; member_index < member_count; member_index++)
-				addresses[member_index] = *(s_machine_address *)((byte *)session->members[member_index].words + offsetof(s_session_member_identity, machine));
+				addresses[member_index] = session->members[member_index].identity.machine;
 
 			for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 			{

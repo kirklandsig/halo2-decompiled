@@ -432,7 +432,7 @@ bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *or
 			&actor->throw_speed, actor->uses_alternate_throw_arc,
 			&direction, &speed, &flight_time, NULL, &is_linear))
 		{
-			point2f planar_direction = *(point2f *)&direction;
+			point2f planar_direction = direction.xy;
 			point2f *planar_direction_pointer = &planar_direction;
 			vector3f *actor_forward_pointer = &actor->forward;
 			if (normalize2d(&planar_direction) > 0.0f &&
@@ -484,7 +484,7 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 		{
 			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 			prop_update_path_location(prop_ref_index);
-			s_path_node_position point = *(s_path_node_position const *)&state->path_point;
+			s_path_node_position point = state->path_position;
 			point.point.z += k_grenade_tracking_height;
 			actor_try_set_grenade_target(&point, actor_index);
 		}

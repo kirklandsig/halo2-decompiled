@@ -1182,7 +1182,7 @@ s_portal_projection *portal_get_projection(long polygon_index, s_portal_projecti
 						result->distance = (real)(distance > k_portal_touch_distance ? k_portal_touch_distance :
 							result->distance);
 						result->bounds = cache->context.camera->volume.rectangle;
-						result->count = *(short const *)&cache->context.camera->outline.count;
+						result->count = (short)cache->context.camera->outline.count;
 						memcpy(result->points, cache->context.camera->outline.points,
 							cache->context.camera->outline.count * sizeof(point2f));
 					}
@@ -1482,7 +1482,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 		if (cluster->fog_reference != k_cluster_without_fog)
 		{
 			s_bsp_fog_plane *entry =
-				&((s_bsp_fog_plane *)structure->fog_planes)[cluster->fog_reference & k_fog_reference_index_mask];
+				&structure->fog_planes[cluster->fog_reference & k_fog_reference_index_mask];
 			if (entry->material_type != NONE)
 			{
 				if (cluster->fog_reference & k_fog_reference_plane_flag)

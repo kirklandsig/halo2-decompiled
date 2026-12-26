@@ -259,7 +259,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 					markers, marker_types);
 			}
 
-			// Keep the investigation sector. For a point attached to an object, find its cluster anew in world space.
+			// An attached point keeps its sector, but its world position determines its current cluster.
 			memset(&request, 0, sizeof(request));
 			request.type = _firing_position_search_inspect;
 			if (view && view->search_mode == _search_investigation_point)
@@ -302,7 +302,7 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 		request.uses_target_repeller = true;
 		request.repeller_radius = (real)minimum_distance;
 		request.allows_traversing_repeller = true;
-		*(bool *)&request.allows_perches = crouch_flags && (*crouch_flags & k_allow_perches_flag);
+		request.allows_perches = crouch_flags && (*crouch_flags & k_allow_perches_flag);
 		s_object_marker *request_markers = has_markers ? markers : NULL;
 		request.cover_markers = request_markers;
 		if (state->maximum_distance != 0.0f)

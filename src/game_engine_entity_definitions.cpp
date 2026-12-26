@@ -144,7 +144,7 @@ public:
 	{
 		return true;
 	}
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits)
 	{
 		return false;
@@ -192,7 +192,7 @@ public:
 	}
 	virtual long get_creation_update_mask();
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits);
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer);
@@ -217,7 +217,7 @@ public:
 	}
 	virtual long get_state_size();
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits);
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer);
@@ -250,7 +250,7 @@ public:
 	}
 	virtual long get_creation_update_mask();
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits);
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer);
@@ -271,7 +271,7 @@ public:
 	}
 	virtual long get_creation_update_mask();
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits);
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer);
@@ -295,7 +295,7 @@ public:
 		return k_match_update_mask | k_juggernaut_players_flag;
 	}
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits);
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer);
@@ -317,7 +317,7 @@ public:
 	}
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 	virtual void estimate_update_bits(long entity, dword *flags, long *bits);
-	virtual bool write_update(long is_creation, long requested_flags, long written_flags, long state_size, long state,
+	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state,
 		long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 	virtual bool initialize_state(long creation_size, long creation, long state_size, void *state);
@@ -384,9 +384,9 @@ void c_slayer_globals_entity_definition::estimate_update_bits(long entity, dword
 
 // @retail 0x9a200
 bool c_slayer_globals_entity_definition::write_update(long is_creation, long requested_flags,
-	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
-	return game_engine_globals_write_update(this, reserved_bits, requested_flags, (dword *)written_flags,
+	return game_engine_globals_write_update(this, reserved_bits, requested_flags, written_flags,
 		(s_game_engine_globals_update const *)state, (s_bitstream *)output_stream);
 }
 
@@ -481,13 +481,13 @@ void c_ctf_globals_entity_definition::describe_update(long request, dword *pendi
 // The defending team and planters are sent plus one, so that -1 becomes 0. written_flags gains the parts that fit.
 // @retail 0x999f0
 bool c_ctf_globals_entity_definition::write_update(long is_creation, long requested_flags,
-	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_ctf_globals_update const *update = (s_ctf_globals_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	if (game_engine_globals_write_update(this, reserved_bits + k_ctf_extra_fields, requested_flags & k_match_update_mask,
-		(dword *)written_flags, &update->globals, stream))
+		written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
 		flags_writer_initialize(&writer, stream, _ctf_defending_team_bit, k_ctf_extra_fields,
@@ -542,7 +542,7 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 					stream_write_checked(stream, update->bomb_placers[slot] + 1, k_bomb_placer_bits);
 			}
 			flags_writer_end(&writer);
-			*(dword *)written_flags |= writer.written;
+			*written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -694,13 +694,13 @@ void c_king_globals_entity_definition::estimate_update_bits(long entity, dword *
 // stream means there is no hill.
 // @retail 0x9a3a0
 bool c_king_globals_entity_definition::write_update(long is_creation, long requested_flags,
-	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_king_globals_update const *update = (s_king_globals_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	if (game_engine_globals_write_update(this, reserved_bits + k_hill_extra_fields, requested_flags & k_match_update_mask,
-		(dword *)written_flags, &update->globals, stream))
+		written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
 		flags_writer_initialize(&writer, stream, _hill_index_bit, k_hill_extra_fields,
@@ -713,7 +713,7 @@ bool c_king_globals_entity_definition::write_update(long is_creation, long reque
 			if (flags_writer_begin(&writer, _hill_occupants_bit, "players-in-hill-exists"))
 				stream_write_checked(stream, update->occupant_mask, k_player_mask_bits);
 			flags_writer_end(&writer);
-			*(dword *)written_flags |= writer.written;
+			*written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -801,13 +801,13 @@ void c_territories_globals_entity_definition::estimate_update_bits(long entity, 
 // stream means no holder or no territory.
 // @retail 0x9a6e0
 bool c_territories_globals_entity_definition::write_update(long is_creation, long requested_flags,
-	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_territories_globals_update const *update = (s_territories_globals_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	if (game_engine_globals_write_update(this, reserved_bits + k_territory_extra_fields, requested_flags & k_match_update_mask,
-		(dword *)written_flags, &update->globals, stream))
+		written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
 		flags_writer_initialize(&writer, stream, _territory_holders_bit, k_territory_extra_fields,
@@ -829,7 +829,7 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 				}
 				flags_writer_end(&writer);
 			}
-			*(dword *)written_flags |= writer.written;
+			*written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -915,13 +915,13 @@ void c_juggernaut_globals_entity_definition::estimate_update_bits(long entity, d
 // Reserves one bit after the shared fields to tell whether the 16 player bits follow.
 // @retail 0x9aad0
 bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long requested_flags,
-	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_juggernaut_globals_update const *update = (s_juggernaut_globals_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	bool result = false;
 	if (game_engine_globals_write_update(this, reserved_bits + k_juggernaut_extra_fields, requested_flags & k_match_update_mask,
-		(dword *)written_flags, &update->globals, stream))
+		written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
 		flags_writer_initialize(&writer, stream, _juggernaut_players_bit, k_juggernaut_extra_fields,
@@ -931,7 +931,7 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 			if (flags_writer_begin(&writer, _juggernaut_players_bit, "juggernaut-bitvector-exists"))
 				stream_write_checked(stream, update->juggernaut_bitvector, k_player_mask_bits);
 			flags_writer_end(&writer);
-			*(dword *)written_flags |= writer.written;
+			*written_flags |= writer.written;
 			result = true;
 		}
 	}
@@ -1131,7 +1131,7 @@ static inline void stream_write_signed(s_bitstream *stream, long value, long bit
 // Success need not mean any row fit.
 // @retail 0x9bbf0
 bool c_game_engine_statborg_entity_definition::write_update(long is_creation, long requested_flags,
-	long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+	dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_statborg_data const *statistics = (s_statborg_data const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
@@ -1159,7 +1159,7 @@ bool c_game_engine_statborg_entity_definition::write_update(long is_creation, lo
 			}
 			flags_writer_end(&writer);
 		}
-		*(dword *)written_flags |= writer.written;
+		*written_flags |= writer.written;
 		result = true;
 	}
 	return result;
@@ -1327,8 +1327,7 @@ bool c_game_engine_entity_definition::apply_creation(s_entity_slot *entity, long
 	if (engine)
 		active_type = engine->get_simulation_entity_type();
 	bool result = false;
-	// s_simulation_entity stores handler_index as a short at offset 4.
-	if (*(short *)entity->definition_index == active_type)
+	if (entity->definition_index == active_type)
 	{
 		if (previous_id != NONE)
 			g_multiplayer_match_state->globals_entity_index = NONE;

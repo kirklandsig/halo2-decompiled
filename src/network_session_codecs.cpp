@@ -70,7 +70,7 @@ bool transport_title_address_update(void)
 		dword flags;
 
 		memset(g_transport_and_bandwidth_globals.title_xnet_address, 0, sizeof(XNADDR));
-		memset(g_transport_and_bandwidth_globals.title_ip_address, 0, sizeof(s_network_address_and_port));
+		memset(&g_transport_and_bandwidth_globals.title_ip_address, 0, sizeof(s_network_address_and_port));
 
 		flags = XNetGetTitleXnAddr(&xna);
 		if (flags != XNET_GET_XNADDR_PENDING)
@@ -81,13 +81,12 @@ bool transport_title_address_update(void)
 				*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address = xna;
 				if (flags & (XNET_GET_XNADDR_STATIC | XNET_GET_XNADDR_DHCP | XNET_GET_XNADDR_PPPOE))
 				{
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->address_length =
-						k_ipv4_address_length;
+					g_transport_and_bandwidth_globals.title_ip_address.address_length = k_ipv4_address_length;
 					// The original has the byte swap written out here, not the helper above.
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->ipv4_address =
+					g_transport_and_bandwidth_globals.title_ip_address.ipv4_address =
 						(((xna.ina.s_addr & 0xff0000) | (xna.ina.s_addr >> 16)) >> 8) |
 						(((xna.ina.s_addr << 16) | (xna.ina.s_addr & 0xff00)) << 8);
-					((s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address)->port = 0;
+					g_transport_and_bandwidth_globals.title_ip_address.port = 0;
 				}
 				g_transport_and_bandwidth_globals.is_title_address_resolved = true;
 			}
@@ -469,7 +468,7 @@ struct s_player_message_properties
 	byte handicap;
 	char displayed_level;
 	char highest_level;
-	bool has_reached_betrayal_limit;
+	char has_reached_betrayal_limit;
 	char access_level;
 	byte unknown82[2];
 	long matchmaking_list_index;
@@ -705,7 +704,7 @@ bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *add
 	if (xnaddr)
 		*xnaddr = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
 	if (address)
-		*address = (*(s_network_address_and_port *)g_transport_and_bandwidth_globals.title_ip_address);
+		*address = g_transport_and_bandwidth_globals.title_ip_address;
 	return g_transport_and_bandwidth_globals.has_own_address;
 }
 
@@ -980,7 +979,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 
 	stream_write_checked(stream, (char)properties->handicap, k_player_handicap_bits);
 	// The original tests the stored byte as a signed value.
-	stream_write_bit(stream, *(const char *)&properties->has_reached_betrayal_limit > 0);
+	stream_write_bit(stream, properties->has_reached_betrayal_limit > 0);
 	stream_write_checked(stream, properties->access_level, k_player_access_level_bits);
 }
 

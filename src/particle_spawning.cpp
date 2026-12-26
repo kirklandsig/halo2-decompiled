@@ -296,7 +296,7 @@ void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 				long effect_index = emitting_system->effect_index;
 				long child_system_index = particle_system_create(tag_interface->particle_system_at((word)child_index),
 					effect_index, tag_index, child_index, NONE);
-				// Restore the parent's shared interface. Keep this lookup in place for the original compiler.
+				// The lookup that restores the parent's shared interface is written out to match the original's code.
 				long system_tag_index = system_definition->tag_index;
 				c_particle_tag_interface *parent_interface = 0;
 				byte const *tag_group_bytes = (byte const *)&g_tag_instances[(short)system_tag_index];

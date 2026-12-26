@@ -44,7 +44,7 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 {
 	if (cluster_index != g_ai_event_audible_source_cluster)
 	{
-		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 		short listener_cluster;
 
 		memset(g_ai_event_audible_clusters, 0, (long)sizeof(dword) *

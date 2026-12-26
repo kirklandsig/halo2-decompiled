@@ -26,9 +26,12 @@ struct s_game_engine_player_update;
 struct s_entity_slot
 {
 	long id; /* Low 10 bits identify the entry. The top four bits distinguish successive uses. */
-	byte definition_index[sizeof(dword)]; /* The low short selects the definition. Status bytes follow. */
+	short definition_index;
+	byte has_game_entity;
+	signed char pending_event_count;
 	long slot; /* Surface group 0 to 7, or NONE after removal. */
 };
+CHECK_OFFSET(s_entity_slot, definition_index, 0x4);
 CHECK_OFFSET(s_entity_slot, slot, 0x8);
 
 /* Creation data sent once for a unit. Later changes travel in s_unit_entity_update. */
@@ -78,10 +81,10 @@ public:
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 
 	/* Omits the vehicle and seat until the receiving machine knows the vehicle entity. */
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	/* Set bits through read_flags. Reject invalid fields, conflicting controllers or a truncated update. */
-	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Compare motion, scale, vitality, aim, battery use and camouflage at network precision.
 	   Clear these fields and the smoothing data in both states even on a mismatch. */
@@ -126,10 +129,10 @@ public:
 	virtual void v10(s_creation_request *request, long observers, long buffer_size, char *buffer);
 	virtual void v11(long entity, long pending_update, long *bits);
 
-	virtual void v12(long data_size, void const *creation, long observers, s_bitstream *stream);
+	virtual void v12(long data_size, short const *player_slot, long observers, s_bitstream *stream);
 	virtual bool v13(long data_size, void *creation, s_bitstream *stream);
 
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	/* Replace the flags with the groups read. Return false for an empty update. */
 	virtual bool v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
@@ -182,9 +185,9 @@ public:
 
 	virtual void v12(long data_size, void const *creation, long observers, s_bitstream *stream);
 	/* Reject an incomplete group number or NONE. */
-	virtual bool v13(long data_size, void *creation, s_bitstream *stream);
+	virtual bool v13(long data_size, short *group_index, s_bitstream *stream);
 
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	/* Read a mask only when present. Even an empty update returns true. */
 	virtual bool v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);

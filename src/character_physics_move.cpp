@@ -72,7 +72,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	s_character_motion_header *state = (s_character_motion_header *)physics;
 	byte const *input = (byte const *)movement_input;
 
-	// Keep the current axes. Start with no motion, placement or permission to interrupt an animation.
+	// The move starts with the current axes, no motion and no placement. It cannot yet interrupt an animation.
 	move->signed_flags = 0;
 	move->up = movement_input->up;
 	move->forward = movement_input->forward;
@@ -82,7 +82,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	move->direction = _movement_direction_none;
 	move->may_interrupt = false;
 	move->placement_valid = false;
-	move->placement_vector = *(vector3f *)g_real_math_origin3d;
+	move->placement = *g_real_math_origin3d;
 	move->ground_velocity = *zero;
 
 	// A lunge refreshes the countdown. It keeps running after the mode changes.

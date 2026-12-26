@@ -44,7 +44,7 @@ static void port_test(void)
 {
 	static s_record_pool actors, clumps, objects;
 	static s_clump clump;
-	static byte structure[0x200];
+	static s_structure_bsp_tag structure;
 	static s_object_header_view headers[k_test_objects];
 
 	actors.data = (byte *)port_actor;
@@ -53,9 +53,9 @@ static void port_test(void)
 	g_actors = &actors;
 	g_clumps = &clumps;
 	g_object_headers = &objects;
-	g_loaded_level_section = (s_structure_bsp_tag *)structure;
-	((s_game_cluster_bsp *)structure)->cluster_visibility = port_visible;
-	((s_game_cluster_bsp *)structure)->cluster_count = k_game_cluster_mask_words << k_cluster_word_shift;
+	g_loaded_level_section = &structure;
+	structure.cluster_visibility = port_visible;
+	structure.cluster_count = k_game_cluster_mask_words << k_cluster_word_shift;
 	for (int i = 0; i < k_test_objects; i++)
 	{
 		headers[i].object = port_objects[i];

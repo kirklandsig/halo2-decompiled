@@ -13,10 +13,14 @@ union vector3f;
 struct s_structure_bsp_tag;
 struct s_structure_portal;
 
+struct s_object_mapping_entry;
+
 /* Each machine controls a run of references. Each reference selects one BSP portal. */
 struct s_machine_portal_references
 {
-	byte unknown00[0xc];
+	long machine_count;
+	s_object_mapping_entry *machines;  /* the range of portal_indices that each placed machine controls */
+	byte unknown08[4];
 	short *portal_indices;
 };
 

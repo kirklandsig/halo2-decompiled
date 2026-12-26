@@ -431,7 +431,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	s_target_player_selection selection;
 	s_target_player_selection gamertag_selection;
 
-	/* For delivery by XUID, use the supplied list or the selected player. Delivery by name skips these IDs. */
+	/* Delivery by XUID uses the supplied list or the selected player. Delivery by name skips these IDs. */
 	if (recipients && recipient_count > 0)
 	{
 		message_recipients = recipients;
@@ -441,7 +441,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	{
 		XUID *xuid;
 
-		window_manager_get_target_player((s_target_player_selection *)&selection);
+		window_manager_get_target_player(&selection);
 		xuid = 0;
 		switch (selection.type)
 		{
@@ -453,7 +453,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 			break;
 		}
 		message_recipients = xuid;
-		if (xuid && *(unsigned __int64 *)xuid)
+		if (xuid && xuid->qwUserID)
 		{
 			count = 1;
 		}
@@ -496,7 +496,7 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 		{
 			window_manager_get_target_player(&gamertag_selection);
 			task = online_message_send_to_gamertag(block, (*controller)->controller_index,
-				window_manager_get_target_gamertag((s_target_player_selection *)&gamertag_selection));
+				window_manager_get_target_gamertag(&gamertag_selection));
 		}
 		block = 0;
 		task_index = task;

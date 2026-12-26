@@ -77,9 +77,7 @@ void new_hud_warning_icons_draw(long user_index)
 		if (!(shown_icons & (1 << entry_index)))
 			continue;
 		// The first sprite sets the visible part of the bitmap.
-		s_bitmap_tag *shown_bitmap_tag =
-			(s_bitmap_tag *)(g_tag_instances[*(long *)((byte *)shown_icon + offsetof(s_hud_warning_icon_definition,
-			bitmap_index)) & 0xffff].bytes);
+		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_index & 0xffff].group;
 		short sequence_index = shown_icon->sequence_index;
 		long bitmap_index = NONE;
 		s_float_rect texture_bounds = {0.0f, 1.0f, 0.0f, 1.0f};
@@ -97,9 +95,7 @@ void new_hud_warning_icons_draw(long user_index)
 			bitmap_index = 0;
 		if (bitmap_index == NONE)
 			continue;
-		s_bitmap_element *shown_bitmap =
-			(s_bitmap_element *)(*(byte **)((byte *)shown_bitmap_tag + offsetof(s_bitmap_tag,
-			bitmaps)) + bitmap_index * sizeof(s_bitmap_element));
+		s_bitmap_element *shown_bitmap = &shown_bitmap_tag->bitmaps[bitmap_index];
 		// The icon stays centered as its space shrinks.
 		s_interface_pulse *shown_pulse = user_state->pulses + entry_index;
 		real row_scale = new_hud_icon_pulse_scale(shown_pulse, true);
@@ -125,8 +121,7 @@ void new_hud_warning_icons_draw(long user_index)
 		g_interface_draw_inputs.marker_opacity = new_hud_icon_pulse_fraction(shown_pulse,
 			false) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user];
 		interface_render_textured_widget((s_widget_quad const *)corners, &texture_bounds,
-			shown_icon->bitmap_index, bitmap_index,
-				*(long *)((byte *)shown_icon + offsetof(s_hud_warning_icon_definition, shader_index)));
+			shown_icon->bitmap_index, bitmap_index, shown_icon->shader_index);
 		position.x += half_width * row_scale;
 	}
 }

@@ -24,7 +24,7 @@ enum
 // The corner flags are in the high byte of edge->flags. Both tests use a byte offset to match the original's code.
 enum
 {
-	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flags_and_surface_index) + 1
+	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flag_bytes) + 1
 };
 
 #define k_edge_corner_start_flag 0x10
@@ -82,7 +82,7 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)
 {
 	bool result = false;
-	if (edge_index >= 0 && edge_index < *(long *)pathfinding->edge_count)
+	if (edge_index >= 0 && edge_index < pathfinding->edge_count)
 	{
 		vector3f edge_normal;
 		if (pathfinding_get_edge_normal(pathfinding, edge_index, &edge_normal))

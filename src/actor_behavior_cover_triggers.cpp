@@ -385,7 +385,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 
 PRIVATE __forceinline real actor_cover_direction_dot_product(vector3f const *first_direction, vector3f const *second_direction)
 {
-	// Keep the volatile first load for the original order of products.
+	// The volatile read preserves the order of the products to match the original's code.
 	return *(real const volatile *)&first_direction->i * second_direction->i +
 		first_direction->j * second_direction->j + first_direction->k * second_direction->k;
 }

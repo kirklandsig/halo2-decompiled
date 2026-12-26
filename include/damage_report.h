@@ -97,7 +97,7 @@ struct s_damage_report
 	s_damage_owner owner;
 	vector3f direction; /* blast direction at the node or direction of a direct hit */
 	point3f origin; /* remote playback uses the target position */
-	byte unused_real[4]; /* Remote playback writes zero here. Nothing reads it. */
+	real unused_real; /* Remote playback writes zero here. Nothing reads it. */
 	real scale; /* event scale times damage multiplier, also used for the screen flash and player stun */
 	real feedback_scale; /* scales controller rumble, camera kick and shake */
 	union
@@ -123,6 +123,7 @@ CHECK_OFFSET(s_damage_report, definition_index, 0x8);
 CHECK_OFFSET(s_damage_report, owner, 0xc);
 CHECK_OFFSET(s_damage_report, direction, 0x18);
 CHECK_OFFSET(s_damage_report, origin, 0x24);
+CHECK_OFFSET(s_damage_report, unused_real, 0x30);
 CHECK_OFFSET(s_damage_report, scale, 0x34);
 CHECK_OFFSET(s_damage_report, feedback_scale, 0x38);
 CHECK_OFFSET(s_damage_report, reaction_animation_index, 0x3c);

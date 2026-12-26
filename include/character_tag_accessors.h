@@ -469,9 +469,9 @@ inline s_character_definition *character_definition_get(long character_index)
 	return (s_character_definition *)g_tag_instances[character_index & k_tag_index_mask].bytes;
 }
 
-/* These seven lookups return the address of the first nonempty block as a long, or zero
-   for NONE or a missing block. Each search starts with the character and continues up its parents. */
-long __fastcall character_general_settings_get(long character_index);
+/* These seven lookups return the first nonempty block, or zero for NONE or a missing block. The last six give its
+   address as a long. Each search starts with the character and continues up its parents. */
+s_actor_creation_definition *__fastcall character_general_settings_get(long character_index);
 long __fastcall character_get_difficulty_values(long character_index);
 long __fastcall character_vitality_settings_get(long character_index);
 long __fastcall character_movement_settings_get(long character_index);

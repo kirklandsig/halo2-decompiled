@@ -35,7 +35,7 @@
 #include <string.h>
 
 /* Reads the last choice or a default variant and returns the file index or NONE. */
-long __stdcall global_preferences_get_game_variant(byte *buffer);
+long __stdcall global_preferences_get_game_variant(s_game_variant *variant);
 
 /* The confirmation dialog uses this file index to delete an unreadable variant. */
 long g_saved_variant_delete_index;
@@ -264,8 +264,8 @@ void c_saved_variant_menu::initialize()
 // @retail 0x2c9fa2
 void c_saved_variant_menu::select_last_variant()
 {
-	byte buffer[sizeof(s_game_variant)];
-	long last_file_index = global_preferences_get_game_variant(buffer);
+	s_game_variant variant;
+	long last_file_index = global_preferences_get_game_variant(&variant);
 
 	if (last_file_index != NONE)
 	{

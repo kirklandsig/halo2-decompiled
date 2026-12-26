@@ -298,7 +298,7 @@ bool player_hint_can_start(long local_index, long type)
 						result = true;
 				break;
 
-			// Repeated releases suggest a missed hold. For a second weapon, count switch requests instead.
+			// Repeated releases suggest a missed hold. The second weapon hint counts switch requests.
 			case _hint_use_device:
 				if (HINT_FIELD(word, interaction.type) == _interaction_control &&
 					HINT_FIELD(word, interaction.release_count) >= k_hint_release_threshold)
@@ -308,10 +308,10 @@ bool player_hint_can_start(long local_index, long type)
 				if (HINT_FIELD(word, interaction.type) == _interaction_available_seat &&
 					HINT_FIELD(word, interaction.release_count) >= k_hint_release_threshold)
 				{
-					byte *target = (byte *)object_try_get(state->interaction.object_index, k_object_vehicle_flag);
-					if (target && *(short *)(g_tag_instances[
-						*(long *)(target + (long)offsetof(s_object_common_datum, definition_index)) & 0xffff].bytes +
-						(long)offsetof(s_vehicle_tag_definition, hint_type)) != _vehicle_hint_none)
+					s_object_common_datum *target = (s_object_common_datum *)object_try_get(
+						state->interaction.object_index, k_object_vehicle_flag);
+					if (target && ((s_vehicle_tag_definition const *)g_tag_instances[
+						target->definition_index & 0xffff].bytes)->hint_type != _vehicle_hint_none)
 						result = true;
 				}
 				break;

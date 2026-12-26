@@ -26,7 +26,7 @@ struct s_havok_pair_cast_input : c_havok_linear_cast_path
 {
 	s_havok_pair_cast_input()
 	{
-		*(float *)minimum_approach = 1.0f / 8388608.0f;
+		*(float *)&minimum_approach = 1.0f / 8388608.0f;
 	}
 };
 
@@ -89,7 +89,7 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	to->contact_margin = from->contact_margin;
 	to->step_settings = from->step_settings;
 	input.set(&path, *(long const *)&cast->tolerance);
-	*(long *)input.minimum_approach = cast->minimum_approach;
+	input.minimum_approach = cast->minimum_approach;
 
 	s_havok_linear_cast_dispatcher *dispatcher = volume_world->dispatcher;
 	// The cast visits the updated overlap list in reverse order. Each row of the dispatch table

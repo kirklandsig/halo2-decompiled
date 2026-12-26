@@ -1985,7 +1985,7 @@ static bool const initialize_octree_radii =
 
 // Collects the octree's cells that are near the camera and in view, for drawing the placed models.
 // @retail 0x3f830
-void __stdcall placement_octree_find_visible(byte const *tree, point3f const *center)
+void __stdcall placement_octree_find_visible(s_placement_table_view const *tree, point3f const *center)
 {
 	s_visible_cluster_collection *context = g_visibility_camera_query.context;
 	// The bounds of the view, cut down to a cube around the camera
@@ -2011,14 +2011,14 @@ void __stdcall placement_octree_find_visible(byte const *tree, point3f const *ce
 	if (original.z1 > upper)
 		bounds.z1 = upper;
 	g_placement_visible_node_count = NULL;
-	if (((s_placement_table_view const *)tree)->node_count > 0)
+	if (tree->node_count > 0)
 	{
 		// Half the width of the whole tree
-		real tree_width = (real)((s_placement_table_view const *)tree)->cell_span * 8.0f;
+		real tree_width = (real)tree->cell_span * 8.0f;
 		dword scaled_bits = *(dword const *)&tree_width;
 		real tree_radius = *(real const *)&scaled_bits * 0.5f;
 		((c_octree_radius_view_ab const *)tree)->octree_gather_visible_leaves(0, context->cameras[0].volume.planes, (real *)&bounds,
-			(point3f const *)tree, tree_radius);
+			&tree->center, tree_radius);
 	}
 }
 
@@ -2585,43 +2585,24 @@ struct s_weather_portal
 };
 CHECK_SIZE(s_weather_portal, sizeof(s_structure_portal));
 
-struct s_weather_collision
-{
-	byte unknown00[0xc];
-	plane3f const *planes;
-};
-
-struct s_structure_weather_view
-{
-	byte unknown00[0x18];
-	s_weather_collision const *collision;
-	byte unknown1c[0x44];
-	s_weather_portal const *portals;
-	byte unknown64[0x20];
-	long count;
-	s_weather_palette_entry *entries;
-	byte unknown8c[0x14];
-	s_level_cluster const *clusters;
-};
-
 real g_weather_update_time;
 
 // Resets every weather definition the map uses and sets the weather to full strength.
 // @retail 0x36ab0
 void weather_initialize(void)
 {
-	s_structure_weather_view *map = (s_structure_weather_view *)g_loaded_level_section;
+	s_structure_bsp_tag *map = g_loaded_level_section;
 	long i = 0;
-	if (map->count > 0)
+	if (map->weather_count > 0)
 	{
 		do
 		{
-			s_weather_palette_entry *entry = TABLE_ENTRY(s_weather_palette_entry, map->entries, i);
+			s_weather_palette_entry *entry = TABLE_ENTRY(s_weather_palette_entry, map->weathers, i);
 			long index = *(long const volatile *)&entry->weather_tag_index;
 			if (index != NONE)
 				weather_definition_initialize((s_weather_groups *)g_tag_instances[index & 0xffff].bytes);
 			++i;
-		} while (i < map->count);
+		} while (i < map->weather_count);
 	}
 	g_weather_fade_current = 1.0f;
 	g_weather_fade_target = 1.0f;
@@ -2920,7 +2901,7 @@ void placement_submit_visible(void)
 		(t_record_fill)placement_quads_fill_record, (t_record_fill)placement_quads_fill_record };
 	t_placement_draw draw[6] = { placement_draw_models, placement_draw_flat_shapes, placement_draw_flat_shapes,
 		placement_draw_quads, placement_draw_type_four_quads, placement_draw_type_five_quads };
-	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_table_view const *table = placement_table_get();
 	if (!g_render_placements_enabled)
 		return;
 	s_loaded_scenario *definitions = g_scenario;
@@ -3211,7 +3192,7 @@ void weather_update_and_render()
 	}
 	if (!g_weather_stopped)
 	{
-		s_structure_weather_view *structure = (s_structure_weather_view *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		// By the place of the weather in the level's palette
 		real distances[k_weather_palette_limit];
 		bool visible[k_weather_palette_limit];
@@ -3219,7 +3200,7 @@ void weather_update_and_render()
 		for (long i = 0; i < k_weather_palette_limit; ++i)
 			distances[i] = k_weather_out_of_reach;
 		// Which weathers can be seen, and how far away each begins
-		if (structure->count > 0)
+		if (structure->weather_count > 0)
 		{
 			long camera_cluster_index = g_visibility_camera_query.location.cluster_index;
 			if (camera_cluster_index != NONE)
@@ -3230,7 +3211,7 @@ void weather_update_and_render()
 				{
 					long cluster_index = clusters->item_indices[(short)i];
 					s_level_cluster const *cluster = &structure->clusters[cluster_index];
-					if (cluster->weather_index != NONE && structure->entries[cluster->weather_index].weather_tag_index != NONE)
+					if (cluster->weather_index != NONE && structure->weathers[cluster->weather_index].weather_tag_index != NONE)
 					{
 						visible[cluster->weather_index] = true;
 						if (cluster_index == g_visibility_camera_query.location.cluster_index)
@@ -3244,12 +3225,12 @@ void weather_update_and_render()
 								short portal_index = camera_cluster->portal_indices[j];
 								if (portal_index != NONE)
 								{
-									s_weather_portal const *portal = &structure->portals[portal_index];
+									s_weather_portal const *portal = (s_weather_portal const *)&structure->portals[portal_index];
 									for (long side = 0; side < 2; ++side)
 									{
 										if (portal->clusters[side] == cluster_index)
 										{
-											real distance = 0.0f - plane_distance_to_point(&structure->collision->planes[portal->plane_index], &g_frame_storage.camera.position);
+											real distance = 0.0f - plane_distance_to_point((plane3f const *)&structure->bsp->planes[portal->plane_index], &g_frame_storage.camera.position);
 											if (0.0f > distance)
 												distance = 0.0f - distance;
 											if (nearest > distance)
@@ -3269,7 +3250,7 @@ void weather_update_and_render()
 				{
 					if (visible[i])
 					{
-						s_weather_palette_entry *weather_entry = &structure->entries[i];
+						s_weather_palette_entry *weather_entry = &structure->weathers[i];
 						if (weather_entry->weather_tag_index != NONE)
 						{
 							s_weather_definition *definition = (s_weather_definition *)g_tag_instances[weather_entry->weather_tag_index & 0xffff].bytes;

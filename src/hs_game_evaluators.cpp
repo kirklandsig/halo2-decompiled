@@ -776,20 +776,13 @@ void object_list_request_resources(long list_index, bool skip_bitmaps)
 	}
 }
 
-struct s_structure_resource_clusters
-{
-	byte unknown000[0x9c];
-	long cluster_count;
-	s_level_cluster *clusters;
-};
-
 /* Requests resources other than bitmaps for the cluster containing the point. */
 // @retail 0x2a0470
 void cluster_request_resources_at_point(real world_x, real world_y, real world_z)
 {
 	point3f point;
 	s_location location;
-	s_structure_resource_clusters *bsp = (s_structure_resource_clusters *)g_loaded_level_section;
+	s_structure_bsp_tag *bsp = g_loaded_level_section;
 
 	point.x = world_x;
 	point.y = world_y;
@@ -3248,7 +3241,7 @@ void __stdcall hs_surfaces_enable_breaking(short function_index, long thread_ind
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		*g_breakable_surface_state = *(byte *)&arguments[0];
+		*g_breakable_surface_state = arguments[0].byte_value;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -4891,7 +4884,7 @@ void __stdcall hs_weapon_enable_output(short function_index, long thread_index, 
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		// Keep the boolean store so the compiler inverts the argument as a bool.
+		// The store uses bool so the compiler inverts the argument as a bool to match the original's code.
 		*(bool *)&g_object_globals->weapon_output_disabled = !arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}

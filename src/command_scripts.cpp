@@ -1080,9 +1080,9 @@ void command_script_update_queue(long actor_index)
 	}
 }
 
-/* where an order that starts a behavior writes the type and the parameters of that behavior: the addresses
-   that command_script_step_behavior was given */
-long g_command_script_behavior_result;
+/* An order that starts a behavior writes its type and parameters to the addresses
+   passed to command_script_step_behavior. */
+short *g_command_script_behavior_result;
 long g_command_script_behavior_parameters;
 
 /* Updates orders until one needs more time, the script ends or it has no thread. A waiting thread selects
@@ -1093,7 +1093,7 @@ short command_script_step_behavior(long actor_index, long behavior_parameters, l
 	short outcome = _script_step_continue;
 	s_command_script_runtime_view *cs = cs_get(cs_index);
 
-	g_command_script_behavior_result = (long)behavior_type_out;
+	g_command_script_behavior_result = behavior_type_out;
 	g_command_script_behavior_parameters = behavior_parameters;
 	if (cs->is_pending_removal)
 	{
@@ -2309,9 +2309,10 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				// The actor may still need to turn after arriving.
 				if (actor->has_facing_override && actor->steering_mode == _actor_steer_unit)
 				{
-					vector2f facing = *(vector2f *)&actor->goal_facing;
+					vector2f facing;
 
-					turning = normalize2d((point2f *)&facing) > 0.f && dot_product2d((vector2f *)&actor->forward, &facing) < k_goal_facing_alignment_cosine;
+					facing.xy = actor->goal_facing.xy;
+					turning = normalize2d(&facing.xy) > 0.f && dot_product2d((vector2f *)&actor->forward, &facing) < k_goal_facing_alignment_cosine;
 				}
 				if (turning)
 				{
@@ -2426,7 +2427,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
 			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
-			*(short *)g_command_script_behavior_result = _behavior_vehicle_enter;
+			*g_command_script_behavior_result = _behavior_vehicle_enter;
 			done = false;
 		}
 		break;
@@ -2452,7 +2453,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					slot->start_point_index = start_point;
 					slot->end_point_index = end_point;
 					state->action_flags |= k_cs_action_behavior_started;
-					*(short *)g_command_script_behavior_result = _behavior_hold_formation;
+					*g_command_script_behavior_result = _behavior_hold_formation;
 					done = false;
 				}
 			}
@@ -2465,7 +2466,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			{
 				actor_deployment_set_script_point((s_deploy_weapon_slot_state *)g_command_script_behavior_parameters, cs->reference);
 				state->action_flags |= k_cs_action_behavior_started;
-				*(short *)g_command_script_behavior_result = _behavior_deploy_weapon;
+				*g_command_script_behavior_result = _behavior_deploy_weapon;
 				done = false;
 			}
 		}
@@ -2474,12 +2475,12 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (!(state->action_flags & k_cs_action_behavior_started))
 		{
 			state->action_flags |= k_cs_action_behavior_started;
-			*(short *)g_command_script_behavior_result = cs->command.selector;
+			*g_command_script_behavior_result = cs->command.selector;
 			done = false;
 		}
 		break;
 
-	// Acquire within range of the actor's current position. An approach waits for arrival.
+	// The actor acquires a target within range. An approach waits for arrival.
 	// A follow lets the thread continue, leaving command_script_apply_controls to keep the actor in range.
 	case _script_order_follow:
 		if (cs->is_follow_pending)
@@ -2558,9 +2559,9 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 
 				if (animation != NONE)
 				{
-					vector2f facing = *(vector2f *)&actor->reference_facing;
+					point2f facing = actor->reference_facing.xy;
 
-					normalize2d((point2f *)&facing);
+					normalize2d(&facing);
 					actor_request_animation(actor_index, animation, (long const *)&facing);
 				}
 				cs->has_pending_animation = false;
@@ -2569,7 +2570,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			{
 				actor->has_direct_movement = true;
 				actor->direct_movement_vector = state->direction;
-				*(short *)actor->axis_override = state->facing_mode_or_ticks;
+				actor->axis_override = state->facing_mode_or_ticks;
 			}
 			// The actor can keep running briefly after requesting the jump.
 			if (state->action_flags & k_cs_action_jumping)
@@ -2587,14 +2588,14 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 					should_run_forward = unit_animation_blocks_new_action(unit_index);
 					if (!should_run_forward)
 					{
-						vector2f facing = *(vector2f *)&actor->forward;
+						point2f facing = actor->forward.xy;
 
-						if (normalize2d((point2f *)&facing) == 0.f)
-							facing = *g_real_math_unit_i2d;
+						if (normalize2d(&facing) == 0.f)
+							facing = g_real_math_unit_i2d->xy;
 						actor->has_pending_jump = true;
 						actor->uses_preparation_animation = state->direction.i * k_jump_preparation_slope_ratio > state->direction.j;
 						actor->has_jump_direction = true;
-						*(vector2f *)&actor->jump_parameters.jump_direction.x = facing;
+						actor->jump_parameters.jump_direction = facing;
 						*(vector2f *)&actor->jump_parameters.horizontal_jump_speed = *(vector2f *)&state->direction;
 						state->action_flags |= k_cs_action_jump_requested;
 						if (!(state->action_flags & k_cs_action_jump_no_post_run))
@@ -2605,7 +2606,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				{
 					actor->has_direct_movement = true;
 					actor->direct_movement_vector = actor->forward;
-					*(short *)actor->axis_override = _facing_axis_forward;
+					actor->axis_override = _facing_axis_forward;
 				}
 			}
 		}

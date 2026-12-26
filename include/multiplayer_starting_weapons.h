@@ -85,8 +85,10 @@ struct s_multiplayer_globals_data
 	s_tag_reference *radio_sounds;
 	byte unknown98[0x534 - 0x98];
 	s_map_item_constants *constants;
+	byte unknown538[0x544 - 0x538];
+	long score_layout_index;
 };
-CHECK_SIZE(s_multiplayer_globals_data, 0x538);
+CHECK_SIZE(s_multiplayer_globals_data, 0x548);
 CHECK_OFFSET(s_multiplayer_globals_data, flag_definition_index, 4);
 CHECK_OFFSET(s_multiplayer_globals_data, held_item_definition_index, 0xc);
 CHECK_OFFSET(s_multiplayer_globals_data, bomb_definition_index, 0x3c);
@@ -95,6 +97,7 @@ CHECK_OFFSET(s_multiplayer_globals_data, weapons, 0x6c);
 CHECK_OFFSET(s_multiplayer_globals_data, radio_sound_count, 0x90);
 CHECK_OFFSET(s_multiplayer_globals_data, radio_sounds, 0x94);
 CHECK_OFFSET(s_multiplayer_globals_data, constants, 0x534);
+CHECK_OFFSET(s_multiplayer_globals_data, score_layout_index, 0x544);
 
 /* Return the chosen item's tag and optionally write its model variant. An empty collection returns NONE
    and leaves model_variant untouched. A single item needs no draw. Otherwise the draw uses the integer

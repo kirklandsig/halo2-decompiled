@@ -1684,8 +1684,8 @@ PRIVATE inline bool unit_action_channel_valid(c_animation_channel const *channel
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-// Start the animation on the unit and its variant children, then finish matching animations on the unit
-// and its immediate children, or pause or resume the unit.
+// Starts the animation on the unit and its variant children, then finishes matching animations on the unit
+// and its immediate children, or pauses or resumes the unit.
 // Only an invalid transition lets the base and slow movement channels resume.
 PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *request, long animation_name)
 {
@@ -1696,7 +1696,7 @@ PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *re
 		result = true;
 
 		// Only a byte equal to one counts. Deployment can leave the hold byte unset.
-		if (*(byte *)&request->playback_options.finish_immediately == 1)
+		if (request->playback_options.finish_immediately == 1)
 		{
 			s_animation_state *state = unit_action_state_get(unit_index);
 
@@ -1711,7 +1711,7 @@ PRIVATE __forceinline bool unit_action_pause(long unit_index, s_unit_request *re
 				child_index = OBJECT_DATUM_AT(child_index)->next_sibling_index;
 			}
 		}
-		else if (*(byte *)&request->playback_options.should_hold_animation == 1)
+		else if (request->playback_options.should_hold_animation == 1)
 		{
 			s_animation_state *state = unit_action_state_get(unit_index);
 
@@ -2269,7 +2269,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 
 		if (unit->parent_index == NONE)
 		{
-			// Leave any positioned pose and cancel competing seat actions.
+			// Entering a seat ends any positioned pose and cancels competing seat actions.
 			if (UNIT_ACTIONS_GET(unit_ref)->pose_mode != _unit_pose_none)
 				unit_action_reset(unit_index);
 
@@ -2289,7 +2289,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			if (request_type != _unit_request_vehicle_board)
 				unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 
-			// Choose the entry clip before changing the parent.
+			// The entry clip is chosen before the parent changes.
 			long entry_animation = NONE;
 
 			if (!skips_entry_animation)
@@ -2303,7 +2303,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				object_definition_request_with_bitmaps(unit->definition_index);
 			unit_free_hands_for_seat(unit_index);
 
-			// Express the rider root in the seat marker frame before attachment.
+			// The rider's root is measured relative to the seat marker before attachment.
 			s_unit_record *current = UNIT_RECORD_AT(unit_index);
 			transform4x3f const *rider_root =
 				(transform4x3f const *)((byte *)current + current->node_matrices_offset);
@@ -2326,7 +2326,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 
 			if (!is_vehicle)
 			{
-				/* Drop the second weapon and stow an unusable first weapon. A weapon that cannot be
+				/* The rider drops the second weapon and stows an unusable first weapon. A weapon that cannot be
 				   stowed is dropped unless multiplayer rules allow the carrier to use vehicles. */
 				unit_request_by_type(unit_index, _unit_request_offhand_drop_weapon);
 
@@ -2359,13 +2359,13 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 					entry_animation == NONE ? _animation_idle : entry_animation, 0.0f, false, k_animation_set_tries_default_set_flag);
 			}
 
-			// Keep the body in place at the start of the seat blend.
+			// The blend starts with the body still in its original position.
 			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			quaternionf orientation;
 
 			quaternion_from_matrix3x3(&relative.rotation, &orientation);
 			root_pose->translation = relative.position;
-			*(quaternionf *)root_pose->quaternion = orientation;
+			root_pose->quaternion = orientation;
 			if (entry_animation == NONE)
 			{
 				object_cancel_pose_blend(unit_index);
@@ -2381,7 +2381,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 				reset = true;
 			}
 
-			// Refresh the rider and notify the game, the actor and the player.
+			// The rider's nodes update before the game and AI receive the seat change.
 			object_refresh_nodes_and_bounds(unit_index);
 			game_engine_on_vehicle_boarded(unit_index, vehicle_index);
 			unit_zoom_cancel(unit_index, false);
@@ -2401,7 +2401,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			result = true;
 			if (force)
 			{
-				// Evict another occupant only if the seat search finds it before the new rider.
+				// Another occupant is ejected only if the search finds it before the new rider.
 				long occupant_index = unit_seat_find_seated_child(vehicle_index, seat_index);
 
 				if (occupant_index != unit_index && occupant_index != NONE)
@@ -2458,10 +2458,10 @@ bool __stdcall unit_action_vehicle_entry_update(long unit_index, long request_ty
 	s_unit_record *unit = header->unit;
 
 	if (((1 << header->type) & k_object_biped_flag) &&
-		k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
+		k_seat_impulse_seconds > (real)unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
 	{
 		biped_apply_vehicle_seat_impulse(unit_index, _seat_impulse_enter);
-		(*(char *)&unit->seat_impulse_ticks)++;
+		unit->seat_impulse_ticks++;
 	}
 	return true;
 }
@@ -2674,7 +2674,7 @@ void __stdcall unit_action_complete_dismount(long unit_index, long request_type)
 {
 	s_unit_actions *actions = UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index));
 
-	unit_action_exit_with_velocity(unit_index, (bool)(*(byte *)&actions->flags & k_exit_hurried), false);
+	unit_action_exit_with_velocity(unit_index, (bool)(actions->flags & k_exit_hurried), false);
 }
 
 // Takes the unit out of its seat without an exit animation. Reports success even if the unit has already left.
@@ -2698,10 +2698,10 @@ bool __stdcall unit_action_vehicle_exit_update(long unit_index, long request_typ
 	if (action_name != _animation_exit)
 		unit_action_start_dismount(unit_index);
 	if (((1 << UNIT_ACTION_HEADER_GET(unit_index)->type) & k_object_biped_flag) &&
-		k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
+		k_seat_impulse_seconds > (real)unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
 	{
 		biped_apply_vehicle_seat_impulse(unit_index, _seat_impulse_exit);
-		(*(char *)&unit->seat_impulse_ticks)++;
+		unit->seat_impulse_ticks++;
 	}
 	return true;
 }
@@ -2863,10 +2863,10 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long request_ty
 	s_unit_record *unit = header->unit;
 
 	if (((1 << header->type) & k_object_biped_flag) &&
-		k_seat_impulse_seconds > (real)*(char *)&unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
+		k_seat_impulse_seconds > (real)unit->seat_impulse_ticks * g_game_time_globals->seconds_per_tick)
 	{
 		biped_apply_vehicle_seat_impulse(unit_index, _seat_impulse_enter);
-		(*(char *)&unit->seat_impulse_ticks)++;
+		unit->seat_impulse_ticks++;
 	}
 	if (unit_animation_get_event_phase(unit_index, true) != _before_animation_event)
 		unit_eject_boarded_occupant(unit_index, false, false);
@@ -2997,7 +2997,7 @@ bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request
 
 			object_get_damage_owner(request->vehicle_flip.flipper_index, &owner);
 
-			// Keep a byte base so the compiler emits the three separate ownership stores.
+			// A byte pointer keeps the three ownership stores separate to match the original's code.
 			byte *vehicle = (byte *)UNIT_RECORD_AT(unit_index);
 
 			*(long *)(vehicle + offsetof(s_object_common_datum, owner_object_index)) = owner.object_index;
@@ -3106,7 +3106,7 @@ void __stdcall unit_action_vertical_entry_finished(long unit_index, long request
 	matrix4x3_concatenate(&object_inverse, &previous_root, &matrix);
 	quaternion_from_matrix3x3(&matrix.rotation, &orientation);
 	root_pose->translation = matrix.position;
-	*(quaternionf *)root_pose->quaternion = orientation;
+	root_pose->quaternion = orientation;
 }
 
 // Ends a climb at the requested point and facing.
@@ -3349,7 +3349,7 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, 
 		transform4x3f previous_root = *(transform4x3f *)((byte *)current + current->node_matrices_offset);
 		transform4x3f matrix;
 
-		// Remove the new clip's initial rotation to find the heading left by the old pose.
+		// Removing the new clip's initial rotation gives the heading left by the old pose.
 		if (unit_animation_get_start_matrix(unit_index, state_name, action_name, k_pose_start_lookup_flags, &matrix, false))
 		{
 			transform4x3f inverse;
@@ -3375,11 +3375,11 @@ void __stdcall unit_action_restore_after_pose(long unit_index, long state_name, 
 			object_compute_world_transform(unit_index, &object_matrix);
 			matrix4x3_invert(&object_matrix, &object_inverse);
 
-			// Keep the old root fixed in the world as the object changes frame.
+			// The root stays fixed in the world as the object's frame changes.
 			matrix4x3_concatenate(&object_inverse, &previous_root, &matrix);
 			quaternion_from_matrix3x3(&matrix.rotation, &orientation);
 			root_pose->translation = matrix.position;
-			*(quaternionf *)root_pose->quaternion = orientation;
+			root_pose->quaternion = orientation;
 			object_refresh_nodes_and_bounds(unit_index);
 		}
 		actions->pose_mode = _unit_pose_none;
@@ -4001,7 +4001,7 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 		quaternionf inverse_rotation;
 		quaternionf orientation;
 
-		/* Preserve the root in world space as the unit turns. The attached path leaves
+		/* The root stays fixed in the world as the unit turns. An attached unit leaves
 		   forward and up unset. */
 		unit_action_frame_build(&frame, &object_matrix.position, &forward, &up);
 		real scale = object_matrix.scale;
@@ -4020,12 +4020,12 @@ bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request
 		quaternion_from_matrix3x3(&object_matrix.rotation, &object_orientation);
 		quaternion_from_matrix3x3(&frame.rotation, &inverse_rotation);
 		inverse_rotation.w *= -1.0f;
-		quaternion_product(&object_orientation, (quaternionf const *)root_pose->quaternion, &orientation);
+		quaternion_product(&object_orientation, &root_pose->quaternion, &orientation);
 		quaternion_product(&inverse_rotation, &orientation, &orientation);
 		root_pose->translation = local;
-		*(quaternionf *)root_pose->quaternion = orientation;
+		root_pose->quaternion = orientation;
 
-		// A missing duration uses the two-second hold.
+		// A zero or negative duration gives a two-second hold.
 		actions->revival_hold_ticks = request->revival.hold_ticks;
 		if (actions->revival_hold_ticks <= 0)
 			actions->revival_hold_ticks = g_game_time_globals->ticks_per_second << k_revival_duration_shift;
@@ -4113,7 +4113,7 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type
 
 	// A frozen, paused or finished opening no longer delays the spawn.
 	if (action_name != _animation_open ||
-		(*(byte *)&state->flags & k_animation_state_is_frozen_flag) ||
+		(state->flags & k_animation_state_is_frozen_flag) ||
 		!TEST_FIELD_BIT(state->channels[_animation_channel_base].is_playing) ||
 		(state->channels[_animation_channel_base].status_flags & k_channel_is_paused_flag) ||
 		(state->channels[_animation_channel_base].status_flags & k_channel_has_ended_flag))
@@ -4346,7 +4346,7 @@ bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request
 		actions->weapon_deployment_attempted = false;
 		if (request->weapon_deployment.has_vector)
 		{
-			point2f facing = *(point2f *)&request->weapon_deployment.vector;
+			point2f facing = request->weapon_deployment.vector.xy;
 
 			if (normalize2d(&facing) > 0.0f)
 				unit_action_set_horizontal_facing(unit_index, &facing);
@@ -4408,7 +4408,7 @@ void unit_action_set_horizontal_facing(long unit_index, point2f const *facing)
 void unit_action_face_aim(long unit_index)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	point2f facing = *(point2f const *)&unit->aim_direction;
+	point2f facing = unit->aim_direction.xy;
 
 	if (planar_normalize(&facing) > 0.0f)
 		unit_action_set_horizontal_facing(unit_index, &facing);
@@ -4464,8 +4464,8 @@ PRIVATE __forceinline point3f *unit_action_untransform_point(transform4x3f const
 	return out;
 }
 
-// Start the pose in the requested animation mode, falling back to idle in the same mode.
-// Detach the unit from its parent on success.
+// Starts the pose in the requested animation mode, falling back to idle in the same mode.
+// Detaches the unit from its parent on success.
 // @retail 0xee090
 bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_name, long pose_mode, long action_name, point3f const *point,
 	vector3f const *facing)
@@ -4504,7 +4504,7 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_nam
 			quaternionf target_orientation;
 			quaternionf orientation;
 
-			// Turn the biped upright and let the animation drive its movement.
+			// The animation drives the upright biped.
 			flat = *facing;
 			flat.k = 0.0f;
 			object_compute_world_transform(unit_index, &object_matrix);
@@ -4515,17 +4515,17 @@ bool __stdcall unit_action_start_positioned_pose(long unit_index, long state_nam
 			s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 			point3f world;
 
-			// Express the old root in the target frame so the body starts in the same world pose.
+			// The body starts in the same world pose with the root relative to the target.
 			matrix4x3_from_position_and_axes(&target, point, facing, g_real_math_up3d);
 			unit_action_transform_point(&object_matrix, &root_pose->translation, &world);
 			unit_action_untransform_point(&target, &world, &local);
 			quaternion_from_matrix3x3(&object_matrix.rotation, &object_orientation);
 			quaternion_from_matrix3x3(&target.rotation, &target_orientation);
 			target_orientation.w *= -1.0f;
-			quaternion_product(&object_orientation, (quaternionf const *)root_pose->quaternion, &orientation);
+			quaternion_product(&object_orientation, &root_pose->quaternion, &orientation);
 			quaternion_product(&target_orientation, &orientation, &orientation);
 			root_pose->translation = local;
-			*(quaternionf *)root_pose->quaternion = orientation;
+			root_pose->quaternion = orientation;
 		}
 		actions->pose_mode = (short)pose_mode;
 	}
@@ -4567,7 +4567,7 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 	s_animation_node_orientation *root_pose = (s_animation_node_orientation *)((byte *)unit + unit->previous_orientations_offset);
 
 	root_pose->translation = root_position;
-	*(quaternionf *)root_pose->quaternion = root_orientation;
+	root_pose->quaternion = root_orientation;
 	object_refresh_nodes_and_bounds(unit_index);
 	return true;
 }

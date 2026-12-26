@@ -90,7 +90,7 @@ bool sound_listener_is_unreachable(long listener_index, s_sound_transmission_vie
 				short camera_cluster = camera->cluster_index;
 				if (camera_cluster != NONE &&
 					(camera->leaf_index == sound->leaf_index || camera_cluster == cluster_index ||
-					sound_cluster_pair_distance((s_structure_bsp_view *)g_loaded_level_section,
+					sound_cluster_pair_distance(g_loaded_level_section,
 						camera_cluster, cluster_index) * scale < k_sound_out_of_reach_distance))
 					result = false;
 			}
@@ -701,7 +701,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 		else if (!test->is_non_spatial && camera->cluster_index != test->cluster_index)
 		{
 			// Without traces, estimate obstruction from the detour between clusters.
-			real cluster_distance = sound_cluster_pair_distance((s_structure_bsp_view *)bsp,
+			real cluster_distance = sound_cluster_pair_distance(bsp,
 				camera->cluster_index, test->cluster_index);
 			real direct_distance = distance3d(&camera->position, &test->position);
 			blocked_fraction = 1.0f - direct_distance / ((direct_distance + cluster_distance) >
@@ -757,7 +757,7 @@ void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voic
 	s_local_camera *camera = local_camera_get(listener_index);
 	if (camera && camera->cluster_index != NONE)
 	{
-		s_structure_bsp_view *bsp = (s_structure_bsp_view *)g_loaded_level_section;
+		s_structure_bsp_tag *bsp = g_loaded_level_section;
 		s_cluster_occlusion_table occlusion_table;
 		real *cluster_occlusions = occlusion_table.clear();
 		if (bsp->audibility_count > 0)

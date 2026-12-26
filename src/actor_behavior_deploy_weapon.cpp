@@ -31,7 +31,7 @@ enum
 #define k_deployment_facing_threshold 0.9f
 #define k_deployment_base_cost_scale 2.0f
 
-// Repeat the declaration so the original compiler inlines the lookup here.
+// The second declaration forces the lookup inline here to match the original's code.
 __forceinline s_scenario_script_point *scenario_script_point_get(long reference);
 
 real g_actor_behavior_deploy_max_range = k_deployment_maximum_range;
@@ -248,8 +248,8 @@ bool __stdcall actor_behavior_deploy_weapon_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Plant the weapon when facing the right way. Once the actor is free to act
-// again, try the first gunner seat and finish even if someone occupies it.
+// The actor plants the weapon when facing the right way. Once free to act again,
+// it tries the first gunner seat and finishes even if someone occupies it.
 // @retail 0x1c1160
 short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -261,8 +261,8 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 		s_actor_view *actor = actor_get(actor_index);
 		long unit_index;
 
-		// Wait for a free animation and the requested facing before planting.
-		// The original compiler keeps the test in a local. The deployment callback clears has_deployable_weapon.
+		// The deployment callback clears has_deployable_weapon.
+		// The test uses a local to match the original's code.
 		if (bool carries_weapon = actor->has_deployable_weapon)
 		{
 			unit_index = actor->unit_index;
@@ -282,7 +282,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 					request.weapon_deployment.has_vector = state->has_facing;
 					if (state->has_facing)
 					{
-						request.weapon_deployment.vector = *(vector3f *)&state->facing;
+						request.weapon_deployment.vector.xyz = state->facing;
 					}
 					state->was_deployment_accepted = unit_request_dispatch(actor->unit_index, &request);
 				}

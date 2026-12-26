@@ -477,7 +477,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 				vector3d_rotate_about_axis(&direction, g_real_math_up3d, sine, cosine);
 
 				// Discard spokes blocked before they reach the ring.
-				s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+				s_structure_bsp_tag *structure = g_loaded_level_section;
 				s_pathfinding_data *pathfinding = NULL;
 				if (structure->pathfinding_count > 0)
 					pathfinding = structure->pathfinding;
@@ -502,7 +502,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					if (!path_node_point_to_world(record->point.output_index, &point, &world))
 						world = point;
 					s_pathfinding_data *volatile saved_pathfinding = NULL;
-					structure = (s_evasion_structure *)g_loaded_level_section;
+					structure = g_loaded_level_section;
 					if (structure->pathfinding_count > 0)
 						saved_pathfinding = structure->pathfinding;
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,

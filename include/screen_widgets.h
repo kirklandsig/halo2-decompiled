@@ -317,13 +317,13 @@ struct s_text_block
 	short intro_delay; /* Milliseconds. */
 	short value08;
 	short font;
-	real alpha;
-	color3f color;
+	color4f color;
 	s_widget_bounds bounds;
 	long string_handle;
 	short layer;
 	byte unknown2a[2];
 };
+CHECK_OFFSET(s_text_block, color, 0xc);
 
 /* The definition of a button. flags are those of a text (k_text_block_*). */
 struct s_button_block

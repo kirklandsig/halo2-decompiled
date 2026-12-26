@@ -1793,7 +1793,7 @@ void c_engine_equipment::release_entry(long object_index, long index)
 }
 
 // Unlinks an object from its map item placement in the running game. Distributed clients clear only the object's link.
-// Keep the volatile load of the index when unlinking from the live match.
+// Unlinking a map item reads its index through a volatile pointer to match the original's code.
 // @retail 0x15b220
 void game_engine_release_map_item(long object_index, long map_item_index)
 {
@@ -2977,7 +2977,7 @@ void game_engine_bank_round_scores(void)
 	s_game_engine_globals *globals = game_engine_multiplayer_state();
 	s_statborg *statistics = game_engine_statborg_inline();
 	if (statistics)
-		game_engine_accumulate_round_scores((s_statborg_columns *)statistics);
+		game_engine_accumulate_round_scores(statistics);
 	globals->flags |= k_scores_changed;
 }
 
@@ -5252,8 +5252,8 @@ void game_engine_give_starting_equipment(long unit_index)
 		first_count = first_limit;
 	if (second_count > second_limit)
 		second_count = second_limit;
-	*(byte *)&unit->grenade_counts[0] = (byte)first_count;
-	*(byte *)&unit->grenade_counts[1] = (byte)second_count;
+	unit->grenade_counts[0] = (byte)first_count;
+	unit->grenade_counts[1] = (byte)second_count;
 	engine_object_mark_dirty(unit_index, k_unit_update_grenades);
 }
 
@@ -5295,7 +5295,7 @@ void __stdcall player_name_draw_label(c_text_string const *text, real alpha, poi
 		}
 	}
 	color4f color;
-	*(color3f *)&color.red = *rgb;
+	color.rgb = *rgb;
 	color.alpha = ((g_render_view_storage.view_context.local_user >= 0 && g_render_view_storage.view_context.local_user < k_player_slot_count) ? g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] : 1.0f) * alpha;
 	color4f shadow;
 	*(point3f *)&shadow.red = *g_color_rgb_black;
@@ -5751,7 +5751,7 @@ void game_engine_prepare_round(void)
 			globals = game_engine_multiplayer_state();
 			s_statborg *table = game_engine_statborg_inline();
 			if (table)
-				game_engine_accumulate_round_scores((s_statborg_columns *)table);
+				game_engine_accumulate_round_scores(table);
 			globals->flags |= k_scores_changed;
 		}
 		if (g_current_game->simulation_mode != _simulation_distributed_client && g_game_results.enabled)
@@ -5880,9 +5880,9 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 		if (index != NONE)
 		{
 			object = engine_object_get(index);
-			if (object->type == _object_kind_vehicle && placement->abandonment_seconds && *(byte *)&g_current_game->vehicle_respawn_rate != _respawn_never)
+			if (object->type == _object_kind_vehicle && placement->abandonment_seconds && g_current_game->vehicle_respawn_rate != _respawn_never)
 			{
-				// Count only time spent away from the spawn point with no players nearby.
+				// Only time away from the spawn point with no players nearby counts.
 				bool reset_abandonment = unit_has_seat_occupant(index);
 				if (!reset_abandonment)
 				{

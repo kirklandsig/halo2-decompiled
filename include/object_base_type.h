@@ -64,7 +64,7 @@ struct s_object_globals
 	point3f ambient_color;  /* start of the shared scripted s_lighting_record */
 	byte scripted_lighting_tail[0x70 - 0x28];
 	real function_values[k_object_global_function_count];  /* scripts set each value in [0, 1] */
-	byte holds_final_pose;  /* keep the last pose of a scripted animation */
+	bool holds_final_pose;  /* holds the last pose of a scripted animation */
 	byte filters_sound_curves;  /* filter sound curves during scripted animation */
 	byte weapon_output_disabled;  /* suppresses the weapon's shot or charge output without changing its charge */
 	byte unknown83;

@@ -287,7 +287,7 @@ void effect_switch_particle_systems(s_effect_datum *effect);
 __declspec(noinline) s_effect_location_datum *__stdcall effect_location_next(
 	s_effect_datum *effect, long *location_index, short location_mode);
 
-// s_damage_event in damage.cpp occupies the first 0x88 bytes. Keep the full local buffer for the original stack layout.
+// The 0x88-byte s_damage_event starts a larger buffer that preserves the stack layout to match the original's code.
 struct s_effect_damage_data
 {
 	byte unknown00[8];
@@ -2914,7 +2914,7 @@ PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect
 	return result;
 }
 
-// Queue flares and light beams for this view and update liquid opacity on the object.
+// Queues flares and light beams for this view and updates liquid opacity on the object.
 // @retail 0x179880
 void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effect_index)
 {
@@ -2945,7 +2945,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				vector3f forward = location->matrix.forward;
 				vector3f up = location->matrix.up;
 				real scale = 1.0f;
-				color3f color = *(color3f *)&g_color_argb_white->red;
+				color3f color = g_color_argb_white->rgb;
 				if (part->a_scales & k_effect_scales_part_flag)
 					scale = effect->scale_a;
 				if (part->b_scales & k_effect_scales_part_flag)
@@ -2954,14 +2954,14 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				{
 					transform4x3f matrix;
 					effect_node_to_world(location->node_index, effect, &matrix);
-					// Keep this component access before the in-place transform for the original compiler.
+					// The read of position.y precedes the transform to match the original's code.
 					(void)position.y;
 					matrix_transform_point(&matrix, &position, &position);
 					effect_direction_to_world(&matrix, &forward, &forward);
 					effect_direction_to_world(&matrix, &up, &up);
 				}
 
-				// Fade each flare along its own curve. Its visibility slot has a six-bit index.
+				// Each flare fades along its own curve. Its visibility slot has a six-bit index.
 				if (part->group_tag == _tag_code_lens_flare)
 				{
 					if (flare_index < k_effect_flare_limit)
@@ -2985,7 +2985,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 					{
 						s_light_beam_definition_view *light_beam = TAG_GET(s_light_beam_definition_view, part->tag_index);
 						if (light_beam->groups.count > 0 &&
-							!(*(byte *)&((s_light_beam_group *)light_beam->groups.address)->flags &
+							!(((s_light_beam_group *)light_beam->groups.address)->flags &
 								k_light_beam_keeps_color_flag))
 						{
 							real remaining = effect_event_fraction_remaining(effect);

@@ -109,16 +109,16 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 // With allow_stale, accepts any age and queues nothing. Otherwise tries to queue missing or expired answers.
 // A false return leaves the name empty and team_id untouched.
 // @retail 0x8c150
-bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, const XUID *user_id,
-	void *name, XUID *team_id)
+bool __stdcall clan_name_cache_find_team(s_clan_name_cache *cache, long allow_stale, const XUID *user_id,
+	wchar_t *name, XUID *team_id)
 {
-	s_clan_name_cache_entry *entries = (s_clan_name_cache_entry *)cache;
+	s_clan_name_cache_entry *entries = cache->entries;
 	bool user_in_cache = false;
 	bool answer_available = false;
 	s_clan_name_cache_entry *oldest = 0;
-	*(wchar_t *)name = 0;
+	name[0] = 0;
 
-	// While searching, remember a slot that can be reused without losing a request.
+	// Only free and completed slots can be reused without losing a request.
 	long i = 0;
 	do
 	{
@@ -141,8 +141,8 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, const XU
 						break;
 					}
 				}
-				wcsncpy((wchar_t *)name, entry->name, k_clan_name_length - 1);
-				((wchar_t *)name)[k_clan_name_length - 1] = 0;
+				wcsncpy(name, entry->name, k_clan_name_length - 1);
+				name[k_clan_name_length - 1] = 0;
 				*team_id = entry->team;
 				answer_available = true;
 			}

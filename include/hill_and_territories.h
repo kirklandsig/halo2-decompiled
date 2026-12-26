@@ -32,9 +32,7 @@ struct s_hill_polygon
 	long count;
 	point2f vertices[k_hill_polygon_vertex_count];
 	/* The center averages the outline markers in world coordinates. */
-	real center_x;
-	real center_y;
-	real center_z;
+	point3f center;
 	real radius; /* Horizontal distance to the farthest outline marker. */
 	/* The inclusive range spans the outline and height markers, with 0.1 world units below
 	   and 0.8 above. */

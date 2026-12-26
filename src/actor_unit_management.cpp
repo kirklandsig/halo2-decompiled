@@ -257,13 +257,13 @@ long actor_choose_character_variant(long tag_index)
 		{
 			if (actor->character_index == tag_index && actor->unit_index != NONE)
 			{
-				signed char variant = *(signed char *)&((s_object_common_datum *)ai_object_get(actor->unit_index))->variant_index;
+				signed char variant = ((s_object_common_datum *)ai_object_get(actor->unit_index))->variant_index;
 				if (variant >= 0 && variant < k_character_variant_capacity)
 					counts[variant]++;
 			}
 		}
 
-		// Keep all variants tied for the smallest population.
+		// The least common eligible variants enter the draw.
 		short choice_count = 0;
 		short minimum = 32767;
 		for (short i = 0; i < definition->variant_count; i++)
@@ -283,7 +283,7 @@ long actor_choose_character_variant(long tag_index)
 			}
 		}
 
-		// Break ties using the game's deterministic seed.
+		// The game's deterministic seed breaks ties.
 		if (choice_count > 0)
 		{
 			// Even a single surviving choice advances the seed when the tag lists several variants.
@@ -343,8 +343,8 @@ void actor_release_position_claims(long actor_index, bool dynamic_only)
 			actor_reset_movement_goal(actor_index);
 	}
 
-	// Clear the same kind of claims from the circular history.
-	// Walk from the first reference to preserve the byte stride in callers.
+	// With dynamic_only set, the history also loses only dynamic positions.
+	// The walk uses a byte stride from the first reference to match the original's code in callers.
 	byte *entry = (byte *)actor + (long)offsetof(s_actor_view, firing_position_history) +
 		(long)offsetof(s_reference_entry, reference);
 	long count = k_firing_position_history_count;
@@ -636,10 +636,10 @@ void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 	}
 
 	// Update the assault totals and cancel any pending line for this actor.
-	dword *character_flags = (dword *)character_general_settings_get(actor_get(actor_index)->character_index);
+	s_actor_creation_definition *general_settings = character_general_settings_get(actor_get(actor_index)->character_index);
 	bool counted = false;
-	if (character_flags)
-		counted = ((*character_flags >> _character_assault_bit) & 1) != 0;
+	if (general_settings)
+		counted = ((general_settings->flags >> _character_assault_bit) & 1) != 0;
 	if (counted)
 	{
 		s_ai_assault_state *assault = (s_ai_assault_state *)g_ai_assault_state;
@@ -699,9 +699,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// Read only the 16-bit identifier when the caller supplied a bare slot.
+				// A bare slot gets its identifier from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					resolved_squad = (*(short *)squad << 16) | (squad_index & 0xffff);
+					resolved_squad = (squad->identifier << 16) | (squad_index & 0xffff);
 				squad_add_actor(actor_index, (short)resolved_squad, false);
 			}
 			s_unit_record *unit = (s_unit_record *)ai_object_get(*unit_reference);
@@ -769,9 +769,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// Read only the 16-bit identifier when the caller supplied a bare slot.
+				// A bare slot gets its identifier from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					squad_index = (*(short *)squad << 16) | (squad_index & 0xffff);
+					squad_index = (squad->identifier << 16) | (squad_index & 0xffff);
 				squad_add_actor(actor_index, (short)squad_index, false);
 			}
 			s_unit_record *unit = *unit_reference != NONE ? (s_unit_record *)ai_object_get(*unit_reference) : NULL;

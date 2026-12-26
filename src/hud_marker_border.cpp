@@ -41,7 +41,7 @@ void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placeme
 	rect.y0 = center.y - (placement->scale * k_marker_icon_half_size + k_marker_border_padding);
 	rect.y1 = center.y + (placement->scale * k_marker_icon_half_size + k_marker_border_padding);
 
-	g_interface_draw_inputs.marker_color = *(color3f const *)&list->primary_color;
+	g_interface_draw_inputs.marker_color = list->primary_color.rgb;
 	g_interface_draw_inputs.secondary_marker_color = *(point3f const *)&list->secondary_color;
 	g_interface_draw_inputs.marker_input = 0.0f;
 	g_interface_draw_inputs.marker_fill_fraction = list->fill_fraction;

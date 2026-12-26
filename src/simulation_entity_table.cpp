@@ -823,7 +823,7 @@ inline void entry_table_initialize(c_simulation_entity_database *table, c_simula
 	table->busy = false;
 	table->world = (long)world;
 	table->distribution = (long)distribution;
-	*(void **)&table->handlers = definitions;
+	table->handlers = (c_simulation_entity_database::s_entity_handlers *)definitions;
 	((s_replication_entity_table *)distribution->entities)->owner = (c_replication_entity_owner *)table;
 	table->reset_entries();
 	table->initialized = true;

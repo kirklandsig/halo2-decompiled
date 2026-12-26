@@ -63,7 +63,7 @@ void new_hud_render_current_view(void)
 		if (!game_engine_is_active() || game_engine_can_draw_hud(player_index))
 		{
 			s_hud_player_status status;
-			hud_player_status_build((byte *)&status, user_index);
+			hud_player_status_build(&status, user_index);
 			if (new_hud_status_is_loaded(user_index, (byte *)&status))
 			{
 				new_hud_status_draw(user_index, (byte *)&status);

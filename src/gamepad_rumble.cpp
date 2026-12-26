@@ -164,8 +164,8 @@ void rumble_player_play_effect(
 	}
 }
 
-/* Clamp the curve input to [0, 1]. The volatile writes keep the original's order: it stores 1 before it knows that
-   the fraction is smaller. */
+/* Clamps the curve input to [0, 1]. The volatile writes store 1 before testing the upper bound
+   to match the original's code. */
 PRIVATE __forceinline void rumble_clamp_motor_fraction(real *clamped_fraction, real fraction)
 {
 	if (0.0f > fraction)

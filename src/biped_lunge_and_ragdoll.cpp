@@ -521,7 +521,7 @@ void kill_volume_clear_disable_flag(long trigger_volume_index)
 // @retail 0x1ec570
 void biped_ragdoll_reset(s_biped_ragdoll_state *state)
 {
-	state->ground_normal = *(point3f *)g_real_math_up3d;
+	state->ground_normal = g_real_math_up3d->xyz;
 	state->contact_ticks = 0;
 	state->grounded_ticks = 0;
 	state->slow_ticks = 0;
@@ -714,7 +714,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				if (vector3f_normalize_get_length(&matrix.forward) != 0.0f)
 				{
 					object_set_position_and_axes(object_index, &matrix.position, &matrix.forward, &matrix.up, NULL, false);
-					state->ground_normal = *(point3f *)&matrix.up;
+					state->ground_normal = matrix.up.xyz;
 				}
 				else
 					biped_ragdoll_detach_platform(state, object_index);
@@ -751,7 +751,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			{
 				contact = &component->contacts.data[support_contact_index];
 				if (contact_flags & k_contact_was_airborne)
-					state->ground_normal = *(point3f *)&contact->normal;
+					state->ground_normal = contact->normal.xyz;
 				else
 				{
 					state->ground_normal.x += contact->normal.i;
@@ -764,7 +764,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			}
 			else
 			{
-				state->ground_normal = *(point3f *)g_real_math_up3d;
+				state->ground_normal = g_real_math_up3d->xyz;
 				found_support = false;
 			}
 			if (havok_component_any_rigid_body_active(component) && !found_support)
@@ -811,11 +811,11 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				goto increment_duration;
 			// Store the fallen pose relative to the main body so the platform can move it.
 			transform4x3f const *node_matrix = object_node_transform(platform_index, (short)node_index);
-			state->ground_normal = *(point3f *)&contact->normal;
+			state->ground_normal = contact->normal.xyz;
 			vector3f_normalize_or_default((vector3f *)&state->ground_normal, g_real_math_up3d);
 			transform4x3f matrix;
 			object_compute_world_transform(object_index, &matrix);
-			matrix.up = *(vector3f *)&state->ground_normal;
+			matrix.up.xyz = state->ground_normal;
 			matrix.forward.i -= matrix.up.i;
 			matrix.forward.j -= matrix.up.j;
 			matrix.forward.k -= matrix.up.k;

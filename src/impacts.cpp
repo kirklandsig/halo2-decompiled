@@ -8,6 +8,7 @@
 #include "model_tag.h"
 #include "globals.h"
 #include "data_array.h"
+#include "record_pool_slot.h"
 #include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
@@ -2195,12 +2196,10 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 
 	if (index != NONE)
 	{
-		s_havok_component *address = (s_havok_component *)(pool->data + pool->size * index);
+		s_record_pool_slot *slot = (s_record_pool_slot *)(pool->data + pool->size * index);
 		iterator->iterator.index = index;
-		// Keep the short cast. Direct access makes the port compiler load four bytes.
-		iterator->iterator.datum_index =
-			(*(short *)((byte *)address + (long)offsetof(s_havok_component, identifier)) << 16) | index;
-		component = address;
+		iterator->iterator.datum_index = (slot->salt << k_record_pool_salt_shift) | index;
+		component = (s_havok_component *)slot;
 	}
 	else
 	{
@@ -2258,7 +2257,7 @@ void impacts_assign_component_contacts(void)
 					impact_index = havok_component_impact_find(component, &candidate, true);
 					if (impact_index == NONE)
 					{
-						// Avoid creating a second impact if the other body already owns one.
+						// No new impact is needed if the other body already owns one.
 						if ((!component_b || havok_component_impact_find(component_b,
 							&candidate, false) == impact_index) &&
 							impact_components_valid(candidate.component_a, candidate.component_b) &&

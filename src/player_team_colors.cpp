@@ -59,7 +59,7 @@ void player_get_appearance_colors(short team_index, bool use_default, s_player_a
 	}
 	else
 	{
-		// Keep the original full argument load. Only the low half is the team index.
+		// The full argument is read to match the original's code. Only the low half is the team index.
 		long team = *(volatile long *)&team_index;
 		if ((short)team != NONE)
 		{

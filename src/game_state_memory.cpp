@@ -346,7 +346,7 @@ void game_state_load_from_profile(long profile_index)
 		if (g_current_game && g_current_game->is_running &&
 			session_options_match((s_game_options const *)&g_current_game->game_type,
 				(s_game_options const *)saved_header.session_options) &&
-			structure_change((short)*(long *)&saved_header.loaded_level_part, true) &&
+			structure_change(saved_header.loaded_level_part, true) &&
 			game_state_headers_match(&saved_header, game_state_globals.arena))
 		{
 			game_state_modules_call_before_load(k_load_local_game_flags);
@@ -382,7 +382,7 @@ void game_state_restore_from_core_file(char const *name)
 				return;
 			}
 		}
-		if (structure_change((short)*(long *)&core_header.loaded_level_part, true) &&
+		if (structure_change(core_header.loaded_level_part, true) &&
 			game_state_headers_match(&core_header, game_state_globals.arena))
 		{
 			game_state_modules_call_before_load(k_load_local_game_flags);

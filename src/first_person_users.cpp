@@ -9,6 +9,7 @@
 #include "object_markers.h"
 #include "string_handles.h"
 #include "orientations_storage.h"
+#include "quaternion_and_segment_math.h"
 #include "first_person_storage.h"
 #include "target_cache_storage.h"
 #include "view_context_storage.h"
@@ -1746,7 +1747,7 @@ void __stdcall first_person_weapon_compute_nodes(long user_index, long equipped_
 			k_first_person_orientation_bytes;
 		for (node_index = 0; node_index < weapon->orientation_count; node_index++)
 		{
-			((rigid_transform_scaled *)orientations)[node_index] = *(rigid_transform_scaled *)g_real_math_identity_transform;
+			((real_quaternion_transform *)orientations)[node_index] = *g_real_math_identity_transform;
 		}
 		first_person_orientations_set_default(weapon_model, weapon->weapon_node_map, (rigid_transform_scaled *)orientations);
 		first_person_orientations_set_default(arms_model, weapon->arms_node_map, (rigid_transform_scaled *)orientations);

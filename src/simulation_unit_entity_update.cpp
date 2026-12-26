@@ -149,7 +149,7 @@ bool c_unit_type::v19(long data_size, long info, long state_size, s_entity_data 
 			short grenade_type = definition->unit.grenade_type;
 			// The tag holds a short, but the update carries only its low byte.
 			if (grenade_type >= 0 && grenade_type < k_unit_grenade_type_count && definition->unit.grenade_count >= 0)
-				update->grenade_counts[grenade_type] = *(byte const *)&definition->unit.grenade_count;
+				update->grenade_counts[grenade_type] = (byte)definition->unit.grenade_count;
 		}
 		result = true;
 	}
@@ -210,10 +210,10 @@ inline bool vector3f_is_unit_length(vector3f const *vector);
 // v31 checks whether the vehicle actually has that seat. Both hands may be empty, but they
 // cannot select the same weapon slot.
 // @retail 0x9e520
-bool c_unit_type::v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream)
+bool c_unit_type::v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
 	bool is_valid = simulation_object_read_update(read_flags, state, stream, this) != 0;
-	dword *flags = (dword *)read_flags;
+	dword *flags = read_flags;
 	s_unit_entity_update *update = (s_unit_entity_update *)state;
 
 	// A unit may have a player or an actor, never both.
@@ -389,7 +389,7 @@ static __forceinline void stream_append_bit(s_bitstream *stream, bool value)
 // Writes the common object fields first and defers the seat assignment until the receiver knows
 // the vehicle entity. Can succeed without writing any requested group.
 // @retail 0x9dfc0
-bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags, long state_size,
+bool c_unit_type::v14(long is_creation, long requested_flags, dword *written_flags, long state_size,
 	long state, long observers, long output_stream, long reserved_bits)
 {
 	bool result = false;
@@ -489,7 +489,7 @@ bool c_unit_type::v14(long is_creation, long requested_flags, long written_flags
 			flags_writer_end(&writer);
 
 			// Report only the groups that fit and were kept.
-			*(dword *)written_flags |= writer.written;
+			*written_flags |= writer.written;
 			result = true;
 		}
 	}

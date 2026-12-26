@@ -91,7 +91,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 	widget->animation_index = definition->animation_index - 1;
 	widget->layer = definition->layer;
 	font = (definition->flags & k_text_block_typed_out_flag) ? 1 : definition->font;
-	color3f color = definition->color;
+	color3f color = definition->color.rgb;
 	buffer.load((c_widget *)screen, definition->string_handle);
 	widget->bounds = definition->bounds;
 	widget->widget_get_text_buffer()->setup(buffer.text, font, &color, (short)text_flags, NONE, justification, NONE);
@@ -111,7 +111,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 		widget->widget_get_text_buffer()->cursor = 0;
 	}
 
-	// Request missing characters now. Drawing checks again that they are ready.
+	// Missing characters are requested here and checked again when the text is drawn.
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
@@ -127,7 +127,7 @@ void widget_text_set_style(c_label_widget_base *widget, short animation_index, s
 	definition.intro_delay = 0;
 	definition.flags = flags;
 	definition.animation_index = animation_index;
-	*(color4f *)&definition.alpha = *color;
+	definition.color = *color;
 	definition.string_handle = NONE;
 	definition.font = font;
 	definition.bounds = *bounds;
@@ -317,7 +317,7 @@ void c_menu_push_button::update_tree()
 
 		if (globals)
 		{
-			color = *(color3f const *)&globals->title_color.red;
+			color = globals->title_color.rgb;
 		}
 		else
 		{

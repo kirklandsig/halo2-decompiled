@@ -262,7 +262,7 @@ void __stdcall bitmap_widget_draw_progress_bar(c_ui_image *widget, long screen_r
 	dword color = (((alpha << 8) | red) << 8 | green) << 8 | blue;
 	short y, x;
 	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
-	bool show_label = (*(bool *)&g_window_manager.debug_display_flags[_debug_display_widget_numbers]) &&
+	bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
 		widget->has_screen() && widget->get_screen_channel() != _window_channel_background;
 	// where the bar is on the screen
 	s_float_rect rectangle;
@@ -326,7 +326,7 @@ void __stdcall bitmap_widget_draw_bitmap(c_ui_image *widget, long screen_rect_ad
 	real alpha = widget->animation.scale;
 	short x, y;
 	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
-	bool show_label = (*(bool *)&g_window_manager.debug_display_flags[_debug_display_widget_numbers]) &&
+	bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
 		widget->has_screen() && widget->get_screen_channel() != _window_channel_background;
 	if (widget->definition->tag_index != NONE)
 	{
@@ -2167,7 +2167,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 #pragma pack(push, 4)
 	struct s_feedback_scratch
 	{
-		byte buffer[0x20];
+		wchar_t clan_name[k_clan_name_length];
 		s_target_player_selection target;
 		XUID clan;
 	};
@@ -2180,7 +2180,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	// The cache can report that the player has no clan.
 	window_manager_get_target_player((s_target_player_selection *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
-	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (const XUID *)xuid, scratch.buffer, &scratch.clan) &&
+	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (const XUID *)xuid, scratch.clan_name, &scratch.clan) &&
 		scratch.clan.qwUserID)
 	{
 		in_clan = true;
@@ -3028,7 +3028,7 @@ void c_profile_variant_menu::handle_item(s_controller_reference **controller, lo
 		s_screen_parameters parameters;
 
 		parameters.unused0c = 0;
-		switch (*(short *)item)
+		switch ((short)*item)
 		{
 		case _settings_row_profiles:
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
@@ -5574,7 +5574,7 @@ void model_widget_set_emblem(c_ui_model_view *widget, dword const *emblem)
 					s_object_header_datum *header =
 						&((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 					if (header->type == _object_kind_biped)
-						*(dword *)&((s_object_common_datum *)header->object)->emblem_settings = *emblem;
+						header->object->emblem_settings = *emblem;
 				}
 			}
 		}
@@ -6249,16 +6249,16 @@ void c_ui_model_view::render(long screen_rect_address)
 			(definition->field_of_view > k_greatest_preview_angle ? k_greatest_preview_angle :
 				definition->field_of_view);
 		real angle = degrees * k_half_degree_in_radians;
-		bool show_label = (*(bool *)&g_window_manager.debug_display_flags[_debug_display_widget_numbers]) &&
+		bool show_label = g_window_manager.debug_display_flags[_debug_display_widget_numbers] &&
 			has_screen() && get_screen_channel() != _window_channel_background;
 		short y, x;
 		ui_get_split_screen_offset(screen, &x, &y);
 		// the camera, which moves with the widget's animation
-		vector3f animation_translation = *(vector3f const *)&this->animation.offset;
+		point3f animation_translation = this->animation.offset;
 		point3f position;
-		position.x = definition->camera_position.x - definition->camera_shift[0] * animation_translation.i;
-		position.y = definition->camera_position.y - definition->camera_shift[1] * animation_translation.k;
-		position.z = definition->camera_position.z - definition->camera_shift[2] * animation_translation.j;
+		position.x = definition->camera_position.x - definition->camera_shift[0] * animation_translation.x;
+		position.y = definition->camera_position.y - definition->camera_shift[1] * animation_translation.z;
+		position.z = definition->camera_position.z - definition->camera_shift[2] * animation_translation.y;
 		vector3f camera_forward = { 0.0f, 1.0f, 0.0f };
 		vector3f camera_up = { 0.0f, 0.0f, 1.0f };
 		vector3f_normalize_get_length(&camera_forward);

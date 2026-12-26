@@ -155,7 +155,7 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_element const *settings, point2f const *facing,
 	point2f const *left, point2f const *next_direction, real turn_radius, point2f const *position, point2f const *waypoint_offset)
 {
-	// Keep the unused argument read through its address for the original compiler.
+	// The unused actor index is read through its address to match the original's code.
 	long const *const actor_index_reference = &actor_index;
 	long unused_actor_index = *actor_index_reference;
 	(void)unused_actor_index;
@@ -275,8 +275,8 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_ele
 __forceinline s_pathfinding_data *pathfinding_get_active_table()
 {
 	s_pathfinding_data *pathfinding = NULL;
-	if (((s_evasion_structure *)g_loaded_level_section)->pathfinding_count > 0)
-		pathfinding = ((s_evasion_structure *)g_loaded_level_section)->pathfinding;
+	if (g_loaded_level_section->pathfinding_count > 0)
+		pathfinding = g_loaded_level_section->pathfinding;
 	return pathfinding;
 }
 
@@ -345,7 +345,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	}
 	real clearance = settings->clearance_radius;
 
-	// Use path coordinates for sector traces and world coordinates for obstacle tests.
+	// Sector traces use path coordinates. Obstacle tests use world coordinates.
 	// A byte displacement keeps the point address calculation after the node lookup.
 	short node_index = path_get_sector_node_index(
 		*(long *)((byte *)actor + (long)offsetof(s_actor_view, path_location.sector_index)));
@@ -654,7 +654,6 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			bool needs_new_turn = true;
 			bool has_turn = true;
 
-			// Between path updates, keep the current arc until the vehicle nearly faces or passes its exit.
 			if (!actor->can_update_path && actor->has_previous_turn)
 			{
 				real exit_alignment = dot_product2d((vector2f const *)&turn->exit_direction, (vector2f const *)&heading);
@@ -775,7 +774,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				real speed_scale;
 				if (turn->arc_angle >= 0.0f)
 				{
-					point2f path_direction = *(point2f const *)waypoint_offset;
+					point2f path_direction = waypoint_offset->xy;
 					normalize2d(&path_direction);
 					speed_scale = actor_get_path_speed_scale(actor_index, object_index, (point2f *)&position,
 						(vector2f *)&path_direction, (vector2f *)facing_out, (vector2f *)&heading,

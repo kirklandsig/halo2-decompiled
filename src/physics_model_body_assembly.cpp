@@ -8,6 +8,7 @@
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "model_tag.h"
+#include "render_model_tag.h"
 #include "simulation_objects.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -48,9 +49,11 @@ struct s_physics_entry
    havok_component_constraints.cpp reads its joint tables and the preceding model pointer. */
 struct s_physics_model_owner
 {
-	byte unknown00[0x48];
+	byte unknown00[0x44];
+	s_model_tag_view *model;
 	s_shape_block_table *physics_model_data;
 };
+CHECK_OFFSET(s_physics_model_owner, model, 0x44);
 
 struct s_assembled_object_header
 {
@@ -289,6 +292,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 
 
 #include "havok_reference.h"
+#include "havok_tree_shape.h"
 #include "child_transform_placement.h"
 #include <new>
 
@@ -382,7 +386,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     if (count > 0)
     {
         long first_index = body_indices[0];
-        // When building a list, keep shape trees only if the first body is fixed or keyframed.
+        // A list keeps its shape trees only if the first body is fixed or keyframed.
         bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_kind_fixed || motion_kinds[first_index] == _havok_motion_kind_keyframed;
         c_havok_reference_counted *result;
         long bodies_without_impacts;
@@ -406,14 +410,15 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             s_physics_rigid_body *first = (s_physics_rigid_body *)(
                 (byte *)owner->physics_model_data->rigid_bodies + first_index * (long)sizeof(s_physics_rigid_body));
             // The first body's node sets the frame for the group.
-            s_model_tag_view *model = *(s_model_tag_view **)((byte *)owner + 0x44);
-            byte *render = g_tag_instances[model->render_model_index & 0xffff].bytes;
+            s_model_tag_view *model = owner->model;
+            s_render_model_tag_view *render = (s_render_model_tag_view *)
+                g_tag_instances[model->render_model_index & 0xffff].bytes;
             transform4x3f const *root = first->node_index != NONE ?
-                (transform4x3f *)(*(byte **)(render + 0x4c) + first->node_index * 0x60 + 0x28) : g_real_math_identity_matrix4x3;
+                &render->nodes[first->node_index].inverse : g_real_math_identity_matrix4x3;
             c_havok_reference_counted *shapes[k_maximum_bodies_per_node];
             shapes[0] = (c_havok_reference_counted *)first->shape;
             if (!preserve_wrapper && ((c_physics_shape_view *)shapes[0])->type() == _havok_shape_type_mopp)
-                shapes[0] = *(c_havok_reference_counted **)((byte *)shapes[0] + 0xc);
+                shapes[0] = ((c_shape_reference *)shapes[0])->child;
             shapes[0]->reference_count++;
             if (first->phantom_flags & 1)
                 *has_phantom = true;
@@ -445,21 +450,20 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 if (transformed)
                 {
                     transform4x3f inverse, relative;
-                    matrix4x3_invert((transform4x3f *)(*(byte **)(render + 0x4c) + body->node_index * 0x60 + 0x28), &inverse);
+                    matrix4x3_invert(&render->nodes[body->node_index].inverse, &inverse);
                     matrix4x3_concatenate(root, &inverse, &relative);
                     physics_mass_frame(&relative, &transform);
-                    // Fold the child's existing transform into the change of node frame.
-                    // The new wrapper and the mass calculation will use the combined transform.
+                    // The new wrapper and the mass calculation both use the child's transform in the new frame.
                     if (child->type() == _havok_shape_type_transform)
                     {
-                        transform.transform_compose_in_place(*(hkTransform *)((byte *)child + 0x10));
-                        child = *(c_physics_shape_view **)((byte *)child + 0xc);
+                        transform.transform_compose_in_place(((c_child_transform *)child)->transform);
+                        child = (c_physics_shape_view *)((c_child_transform *)child)->child;
                     }
                 }
                 else
                     physics_mass_identity(&transform);
                 if (!preserve_wrapper && child->type() == _havok_shape_type_mopp)
-                    child = *(c_physics_shape_view **)((byte *)child + 0xc);
+                    child = (c_physics_shape_view *)((c_shape_reference *)child)->child;
                 if (transformed)
                 {
                     void *storage = ((c_physics_allocation_view *)g_havok_memory_allocator)->allocate_block(
@@ -487,7 +491,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             c_physics_allocation_view *list_allocator = (c_physics_allocation_view *)g_havok_memory_allocator;
             *inertia = aggregate.inertia;
             void *storage = list_allocator->allocate_block(0x38, 0x22);
-            *(word *)((byte *)storage + 4) = 0x38;
+            ((c_havok_reference_counted *)storage)->allocation_size = 0x38;
             // The list takes its own references, so the temporary references can now be released.
             result = (c_havok_reference_counted *)new (storage) c_physics_shape_list(shapes, *body_count);
             for (long i = 0; i < *body_count; i++)

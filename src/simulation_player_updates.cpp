@@ -302,7 +302,7 @@ bool simulation_player_swap_slots(const s_simulation_player_update *update)
 	return result;
 }
 
-// Apply the settings only if the slot still holds the player named by the key. The update is read through a pointer
+// Applies the settings only if the slot still holds the player named by the key. The update is read through a pointer
 // to the parameter to match the original's code.
 // @retail 0x854c0
 bool __stdcall simulation_player_set_configuration(const s_simulation_player_update *update)
@@ -315,7 +315,7 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 	bool result = false;
 	if (player && !memcmp(player->key, update->key, sizeof(player->key)))
 	{
-		player_set_configuration(data_datum_index(pool, index), update->configuration);
+		player_set_configuration(data_datum_index(pool, index), (s_player_settings_block const *)update->configuration);
 		result = true;
 	}
 	return result;

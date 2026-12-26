@@ -117,7 +117,7 @@ PRIVATE __forceinline bool dialogue_unit_in_vehicle(s_unit_record *unit)
 // Dialogue compares the stored representation as an unsigned byte.
 PRIVATE __forceinline byte dialogue_player_representation(long player_index)
 {
-	return *(byte *)&((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_index;
+	return ((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_byte;
 }
 
 // Tests an object against a vocalization rule's condition. The any-object condition reduces the weight

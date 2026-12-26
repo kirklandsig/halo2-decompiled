@@ -657,7 +657,7 @@ PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 
 PRIVATE __forceinline vector3f camera_spectator_get_previous_up(long local_index)
 {
-	return *(vector3f *)((byte *)local_player_state(local_index) + offsetof(s_view_setup, up));
+	return local_player_state(local_index)->up;
 }
 
 PRIVATE __forceinline s_object *camera_spectator_get_target_object(long object_index)

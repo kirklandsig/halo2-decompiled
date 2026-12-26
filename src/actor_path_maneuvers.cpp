@@ -126,7 +126,7 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	if (!actor->is_flying)
 	{
-		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 		s_pathfinding_data *pathfinding = NULL;
 		if (structure->pathfinding_count > 0)
 			pathfinding = structure->pathfinding;
@@ -680,7 +680,7 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 		memset(request, 0, sizeof(*request));
 		request->path_start = actor->path_location;
 		// The path point includes the firing position flags in its last two bytes.
-		request->path_destination = *(s_path_node_position *)target;
+		request->path_destination = target->point;
 		request->path_destination_sector_index = target->sector_index;
 		request->path_destination_gap = 0.0f;
 		request->is_path_complete = true;
@@ -688,7 +688,7 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 		request->path_index_as_bool = false;
 		request->path_entries[0].unused_step_value = 0;
 		request->path_entries[0].surface_index = NONE;
-		request->path_entries[0].point = *(s_path_node_position *)target;
+		request->path_entries[0].point = target->point;
 		request->path_entries[0].node_index = target->sector_index;
 		request->path_entries[0].type = _path_step_perch;
 		request->blocking_object_index = NONE;
@@ -829,7 +829,7 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 			request.leap.target = *target;
 			return unit_request_dispatch(actor->unit_index, &request);
 		}
-		// Leave low jumps to normal movement. Store the launch velocity for higher jumps.
+		// Normal movement handles low jumps. Higher jumps need a launch velocity.
 		if (!uses_lowest_jump)
 		{
 			real base_speed = 0.0f;
@@ -843,11 +843,11 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 			actor->horizontal_jump_speed = horizontal;
 			actor->vertical_jump_speed = vertical > k_minimum_upward_speed ? vertical : k_minimum_upward_speed;
 
-			// For a vertical launch, take the horizontal heading from the actor.
+			// A vertical launch uses the actor's horizontal heading.
 			direction.k = 0.0f;
-			if (normalize2d((point2f *)&direction) > 0.0f)
+			if (normalize2d(&direction.xy) > 0.0f)
 			{
-				actor->jump_direction = *(point2f *)&direction;
+				actor->jump_direction = direction.xy;
 			}
 			else
 			{
@@ -855,10 +855,10 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 				if (facing.k != 0.0f)
 				{
 					facing.k = 0.0f;
-					if (normalize2d((point2f *)&facing) <= 0.0f)
+					if (normalize2d(&facing.xy) <= 0.0f)
 						facing = *g_real_math_forward3d;
 				}
-				actor->jump_direction = *(point2f *)&facing;
+				actor->jump_direction = facing.xy;
 			}
 			return result;
 		}
@@ -958,7 +958,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 				actor->signed_path_index * (long)sizeof(s_actor_point_entry));
 			long surface_index = entry->surface_index;
 			if (surface_index != NONE)
-				surface = &((s_pathfinding_data *)pathfinding_get_current_block())->surfaces[surface_index];
+				surface = &pathfinding_get_current_block()->surfaces[surface_index];
 			distance = path_point_world_distance(&entry->point, &position);
 		}
 
@@ -968,7 +968,7 @@ void __stdcall actor_update_vertical_movement(long actor_index, vector3f const *
 			direction = *g_real_math_up3d;
 		if (surface)
 		{
-			facing = ((vector3f *)((s_pathfinding_data *)pathfinding_get_current_block())->vertices)[surface->second_vertex];
+			facing = ((vector3f *)pathfinding_get_current_block()->vertices)[surface->second_vertex];
 			facing.k = 0.0f;
 			if (vector3f_normalize_get_length(&facing) == 0.0f)
 			{
@@ -1079,7 +1079,8 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 		if (dot < 0.0f)
 			dot = 0.0f;
 		facing_scale = (1.0f - minimum) * dot + minimum;
-		vector2f velocity = *(vector2f const *)&object->velocity;
+		vector2f velocity;
+		velocity.xy = object->velocity.xy;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
 		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * 0.3333333432674408f;
@@ -1396,7 +1397,7 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 		if (sector != NONE)
 		{
 			s_avoidance_trace trace;
-			if (avoidance_trace_obstacles((s_pathfinding_data *)pathfinding_get_current_block(),
+			if (avoidance_trace_obstacles(pathfinding_get_current_block(),
 				obstacles, NONE, (point2f *)&local_origin, sector, NONE,
 				(point2f *)&local_direction, settings->clearance_radius, distance, false, false, false, &trace))
 				goto done;

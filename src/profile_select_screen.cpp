@@ -41,13 +41,6 @@
 #include "gamepad_preferences.h"
 #include "screen_text_entry.h"
 
-/* s_profile_list_entry (profile_select_screen.h) without its constructor */
-struct s_profile_list_cached_entry
-{
-	long profile_index;
-	s_player_profile_settings settings;
-	word display_name[k_profile_display_name_length];
-};
 CHECK_SIZE(s_profile_list_cached_entry, 0x248);
 
 enum
@@ -149,9 +142,9 @@ s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current
 {
 	s_profile_list_cached_entry *result = profile_list_get_focused_entry(&profile_choices);
 	if (result)
-		*(s_profile_list_cached_entry *)&selected = *result;
+		selected = *result;
 	else
-		result = (s_profile_list_cached_entry *)&selected;
+		result = &selected;
 	return result;
 }
 

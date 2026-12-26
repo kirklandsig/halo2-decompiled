@@ -4,6 +4,7 @@
    throw, which begin at actor_plan_grenade_throw. */
 
 #include "data_array.h"
+#include "record_pool_slot.h"
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
 #include "unit_record.h"
@@ -143,7 +144,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 			actor_update_path_location(actor_index);
 			if (actor->path_location.sector_index != NONE)
 			{
-				s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+				s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 				real best_score = 0.f;
 				bool found = false;
 				vector3f forward;
@@ -255,17 +256,17 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 // @retail 0x2556b0
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {
-	s_pathfinding_data *pathfinding = (s_pathfinding_data *)pathfinding_get_current_block();
+	s_pathfinding_data *pathfinding = pathfinding_get_current_block();
 	s_sector_trace_result trace;
 	path_trace_sectors(pathfinding, origin, sector_index, NONE, direction,
 		k_smash_side_probe_distance, NULL, (s_path_trace_result *)&trace);
 	if (trace.blocked)
 	{
 		long blocking_edge = trace.edge_index;
-		if (blocking_edge >= 0 && blocking_edge < *(long *)pathfinding->edge_count)
+		if (blocking_edge >= 0 && blocking_edge < pathfinding->edge_count)
 		{
 			s_pathfinding_edge const *edge = pathfinding->edges + blocking_edge;
-			if (edge->flags_and_surface_index[1] & k_smash_passable_edge_high_flag)
+			if (edge->flag_bytes[1] & k_smash_passable_edge_high_flag)
 			{
 				trace.distance = k_smash_side_probe_distance;
 				trace.blocked = false;
@@ -294,7 +295,7 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
+			iterator->iterator.datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 		}
 		else
 		{

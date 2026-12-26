@@ -1160,7 +1160,7 @@ bool __stdcall player_spawn_unit(long player_index)
 	bool result = false;
 	long unit_index;
 
-	// Bring back a surviving campaign unit, including its lights if it was hidden.
+	// A hidden campaign unit regains its lights if its root is in a cluster.
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		unit_index = player->kept_unit_index;
@@ -1175,7 +1175,7 @@ bool __stdcall player_spawn_unit(long player_index)
 			{
 				object_make_active(unit_index);
 				s_object_common_datum *unit = (s_object_common_datum *)object_get_unchecked(unit_index);
-				if (*(byte *)&unit->object_flags & k_object_hidden_flag)
+				if ((byte)unit->object_flags & k_object_hidden_flag)
 				{
 					unit->object_flags &= ~(long)k_object_hidden_flag;
 					if (object_root_is_in_clusters(unit_index))
@@ -1217,7 +1217,7 @@ bool __stdcall player_spawn_unit(long player_index)
 				s_players_globals *globals = players_get_globals();
 				bool reused = false;
 
-				// Outside multiplayer a reserved unit keeps its equipment. Move it to the chosen start and show it again.
+				// A reserved unit reappears at the chosen start. Outside multiplayer it keeps its equipment.
 				if (globals->reserved_unit_index != NONE && object_try_get(globals->reserved_unit_index, k_object_unit_mask))
 				{
 					s_loaded_scenario *scenario = g_scenario;
@@ -1266,7 +1266,7 @@ bool __stdcall player_spawn_unit(long player_index)
 					unit_index = object_new_from_placement(&creation);
 				}
 
-				// Link the unit and create its simulation entities before giving it equipment.
+				// The unit joins the simulation before it receives equipment.
 				if (unit_index != NONE)
 				{
 					player_set_unit(player_index, unit_index);
@@ -1283,7 +1283,7 @@ bool __stdcall player_spawn_unit(long player_index)
 						long profile_index = respawning ? _respawn_profile : _initial_profile;
 						bool loaded = false;
 
-						// Use the last available profile if the level has no second one.
+						// A level with one starting profile also uses it for respawns.
 						// Only the first spawn can inherit a saved loadout.
 						if (profile_index > scenario->starting_profile_count - 1)
 						{
@@ -1317,7 +1317,7 @@ bool __stdcall player_spawn_unit(long player_index)
 #endif
 	if (result)
 	{
-		// Clear effects and input carried over from the last life and start the one-second spawn protection timer.
+		// Spawn protection lasts one second. Effects and input from the last life are cleared.
 		memset(&player->effect_timers, 0, sizeof(player->effect_timers));
 		player->has_requested_boot = false;
 		player->can_request_boot = false;
@@ -1773,14 +1773,14 @@ void game_engine_on_player_handicap_changed(short old_value, short new_value, lo
 // Keeps the original settings and checks the new team before replacing the active settings. The name comparison has
 // no effect on the result and stays to match the original's code. Both team calls receive the verified team, but only
 // the first sees the old team in the player record.
-static __forceinline void player_configuration_apply(long player_index, dword const *configuration)
+static __forceinline void player_configuration_apply(long player_index, s_player_settings_block const *configuration)
 {
 	s_player_datum *player = player_get(player_index);
 	// Taking the address of settings directly changes the caller's stack layout.
 	s_player_settings_block *current = (s_player_settings_block *)((byte *)player + (long)offsetof(s_player_datum, settings));
 	s_player_settings_block previous = *current;
-	player->submitted_settings = *(s_player_settings_block const *)configuration;
-	s_player_settings_block verified = *(s_player_settings_block const *)configuration;
+	player->submitted_settings = *configuration;
+	s_player_settings_block verified = *configuration;
 	player_configuration_verify(&verified);
 	game_engine_kill_player_changing_team(player_index, verified.team_index);
 	*current = verified;
@@ -1797,7 +1797,7 @@ static __forceinline void player_configuration_apply(long player_index, dword co
 // the handicap changes. Changing teams can kill the player's unit and clear the round score.
 // A remaining unit takes on the new appearance.
 // @retail 0x14be90
-void __stdcall player_set_configuration(long player_index, dword const *configuration)
+void __stdcall player_set_configuration(long player_index, s_player_settings_block const *configuration)
 {
 	player_configuration_apply(player_index, configuration);
 }
@@ -1868,7 +1868,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	s_player_datum *player = (s_player_datum *)player_appearance_slot_get(player_index);
 	long machine_index = NONE;
 
-	// Resolve the address against the current machines. Departed players have no machine.
+	// The address identifies the machine unless the player has left.
 	if (!record->has_left_game)
 	{
 		s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
@@ -1890,7 +1890,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	{
 	}
 
-	// The session record supplies the player's identity and remote bindings. Clear the state of the last life.
+	// The session supplies the player's identity and remote bindings. State from the last life is cleared.
 	player->flags_word = 0;
 	player->leave_time = NONE;
 	if (initial_spawn)
@@ -1924,7 +1924,7 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 	player->betrayer_player_index = NONE;
 	player->alive_ticks = NONE;
 
-	// Mark each shot slot empty without touching its category or timestamp.
+	// Empty shot slots retain their category and timestamp.
 	short *shot_identifier = (short *)((byte *)player + (long)offsetof(s_player_datum, marks));
 	long count = s_player_datum::k_shot_log_capacity;
 	do
@@ -1933,8 +1933,8 @@ void __stdcall player_initialize_from_record(long player_index, bool initial_spa
 		shot_identifier += (long)(sizeof(s_player_shot) / sizeof(short));
 	} while (--count);
 
-	// Apply the settings before binding any local controls.
-	player_set_configuration(player_index, (dword const *)record->name);
+	// The settings take effect before the player gets local controls.
+	player_set_configuration(player_index, (s_player_settings_block const *)record->name);
 	if (player->machine_index != NONE &&
 		player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
 	{
@@ -2094,7 +2094,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		action->flags &= ~(long)k_use_pressed;
 	}
 
-	// After seat entry, try boarding before handling a grenade press.
+	// After seat entry, boarding takes precedence over a grenade press.
 	if (unit->parent_index != NONE && unit->parent_seat_index != NONE)
 	{
 		s_unit_record *parent = (s_unit_record *)object_get_unchecked(unit->parent_index);
@@ -2108,7 +2108,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			unit_request_by_type(unit_index, _unit_request_throw_grenade);
 		}
 
-		// Ignore exit requests during the first second of the entry animation.
+		// The first second of the entry animation blocks exit requests.
 		if ((action->flags & k_use_pressed_or_held) &&
 			(!unit_animation_is_seat_entry(unit_index) ||
 			 !(unit_animation_get_elapsed_time(unit_index, NULL) < k_seat_exit_delay_seconds)))
@@ -2128,7 +2128,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		}
 	}
 
-	// Show the direction of a lean on the multiplayer marker.
+	// The multiplayer marker shows which way the player leans.
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{
 		if (action->buttons & k_lean_left_button)
@@ -2200,7 +2200,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		}
 	}
 
-	// Let the weapon in the main hand veto the grenade after the boarding seat's throw request.
+	// The main weapon can block a grenade after the boarding seat's throw request.
 	if (unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index) != NONE &&
 		TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(object_get_unchecked(
 			unit_weapon_in_slot(unit_weapon_view_get(unit_index), unit_weapon_view_get(unit_index)->current_weapon_index)))->blocks_grenade_input))
@@ -2223,7 +2223,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 
 	if (holder->current_weapon_index != NONE && holder->secondary_weapon_index != NONE)
 	{
-		action->desired_weapons = *(s_unit_weapon_set *)&unit->desired_weapon_set;
+		action->desired_weapons.bits = unit->desired_weapon_set;
 	}
 	else
 	{
@@ -2231,13 +2231,13 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 
 		if (weapon_index != NONE && TEST_FIELD_BIT(HELD_WEAPON_DEFINITION(headers[weapon_index & 0xffff].object)->cannot_be_stowed))
 		{
-			action->desired_weapons = *(s_unit_weapon_set *)&unit->desired_weapon_set;
+			action->desired_weapons.bits = unit->desired_weapon_set;
 			if (action->buttons & k_drop_unstowable_weapon_buttons)
 				player_drop_hand_weapon(player_index, true);
 		}
 	}
 
-	// Outside multiplayer, count time moving forward on foot toward a sprint.
+	// Outside multiplayer, moving forward on foot builds up sprint time.
 	if (unit->parent_index == NONE && g_current_game->game_type != _game_state_multiplayer)
 	{
 		s_player_control_settings *settings = g_globals_tag->player_control_settings;
@@ -2261,7 +2261,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			moving = true;
 		}
 
-		// Rest reduces the accumulated sprint time. Clamp the result at either end.
+		// After rest, sprint time is clamped between zero and the combined ready and rest times.
 		real idle = (real)player->sprint_rest_ticks * decay;
 
 		if ((real)player->sprint_ticks - idle < 0.0f)
@@ -2275,7 +2275,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			player->sprint_ticks = (short)(sprint_duration_ticks + ready_ticks);
 		}
 
-		// Check all reactions and requests even when an earlier one already limits the sprint.
+		// All reactions and requests are checked even when one already limits the sprint.
 		bool limit_sprint = unit_is_playing_hit_reaction(unit_index) |
 			(action->desired_zoom_level != unit->current_zoom_level) |
 			TEST_FIELD_BIT(action->button_bits.reload_requested) | TEST_FIELD_BIT(action->button_bits.crouch_requested);

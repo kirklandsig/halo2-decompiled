@@ -61,11 +61,11 @@ enum
 #define _perception_situation_low_alert 3
 
 // Returns the character's general settings, which start with the character flags, including k_character_flying_flag.
-// Like the next six lookups, it returns a block address as a long, or zero if the whole chain lacks it.
+// Like the next six lookups, it returns a block, or zero if the whole chain lacks it. The last six give its address as a long.
 // @retail 0x1e4990
-long character_general_settings_get(long character_index)
+s_actor_creation_definition *character_general_settings_get(long character_index)
 {
-	long result = 0;
+	s_actor_creation_definition *result = NULL;
 	if (character_index != NONE)
 	{
 		do
@@ -73,7 +73,7 @@ long character_general_settings_get(long character_index)
 			s_character_definition *character = character_definition_get(character_index);
 			if (character->general_settings.count > 0)
 			{
-				result = (long)character->general_settings.address;
+				result = (s_actor_creation_definition *)character->general_settings.address;
 				break;
 			}
 			character_index = character->parent_index;

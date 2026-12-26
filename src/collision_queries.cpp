@@ -100,13 +100,6 @@ enum
 #define k_collision_sphere_query_padding 0.0625f
 #define k_sphere_fit_normal_threshold 0.01f
 
-struct s_structure_collision_pathfinding_view
-{
-	byte unknown00[0xc4];
-	long block_count;
-	s_contact_surface_table *blocks;
-};
-
 // Tells whether a geometry instance takes part in a collision query. Its section's last surface must be collidable.
 // If the level has pathfinding data, k_collision_require_pathfinding_flag also requires an owner index for
 // this instance in the first block.
@@ -122,11 +115,11 @@ bool collision_instance_passes_filter(s_structure_instance_definition const *sec
 	}
 	else if (flags & k_collision_require_pathfinding_flag)
 	{
-		s_structure_collision_pathfinding_view *structure = (s_structure_collision_pathfinding_view *)g_loaded_level_section;
+		s_structure_bsp_tag *structure = g_loaded_level_section;
 
-		if (structure->block_count > 0 && structure->blocks)
+		if (structure->pathfinding_count > 0 && structure->pathfinding)
 		{
-			s_contact_surface_table *block = structure->blocks;
+			s_contact_surface_table *block = (s_contact_surface_table *)structure->pathfinding;
 
 			if (instance_index < 0 || instance_index >= block->mapping_count || block->mapping[instance_index][0] == NONE)
 			{
@@ -618,7 +611,7 @@ inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray 
 				char reference = cluster->fog_reference;
 				if (reference & k_fog_reference_plane_flag)
 				{
-					s_bsp_fog_plane *fog_plane = &((s_bsp_fog_plane *)bsp->fog_planes)[reference & k_fog_reference_index_mask];
+					s_bsp_fog_plane *fog_plane = &bsp->fog_planes[reference & k_fog_reference_index_mask];
 					if (fog_plane->material_type != NONE)
 					{
 						real distance = fog_plane->plane.k * point->z;
@@ -810,7 +803,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 					if ((char)reference != NONE && (reference & k_fog_reference_plane_flag))
 					{
 						long plane_index = cluster->fog_reference & k_fog_reference_index_mask;
-						s_bsp_fog_plane *fog_plane = &((s_bsp_fog_plane *)bsp->fog_planes)[plane_index];
+						s_bsp_fog_plane *fog_plane = &bsp->fog_planes[plane_index];
 
 						if (fog_plane->material_type != NONE)
 						{

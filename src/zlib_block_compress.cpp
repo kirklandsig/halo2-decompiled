@@ -11,7 +11,7 @@ enum { k_zlib_compression_pool_size = 0x4b000 };
 
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
-// Keep zlib_block_get_unpacked_size out of line to match the original's code.
+// The size check stays out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
 // Gets the unpacked size from the first four bytes of a compressed block, or 0 if it is too short.

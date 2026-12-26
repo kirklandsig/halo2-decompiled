@@ -59,10 +59,10 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 			should_reposition = true;
 		else if (!should_reposition)
 		{
-			byte *general_settings;
+			s_actor_creation_definition *general_settings;
 			// A biped or vehicle can be flying even when the character lacks the flying flag.
-			if (actor->is_flying && (general_settings = (byte *)character_general_settings_get(actor->character_index)) &&
-				!(*general_settings & k_character_flying_flag) && !actor_is_following_path(actor_index))
+			if (actor->is_flying && (general_settings = character_general_settings_get(actor->character_index)) &&
+				!(general_settings->flags & k_character_flying_flag) && !actor_is_following_path(actor_index))
 				should_reposition = true;
 			else
 			{

@@ -2077,7 +2077,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		s_machine_address address = world->local_address;
 		byte had_views = world->view_creation_enabled;
 		simulation_world_dispose(world);
-		*(byte *)&g_current_game->simulation_mode = _simulation_synchronous_authority;
+		g_current_game->simulation_mode = _simulation_synchronous_authority;
 		_ReadWriteBarrier();
 		simulation_world_initialize(owner, (void *)g_simulation_definition_registry, distribution, world);
 		world->local_address = address;
@@ -2291,7 +2291,7 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 // @retail 0x69260
 void simulation_world_fill_tick_update(c_simulation_world_state *world, s_simulation_block_data *block)
 {
-	// Keep the byte base so the compiler passes the two machine fields in the original order.
+	// The byte pointer preserves the order of the two machine arguments to match the original's code.
 	byte *update = (byte *)block;
 	if (world->state != _world_synchronous_client)
 	{

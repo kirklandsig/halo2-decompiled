@@ -153,7 +153,7 @@ void object_store_velocities(long object_index, vector3f const *linear_velocity,
 // @retail 0xb8820
 long objects_are_connected_to_map()
 {
-	if (g_object_globals && *(byte *)g_object_globals)
+	if (g_object_globals && g_object_globals->structure_loaded)
 		return 1;
 	return 0;
 }

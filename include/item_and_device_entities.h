@@ -42,7 +42,7 @@ CHECK_SIZE(s_projectile_state, 0x20);
 CHECK_OFFSET(s_projectile_state, projectile, 0x10);
 
 /* The simulation sends an item's motion and rest state separately. The same method numbers apply to
-   all four types. Sizes are in bytes. State, stream and flag outputs passed as longs hold addresses.
+   all four types. Sizes are in bytes. State and stream arguments passed as longs hold addresses.
    v0 and v1 give the type and name. v2 and v3 give state and creation sizes. v4 counts update fields
    and v5 selects those sent at creation. */
 class c_item_type : public c_object_type_definition
@@ -79,12 +79,12 @@ public:
 	virtual void v31(long object_index, long flags, long state_size, long state);
 
 	/* Writes requested fields that fit, leaving reserved_bits free. Reports the fields sent in written_flags. */
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 
 	/* Reads an update into state and records its fields in read_flags. Fails on an invalid or incomplete
 	   update. */
-	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Copies requested changes from the object into state and returns the changed field mask. */
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
@@ -123,9 +123,9 @@ public:
 
 	/* Projectiles apply motion before rest. */
 	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
 	/* Waits to send a targeted projectile until the peer knows the target entity. */
 	virtual bool v8(long entity, long observers);
@@ -175,9 +175,9 @@ public:
 	virtual void v31(long object_index, long flags, long state_size, long state);
 
 	/* Sends the two round counts and battery use together. */
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();
@@ -219,9 +219,9 @@ public:
 	virtual void v31(long object_index, long flags, long state_size, long state);
 
 	/* Sends each position as a separate 14-bit fraction. */
-	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+	virtual bool v14(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
-	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+	virtual bool v15(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();

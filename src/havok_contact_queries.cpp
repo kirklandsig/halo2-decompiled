@@ -552,12 +552,12 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 			{
 			case _havok_level_surface_kind_instance_surface:
 			{
-				byte *level_section = (byte *)g_loaded_level_section;
-				byte *instance = *(byte **)(level_section + 0x144) + entry_index * 0x58;
-				byte *definition = *(byte **)(level_section + 0x13c) + *(short *)(instance + 0x34) * 0xc8;
-				short plane_index = *(short *)(*(byte **)(definition + 0x9c) + instance_surface_index * 8);
-				bsp3d_get_plane((s_bsp3d *)(definition + 0x70), plane_index, &plane);
-				matrix_transform_plane((transform4x3f const *)instance, &plane, &plane);
+				s_structure_bsp_tag *level_section = g_loaded_level_section;
+				s_structure_geometry_instance *instance = &level_section->instances[entry_index];
+				s_structure_instance_definition *definition = &level_section->instance_definitions[instance->definition_index];
+				short plane_index = definition->bsp.surfaces[instance_surface_index].plane_index;
+				bsp3d_get_plane(&definition->bsp, plane_index, &plane);
+				matrix_transform_plane(&instance->transform, &plane, &plane);
 				if (plane_distance_to_point(&plane, &origin) > 0.0f)
 				{
 					results[result_index].normal = plane.n;

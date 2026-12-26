@@ -60,7 +60,7 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 	{
 		bool filter_scripted_curves = false;
 
-		if (*(bool *)&g_object_globals->filters_sound_curves && unit_has_scripted_base_animation(object_index))
+		if (g_object_globals->filters_sound_curves && unit_has_scripted_base_animation(object_index))
 		{
 			filter_scripted_curves = true;
 		}

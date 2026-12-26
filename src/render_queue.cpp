@@ -221,7 +221,7 @@ struct s_record_source
 PRIVATE __forceinline s_shader_pass_tables *record_format_groups(long tag_index)
 {
 	long *reference;
-	dword kind = *(dword *)g_tag_instances[(short)tag_index].group_and_index;
+	dword kind = g_tag_instances[(short)tag_index].group_tag;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 	{
 		c_particle_tag_interface *provider = particle_get_tag_interface(tag_index);
@@ -289,7 +289,7 @@ bool __stdcall placement_geometry_fill_record(long tag, long context, long pass,
 	(void)&entry;
 	(void)&handle;
 	(void)&out;
-	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_table_view const *table = placement_table_get();
 	s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + PLACEMENT_HANDLE_BATCH(handle) * (long)sizeof(s_placement_batch));
 	s_geometry_block_info *block = (s_geometry_block_info *)((byte *)table->pages + record->page * (long)sizeof(s_placement_block));
 	if (geometry_cache_block_acquire(block, k_geometry_block_read_and_wait) && record->vertex_count > 0)
@@ -325,7 +325,7 @@ bool __stdcall placement_model_fill_record(long tag, long context, long pass, lo
 	(void)&out;
 	out->material_variant = 0;
 	if (stage == _render_mode_offscreen) { final_value = false; goto complete; }
-	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_table_view const *table = placement_table_get();
 	s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + PLACEMENT_HANDLE_BATCH(handle) * (long)sizeof(s_placement_batch));
 	long record_tag = (g_scenario->reference_words)[record->model * 2 + 1];
 	s_placement_definition *definition = (s_placement_definition *)g_tag_instances[record_tag & 0xffff].bytes;
@@ -355,7 +355,7 @@ complete:
 static __forceinline s_shader_pass_tables *material_get_format_groups(long tag_index)
 {
 	long *reference;
-	dword const *kind_pointer = (dword const *)g_tag_instances[(short)tag_index].group_and_index;
+	dword const *kind_pointer = &g_tag_instances[(short)tag_index].group_tag;
 	dword const *const &kept_kind = kind_pointer;
 	dword kind = *kept_kind;
 	if (kind == _tag_code_particle_model || kind == _tag_code_particle)
@@ -406,7 +406,7 @@ bool __stdcall placement_quads_fill_record(long tag, long context, long pass, lo
 	(void)&entry;
 	(void)&handle;
 	(void)&out;
-	s_placement_table_view const *table = (s_placement_table_view const *)placement_table_get();
+	s_placement_table_view const *table = placement_table_get();
 	s_placement_block *blocks = table->pages;
 	s_placement_batch const *record = (s_placement_batch const *)((byte const *)table->placements + PLACEMENT_HANDLE_BATCH(handle) * (long)sizeof(s_placement_batch));
 	s_geometry_block_info *block = (s_geometry_block_info *)((byte *)blocks + record->page * (long)sizeof(s_placement_block));
@@ -730,7 +730,7 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
 		for (selected = 0; selected < count; ++selected)
 		{
 			long *reference;
-			dword kind = *(dword *)g_tag_instances[(short)*tag_pointer].group_and_index;
+			dword kind = g_tag_instances[(short)*tag_pointer].group_tag;
 			if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			{
 				c_particle_tag_interface *provider = 0;
@@ -1474,7 +1474,7 @@ bool __stdcall water_render(bool render, bool clear)
 			{
 				s_tag_instance *instance = g_tag_instances + (short)tag;
 				long *material_reference;
-				switch (*(dword *)instance->group_and_index)
+				switch (instance->group_tag)
 				{
 				case _tag_code_particle_model:
 				case _tag_code_particle:

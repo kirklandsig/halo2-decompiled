@@ -821,7 +821,7 @@ bool shader_animated_parameter_evaluate(long unused, s_shader_animated_parameter
 		if (curve->header && curve->size > 0)
 			unpack_color3f(tag_function_get_packed_color((s_tag_data const *)curve, sample), &color);
 		else
-			color = *(color3f const *)&g_color_argb_white->red;
+			color = g_color_argb_white->rgb;
 		out[0] = color.red;
 		out[1] = color.green;
 		out[2] = color.blue;
@@ -880,7 +880,7 @@ void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, 
 					if (curve->header && curve->size > 0)
 						unpack_color3f(tag_function_get_packed_color((s_tag_data const *)curve, value), &color);
 					else
-						color = *(color3f const *)&g_color_argb_white->red;
+						color = g_color_argb_white->rgb;
 					out[0] = color.red;
 					out[1] = color.green;
 					out[2] = color.blue;

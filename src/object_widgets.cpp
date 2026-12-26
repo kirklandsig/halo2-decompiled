@@ -331,7 +331,7 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long det
 	{
 		// Particles supply the template reference through their tag interface.
 		long const *reference;
-		dword kind = *(dword *)g_tag_instances[(short)tag].group_and_index;
+		dword kind = g_tag_instances[(short)tag].group_tag;
 		if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else

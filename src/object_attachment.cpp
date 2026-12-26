@@ -899,18 +899,18 @@ void __stdcall object_remove_from_clusters(long object_index)
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
-	s_attachment_object_view *object = OBJECT_GET(object_index);
+	s_object_common_datum *object = (s_object_common_datum *)OBJECT_GET(object_index);
 	vector3f displacement;
 	byte collision_storage[sizeof(s_collision_test_result)];
 	s_location *collision_location = &((s_collision_test_result *)collision_storage)->end_location;
 	((s_collision_test_result *)collision_storage)->material_type = NONE;
-	displacement.i = *(real *)((byte *)object + (long)offsetof(s_object_common_datum, position.x)) - point->x;
-	displacement.j = ((s_object_common_datum *)object)->position.y - point->y;
+	displacement.i = object->position.x - point->x;
+	displacement.j = object->position.y - point->y;
 	bool result = false;
-	displacement.k = ((s_object_common_datum *)object)->position.z - point->z;
+	displacement.k = object->position.z - point->z;
 	if (!collision_trace_line((k_collision_level_geometry_mask | k_collision_adjust_hit_point_flag), point, &displacement,
 		object_index, ignore_unit_index, (s_collision_test_result *)collision_storage)
-		&& ((s_object_common_datum *)object)->location.cluster_index != NONE)
+		&& object->location.cluster_index != NONE)
 		result = true;
 	else if (collision_location->cluster_index != NONE)
 	{
@@ -1082,7 +1082,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	dword *bits = 0;
 	if ((bool)((object->object_flags >> _object_all_clusters_bit) & 1))
 	{
-		long word_count = (((s_game_cluster_bsp *)g_loaded_level_section)->cluster_count + 31) >> 5;
+		long word_count = (g_loaded_level_section->cluster_count + 31) >> 5;
 		memset(cluster_bits, 0xff, word_count * sizeof(dword));
 		bits = cluster_bits;
 	}

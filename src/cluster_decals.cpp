@@ -21,28 +21,13 @@
 #define k_level_decal_deterministic 1
 #define k_packed_position_half_step 0.000007629510946571827f
 
-struct s_cluster_decal_placement;
-
-struct s_structure_decal_tables
-{
-	byte unknown00[0x9c];
-	long cluster_count;
-	s_level_cluster *clusters;
-	byte unknowna4[0xf4 - 0xa4];
-	long placement_count;
-	s_cluster_decal_placement *placements;
-};
-
-CHECK_OFFSET(s_structure_decal_tables, clusters, 0xa0);
-CHECK_OFFSET(s_structure_decal_tables, placements, 0xf8);
-
 // Clear only the permanent decals placed by the level.
 // @retail 0x23aa70
 void decals_clear_structure_clusters(void)
 {
-	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
+	s_structure_bsp_tag *structure = g_loaded_level_section;
 
-	if (structure->placement_count)
+	if (structure->decal_count)
 	{
 		for (short i = 0; i < structure->cluster_count; i++)
 		{
@@ -83,8 +68,8 @@ CHECK_OFFSET(s_decal_types_view, palette, 0x144);
 // @retail 0x23aad0
 void __stdcall decals_update_visible_clusters(long previous_mask_address, long current_mask_address, long cluster_count)
 {
-	s_structure_decal_tables *structure = (s_structure_decal_tables *)g_loaded_level_section;
-	if (structure->placement_count)
+	s_structure_bsp_tag *structure = g_loaded_level_section;
+	if (structure->decal_count)
 	{
 		for (short i = 0; i < cluster_count; i++)
 		{
@@ -101,7 +86,7 @@ void __stdcall decals_update_visible_clusters(long previous_mask_address, long c
 				{
 					for (long j = 0; j < cluster->decal_count; j++)
 					{
-						s_cluster_decal_placement *entry = &structure->placements[cluster->first_decal + j];
+						s_cluster_decal_placement *entry = &structure->decals[cluster->first_decal + j];
 						long tag_index = ((s_decal_types_view *)g_scenario)->palette[entry->palette_index].tag_index;
 						real yaw = entry->yaw * k_decal_yaw_radians_per_step;
 						real pitch = entry->pitch * k_decal_pitch_radians_per_step;

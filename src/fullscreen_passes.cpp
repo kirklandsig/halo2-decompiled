@@ -7,6 +7,9 @@
 #include "depth_ramp.h"
 #include "fog_state.h"
 #include "render_model_tag.h"
+#include "render_model_matrix_set.h"
+#include "render_geometry.h"
+#include "structure_geometry.h"
 #include "bitmap_sequences.h"
 #include "effect_beam_shader.h"
 #include "cluster_mask_storage.h"
@@ -97,7 +100,6 @@
 #define k_light_transfer_max_detail_level 5
 #define k_light_transfer_node_block_reals 160
 #define k_light_transfer_group_reals 16
-#define k_node_matrix_size 0x30
 #define k_node_matrix_real_count 12
 
 enum
@@ -304,20 +306,6 @@ bool render_object_camera_view(s_render_player_view const *source)
 
 #include "render_memory.h"
 
-
-struct s_model_section_nodes_view
-{
-	byte unknown00[0x34];
-	byte *data;
-	s_geometry_block_info block;
-};
-
-struct s_model_section_list_view
-{
-	byte unknown00[0x28];
-	s_model_section_nodes_view *sections;
-};
-
 // Returns the world position of a node that a section of the object model is attached to, or null.
 // @retail 0x23600
 void *object_section_get_node_position(long tag, byte const *indices, long region_index, long object_index, long node_index)
@@ -325,12 +313,12 @@ void *object_section_get_node_position(long tag, byte const *indices, long regio
 	void *result = NULL;
 	if (tag != NONE)
 	{
-		s_model_section_list_view *definition = (s_model_section_list_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
-		s_model_section_nodes_view *section = &definition->sections[indices[region_index]];
+		s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[tag & k_tag_index_mask].bytes;
+		s_model_section_record *section = &definition->sections[indices[region_index]];
 		if (geometry_cache_block_acquire(&section->block, k_geometry_block_read_and_wait))
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			byte *nodes = *(byte **)(section->data + 0x68);
+			byte *nodes = ((s_render_model_section_geometry *)section->geometry)->nodes;
 			result = (byte *)object + object->node_matrices_offset + (long)offsetof(transform4x3f, position) + nodes[node_index] * (long)sizeof(transform4x3f);
 		}
 	}
@@ -355,12 +343,14 @@ struct s_bucket_source
 struct s_table_entry
 {
 	long key;
-	long detail_level;
+	short detail_level;
+	byte unknown06[2];
 	long data_handle;
 	long data_offset[k_model_region_limit];
 	byte data_count[k_model_region_limit];
 	vector3f scale;
 };
+CHECK_OFFSET(s_table_entry, detail_level, 4);
 
 struct s_surface_size
 {
@@ -392,7 +382,7 @@ void light_samples_update(void)
     {
         s_table_entry *entry = &g_light_transfer_objects[entry_index];
         entry->data_handle = NONE;
-        *(short *)&entry->detail_level = NONE;
+        entry->detail_level = NONE;
         entry->key = NONE;
         memset(entry->data_offset, 0, sizeof(entry->data_offset));
         memset(entry->data_count, 0, sizeof(entry->data_count));
@@ -420,7 +410,7 @@ void light_samples_update(void)
         }
     }
     // With a positive cycle length, all positions share the same lighting.
-    if (*(real const *)((byte *)g_level_baked_lighting + 0x34) > 0.0f)
+    if (*(real const *)((byte *)g_level_baked_lighting + (long)offsetof(s_lightmap_tag_view, sample_cycle_length)) > 0.0f)
     {
         real previous = g_light_samples_update_time;
         g_light_samples_update_time = (real)g_frame_parameters.time;
@@ -492,8 +482,7 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 				visibility_slots_begin_view(view->view_index);
 				render_player_view(view, false);
 				g_visibility_test_storage.view_index = NONE;
-				*(vector3f *)((byte *)&g_reset_storage + (long)offsetof(s_reset_storage, last_view_forward)) =
-					g_render_view_storage.camera.forward;
+				g_reset_storage.last_view_forward = g_render_view_storage.camera.forward;
 			}
 		}
 		else
@@ -903,7 +892,7 @@ void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_defin
 	long index = find_table_entry(object_index);
 	if (index == NONE)
 		return NULL;
-	long level = (short)g_light_transfer_objects[index].detail_level;
+	long level = g_light_transfer_objects[index].detail_level;
 	long group = MIN(k_light_transfer_max_detail_level - level, definition->count - 1);
 	s_light_transfer_level *block = &definition->groups[group];
 	for (long i = 0; i < block->count; i++)
@@ -914,10 +903,10 @@ void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_defin
 			long count = entry->count / 5;
 			if (!geometry_cache_block_acquire(&definition->block, k_geometry_block_read_and_wait))
 				return NULL;
-			byte *data = definition->data;
-			long byte_offset = data[0] == _vertex_layout_packed_light_transfer ? count * 10 : count * 20;
-			*(long *)(data + 4) = byte_offset;
-			*(long *)(data + 8) = byte_offset;
+			s_stream_description *data = (s_stream_description *)definition->data;
+			long byte_offset = data->format == _vertex_layout_packed_light_transfer ? count * 10 : count * 20;
+			data->data_offset = byte_offset;
+			data->offset = byte_offset;
 			return data;
 		}
 	}
@@ -1948,8 +1937,8 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 	byte *definition = g_tag_instances[g_frame_storage.sheets_tag_index & 0xffff].bytes;
 	for (long stage = 0; stage < 4; ++stage)
 	{
-		real const &index_bits = g_filter_kernel_storage.rows[stage + 1][0];
-		texture_stage_bind_tag_bitmap(*(long *)(definition + 0x18), *(short *)&index_bits, (short)stage, 0.0f);
+		s_layered_fog_sheet const &sheet = ((s_layered_fog_sheet const *)g_filter_kernel_storage.rows)[stage + 1];
+		texture_stage_bind_tag_bitmap(*(long *)(definition + 0x18), (short)sheet.bitmap, (short)stage, 0.0f);
 		sampler_state_write(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
 		sampler_state_write(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 		sampler_state_write(stage, D3DTSS_ADDRESSW, D3DTADDRESS_WRAP);
@@ -2364,7 +2353,7 @@ void __stdcall render_target_copy_screen(long target, bool multiple)
 		target = _render_target_fog_sheets;
 	for (long stage = 0; stage < count; ++stage)
 	{
-		texture_stage_bind_render_target((short)stage, (short)*(long const *)&g_render_main_target_index);
+		texture_stage_bind_render_target((short)stage, (short)g_render_main_target_index);
 		screen_quad_set_sampler(stage, D3DTEXF_LINEAR);
 	}
 	memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
@@ -2561,7 +2550,7 @@ struct s_coefficient_layout
 	long unknown1c;
 	real const *data;
 };
-struct s_render_model_matrix_set;
+
 static inline real basis_determinant(matrix3x3 const *basis)
 {
 	real determinant = basis->left.k * basis->forward.j * basis->up.i;
@@ -2597,7 +2586,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		if (found && split_screen_has_full_detail())
 		{
 			s_table_entry *entry = &g_light_transfer_objects[find_table_entry(object_index)];
-			if ((short)entry->detail_level != detail_level)
+			if (entry->detail_level != detail_level)
 			{
 				*entry = g_light_transfer_objects[--g_light_transfer_entry_count];
 				found = false;
@@ -2607,7 +2596,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 		if (found || g_light_transfer_entry_count >= k_light_transfer_object_limit)
 			goto done;
 		g_light_transfer_objects[g_light_transfer_entry_count].key = object_index;
-		*(short *)&g_light_transfer_objects[g_light_transfer_entry_count].detail_level = detail_level;
+		g_light_transfer_objects[g_light_transfer_entry_count].detail_level = (short)detail_level;
 
 		/* Prepare fallback overhead light when the structure has no matching baked samples. */
 		bool use_samples = false;
@@ -2647,10 +2636,10 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 			if (bucket < region_count)
 				for (; bucket < region_count; ++bucket)
 				{
-					byte const *pair = (byte const *)matrix_set + 4 + bucket * 4;
-					long available_samples = *(word const *)(pair + 2);
-					real const *source = (real const *)((byte const *)matrix_set + 0x44
-						+ *(short const *)pair * k_node_matrix_size);
+					short const *pair = matrix_set->region_matrix_ranges[bucket];
+					long available_samples = (word)pair[1];
+					real const *source = (real const *)((byte const *)matrix_set->transforms +
+						pair[0] * (long)sizeof(s_node_matrix));
 					if (!available_samples)
 						continue;
 					transform4x3f matrix;
@@ -3781,7 +3770,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	frame.effects.sets_fog = true;
 	memcpy(&frame.effects.flash_blend_mode, screen_fade, sizeof(*screen_fade));
 	frame.effects.exposure = (s_exposure_state *)exposure;
-	*(byte *)&frame.effects.unused_effect_flag = (byte)unknown3;
+	frame.effects.unused_effect_flag = (byte)unknown3;
 	long saved_index = ++g_render_view_stack_top;
 	g_saved_frames_storage.frames[saved_index] = frame;
 	view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);

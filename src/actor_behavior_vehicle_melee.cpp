@@ -333,7 +333,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 			actor_vehicle_melee_offset2d((point2f const *)&actor->position, (point2f const *)&prop->position, &direction);
 			if (point2f_normalize_succeeds(&direction))
 			{
-				facing = *(point2f *)&actor->forward;
+				facing = actor->forward.xy;
 				if (point2f_normalize_succeeds(&facing) &&
 					direction.y * facing.y + direction.x * facing.x > k_vehicle_melee_boost_cosine)
 				{

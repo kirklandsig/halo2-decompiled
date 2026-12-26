@@ -441,13 +441,13 @@ bool actor_try_evade_sideways(long actor_index)
 		point2f heading;
 		real alignment;
 		// Only flying characters consider the target's elevation.
-		if (*(byte *)character_general_settings_get(actor->character_index) & k_character_flying_flag)
+		if (character_general_settings_get(actor->character_index)->flags & k_character_flying_flag)
 		{
 			alignment = dot3f(&view->direction_to_object, &actor->forward);
 		}
 		else
 		{
-			heading = *(point2f const *)&view->direction_to_object;
+			heading = view->direction_to_object.xy;
 			if (!(normalize2d(&heading) > g_math_real_zero))
 				goto choose_side;
 			alignment = actor->forward.i * heading.x + actor->forward.j * heading.y;
@@ -456,10 +456,10 @@ bool actor_try_evade_sideways(long actor_index)
 			goto done;
 choose_side:
 		long side = _evade_either_side;
-		heading = *(point2f const *)&view->direction_to_object;
+		heading = view->direction_to_object.xy;
 		if (normalize2d(&heading) == g_math_real_zero)
 		{
-			heading = *(point2f const *)&actor->forward;
+			heading = actor->forward.xy;
 		}
 		bool is_over_drop;
 		s_path_trace_result trace;

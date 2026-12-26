@@ -2276,11 +2276,11 @@ void voice_update_mode(void)
 		{
 			goto set_active_mode;
 		}
-		// Fall through to the match lobby while play is not running.
+		// Until play starts, the match uses lobby chat.
 	case _session_manager_state_start_match:
 		{
 			s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
-			if (variant && (*(byte *)&variant->rule_flags & k_variant_teams_flag))
+			if (variant && (variant->rule_flags & k_variant_teams_flag))
 				g_voice_globals.mode = _voice_mode_lobby_by_team;
 			else
 				g_voice_globals.mode = _voice_mode_lobby;
