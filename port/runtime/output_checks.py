@@ -688,8 +688,7 @@ def written_code_report_checks(output, errors, mode):
 
 # places_test.cpp's runs: (what the run shows, its extra environment).
 # PORT_TEST_SITS is where something of the host's sits and in how many of the
-# program's first starts. On Linux every start is laid out anew, so what sits
-# there in each start stays; on Windows a new process has its places before
+# program's first starts. On Linux what sits there in each start stays; on Windows a new process has its places before
 # anything else is in it
 PLACES_SITS = "the second view's place taken as the program starts"
 PLACES_RUNS_LINUX = [
@@ -705,7 +704,8 @@ PLACES_RUNS_LINUX = [
     ("taken in every start", {"HALO2_PORT_TEST_MODE": "lacking", "PORT_TEST_SITS": "f3800000 1000", "PORT_TEST_AGAIN": "20"}),
     ("no leave to start again", {"HALO2_PORT_TEST_MODE": "no-start", "PORT_TEST_AGAIN": "0", "PORT_TEST_NO_START": "1"}),
     ("the first view's place taken in every start", {
-        "HALO2_PORT_TEST_MODE": "lacking-first", "PORT_TEST_SITS": "83800000 1000", "PORT_TEST_AGAIN": "20"}),
+        "HALO2_PORT_TEST_MODE": "lacking-first", "PORT_TEST_SITS": "83800000 1000", "PORT_TEST_AGAIN": "20",
+        "PORT_TEST_FIXED_LAYOUT": "1"}),
     ("no memory that two addresses can show", {"HALO2_PORT_TEST_MODE": "refused", "PORT_TEST_NO_SHARED_MEMORY": "1"}),
 ]
 PLACES_RUNS_WINDOWS = [
