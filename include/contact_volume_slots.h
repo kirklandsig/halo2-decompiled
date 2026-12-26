@@ -32,7 +32,7 @@ void __cdecl havok_query_volume_free_block(s_havok_block_header *object);
 	virtual void add_body(void *item, bool check); \
 	/* Ignores shapeless bodies. Otherwise notifies listeners even on a miss and removes the last match if present. */ \
 	virtual void remove_body(void *entry); \
-	virtual void slot_9(); /* empty callback */ \
+	virtual void empty_overlap_callback(); /* empty callback */ \
 	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \
 	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, \
 		void *collector, void *start_collector); \

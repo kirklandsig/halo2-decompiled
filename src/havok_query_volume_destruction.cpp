@@ -29,7 +29,7 @@ void *c_havok_observed_query_volume::get_type_descriptor()
 // The PC build supplies this empty slot because the physics world calls volumes through a common table.
 void callback_empty();
 
-void c_havok_observed_query_volume::slot_9()
+void c_havok_observed_query_volume::empty_overlap_callback()
 {
 	callback_empty();
 }

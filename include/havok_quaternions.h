@@ -13,7 +13,7 @@ struct s_havok_rotation_quaternion
 	void havok_quaternion_normalize();
 };
 
-/* The integrator multiplies the angular velocity quaternion by the current orientation. */
+/* The integrator multiplies half the angular velocity quaternion by the current orientation. */
 class c_havok_rotation_quaternion
 {
 public:
@@ -29,8 +29,13 @@ struct s_havok_quaternion
 {
 	__m128 v;
 
-	/* For unit quaternions the difference rotates from b to a. */
+	/* For unit quaternions the difference rotates from b to a.
+	   The destination must be separate from both inputs. */
 	void havok_quaternion_get_difference(s_havok_quaternion const &a, s_havok_quaternion const &b);
+
+	/* Stores the unit axis of the shorter rotation in the first three components of out.
+	   The input's vector part must have nonzero length. Its inverse length scales all four
+	   components, and a negative scalar reverses all four signs. */
 	void havok_quaternion_get_axis(s_havok_quaternion &out) const;
 };
 

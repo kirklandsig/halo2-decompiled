@@ -35,7 +35,7 @@ void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
 }
 
-void c_contact_query_transform_volume::slot_9()
+void c_contact_query_transform_volume::empty_overlap_callback()
 {
 	callback_empty();
 }

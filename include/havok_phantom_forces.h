@@ -12,7 +12,8 @@ struct s_havok_component;
    The highest qualifying ratio sets the target. With forces disabled, activity and speed ratio decay. */
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale);
 
-/* This view of s_havok_component answers for a named machine function. */
+/* Machine functions use this view of s_havok_component to read whether phantom forces
+   are enabled, their activity or their speed ratio. */
 struct s_component_property_view
 {
 	byte unknown00[4];
@@ -21,7 +22,9 @@ struct s_component_property_view
 	byte phantom_activity;
 	byte phantom_speed_ratio;
 
-	/* Returns false for a key that it does not know. positive tells whether the value is above zero. */
+	/* Writes 1 or 0 for the enabled state, or a value from 0 to 1 for activity or speed ratio.
+	   Sets positive if the value is above zero and clears it otherwise. Returns true on success.
+	   An unknown key returns false and leaves both outputs unchanged. */
 	bool havok_component_query_phantom_activity(long key, bool *positive, real *value) const;
 };
 

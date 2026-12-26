@@ -6,9 +6,11 @@
 class c_havok_replaced_shape
 {
 public:
-	virtual void destroy(unsigned int flags) = 0;
+	virtual void destroy(unsigned int free_storage_flags) = 0;
 };
 
+// Replaces the volume's collision shape and records its kind. If the volume belongs to a world,
+// it also updates the bounds and overlaps.
 // Taking the new reference first keeps the shape alive even if it replaces itself.
 // A cached shape retains one reference when the volume releases it.
 // @retail 0x30b780
@@ -27,7 +29,7 @@ void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume
 		{
 			// Calling the deleting destructor directly skips the null check to match the original code. The old shape
 			// has already been dereferenced.
-			((c_havok_replaced_shape *)old)->destroy(1);
+			((c_havok_replaced_shape *)old)->destroy(/* free_storage_flags */ 1);
 		}
 	}
 	body.shape = shape;

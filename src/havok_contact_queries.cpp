@@ -173,7 +173,7 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	if (shape)
 	{
 		c_query_batch_collector collector;
-		collector.maximum = FLT_MAX;
+		collector.maximum_distance = FLT_MAX;
 		collector.results = results;
 		collector.minimum_normal_z = minimum_normal_z;
 		collector.count = count;
@@ -333,7 +333,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 					s_distance_query_collector query;
 					c_query_array_collector &collector = query.collector;
 					collector.entries.capacity_and_flags = k_havok_array_unowned_flag | k_distance_query_inline_contact_count;
-					collector.maximum = FLT_MAX;
+					collector.maximum_distance = FLT_MAX;
 					collector.entries.data = query.contacts;
 					collector.entries.count = 0;
 					hkRigidBody *body_a = first_component->rigid_bodies[body_a_index].rigid_body;

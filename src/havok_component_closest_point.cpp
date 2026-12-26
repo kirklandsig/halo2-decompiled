@@ -178,7 +178,7 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 				found_contacts.entries.data = collector_storage.inline_contacts;
 				found_contacts.entries.capacity_and_flags = k_havok_array_unowned_flag | k_inline_contact_count;
 				found_contacts.entries.count = 0;
-				found_contacts.maximum = FLT_MAX;
+				found_contacts.maximum_distance = FLT_MAX;
 				// The shape pointer is the first field of the collidable body passed to the query.
 				c_havok_query_shape_view **body_shape = &component->rigid_bodies[body_index].rigid_body->collision_shape;
 				long body_shape_type = (*body_shape)->shape_kind();

@@ -68,7 +68,7 @@ public:
 	/* Notify even for an absent body. Replace the first match with the last body in the list. */
 	virtual void remove_body(void *body);
 	/* Box and transform volumes leave this shared callback empty. Its purpose is unknown. */
-	virtual void slot_9() {}
+	virtual void empty_overlap_callback() {}
 
 	union
 	{

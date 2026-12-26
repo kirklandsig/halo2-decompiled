@@ -1,5 +1,6 @@
 /* When a fixed body enters or leaves the world, the pair recorder skips other fixed bodies.
-   It queues each remaining pair change on the other body's island and lists each affected island once. */
+   It queues each remaining pair change on the other body's island and lists each affected island once.
+   An island groups bodies that the solver processes together. */
 
 #ifndef HAVOK_PAIR_RECORDER_H
 #define HAVOK_PAIR_RECORDER_H
@@ -103,7 +104,7 @@ struct s_havok_affected_island_list
 };
 
 /* The fixed body recorder starts with a listener, the tracked body and the list of affected islands.
-   The dispatcher's callbacks are slot_1 and slot_2 of c_havok_pair_island_recorder. */
+   The dispatcher calls pair_added and pair_removed on c_havok_pair_island_recorder. */
 class c_havok_pair_recorder_view
 {
 public:

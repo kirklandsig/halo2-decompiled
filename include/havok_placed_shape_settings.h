@@ -11,8 +11,9 @@ struct s_havok_placed_shape_description;
 void __cdecl havok_placed_shape_get_description(
 	c_havok_placed_query_shape const *object, s_havok_placed_shape_description *description);
 
-/* Replace the filter and properties, keeping the shape and broad phase type. If any rotation or translation
-   component differs by more than 0.0001, the shape must be in a world to update its pose and overlaps. */
+/* Replaces the filter and properties, keeping the shape and broad phase type.
+   If an x, y or z component of a rotation column or the translation differs by more than 0.0001,
+   the shape must be in a world to update its pose and overlaps. */
 void __cdecl havok_placed_shape_apply_description(
 	c_havok_placed_query_shape *object, s_havok_placed_shape_description const *description);
 
