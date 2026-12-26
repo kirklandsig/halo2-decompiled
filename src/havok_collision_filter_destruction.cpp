@@ -8,7 +8,7 @@
 class c_havok_referenced_query_filter : public c_reference_object
 {
 public:
-	long field_8;
+	long body_pair_filter_vtable; // The body pair test has no virtual destructor.
 };
 
 typedef pair_collection_filter c_havok_child_collision_filter;

@@ -31,8 +31,8 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 {
 	long object_index = component->object_index;
 	s_biped_record *biped = (s_biped_record *)havok_object_get(object_index);
-	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->object.model_tag_index & 0xffff].bytes;
+	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->object.model_tag_index & k_tag_index_mask].bytes;
 	bool is_crouched;
 	// The pragmas keep the call out of line to match the original's code.
 #pragma inline_depth(0)
@@ -40,6 +40,8 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 #pragma inline_depth()
 	byte *physics_state = &biped->physics_mode;
 	bool is_fallen = *physics_state == _biped_physics_ragdoll;
+	// Bit 11 is _biped_definition_disable_ragdoll_bit, local to bipeds.cpp. A set bit
+	// lets the fallen biped use the model even if it never entered active ragdoll mode.
 	if (is_fallen && model->physics_model_index != NONE &&
 		(biped->ragdoll_mode == _biped_ragdoll_mode_active || (bool)((definition->biped.flags >> 11) & 1)))
 	{

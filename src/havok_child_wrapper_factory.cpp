@@ -10,6 +10,7 @@ struct s_havok_child_wrapper_info : s_havok_shape_description_header
 	c_havok_referenced_object *child;
 };
 
+// Both views of the child put the reference count in the same place.
 inline c_havok_child_shape_wrapper::c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &description)
 	: c_shape_query_base(description), wrapped_shape((c_havok_reference_counted *)description.child)
 {
@@ -18,7 +19,8 @@ inline c_havok_child_shape_wrapper::c_havok_child_shape_wrapper(s_havok_child_wr
 
 typedef c_havok_child_shape_wrapper c_havok_single_child_shape;
 
-// The wrapper takes a reference to the child, which must not be null.
+// Creates and returns a wrapper for the child in the description.
+// The child must not be null. The wrapper takes a reference to it.
 // @retail 0x2fc040
 c_havok_single_child_shape *__cdecl havok_child_wrapper_create(s_havok_child_wrapper_info const &description)
 {

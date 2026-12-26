@@ -3,26 +3,21 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_object_base.h"
+#include "havok_axis_sweep.h"
 #include "havok_collision_cleanup.h"
 #include "child_transform.h"
-
-enum
-{
-	_havok_memory_tag_broad_phase = 0x1c,
-	_havok_memory_tag_shape = 0x22
-};
 
 // Frees a shape that places another shape by a transform.
 // @retail 0x1c2480
 void __cdecl havok_child_transform_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), _havok_memory_tag_shape);
+	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), k_havok_shape_memory_tag);
 }
 
 // Each allocation stores its size in bytes after its virtual table pointer.
 struct s_havok_allocation_header
 {
-	long field_0;
+	long virtual_table;
 	word allocation_size;
 };
 
@@ -31,7 +26,7 @@ struct s_havok_allocation_header
 void __cdecl havok_axis_sweep_free(void *block)
 {
 	g_havok_memory_allocator->release_block((long)block,
-		((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_broad_phase);
+		((s_havok_allocation_header *)block)->allocation_size, c_havok_axis_sweep::_havok_memory_tag_sweep);
 }
 
 // Frees a collision shape with the size it keeps.
@@ -39,7 +34,7 @@ void __cdecl havok_axis_sweep_free(void *block)
 void __cdecl havok_shape_block_free(void *block)
 {
 	g_havok_memory_allocator->release_block((long)block,
-		((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_shape);
+		((s_havok_allocation_header *)block)->allocation_size, k_havok_shape_memory_tag);
 }
 
 // The two interfaces of a collision filter that have destructors: the one for the children of a shape
@@ -60,7 +55,7 @@ public:
 
 struct s_havok_filter_base : c_havok_object_base
 {
-	long field_8;
+	long body_pair_filter_vtable; // pair_object_filter has no virtual destructor.
 };
 
 class c_havok_collision_filter_base : public s_havok_filter_base, public c_havok_collection_filter, public c_havok_ray_collection_filter
@@ -79,6 +74,7 @@ void havok_filter_destroy_bases(c_havok_collision_filter_base *filter)
 	static_cast<c_havok_object_base *>(filter)->c_havok_object_base::~c_havok_object_base();
 }
 
+// Destroys the mask filter without freeing its storage.
 void havok_mask_filter_destroy(c_havok_collision_filter_base *filter)
 {
 	havok_filter_destroy_bases(filter);
