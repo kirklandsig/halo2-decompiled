@@ -46,6 +46,7 @@
 #include "bitset.h"
 #include "game_loop.h"
 #include "character_tag_accessors.h"
+#include "value_limits.h"
 
 enum
 {
@@ -1604,10 +1605,6 @@ long clump_create(point3f const *center, short team)
 	}
 	return result;
 }
-
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-#endif
 
 // Requires priority at least minimum_prop_priority. If the pool is full, raises the highest scoring clump's
 // minimum and prunes until a slot opens or no score is positive. Low minima add points, as does inactivity

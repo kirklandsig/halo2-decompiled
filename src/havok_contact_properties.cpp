@@ -15,6 +15,7 @@
 #include "character_physics_walking.h"
 #include "havok_bsp_surface_shapes.h"
 #include "object_tag_definitions.h"
+#include "value_limits.h"
 
 #define k_object_body_depleted_bit 2
 
@@ -117,8 +118,6 @@ struct s_entity_material_view
 	real friction;
 	real restitution;
 };
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Gets the material index, friction and restitution for one side of a contact. Shape data takes priority
 // over entity data. A swept shape uses its child. Surface shapes require a valid global material index.

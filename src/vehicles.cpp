@@ -84,18 +84,7 @@
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
 #include "havok_bounded_ray.h"
-
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
-
-#ifndef MAX
-#define MAX(a,b) ((a)>(b)?(a):(b))
-#endif
-
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
+#include "value_limits.h"
 
 #ifndef FLAG
 #define FLAG(bit) (1 << (bit))

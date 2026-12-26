@@ -38,8 +38,7 @@
 #include "structure_point_cluster.h"
 #include "ai_visibility_probes.h"
 #include "view_projection_and_weather.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 enum
 {

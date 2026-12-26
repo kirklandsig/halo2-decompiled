@@ -43,6 +43,7 @@
 #include "location_queries.h"
 #include "effect_instances.h"
 #include "havok_component_impacts.h"
+#include "value_limits.h"
 
 // Each group has its own range of impulses that can produce a hit.
 enum e_impact_physics_type
@@ -126,10 +127,6 @@ real g_impact_matching_normal_cosine = (real)cos(k_impact_matching_angle_radians
 #define k_impact_matching_cosine 0.52532196f
 real g_impact_matching_normal_cosine = k_impact_matching_cosine;
 #endif
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Round the tick count with the current x87 rounding mode.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)

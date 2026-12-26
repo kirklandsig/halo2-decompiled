@@ -31,6 +31,7 @@
 #include "render_visibility_lists.h"
 #include "view_projection_and_weather.h"
 #include "camera_storage.h"
+#include "value_limits.h"
 
 // A range of a shader table (SHADER_RANGE_FIRST in shader_pass_records.h). Some of the functions below read it
 // through this struct, whose types match the original's code.
@@ -568,8 +569,6 @@ void shader_inputs_set_context(void *context)
 		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
 	}
 }
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Evaluates a shader animation curve using an input from the context or frame time divided by the period.
 // For curves with two ranges, the context supplies the blend between them. Time inputs need a curve header.

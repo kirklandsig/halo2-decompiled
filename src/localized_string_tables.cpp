@@ -13,8 +13,7 @@
 #include "localized_string_tables.h"
 #include "localized_string_table_records.h"
 #include "cache_file_reads.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 // The UTF-16 conversion calls string_table_find out of line to match the original's code.
 __declspec(noinline) const char *string_table_find(s_string_table *table, long first, long count, long string_handle);

@@ -22,8 +22,7 @@
 #include "path_obstacles_and_smoothing.h"
 #include "avoidance_search.h"
 #include "actor_behavior.h"
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
+#include "value_limits.h"
 
 // The jump and vertical surface types are shared with actor movement.
 enum e_path_surface_type

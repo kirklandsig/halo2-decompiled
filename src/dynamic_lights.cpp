@@ -743,11 +743,10 @@ void light_compute_fade_sphere(long light_index)
 }
 
 #include "object_markers.h"
+#include "value_limits.h"
 
 /* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing else reads it. */
 byte g_light_extra_markers_seen;
-
-#define PIN(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 
 // An axis of a light, by its offset to match the original's code
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))

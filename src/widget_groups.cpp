@@ -17,6 +17,7 @@
 #include "settings_and_options_screens.h"
 #include "record_pool.h"
 #include "color_conversion.h"
+#include "value_limits.h"
 
 c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point, long index,
 	s_widget_grid_block *definition);
@@ -24,8 +25,6 @@ c_widget_group *widget_add_grid_group(c_ui_widget *parent, short_point2d *point,
 #if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 /* What a widget of a group shows of the item: the string id of a bitmap's role or of a text. */
 enum e_widget_role

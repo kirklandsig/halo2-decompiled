@@ -4,6 +4,7 @@
 
 #include "havok_shape_type_names.h"
 #include "havok_tag_shape_queries.h"
+#include "havok_dot_products.h"
 #include <math.h>
 #include <xmmintrin.h>
 
@@ -13,15 +14,6 @@
 #define k_maximum_float 3.40282347e+38f
 // An axis with squared length at or below 2^-23 gets zero length and direction.
 #define k_minimum_axis_length_squared 1.1920929e-07f
-
-inline float havok_line_pair_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
 
 class c_havok_line_pair_query
 {
@@ -37,11 +29,11 @@ void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_poi
 	float *distance_squared, float *first_fraction, float *second_fraction, __m128 *first_closest, __m128 *second_closest)
 {
 	__m128 const between = _mm_sub_ps(*second_point, *first_point);
-	float const directions = havok_line_pair_dot3(*first_direction, *second_direction);
-	float const first_along = havok_line_pair_dot3(*first_direction, between);
-	float const second_along = havok_line_pair_dot3(*second_direction, between);
-	float const first_length_squared = havok_line_pair_dot3(*first_direction, *first_direction);
-	float const second_length_squared = havok_line_pair_dot3(*second_direction, *second_direction);
+	float const directions = havok_vector_dot3(*first_direction, *second_direction);
+	float const first_along = havok_vector_dot3(*first_direction, between);
+	float const second_along = havok_vector_dot3(*second_direction, between);
+	float const first_length_squared = havok_vector_dot3(*first_direction, *first_direction);
+	float const second_length_squared = havok_vector_dot3(*second_direction, *second_direction);
 	float const lengths = second_length_squared * first_length_squared;
 	float const directions_squared = directions * directions;
 	float const determinant = lengths - directions_squared;
@@ -64,7 +56,7 @@ void c_havok_line_pair_query::havok_lines_closest_points(__m128 const *first_poi
 	__m128 const offset = _mm_sub_ps(first_on_line, second_on_line);
 	*first_closest = first_on_line;
 	*second_closest = second_on_line;
-	*distance_squared = havok_line_pair_dot3(offset, offset);
+	*distance_squared = havok_vector_dot3(offset, offset);
 }
 
 
@@ -73,13 +65,6 @@ class c_havok_segment_point_query
 public:
 	void havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 };
-
-inline void havok_segment_store_dot3(float *result, __m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	_mm_store_ss(result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-}
 
 // Gives start when the point projects before it, end when the point projects past it, else the projection.
 // @retail 0x2ddfc0
@@ -93,7 +78,7 @@ void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &poin
 	_mm_store_ss(&along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	float length_squared;
-	havok_segment_store_dot3(&length_squared, direction, direction);
+	havok_vector_store_dot3(&length_squared, direction, direction);
 	if ((along = -along) <= 0.0f)
 	{
 		out = segment_start;
@@ -143,15 +128,6 @@ __forceinline __m128 havok_capsule_ray_length_squared(__m128 const &value)
 {
 	__m128 const product = _mm_mul_ps(value, value);
 	return _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product));
-}
-
-__forceinline float havok_capsule_ray_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
 }
 
 // one over the square root of the first term, an estimate refined by one Newton step
@@ -224,7 +200,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	// Compute the unit axis direction and length.
 	float axis_length;
 	__m128 axis_direction;
-	float axis_length_squared = havok_capsule_ray_dot3(axis, axis);
+	float axis_length_squared = havok_vector_dot3(axis, axis);
 	if (axis_length_squared > k_minimum_axis_length_squared)
 	{
 		__m128 const sum = havok_capsule_ray_length_squared(axis);
@@ -243,7 +219,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 
 	// Step back from the closest point to where the ray enters the endless cylinder. Only the part of the ray
 	// at right angles to the axis counts for that.
-	float const along = -havok_capsule_ray_dot3(ray, axis_direction);
+	float const along = -havok_vector_dot3(ray, axis_direction);
 	ray = _mm_add_ps(ray, _mm_mul_ps(_mm_set_ps1(along), axis_direction));
 	float inverse_length;
 	_mm_store_ss(&inverse_length, havok_capsule_direction_inverse_sqrt(havok_capsule_ray_length_squared(ray)));
@@ -255,9 +231,9 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	}
 
 	// Test whether cylinder entry lies on the side between the two end caps.
-	float const capsule_start_along = havok_capsule_ray_dot3(capsule_start, axis_direction);
+	float const capsule_start_along = havok_vector_dot3(capsule_start, axis_direction);
 	__m128 const entry = havok_capsule_interpolate_point(start, end, ray_fraction);
-	float const entry_along = havok_capsule_ray_dot3(entry, axis_direction) - capsule_start_along;
+	float const entry_along = havok_vector_dot3(entry, axis_direction) - capsule_start_along;
 	if (ray_fraction >= 0.0f && entry_along > 0.0f && entry_along < axis_length)
 	{
 		// The side is hit: the normal points from the axis to the entry point.
@@ -275,7 +251,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 	}
 
 	// No end cap is hit when the start lies outside the endless cylinder and the entry is behind the start.
-	float const start_along = havok_capsule_ray_dot3(start, axis_direction) - capsule_start_along;
+	float const start_along = havok_vector_dot3(start, axis_direction) - capsule_start_along;
 	__m128 const start_on_axis = havok_capsule_interpolate_point(capsule_start, capsule_end, start_along / axis_length);
 	float start_distance;
 	_mm_store_ss(&start_distance, _mm_sqrt_ss(havok_capsule_ray_length_squared(_mm_sub_ps(start, start_on_axis))));

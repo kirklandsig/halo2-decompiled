@@ -18,8 +18,8 @@
 #include "game_havok_world.h"
 #include "impact_damage_events.h"
 #include "vector_magnitudes.h"
+#include "value_limits.h"
 
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define MAXIMUM_COLLISIONS 16
 
 /* Bit 5 of s_object_definition prevents the object from dealing collision damage. */

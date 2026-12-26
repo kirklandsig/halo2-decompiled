@@ -3986,6 +3986,7 @@ void render_view_set_constants(bool scaled, byte const *camera, real const *proj
 
 #include "matrix_transform.h"
 #include "visible_geometry_frustums.h"
+#include "value_limits.h"
 
 struct s_model_section_lookup
 {
@@ -4615,8 +4616,6 @@ PRIVATE __forceinline void texture_surface_dimensions(long index, long *width, l
 		*height = 0;
 	}
 }
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Binds the texture that the engine supplies for an e_engine_texture and reports its size, defaulting to 1 by
 // 1. shader_load_textures handles _engine_texture_lightmap itself.

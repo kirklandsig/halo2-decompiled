@@ -88,6 +88,7 @@
 #include "game_engine_events.h"
 #include "effects.h"
 #include "main_globals.h"
+#include "value_limits.h"
 
 enum
 {
@@ -235,8 +236,6 @@ void players_deactivate_on_map_unload(void)
 		players_globals_reset(globals);
 	}
 }
-
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
 // Each representation supplies the unit tag and the variant used at spawn.
 struct s_player_representation

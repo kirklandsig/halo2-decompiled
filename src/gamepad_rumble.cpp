@@ -15,6 +15,7 @@
 #include "player_datum.h"
 #include "simulation_view_records.h"
 #include "simulation_world_and_updates.h"
+#include "value_limits.h"
 
 enum
 {
@@ -26,8 +27,6 @@ enum
 #define k_rumble_second_timer_offset ((long)offsetof(s_player_rumble_state, timers) + (long)sizeof(real))
 
 s_rumble_globals *g_rumble_state;
-
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 
 bool g_main_loop_suspended;
 

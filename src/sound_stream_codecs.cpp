@@ -14,6 +14,7 @@
 #include "sound_mixbins.h"
 #include "sound_driver_channel_properties.h"
 #include "sound_effect_sends.h"
+#include "value_limits.h"
 
 // Reference levels in decibels.
 extern s_decibels const g_sound_effect_send_unity_gain = 0.0f;
@@ -38,8 +39,6 @@ CHECK_LAYOUT((1 << k_wma_packet_shift) == k_wma_packet_size);
 
 #define k_sound_envelope_steps_per_second 93.75f
 #define k_half_gain_decibels 6.0206f
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define TEST_FLAG(flags, bit) (((flags) >> (bit)) & 1)
 
 // One stream at a time uses the WMA decoder. It fills whichever of two buffers is free.

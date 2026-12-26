@@ -2,6 +2,7 @@
 // A ray can hit either side of a triangle. The test uses the plane and edges through the three
 // corners and ignores the triangle's collision radius.
 #include "triangle_shape.h"
+#include "havok_dot_products.h"
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
@@ -11,15 +12,6 @@ struct s_havok_convex_ray_input
 	__m128 from;
 	__m128 to;
 };
-
-__forceinline float havok_triangle_raycast_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
 
 __forceinline __m128 havok_triangle_raycast_cross3(__m128 const &a, __m128 const &b)
 {
@@ -69,9 +61,9 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 	s_havok_convex_ray_result hit;
 	__m128 normal = _mm_sub_ps(corners[1], corners[0]);
 	normal = havok_triangle_raycast_cross3(normal, _mm_sub_ps(corners[2], corners[0]));
-	float const offset = havok_triangle_raycast_dot3(corners[0], normal);
-	float const from_side = havok_triangle_raycast_dot3(normal, input->from) - offset;
-	float const to_side = havok_triangle_raycast_dot3(normal, input->to) - offset;
+	float const offset = havok_vector_dot3(corners[0], normal);
+	float const from_side = havok_vector_dot3(normal, input->from) - offset;
+	float const to_side = havok_vector_dot3(normal, input->to) - offset;
 	if (from_side * to_side >= 0.0f && (from_side != 0.0f || to_side == 0.0f))
 	{
 		hit.value = false;
@@ -81,7 +73,7 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 		float const fraction = from_side / (from_side - to_side);
 		if (fraction < output->fraction)
 		{
-			float const length_squared = havok_triangle_raycast_dot3(normal, normal);
+			float const length_squared = havok_vector_dot3(normal, normal);
 			// Each edge allows a barycentric weight as low as -0.0001.
 			float const tolerance = length_squared * -0.0001f;
 			__m128 const f = _mm_set1_ps(fraction);
@@ -90,11 +82,11 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 				_mm_mul_ps(f, input->to));
 			__m128 const a = _mm_sub_ps(corners[0], point);
 			__m128 const b = _mm_sub_ps(corners[1], point);
-			if (havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(a, b), normal) >= tolerance)
+			if (havok_vector_dot3(havok_triangle_raycast_cross3(a, b), normal) >= tolerance)
 			{
 				__m128 const c = _mm_sub_ps(corners[2], point);
-				if (havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(b, c), normal) >= tolerance
-					&& havok_triangle_raycast_dot3(havok_triangle_raycast_cross3(c, a), normal) >= tolerance)
+				if (havok_vector_dot3(havok_triangle_raycast_cross3(b, c), normal) >= tolerance
+					&& havok_vector_dot3(havok_triangle_raycast_cross3(c, a), normal) >= tolerance)
 				{
 					output->fraction = fraction;
 					if (!(from_side > 0.0f))

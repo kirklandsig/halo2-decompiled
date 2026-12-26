@@ -30,6 +30,7 @@
 #include "game_engine_shared_rules.h"
 #include "matchmaking_hopper.h"
 #include "layout_checks.h"
+#include "value_limits.h"
 #include <string.h>
 #include <time.h>
 
@@ -165,8 +166,6 @@ s_counter_bits g_game_results_statistic_table[k_results_range_count] =
 	{ "unused7", 0, 0, 1023, 10 },
 	{ "unused8", 0, 0, 1023, 10 }
 };
-
-#define PIN(value, low, high) ((value) < (low) ? (low) : (value) > (high) ? (high) : (value))
 
 // Adds to a statistic for a player, a team or both, held within the limits of that statistic. -1
 // leaves the player or the team out. Does nothing while recording is disabled or locked.

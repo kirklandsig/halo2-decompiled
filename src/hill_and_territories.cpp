@@ -52,6 +52,7 @@
 #include "render_queue.h"
 #include "render_queue_sources.h"
 #include "flexible_surface_calls.h"
+#include "value_limits.h"
 
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
@@ -240,8 +241,6 @@ s_hill_state *g_hill_game_state;
 s_territories_state *g_territories_game_state;
 // Points past the alpha component of g_color_opaque_white.
 point3f *g_color_rgb_white = (point3f *)&g_color_opaque_white.red;
-
-#define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
 class c_territories_game_engine : public c_game_engine
 {

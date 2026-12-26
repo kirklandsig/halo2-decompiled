@@ -3,11 +3,8 @@
    IPv4 addresses for secure connections. */
 
 #include "network_address_checks.h"
+#include "value_limits.h"
 #include <string.h>
-
-#ifndef MIN
-#define MIN(first, second) ((first) > (second) ? (second) : (first))
-#endif
 
 /* The conversion writes a nonzero IPv4 address in network byte order before testing the low byte
    of the result. This byte is the first octet of the address and must be zero for success. */

@@ -19,6 +19,7 @@
 #include "scenario_flocks.h"
 #include "swarm.h"
 #include "actor_unit_management.h"
+#include "value_limits.h"
 
 enum
 {
@@ -149,8 +150,6 @@ __forceinline void swarm_scale_wander_vector(vector3f *vector, real scale)
 	vector->j = scale * vector->j;
 	vector->k = vector->k * scale;
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 PRIVATE __forceinline void swarm_clamp_movement_input(vector3f *movement_input)
 {

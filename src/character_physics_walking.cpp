@@ -34,8 +34,7 @@
 #include "real_math_validity.h"
 #include "vector_basis_and_quaternion.h"
 #include "moving_platform_velocity.h"
-
-#define PIN(x, lower, upper) ((x) < (lower) ? (lower) : ((x) > (upper) ? (upper) : (x)))
+#include "value_limits.h"
 
 enum e_movement_direction
 {

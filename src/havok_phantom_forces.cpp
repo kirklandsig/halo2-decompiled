@@ -25,9 +25,9 @@
 #include "real_math_validity.h"
 #include "matrix4x3.h"
 #include "vector_basis_and_quaternion.h"
+#include "value_limits.h"
 
 // @flags /O2 /arch:SSE /Gr
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
 

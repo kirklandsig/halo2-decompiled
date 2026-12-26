@@ -9,6 +9,7 @@
 #include "biped_footstep_events.h"
 #include "bipeds.h"
 #include "animation_graph_lookups.h"
+#include "value_limits.h"
 
 enum e_footstep_effect
 {
@@ -31,10 +32,6 @@ enum
 #define k_blend_bias 0.0001f
 #define k_blend_limit 0.9999f
 #define k_blend_scale 1.0002f
-
-#ifndef PIN
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
-#endif
 
 // Apply the same endpoint adjustment as s_animation_state::blend_fraction_get.
 PRIVATE __forceinline real footstep_blend_fraction(real blend)

@@ -7,9 +7,7 @@
 #include "globals.h"
 #include "color_conversion.h"
 #include "fog_records.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
+#include "value_limits.h"
 
 #define k_hue_sector_count 6.0f
 #define k_pixel32_alpha_shift 24

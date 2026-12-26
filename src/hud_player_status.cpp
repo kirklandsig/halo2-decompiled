@@ -27,8 +27,7 @@
 #include "game_loop.h"
 #include "local_player_lookup.h"
 #include "multiplayer_starting_weapons.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 /* Bit of s_unit_seat_definition::flag_bits. */
 enum { _seat_controls_weapon_bit = 3 };

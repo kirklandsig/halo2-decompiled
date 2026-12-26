@@ -25,6 +25,7 @@
 #include "game_results_recording.h"
 #include "game_engine_event_responses.h"
 #include "weapons.h"
+#include "value_limits.h"
 
 #define k_ctf_home_flag_to_score_flag 8
 #define k_bomb_charge_decay_per_tick 3
@@ -40,9 +41,6 @@ enum
 	_objective_slot_neutral = 8,
 	_result_objective_flag = 1
 };
-
-#define MIN(a, b) (((a) > (b)) ? (b) : (a))
-#define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
 static inline bool ctf_flag_is_home(s_slot_table *table, long team)
 {

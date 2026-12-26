@@ -144,10 +144,10 @@
 #include "timed_effect_values.h"
 #include "sound_driver_channels.h"
 #include "cutscene_points.h"
+#include "value_limits.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
 #define k_minimum_weather_fade_seconds 0.0001f

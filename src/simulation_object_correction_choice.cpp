@@ -20,6 +20,7 @@
 #include "shape_query_base.h"
 #include "physics_model_body_assembly.h"
 #include "physics_part_tables.h"
+#include "value_limits.h"
 
 enum
 {
@@ -53,10 +54,6 @@ c_reference_object::~c_reference_object()
 c_havok_temporary_capsule::~c_havok_temporary_capsule()
 {
 }
-
-#ifndef MAX
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#endif
 
 // The world transform used in the contact test is declared inline to match the original's code.
 inline transform4x3f *object_compute_world_transform(long object_index, transform4x3f *matrix);

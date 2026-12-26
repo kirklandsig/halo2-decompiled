@@ -26,6 +26,7 @@
 #include "aim_assist_and_behavior_choice.h"
 #include "player_input_lifecycle.h"
 #include "game_loop.h"
+#include "value_limits.h"
 
 enum
 {
@@ -53,7 +54,6 @@ CHECK_OFFSET(s_player_stun_settings, turn_slowdown, 0x7c);
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 __forceinline s_object_common_datum *player_control_lookup_object_record(long object_index)
 {

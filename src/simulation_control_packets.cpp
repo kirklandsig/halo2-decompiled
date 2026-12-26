@@ -28,8 +28,7 @@
 #include "simulation_entity_object.h"
 #include "simulation_object_correction_choice.h"
 #include "simulation_object_motion.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 enum
 {

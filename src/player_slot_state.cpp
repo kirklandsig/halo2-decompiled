@@ -49,6 +49,7 @@
 #include "game_loop.h"
 #include "map_tags_and_load_progress.h"
 #include "player_profile_storage.h"
+#include "value_limits.h"
 
 enum
 {
@@ -1242,8 +1243,6 @@ const real g_player_slot_horizontal_sensitivity_table[k_look_sensitivity_setting
 {
 	80.0f, 100.0f, 120.0f, 140.0f, 160.0f, 180.0f, 200.0f, 220.0f, 240.0f, 260.0f
 };
-
-#define PIN(value, low, high) ((value) < (low) ? (low) : ((value) > (high) ? (high) : (value)))
 
 /* Sets up the gamepad as the profile wants it. A button layout other than the default changes two entries of the
    default map. */

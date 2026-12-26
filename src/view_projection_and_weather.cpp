@@ -48,6 +48,7 @@
 #include "selected_source_pass.h"
 #include "render_filters_and_visibility.h"
 #include "map_types.h"
+#include "value_limits.h"
 
 enum
 {
@@ -823,8 +824,6 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 s_layered_fog g_layered_fog;
 byte g_layered_fog_negative_frame_seen;
 
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-
 /* Keep the address calculation at each use for the original compiler. */
 #define FOG_SHEET(index) (((s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row)[index])
 
@@ -1034,8 +1033,6 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 
 /* Both particle passes need the byte address to keep the original load order. */
 #define WEATHER_USER_COUNT() (*(short *)((byte *)g_local_player_assignments + (long)offsetof(s_index_table, user_count)))
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 /* The original uses the calculation from transform4x3f_apply_point inline here. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)

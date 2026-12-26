@@ -57,6 +57,7 @@
 #include "player_lifecycle.h"
 #include "object_drawing_state.h"
 #include "render_targets.h"
+#include "value_limits.h"
 
 /* The timing of the warning icons, in seconds. k_warning_icon_fades_per_second is one over the fade. */
 #define k_warning_icon_flash_seconds 0.5f
@@ -594,8 +595,6 @@ long new_hud_get_layout_size(long anchor)
 
 	return result;
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Gives the opacity of a warning icon, or the space it takes in the row of icons. Both are 1 until the icon
 // fades out. Its opacity drops to 0 in the first half of the fade and its space closes in the second half.

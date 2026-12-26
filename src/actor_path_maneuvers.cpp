@@ -56,6 +56,7 @@
 #include "unit_object_type.h"
 #include "firing_position_geometry.h"
 #include "object_queries.h"
+#include "value_limits.h"
 
 enum
 {
@@ -1047,8 +1048,6 @@ done:
 	if (movement_out)
 		*movement_out = movement;
 }
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 /* Multiplies the goal and velocity scales by the smallest limit from facing, turning, approach
    and following. ignore_facing skips both facing and velocity adjustments. A nonzero pass-through

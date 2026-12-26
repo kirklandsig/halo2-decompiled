@@ -10,8 +10,7 @@
 #include "cutscene_state.h"
 #include "record_pool.h"
 #include "particle_property_inputs.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 // Moves the particle location and updates its emitters in definition order, adding missing ones until the pool
 // fills. The distance fade uses the greatest visibility across the first user_count camera slots.

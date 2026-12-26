@@ -37,6 +37,7 @@
 #include "vector_magnitudes.h"
 #include "physics_part_tables.h"
 #include "havok_multisphere_query.h"
+#include "value_limits.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -106,10 +107,6 @@ enum
 #define k_slow_speed_squared 2.25f
 #define k_settled_speed_tolerance 0.05f
 #define k_sphere_test_clearance 0.001f
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Travel and braking are measured in units per tick. A zero distance limit allows
 // the endpoint to move as the gap to the target changes.

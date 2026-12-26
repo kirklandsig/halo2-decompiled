@@ -24,6 +24,7 @@
 #include "firing_position_search.h"
 #include "actor_path_movement.h"
 #include "firing_position_ownership.h"
+#include "value_limits.h"
 
 enum
 {
@@ -54,8 +55,6 @@ enum
 #define k_tracking_vehicle_radius 6.0f
 #define k_investigation_foot_radius 2.0f
 #define k_investigation_vehicle_radius 5.0f
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 bool __stdcall actor_behavior_tracking_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot);

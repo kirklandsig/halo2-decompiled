@@ -31,10 +31,8 @@
 #include "vehicle_contact_impacts.h"
 #include "layout_checks.h"
 #include "havok_bounded_ray.h"
+#include "value_limits.h"
 
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 #define ABSOLUTE(n) ((n) >= 0.0f ? (n) : 0.0f - (n))
 
 enum

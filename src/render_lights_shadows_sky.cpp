@@ -1377,6 +1377,7 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 
 #include "quaternion_and_segment_math.h"
 #include "box3f_points_and_edges.h"
+#include "value_limits.h"
 
 struct c_entry_list;
 
@@ -1500,10 +1501,6 @@ void weather_fog_layers_initialize(byte *state)
 		entry->jitter[2].k = signed_fraction::evaluate(random);
 	}
 }
-
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#endif
 
 /* A field of the s_screen_quad_parameters, which the code reads as a row of numbers. index counts the entries
    of offsets and scales, which hold two numbers each, and of weights. */
@@ -3402,10 +3399,6 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 	}
 	return level;
 }
-
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#endif
 
 // Blends the base scale toward width and height scales sampled at the sprite's position along the beam.
 // The first sprite sets the blend from the viewing angle and, for a positive blend and a nonzero

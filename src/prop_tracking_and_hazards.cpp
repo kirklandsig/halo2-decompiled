@@ -44,8 +44,7 @@
 #include "ai_visibility_probes.h"
 #include "ai_path_locations.h"
 #include "actor_aim_and_gaze.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 enum
 {

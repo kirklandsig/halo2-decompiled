@@ -31,6 +31,7 @@
 #include "vector_magnitudes.h"
 #include "unit_object_type.h"
 #include "game_loop.h"
+#include "value_limits.h"
 
 enum
 {
@@ -763,8 +764,6 @@ void simulation_event_send_surface_damage(long instance_index, long breakable_in
 			g_network_configuration.simulation_event_settings[_simulation_event_surface_damage].send_timeout);
 	}
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // The host reports hits on units and crates with an owned entity when push strength exceeds
 // 0.0001. Units also qualify for positive body or shield damage while the body is not depleted, or

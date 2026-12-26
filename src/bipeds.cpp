@@ -119,6 +119,7 @@
 #include "bitstream_vectors.h"
 #include "object_datum.h"
 #include "physics_model_body_assembly.h"
+#include "value_limits.h"
 #include <stddef.h>
 
 enum
@@ -327,14 +328,6 @@ enum
 	_animation_control_contact_bit = 4,
 	_sprint_square_root_curve = 1
 };
-
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
-
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
 
 PRIVATE inline real biped_tick_length()
 {

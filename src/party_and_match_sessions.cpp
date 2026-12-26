@@ -72,6 +72,7 @@ bool __stdcall network_session_manager_player_counts(long players, long maximum,
 
 /* The online round belongs to one session. When that session is left, the round has to end early. */
 #include "online_round_state.h"
+#include "value_limits.h"
 
 /* The party's session and the match session, if they exist. Other files call
    network_session_manager_get_party and network_session_manager_get_match instead. */
@@ -127,8 +128,6 @@ bool network_session_manager_get_match(c_network_game_session **session)
 
 /* src/session_local_users.cpp */
 long network_session_interface_get_hopper_index(void);
-
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
 /* makes the online round, if there is one, end early and without statistics */
 static inline void session_tracking_changed(void)

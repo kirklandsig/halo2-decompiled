@@ -8,8 +8,7 @@
 #include "shader_external_vector.h"
 #include "resource_requests.h"
 #include "fog_records.h"
-
-#define PIN(value, low, high) ((value) < (low) ? (low) : ((value) > (high) ? (high) : (value)))
+#include "value_limits.h"
 
 /* A view of consecutive fields in s_fog_state. For the plane, start is plane_full_distance and
    end is plane_full_depth. The actual plane_start_distance is stored separately.

@@ -130,6 +130,7 @@
 #include "unit_hit.h"
 #include "object_lifecycle.h"
 #include "physics_model_body_assembly.h"
+#include "value_limits.h"
 
 // Each hand uses a different part of the input word to build the same weapon commands.
 enum
@@ -318,7 +319,6 @@ enum
 #define k_damage_report_delay_seconds 1.5f
 #define k_forced_fire_period_seconds 0.25f
 #define k_secondary_melee_delay_seconds 0.5f
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 inline void unit_state_tail_clear(s_unit_state_tail *tail)
 {

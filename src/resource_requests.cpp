@@ -49,6 +49,7 @@
 #include <stddef.h>
 #include "structure_geometry.h"
 #include "fog_records.h"
+#include "value_limits.h"
 
 enum { k_geometry_block_touch_only = 0 };
 
@@ -79,8 +80,6 @@ long structure_geometry_get_address(s_structure_geometry_resource *resource)
 	}
 	return result;
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Requests the instance's geometry and returns true if it was already linked to a cache block.
 // @retail 0x16e770

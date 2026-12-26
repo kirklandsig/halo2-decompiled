@@ -9,6 +9,7 @@
 #include "animation_state.h"
 #include "x87_round.h"
 #include "unit_animation_layers.h"
+#include "value_limits.h"
 
 CHECK_SIZE(s_blend_counter, sizeof(s_animation_blend_counter));
 
@@ -139,8 +140,6 @@ real animation_blend_seconds_remaining(s_blend_counter const *counter)
 	}
 	return result;
 }
-
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 // Keep the curve out of line when the original compiler builds the weight calculation.
 __declspec(noinline) inline real animation_blend_quintic_curve(real fraction);

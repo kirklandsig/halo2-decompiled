@@ -58,6 +58,7 @@
 #include "bitstream_vectors.h"
 #include "string_handles.h"
 #include "vector_magnitudes.h"
+#include "value_limits.h"
 #if GAME_BUILD
 #include "game_notes.h"
 #endif
@@ -409,20 +410,11 @@ struct s_damage_object_definition
 	} flags;
 };
 
-#ifndef MAX
-#define MAX(a,b) ((a)>(b)?(a):(b))
-#endif
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
 #ifndef CEILING
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #endif
 #ifndef FLOOR
 #define FLOOR(n,floor) ((n)<(floor)?(floor):(n))
-#endif
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 #endif
 
 enum

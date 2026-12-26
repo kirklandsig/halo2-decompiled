@@ -42,8 +42,7 @@
 #include "view_limits.h"
 #include "quaternion_and_segment_math.h"
 #include "cutscene_state.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 /* Camera animations have 30 frames a second, and scripts give the time of a move in ticks of the same length. */
 #define k_camera_frames_per_second 30.0f

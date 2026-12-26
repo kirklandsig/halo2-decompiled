@@ -63,6 +63,7 @@
 #include "havok_component_constraints.h"
 #include "havok_phantom_forces.h"
 #include "havok_bounded_ray.h"
+#include "value_limits.h"
 
 enum
 {
@@ -870,8 +871,6 @@ void s_havok_component::rigid_body_inertia_get(long rigid_body_index, matrix3x3 
 	vector3d_from_havok(&inertia->left, &havok_inertia.m_col1);
 	vector3d_from_havok(&inertia->up, &havok_inertia.m_col2);
 }
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 // The mass of a body, at least 1. A body whose inverse mass is 0 gets 1 too.
 // @retail 0x1d0bb0

@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "game_variant_validation.h"
+#include "value_limits.h"
 
 enum
 {
@@ -29,8 +30,6 @@ enum
 	k_variant_max_balls = 3,
 	k_variant_max_territories = 8
 };
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 __declspec(noinline) s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
 

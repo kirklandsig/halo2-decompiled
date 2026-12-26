@@ -11,6 +11,7 @@
 #include "render_targets.h"
 #include "bitmap_sequences.h"
 #include "timed_effects.h"
+#include "value_limits.h"
 
 enum
 {
@@ -120,10 +121,6 @@ void timed_effect_set_bitmap(long tag_index)
 		}
 	}
 }
-
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#endif
 
 PRIVATE inline void timed_effect_interpolate(real initial, real target, real fraction, real *result)
 {

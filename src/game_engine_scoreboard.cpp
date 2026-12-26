@@ -50,8 +50,8 @@
 #include "simulation_view_records.h"
 #include "weapon_definition.h"
 #include "object_datum.h"
+#include "value_limits.h"
 
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 
 enum

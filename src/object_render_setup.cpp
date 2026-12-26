@@ -18,6 +18,7 @@
 #include "geometry_cache.h"
 #include "object_function_lookup.h"
 #include "first_person_render_models.h"
+#include "value_limits.h"
 
 enum
 {
@@ -32,8 +33,6 @@ enum
 #define k_detail_override_distance_scale 0.3f
 #define k_body_depleted_distance_scale 1.7f
 #define k_model_camouflage_strength 0.99f
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 // Sets up an object's render batch, choosing the detail level and overlays. Returns the number of models
 // to draw, or zero when hidden. Nonzero query_mode (light and shadow queries) skips vertex lighting

@@ -53,8 +53,7 @@
 #include "selected_source_pass.h"
 #include "cutscene_state.h"
 #include "vector_magnitudes.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 namespace D3D
 {

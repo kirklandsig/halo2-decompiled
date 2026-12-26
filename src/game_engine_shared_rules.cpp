@@ -181,6 +181,7 @@
 #include "interface_draw_inputs.h"
 #include "simulation_view_records.h"
 #include "network_session_description.h"
+#include "value_limits.h"
 
 enum
 {
@@ -911,8 +912,6 @@ void game_engine_get_clock_for_summary(long *clock_type, long *seconds)
 	}
 }
 
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 
 static inline s_engine_player *engine_player_get(long player_index)

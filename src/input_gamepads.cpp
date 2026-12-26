@@ -8,16 +8,11 @@
 #include <xtl.h>
 #include <string.h>
 #include "input_gamepad_preferences.h"
+#include "value_limits.h"
 
 /* These macros are credited to Bungie. */
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
 #ifndef CEILING
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
-#endif
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 #endif
 
 /* While an analog button is down, its threshold can rise to 32 below the pressure.

@@ -6,6 +6,7 @@
 #include "real_math_types.h"
 #include "vector3d_compression.h"
 #include "vector_magnitudes.h"
+#include "value_limits.h"
 
 #define k_compressed_vector_ij_bits 11
 #define k_compressed_vector_j_shift 11
@@ -26,8 +27,6 @@ static __forceinline long float_to_int_current_rounding_mode(real value)
 	}
 	return result;
 }
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 /* Maps the interval from minimum to maximum onto the integers from 0 to maximum_value. */
 static inline long quantize_real(real value, real minimum, real maximum, long maximum_value)

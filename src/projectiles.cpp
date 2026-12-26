@@ -76,10 +76,7 @@
 #include "string_handles.h"
 #include "damage_report.h"
 #include "structure_geometry.h"
-
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
+#include "value_limits.h"
 
 enum e_projectile_action
 {

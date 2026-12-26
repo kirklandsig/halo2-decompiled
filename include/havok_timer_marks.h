@@ -1,5 +1,9 @@
 /* Havok records timing marks in the shared timing buffer. Each mark pairs a label with the low 32 bits of
-   the processor's time stamp counter. */
+   the processor's time stamp counter.
+
+   The first letter of a label says what the mark does. T starts a timer and E ends it. L starts a list of timed
+   parts with its first part, S starts the next part and l ends the list. A t follows, then the name of what is timed
+   ("TtBoxBox", "LtSimulate"). The marks that end something have no name ("Et", "lt"). */
 
 #ifndef HAVOK_TIMER_MARKS_H
 #define HAVOK_TIMER_MARKS_H

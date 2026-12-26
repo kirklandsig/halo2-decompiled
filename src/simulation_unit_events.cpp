@@ -42,6 +42,7 @@
 #include "simulation_player_control_encoding.h"
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
+#include "value_limits.h"
 
 // The creation mask selects which pending updates may accompany unit creation.
 enum
@@ -1921,8 +1922,6 @@ void c_damage_aftermath_event_definition::describe(long queued_event, long conte
 {
 	string_format_bounded(buffer, buffer_size, "damage aftermath: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* A unit has four weapon slots. A missing slot returns NONE. */
 static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_index)

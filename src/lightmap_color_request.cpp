@@ -5,8 +5,7 @@
 #include "lightmap_object_lookup.h"
 #include "lightmap_color_request.h"
 #include "geometry_cache_blocks.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 // Scripts can request a cluster's baked vertex colors ahead of time. The loaded BSP must have a lightmap.
 // If the block is already linked in the geometry cache, the request marks it as recently used.

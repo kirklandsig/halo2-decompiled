@@ -4,17 +4,9 @@
 #include <math.h>
 #include "havok_simplex_support_vertex.h"
 #include "havok_shape_penetration_test.h"
+#include "havok_dot_products.h"
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
-
-inline float havok_simplex_support_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
 
 inline float havok_simplex_support_length3(__m128 const &v)
 {
@@ -36,9 +28,9 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 		direction, (s_havok_shape_pair_support *)&along);
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(
 		&opposite, (s_havok_shape_pair_support *)&out->support);
-	float const along_distance = havok_simplex_support_dot3(
+	float const along_distance = havok_vector_dot3(
 		_mm_sub_ps(_mm_sub_ps(along.first, along.second_placed), *origin), *direction);
-	float const against_distance = havok_simplex_support_dot3(
+	float const against_distance = havok_vector_dot3(
 		_mm_sub_ps(_mm_sub_ps(out->support.first, out->support.second_placed), *origin), opposite);
 	if (along_distance >= against_distance)
 	{
@@ -58,7 +50,7 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {
 	__m128 direction = _mm_xor_ps(position, *(__m128 const *)g_havok_vector_sign_mask);
-	if (havok_simplex_support_dot3(direction, direction) <= 0.001f)
+	if (havok_vector_dot3(direction, direction) <= 0.001f)
 	{
 		direction.m128_f32[0] = 0.0f;
 		direction.m128_f32[1] = 1.0f;
@@ -70,7 +62,7 @@ c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_fi
 		&direction, (s_havok_shape_pair_support *)&support);
 	((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&support);
 	__m128 const *difference = differences;
-	if (havok_simplex_support_dot3(*difference, *difference) <= 0.001f * 0.001f)
+	if (havok_vector_dot3(*difference, *difference) <= 0.001f * 0.001f)
 	{
 		out->distance = havok_simplex_support_length3(_mm_load_ps(difference->m128_f32));
 		out->direction = direction;
@@ -91,13 +83,13 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(
 		direction, (s_havok_shape_pair_support *)&along);
 	__m128 const along_offset = _mm_sub_ps(_mm_sub_ps(along.first, along.second_placed), differences[0]);
-	float const along_distance_squared = havok_simplex_support_dot3(along_offset, along_offset);
+	float const along_distance_squared = havok_vector_dot3(along_offset, along_offset);
 	__m128 const opposite = _mm_xor_ps(*direction, *(__m128 const *)g_havok_vector_sign_mask);
 	s_havok_shape_pair_support_view against;
 	((c_havok_pair_support_query *)this)->havok_pair_get_support_points(
 		&opposite, (s_havok_shape_pair_support *)&against);
 	__m128 const against_offset = _mm_sub_ps(_mm_sub_ps(against.first, against.second_placed), differences[0]);
-	float const against_distance_squared = havok_simplex_support_dot3(against_offset, against_offset);
+	float const against_distance_squared = havok_vector_dot3(against_offset, against_offset);
 	if (along_distance_squared >= against_distance_squared)
 	{
 		((c_havok_simplex_builder *)this)->add((s_havok_shape_pair_support const *)&along);

@@ -40,6 +40,7 @@
 #include "havok_overflow_usage.h"
 #include "havok_collision_listeners.h"
 #include "havok_fixed_memory.h"
+#include "value_limits.h"
 #if GAME_BUILD
 #include "game_notes.h"
 #endif
@@ -376,8 +377,6 @@ void havok_component_mark_islands_cluster_exited(long component_index)
 		}
 	}
 }
-
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 /* NONE means no rebuild tick has been recorded. */
 long g_havok_objects_rebuild_time = NONE;
