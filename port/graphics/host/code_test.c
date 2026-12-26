@@ -1,14 +1,17 @@
-/* port/graphics/host/code_test.c: the driver's finished code kept in a file
-   and in a folder of the driver's own (graphics_code.c), a host C test of
-   test.py's. The file: what is written comes back whole, for the same card
-   and driver alone; with any of its bytes turned, cut off at any length or a
-   byte too long it gives nothing and is gone; bytes that are not a driver's,
-   or are more than the most, are not written, and the old file stays when a
-   new one cannot be; with the setting at 0 nothing is read, written or
-   deleted. The folder: named to the driver only where the port's own folder
-   is and no word of the player's on the driver's store is set, while other
-   threads read the environment. Each check prints "PASS code <what>" or
-   "FAIL code <what>". The test's own folder is CODE_TEST_FOLDER's. */
+/* port/graphics/host/code_test.c: the driver's finished code kept from run to
+   run (graphics_code.c), in a file and in a folder of the driver's own.
+
+   The file: what is written comes back whole, for the same card and driver
+   alone. With any of its bytes turned, cut off at any length or a byte too
+   long it gives nothing and is gone. Bytes that are not a driver's, or are too
+   many, are not written, and the old file stays when a new one cannot be
+   written. With the setting at 0 nothing is read, written or deleted.
+
+   The folder: the driver is told of it only where the port's own folder is
+   there and the player has set nothing about the driver's store; and threads
+   that read the environment meanwhile miss nothing.
+
+   CODE_TEST_FOLDER names the folder the test works in. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -28,7 +31,9 @@
 static char root[600], path[700], beside[720], folder[700];
 static unsigned long tries;
 
-static struct port_code_card const card = { 0x10de, 0x2684, 0x1234567, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 } };
+static struct port_code_card const card = {
+	0x10de, 0x2684, 0x1234567, { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 }
+};
 
 /* a driver's bytes: its own head and some more */
 static void bytes_of(unsigned char *out, size_t size, struct port_code_card const *of, unsigned seed)
@@ -41,13 +46,14 @@ static void bytes_of(unsigned char *out, size_t size, struct port_code_card cons
 		out[i] = (unsigned char)((i * 31 + seed) >> (i & 3));
 }
 
+/* a file's bytes; -1 with none of that name */
 static long size_of(char const *name)
 {
 	struct stat what;
 	return stat(name, &what) == 0 ? (long)what.st_size : -1;
 }
 
-/* whether what is read is this, or (size 0) nothing */
+/* whether what is read for the card is want; size 0: whether nothing is */
 static int reads(struct port_code_card const *of, void const *want, size_t size)
 {
 	size_t got = 1;
@@ -58,6 +64,7 @@ static int reads(struct port_code_card const *of, void const *want, size_t size)
 	return same;
 }
 
+/* these bytes in the kept file's place, as they are */
 static void put(void const *bytes, long size)
 {
 	FILE *file = fopen(path, "wb");
@@ -77,8 +84,9 @@ static void file_checks(void)
 	test_check("no file: nothing, and none is made", reads(&card, NULL, 0) && size_of(path) < 0);
 	bytes_of(small, sizeof(small), &card, 1);
 	bytes_of(other, sizeof(other), &card, 77);
-	test_check("what was written comes back, twice, and nothing lies beside it", port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) &&
-		size_of(beside) < 0);
+	test_check("what was written comes back, twice, and nothing lies beside it",
+		port_code_write(&card, small, sizeof(small)) && reads(&card, small, sizeof(small)) &&
+		reads(&card, small, sizeof(small)) && size_of(beside) < 0);
 	test_check("a new one takes the old one's place", port_code_write(&card, other, 900) && reads(&card, other, 900));
 	whole = size_of(path);
 	file = fopen(path, "rb");
@@ -103,47 +111,57 @@ static void file_checks(void)
 	for (i = wrong = 0; i < 4; i++)
 	{
 		second = card;
-		if (i == 0) second.vendor++;
-		if (i == 1) second.device++;
-		if (i == 2) second.driver++;
-		if (i == 3) second.mark[15]++;
+		if (i == 0)
+			second.vendor++;
+		if (i == 1)
+			second.device++;
+		if (i == 2)
+			second.driver++;
+		if (i == 3)
+			second.mark[15]++;
 		wrong += !port_code_write(&card, small, sizeof(small)) || !reads(&second, NULL, 0) || size_of(path) >= 0;
 	}
 	test_check("another maker, card, driver version or driver's mark gets nothing", !wrong);
-	/* bytes that are no driver's */
+	/* bytes that are no driver's for this card */
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(other, sizeof(other), &second, 5);
 	wrong = port_code_write(&card, other, sizeof(other)) || port_code_write(&card, small, PORT_CODE_DRIVER_HEAD) ||
 		port_code_write(&card, small, 7) || port_code_write(&card, small, 0);
-	test_check("another card's bytes, a head alone and less are not written", !wrong && reads(&card, small, sizeof(small)));
+	test_check("another card's bytes, a head alone and less are not written",
+		!wrong && reads(&card, small, sizeof(small)));
 	large = malloc(PORT_CODE_BYTES + 1);
 	bytes_of(large, PORT_CODE_BYTES + 1, &card, 9);
-	test_check("the most is written, one more is not", !port_code_write(&card, large, PORT_CODE_BYTES + 1) && reads(&card, small, sizeof(small)) &&
+	test_check("the most is written, one more is not",
+		!port_code_write(&card, large, PORT_CODE_BYTES + 1) && reads(&card, small, sizeof(small)) &&
 		port_code_write(&card, large, PORT_CODE_BYTES) && reads(&card, large, PORT_CODE_BYTES));
 	free(large);
 	/* a disk that is full: each write beside the old one fails there */
 	port_code_write(&card, small, sizeof(small));
 	bytes_of(kept, 1000, &card, 11);
 	wrong = symlink("/dev/full", beside);
-	test_check("on a full disk the old one stays, and nothing beside it", !wrong && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0);
+	test_check("on a full disk the old one stays, and nothing beside it",
+		!wrong && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)) && lstat(beside, &full) != 0);
 	/* the new file's place is taken by a folder */
 	mkdir(beside, 0700);
-	test_check("the old one stays when a new one cannot be written", !port_code_write(&card, large = NULL, 0) && !port_code_write(&card, kept, 1000) &&
-		reads(&card, small, sizeof(small)));
+	test_check("the old one stays when a new one cannot be written",
+		!port_code_write(&card, NULL, 0) && !port_code_write(&card, kept, 1000) && reads(&card, small, sizeof(small)));
 	rmdir(beside);
 	setenv("HALO2_PORT_DRIVER_CODE", "0", 1);
 	bytes_of(other, sizeof(other), &card, 5);
 	i = reads(&card, NULL, 0) && !port_code_write(&card, other, sizeof(other));
 	port_code_forget();
 	unsetenv("HALO2_PORT_DRIVER_CODE");
-	test_check("with the setting at 0 nothing is read, written or deleted", i && reads(&card, small, sizeof(small)));
+	test_check("with the setting at 0 nothing is read, written or deleted",
+		i && reads(&card, small, sizeof(small)));
 	port_code_forget();
 	test_check("one that is forgotten is gone", size_of(path) < 0);
 	/* (a folder with something in it, which no deleting takes) */
 	mkdir(path, 0700);
 	snprintf(inside, sizeof(inside), "%s/kept", path);
 	mkdir(inside, 0700);
-	test_check("a folder in its place: nothing, and nothing left beside it", reads(&card, NULL, 0) && !port_code_write(&card, small, sizeof(small)) && size_of(inside) >= 0 && size_of(beside) < 0);
+	test_check("a folder in its place: nothing, and nothing left beside it",
+		reads(&card, NULL, 0) && !port_code_write(&card, small, sizeof(small)) && size_of(inside) >= 0 &&
+		size_of(beside) < 0);
 	rmdir(inside);
 	rmdir(path);
 }
@@ -162,8 +180,9 @@ static void *reader(void *missed)
 	return NULL;
 }
 
-/* in a process of its own (the folder is asked for once a run): name set to
-   value first; whether the driver is told, 2 with a reader that missed */
+/* whether the driver is told of its folder where the setting NAME has this VALUE (NULL: none is set), with so many
+   threads that read the environment meanwhile: 1 it is, 0 it is not, 2 where a thread missed a setting. In a process
+   of its own, as the folder is asked for once a run */
 static int told(char const *name, char const *value, int threads)
 {
 	pid_t const child = fork();
@@ -190,7 +209,8 @@ static int told(char const *name, char const *value, int threads)
 		snprintf(want, sizeof(want), "%s", folder);
 		got = getenv("MESA_SHADER_CACHE_DIR");
 		most = getenv("MESA_SHADER_CACHE_MAX_SIZE");
-		answer = got && !strcmp(got, want) && most && !strcmp(most, PORT_CODE_FOLDER_MOST) && getenv("CODE_TEST_FOLDER");
+		answer = got && !strcmp(got, want) && most && !strcmp(most, PORT_CODE_FOLDER_MOST) &&
+			getenv("CODE_TEST_FOLDER");
 		_exit(missed ? 2 : answer);
 	}
 	waitpid(child, &status, 0);
@@ -200,16 +220,20 @@ static int told(char const *name, char const *value, int threads)
 
 static void folder_checks(void)
 {
+	/* what a player may have set about the driver's store */
 	static char const *const own[][2] = {
-		{ "MESA_SHADER_CACHE_DIR", "/nowhere" }, { "MESA_SHADER_CACHE_MAX_SIZE", "3G" }, { "MESA_SHADER_CACHE_DISABLE", "true" },
-		{ "MESA_GLSL_CACHE_DIR", "/nowhere" }, { "MESA_GLSL_CACHE_MAX_SIZE", "3G" }, { "MESA_GLSL_CACHE_DISABLE", "1" }
+		{ "MESA_SHADER_CACHE_DIR", "/nowhere" }, { "MESA_SHADER_CACHE_MAX_SIZE", "3G" },
+		{ "MESA_SHADER_CACHE_DISABLE", "true" }, { "MESA_GLSL_CACHE_DIR", "/nowhere" },
+		{ "MESA_GLSL_CACHE_MAX_SIZE", "3G" }, { "MESA_GLSL_CACHE_DISABLE", "1" }
 	};
 	int i, wrong = 0;
-	test_check("with the setting at 0 no folder is made or named", told("HALO2_PORT_DRIVER_CODE", "0", 0) == 0 && size_of(folder) < 0);
-	for (i = 0; i < 6; i++)
+	test_check("with the setting at 0 no folder is made or named",
+		told("HALO2_PORT_DRIVER_CODE", "0", 0) == 0 && size_of(folder) < 0);
+	for (i = 0; i < (int)(sizeof(own) / sizeof(own[0])); i++)
 		wrong += told(own[i][0], own[i][1], 0) != 0 || size_of(folder) >= 0;
 	test_check("nor where the player has a word on the driver's store", !wrong);
-	test_check("nor where the port has no folder", told("HALO2_PORT_ROOT", "/nowhere/at/all", 0) == 0 && access("/nowhere", F_OK) != 0);
+	test_check("nor where the port has no folder",
+		told("HALO2_PORT_ROOT", "/nowhere/at/all", 0) == 0 && access("/nowhere", F_OK) != 0);
 	test_check("nor under a folder that has no whole path", told("HALO2_PORT_ROOT", ".", 0) == 0);
 	test_check("else the driver's folder is made and named", told(NULL, NULL, 0) == 1 && size_of(folder) >= 0);
 	test_check("and named again at the next start", told(NULL, NULL, 0) == 1);

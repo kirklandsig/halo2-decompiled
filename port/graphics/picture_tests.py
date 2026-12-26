@@ -140,12 +140,13 @@ def run_outside_test(objs, log, report):
 # stage's ways and on the backend; and the gamma ramp the game sends, in the frame file and in the window's frame
 # (gamma_test.cpp)
 SIDES_TEST = "twosided_test.cpp"
-SIDES_CHECKS = 26
+SIDES_CHECKS = 27
 SIDES_MODES = {"headless": {}, "the program's words": {"HALO2_PORT_VERTEX_PLAN": "0"}, "one vertex at a time": {"HALO2_PORT_VERTEX_FOUR": "0"},
                "no made code": {"HALO2_PORT_VERTEX_CODE": "0"},
                "the made code's check": {"HALO2_PORT_VERTEX_CODE": "check"}, "the plan's check": {"HALO2_PORT_VERTEX_PLAN": "check"},
                "vulkan": {"HALO2_PORT_GRAPHICS": "vulkan"},
-               "vulkan-check": {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_GRAPHICS_CHECK": "1"}}
+               "vulkan-check": {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_GRAPHICS_CHECK": "1"},
+               "vulkan-places": {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_PLACES": "check"}}
 GAMMA_TEST = "gamma_test.cpp"
 GAMMA_FRAMES = (1, 2, 3, 64)
 

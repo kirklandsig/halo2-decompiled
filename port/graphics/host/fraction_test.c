@@ -1,7 +1,7 @@
 /* port/graphics/host/fraction_test.c: the numbers a depth word passes
-   through on the Vulkan backend, worked on the processor for every one of
-   the 24-bit words, and the inverse and the square root the shaders make
-   in exact steps (no part of the port; test.py builds and runs it).
+   through on the Vulkan backend, worked out on the processor for every
+   24-bit word; and the inverse, the square root and the quotients that the
+   shaders make in exact steps.
 
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
@@ -12,10 +12,9 @@
      -24, which is exact, and its 24 bits come back by a shift;
    - a 24-bit depth buffer is handed the nearest float to the word over
      the largest word, made of two exact products and their sum.
-   Each is held here against the plain division, and so is what a card
-   that multiplies by a reciprocal made of the fractions as they were
-   written before (the count of words it got wrong is printed: it is why
-   they are written as they are).
+   Each is held here against the plain division. So is what a card would
+   make of that division if it multiplied by the reciprocal: the count of
+   words that go wrong is printed, and is why no shader divides here.
 
    The inverse in exact steps (graphics_shader_spirv.c's port_nearest_inverse, the
    same steps here in C) takes any quotient within some steps of the true
@@ -23,8 +22,8 @@
    held against the processor's own division for each of the 8,388,608
    fractions a number can have, with the first quotient pushed up to three
    steps below the true one and four above it, and with that of a card's
-   reciprocal which is a step up at times (the shaders' own test,
-   port_card_over); then for random numbers of all sizes and both signs.
+   reciprocal, which is a step up at times (port_card_inverse); then for
+   random numbers of all sizes and both signs.
    The square root (port_nearest_root) is held against the processor's for the
    same fractions at an odd and an even exponent, from ten steps below to ten
    above, then for random numbers of all sizes.
@@ -32,8 +31,8 @@
    A whole number over one of the constants a texel's bytes, bits or
    halves are divided by (255, 63, 31, 15, 127, 127.5, 65535, 32767) is
    made the depth buffer's way, of two products and their sum
-   (graphics_shader.h's PORT_OVER_ pairs); every such number is held here against
-   the plain division. */
+   (graphics_shader.h's PORT_OVER_255 and its like); every such number is held
+   here against the plain division. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -139,6 +138,7 @@ static void inverses(void)
 	for (part = 0; part < 0x800000u; part++)
 	{
 		float const b = float_of(0x3f800000u | part), q = 1.0f / b;
+		/* (from -3 to 4 so many steps off; 5 stands for a card's reciprocal) */
 		for (k = -3; k <= 5; k++)
 		{
 			float const first = float_of(bits_of(q) + (k == 5 ? part & 1 : (uint32_t)k)), made = inverse(b, first);
@@ -150,7 +150,8 @@ static void inverses(void)
 	}
 	printf("fraction inverses %lu of every fraction, of them %lu from a first quotient that was not the true one, %lu wrong\n",
 		tried, moved, wrong);
-	test_check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above", !wrong);
+	test_check("the inverse in exact steps is the processor's for every fraction, from three steps below to four above",
+		!wrong);
 	tried = wrong = 0;
 	for (i = 0; i < 2000000; i++)
 	{
@@ -250,8 +251,7 @@ static void every_word(void)
 		wrong_read += product != (float)w;
 		wrong_fixed += bits_of(sum) != bits_of(exact) || bits_of(fixed) != bits_of(exact) ||
 			port_depth_of(sum) != w;
-		/* a card that multiplies by the reciprocal, on the fractions as
-		   they were: the word over the largest for both kinds */
+		/* the word over the largest on a card that multiplies by the reciprocal, for both kinds of buffer */
 		product = (float)w * over_largest;
 		card_float += bits_of(product) != bits_of(exact);
 		card_float_back += port_depth_of(product) != w;
@@ -266,7 +266,7 @@ static void every_word(void)
 	test_check("the compute shader's shift gives every word back", !wrong_shift);
 	test_check("the shader's read of a floating-point depth is the word", !wrong_read);
 	test_check("a 24-bit depth's float from two products and a sum is the division's, for every word", !wrong_fixed);
-	test_check("the division it replaces does go wrong on a card that multiplies by the reciprocal",
+	test_check("the plain division does go wrong on a card that multiplies by the reciprocal",
 		card_float > 1000000 && card_float_back > 1000000 && card_fixed > 1000000);
 }
 

@@ -11,7 +11,9 @@
    a back colour, and reads a pixel inside each. The checks: with the state
    off both have the front colour; with it on the back has the back colour,
    for a list, a strip, a fan, a quad and an indexed list, for both values
-   of the front face, with the cull on, and with a corner behind the eye. */
+   of the front face, with the cull on, and with a corner behind the eye.
+   The last one is for the run with HALO2_PORT_PLACES=check: a draw with the
+   state on is not compared with the draw before it. */
 #include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480 };
@@ -184,6 +186,24 @@ int main()
 		D3DDevice_Swap(0);
 		D3DResource_Release(back);
 	}
+	/* a draw the cull drops whole, then one with the state on, which has more vertices */
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&whole);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0x901);
+	load_own_program(sides_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
+	shape_drawn(LIST, 0, true);
+	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 1);
+	shape_drawn(INDEXED, 0, false);
+	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	unsigned long places[5];
+	port_target_places_counts(places);
+	failures += places[4] != 0;
+	printf("%s twosided the check of the triangles' places: %lu draws compared, %lu different\n",
+		places[4] ? "FAIL" : "PASS", places[3], places[4]);
+	D3DResource_Release(back);
 	D3DResource_Release(depth);
 	printf("done %u failures\n", failures);
 	test_end();

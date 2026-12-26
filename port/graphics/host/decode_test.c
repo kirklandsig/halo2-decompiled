@@ -1,21 +1,19 @@
 /* port/graphics/host/decode_test.c: a texture's texels as bytes
    (graphics_texels.c's port_sampler_decode_bytes) against the same texels as values
-   (port_sampler_decode, the software path's reads), a host C test of test.py's
-   (one folder down, so port/link.py, which links every C file one level under
-   port/, never takes it into the game). Random bytes read as every format,
-   swizzled and in rows, as flat textures, cube maps and a volume's first slice, at
-   every level and size, odd ones too: each byte over its format's steps has to be
-   the value, bit for bit. What has no such bytes must say so and write nothing.
-   The images of bytes and of fours are made from the same texels. Each check
-   prints "PASS decode <what>" or "FAIL decode <what>"; the counts follow on a line
-   of their own, with the time a texel took each way. */
+   (port_sampler_decode, the software path's reads).
+
+   Random bytes are read as every format, swizzled and in rows, as flat textures,
+   cube maps and a volume's first slice, at every level and size, odd ones too. Each
+   byte over its format's steps has to be the value, bit for bit; a format with no
+   such bytes must say so and write nothing. The images of bytes and of fours are
+   made from the same texels. The counts follow on a line of their own, with the time
+   a texel took each way. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "../graphics.h"
 
@@ -26,7 +24,8 @@
 #define TEST_BYTES (4u << 20)     /* room for six faces of the largest side, with their levels */
 #define TEST_SIDE 256
 
-/* the formats, each with a channel's steps (red, green, blue, alpha; 0: no bytes) and a texel's or a block's bytes */
+/* the formats, each with its channels' steps (0: it has no such bytes), a texel's or a block's bytes, and whether its
+   texels lie in rows */
 static struct test_format
 {
 	DWORD format;
@@ -72,8 +71,8 @@ static void test_fours(uint32_t const *bytes, DWORD width, DWORD height, uint32_
 		}
 }
 
-/* A level's image as the staging buffer gets it, against its texels BYTES.
-   Keep a word past the face, where the next face or level may start. */
+/* 1 where a level's images, of bytes and of fours, are made of its texels BYTES, and nothing is written past them,
+   where the next face or level may start */
 static int test_image(struct port_sampler const *s, DWORD level, DWORD face, float const over[4], uint32_t const *bytes)
 {
 	static uint32_t wanted[4 * TEST_SIDE * TEST_SIDE], made[4 * TEST_SIDE * TEST_SIDE + 1];
@@ -89,8 +88,8 @@ static int test_image(struct port_sampler const *s, DWORD level, DWORD face, flo
 		!memcmp(made, wanted, 4 * count * sizeof(*made));
 }
 
-/* Three drawings of the same texture. The first two are still in the
-   staging buffer when the last is made. */
+/* 1 where a texture whose palette and then a texel change between its three fillings is filled anew each time, and
+   the fillings made before stay as they were: the card may not have taken them yet */
 static int test_rewrite(void)
 {
 	struct port_sampler s;
@@ -142,7 +141,8 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	int const blocks = f->format >= 0x0c && f->format <= 0x0f;
 	DWORD at = 0, level, faces, k;
 	memset(s, 0, sizeof(*s));
-	for (k = 0; k < TEST_BYTES / 256; k++)         /* some of it anew, blocks of two like colours among it */
+	/* some of the memory anew, blocks of two like colours among it */
+	for (k = 0; k < TEST_BYTES / 256; k++)
 		((DWORD *)(void *)memory)[test_next() % (TEST_BYTES / 4)] = test_next() % 8 ? test_next() : 0x84108410u;
 	for (k = 0; k < 256; k++)
 		palette[k] = test_next();
@@ -158,8 +158,9 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	faces = s->cube ? 6 : 1;
 	s->width = 1u << (test_next() % 9);
 	s->height = s->cube ? s->width : 1u << (test_next() % 9);
-	if (!s->swizzled && test_next() % 2)              /* only in rows or blocks: no power of two */
+	if (!s->swizzled && test_next() % 2)
 	{
+		/* a size that is no power of two, which only rows and blocks can have */
 		s->width = 1 + test_next() % TEST_SIDE;
 		s->height = s->cube ? s->width : 1 + test_next() % TEST_SIDE;
 	}
@@ -279,7 +280,7 @@ static void left_textures(void)
 	s.height = 1;
 	s.pitch = 4097 * 4;
 	s.mip_levels = 1;
-	test_check("a level wider than the table of its columns is left to the other way",
+	test_check("a level wider than 4,096 texels is left to the other way",
 		!port_sampler_decode_bytes(&s, 0, 0, &mark) && mark == 0x5a5a5a5au);
 	s.width = 4;
 	s.volume = 1;
@@ -294,7 +295,7 @@ static void left_textures(void)
 	s.swizzled = 1;
 	s.width = s.mips[0].width = 7;
 	s.height = s.mips[0].height = 3;
-	test_check("a swizzled width with missing column bits falls back to the table",
+	test_check("a swizzled width that is no power of two is read too, by the call that knows the divisors",
 		!port_sampler_bytes(&s, 0, 0, full, (BYTE *)bytes) && port_sampler_decode_bytes(&s, 0, 0, bytes) &&
 		test_image(&s, 0, 0, full, bytes));
 }

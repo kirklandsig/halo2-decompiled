@@ -1,24 +1,23 @@
 /* port/graphics/graphics_texels.c: a whole level of a texture as bytes, as the
-   graphics card takes it (graphics_vulkan.c fills its images from here). */
+   graphics card takes it (graphics_vulkan.c fills its images from here).
+
+   The backend's image of a texture holds each channel as a whole number, which
+   over the channel's divisor is the value the software path reads. Most formats
+   have that number in the texel itself, so it is taken from there: a new level's
+   textures are ready much sooner than by way of the values
+   (port_sampler_decode), and nothing is rounded. */
 
 #define _GNU_SOURCE
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "graphics_plan.h"
 
-/* The backend's image of a texture holds each channel as the whole number it
-   is over its channel's divisor (graphics_vulkan.c, "textures as images of
-   bytes"). Taken from port_sampler_decode's numbers, that is a division's
-   table, a product and a compare for every channel of every texel: 50 to 150
-   ms in the frame a level's new textures come in, on the game's own thread.
-   Here the whole numbers are taken as the texture has them, blocks as the
-   eight-pixel reads take theirs (port_wide_block_texels), and nothing is
-   rounded. HALO2_PORT_PIXEL_DECODE=0 turns it off (0 is answered, and the
-   caller goes the long way); check also decodes each level the long way and
-   compares the two. port/speed/host/card_bytes_test.c holds every kind against it */
+/* HALO2_PORT_PIXEL_DECODE=0 turns this file off: its two calls answer 0, and
+   the caller goes the long way, by the values. With check, port_sampler_bytes
+   goes the long way as well and compares the two. The tests of every kind of
+   texel are host/decode_test.c and port/speed/host/card_bytes_test.c */
 
 /* a word's four bytes in the image's order: red first */
 static inline __attribute__((always_inline)) uint32_t port_bytes_turned(uint32_t word)
@@ -47,12 +46,15 @@ static DWORD port_bytes_place(struct port_sampler const *s, DWORD x, DWORD y)
 	return s->depth > 1 ? port_swizzle3(x, y, 0, s->width, s->height, s->depth) : port_swizzle(x, y, s->width, s->height);
 }
 
-/* a level's rows, for one kind */
+/* a level a texel at a time, for one kind. narrow: its channels have fewer than
+   8 bits (port_bytes_narrow) */
 static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sampler const *s, int kind, int narrow,
 	uint32_t *out)
 {
 	DWORD bytes = narrow ? 2 : port_wide_bytes(kind), x, y, side = 0;
-	int steps = !(s->width & (s->width - 1));   /* a column's bits are all of width - 1's */
+	/* in a swizzled level SIDE has the bits a column's number is spread over. Where the width is a power of two, a
+	   subtraction of SIDE under that mask goes on to the next column; any other column's place is worked out */
+	int steps = !(s->width & (s->width - 1));
 	if (s->swizzled)
 		side = port_bytes_place(s, s->width - 1, 0);
 	for (y = 0; y < s->height; y++, out += s->width)
@@ -64,15 +66,15 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 			BYTE const *p = row + (s->swizzled ? across : x) * bytes;
 			out[x] = narrow ? port_bytes_narrow(kind, p[0] | (uint32_t)p[1] << 8) :
 				port_bytes_turned(port_wide_word(s, kind, p));
-			/* (the next column's bits, the row's lying apart) */
 			across = steps || !s->swizzled ? (across - side) & side : port_bytes_place(s, x + 1, 0);
 		}
 	}
 }
 
-/* Four 32-bit texels are contiguous in a linear row. In swizzled order
-   they come in pairs. The column bits of width - 4 leave the two low
-   bits out, so across advances by four columns. */
+/* a level of 32-bit texels, four at a time. In a row they lie side by side; in
+   swizzled order in pairs, the second pair SECOND texels after the first. SIDE
+   has the bits of the columns 4, 8 and so on, so each step goes on by four
+   columns (port_bytes_rows) */
 static void port_bytes_words(struct port_sampler const *s, uint32_t *out)
 {
 	__m128i const alpha = _mm_set1_epi32(s->kind == PORT_TEXEL_XRGB8888 ? (int)0xff000000u : 0);
@@ -152,8 +154,9 @@ static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_
 	}
 }
 
-/* the check: the level the long way, each channel's whole number the
-   nearest to its value times its divisor */
+/* the check: the level the long way, by its values, and each byte over its
+   divisor against them. The first 20 levels that differ are told, and now and
+   then how many were compared */
 static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, DWORD face, size_t texels,
 	float const divisors[4], BYTE const *got)
 {
@@ -174,9 +177,9 @@ static void port_bytes_checked(struct port_sampler const *sampler, DWORD level, 
 	free(values);
 }
 
-/* the face's texels of the level S, each channel as the whole number the
-   texture has for it; 0, with nothing written, for a kind with none (a depth,
-   a pair of signed bytes) */
+/* the texels of a level's face, each channel as the whole number the texture
+   has for it; 0, with nothing written, for a kind that has none (a depth, a
+   pair of bytes) */
 static int port_bytes_level(struct port_sampler *s, DWORD face, uint32_t *out)
 {
 	s->bits += (size_t)face * s->face_bytes;
@@ -206,9 +209,10 @@ static int port_bytes_level(struct port_sampler *s, DWORD face, uint32_t *out)
 }
 
 /* one level's face of a texture into OUT, four bytes a texel (red, green,
-   blue, alpha), each the whole number that over its channel's of DIVISORS is
-   port_sampler_decode's value. 0, with nothing written, for a texture it
-   does not take, including signed parts and other divisors than the kind's */
+   blue, alpha): each byte over its channel's divisor is port_sampler_decode's
+   value. 0, with nothing written, for a texture it does not take: a volume, one
+   with signed parts, a swizzled one whose width is no power of two, or where
+   DIVISORS are not the kind's own */
 int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, float const divisors[4], BYTE *out)
 {
 	struct port_sampler s;
@@ -232,9 +236,9 @@ int port_sampler_bytes(struct port_sampler const *sampler, DWORD level, DWORD fa
 	return 1;
 }
 
-/* the same for a caller that knows each kind's divisors itself; it takes a
-   swizzled volume's first slice too, and a swizzled width that is no power of
-   two, but no level wider than PORT_BYTES_WIDEST */
+/* the same for a caller that knows each kind's divisors itself. It takes a
+   volume that is read as a flat texture too (its first slice), and a swizzled
+   width that is no power of two, but no level wider than PORT_BYTES_WIDEST */
 #define PORT_BYTES_WIDEST 4096
 int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, DWORD face, uint32_t *out)
 {
@@ -243,9 +247,9 @@ int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, D
 	return port_decode_blocks() && !s.volume && !s.signs && s.width <= PORT_BYTES_WIDEST && port_bytes_level(&s, face, out);
 }
 
-/* a level's texels four together for an image of fours: each with the one
-   after it, the one below and the one below and after (the last column's
-   after it the first's, the last row's below it the first's) */
+/* a level's texels for an image of fours, 16 bytes each: the texel, the one
+   after it, the one below it and the one after that. After the last column and
+   below the last row come the first ones */
 void port_texels_fours(uint32_t const *texels, DWORD width, DWORD height, BYTE *out)
 {
 	DWORD x, y;

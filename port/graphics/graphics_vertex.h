@@ -1,26 +1,21 @@
-/* port/graphics/graphics_vertex.h: the vertex stage (graphics_program.c) and the vertex streams it is fed
-   from (graphics_draw.c). */
+/* port/graphics/graphics_vertex.h: the vertex stage (graphics_program.c): a vertex as it leaves the game's vertex
+   program, and the calls that load a program, choose one and run it, for a vertex, for four or for a block. */
 #ifndef PORT_GRAPHICS_VERTEX_H
 #define PORT_GRAPHICS_VERTEX_H
 
 #include "graphics_core.h"
 
-/* a vertex as the vertex program leaves it: its position output (x and y
-   in the window, z in 24-bit depth steps, w), its two colour outputs
-   (each part kept within 0 to 1), its four texture coordinate outputs and
-   its fog output's first part (the fog factor: 1 leaves the pixel as it
-   is; 1 too when the program wrote none) */
+/* ---- a vertex as the program leaves it ---- */
+
 struct port_vertex_out
 {
-	float x, y, z, w;
-	float color[4];
+	float x, y, z, w;            /* the position: x and y in the window, z in steps of the 24-bit depth word */
+	float color[4];              /* the two colours, each part kept within 0 to 1 */
 	float specular[4];
-	float texture[4][4];
-	float fog;
-	float point_size;            /* a point's size in pixels: the point size output's first part, else 1 */
-	/* the back's two colour outputs (7 and 8), each part kept within 0 to
-	   1: written only while D3DRS_TWOSIDEDLIGHTING is on (port_two_sided) */
-	float back[2][4];
+	float texture[4][4];         /* the four texture coordinates */
+	float fog;                   /* the fog factor: 1 leaves the pixel as it is; 1 too where the program wrote none */
+	float point_size;            /* a point's size in pixels; 1 where the program wrote none */
+	float back[2][4];            /* the two colours of a triangle's back: written only while port_two_sided */
 };
 /* the game turns it on for the small plants alone (placement_draw_models), whose
    program writes output 7 */
@@ -29,6 +24,9 @@ struct port_vertex_out
    they are written */
 #define port_vertex_out_bytes() (port_two_sided() ? sizeof(struct port_vertex_out) : \
 	offsetof(struct port_vertex_out, back))
+
+/* ---- the program ---- */
+
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
 void port_program_load(DWORD const *program, DWORD address);
@@ -36,54 +34,56 @@ void port_program_load(DWORD const *program, DWORD address);
 void port_program_select(DWORD address);
 /* whether a program is loaded where the selected one starts */
 int port_program_ready(void);
-/* vertices run, and operations the stage did not know */
-void port_program_counts(unsigned long *runs, unsigned long *faults);
-/* one vertex through the selected program, the vertex registers as its
-   inputs; 1 when it ran */
-int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out);
-/* whether the selected program writes a constant (then each
-   vertex depends on the vertices run before it, and none is run twice
-   nor reused) */
+/* whether the selected program writes a constant: each vertex then hangs on
+   those run before it, so none is run twice and none is reused */
 int port_program_writes_constants(void);
-/* whether the selected program can run four vertices at once (it writes no
-   constant and knows all its operations; not with HALO2_PORT_VERTEX_FOUR=0 nor
-   the words' interpreter), and n vertices (1 to 4) run so: lane l reads
-   inputs[l] and fills outs[l], the lanes past n given lane 0's inputs and a
-   place whose result is not used */
+
+/* ---- vertices run through it ---- */
+
+/* one vertex, the vertex registers as its inputs; 1 when it ran */
+int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_vertex_out *out);
+
+/* whether the selected program can run four vertices at once: it writes no
+   constant, all its operations are known, and no setting asks for one vertex at
+   a time */
 int port_program_four_ready(void);
+/* n vertices, 1 to 4, at once: lane l reads inputs[l] and fills outs[l]. The
+   caller gives the lanes from n on lane 0's inputs, and places whose results it
+   does not use */
 int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n);
-/* up to PORT_PROGRAM_BLOCK vertices (in groups of four) through the program at
-   once, each step taken out once for the block and run on each group in turn,
-   every lane the same operations in the same order as the four-lane run (so
-   every vertex bit for bit the same): lane l reads inputs[l] and fills outs[l]
-   for l below n; the caller fills the lanes from n up to the next multiple of
-   four with lane 0's inputs and places whose results are not used.
-   port_program_block_lanes: the vertices a stream draw gathers for a block
-   (PORT_PROGRAM_BLOCK, or HALO2_PORT_VERTEX_BLOCK's number of them, a multiple
-   of four from 4 to PORT_PROGRAM_BLOCK; 0 gives 4); and the blocks run (a block
-   of one group counts as one). Blocks of 32 and 64 are slower than 16 */
+
+/* n vertices, up to PORT_PROGRAM_BLOCK, in groups of four: each comes out bit for
+   bit as by itself. The lanes from n up to the next multiple of four are the
+   caller's to fill, as for port_program_run_four. (Blocks of 32 and 64 are slower
+   than 16) */
 #define PORT_PROGRAM_BLOCK 16
 int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n);
+/* how many vertices a stream draw gathers for a block: PORT_PROGRAM_BLOCK, or
+   what HALO2_PORT_VERTEX_BLOCK asks for, a multiple of four from 4 on */
 int port_program_block_lanes(void);
-unsigned long port_program_block_count(void);
-/* a block runs in rows (each part of each register one row of the block's
-   groups, each step's operands planned once per program and read where they
-   lie): the plans made, one at the first block after a program is loaded or
-   another selected */
-unsigned long port_program_row_plan_count(void);
-/* a block whose input rows the caller fills itself: fill is given the
-   caller's own word, the lanes (n rounded up to a multiple of four), the
-   input registers the program reads (a bit each) and the rows: part i of
-   register r of lane l goes to rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]
-   (graphics_draw.c reads the vertex streams so). Only after
-   port_program_four_ready and port_program_rows_ready have said yes; each
-   vertex comes out as port_program_run_block gives it for the same
-   inputs */
+
+/* a block whose inputs the caller writes straight into the block's rows, as
+   graphics_streams.c does. fill gets the caller's own word, the lanes (n rounded
+   up to a multiple of four), the input registers the program reads (a bit each)
+   and the rows: part i of register r of lane l goes to
+   rows[(4 * r + i) * PORT_PROGRAM_BLOCK + l]. Only where port_program_four_ready
+   and port_program_rows_ready have both said yes; each vertex comes out as
+   port_program_run_block gives it */
 typedef void port_program_fill(void const *what, int lanes, DWORD wanted, float *rows);
 int port_program_rows_ready(void);
 int port_program_run_filled(port_program_fill *fill, void const *what, struct port_vertex_out *const outs[], int n);
-/* the blocks the code gave back for the loops to run again, because a
-   product of 0 and an infinity or a NaN may be in them */
+
+/* ---- counts, for the notes and the tests ---- */
+
+/* vertices run, and operations the stage did not know */
+void port_program_counts(unsigned long *runs, unsigned long *faults);
+/* blocks run (one of a single group counts too) */
+unsigned long port_program_block_count(void);
+/* plans of a program's rows made: one at the first block after a program is
+   loaded or another selected */
+unsigned long port_program_row_plan_count(void);
+/* blocks the machine code gave back to be run again without it, as a product of
+   0 and an infinity or no number may be in them */
 unsigned long port_program_code_again_count(void);
 /* with HALO2_PORT_VERTEX_PLAN=check, the vertices run both
    ways and compared, and those that differed */

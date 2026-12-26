@@ -1,12 +1,10 @@
-/* port/graphics/host/limits_test.c: the device at its limits, a host C
-   test of test.py's (one folder down, so port/link.py, which links every
-   C file one level under port/, never takes it into the game). What the device does
+/* port/graphics/host/limits_test.c: the device at its limits. What it does
 
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a
      read there ends it), and when it names the last one before the end;
    - when a primitive has more vertices than there is room for, and when
-     the host gives no memory;
+     the host gives no memory for its vertices or for its triangles;
    - when the game writes push words of its own between two vertex data
      calls, or before it sets the depth clip planes or clears the pixel
      shader;
@@ -14,7 +12,8 @@
    - after thousands of textures, resets and devices: the video memory in
      use and the headers alive as before them;
    - when the disk refuses a part of the push recorder's table, or all of it;
-   - when the host gives no thread for the vertical blank;
+   - when the host gives no thread for the vertical blank, and none or too
+     few to draw with;
    - when a thread whose stack lies low asks how many addresses are left;
    - when four threads have more kinds of notes to give than are kept.
 
@@ -35,6 +34,7 @@
 #include <unistd.h>
 
 #include "../graphics.h"
+#include "../graphics_draw_internal.h"
 
 #define TEST_NAME "limits"
 #include "host_test.h"
@@ -65,13 +65,15 @@ PORT_GFX_EXPORT(D3DDevice_DrawIndexedVertices, "_D3DDevice_DrawIndexedVertices@1
 PORT_GFX_EXPORT(D3DDevice_BeginPush, "_D3DDevice_BeginPush@4");
 PORT_GFX_EXPORT(D3DDevice_EndPush, "_D3DDevice_EndPush@4");
 
-/* the host's thread call, refused while the test says so */
-static int test_no_threads;
+/* the host's thread call: it gives as many more threads as this says; below 0, as many as are asked for */
+static int test_threads_left = -1;
 int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*start)(void *), void *what)
 {
 	static int (*real)(pthread_t *, pthread_attr_t const *, void *(*)(void *), void *);
-	if (test_no_threads)
+	if (!test_threads_left)
 		return EAGAIN;
+	if (test_threads_left > 0)
+		test_threads_left--;
 	if (!real)
 	{
 		void *found = dlsym(RTLD_NEXT, "pthread_create");
@@ -306,6 +308,28 @@ static void test_room(void)
 		runs1 - runs0 == many + 1ul);
 }
 
+/* a draw whose vertices have room and whose triangles, two for each point, have none */
+static void test_triangles_room(void)
+{
+	UINT const many = 200000u;
+	unsigned long const undrawn = port_target_counts.undrawn;
+	int const room = port_draw_room_for(many);
+	struct rlimit before, none;
+	char const *said;
+	/* one vertex for every index */
+	test_stream(PORT_VIDEO_PHYSICAL_END - 64, 0, 0, 0x42);
+	getrlimit(RLIMIT_AS, &before);
+	none = before;
+	none.rlim_cur = 1u << 20;
+	test_errors_begin();
+	setrlimit(RLIMIT_AS, &none);
+	port_D3DDevice_DrawVertices(D3DPT_POINTLIST, 0, many);
+	setrlimit(RLIMIT_AS, &before);
+	said = test_errors_end();
+	test_check("a draw the host has no memory for the triangles of is counted as not drawn, and a line says that something "
+		"is missing", room && port_target_counts.undrawn == undrawn + 1 && strstr(said, "no memory for a draw") != NULL);
+}
+
 /* the words written into the push buffer as the game writes its own */
 static void test_push(DWORD const *words, int count)
 {
@@ -436,11 +460,11 @@ static void test_no_blank(void)
 	char const *said;
 	struct D3DDevice *device;
 	port_D3DDevice_Release();
-	test_no_threads = 1;
+	test_threads_left = 0;
 	test_errors_begin();
 	device = test_device();
 	said = test_errors_end();
-	test_no_threads = 0;
+	test_threads_left = -1;
 	test_check("a host that gives no thread for the vertical blank: the device is made, and a line says what is missing",
 		device && strstr(said, "no thread for the vertical blank") != NULL);
 	port_D3DDevice_Swap(0);   /* returns, with no blank to wait for */
@@ -483,6 +507,61 @@ static void test_addresses(void)
 	/* (a few come and go with the C library's own memory for the thread) */
 	test_check("the addresses left are as many for a thread whose stack lies low as for the first one",
 		started && most > 0 && most < 4096 && test_low_most + 64 > most && test_low_most < most + 64);
+}
+
+/* a triangle through the software path's queue where the host gives so many threads to draw with, in a process of its
+   own, as they are started once; what the device said, and whether the triangle was drawn */
+static char const *test_triangle_with_threads(int threads, int *drawn)
+{
+	static float const places[3][2] = { { 0.0f, 0.0f }, { 200.0f, 0.0f }, { 0.0f, 200.0f } };
+	DWORD const before = 0x12345678;
+	int status = -1;
+	pid_t child;
+	test_errors_begin();
+	fflush(NULL);
+	child = fork();
+	if (child == 0)
+	{
+		struct port_target back;
+		DWORD *pixel;
+		int i;
+		alarm(20);
+		if (!test_device() || !port_target_describe((struct D3DPixelContainer const *)port_graphics.render_target, &back))
+			_exit(1);
+		test_program();
+		D3D__RenderState[D3DRS_COLORWRITEENABLE] = 0x1010101;
+		D3D__RenderState[D3DRS_ZENABLE] = 0;
+		/* a pixel inside the triangle */
+		pixel = (DWORD *)(void *)(back.bits + 20 * back.pitch) + 20;
+		*pixel = before;
+		/* (draws are queued from the first wait on) */
+		port_raster_wait(PORT_STEP_CHECK);
+		test_threads_left = threads;
+		port_D3DDevice_Begin(D3DPT_TRIANGLELIST);
+		for (i = 0; i < 3; i++)
+			port_D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, places[i][0], places[i][1], 0.5f, 1.0f);
+		port_D3DDevice_End();
+		port_raster_wait(PORT_STEP_CHECK);
+		fflush(stderr);
+		_exit(*pixel == before);
+	}
+	if (child > 0)
+		waitpid(child, &status, 0);
+	*drawn = status == 0;
+	return test_errors_end();
+}
+
+static void test_no_drawing_threads(void)
+{
+	int none_drawn, two_drawn, all_drawn, none_told, two_told;
+	setenv("HALO2_PORT_RASTER_THREADS", "4", 1);
+	none_told = strstr(test_triangle_with_threads(0, &none_drawn), "no thread to draw with") != NULL;
+	two_told = strstr(test_triangle_with_threads(2, &two_drawn), "fewer threads to draw with") != NULL;
+	test_check("a host that gives no thread to draw with, or fewer than were asked for: the picture is drawn, and a line "
+		"says why it is slow", none_drawn && none_told && two_drawn && two_told);
+	test_check("and no such line where it gives them all", strstr(test_triangle_with_threads(-1, &all_drawn),
+		"to draw with") == NULL && all_drawn);
+	unsetenv("HALO2_PORT_RASTER_THREADS");
 }
 
 /* the notes: each thread gives a hundred messages at the same moment as the
@@ -648,6 +727,8 @@ int main(void)
 	}
 	test_program();
 	test_memory_end();
+	/* (before test_room, whose draws are so large that the host may have no memory for one: each line is said once) */
+	test_triangles_room();
 	test_room();
 	test_push_order();
 	test_pixel_shader();
@@ -655,6 +736,7 @@ int main(void)
 	test_hours();
 	test_no_blank();
 	test_addresses();
+	test_no_drawing_threads();
 	test_many_notes();
 	printf("limits checked %d, draws in a process of their own %u\n", test_checks, test_children);
 	return test_done();
