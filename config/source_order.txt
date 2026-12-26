@@ -1,8 +1,10 @@
 # The order in which the build hands the sources of src/ to the compiler and the linker.
-# The compiler's whole-program pass looks at every function in this order and it decides
-# registers and inlining by it, so another order gives other bytes: files in the order of
-# their addresses, for one, lose 410 functions. When a file gets another name, change it here
-# and leave the line where it is. A file that is not listed comes after these, by its name.
+# The compiler's whole-program pass looks at every function in this order. Most functions do not
+# depend on it, but two groups do: the characters' AI, and the hand-over of a network session with
+# what it reaches. Files in the order of their addresses, for one, lose 283 functions. When a file
+# gets another name, change it here and leave the line where it is. A file that is cut from another
+# one stands beside it. A file that is not listed comes after these, by its name. The rules for
+# cutting files and moving functions are in docs/C2_ORDER_RULES.md.
 actor_behavior.cpp
 actor_behavior_command_script.cpp
 bit_vector.cpp

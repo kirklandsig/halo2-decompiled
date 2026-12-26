@@ -942,7 +942,7 @@ static int port_content_next(struct port_content_search *search, XCONTENT_FIND_D
 
 /* "None" must fail with ERROR_FILE_NOT_FOUND and the end of the list with
    ERROR_NO_MORE_FILES: content_find_first and content_find_next
-   (src/online_feedback.cpp) take any other error as a failed read, and the main
+   (src/online_content.cpp) take any other error as a failed read, and the main
    menu then says so. The game asks for t: alone, and passes 0 as flags. */
 PORT_EXPORT(XFindFirstContent, "_XFindFirstContent@12");
 HANDLE WINAPI port_XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data)

@@ -13,7 +13,7 @@ Click on the file and search it for the name of the function.
 | --- | --- | --- |
 | Active camouflage | | `player_activate_powerup` in [player_interaction.cpp](../src/player_interaction.cpp); `unit_camouflage_switch`, `unit_camouflage_update` in [unit_object_type.cpp](../src/unit_object_type.cpp) |
 | Aim assist, shots that bend to the target | | `player_find_aim_target`, `player_adjust_shot_direction` in [aim_assist.cpp](../src/aim_assist.cpp) |
-| AI: what an enemy does next | [How a character decides](notes/behaviors.md) | `actor_behavior_run_decision_step` in [aim_assist.cpp](../src/aim_assist.cpp) |
+| AI: what an enemy does next | [How a character decides](notes/behaviors.md) | `actor_behavior_run_decision_step` in [actor_behavior_choice.cpp](../src/actor_behavior_choice.cpp) |
 | AI: what it sees and hears | [What an actor remembers](notes/actor_memory.md) | `prop_rate_visibility`, `prop_rate_audibility` in [actor_props.cpp](../src/actor_props.cpp) |
 | AI: where enemies come from | | `squad_spawn` in [squad_management.cpp](../src/squad_management.cpp) |
 | Announcer, medals | | `game_engine_player_death` in [game_engine_shared_rules.cpp](../src/game_engine_shared_rules.cpp); `game_engine_event_play_sound` in [game_engine_event_responses.cpp](../src/game_engine_event_responses.cpp) |

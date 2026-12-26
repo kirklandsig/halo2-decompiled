@@ -68,4 +68,4 @@ locations only for a valid effect in the first effect slot. The
 [physics routine](../../src/havok_world.cpp) rebuilds a component that uses a physics model
 only if the region changes its physics permutation.
 
-[object_transforms.cpp](../../src/object_transforms.cpp) · [object_queries.cpp](../../src/object_queries.cpp) · [object_attachment.cpp](../../src/object_attachment.cpp) · [marker_accessors.cpp](../../src/marker_accessors.cpp) · [object_regions.cpp](../../src/object_regions.cpp)
+[object_transforms.cpp](../../src/object_transforms.cpp) · [object_queries.cpp](../../src/object_queries.cpp) · [object_attachment.cpp](../../src/object_attachment.cpp) · [marker_accessors.cpp](../../src/marker_accessors.cpp) · [object_search.cpp](../../src/object_search.cpp)

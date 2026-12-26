@@ -184,7 +184,7 @@ number needs three bits and gets two (`player_action_encode` in
 **Game types of your own.** The checks of the rules refuse a type they do not know. Once they let
 yours through, an online or system link game of it gets the mode in which every machine runs the
 whole game in step (`game_variant_get_simulation_kind` in
-[game_engine_scoreboard.cpp](../../src/game_engine_scoreboard.cpp)). A guest then stands still. The
+[session_states.cpp](../../src/session_states.cpp)). A guest then stands still. The
 host's message leaves out the mark that a tick should run (`simulation_update_encode` in
 [simulation_update_encoding.cpp](../../src/simulation_update_encoding.cpp)), and without it
 `game_loop_tick` in [game_loop.cpp](../../src/game_loop.cpp) moves neither the world nor the clock.
@@ -201,5 +201,5 @@ host's message leaves out the mark that a tick should run (`simulation_update_en
 | Picking up a second weapon clears the request to use something, not the one to switch | nothing after it reads the request to switch | `player_apply_unit_action` in [player_lifecycle.cpp](../../src/player_lifecycle.cpp) |
 | After a change of character in the middle of a life the player still sees the old arms | the body stays the old one too until the next life, so the two fit. But the game asks for new arms at every tick, and the function acts only on a new body | `first_person_users_tick_all` in [first_person_users.cpp](../../src/first_person_users.cpp), `first_person_user_set_unit` in [first_person_user_unit.cpp](../../src/first_person_user_unit.cpp) |
 | An assist can be for a wound that healed long ago | the game keeps the damage of the last four attackers for a whole life and asks for no time when it gives assists | `game_engine_score_unit_death` in [multiplayer_score_tracking.cpp](../../src/multiplayer_score_tracking.cpp), `unit_remember_attacker` in [unit_object_type.cpp](../../src/unit_object_type.cpp) |
-| The plan of a grenade throw counts the enemies near the point and does nothing with the number | nothing says what it was wanted for | `actor_plan_grenade_throw` in [actor_behavior_flee_projectile.cpp](../../src/actor_behavior_flee_projectile.cpp) |
+| The plan of a grenade throw counts the enemies near the point and does nothing with the number | nothing says what it was wanted for | `actor_plan_grenade_throw` in [actor_grenade_preparation.cpp](../../src/actor_grenade_preparation.cpp) |
 | New scenery forgets that its idle animation plays | no code reads the mark | `scenery_create` in [scenery.cpp](../../src/scenery.cpp) |
