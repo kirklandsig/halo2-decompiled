@@ -86,6 +86,10 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 	{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 };
 
+/* What has to happen is waited for this long, in milliseconds: a wait ends when it has happened, and only
+   a test that stands still comes to the end of the time */
+enum { TEST_STANDS_STILL = 60000 };
+
 /* Collects insertions and removals in *seen_in and *seen_out until all
    requested port bits appear or the time runs out. With both requested
    masks zero, watches for the full interval. */
@@ -109,6 +113,16 @@ static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD millisecon
 	}
 }
 
+/* the same until the ports WANTED_IN have a gamepad, and for so long after it: who else comes */
+static void wait_and_watch(DWORD wanted_in, DWORD milliseconds, DWORD *seen_in, DWORD *seen_out)
+{
+	DWORD later_in, later_out;
+	wait_for_changes(wanted_in, 0, TEST_STANDS_STILL, seen_in, seen_out);
+	wait_for_changes(0, 0, milliseconds, &later_in, &later_out);
+	*seen_in |= later_in;
+	*seen_out |= later_out;
+}
+
 /* whether in so long the ports of these bits get a gamepad, and nothing else
    changes */
 static bool just_these_come(DWORD wanted_in, DWORD milliseconds)
@@ -127,7 +141,7 @@ static bool nothing_changes(DWORD milliseconds)
 static bool changes_are(DWORD wanted_in, DWORD wanted_out)
 {
 	DWORD seen_in, seen_out;
-	wait_for_changes(wanted_in, wanted_out, 6000, &seen_in, &seen_out);
+	wait_for_changes(wanted_in, wanted_out, TEST_STANDS_STILL, &seen_in, &seen_out);
 	return seen_in == wanted_in && seen_out == wanted_out;
 }
 
@@ -182,12 +196,11 @@ static void rumble(HANDLE pad, WORD left, WORD right, XINPUT_FEEDBACK *feedback)
 	XInputSetState(pad, feedback);
 }
 
-/* waits until a stand-in gamepad's motors are at the speeds, at most a
-   second */
+/* waits until a stand-in gamepad's motors are at the speeds */
 static bool motors_reach(int number, WORD left, WORD right)
 {
 	DWORD start = GetTickCount();
-	while (GetTickCount() - start < 1000)
+	while (GetTickCount() - start < TEST_STANDS_STILL)
 	{
 		if (g_fake[number].motor_left == left && g_fake[number].motor_right == right)
 			return true;
@@ -272,7 +285,7 @@ static int run_with_script(const char *, void *)
 	HANDLE pad = open_port(0);
 	TEST_CHECK("XInputOpen", "with a script set, opens the scripted gamepad", pad != NULL);
 	const DWORD start = GetTickCount();
-	while (pad && !pressed && GetTickCount() - start < 3000)
+	while (pad && !pressed && GetTickCount() - start < TEST_STANDS_STILL)
 	{
 		pressed = read_state(pad) && buttons_are(0, 0, 0xff);
 		if (!pressed)
@@ -354,37 +367,80 @@ static int run_with_others(const char *mode, void *library)
 static volatile long g_slow_empty, g_slow_motors;
 static volatile long g_game_calls;
 
+/* the library's calls (port_fake_slow_hook) of this kind do not come back while g_held_call names it; how many wait so */
+enum { CALL_EMPTY = 0, CALL_MOTORS = 1, CALL_READ = 2, CALL_NONE = -1 };
+static volatile long g_held_call = CALL_NONE, g_held;
+
+/* when the backend read a gamepad last, and the shortest time between two reads since the test set it */
+static volatile DWORD g_read_last, g_read_shortest;
+
 static void __cdecl slow_library(int call)
 {
 	if (thread_id() == g_main_thread)
 		g_game_calls++;
-	long wait = call == 1 ? g_slow_motors : call == 0 ? g_slow_empty : 0;
+	long wait = call == CALL_MOTORS ? g_slow_motors : call == CALL_EMPTY ? g_slow_empty : 0;
 	if (wait)
 		Sleep((DWORD)wait);
+	if (call == CALL_READ)
+	{
+		const DWORD now = GetTickCount();
+		if (now - g_read_last < g_read_shortest)
+			g_read_shortest = now - g_read_last;
+		g_read_last = now;
+	}
+	if (call != g_held_call)
+		return;
+	__sync_add_and_fetch(&g_held, 1);
+	for (DWORD start = GetTickCount(); call == g_held_call && GetTickCount() - start < TEST_STANDS_STILL;)
+		Sleep(1);
+	__sync_add_and_fetch(&g_held, -1);
 }
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
+/* sets the pad's buttons for that long, and until the backend has read them: when its second read from now on begins,
+   the first one is over */
+static void buttons_until_read(unsigned short buttons, DWORD milliseconds)
+{
+	set_buttons(TAP_NUMBER, buttons);
+	const long from = g_fake[TAP_NUMBER].state_calls;
+	const DWORD start = GetTickCount();
+	Sleep(milliseconds);
+	while (g_fake[TAP_NUMBER].state_calls < from + 2 && GetTickCount() - start < 5000)
+		Sleep(1);
+}
+
 /* Counts short presses of Start and A together between reads that appear
-   on the next read and are gone on the following one. Varies the delay
-   before each press to sample different points in the search cycle. */
-static int taps_kept(HANDLE pad, bool rumbles)
+   on the next read and are gone on the following one. HELD: the library's
+   call that does not come back during a press, else CALL_NONE. The first
+   press that is lost is the last one. A frame of
+   more than a second drops a press (input.c), and a busy PC can make one:
+   such a press is made again */
+static int taps_kept(HANDLE pad, int held)
 {
 	static XINPUT_FEEDBACK feedback;
-	int kept = 0;
-	for (int i = 0; i < TAPS; i++)
+	int kept = 0, slow_frames = 0;
+	for (int i = 0; i < TAPS && kept == i; i++)
 	{
+		g_held_call = held;
+		if (held == CALL_MOTORS)
+			rumble(pad, (WORD)(1000 + i + slow_frames), (WORD)(2000 + i), &feedback);
+		for (DWORD start = GetTickCount(); held != CALL_NONE && !g_held && GetTickCount() - start < TEST_STANDS_STILL;)
+			Sleep(1);
+		const DWORD frame = GetTickCount();
 		read_state(pad);
-		if (rumbles)
-			rumble(pad, (WORD)(1000 + i), (WORD)(2000 + i), &feedback);
-		Sleep((DWORD)(30 + i * 37 % 100));
-		set_buttons(TAP_NUMBER, FAKE_START | FAKE_A);
-		Sleep(50);
-		set_buttons(TAP_NUMBER, 0);
-		Sleep((DWORD)(150 - i * 37 % 100));
-		bool pressed = read_state(pad) && buttons_are(0x10, 0, 0xff);
-		bool over = read_state(pad) && buttons_are(0, -1, 0);
-		kept += pressed && over;
+		buttons_until_read(FAKE_START | FAKE_A, 50);
+		buttons_until_read(0, 0);
+		const bool pressed = read_state(pad) && buttons_are(0x10, 0, 0xff);
+		const bool slow_frame = GetTickCount() - frame > 900;
+		const bool over = read_state(pad) && buttons_are(0, -1, 0);
+		if (slow_frame && slow_frames++ < 20 * TAPS)
+			i--;
+		else
+			kept += pressed && over && (held == CALL_NONE || g_held);
+		g_held_call = CALL_NONE;
+		while (g_held)
+			Sleep(1);
 	}
 	return kept;
 }

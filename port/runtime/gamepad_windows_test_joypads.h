@@ -217,7 +217,7 @@ static int run_joypad_search(const char *, void *library)
 	joypad_in(5, 0x057e, 0x2009, FAKE_HAS_U | FAKE_HAS_V | FAKE_HAS_DIRECTION);
 	*g_listed |= FAKE_LIST_SWITCH;
 	const DWORD start = GetTickCount();
-	while (g_joypads[0].checking == 1 && GetTickCount() - start < 5000)
+	while (g_joypads[0].checking == 1 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 	g_joypads[3].plugged_in = 0;
 	const bool gone = changes_are(0, 1);

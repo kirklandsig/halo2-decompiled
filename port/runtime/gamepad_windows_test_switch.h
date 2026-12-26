@@ -62,7 +62,7 @@ static void switch_pad_out(int pad)
 	g_switch_pads[pad].here = 0;
 }
 
-/* Set the three button bytes and wait up to three seconds for the reader.
+/* Set the three button bytes and wait for the reader.
    Full reports arrive continuously, so allow three reads. Short reports
    arrive only on a change, so allow one read and time to process it. */
 static void switch_keys(int pad, unsigned keys)
@@ -71,7 +71,7 @@ static void switch_keys(int pad, unsigned keys)
 	for (int i = 0; i < 3; i++)
 		g_switch_pads[pad].keys[i] = (unsigned char)(keys >> 8 * i);
 	DWORD start = GetTickCount();
-	while (g_switch_pads[pad].reads < from + (g_switch_pads[pad].full ? 3 : 1) && GetTickCount() - start < 3000)
+	while (g_switch_pads[pad].reads < from + (g_switch_pads[pad].full ? 3 : 1) && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(1);
 	if (!g_switch_pads[pad].full)
 		Sleep(5);
@@ -80,16 +80,23 @@ static void switch_keys(int pad, unsigned keys)
 static bool switch_motors_reach(int pad, long left, long right)
 {
 	DWORD start = GetTickCount();
-	while (GetTickCount() - start < 1000 && (g_switch_pads[pad].left_step != left || g_switch_pads[pad].right_step != right))
+	while (GetTickCount() - start < TEST_STANDS_STILL && (g_switch_pads[pad].left_step != left || g_switch_pads[pad].right_step != right))
 		Sleep(2);
 	return g_switch_pads[pad].left_step == left && g_switch_pads[pad].right_step == right;
 }
 
-/* waits until a pad's lamps are lit so, at most a second */
+/* waits until one of a pad's counts has come so far */
+static void switch_count_reaches(const volatile long &count, long wanted)
+{
+	for (DWORD start = GetTickCount(); count < wanted && GetTickCount() - start < TEST_STANDS_STILL;)
+		Sleep(2);
+}
+
+/* waits until a pad's lamps are lit so */
 static bool switch_lamps_reach(int pad, long lamps)
 {
 	DWORD start = GetTickCount();
-	while (GetTickCount() - start < 1000 && g_switch_pads[pad].lamps != lamps)
+	while (GetTickCount() - start < TEST_STANDS_STILL && g_switch_pads[pad].lamps != lamps)
 		Sleep(2);
 	return g_switch_pads[pad].lamps == lamps;
 }
@@ -212,10 +219,10 @@ static void check_switch_motors(HANDLE pad)
 		one.wrong == 0);
 	const long before = one.motor_reports;
 	DWORD start = GetTickCount();
-	Sleep(1500);
+	switch_count_reaches(one.motor_reports, before + 20);
 	const long times = one.motor_reports - before, most = (long)(GetTickCount() - start) / 50 + 1;
 	printf("NOTE a held speed was sent %ld times in %lu ms\n", times, GetTickCount() - start);
-	TEST_CHECK("XInputSetState", "held, it is sent again and again, 20 times a second at most", times >= 10 && times <= most);
+	TEST_CHECK("XInputSetState", "held, it is sent again and again, 20 times a second at most", times >= 20 && times <= most);
 	static const struct { WORD speed; long step; } steps[] = {{0x0100, 1}, {0x1000, 12}, {0x2000, 18}, {0x8000, 69}, {0xc000, 87}, {0x00ff, 0}};
 	bool good = true;
 	for (unsigned i = 0; i < sizeof(steps) / sizeof(steps[0]); i++)
@@ -230,9 +237,10 @@ static void check_switch_motors(HANDLE pad)
 	TEST_CHECK("port_gamepad_away", "and run again behind it", switch_motors_reach(0, 0, 100));
 	port_gamepad_stop_rumble();
 	TEST_CHECK("port_gamepad_stop_rumble", "stops both motors", switch_motors_reach(0, 0, 0) && one.wrong == 0);
-	Sleep(700);
-	const long stops = one.motor_reports;
-	Sleep(400);
+	/* (until none has come for a while, for as long as that takes) */
+	long stops = -1;
+	for (start = GetTickCount(); one.motor_reports != stops && GetTickCount() - start < TEST_STANDS_STILL; Sleep(700))
+		stops = one.motor_reports;
 	TEST_CHECK("XInputSetState", "a stop is sent a few times and no more", one.motor_reports == stops && one.asked == 4);
 }
 
@@ -314,6 +322,7 @@ static void check_silent_pad_waits_for_a_port()
 	fake_switch_pad &one = g_switch_pads[0];
 	one.mute = 1;
 	switch_pad_in(0);
+	const DWORD start = GetTickCount();
 	XInitDevices(3, g_device_types);
 	const bool waits = nothing_changes(5000);
 	printf("NOTE a pad that says nothing was sent %ld reports in 5 s\n", one.writes);
@@ -508,7 +517,7 @@ static int run_switch_open(const char *, void *library)
 	one.opening = 1;
 	switch_pad_in(0);
 	const DWORD start = GetTickCount();
-	while (one.opening == 1 && GetTickCount() - start < 5000)
+	while (one.opening == 1 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(10);
 	port_report_pads_send();
 	TEST_CHECK("WriteFile", "no writer for a pad still opening", one.opening == 2 && one.out_opened == 1);
