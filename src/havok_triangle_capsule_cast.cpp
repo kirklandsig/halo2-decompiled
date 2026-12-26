@@ -9,7 +9,8 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_capsule_triangle_queries.h"
 
-// The collector moves the closest point from the triangle to the capsule along the contact normal.
+// Reports the closer of the capsule's first two contacts with the triangle if its separation is below the
+// query tolerance. The collector moves the point from the triangle to the capsule along the contact normal.
 // @retail 0x2f78b0
 void __cdecl havok_triangle_capsule_closest_points(void const *triangle_body, void const *capsule_body, void const *input, void *collector)
 {
@@ -17,7 +18,7 @@ void __cdecl havok_triangle_capsule_closest_points(void const *triangle_body, vo
 	havok_capsule_triangle_closest_points(capsule_body, triangle_body, input, &flipped);
 }
 
-// Sweeping the triangle is equivalent to moving the capsule in the opposite direction.
+// Sweeps the triangle against the capsule by moving the capsule in the opposite direction.
 // Both collectors use the original displacement to adjust hit positions. The optional second
 // collector receives the closest starting contact within tolerance and scales the displacement by its signed separation.
 // @retail 0x2f7910
@@ -38,8 +39,8 @@ void __cdecl havok_triangle_capsule_linear_cast(void const *triangle_body, void 
 	}
 }
 
-// The update appends up to three contacts. Only their normals change sign, so earlier hits
-// in the same array keep their original orientation.
+// Appends up to three contacts to the collision output. Only their normals change sign, so earlier
+// hits in the same array keep their original orientation.
 // @retail 0x2f7a10
 void c_havok_triangle_capsule_agent::process_contacts(
 	void const *triangle_body, void const *capsule_body, void const *input, s_havok_collision_output *collector)

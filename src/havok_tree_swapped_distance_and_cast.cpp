@@ -9,9 +9,6 @@
 #include "havok_tree_swapped_distance_and_cast.h"
 #include "havok_tree_distance_and_cast.h"
 
-struct s_havok_child_query_body;
-struct s_havok_distance_query_input;
-
 // Finds closest points between the tree's children and the other body with the tree child first in each result.
 // The wrapper moves each point along its normal by the signed separation, then reverses the normal.
 // @retail 0x2eb290
@@ -21,9 +18,10 @@ void __cdecl havok_tree_query_closest_points_swapped(s_havok_child_query_body co
 	havok_tree_query_closest_points(other_body, tree_body, input, &collector);
 }
 
-// The other shape moves in the opposite direction through the tree. Both collectors shift
-// points along the original displacement. The fourth component scales that displacement
-// by the hit fraction for a sweep hit and by the signed separation for a starting contact.
+// Sweeps the tree against the other shape by moving that shape through the tree the opposite way.
+// Both collectors shift points along the original displacement. The fourth component of the reported
+// position scales that displacement: the hit fraction for a sweep hit and the signed separation for
+// a starting contact.
 // @retail 0x2eb2f0
 void __cdecl havok_tree_query_linear_cast_swapped(void const *tree_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {

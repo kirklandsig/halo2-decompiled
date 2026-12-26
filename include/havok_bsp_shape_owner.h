@@ -41,7 +41,7 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	/* The pointer overload has its own virtual slot. The inherited dword slot stays in place. */
 	virtual void add_referenced_object(void *) {}
-	virtual long shape_kind() { return k_havok_command_tree_kind; }
+	virtual long shape_kind() { return _havok_shape_type_mopp; }
 
 	/* Largest projection of a corner of the local bounds onto direction. */
 	virtual float reach(__m128 const &direction) const;

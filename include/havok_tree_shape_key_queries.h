@@ -1,3 +1,5 @@
+/* Three queries search a tree shape for children near a sphere, a transformed box or an axis-aligned box. */
+
 #ifndef HAVOK_TREE_SHAPE_KEY_QUERIES_H
 #define HAVOK_TREE_SHAPE_KEY_QUERIES_H
 
@@ -5,7 +7,8 @@
 
 struct c_query_transform;
 
-/* The queries append the keys of the children that they find. A capacity word follows the count. */
+/* The start of the caller's growable array, to which the queries append child keys. The caller's own type
+   has a capacity word right after count. The search reads it through s_havok_surface_key_list to grow the array. */
 struct s_surface_key_array
 {
 	unsigned long *keys;
@@ -17,14 +20,14 @@ struct s_query_bounds
 	__m128 minimum, maximum;
 };
 
-// Ray casts use the same tree pointer at offset 0x10.
+/* This view of c_havok_tree_shape names only the tree. Ray casts use the same pointer at offset 0x10. */
 struct c_surface_query_library
 {
 	char unknown0[0x10];
 	void const *tree;
 
 	void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
-	void query_box(const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys);
+	void query_box(const c_query_transform *matrix, const __m128 *half_extents, float tolerance, s_surface_key_array *keys);
 	void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 

@@ -30,14 +30,15 @@ struct c_havok_tree_shape_allocation_view : c_havok_tree_child_owner
 {
 	long handle;
 
-	HAVOK_REFERENCED_NEW(0x22)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	c_havok_tree_shape_allocation_view(s_havok_tree_shape_description const &info);
 	virtual ~c_havok_tree_shape_allocation_view();
 };
 #undef c_havok_tree_shape_allocation_view
 
-// The new shape retains both the child collection and the tree used to query it.
+// Builds a tree shape from a filled description. The new shape takes a reference to both the child
+// collection and the tree used to query it.
 // @retail 0x2fdff0
 c_havok_tree_shape *__cdecl havok_tree_type_create(s_havok_tree_shape_description const &info)
 {

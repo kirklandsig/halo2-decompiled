@@ -22,8 +22,9 @@ struct s_havok_triangle_contact_vector
 	}
 };
 
-// The fourth component of the point holds the signed separation. The query returns 0 for a miss,
-// 1 for a face hit and 2 for an edge or vertex hit.
+// One triangle that the sphere may touch. The fourth component of the point holds the signed separation.
+// contact_kind is the result of havok_sphere_triangle_get_contact: 0 for a miss, 1 for a face hit and
+// 2 for an edge or vertex hit. The welder sets it to 0 for a redundant contact.
 struct s_havok_triangle_contact_candidate
 {
 	s_havok_triangle_contact_vector point;
@@ -31,7 +32,7 @@ struct s_havok_triangle_contact_candidate
 	c_havok_triangle_part_agent *agent;
 	c_havok_sphere_weld_shape const *part;
 	long key;
-	long found;
+	long contact_kind;
 };
 
 CHECK_SIZE(s_havok_triangle_contact_candidate, 0x30);

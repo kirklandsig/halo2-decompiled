@@ -282,7 +282,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			// A miss leaves the distance at its maximum, so it sorts after all hits.
 			contacts.data[index].point.value.m128_f32[3] = k_real_max;
 			s_havok_triangle_contact_candidate *contact = &contacts.data[index];
-			contact->found = havok_sphere_triangle_get_contact(
+			contact->contact_kind = havok_sphere_triangle_get_contact(
 				(s_havok_sphere_triangle_test_body const *)a, (s_havok_sphere_triangle_test_body const *)&part,
 				(s_havok_contact_query_input const *)input, agent->terms, (s_havok_sphere_triangle_test_contact *)contact);
 		}
@@ -311,10 +311,10 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		s_havok_triangle_contact_candidate const *closer = &contacts.data[i];
 		for (long j = i + 1; j < active_count; )
 		{
-			if (contacts.data[j].found == _havok_sphere_triangle_edge_or_corner
+			if (contacts.data[j].contact_kind == _havok_sphere_triangle_edge_or_corner
 				&& havok_weld_contact_is_redundant(&contacts.data[j], closer, input->settings->plane_tolerance).value)
 			{
-				contacts.data[j].found = _havok_sphere_triangle_miss;
+				contacts.data[j].contact_kind = _havok_sphere_triangle_miss;
 				havok_sphere_welder_swap_candidates(contacts.data[j], contacts.data[active_count - 1]);
 				active_count--;
 				continue;
@@ -327,7 +327,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 	// their IDs to the manager.
 	for (long k = 0; k < contacts.size; k++)
 	{
-		if (contacts.data[k].found)
+		if (contacts.data[k].contact_kind)
 		{
 			s_havok_sphere_weld_hit *hit = &((s_havok_sphere_weld_hits *)collector->points)->next_slot();
 			s_havok_triangle_contact_candidate const *kept = &contacts.data[k];
