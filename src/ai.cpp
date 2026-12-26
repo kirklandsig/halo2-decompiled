@@ -487,7 +487,7 @@ void ai_allocate_game_state(void)
 	// Extra players use the end of saved memory so the original blocks keep their offsets.
 	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block(
 		"ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
-	g_extra_ai_player_records = (s_ai_player *)(game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
+	g_extra_ai_player_records = (s_ai_player *)(g_game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
 #else
 	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
 #endif

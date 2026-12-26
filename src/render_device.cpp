@@ -7979,7 +7979,7 @@ void __stdcall text_draw_with_shadow(long unused, long font, long character, lon
 	} while (true);
 }
 
-#include "game_state_globals_block.h"
+#include "game_state_memory.h"
 #include "crc.h"
 bool render_targets_initialize();
 // The renderer copies the origin here and never reads it.
@@ -8078,10 +8078,10 @@ void render_device_initialize()
 	for (long i = 0; i < k_visibility_slot_count; ++i)
 		visibility_slot_release(i);
 	// The bloom settings lie in the saved game state.
-	byte *allocated = g_game_state_globals.state.base_address + g_game_state_globals.state.cpu_allocation_size;
-	g_game_state_globals.state.cpu_allocation_size += sizeof(s_bloom_settings);
+	byte *allocated = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += sizeof(s_bloom_settings);
 	long size = sizeof(s_bloom_settings);
-	crc32_add_bytes(&g_game_state_globals.state.allocation_size_checksum, &size, 4);
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, 4);
 	g_bloom_settings = allocated;
 	bloom_overrides_allocate();
 	if (success)

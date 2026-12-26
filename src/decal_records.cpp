@@ -57,10 +57,10 @@ void decals_allocate_pool(void)
 	g_decals = data_new_inlined("decals", k_decal_limit, sizeof(s_decal_datum), 0, g_game_state_allocator);
 
 	long globals_size = sizeof(s_decal_globals);
-	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	byte *base = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
 
-	game_state_globals.cpu_allocation_size += sizeof(s_decal_globals);
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &globals_size, (long)sizeof(globals_size));
+	g_game_state_globals.cpu_allocation_size += sizeof(s_decal_globals);
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &globals_size, (long)sizeof(globals_size));
 	g_decal_globals = (s_decal_globals *)base;
 	decal_vertex_cache_initialize();
 }

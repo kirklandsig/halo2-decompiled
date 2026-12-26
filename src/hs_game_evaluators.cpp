@@ -10295,7 +10295,7 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature =
 void __stdcall hs_game_is_at_loaded_tick(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = game_state_globals.game_time == g_game_time_globals->game_time;
+	result.boolean = g_game_state_globals.game_time == g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, result.bits);
 }
 

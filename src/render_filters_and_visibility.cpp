@@ -292,9 +292,9 @@ void render_state_set_stipple_mode(short mode)
 void bloom_overrides_allocate(void)
 {
 	long size = sizeof(s_bloom_overrides);
-	byte *memory = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	byte *memory = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	s_bloom_overrides *state = (s_bloom_overrides *)memory;
 	g_bloom_overrides = state;
 	state->is_enabled = false;

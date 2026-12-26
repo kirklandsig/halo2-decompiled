@@ -295,14 +295,14 @@ static __forceinline void game_state_memory_set_protection(byte *base_address)
 // @retail 0x123b00
 void __stdcall game_state_memory_make_writable(dword flags)
 {
-	game_state_memory_set_protection(game_state_globals.base_address);
+	game_state_memory_set_protection(g_game_state_globals.base_address);
 }
 
 // Records the loaded tick for hs_game_is_at_loaded_tick and clears the game clock's pause flag.
 // @retail 0x124620
 void __stdcall game_state_time_after_load(dword flags)
 {
-	game_state_globals.game_time = g_game_time_globals->game_time;
+	g_game_state_globals.game_time = g_game_time_globals->game_time;
 	g_game_time_globals->is_paused = 0;
 }
 
@@ -721,9 +721,9 @@ void decal_vertex_cache_initialize()
 
 	// The pages at the video end count toward the save layout checksum.
 	long size = k_decal_vertex_page_count << k_decal_vertex_page_shift;
-	game_state_globals.video_bytes_allocated += size;
-	byte *buffer = (byte *)game_state_globals.base_address + k_game_state_size - game_state_globals.video_bytes_allocated;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, (long)sizeof(size));
+	g_game_state_globals.video_bytes_allocated += size;
+	byte *buffer = (byte *)g_game_state_globals.base_address + k_game_state_size - g_game_state_globals.video_bytes_allocated;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, (long)sizeof(size));
 	*(byte **)(resource + (long)offsetof(D3DResource, Data)) = buffer;
 	*(long *)(resource + (long)offsetof(D3DResource, Lock)) = 0;
 

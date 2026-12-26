@@ -31,11 +31,11 @@ point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
 void timed_effect_initialize(void)
 {
 	long size = sizeof(s_timed_effect_globals);
-	byte *memory = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	byte *memory = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
 	s_timed_effect_globals *globals;
 
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	g_game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 
 	globals = (s_timed_effect_globals *)memory;
 	g_timed_effect_globals = globals;

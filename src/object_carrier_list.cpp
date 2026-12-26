@@ -19,10 +19,10 @@ s_object_carrier_list_state *g_object_carrier_list;
 void object_carrier_list_initialize(void)
 {
 	long size = sizeof(s_object_carrier_list_state);
-	s_object_carrier_list_state *state = (s_object_carrier_list_state *)(game_state_globals.base_address + game_state_globals.cpu_allocation_size);
+	s_object_carrier_list_state *state = (s_object_carrier_list_state *)(g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size);
 
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	g_game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	memset(state, 0, sizeof(s_object_carrier_list_state));
 	g_object_carrier_list = state;
 }

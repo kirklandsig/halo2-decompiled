@@ -72,10 +72,10 @@ static void begin(void)
 	bad_reads = menus = loads = told = 0;
 	running.is_running = true;
 	main_globals.reset_map = false;
-	game_state_globals.base_address = (byte *)game;
-	game_state_globals.arena = header;
-	game_state_globals.has_selected_save = true;
-	game_state_globals.saved_headers[0] = *header;
+	g_game_state_globals.base_address = (byte *)game;
+	g_game_state_globals.arena = header;
+	g_game_state_globals.has_selected_save = true;
+	g_game_state_globals.saved_headers[0] = *header;
 	g_game_state_cache.memory = (dword)game;
 	g_game_state_cache.size = k_game_state_size;
 	g_game_state_cache.slot_valid[0] = true;

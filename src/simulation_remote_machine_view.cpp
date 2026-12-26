@@ -923,7 +923,7 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 	long offset;
 	{
 		long compressed_size;
-		result = zlib_block_compress(game_state_globals.base_address, source_size, destination, &compressed_size, capacity,
+		result = zlib_block_compress(g_game_state_globals.base_address, source_size, destination, &compressed_size, capacity,
 			k_join_compression_level);
 		if (result)
 		{

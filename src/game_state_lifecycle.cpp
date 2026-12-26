@@ -12,7 +12,7 @@
 
 enum { k_quick_reverts_before_switch = 5 };
 #define k_quick_revert_seconds 8.0f
-#define ARENA (game_state_globals.arena)
+#define ARENA (g_game_state_globals.arena)
 
 extern char const g_game_state_build_version[];
 
@@ -35,22 +35,22 @@ static __forceinline void game_state_protect_memory(byte *base_address)
 // @retail 0x123c20
 void game_state_map_begin(void)
 {
-	game_state_protect_memory(game_state_globals.base_address);
+	game_state_protect_memory(g_game_state_globals.base_address);
 
-	game_state_globals.has_started_map = true;
-	game_state_globals.has_selected_save = false;
-	game_state_globals.has_previous_save = false;
-	memset(game_state_globals.saved_headers, 0, sizeof(game_state_globals.saved_headers));
+	g_game_state_globals.has_started_map = true;
+	g_game_state_globals.has_selected_save = false;
+	g_game_state_globals.has_previous_save = false;
+	memset(g_game_state_globals.saved_headers, 0, sizeof(g_game_state_globals.saved_headers));
 
-	game_state_globals.game_time = NONE;
+	g_game_state_globals.game_time = NONE;
 	memset(ARENA, 0, (long)sizeof(*ARENA));
-	ARENA->checksum = game_state_globals.allocation_size_checksum;
-	ARENA->base_address = (long)game_state_globals.base_address;
+	ARENA->checksum = g_game_state_globals.allocation_size_checksum;
+	ARENA->base_address = (long)g_game_state_globals.base_address;
 	csstrncpy(ARENA->map_name, cache_file_globals.header.current_map.map_name, sizeof(ARENA->map_name));
 	csstrncpy(ARENA->version, g_game_state_build_version, sizeof(ARENA->version));
 	ARENA->map_identifier = cache_file_globals.header.current_map.map_identifier;
 	memcpy(ARENA->session_options, &g_current_game->game_type, sizeof(ARENA->session_options));
-	game_state_globals.was_loaded_from_profile = false;
+	g_game_state_globals.was_loaded_from_profile = false;
 }
 
 /* Notes the loaded structure BSP in the header, so that loading the save can bring it back first. */
@@ -66,21 +66,21 @@ void game_state_bsp_begin(void)
 // @retail 0x123ed0
 void game_state_count_quick_reverts(void)
 {
-	if (game_state_globals.has_selected_save && game_state_globals.has_previous_save)
+	if (g_game_state_globals.has_selected_save && g_game_state_globals.has_previous_save)
 	{
-		dword ticks_since_save = g_game_time_globals->game_time - game_state_globals.time;
+		dword ticks_since_save = g_game_time_globals->game_time - g_game_state_globals.time;
 
 		if ((real)ticks_since_save * g_game_time_globals->seconds_per_tick < k_quick_revert_seconds)
 		{
-			if (++game_state_globals.counter >= k_quick_reverts_before_switch)
+			if (++g_game_state_globals.counter >= k_quick_reverts_before_switch)
 			{
 				// Retire the newer checkpoint so the next revert cannot switch back to it.
-				game_state_globals.slot = (game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
-				game_state_globals.has_selected_save = true;
-				game_state_globals.has_previous_save = false;
+				g_game_state_globals.slot = (g_game_state_globals.slot + 1) % (long)k_checkpoint_slot_count;
+				g_game_state_globals.has_selected_save = true;
+				g_game_state_globals.has_previous_save = false;
 			}
 			return;
 		}
 	}
-	game_state_globals.counter = 0;
+	g_game_state_globals.counter = 0;
 }

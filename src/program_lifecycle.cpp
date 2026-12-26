@@ -63,7 +63,6 @@ bool program_initialize()
 	return result;
 }
 
-#include "game_state_globals_block.h"
 #include "font_loading_storage.h"
 #if GAME_BUILD
 /* The job queue's thread, two locks and semaphore are fields of async_globals (async.h). As separate globals
@@ -80,11 +79,11 @@ HANDLE g_async_worker_handle, g_async_unused_task_lock, g_async_queued_task_lock
 // @retail 0x12080
 void program_dispose()
 {
-	if (g_game_state_globals.state.initialized)
+	if (g_game_state_globals.initialized)
 	{
 		g_game_state_cache_allocation_attempted = false;
 		game_state_cache_files_close();
-		memset(&g_game_state_globals.state, 0, sizeof(g_game_state_globals.state));
+		memset(&g_game_state_globals, 0, sizeof(g_game_state_globals));
 	}
 	sound_system_dispose();
 	input_close_all();

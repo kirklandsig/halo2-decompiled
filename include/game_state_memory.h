@@ -69,6 +69,9 @@ struct s_game_state_globals
 	long unknown253c;
 };
 CHECK_SIZE(s_game_state_globals, 0x2540);
+CHECK_OFFSET(s_game_state_globals, was_loaded_from_profile, 0x2538);
+
+extern s_game_state_globals g_game_state_globals;
 
 /* Data arrays in the game state keep their storage for the life of the block. */
 class c_game_state_allocator : public c_data_allocator
@@ -78,9 +81,6 @@ public:
 	virtual void *allocate(long size);
 	virtual void deallocate(void *block) { }
 };
-
-/* The shared allocator storage contains s_game_state_globals by value. */
-#include "game_state_globals_block.h"
 
 /* Returns the address header_size bytes into the saved buffer, or NULL for a null buffer. */
 static inline void const *buffer_after_header(void const *buffer, long header_size)

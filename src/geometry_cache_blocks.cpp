@@ -3,7 +3,7 @@
    It frees blocks that have gone unused to make room for new ones.
    Start at geometry_cache_update, at the end, for predicted reads and recovery from failed loads. */
 
-#include "game_state_globals_block.h"
+#include "game_state_memory.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
@@ -290,7 +290,7 @@ bool geometry_block_touch_or_request(s_geometry_block_info *block)
 				block->runtime_linked = false;
 			}
 		}
-		else if (g_geometry_cache_wait_frame_count > 0 && g_game_state_globals.state.was_loaded_from_profile)
+		else if (g_geometry_cache_wait_frame_count > 0 && g_game_state_globals.was_loaded_from_profile)
 		{
 			geometry_cache_block_acquire(block, k_geometry_block_read_and_wait);
 		}
