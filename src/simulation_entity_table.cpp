@@ -595,6 +595,11 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 void c_simulation_entity_database::apply_update(dword identifier, long update_flags, long block_count, s_update_source const *source)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
+#if GAME_BUILD
+	// The update was read for this entity, but an earlier message of the same packet can have removed or replaced it.
+	if (entry->identifier != identifier || entry->state_size != ((s_update_block const *)source)->size)
+		return;
+#endif
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	memcpy(entry->state, source->state, entry->state_size);
 	handler->apply_update(entry, update_flags, entry->state_size, entry->state);

@@ -1,0 +1,106 @@
+// The state of a running game, which the host sends to a machine that joins. The packed data begins with the size
+// that it unpacks to, and only the size of the game's own state fits.
+// @with port/library/blocks.c port/library/checksum.c
+
+#include "../../../src/simulation_world_and_updates.cpp"
+#include "../../../src/zlib_block_decompress.cpp"
+#include "../../../src/zlib_block_compress.cpp"
+#include "../../../src/zlib_inflate_streams.cpp"
+#include "../../../src/zlib_inflate_loop.cpp"
+#include "limits.h"
+
+s_allocator_storage g_allocator_storage;      /* where the game's state is, among others */
+static bool unloads_the_map;
+void main_request_map_unload() { unloads_the_map = true; }
+void game_state_modules_call_before_load(dword) {}
+void game_state_modules_call_after_load(dword) {}
+void texture_cache_take_back_block(long) {}
+
+/* The unpacking works in a block of the texture cache. */
+static s_page_cache_allocator texture_cache;
+s_page_cache_allocator *g_texture_cache_physical_memory = &texture_cache;
+long __stdcall texture_cache_borrow_memory(long size, long, long, long)
+{
+	return (long)memory_before_a_wall(size);
+}
+extern "C" void __cdecl port_time_stamp_in_place(void) {}
+
+/* The pool in that block gives the decoder its working memory. */
+void loop_allocator_initialize(s_loop_allocator *, long, const char *, c_memory_source *) {}
+void *__stdcall loop_allocator_zalloc(void *, long count, long size) { return memory_before_a_wall(count * size); }
+void __stdcall loop_allocator_zfree(void *, void *) {}
+
+/* The packed form of size zeros: the size, one zero, and the order to repeat it 258 times, again and again. */
+static unsigned char *packed;
+static long packed_bits;
+
+static void pack_bits(unsigned long value, long count)
+{
+	for (long i = 0; i < count; i++, packed_bits++)
+		packed[packed_bits / 8] |= (value >> i & 1) << packed_bits % 8;
+}
+
+static void pack_code(unsigned long code, long count)
+{
+	while (count--)
+		pack_bits(code >> count & 1, 1);
+}
+
+static long pack_zeros(long size)
+{
+	memset(packed, 0, k_join_buffer_size);
+	packed_bits = 0;
+	for (long i = 3; i >= 0; i--)
+		pack_bits(size >> 8 * i, 8);
+	pack_bits(0x0178, 16);              /* the header of the format */
+	pack_bits(1 | 1 << 1, 3);           /* the last block, with the codes that are fixed */
+	long left = size;
+	for (long literals = 1 + (size - 1) % 258; literals; literals--, left--)
+		pack_code(0x30, 8);
+	for (; left; left -= 258)
+	{
+		pack_code(0xc5, 8);             /* a length of 258 */
+		pack_code(0, 5);                /* a distance of 1 */
+	}
+	pack_code(0, 7);                    /* the end */
+	packed_bits = (packed_bits + 7) / 8 * 8;
+	unsigned long sum = (unsigned long)(size % 65521) << 16 | 1;
+	for (long i = 3; i >= 0; i--)
+		pack_bits(sum >> 8 * i, 8);
+	return packed_bits / 8;
+}
+
+/* Unpacks data of which the last bytes are missing. It lies at the end of the memory that may be read. */
+static bool unpacks_without_its_end(void)
+{
+	long size = pack_zeros(k_join_game_state_size) - 100, unpacked;
+	unsigned char *part = memory_before_a_wall(size);
+
+	memcpy(part, packed, size);
+	return zlib_block_decompress(part, size, game_state_globals.base_address, &unpacked);
+}
+
+/* What becomes of a game that unpacks to this size. */
+static bool joins_with(long size)
+{
+	static c_simulation_world_state world;
+
+	unloads_the_map = false;
+	world.state = _world_synchronous_client;
+	world.connection_state = _world_connection_joining;
+	world.buffer = packed;
+	world.buffer_size = pack_zeros(size);
+	return world_buffer_complete(&world, world.buffer_size);
+}
+
+static void port_test(void)
+{
+	texture_cache.page_count = 1;
+	packed = memory_before_a_wall(k_join_buffer_size);
+	game_state_globals.base_address = memory_before_a_wall(k_join_game_state_size);
+	limit_check(joins_with(k_join_game_state_size) && !unloads_the_map, "a state of the right size is taken");
+	limit_check(!unpacks_without_its_end(), "data that breaks off is refused");
+	limit_check(!joins_with(k_join_game_state_size - 1) && unloads_the_map, "one that is too small ends the join");
+	limit_check(!joins_with(k_join_game_state_size + 1) && unloads_the_map, "one that is a byte too large ends the join");
+	limit_check(!joins_with(k_join_game_state_size + 0x100000) && unloads_the_map, "one that is far too large ends the join");
+}

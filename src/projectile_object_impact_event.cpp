@@ -8,6 +8,9 @@
 #include "map_tags_and_load_progress.h"
 #include "projectiles.h"
 #include "simulation_entity_object.h"
+#if GAME_BUILD // whether an object has the node that a message names
+#include "object_nodes_access.h"
+#endif
 
 // The object impact adds the stop flag and hit node to the world impact payload.
 // The first scale can come from the angle or damage, the second from the target's vitality.
@@ -54,7 +57,12 @@ bool c_projectile_object_impact_effect_event::v11(
 		{
 			projectile_play_impact_effects(event->definition_index, event->first_scale, event->second_scale,
 				&event->direction, &event->point, &event->normal, event->material_index, true,
+#if GAME_BUILD /* Without such a node (a hit without one arrives as 255) the effect follows the object's first. */
+				object_index, object_has_node(object_index, event->node_index) ? event->node_index : NONE,
+				event->stopped);
+#else
 				object_index, event->node_index, event->stopped);
+#endif
 		}
 	}
 	return true;

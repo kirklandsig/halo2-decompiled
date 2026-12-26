@@ -30,7 +30,12 @@ bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination,
 		// The callbacks take the address of the pool pointer.
 		s_loop_allocator *allocator = pool;
 		*decompressed_size = zlib_block_get_unpacked_size(buffer, size);
+#if GAME_BUILD /* Data that breaks off must not be read on past its end. */
+		if (zlib_unpack_buffer(destination, decompressed_size, buffer + k_zlib_block_header_size,
+			size > k_zlib_block_header_size ? size - k_zlib_block_header_size : 0,
+#else
 		if (zlib_unpack_buffer(destination, decompressed_size, buffer + k_zlib_block_header_size, size,
+#endif
 			loop_allocator_zalloc, loop_allocator_zfree, &allocator) == _zlib_ok)
 			result = true;
 		texture_cache_take_back_block((long)pool);

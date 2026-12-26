@@ -1511,6 +1511,10 @@ void c_breakable_surface_group_entity_definition::v12(long data_size, void const
 bool c_breakable_surface_group_entity_definition::v13(long data_size, void *creation, s_bitstream *stream)
 {
 	bitstream_read_buffer(stream, creation, k_surface_group_index_bits);
+#if GAME_BUILD /* The other methods look for a number that is too large, but not for one below zero. */
+	if (*(short *)creation < 0 || *(short *)creation >= k_surface_group_count)
+		return false;
+#endif
 	if (stream->bit_position <= stream->size_in_bytes * CHAR_BIT && *(short *)creation != NONE)
 		return true;
 	return false;
