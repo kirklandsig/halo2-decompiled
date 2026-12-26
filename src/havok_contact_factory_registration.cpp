@@ -24,10 +24,10 @@ public:
 class c_havok_contact_factory_table
 {
 public:
-	char unknown0[0xc];
+	char dispatcher_base[0xc];
 	c_havok_referenced_object *entry[k_contact_response_type_count][k_contact_response_type_count];
 
-	void set_contact_factory_for_response_type(c_havok_referenced_object *object, long index);
+	void set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type);
 };
 
 typedef c_havok_null_contact_factory c_havok_null_response_factory;

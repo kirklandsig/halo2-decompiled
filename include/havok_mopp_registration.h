@@ -5,7 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Type 19 denotes a MOPP. The specific pair overrides the wildcard registrations for two MOPPs. */
-void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *table);
+/* For two MOPPs, install a separate factory that searches the tree with more code bytes.
+   A tie selects the first tree. */
+void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *dispatcher);
 
 #endif

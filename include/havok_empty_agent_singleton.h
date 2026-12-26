@@ -1,4 +1,4 @@
-/* Startup constructs one empty agent in static storage. */
+/* Shape pairs excluded by a collision filter share one empty agent in static storage. */
 
 #ifndef HAVOK_EMPTY_AGENT_SINGLETON_H
 #define HAVOK_EMPTY_AGENT_SINGLETON_H

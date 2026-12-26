@@ -1,4 +1,5 @@
-/* Joint descriptions carry settings between stored data and live constraints. */
+/* The physics type registry copies joint and sleep settings between live objects and their saved descriptions.
+   Joint exports include both bodies. Imports restore the priority and settings but keep the current bodies. */
 
 #ifndef HAVOK_JOINT_AND_DEACTIVATOR_SETTINGS_H
 #define HAVOK_JOINT_AND_DEACTIVATOR_SETTINGS_H
@@ -12,18 +13,21 @@ struct s_havok_spring_description;
 class c_havok_prismatic;
 struct s_havok_prismatic_description;
 
-/* These callbacks transfer settings between live objects and their serialized descriptions. */
 void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_socket_description *description);
-
 void __cdecl havok_ball_socket_import(
 	c_havok_ball_socket *object, s_havok_ball_socket_description const *description);
+
+/* Copy both sets of limits and the squared radius. Import leaves both reference poses alone. */
 void __cdecl havok_deactivator_export_settings(
 	c_havok_motion_deactivator *object, s_havok_deactivation_settings *description);
 void __cdecl havok_deactivator_import_settings(
 	c_havok_motion_deactivator *object, s_havok_deactivation_settings const *description);
+
 void __cdecl havok_spring_export_description(c_havok_spring *object, s_havok_spring_description *description);
 void __cdecl havok_spring_import_description(
 	c_havok_spring *object, s_havok_spring_description const *description);
+
+/* Import keeps the slider settings even when the axes or travel limits fail validation. */
 void __cdecl havok_prismatic_export_description(
 	c_havok_prismatic *object, s_havok_prismatic_description *description);
 void __cdecl havok_prismatic_import_description(

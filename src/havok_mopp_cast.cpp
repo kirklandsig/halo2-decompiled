@@ -30,10 +30,10 @@ public:
 
 // When the MOPP comes first, reverse the query and report points in the caller's body order.
 // @retail 0x2eb610
-void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, long value)
+void __cdecl havok_mopp_query_closest_points_swapped(s_havok_child_query_body const *mopp_body, s_havok_child_query_body const *other_body, s_havok_distance_query_input const *input, long point_collector)
 {
-	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)value);
-	havok_tree_query_closest_points(b, a, input, &collector);
+	c_havok_flip_point_collector collector((c_havok_collision_point_collector *)point_collector);
+	havok_tree_query_closest_points(other_body, mopp_body, input, &collector);
 }
 
 struct c_query_transform
@@ -135,11 +135,11 @@ inline __m128 havok_vector_splat(float value)
 // Express the box and its path in the grid's local coordinates. The tolerance expands the
 // shape bounds and is added again to the half extents used by the grid walker.
 // @retail 0x2eb670
-void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mopp_body, void const *input, void *collector, void *start_collector)
 {
 	havok_timer_try_append("TtMopp");
-	s_havok_mopp_cast_side const *const first = (s_havok_mopp_cast_side const *)a;
-	s_havok_mopp_cast_side const *const second = (s_havok_mopp_cast_side const *)b;
+	s_havok_mopp_cast_side const *const first = (s_havok_mopp_cast_side const *)swept_body;
+	s_havok_mopp_cast_side const *const second = (s_havok_mopp_cast_side const *)mopp_body;
 	s_havok_mopp_cast_input const *const cast = (s_havok_mopp_cast_input const *)input;
 	c_query_transform transform;
 	transform.inverse_product(&second->placement->transform, &first->placement->transform);
@@ -156,6 +156,6 @@ void __cdecl havok_mopp_query_linear_cast(void const *a, void const *b, void con
 	walk.half_extents = _mm_add_ps(_mm_mul_ps(havok_vector_splat(0.5f), _mm_sub_ps(bounds.maximum, bounds.minimum)), _mm_set1_ps(cast->tolerance));
 	walk.cast = cast;
 	c_havok_grid_sweep_walker walker;
-	walker.havok_grid_sweep_box(&walk, (long)collector, (long)second_collector);
+	walker.havok_grid_sweep_box(&walk, (long)collector, (long)start_collector);
 	havok_timer_try_append("Et");
 }

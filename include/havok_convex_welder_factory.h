@@ -5,8 +5,8 @@
 
 class c_havok_convex_welder;
 
-/* The fourth argument supplies the contact manager shared by the child agents. */
+/* Create an agent with the contact manager its children will share. The bodies and collision input are unused. */
 c_havok_convex_welder *__cdecl havok_convex_welder_create(
-	long first_side, long second_side, long collision_input, long value);
+	long first_side, long second_side, long collision_input, long contact_manager);
 
 #endif

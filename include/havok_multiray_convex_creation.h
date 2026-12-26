@@ -1,4 +1,4 @@
-/* The multiray agent takes the rays first, even when the caller asks for closest points in reverse order. */
+/* Create a collision agent with one inactive contact for each ray of the multiray body. */
 
 #ifndef HAVOK_MULTIRAY_CONVEX_CREATION_H
 #define HAVOK_MULTIRAY_CONVEX_CREATION_H
@@ -9,7 +9,7 @@ class c_havok_transform_type_view;
 struct s_havok_transform_factory_table;
 
 c_havok_multiray_convex_agent *__cdecl havok_multiray_convex_agent_create(
-	s_havok_multiray_body const *description, c_havok_transform_type_view **other,
-	s_havok_transform_factory_table **dispatcher, long manager);
+	s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body,
+	s_havok_transform_factory_table **dispatcher, long contact_manager);
 
 #endif

@@ -6,9 +6,9 @@
 struct s_havok_island_event_world;
 
 /* Listeners receive the island and the step timing even when the island goes to sleep instead of moving. */
-void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *first, void *second);
+void __cdecl havok_island_notify_post_integration(s_havok_island_event_world *world, void *island, void *step_timing);
 
 /* Each listener receives the island just checked for collisions and the timing of the simulation step. */
-void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *first, void *second);
+void __cdecl havok_island_notify_post_collision(s_havok_island_event_world *world, void *island, void *step_timing);
 
 #endif

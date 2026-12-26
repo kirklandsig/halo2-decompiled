@@ -1,4 +1,4 @@
-/* The physics type system calls this function when it discards a sphere set description. */
+/* Discard the sphere array only if the description owns its storage. */
 
 #ifndef HAVOK_MULTISPHERE_DESCRIPTION_CLEANUP_H
 #define HAVOK_MULTISPHERE_DESCRIPTION_CLEANUP_H

@@ -5,7 +5,7 @@
 
 struct s_havok_collision_dispatcher;
 
-/* The default alternatives include convex shapes, collections, trees and height fields. */
+/* Let specific shapes use more general handlers, such as convex handlers for boxes and tree handlers for MOPPs. */
 void __cdecl havok_register_default_alternate_types(s_havok_collision_dispatcher *table);
 
 #endif

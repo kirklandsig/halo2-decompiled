@@ -31343,3 +31343,14 @@ field	s_havok_convex_query_input.field_0	dispatcher
 field	s_havok_convex_query_input.field_4	filter
 field	s_havok_convex_motion_input.field_0	dispatcher
 field	s_havok_convex_motion_input.field_4	filter
+field	s_havok_agent_priority_cell.unknown0	registered_types
+field	s_havok_multiray_shape.part_count	ray_count
+field	s_havok_ray_contact_entry.flag	active
+field	s_havok_collision_input.unknown04	collision_filter
+field	s_havok_collision_input.unknown08	tolerance
+field	s_havok_collision_input.unknown0c	step_settings
+field	c_havok_convex_feature_search.unknown0	vertex_counts
+field	s_havok_agent_reset_view.unknown0	reference_header
+field	s_havok_agent_reset_view.unknown_c	factories_and_masks
+field	c_havok_contact_factory_table.unknown0	dispatcher_base
+field	c_havok_motion_export_view.unknown60	sweep_and_rotation

@@ -1,7 +1,10 @@
-// A constraint listens for events from its bodies through the interface eight bytes into the constraint.
-// Entity code uses this alias for that interface.
+/* A constraint listens for events from its bodies. Its default callbacks ignore those events. */
+
 #ifndef HAVOK_ENTITY_LISTENERS_H
 #define HAVOK_ENTITY_LISTENERS_H
 #include "havok_constraint_types.h"
+
+/* Entity code uses the constraint's second base as its listener. */
 typedef s_havok_constraint_interface s_havok_entity_listener;
+
 #endif

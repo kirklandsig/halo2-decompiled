@@ -1,48 +1,77 @@
-// When the second body is a multisphere, the agent swaps the bodies for collision tests.
-// Query collectors restore the original order, and the collision step flips the new contact normals.
+/* When the second body is a multisphere, the agent swaps the bodies for collision tests.
+   Query collectors restore the original order, and the collision step flips the new contact normals. */
 
 #ifndef HAVOK_MULTISPHERE_AGENTS_H
 #define HAVOK_MULTISPHERE_AGENTS_H
 #include "havok_multisphere_dispatch.h"
 #include "havok_flip_collectors.h"
+#include "havok_collision_output.h"
 
+/* A cast copies the world query settings and supplies its own tolerance. Reversing it preserves all four words. */
 struct s_havok_collision_input
 {
 	s_havok_dispatch *dispatcher;
-	long unknown04;
-	long unknown08;
-	long unknown0c;
+	long collision_filter;
+	long tolerance; /* Contact distance copied as the bits of a float. */
+	long step_settings;
 };
 
-// The cast extends the collision input with the path along which the first body moves.
+/* The cast extends the collision input with the path along which the first body moves. */
 struct s_havok_linear_cast_query
 {
 	s_havok_collision_input collision;
-	__m128 path;
-	long minimum_approach;
-	long path_length;
+	__m128 path; /* Full displacement of the first body. */
+	long minimum_approach; /* Minimum closing distance along the normal, copied as float bits. */
+	long path_length; /* Added to the search tolerance by the pair cast. */
 };
 
-#include "havok_collision_output.h"
-
+/* This agent puts the spheres first for each test and reverses only the new contact normals. */
 class c_havok_multisphere_agent_swapped : public c_havok_multisphere_agent
 {
 public:
-	c_havok_multisphere_agent_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
-		: c_havok_multisphere_agent(b, a, input, manager)
+	c_havok_multisphere_agent_swapped(
+		s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body,
+		s_havok_dispatch *const *input, void *manager)
+		: c_havok_multisphere_agent(multisphere_body, other_body, input, manager)
 	{
 	}
-	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void havok_multisphere_agent_penetrations(
+		s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input,
+		void *collector);
+	virtual void havok_multisphere_agent_closest_points(
+		s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input,
+		void *collector);
+
+	/* The base cast reuses the first stored agent for every sphere it tests. */
+	virtual void havok_multisphere_agent_linear_cast(
+		s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input,
+		void *collector, void *start_collector);
+	virtual void havok_multisphere_agent_collect_contacts(
+		s_havok_child_query_body const *other_body, void const *multisphere_body, void const *input,
+		void *collector);
 	virtual void is_swapped(bool *result) { *result = true; }
 };
 
-void __cdecl havok_multisphere_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
-void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
-void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector);
+/* The pair collector reverses each hit without passing the stop flag back to the sphere loop. */
+void __cdecl havok_multisphere_query_penetrations_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body,
+	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
+void __cdecl havok_multisphere_query_closest_points_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body,
+	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
 
-c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
-c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
+/* Sweep along the opposite path. The optional start collector receives the initial contacts. */
+void __cdecl havok_multisphere_query_linear_cast_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body,
+	s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector,
+	c_havok_collision_point_collector *start_collector);
+
+/* Create a pair agent and keep each child agent the dispatcher supplies for a sphere. */
+c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create(
+	s_havok_child_query_body const *multisphere_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *manager);
+c_havok_multisphere_agent *__cdecl havok_multisphere_agent_create_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body,
+	s_havok_dispatch *const *input, void *manager);
+
 #endif

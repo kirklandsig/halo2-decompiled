@@ -1,4 +1,4 @@
-/* Havok registers convex welding queries for shape types 1 and 20 in both orders. */
+/* Register contact welding between a convex shape and a wrapped tree in both body orders. */
 
 #ifndef HAVOK_CONVEX_WELDER_REGISTRATION_H
 #define HAVOK_CONVEX_WELDER_REGISTRATION_H

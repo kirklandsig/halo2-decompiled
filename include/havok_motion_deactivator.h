@@ -1,3 +1,6 @@
+/* A body can sleep when its position and rotation stay close to a reference pose. The strict and relaxed
+   tests keep separate poses and update them only on failure. */
+
 #ifndef HAVOK_MOTION_DEACTIVATOR_H
 #define HAVOK_MOTION_DEACTIVATOR_H
 
@@ -5,47 +8,69 @@
 #include "havok_named_reference.h"
 #include "havok_deactivator_description.h"
 
-// Each sleep test measures motion from its own reference pose and updates that pose only on failure.
+#define k_havok_deactivator_tag 0x26
 
-void __cdecl havok_deactivator_free(void *block);
+enum { k_havok_motion_deactivator_kind = 2 };
 
+class hkEntity;
+class c_havok_deactivation_shape;
+
+/* Saved sleep settings hold distance limits in world units. The rotation test multiplies the squared
+   quaternion difference by radius_squared and compares it with the squared angle limit. */
 struct s_havok_deactivation_settings : s_havok_shared_deactivator_description
 {
-	long radius_squared;
-	real strict_distance_limit, strict_angle_limit, relaxed_distance_limit, relaxed_angle_limit;
+	long radius_squared; /* Float bits. A value of -1.0f means the radius is unset. */
+	real strict_distance_limit;
+	real strict_angle_limit;
+	real relaxed_distance_limit;
+	real relaxed_angle_limit;
 	s_havok_deactivation_settings();
 };
 
+/* Each test returns its own vote on whether the body can sleep. */
 struct s_havok_sleep_test_result
 {
 	char can_sleep;
 	s_havok_sleep_test_result() {}
-	s_havok_sleep_test_result(bool value) : can_sleep(value) {}
+	s_havok_sleep_test_result(bool allowed) : can_sleep(allowed) {}
 };
-class hkEntity;
-class c_havok_deactivation_shape;
 
-// The counted base handles name lookup and cleanup in the shared registry.
+/* The counted base handles name lookup and cleanup in the shared registry. */
 typedef c_havok_named_reference c_havok_deactivator_base;
 
-// The two sleep tests and the kind follow the five virtual functions of the reference object.
-// The vectors require 16-byte alignment. With eight more bytes in c_havok_object_deactivator,
-// havok_component_add_to_world allocates 0x70 bytes for the complete object.
+/* Return the block to the physics allocator using the size stored in its header. */
+void __cdecl havok_deactivator_free(void *block);
+
+/* The entity keeps this motion history. The game adds object and rigid body indices in
+   c_havok_object_deactivator. */
 class c_havok_motion_deactivator : public c_havok_deactivator_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x26, void, havok_deactivator_free)
-	float radius_squared;
+	REFERENCED_NEW_WITH_RELEASE(k_havok_deactivator_tag, void, havok_deactivator_free)
+	float radius_squared; /* One quarter of the squared bounds diagonal, or -1 if there is no shape. */
 	byte unknown0c[4];
-	__m128 strict_position, strict_rotation, relaxed_position, relaxed_rotation;
-	float strict_distance_limit, strict_angle_limit, relaxed_distance_limit, relaxed_angle_limit;
+	__m128 strict_position;
+	__m128 strict_rotation;
+	__m128 relaxed_position;
+	__m128 relaxed_rotation;
+	float strict_distance_limit;
+	float strict_angle_limit;
+	float relaxed_distance_limit;
+	float relaxed_angle_limit;
+
+	/* Both constructors reset the poses. Only the entity constructor measures the shape. */
 	c_havok_motion_deactivator(hkEntity *entity);
 	c_havok_motion_deactivator(s_havok_deactivation_settings const *description);
 	virtual void *get_type_descriptor();
+
+	/* Both changes must be strictly below their limits. A failed test saves the current pose. */
 	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
-	virtual long kind() { return 2; }
+	virtual long kind() { return k_havok_motion_deactivator_kind; }
+	/* Measure the local bounds and return the new squared radius, or -1 if the shape is null. */
 	float update_radius_squared(c_havok_deactivation_shape const *shape);
+
+	/* Transfer the limits and radius without copying the reference poses. */
 	void export_description(s_havok_deactivation_settings *description) const;
 	void import_description(s_havok_deactivation_settings const *description);
 };

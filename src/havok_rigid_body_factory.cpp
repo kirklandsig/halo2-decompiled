@@ -43,7 +43,7 @@ public:
 };
 struct s_havok_rotation_quaternion
 {
- __m128 field_0;
+ __m128 components;
  void havok_quaternion_normalize();
 };
 struct c_transformed_point
