@@ -4,8 +4,8 @@
 #define LOOP_ALLOCATOR_ZLIB_H
 
 /* The callback returns the pointer without checking whether the allocation succeeded. */
-void *__stdcall loop_allocator_zalloc(void *opaque, long count, long size);
+void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size);
 
-void __stdcall loop_allocator_zfree(void *opaque, void *address);
+void __stdcall loop_allocator_zfree(void *pool_address, void *address);
 
 #endif

@@ -137,7 +137,8 @@ CHECK_OFFSET(s_model_target, lock_on_flags, 0x14);
 
 struct s_model_permutation_mapping
 {
-	byte unknown00[5];
+	long name;
+	byte unknown04;
 	signed char collision_index;
 	signed char physics_index;
 	byte unknown07;
@@ -148,20 +149,22 @@ CHECK_OFFSET(s_model_permutation_mapping, physics_index, 0x6);
 
 struct s_model_region_mapping
 {
-	byte unknown00[4];
+	long name;
 	signed char collision_index;
 	union
 	{
 		signed char physics_index;
 		char physics_region_index;
 	};
-	byte unknown06[6];
+	byte unknown06[2];
+	long permutation_count;
 	s_model_permutation_mapping *permutations;
 };
 CHECK_SIZE(s_model_region_mapping, 0x10);
 CHECK_OFFSET(s_model_region_mapping, collision_index, 0x4);
 CHECK_OFFSET(s_model_region_mapping, physics_index, 0x5);
 CHECK_OFFSET(s_model_region_mapping, physics_region_index, 0x5);
+CHECK_OFFSET(s_model_region_mapping, permutation_count, 0x8);
 CHECK_OFFSET(s_model_region_mapping, permutations, 0xc);
 
 struct s_model_tag_view

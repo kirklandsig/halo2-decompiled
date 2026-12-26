@@ -2,7 +2,6 @@
 /* When a structure BSP unloads, each machine drops its range of references to that
    structure's portals. The next structure supplies its own ranges. */
 
-#include "base_definitions.h"
 #include "machine_portal_cleanup.h"
 #include "vocalization_selection.h"
 

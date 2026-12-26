@@ -2,31 +2,12 @@
 /* The transport checks whether addresses are set, compares endpoints and extracts
    IPv4 addresses for secure connections. */
 
-#include "base_definitions.h"
+#include "network_address_checks.h"
 #include <string.h>
 
 #ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
+#define MIN(first, second) ((first) > (second) ? (second) : (first))
 #endif
-
-enum
-{
-	k_ipv4_address_length = 4,
-	k_ipv6_address_length = 16
-};
-
-struct s_network_address_and_port
-{
-	union
-	{
-		dword ipv4_address;
-		word ipv6_address[8];
-	};
-	word port;
-	short address_length;
-};
-
-bool transport_address_is_set(s_network_address_and_port const *address);
 
 /* The conversion writes a nonzero IPv4 address in network byte order before testing the low byte
    of the result. This byte is the first octet of the address and must be zero for success. */
@@ -37,10 +18,11 @@ bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *addre
 
 	if (transport_address_is_set(address) && address->address_length == k_ipv4_address_length)
 	{
-		*ipv4_address = (((address->ipv4_address & 0xff0000) | (address->ipv4_address >> 16)) >> 8) | (((address->ipv4_address << 16) | (address->ipv4_address & 0xff00)) << 8);
+		*ipv4_address = (((address->ipv4_address & 0xff0000) | (address->ipv4_address >> 16)) >> 8) |
+			(((address->ipv4_address << 16) | (address->ipv4_address & 0xff00)) << 8);
 		// The separate byte copy matches the original's code.
-		byte const &last_octet = (byte)*ipv4_address;
-		if (!last_octet)
+		byte const &first_octet = (byte)*ipv4_address;
+		if (!first_octet)
 			result = true;
 	}
 	return result;
@@ -61,9 +43,9 @@ bool transport_address_is_set(s_network_address_and_port const *address)
 			result = address->ipv4_address != 0;
 			break;
 		case k_ipv6_address_length:
-			for (long i = 0; i < 8; i++)
+			for (long word_index = 0; word_index < k_ipv6_address_word_count; word_index++)
 			{
-				if (address->ipv6_address[i])
+				if (address->ipv6_address[word_index])
 					return true;
 			}
 			break;
@@ -74,12 +56,14 @@ bool transport_address_is_set(s_network_address_and_port const *address)
 
 // Only matching positive lengths qualify. The caller can ignore the ports when comparing hosts.
 // @retail 0x7af80
-bool transport_address_is_equal(s_network_address_and_port const *a, s_network_address_and_port const *b, bool compare_ports)
+bool transport_address_is_equal(s_network_address_and_port const *first, s_network_address_and_port const *second,
+	bool compare_ports)
 {
-	short length = MIN(a->address_length, b->address_length);
+	short length = MIN(first->address_length, second->address_length);
 
-	if (a->address_length > 0 && a->address_length == b->address_length && memcmp(a, b, length) == 0 &&
-		(!compare_ports || a->port == b->port))
+	if (first->address_length > 0 && first->address_length == second->address_length &&
+		memcmp(first, second, length) == 0 &&
+		(!compare_ports || first->port == second->port))
 		return true;
 	return false;
 }

@@ -6,7 +6,6 @@
 #include "network_voice.h"
 #include "network_observer_voice.h"
 #include "party_and_match_sessions.h"
-#include "record_pool.h"
 
 // The active voice session determines which member the channel reaches. The result is the
 // number of bytes written. The voice packet writer needs at least 15 bytes of space.
@@ -20,8 +19,12 @@ long __stdcall network_observer_channel_write_voice(long channel_index, long cap
 		bool found_session = false;
 		switch (g_voice_globals.session_kind)
 		{
-		case _network_session_kind_party: found_session = network_session_manager_get_party(&session); break;
-		case _network_session_kind_match: found_session = network_session_manager_get_match(&session); break;
+		case _network_session_kind_party:
+			found_session = network_session_manager_get_party(&session);
+			break;
+		case _network_session_kind_match:
+			found_session = network_session_manager_get_match(&session);
+			break;
 		}
 		if (found_session)
 		{

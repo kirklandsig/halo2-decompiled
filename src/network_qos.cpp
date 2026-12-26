@@ -3,36 +3,37 @@
    One handle in the transport's probe pool tracks all the targets of a lookup. */
 
 #include "base_definitions.h"
-#include "globals.h"
+#include "transport_and_player_cache.h"
 #include "data_array.h"
 #include "network_qos.h"
-#include <xtl.h>
 #include <string.h>
-#include "record_pool.h"
+
+// Both machine and service lookups mark the slot when they acquire it.
+enum { k_qos_handle_initial_state = 1 };
 
 /* The probe count per target and the default bandwidth in bits per second of each kind of lookup. */
 static const long g_qos_lookup_probe_counts[k_qos_lookup_kind_count] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[k_qos_lookup_kind_count] = { 16384, 4096 };
 
-/* The original reads the pool pointer again after record_pool_allocate assigns a handle. */
+// Exposes the slot that holds the current probe pool.
 PRIVATE s_record_pool **qos_handle_array(void)
 {
 	return &g_transport_and_bandwidth_globals.qos_attempts;
 }
 
-/* The low 16 bits select a slot. The salt in the high 16 bits rejects handles to reused slots. */
+// The caller has already rejected NONE. Check the salt to reject a handle to a reused slot.
 static __forceinline s_qos_handle *qos_handle_get(long handle)
 {
-	s_record_pool *data = g_transport_and_bandwidth_globals.qos_attempts;
+	s_record_pool *pool = g_transport_and_bandwidth_globals.qos_attempts;
 	long index = handle & 0xffff;
 
-	if (index < data->high_water_index)
+	if (index < pool->high_water_index)
 	{
-		s_qos_handle *element = (s_qos_handle *)(data->data + data->size * index);
+		s_qos_handle *lookup = (s_qos_handle *)(pool->data + pool->size * index);
 
-		if (element->salt && element->salt == (handle >> 16))
+		if (lookup->salt && lookup->salt == (handle >> 16))
 		{
-			return element;
+			return lookup;
 		}
 	}
 
@@ -52,7 +53,7 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 		long bandwidth = bits_per_second;
 		XNQOS *qos;
 		const XNKEY *keys[k_qos_maximum_targets];
-		const XNKID *kids[k_qos_maximum_targets];
+		const XNKID *session_ids[k_qos_maximum_targets];
 		const XNADDR *addresses[k_qos_maximum_targets];
 
 		if (bits_per_second == NONE)
@@ -67,20 +68,22 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 
 		for (long i = 0; i < count; i++)
 		{
-			kids[i] = &targets[i].session_id;
+			session_ids[i] = &targets[i].session_id;
 			keys[i] = &targets[i].key;
 			addresses[i] = &targets[i].address;
 		}
 
-		if (XNetQosLookup(count, addresses, kids, keys, 0, 0, 0, probes, bandwidth, 0, 0, &qos) == 0)
+		if (XNetQosLookup(count, addresses, session_ids, keys, 0, 0, 0, probes, bandwidth, 0, 0, &qos) == 0)
 		{
 			handle = record_pool_allocate(g_transport_and_bandwidth_globals.qos_attempts);
 			if (handle != NONE)
 			{
-				s_qos_handle *element = &((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
+				// Reload the pool after allocation to keep the original order of reads.
+				s_qos_handle *lookup =
+					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
 
-				element->state = 1;
-				element->qos = qos;
+				lookup->state = k_qos_handle_initial_state;
+				lookup->qos = qos;
 			}
 			else
 			{
@@ -107,10 +110,12 @@ long qos_service_lookup(void)
 			handle = record_pool_allocate(g_transport_and_bandwidth_globals.qos_attempts);
 			if (handle != NONE)
 			{
-				s_qos_handle *element = &((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
+				// Reload the pool after allocation to keep the original order of reads.
+				s_qos_handle *lookup =
+					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
 
-				element->state = 1;
-				element->qos = qos;
+				lookup->state = k_qos_handle_initial_state;
+				lookup->qos = qos;
 			}
 			else
 			{
@@ -128,13 +133,13 @@ void qos_release(long handle)
 {
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *element = qos_handle_get(handle);
+		s_qos_handle *lookup = qos_handle_get(handle);
 
-		if (element)
+		if (lookup)
 		{
-			if (XNetQosRelease(element->qos) == 0)
+			if (XNetQosRelease(lookup->qos) == 0)
 			{
-				element->qos = 0;
+				lookup->qos = 0;
 			}
 
 			record_pool_release(g_transport_and_bandwidth_globals.qos_attempts, handle);
@@ -150,11 +155,11 @@ inline bool qos_is_complete(long handle)
 
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *element = qos_handle_get(handle);
+		s_qos_handle *lookup = qos_handle_get(handle);
 
-		if (element)
+		if (lookup)
 		{
-			result = element->qos->cxnqosPending == 0;
+			result = lookup->qos->cxnqosPending == 0;
 		}
 	}
 
@@ -169,11 +174,11 @@ long qos_target_status(long handle, long index)
 
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *element = qos_handle_get(handle);
+		s_qos_handle *lookup = qos_handle_get(handle);
 
-		if (element)
+		if (lookup)
 		{
-			XNQOSINFO *info = &element->qos->axnqosinfo[index];
+			XNQOSINFO *info = &lookup->qos->axnqosinfo[index];
 
 			if (info->bFlags & XNET_XNQOSINFO_COMPLETE)
 			{
@@ -192,6 +197,7 @@ long qos_target_status(long handle, long index)
 			}
 			else
 			{
+				// The comparison gives _qos_target_waiting or _qos_target_probing.
 				result = info->cProbesXmit > 0;
 			}
 		}
@@ -209,13 +215,14 @@ bool qos_target_result(long handle, long index, s_qos_result *result)
 
 	if (g_transport_and_bandwidth_globals.are_qos_attempts_available && handle != NONE)
 	{
-		s_qos_handle *element = qos_handle_get(handle);
+		s_qos_handle *lookup = qos_handle_get(handle);
 
-		if (element)
+		if (lookup)
 		{
-			XNQOSINFO *info = &element->qos->axnqosinfo[index];
+			XNQOSINFO *info = &lookup->qos->axnqosinfo[index];
 
-			if ((info->bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) && (info->bFlags & (XNET_XNQOSINFO_COMPLETE | XNET_XNQOSINFO_PARTIAL_COMPLETE)))
+			if ((info->bFlags & XNET_XNQOSINFO_TARGET_CONTACTED) &&
+				(info->bFlags & (XNET_XNQOSINFO_COMPLETE | XNET_XNQOSINFO_PARTIAL_COMPLETE)))
 			{
 				memset(result, 0, sizeof(*result));
 

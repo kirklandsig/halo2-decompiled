@@ -10,6 +10,7 @@ enum
 {
 	k_ipv4_address_length = 4,
 	k_ipv6_address_length = 16,
+	k_ipv6_address_word_count = k_ipv6_address_length / sizeof(word),
 	k_ipv4_loopback_address = 0x7f000001
 };
 
@@ -24,14 +25,13 @@ enum
 	k_loopback_second_port = 1006
 };
 
-/* The length at offset 0x12 counts only the address bytes, four for IPv4 or sixteen for IPv6.
-   The checks in network_address_checks.cpp use a separate copy of this layout. */
+/* The length at offset 0x12 counts only the address bytes, four for IPv4 or sixteen for IPv6. */
 struct s_network_address_and_port
 {
 	union
 	{
 		dword ipv4_address;
-		word ipv6_address[8];
+		word ipv6_address[k_ipv6_address_word_count];
 	};
 	word port;
 	short address_length;
@@ -49,6 +49,7 @@ enum e_transport_connect_status
 
 bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address);
 bool transport_address_is_set(s_network_address_and_port const *address);
-bool transport_address_is_equal(s_network_address_and_port const *a, s_network_address_and_port const *b, bool compare_ports);
+bool transport_address_is_equal(s_network_address_and_port const *first, s_network_address_and_port const *second,
+	bool compare_ports);
 
 #endif

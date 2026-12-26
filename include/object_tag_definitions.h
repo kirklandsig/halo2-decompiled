@@ -27,7 +27,8 @@ struct s_object_definition
 		{
 			word : 6;
 			word carries_objects : 1;                   /* can carry other objects (object_carrier_list.cpp) */
-			word : 6;
+			word rotates_riders : 1;                   /* riders can turn with the platform */
+			word : 5;
 			word suppresses_effect_objects : 1;         /* in large matches its effects create no objects */
 			word : 2;
 		};

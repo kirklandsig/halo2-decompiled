@@ -6,13 +6,11 @@
 #include "base_definitions.h"
 #include "session_channel_observer.h"
 #include <string.h>
-#include <xtl.h>
-#include "globals.h"
+#include "network_lifecycle.h"
 #include "network_session_records.h"
 #include "network_configuration_records.h"
 #include "network_shutdown.h"
 #include "link_connection.h"
-#include "session_local_users.h"
 #include "network_frame.h"
 #include "pending_message_queue.h"
 #include "online_tasks.h"
@@ -22,66 +20,14 @@
 #include "network_memory_dispose.h"
 #include "pending_messages.h"
 #include "link_endpoints_and_routes.h"
-
 #include "system_link_globals.h"
-
-class c_packet_link;
-class c_session_message_dispatcher;
-struct s_network_message_gateway;
-class c_network_message_type_table;
 #include "session_interface_globals.h"
-struct s_hopper_statistics_globals;
-
 #include "online_result_cache.h"
-
 #include "online_round_state.h"
 
 /* The dispatcher and the gateway share the same message registry. */
 c_network_message_type_table *g_network_message_registry;
 c_session_message_dispatcher *g_session_message_dispatcher;
-
-/* Shutdown uses each session's owner index to clear its entry in the shared session list. */
-struct s_session_slot
-{
-	byte unknown00[4];
-	void *gateway;
-	s_network_observer *observer;
-	long *owners;
-	long owner_index;
-	long session_kind;
-	long network_mode;
-	byte unknown1c[0x741c - 0x1c];
-	long state;
-	byte unknown7420[0x78b8 - 0x7420];
-};
-
-struct s_link_slot
-{
-	bool initialized;
-	byte unknown01[0x1c - 1];
-	void *out_of_band_consumer;
-};
-
-struct s_gateway_slot
-{
-	void *vtable;
-	bool initialized;
-	byte unknown05[3];
-	s_link_slot *link;
-	void *messages;
-	void *handler;
-};
-
-struct s_handler_slot
-{
-	bool initialized;
-	byte unknown01[3];
-	void *link;
-	void *messages;
-	s_gateway_slot *gateway;
-	void *observer;
-	void *sessions;
-};
 
 // The running flag guards the whole shutdown, including calls from an incomplete startup.
 // @retail 0x8dd70
@@ -89,8 +35,8 @@ void network_shut_down_subsystems(void)
 {
 	if (g_network_subsystems_running)
 	{
-		// Result 13 tells each pending request that its transfer was cancelled.
-		for (long index = 0; index < 32; index++)
+		// Cancel file transfers before closing the tasks that serve them.
+		for (long index = 0; index < k_maximum_pending_messages; index++)
 			pending_message_finish(index, _pending_message_result_canceled);
 		pending_messages_reset();
 		online_result_registration_clear();
@@ -104,34 +50,41 @@ void network_shut_down_subsystems(void)
 		g_transport_and_bandwidth_globals.is_estimator_initialized = false;
 		if (ONLINE_ROUND->state && ONLINE_ROUND->task != NONE)
 			online_task_close(ONLINE_ROUND->task);
-		memset(&g_matchmaking_statistics, 0, 0x70f8);
-		memset(&g_network_session_interface_globals, 0, 0x7d8);
+
+		// The online round occupies the end of the matchmaking statistics block.
+		memset(&g_matchmaking_statistics, 0, ONLINE_ROUND_STATE_OFFSET + sizeof(s_online_round_state));
+		memset(&g_network_session_interface_globals, 0, sizeof(g_network_session_interface_globals));
 		network_session_manager_dispose();
 		session_search_end();
 		online_search_stop();
 		memset(&g_network_link_globals, 0, sizeof(g_network_link_globals));
-		for (long index = 0; index < 3; index++)
+
+		// Remove each session from the shared list while its channels are still open.
+		for (long index = 0; index < k_interface_session_count; index++)
 		{
-			s_session_slot *session = &((s_session_slot *)g_network_game_sessions)[index];
-			if (session->owners)
-				session->owners[session->owner_index] = 0;
+			c_network_game_session *session = &g_network_game_sessions[index];
+			if (*(s_network_session_list **)session->session_list)
+				(*(s_network_session_list **)session->session_list)->sessions[session->owner_index] = 0;
 			if (session->state != NONE)
-				network_session_close((c_network_game_session *)session);
+				network_session_close(session);
 			session->state = NONE;
-			session->network_mode = NONE;
+			session->network_type = NONE;
 			session->session_kind = _network_session_kind_none;
-			session->gateway = 0;
+			session->out_of_band_sender = 0;
 			session->observer = 0;
 		}
 		network_observer_dispose_channels(g_network_channel_monitor);
 		network_memory_dispose();
+
+		// Disconnect the dispatcher from the gateway, then the gateway from the link.
 		/* The reads through the addresses of the global pointers match the original's code. */
-		s_handler_slot *handler = (s_handler_slot *)*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
-		if (((s_handler_slot *)g_session_message_dispatcher)->initialized)
+		s_network_dispatch_context *handler =
+			(s_network_dispatch_context *)*(c_session_message_dispatcher *const *)&g_session_message_dispatcher;
+		if (((s_network_dispatch_context *)g_session_message_dispatcher)->initialized)
 		{
-			if (((s_handler_slot *)g_session_message_dispatcher)->gateway)
+			if (((s_network_dispatch_context *)g_session_message_dispatcher)->gateway)
 			{
-				((s_handler_slot *)g_session_message_dispatcher)->gateway->handler = 0;
+				((s_network_dispatch_context *)g_session_message_dispatcher)->gateway->handler = 0;
 				handler->gateway = 0;
 			}
 			handler->sessions = 0;
@@ -139,24 +92,26 @@ void network_shut_down_subsystems(void)
 			handler->link = 0;
 			handler->initialized = false;
 		}
-		s_gateway_slot *gateway = (s_gateway_slot *)*(s_network_message_gateway *const *)&g_network_out_of_band_sender;
-		if (((s_gateway_slot *)g_network_out_of_band_sender)->initialized)
+		s_network_message_gateway *gateway = *(s_network_message_gateway *const *)&g_network_out_of_band_sender;
+		if (g_network_out_of_band_sender->is_initialized[0])
 		{
-			if (((s_gateway_slot *)g_network_out_of_band_sender)->link)
+			if (g_network_out_of_band_sender->link)
 			{
-				((s_gateway_slot *)g_network_out_of_band_sender)->link->out_of_band_consumer = 0;
+				g_network_out_of_band_sender->link->m_out_of_band_consumer = 0;
 				gateway->link = 0;
 			}
 			gateway->handler = 0;
-			gateway->messages = 0;
-			gateway->initialized = false;
+			gateway->codec_table = 0;
+			gateway->is_initialized[0] = false;
 		}
-		memset(g_network_message_registry, 0, 0x5a0);
+
+		// Close the connections before shutting down the packet link itself.
+		memset(g_network_message_registry, 0, sizeof(*g_network_message_registry));
 		c_packet_link *link = *(c_packet_link *const *)&g_network_packet_transport;
 		network_link_close_connections(link);
 		network_link_close(link);
-		((s_link_slot *)link)->out_of_band_consumer = 0;
-		((s_link_slot *)link)->initialized = false;
+		link->m_out_of_band_consumer = 0;
+		link->m_initialized = false;
 		memset(&g_network_configuration, 0, sizeof(g_network_configuration));
 		g_network_subsystems_running = false;
 		g_network_packet_transport = 0;

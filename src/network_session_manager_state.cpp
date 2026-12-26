@@ -2,7 +2,6 @@
 /* The lobby reads the session manager's current state to decide which actions are available. */
 
 #include "base_definitions.h"
-#include "globals.h"
 #include "party_and_match_sessions.h"
 #include "network_session_manager_state.h"
 

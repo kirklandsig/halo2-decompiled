@@ -5,36 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "model_name_lookup.h"
-
-struct s_model_variant
-{
-	string_handle name;
-	byte unknown04[0x34];
-};
-
-struct s_model_permutation
-{
-	string_handle name;
-	long unknown04;
-};
-
-struct s_model_region
-{
-	string_handle name;
-	long unknown04;
-	long permutation_count;
-	s_model_permutation *permutations;
-};
-
-struct s_model_name_lookup_view
-{
-	byte unknown00[0x50];
-	long variant_count;
-	s_model_variant *variants;
-	byte unknown58[0x18];
-	long region_count;
-	s_model_region *regions;
-};
+#include "model_tag.h"
 
 // An empty name selects the first variant if the model has one. An unknown name returns NONE.
 // @retail 0x16d180
@@ -44,7 +15,7 @@ long model_find_variant(long model_index, string_handle name)
 
 	if (model_index != NONE)
 	{
-		s_model_name_lookup_view *model = (s_model_name_lookup_view *)g_tag_instances[model_index & 0xffff].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 
 		if (name == _string_id_none)
 		{
@@ -77,11 +48,11 @@ long model_find_region(long model_index, string_handle name)
 
 	if (model_index != NONE && name != _string_id_none)
 	{
-		s_model_name_lookup_view *model = (s_model_name_lookup_view *)g_tag_instances[model_index & 0xffff].bytes;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
 
 		for (long i = 0; i < model->region_count; i++)
 		{
-			if (model->regions[i].name == name)
+			if (model->region_mappings[i].name == name)
 			{
 				result = i;
 				break;
@@ -100,8 +71,8 @@ long model_region_find_permutation(long region_index, long model_index, string_h
 
 	if (model_index != NONE && region_index != NONE && name != _string_id_none)
 	{
-		s_model_name_lookup_view *model = (s_model_name_lookup_view *)g_tag_instances[model_index & 0xffff].bytes;
-		s_model_region *region = &model->regions[region_index];
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+		s_model_region_mapping *region = &model->region_mappings[region_index];
 
 		for (long i = 0; i < region->permutation_count; i++)
 		{
