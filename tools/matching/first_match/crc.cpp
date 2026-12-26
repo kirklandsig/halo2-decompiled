@@ -1,18 +1,13 @@
-/*
-CRC.CPP: the LTCG feasibility spike's first match.
+/* The checksum of the game's memory blocks: the first functions of this project that came out as the original's bytes.
 
-Halo CE's crc.c from the punpckhdq/halo decompilation (a CC0 revision from
-before its 2026-10-17 change to AGPL-3.0), compiled as
-C++. With XDK 5849's compiler under LTCG (/O2 /GL /Gr), function_163c00 and
-function_163ba0 match the retail Halo 2 XBE at 0x163c00 and 0x163ba0:
+   The text is Halo CE's crc.c from the punpckhdq/halo decompilation (a CC0 revision from before its 2026-10-17 change
+   to AGPL-3.0), compiled as C++. With the compiler of XDK 5849 and link-time code generation both functions match:
 
-    python tools/matching/match.py "/O2 /Gr" spike/crc.cpp spike/crc_test.cpp -- \
-        "?function_163c00@@YIXPAK@Z=163c00" \
-        "?function_163ba0@@YIXPAKPBXJ@Z=163ba0"
+       python tools/matching/match.py "/O2 /Gr" tools/matching/first_match/crc.cpp \
+           tools/matching/first_match/crc_callers.cpp -- \
+           "?crc32_build_table@@YIXPAK@Z=163c00" "?crc32_add_bytes@@YIXPAKPBXJ@Z=163ba0"
 
-The loop counters must be short: with long ones the compiler unrolls
-function_163c00's inner loop.
-*/
+   The loop counters are short to match the original's code: with long ones the compiler unrolls the inner loop. */
 
 typedef unsigned char byte;
 
@@ -23,15 +18,15 @@ enum
 	CRC32_POLYNOMIAL = 0xEDB88320
 };
 
-static void function_163c00(unsigned long *crc_table);
+static void crc32_build_table(unsigned long *crc_table);
 
-void function_x86aaf2(
+void crc32_begin(
 	unsigned long *crc_reference)
 {
 	*crc_reference = CRC_NEW;
 }
 
-void function_163ba0(
+void crc32_add_bytes(
 	unsigned long *crc_reference,
 	void const *buffer,
 	long buffer_size)
@@ -45,7 +40,7 @@ void function_163ba0(
 
 	if (!crc_table_built)
 	{
-		function_163c00(crc_table);
+		crc32_build_table(crc_table);
 		crc_table_built = true;
 	}
 
@@ -62,7 +57,7 @@ void function_163ba0(
 	*crc_reference = crc;
 }
 
-static void function_163c00(
+static void crc32_build_table(
 	unsigned long *crc_table)
 {
 	short table_index;

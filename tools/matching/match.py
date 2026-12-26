@@ -26,7 +26,9 @@ from xbe import ROOT, Xbe, retail_xbe_path, xdk_dir
 USAGE = """Builds source files with the XDK 5849 compiler under link-time code
 generation, then compares functions with the retail XBE.
 
-For project work, use tools/check.py, which builds src/ and checks every marked function. This script is for quick experiments like spike/.
+For project work, use tools/check.py, which builds src/ and checks every
+marked function. This script is for quick experiments like
+tools/matching/first_match/.
 
     python tools/matching/match.py "<cl flags>" <source.cpp> [...] [-- <symbol>=<retail va> ...]
 

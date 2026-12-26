@@ -28421,6 +28421,16 @@ file	src/s3tc_color.cpp	src/compressed_block_color.cpp
 file	include/s3tc_color.h	include/compressed_block_color.h
 file	include/sound_permutation_reference.h	include/sound_permutation_choice.h
 file	include/solver_validation_31c540.h	include/havok_solver_startup.h
+file	docs/plans/2026-10-01-project-setup.md	docs/history/2026-10-01-project-setup-plan.md
+file	docs/specs/2026-10-01-project-setup-design.md	docs/history/2026-10-01-project-setup-design.md
+file	spike/crc.cpp	tools/matching/first_match/crc.cpp
+file	spike/crc_test.cpp	tools/matching/first_match/crc_callers.cpp
+file	spike/unknown_0259d0.cpp	tools/matching/first_match/distance_and_random.cpp
+file	spike/unknown_0259d0_test.cpp	tools/matching/first_match/distance_and_random_callers.cpp
+file	spike/unknown_123b30.cpp	tools/matching/first_match/game_state_memory.cpp
+file	spike/unknown_123b30.h	tools/matching/first_match/game_state_memory.h
+file	spike/unknown_123b30_o2.cpp	tools/matching/first_match/game_state_memory_callers_fast.cpp
+file	spike/unknown_123b30_os.cpp	tools/matching/first_match/game_state_memory_callers_small.cpp
 identifier	actor_behavior_vehicle_charge_control	actor_behavior_vehicle_charge_update_controls
 identifier	g_actor_behavior_vehicle_charge	g_actor_behavior_vehicle_charging
 identifier	ai_set_blind	ai_set_blindness

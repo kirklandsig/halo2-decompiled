@@ -1,4 +1,4 @@
-/* UNKNOWN_123B30.H: the spike's view of the game state allocator */
+/* The allocator of the game state, as far as this experiment needs it. */
 
 typedef unsigned char byte;
 
@@ -12,5 +12,5 @@ struct s_game_state_globals
 
 extern s_game_state_globals game_state_globals;
 
-void *function_123d40(char const *name, char const *type, long size);
+void *game_state_reserve_block(char const *name, char const *type, long size);
 void *game_state_malloc_aligned(char const *name, char const *type, long size, long alignment_bits);

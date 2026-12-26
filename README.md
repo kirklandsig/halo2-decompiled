@@ -269,10 +269,11 @@ source. We know of no earlier project that has matched such a build.
 
 So the work runs in stages:
 
-1. **Feasibility spike (done).** Rebuild retail functions with the XDK 5849
+1. **A first match (done).** Rebuild retail functions with the XDK 5849
    compiler in LTCG mode, and find out whether their bytes can be matched.
    They can: custom calling conventions, deleted arguments and inlining
-   decisions all reproduce. The test sources are in `spike/`.
+   decisions all reproduce. The test sources are in
+   [tools/matching/first_match/](tools/matching/first_match/README.md).
 2. **Project set-up (done).** The function inventory, the build with each
    source file's flags, the checker and the ready queue.
 3. **Decompilation (done).** All 11,326 of the game's functions match, from
