@@ -1473,7 +1473,8 @@ It holds which build this is, the settings you changed, the last two games' logs
 the check of this PC found. You can read all of it before you send it. Your name, this PC's
 name, your folders, network addresses and serial numbers were taken out: words in brackets,
 such as (user), (home) and (address 1), stand where they were. Nothing in it comes out of
-the game's files. Should you see a name in it that you don't want to send, delete it.
+the game's files, but for a few numbers of your map packs: sizes, versions and the maps' own
+numbers. Should you see a name in it that you don't want to send, delete it.
 
 Made on $(date '+%Y-%m-%d at %H:%M') by make-report.sh.
 

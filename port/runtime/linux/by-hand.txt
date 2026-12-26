@@ -103,9 +103,9 @@ system and desktop you have, and whether you log in to Wayland or X11.
      Seen:
 
  19. Map packs of your own. If you own map packs, put them into a folder
-     content beside the maps folder, one folder for each, and start a custom
-     game. Each pack's map is in the list with its name and its picture, and a
-     match on it goes to its end. If one is missing or its match does not
-     begin, make report.txt with make-report.sh and send it: it says what is
-     wrong with which pack.
+     content beside the maps folder, one folder with all its files for each,
+     and start a custom game. Every map of each pack is in the list with its
+     name and its picture, and a match on it goes to its end. If one is missing
+     or its match does not begin, make report.txt with make-report.sh and send
+     it: it says what is wrong with which pack.
      Seen:

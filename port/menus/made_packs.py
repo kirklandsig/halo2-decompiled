@@ -1,10 +1,12 @@
 """Makes map packs for the tests of the game's own map packs, from the player's own files.
 
-A pack here is what the game reads (src/multiplayer_map_packages.cpp): a folder with a file `patch.lvl`, which says
-what the map is called and shows its picture, and the map's own file. The map is a copy of one of the player's own
-multiplayer maps under a made-up name, so a match on it can be played; its `patch.lvl` is made up as a whole. Nothing
-of the game's is printed or kept: whoever makes a pack makes it in a folder of its own and deletes that at the end
-(packs.py)."""
+A pack with one map is what the game reads (src/multiplayer_map_packages.cpp): a folder with a file `patch.lvl`, which
+says what the map is called and shows its picture, and the map's own file. A pack with several maps is what a player
+told us of real ones: a `patch_v3.lvl` with as many bytes as a `patch.lvl` for each map, and a `patch.lvl` for a map
+that is not there. That such a file holds just those, one behind the other, is a guess (port/runtime/README.md, "Map
+packs"). The maps are copies of the player's own multiplayer maps under made-up names, so a match on them can be played;
+the other files are made up as a whole. Nothing of the game's is printed or kept: whoever makes a pack makes it in a
+folder of its own and deletes that at the end (packs.py)."""
 import binascii
 import os
 import struct
@@ -15,6 +17,7 @@ PATCH_BYTES, LANGUAGES = 0x2d3fc, 9
 SUM_AT, KIND_AT, PATH_AT, ID_AT = 0x4, 0x8, 0xc, 0x10c
 NAMES_AT, NAME_BYTES, TEXTS_AT, TEXT_BYTES = 0x114, 0x40, 0x354, 0x100
 ORDER_AT, FLAGS_AT, TEAMS_AT, PICTURE_AT = 0xc54, 0xc58, 0xc5c, 0xc6c
+NOBODYS_ID = 79999                          # the map that a pack with several maps names in its patch.lvl
 HIDDEN = 1                                  # the flag of a map that the menu hides until the campaign's last level
 PICTURE_ROW, PICTURE_ROWS = 0x370, 207      # 220 points of 4 bytes, and the rows
 
@@ -62,6 +65,16 @@ def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_M
     total = binascii.crc32(data) ^ 0xffffffff
     struct.pack_into("<I", data, SUM_AT, total if good_sum else total ^ 1)
     return bytes(data)
+
+
+def write_several(folder, patches, front=b"", cut=0):
+    """The files of a pack with several maps but for the maps: a patch.lvl's bytes for each in PATCHES. FRONT: bytes before
+    the first; CUT: how many are missing at the end."""
+    data = front + b"".join(patches)
+    write(os.path.join(folder, "patch_v3.lvl"), data[:len(data) - cut])
+    write(os.path.join(folder, "patch.lvl"), patch(NOBODYS_ID, "nobodys_map", "Nobody's map", -1000))
+    for name in ("ContentImage.xbx", "contentmeta.xbx"):
+        write(os.path.join(folder, name), b"the console's own page has these, and the game never reads them")
 
 
 def write(path, data):

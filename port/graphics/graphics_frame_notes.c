@@ -338,6 +338,8 @@ static void port_frame_notes_vertices(struct port_notes *file)
 		PORT_NOTE(file, "vertex blocks run by their program's own code (HALO2_PORT_VERTEX_CODE), programs written, found "
 			"again when loaded, refused, with the check blocks run by the loops too and compared, and different\t"
 			"%lu, %lu, %lu, %lu, %lu, %lu\n", code[0], code[1], code[2], code[3], code[4], code[5]);
+		PORT_NOTE(file, "vertex blocks that code gave back, for the loops to run again\t%lu\n",
+			port_program_code_again_count());
 	}
 	{
 		unsigned long draws, checked, different;

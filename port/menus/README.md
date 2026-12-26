@@ -347,17 +347,20 @@ slower than the clock's on a machine too slow for them. `idle-film` holds the ga
     python3 port/menus/packs.py --windows       # on the Windows program
 
 `packs.py` plays the game's own map packs ([port/runtime/README.md](../runtime/README.md), "Map packs"). It makes them
-with `made_packs.py` in a private temporary folder: a copy of one of your own maps under a made-up name, and a
-`patch.lvl` that is made up as a whole. The folder goes at the end, with every copy of a map in it. The logs stay in
-`build/menus/packs`. The scripted gamepad waits for each screen, so a case takes one to four minutes.
+with `made_packs.py` in a folder of its own in `build/menus/packs`: copies of your own maps under made-up names, and
+files `patch.lvl` and `patch_v3.lvl` that are made up as a whole. The folder goes at the end, with every copy of a map in
+it. The logs stay. The scripted gamepad waits for each screen, so a case takes one to four minutes.
 
 | Case | What it plays |
 | --- | --- |
 | `whole` | a good pack beside the maps, in a folder with dots and spaces in its name: its place and its picture in the list, two matches for two players, the way back to the main menu |
+| `several` | a pack with five maps and one with two, with the files that a player told us of: all in the list, a match on the second, back to the main menu, and one on the fifth |
+| `several-faults` | such packs with bytes in front of the first record, with a bad record among good ones, and with a file cut in the middle of a record: the menu's dialog, and matches on the good ones |
 | `replaced` | another map in the place of the pack's between two starts: the game plays the new one, not its copy of the old |
 | `faults` | a pack for each fault, one that the list hides and one a folder deeper: the menu's dialog, a lobby that does not start the map, a match on a map of another build, and the good one |
 | `sixty` | more packs than the menu has places for |
 | `link` | system link with the same pack in folders of different names |
+| `link-several` | system link with the same pack of five maps in folders of different names: a match on the second and one on the fifth |
 | `link-lacking` | system link where the guest lacks the pack: no match on it, and then one on a map of the disc |
 
 ## One tap, one move

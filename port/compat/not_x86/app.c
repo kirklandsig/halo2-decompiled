@@ -110,7 +110,7 @@ static int start_monitor(const struct port_setting_pair *settings, size_t count)
 	if (!copy_settings(settings, count))
 		return 0;
 	app.progress = (struct port_progress){.state = PORT_STARTING};
-	app.last[0] = 0;
+	app.last[0] = app.kept[0] = 0;
 	app.pause = app.stop = app.worker_failed = 0;
 	app.began = port_monotonic_ns();
 	app.pause_start = app.paused_duration = 0;
@@ -212,12 +212,20 @@ int port_stop(void)
 
 void port_last(char *text, size_t size)
 {
+	const char *parts[] = {app.kept, app.last};
 	pthread_mutex_lock(&app.lock);
 	if (size)
 	{
-		size_t length = strlen(app.last);
-		size_t copy = length < size ? length : size - 1;
-		memcpy(text, app.last + length - copy, copy + 1);
+		size_t skip = strlen(app.kept) + strlen(app.last);
+		skip = skip < size ? 0 : skip - size + 1;
+		for (int i = 0; i < 2; i++)
+		{
+			size_t length = strlen(parts[i]), out = skip < length ? skip : length;
+			memcpy(text, parts[i] + out, length - out);
+			text += length - out;
+			skip -= out;
+		}
+		*text = 0;
 	}
 	pthread_mutex_unlock(&app.lock);
 }

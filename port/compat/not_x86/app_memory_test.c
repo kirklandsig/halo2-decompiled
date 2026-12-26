@@ -15,6 +15,7 @@
 static const unsigned none __attribute__((used, section("game_starts")));
 static char sample[] = "test";
 extern char *port_app_text;
+extern FILE *port_app_stderr;
 uint32_t record[2] __asm__("?g_46fbf0~~3PADA") = {0, 0x12345678};
 void port_app_files_close(void) {}
 void port_app_drives_close(void) {}
@@ -201,6 +202,16 @@ static void check_pause(void)
 	puts("PASS pause waits for the save");
 }
 
+static void check_kept_lines(void)
+{
+	port_app_keep("the lines of a first look\n");
+	port_app_keep("the lines of the last one\n");
+	fputs("a line of the game's\n", port_app_stderr);
+	CHECK(!strcmp(session->kept, "the lines of the last one\n"));
+	CHECK(strstr(session->last, "a line of the game's") && !strstr(session->last, "the lines of"));
+	puts("PASS lines that are to stay have a place of their own");
+}
+
 int port_low_main(int argc, uint32_t *argv)
 {
 	pthread_t thread;
@@ -212,6 +223,7 @@ int port_low_main(int argc, uint32_t *argv)
 	check_clocks();
 	check_gap();
 	check_pause();
+	check_kept_lines();
 	/* The run ends as a worker fails while the game's own thread waits. */
 	CHECK(!port_app_pthread_create(&thread, NULL, failed_worker, NULL));
 	pthread_mutex_lock(&lock);

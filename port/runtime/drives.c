@@ -176,7 +176,7 @@ static void port_say(const char *line)
 }
 
 /* a folder's name as the player knows it */
-static void port_shown(const char *folder, char *shown, size_t size)
+void port_shown(const char *folder, char *shown, size_t size)
 {
 	snprintf(shown, size, "%s", folder);
 #ifdef _WIN32

@@ -74,6 +74,22 @@ static ssize_t note(void *unused, const char *text, size_t size)
 	return size;
 }
 
+/* Whole lines that a player's report needs however long the game went on
+   behind them. They take the place of the ones kept before. */
+void port_app_keep(const char *text)
+{
+	pthread_mutex_lock(&session->lock);
+	snprintf(session->kept, sizeof(session->kept), "%s", text);
+	pthread_mutex_unlock(&session->lock);
+	flockfile(port_app_stderr);
+#ifdef __ANDROID__
+	log_text(text, strlen(text));
+#else
+	fputs(text, stderr);
+#endif
+	funlockfile(port_app_stderr);
+}
+
 void port_request_end(int status)
 {
 	pthread_mutex_lock(&session->lock);

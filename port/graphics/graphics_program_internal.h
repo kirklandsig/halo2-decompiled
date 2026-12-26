@@ -4,7 +4,8 @@
 #ifndef PORT_GRAPHICS_PROGRAM_INTERNAL_H
 #define PORT_GRAPHICS_PROGRAM_INTERNAL_H
 
-#include <xmmintrin.h>
+#include <emmintrin.h>
+#include <math.h>
 
 #include "graphics_pixel.h"
 
@@ -144,6 +145,55 @@ void port_program_rows_forget(void);
    (what is its own); returns whether the program writes the fog */
 int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
 	struct port_vertex_out *const outs[], int groups);
+
+/* Whether a step takes only the exponents of its exponential or logarithm (scalar operations 5 and 6; PARTS: x 8 to w 1):
+   2 to the power of floor(X), or floor(log2 |X|), in x, what is left over in y, 1 in w; not the real power in z */
+static inline int port_row_exponent_only(int scalar_op, unsigned parts)
+{
+	return (scalar_op == 5 || scalar_op == 6) && !(parts & 2u);
+}
+
+/* That step for a group of X: the numbers are X's own exponent and its other bits, so four are made at once with no call
+   of the C library. The game's invisible figures have three such steps at every corner, mostly a logarithm of 0 (minus
+   infinity) and two to that power (0). The library's way, port_program_scalar, makes all four parts: what is left over of
+   minus infinity is no number, and though nothing takes it, the block was run a second time for it (port_row_code_run).
+   0 is returned where a lane has to go the library's way: it is too large or small, no number, or so near below a power
+   of two that the library's logarithm rounds up to it. Everywhere else both ways are the same, bit for bit */
+static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m128 result[4])
+{
+	__m128 const one = _mm_set1_ps(1.0f), sign = _mm_set1_ps(-0.0f), below_all = _mm_set1_ps(-INFINITY);
+	__m128i const bias = _mm_set1_epi32(127);
+	if (scalar_op == 5)
+	{
+		__m128 const nothing = parts & 4u ? _mm_setzero_ps() : _mm_cmpeq_ps(x, below_all);
+		__m128 const inside = _mm_and_ps(_mm_cmpge_ps(x, _mm_set1_ps(-126.0f)), _mm_cmplt_ps(x, _mm_set1_ps(128.0f)));
+		__m128 whole;
+		if (_mm_movemask_ps(_mm_or_ps(inside, nothing)) != 15)
+			return 0;
+		x = _mm_andnot_ps(nothing, x);
+		whole = _mm_cvtepi32_ps(_mm_cvttps_epi32(x));
+		whole = _mm_sub_ps(whole, _mm_and_ps(_mm_cmpgt_ps(whole, x), one));
+		result[0] = _mm_castsi128_ps(_mm_slli_epi32(_mm_add_epi32(_mm_cvttps_epi32(whole), bias), 23));
+		result[0] = _mm_andnot_ps(nothing, result[0]);
+		result[1] = _mm_andnot_ps(sign, _mm_sub_ps(x, whole));
+	}
+	else
+	{
+		__m128 const size = _mm_andnot_ps(sign, x), zero = _mm_cmpeq_ps(x, _mm_setzero_ps());
+		__m128i const bits = _mm_castps_si128(size), rest = _mm_and_si128(bits, _mm_set1_epi32(0x7fffff));
+		__m128 const inside = _mm_and_ps(_mm_cmpge_ps(size, _mm_set1_ps(1.17549435e-38f)),
+			_mm_castsi128_ps(_mm_cmpgt_epi32(_mm_set1_epi32(0x7f800000), bits)));
+		/* (a 65,536th below a power of two; the logarithm rounds up from a 300,000th on at the most) */
+		__m128 const clear = _mm_and_ps(inside, _mm_castsi128_ps(_mm_cmpgt_epi32(_mm_set1_epi32(0x7fff00), rest)));
+		if (_mm_movemask_ps(_mm_or_ps(clear, zero)) != 15)
+			return 0;
+		result[0] = _mm_cvtepi32_ps(_mm_sub_epi32(_mm_srli_epi32(bits, 23), bias));
+		result[0] = _mm_or_ps(_mm_and_ps(zero, below_all), _mm_andnot_ps(zero, result[0]));
+		result[1] = _mm_or_ps(_mm_castsi128_ps(rest), one);
+	}
+	result[2] = result[3] = one;
+	return 1;
+}
 
 /* ---- the plan as machine code (graphics_program_code.c) ---- */
 

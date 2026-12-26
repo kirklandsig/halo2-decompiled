@@ -388,8 +388,10 @@ return zero on success and -1 on failure. Status and text can be read at any tim
   If a worker fails and the game cannot finish within three seconds of a
   stop request, stop returns -1. Keep the library loaded until a retry succeeds.
   Teardown discards unfinished save replacements after the workers leave.
-* `port_last(buffer, size)` copies the tail of the game's diagnostics, including
-  a terminating zero if size permits. Use 4096 bytes to get all that is kept.
+* `port_last(buffer, size)` copies the lines on the player's map packs, which stay
+  however long the game goes on, and the tail of the game's diagnostics,
+  including a terminating zero if size permits. Use `PORT_LAST_BYTES` to get all
+  that is kept.
 
 Only calls inside the embedded link get private allocation and thread functions.
 The app searches for the image, heap blocks and individual stacks below

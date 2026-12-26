@@ -32,10 +32,12 @@ enum
 	PORT_V_SELECT,                      /* a's bits where set: b, else c */
 	PORT_V_ROW_AT,                      /* the constant at imm + the address in lane b of a */
 	PORT_V_TRN1S, PORT_V_TRN2S, PORT_V_TRN1D, PORT_V_TRN2D,
-	PORT_V_CALL,                        /* scalar operation imm (5 to 7) on the parts a, b, c, d; no value of its own */
+	PORT_V_CALL,                        /* scalar operation imm (5 to 7) on the parts a, b, c, d; no value of its own.
+	                                       With PORT_V_EXPONENT only the exponents are taken: the parts from bit 4 on */
 	PORT_V_RESULT                       /* part imm of the call a's result */
 };
 
+#define PORT_V_EXPONENT 8
 #define PORT_V_MOST 12000
 #define PORT_V_REGISTERS 30
 #define PORT_V_NAN 30                   /* the two running maxima */
@@ -300,7 +302,8 @@ static void port_values_from_plan(struct port_state *s, int count)
 			else
 			{
 				/* (imm keeps each call apart from another with the same parts) */
-				int const call = port_value_make(PORT_V_CALL, c[0], c[1], c[2], c[3], step->scalar_op);
+				int const call = port_value_make(PORT_V_CALL, c[0], c[1], c[2], c[3], step->scalar_op |
+					(port_row_exponent_only(step->scalar_op, want) ? PORT_V_EXPONENT | (int)want << 4 : 0));
 				for (i = 0; i < 4; i++)
 					scalar[i] = port_v1(PORT_V_RESULT, call, i);
 			}
@@ -465,6 +468,19 @@ static void port_row_code_library(float *group, unsigned op)
 			scratch[i * (PORT_ROW_PLACE(1) / 4) + l] = result[l][i];
 }
 
+/* the same where only the exponents are taken: step is the operation and, from its fifth bit on, the parts */
+static void port_row_code_exponent(float *group, unsigned step)
+{
+	float *const scratch = group + PORT_ROW_SCRATCH * (PORT_ROW_PLACE(1) / 4);
+	__m128 result[4];
+	int i;
+	if (!port_row_exponent((int)(step & 7), step >> 4, _mm_loadu_ps(scratch), result))
+		port_row_code_library(group, step & 7);
+	else
+		for (i = 0; i < 4; i++)
+			_mm_storeu_ps(scratch + i * (PORT_ROW_PLACE(1) / 4), result[i]);
+}
+
 /* ---- the registers ---- */
 
 static int port_value_next_use(int k)
@@ -609,7 +625,8 @@ static void port_value_emit(int k)
 		port_a64_q(PORT_A64_STR_Q, PORT_V_NAN + 1, PORT_A64_SP, 16);
 		port_a64(0xaa1303e0u);                  /* mov x0, x19 */
 		port_a64_word(1, (uint32_t)v->imm);
-		port_a64_address(16, (void const *)(uintptr_t)&port_row_code_library);
+		port_a64_address(16, (void const *)(uintptr_t)(v->imm & PORT_V_EXPONENT ? &port_row_code_exponent :
+			&port_row_code_library));
 		port_a64(0xd63f0200u);                  /* blr x16 */
 		port_a64_bases();
 		port_a64_q(PORT_A64_LDR_Q, PORT_V_NAN, PORT_A64_SP, 0);

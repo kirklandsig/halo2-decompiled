@@ -65,7 +65,7 @@ start several times, `player_checks.py` the ways a desktop starts the program, a
 | `memory_test.cpp` | blocks, the physical memory, one block at two addresses, written code |
 | `places_test.cpp` | something put into a fixed place before the program's first instruction |
 | `console_test.cpp` | settings, saved games, two copies at one save, signatures, launching |
-| `map_packs_test.cpp` | made-up packs in both places: good, one folder deeper, twice the same, one of each fault, more than the menu has places for; the log's line |
+| `map_packs_test.cpp` | made-up packs in both places: with one map and with several, one folder deeper, twice the same, one of each fault, more than the menu has places for; the log's lines |
 | `drives_test.cpp` | a full disk, a forbidden folder, a drive pulled out, a second copy, one folder for several drives; what the player is told when the game wants room for a save |
 | `finish_test.cpp` | the program's end in the middle of a save |
 | `saves_test.cpp`, `saves_test.py` | a save, its first one and a new name for one: the program ended at each call of the host, the PC's power gone at each (what was not flushed is lost, on Linux also the names), the disk full from each call on, a name or a new file another program holds, ends at any moment (`test.py --kills N`: how many) |
@@ -259,7 +259,7 @@ The game names files by console paths (`d:\maps\%s.map`, `z:\preferences.dat`, `
 | the root, Linux | `$HALO2_PORT_ROOT`; else `$XDG_DATA_HOME/halo2-port`, where that is a whole path; else `$HOME/.local/share/halo2-port`; with no `HOME`, the home in the system's list of users; for a user with no home at all, `.local/share/halo2-port` in the folder the program is in, which one line says |
 | the root, Windows | `%HALO2_PORT_ROOT%`; else `%LOCALAPPDATA%\halo2-port`; where that variable is missing, the folder Windows itself names for it; where Windows names none, `halo2-port` in the folder the program is in, which one line says. A player's start sets the first when a folder `drives` is beside the program |
 | drive `X:` | `<root>/x`, or `$HALO2_PORT_DRIVE_X` |
-| `t:\content\NAME`, with a name the game got from its search for map packs | that pack's folder, wherever the player has put it ("Map packs") |
+| `t:\content\NAME`, with a name the game got from its search for map packs | that map's pack, wherever the player has put it; its `patch.lvl` is that map's part of the pack's file ("Map packs") |
 | a path with no drive | on `d:`, the title's own drive |
 | `\`, `.` and `..` | `/`; dropped; one level up, never above the drive's folder |
 | a name that is not there as it is written | on Linux the name in that folder that matches it without regard to case; the folder's list serves for a second, since the game asks for 28 missing names in a row at each start. Windows finds it itself |
@@ -331,27 +331,42 @@ whose name is spoiled is not listed, and its files stay.
 
 The game reads downloaded map packs by itself: at each start of its menu it asks for the packages on `t:`, reads
 `patch.lvl` from each, and puts the package's map into a free place of the menu's list. `map_packs.c` answers that
-search with what a player already has. Nothing is downloaded.
+search with what a player already has. Nothing is downloaded, and nothing is written.
 
-- **A pack** is a folder with a `patch.lvl` in it. It lies in a folder `content`, beside the player's `maps` folder or
-  in the folder of `t:`, or one folder deeper. A folder with no `patch.lvl` in or under it goes to the game too, which
-  then says on its main menu that something is wrong, as it does for one that it refuses.
-- **Its name for the game** is made of its map's number, as in `t:\content\0001117d`, whatever the folder is called.
-  The game ends a map's path at the first dot, and in a system link match the host sends that path to the others, so
-  the same pack must have the same path on every machine. Two packs with one map: the first counts.
-- **The game's list** has 50 places, of which the disc's maps take 12. A pack beyond the 38 left is refused.
-- **The flag that hides a map** in the list until a player has reached the campaign's last level is in `patch.lvl`, as
+- **A package**, for the game, is one map: a folder with a `patch.lvl` and the map's file. `patch.lvl` has 185,340
+  bytes (0x2d3fc): its type (2), its sum, its kind (1), the map's path and number, its words, its flags and a picture.
+- **A pack**, for a player, is a folder with a `patch.lvl` or a `patch_v3.lvl` in it, or both. It lies in a folder
+  `content`, beside the player's `maps` folder or in the folder of `t:`, or one folder deeper.
+- **A pack with several maps** has a `patch_v3.lvl`, which this version of the game does not know. In the four such
+  packs that a player told us of, its size, as a phone rounds it, is that of a `patch.lvl` for each map of the pack, and
+  the `patch.lvl` beside it names one and the same map, which is in none of them. Nobody here has seen inside one. So the
+  runtime takes nothing for granted: it looks for records, 185,340 bytes with the type, the kind and the sum that the
+  game asks for, wherever in the file they begin. For each one whose map file is in the folder the game gets a package.
+  Its `patch.lvl` is that part of the file (`port_map_pack_start`). The `patch.lvl` beside such a file is passed over.
+- **A package's name for the game** is made of its map's number, as in `t:\content\0001117d`, whatever the folder is
+  called. The game ends a map's path at the first dot, and in a system link match the host sends that path to the
+  others, so the same map must have the same path on every machine. Two packs with one map: the first counts.
+- **What cannot be used** is told in the game's own way: for a pack with such a fault the game gets one more package,
+  with nothing in it, and its main menu says that something is wrong.
+- **The game's list** has 50 places, of which the disc's maps take 12. A map beyond the 38 left is refused. One with the
+  number of a map that is there takes that one's place.
+- **The flag that hides a map** in the list until a player has reached the campaign's last level is in the record, as
   for one of the disc's own maps. It does not say that a map was downloaded.
-- **The log** has one line, again only when it has changed: how many packs there are, and what is wrong with which:
+- **The log** has a line for all, one for each pack, and one for each record and for whatever else is in the pack's
+  file, again only when something has changed:
 
-      port runtime: map packs: 3 found, 2 of them good. Pack 2: its map is cut short. The folders: 2 is ...
+      port runtime: map packs: 1 found with 2 maps, 1 of them good.
+      port runtime: map packs: pack 1: patch_v3.lvl has 370680 bytes (2 records and 0 bytes), patch.lvl has 185340 and is passed over; 2 map files. The folder: ...
+      port runtime: map packs: pack 1, byte 0: type 2, kind 1, sum right, map 70001. Its file has 52428800 bytes, version 8, this game's build, goes with the shared files here. The menu lists it.
+      port runtime: map packs: pack 1, byte 185340: type 2, kind 1, sum right, map 70002. Its file has 44040192 bytes, version 8, this game's build, needs a shared.map 204 days newer than the one here. The menu lists it. No match on it can begin.
 
-  The faults are of three kinds: the `patch.lvl` (missing, cut short, damaged, of another version or kind), the map's
-  file (missing, cut short, larger than the game takes) and the map itself (another version of the map files, another
-  build of the game, made for other shared map files). The menu lists a map with a fault of the last two kinds all
-  the same, as on the console. Its lobby then says that the map could not be loaded, or the match ends as it begins.
-  A sum of the whole map takes long, so a damaged one is named only once the game has given it up
-  (`port/link/data_folder.c`).
+  A file that holds something else says so: `byte 0: 371320 bytes are no record: type 2, kind 1, sum right for 185660
+  bytes` would be one with longer records. The menu lists a map with a fault of its own all the same, as on the console.
+  Its lobby then says that the map could not be loaded, or the match ends as it begins. A sum of the whole map takes
+  long, so a damaged one is named only once the game has given it up (`port/link/data_folder.c`). There is room for some
+  70 lines; the first says how many are left out. The Android app keeps them apart from its short log (`port_app_keep`).
+- **A report** has all of these lines without the folders' names, which stand at the ends of their lines for that. It
+  has numbers of a pack and none of its words: neither a map's name nor which other build a map is of.
 - Nobody has tried yet whether the packs that came with the game's later updates run on the disc's version.
 
 `python3 port/menus/packs.py` plays packs made from the player's own maps, good and bad ones, from the menu to a match
