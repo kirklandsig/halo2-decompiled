@@ -2,7 +2,7 @@
 import math
 import struct
 
-from driver import fight, geometry, shooting, watches
+from driver import fight, geometry, look, shooting, watches
 from driver.levels import level3
 from tests.common import AHEAD, ORIGIN, check, facing, fighter, walk_of
 
@@ -82,7 +82,7 @@ def fight_steps():
             d.s["fight"]["step"]["t0"] == 1000, sent
     assert d.fight(1.1, 1032, ORIGIN, facing(150)) and d.s["fight"]["blocked"] == 1 and len(feet(sent)) == 2, sent
     d.fight_end(1040, "the test")
-    assert sent[-2:] == ["+0 stick right 0 0", "+0 stick left 0 0"], sent
+    assert sent[-4:] == ["+0 drop", "+0 up right-trigger", *look.LET_GO[1:]], sent
     assert d.fight(1.2, 1300, ORIGIN, facing(150)) and "step" in d.s["fight"]
     d.fight_end(1301, "the shield is low")
     assert sent[-1] == "+0 stick right 0 0", "a retreat's first push is taken back"
@@ -97,6 +97,21 @@ def fight_steps():
     for tick, step in ((1000, None), (1016, None), (1031, (1.0, 0.0)), (1042, None), (1048, (-1.0, 0.0))):
         del sent[:]
         assert d.fight(1.0, tick, ORIGIN, AHEAD) and feet(sent) == ([step] if step else []), (tick, sent)
+
+
+@check
+def fight_step_ends():
+    """The stick is let go of in the first look after a step under fire that no other follows, and only there: each look
+    takes back what the one before it had still to send, the step's own end too."""
+    d, sent, _ = fighter([(0, 60, 3, (6.0, 0.0, 0.25))])
+    for tick, hit, moves in ((1000, 1000, True), (1008, 1000, True), (1017, 880, False), (1021, 880, None)):
+        d.s["hit_at"] = hit
+        del sent[:]
+        assert d.fight(tick / 30.0, tick, ORIGIN, AHEAD), sent
+        while "+0 drop" in sent:
+            del sent[:sent.index("+0 drop") + 1]
+        now = [l for l in sent if l.startswith("+0 stick left ")]
+        assert len(now) == (moves is not None) and bool(feet(now)) == bool(moves), (tick, sent)
 
 
 @check

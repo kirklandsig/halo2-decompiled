@@ -6,6 +6,7 @@ from driver import levels
 from driver.enemies import AT_ITS_BACK
 from driver.geometry import flat
 from driver.levels import level3, level7
+from driver.look import LET_GO
 
 FAR = 14.0                  # how far a fight goes after some lives lost at once (set_backs.py, early)
 # and how near one that does not see the unit is fired at before a room full of them: farther off the shots hit little
@@ -176,7 +177,7 @@ class Fight:
         s = self.s
         f = s["fight"] = dict({k: f[k] for k in KEPT if k in f}, on=True, since=tick, bursts=0, pushes=0, none=0,
                               at_it=0, blows=0, steps=0, dodges=0, foes0=len(self.foes()))
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.send(LET_GO)
         for k in ("turn", "pending", "climb", "rested"):
             s.pop(k, None)
         self.log("%.1f s t%d: a fight begins at %s: %d enemies within %.1f, the nearest %.1f away%s" % (
@@ -198,18 +199,18 @@ class Fight:
         return None
 
     def fight_end(self, tick, why):
-        """The fight is over, if there is one: the trigger and the sticks let go."""
+        """The fight is over, if there is one: the trigger and the sticks let go, with what the last sample had still to
+        send. A retreat has let them go before, and its first push is on its way."""
         s, f = self.s, self.s.get("fight")
         if not f or not f.get("on"):
             return
         f.update(on=False, rest_until=tick + REST, ended=tick)
         f.pop("aim", None)
-        if s.get("trigger"):
-            s["trigger"] = False
-            self.send(["+0 up right-trigger"])
-        # (a retreat has made its first push already: the move stick is its own)
-        step = f.pop("step", None)
-        self.send(["+0 stick right 0 0"] + (["+0 stick left 0 0"] if step and why != "the shield is low" else []))
+        f.pop("step", None)
+        if why == "the shield is low":
+            self.send(["+0 " + line for _, line in self.let_go()] + ["+0 stick right 0 0"])
+        else:
+            self.send(LET_GO)
         now = self.foes()
         self.log("t%d the fight ends (%s): %d ticks, %d bursts (%.2f of body and shield taken), %d blows, %d steps "
                  "away, %d look pushes; enemies read %d at its start, %d now, its last target's record %s; %s; %d "

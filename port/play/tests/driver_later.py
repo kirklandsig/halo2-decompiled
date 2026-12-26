@@ -49,6 +49,7 @@ def later_goals():
     assert later.level_of("none") is None
     drive = load_drive()
     assert [drive.parse_opts(["resume=%s" % g])["resume"] for g in (7002, "lift9")] == [7002, "lift9"]
+    assert drive.parse_opts(["save_at=cut7, 4067"])["save_at"] == "cut7,4067"
 
 
 def check_step(name, what, rest):
@@ -85,14 +86,14 @@ def later_waits():
 
 @check
 def later_lists_by_level():
-    """What else a level names: its switches between structures, the volumes that count at once, the lines and the edges
+    """What else a level names: its switches between structures, the volumes that count at once, the middle lines
     of goals it has, and columns that carry upwards."""
     for count, lv in later.LEVELS.items():
         switches = lv["switches"]
         assert all(0 <= v < count and a != b for v, a, b in switches), count
         assert len({st for _, a, b in switches for st in (a, b)}) > 1, count
         assert all(isinstance(g, int) and g in lv["goals"] for g in lv.get("at once", ())), count
-        assert set(lv.get("middle", {})) <= set(lv["waits"]) and set(lv.get("edges", ())) <= set(lv["goals"]), count
+        assert set(lv.get("middle", {})) <= set(lv["waits"]), count
         for st, columns in lv.get("carried", {}).items():
             assert isinstance(st, int) and all(b[2] > a[2] + 1.0 and math.dist(a[:2], b[:2]) < 2.0
                                                for a, b in columns), (count, columns)

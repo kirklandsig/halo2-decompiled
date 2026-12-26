@@ -6,7 +6,7 @@ import os
 import struct
 
 import menu_fight
-from driver.watches import BOX_FIELDS, box_spec
+from driver.watches import BOX_FIELDS, VOLUME_SIZE, box_spec
 
 # the map file's header (include/map_tags_and_load_progress.h, s_cache_header): where the tags are in the file, the size
 # of their two parts, and the size of the memory they are read into, the second part at its end
@@ -17,7 +17,7 @@ INSTANCE = 16           # a tag's entry: its group, its number, its address, its
 # (src/scenario_structure_change.cpp), and the sizes of an entry of each
 MACHINES, MACHINE_SIZE, TYPES, TYPE_SIZE = 0xa8, 0x48, 0xb0, 0x28
 WEAPONS, WEAPON_SIZE = 0x90, 0x54       # (a placed one begins as a machine does: type, script object, flags, place)
-VOLUMES, VOLUME_SIZE = 0x108, 0x44
+VOLUMES = 0x108
 STRUCTURES, STRUCTURE_SIZE = 0x210, 0x44
 # a model's nodes: each one's parent, place and turn at rest (src/object_transforms.cpp reads the parents there)
 NODES, NODE_SIZE = 0x78, 0x5c

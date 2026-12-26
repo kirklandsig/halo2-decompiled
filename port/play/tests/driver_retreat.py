@@ -3,7 +3,7 @@ import math
 import struct
 
 from driver import levels, watches
-from driver.levels import level3, level4, level5
+from driver.levels import level3, level4
 from tests.common import AHEAD, ORIGIN, box_reads, check, fighter, framed, in_world, load_drive
 
 
@@ -27,10 +27,18 @@ def retreat_along_the_trail():
     for k, x in enumerate((8.0, 7.0)):
         d.s.pop("pending")
         assert d.shield(2.6 + k / 10, 220 + 20 * k, (x, 0.0, 0.0), (1.0, 0.0, 0.0))
-    d.s.pop("pending")
-    d.s["vit_now"] = (1.0, 1.0, 0.7, 0.0)
-    assert d.shield(3.0, 300, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+    # (what it lost on the way there counts for nothing)
+    for tick, body, shield, there in ((300, 0.7, 0.1, 6.0), (304, 0.7, 0.0, 6.0), (308, 0.6, 0.0, 5.0)):
+        d.s.pop("pending", None)
+        d.s["vit_now"] = (1.0, 1.0, body, shield)
+        assert d.shield(tick / 100.0, tick, (6.0, 0.0, 0.0), (1.0, 0.0, 0.0))
+        assert trail[d.s["retreat_i"]][0] == there, (tick, d.s["retreat_i"])
     assert trail[d.s["retreat_i"]][0] == 5.0 and [p[0] for p in d.s["retreat_path"]] == [5.0], d.s["retreat_path"]
+    # and once more when the shield that came back there falls again
+    for tick, shield, to in ((330, 0.6, 5.0), (340, 0.4, 4.0)):
+        d.s.pop("pending", None)
+        d.s["vit_now"] = (1.0, 1.0, 0.6, shield)
+        assert d.shield(3.1, tick, (5.0, 0.0, 0.0), (1.0, 0.0, 0.0)) and trail[d.s["retreat_i"]][0] == to, (shield, to)
     # a shield full again on the way back ends the retreat there, places left or not
     d.s.pop("pending", None)
     d.s["vit_now"] = (1.0, 1.0, 1.0, 1.0)

@@ -73,36 +73,6 @@ def friends_of_the_sixth_level():
 
 
 @check
-def blade_is_told_by_its_pulls():
-    """The blade the unit begins with is known by four pulls that spend nothing, and changed for the other weapon; one
-    that spends is none, nor is the other one in hand then, too hot to fire."""
-    for spends, blade in ((0.0, True), (0.01, False)):
-        d, sent, _ = a_driver()
-        d.s.update(energy=True, rounds=(100, 90), level=6)
-        for i in range(14):
-            d.s.update(weapon=0x30001, pulls=i)
-            d.blade(20 * i, {watches.HELD: 0, watches.weapon_specs(0)[2]: struct.pack("<f", spends * i)})
-        assert sent == ["+0 press y-button 4t"] * (2 * blade) and bool(d.s.get("blades")) == blade, (spends, sent)
-        for i in range(14, 24):
-            d.s.update(weapon=0x40002, pulls=i)
-            d.blade(20 * i, {watches.HELD: 1, watches.weapon_specs(1)[2]: struct.pack("<f", 0.4)})
-        assert len(sent) == 2 * blade and 0x40002 not in d.s.get("blades", ()), (spends, sent)
-
-
-@check
-def blade_of_the_seventh_level():
-    """The one taken up there is known by its kind at once, and kept in hand while a part is cut."""
-    d, sent, _ = a_driver()
-    d.s.update(energy=True, rounds=(100, 24), pulls=0, level=7, weapon=0x50003, cutting=195)
-    reads = {watches.HELD: 1, watches.weapon_specs(1)[2]: struct.pack("<f", 0.3), watches.BLADE_TYPE: 0xe0010004,
-             watches.magazine_specs(1)[0]: 0xe0010004}
-    d.blade(200, reads)
-    assert d.s["blades"] == [0x50003] and not sent
-    d.blade(300, reads)
-    assert sent == ["+0 press y-button 4t"]
-
-
-@check
 def blade_has_no_rounds():
     """Of two weapons with a charge, the one that is the blade counts as empty."""
     reads = {watches.HELD: 0}

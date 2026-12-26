@@ -234,3 +234,16 @@ def driver_shut_in():
     assert not sent and d.s["going_back"] == 50.0, (sent, logs)
     d.sample(66.0, 5130, at)
     assert "not set back in 15 s" in "\n".join(logs) and "going_back" not in d.s, logs
+
+
+@check
+def run_goes_on_over_a_level_change():
+    """What a new level begins without is the last one's state alone: the menus stay done with, or the way back to a
+    save would be pressed twice over, and the runtime's clock stays known."""
+    run = {"menus_done": True, "clock": [0.1], "apart": 0.1, "made": {7: 1.0}}
+    for begin in (lambda d: d.begin_level(5.0, 40, ORIGIN, level4.GOALS[0], "the test"),
+                  lambda d: d.later_begin(5.0, 40, 121, ORIGIN)):
+        d = a_driver()[0]
+        d.s.update(run, search={}, trail=[ORIGIN])
+        begin(d)
+        assert {k: d.s.get(k) for k in run} == run and "search" not in d.s and "trail" not in d.s, d.s

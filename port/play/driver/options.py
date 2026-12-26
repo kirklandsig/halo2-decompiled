@@ -61,10 +61,16 @@ def read_ways(path):
     return ways, avoid
 
 
+def read_goal(value):
+    """A goal by its name or its number."""
+    named = value in later.ALL_GOALS or any(value in level.GOALS for level in levels.WITH_WAYS)
+    return value if named else int(value)
+
+
 def read_option(name, value):
     """One option's value from its word; ValueError with the reason where it is none."""
     if name == "save_at":
-        return ",".join(str(int(x)) for x in value.split(",") if x.strip())
+        return ",".join(str(read_goal(x.strip())) for x in value.split(",") if x.strip())
     if name == "menus":
         way, _, level = value.partition(":")
         if value and (way not in MENU_WAYS or level not in ("",) + MENU_LEVELS):
@@ -81,8 +87,8 @@ def read_option(name, value):
         if any(len(place) != 3 for place in places):
             raise ValueError("avoid takes x,y,radius places split by /")
         return places
-    if name == "resume" and (value in later.ALL_GOALS or any(value in level.GOALS for level in levels.WITH_WAYS)):
-        return value                        # (a goal's name; most have a number)
+    if name == "resume":
+        return read_goal(value)
     return type(DEFAULTS[name])(value)
 
 

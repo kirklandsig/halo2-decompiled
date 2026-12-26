@@ -7,6 +7,7 @@ import math
 import re
 
 from driver.geometry import SPEED, box, centre, flat, inside
+from driver.look import LET_GO
 from driver.walk import WALK_STATE
 
 VOLUMES = 7
@@ -235,7 +236,7 @@ class Level2:
             l2["at72"] = l2.get("at72") or tick
             if tick - l2["at72"] >= 20 and not made:
                 l2["dropped"] = tick
-                self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+                self.send(LET_GO)
         why = "script 72: the rest of them dropped" if l2.get("dropped") else \
             "the runtime made line %d of %d" % (self.made_line, l2["until_line"]) if made else \
             "script 72 and the unit still for five samples" if self.made_line is None and over and \

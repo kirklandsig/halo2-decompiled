@@ -169,8 +169,10 @@ ARMS_UNDER = {"hall7": 60, 4016: 60, 4018: 60, 4019: 60, 4020: 60, "yard7": 8, 4
 RUN_DRY = ("lift7", 4018, 4019, 4020, "yard7", 4022)
 # Goals gone to past the enemies (see the third level's DASH). Up the core's ramps those that fly over them are out of
 # reach; from there to the core's lift, down the shaft and round under the core a fight's step goes off the floor, and
-# the level waits for none of them; up through the last building more come the longer a fight lasts
-DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0))}
+# the level waits for none of them; up through the last building more come the longer a fight lasts, but at the foot of
+# its ramp the unit waits, and is shot at from right there and from the first landing, 1.5 up
+DASH = {4035: (1.2, 0.25), **dict.fromkeys(("ride7", "down7", "core8", 4049, "fall7", 4050, 4051) + UP, (-99.0, 0.0)),
+        4068: (2.2, 0.0), 4067: (2.2, 0.0)}
 # and on these nothing is fired: the view would follow the target, the feet follow the view, and there
 # is an edge beside the way
 NO_SHOTS = ("ride7", "cut7", "down7", 4050, 4051)
@@ -221,6 +223,8 @@ class Level7:
         goal = now
         if goal == 4067:
             return self.behind_ramp(seconds, tick, pos, fw)
+        if goal in (4050, 4051):
+            return self.clears_landing(tick, pos, fw)
         wait = {"hall7": self.in_first_room, "mouth7": self.before_shaft_lift, "lift7": self.on_shaft_lift,
                 "yard7": self.in_yard,
                 "door7": self.between_doors, "core7": self.before_core, "ride7": self.on_core_lift,
@@ -405,8 +409,8 @@ class Level7:
 
     def behind_ramp(self, seconds, tick, pos, fw):
         """Before volume 67: two squads go up the ramp as the unit comes, at war with others above. It stands behind the
-        ramp's corner, where nothing hits it and the game makes a checkpoint, until they are gone or have long stopped
-        on the first landing. True while it stands."""
+        ramp's corner, where only the first landing's shots reach it and the game makes a checkpoint, until they are
+        gone or have long stopped on that landing. True while it stands."""
         s = self.s
         if self.frame(pos)[2] + START[2] >= 28.8:
             return False

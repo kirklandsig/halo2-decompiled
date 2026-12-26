@@ -51,7 +51,8 @@ class Goals:
                 or not s.get("restored") and self.board(tick, reads, pos, fw)
                 or self.in_danger(seconds, tick, pos, fw, goal, volume)
                 or self.restored(seconds, tick, pos)
-                or self.waits_for_others(seconds, tick, reads, pos, fw)):
+                or self.waits_for_others(seconds, tick, reads, pos, fw)
+                or self.save_by_goal(seconds, tick, reads, pos, goal)):
             return
         if s.get("later"):
             self.later_walk(seconds, tick, reads, pos, fw, goal)
@@ -251,8 +252,7 @@ class Goals:
                 self.log("t%d the known way to volume %s is new: the walk begins again at %s" % (
                     tick, goal, self.where(pos)))
             s["walk_way"] = way
-        if goal == 13 and self.stand13(seconds, tick, pos, fw) or self.quiet(pos, fw, tick) or \
-                self.save_by_goal(seconds, tick, reads, pos, goal) or volume is None:
+        if goal == 13 and self.stand13(seconds, tick, pos, fw) or self.quiet(pos, fw, tick) or volume is None:
             return
         if self.approach(goal, volume, pos, fw, tick, seconds):
             self.stands_inside(seconds, tick, pos, goal)

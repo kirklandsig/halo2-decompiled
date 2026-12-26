@@ -3,6 +3,7 @@
 An actor is kept as (record, squad, team, place, sight, body and shield left): sight is how well it sees the unit, 0 for
 not at all, -1 where it knows nothing of it, None where that is not read."""
 import math
+import struct
 
 from driver import levels, watches
 from driver.geometry import box_at
@@ -13,6 +14,7 @@ HUNT_FOR = 900              # ticks one enemy is gone to at the most
 UNSEEN = 45                 # ticks an enemy must not have seen the unit before a fight passes over it
 IDLE = 300                  # ticks with nobody to go to before those left alone are enemies again
 AT_ITS_BACK = 5.0           # one so near that hits the unit is never left alone
+NONE, KNOWN_MOST = 0xffff, 4096             # the low half of an index to nothing; more than the actors can know of
 
 
 class Enemies:
@@ -32,17 +34,36 @@ class Enemies:
             s["actors_at"] = tick
             self.tell_actors(tick, pos, fw, much)
 
-    @staticmethod
-    def read_actors(reads):
+    def read_actors(self, reads):
         """Every actor that is in use and has a unit."""
-        got, sound = [], lambda v: v is not None and not any(abs(x) > 1e5 for x in v)
+        got, sights, sound = [], self.sights(reads), lambda v: v is not None and not any(abs(x) > 1e5 for x in v)
         for i in range(watches.ACTORS_WATCHED):
             used, _, squad, place, team, vitality = watches.actor_specs(i)
             place, team, squad, vitality = triple(reads.get(place)), reads.get(team), reads.get(squad), \
                     four(reads.get(vitality))
             if reads.get(used) and sound(place) and isinstance(team, int):
                 got.append((i, squad & 0xffff if isinstance(squad, int) else None, team & 0xffff, place,
-                            watches.sight(reads, i), vitality[2] + vitality[3] if sound(vitality) else None))
+                            sights.get(i), vitality[2] + vitality[3] if sound(vitality) else None))
+        return got
+
+    def sights(self, reads):
+        """How well each actor sees the player's unit, by its record: 0 for not at all, -1 where it knows nothing of it.
+        Each has a chain of what it knows of, and the records of all of them are read in one go."""
+        unit, at, used = (reads.get(w) for w in (watches.UNIT_INDEX, watches.KNOWN, watches.KNOWN_USED))
+        if not all(isinstance(v, int) for v in (unit, at, used)) or unit & NONE == NONE or not 0 < used <= KNOWN_MOST:
+            return {}
+        raw, got = self.memory(at, watches.KNOWN_SIZE * used), {}
+        for i in range(watches.ACTORS_WATCHED) if raw else ():
+            here, left = reads.get(watches.first_known(i)), used
+            while isinstance(here, int) and left and (here & NONE) < used:
+                what, sees, here = struct.unpack_from(watches.KNOWN_FIELDS, raw, watches.KNOWN_SIZE * (here & NONE))
+                left -= 1
+                if what == unit & 0xffffffff:
+                    got[i] = sees
+                    break
+            else:
+                if isinstance(here, int) and here & NONE == NONE:
+                    got[i] = -1
         return got
 
     def hit(self, tick, pos):

@@ -20,6 +20,8 @@ VIEW = "g_player_control_globals->0x24:float2"          # the view's own yaw and
 HELP = SETTINGS + "0x0:float2"
 READS = [VIEW, HELP, COUNT] + list(RAMPS) + CURVE + [SPEED, HELD]
 DEAD = 9000.0 / 32767.0                                 # the dead zone (src/input_gamepads.cpp)
+# the lines that take back what is still to come and let both sticks go: a push whose end is taken back goes on
+LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 
 
 def move_stick(right, ahead):

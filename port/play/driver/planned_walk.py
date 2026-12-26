@@ -3,7 +3,7 @@ import math
 import os
 
 from driver import watches
-from driver.geometry import SPEED, bearing, box, centre, flat, half_turn, heading, inside
+from driver.geometry import DEEP, SPEED, TO_THE_RIM, bearing, box, centre, flat, half_turn, heading, inside
 from driver.look import move_stick
 from planner.client import Planner
 
@@ -13,6 +13,7 @@ OFF_THE_WAY, UNDER_IT = 2.5, 1.6            # so far beside its line, or under i
 # ticks without getting nearer after which: a jump, another, a step to each side, and the way is shut
 HELD = (35, 75, 110, 200)
 NO_PLAN_AFTER = 240.0       # seconds after which a question to the planner is asked again
+CARRIED_OFF = 1.0           # and so far from where it was asked, for the answer leads back there
 # times a goal sends the unit back to its checkpoint, and ticks a way that was shut counts toward that
 SENT_BACK, SENT_BACK_FOR = 2, 1500
 
@@ -71,13 +72,17 @@ class PlannedWalk:
         if third:
             question.pop("most_drop", None)
         s["later_way"] = {"aim": aim, "key": key, "st": structure, "t": tick, "ask": s["planner"].ask(**question),
-                          "asked": seconds, "asked_at": tick, "way": None}
+                          "asked": seconds, "asked_at": tick, "asked_from": pos, "way": None}
         self.later_stop()
 
     def way_planned(self, seconds, tick, pos, w):
-        """The planner's answer taken into the way: False while there is none, or none better than the last one."""
+        """The planner's answer taken into the way: False while there is none, or none better than the last one, or one
+        for a place that a car has carried the unit away from meanwhile."""
         s, key, structure = self.s, w["key"], w["st"]
         got = s["planner"].got(w["ask"])
+        if got is not None and flat(pos, w["asked_from"]) > CARRIED_OFF:
+            s.pop("later_way")
+            return False
         if got is None:
             if seconds - w["asked"] > NO_PLAN_AFTER:
                 s.pop("later_way")
@@ -101,9 +106,10 @@ class PlannedWalk:
     def no_floor(self, seconds, tick, reads, pos, w):
         """The unit is off the level's floors: in the air, or held there by a scene, and the plan is asked
         for again. Where it lies 900 ticks beside a ship or a wreck, from where no way leads out, it goes
-        back to the checkpoint."""
+        back to the checkpoint; not where it only looks for a way to an enemy, while it waits on a car."""
         s, at = self.s, self.s.get("floorless")
-        if not at or at[1] > tick or math.dist(at[0], pos) > 0.5 or tick - at[2] > 200 or self.scene_plays(reads):
+        if not at or at[1] > tick or math.dist(at[0], pos) > 0.5 or tick - at[2] > 200 or self.scene_plays(reads) or \
+                is_foe(w["key"]):
             s["floorless"] = pos, tick, tick
         elif tick - at[1] > 900:
             s.pop("floorless")
@@ -247,9 +253,11 @@ class PlannedWalk:
         if w["off"] > 0.25 and w["i"] and to[3] == "walk":
             on = min(1.0, w["along"] + 1.2 / max(flat(before, to), 1e-6))
             ahead = before[0] + on * (to[0] - before[0]), before[1] + on * (to[1] - before[1])
-        ticks = max(8, min(40, int(d / SPEED) + 2))
+        pace = 0.5 if self.deep_drop(pos, w) else 1.0
+        ticks = max(8, min(40, int(d / SPEED / pace) + 2))
         off = heading(pos, ahead) - math.atan2(fw[1], fw[0])
-        stick, look, turn = "+0 stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off)), [], 0
+        stick, turn = "+0 stick left %.3f %.3f" % move_stick(-math.sin(off) * pace, math.cos(off) * pace), 0
+        look = ["+0 stick right 0 0"]       # (the last sample's turn too, whose own end is dropped)
         yaw, pitch = s.get("view") or self.view(fw)
         view_to = ahead if ahead is not to else way[min(w["i"] + 1, len(way) - 1)] if d < 1.5 else to
         side = half_turn(bearing(pos, view_to) - yaw)
@@ -266,6 +274,13 @@ class PlannedWalk:
                     w["best"] = (*w["best"][:2], tick)              # (nothing holds it: it waits)
         self.send(["+0 drop", stick] + look + ["+%dt stick left 0 0" % max(ticks - turn, 1)])
         s["later_moves"] = True
+
+    @staticmethod
+    def deep_drop(pos, w):
+        """Whether the unit is at the rim of a deep drop of the way, or in the air over its foot."""
+        way = w["way"]
+        return any(0 < i < len(way) and way[i][3] == "drop" and way[i - 1][2] - way[i][2] > DEEP and
+                   flat(pos, way[i - 1]) < TO_THE_RIM for i in (w["i"], w["i"] + 1))
 
     # ---- where it is shut
 
@@ -363,16 +378,13 @@ class PlannedWalk:
 
     def later_footing(self, pos, way, reach):
         """Whether a step along way ends well: no fall within 0.4 of its line up to 0.5 past its end, or a wall before
-        it. Where the floor round the unit is not known (in the air, on a lift) any will do, but before a goal of
-        "edges" only one toward where it has stood; and on a car, whose ends no floor tells, only one straight back to
-        its middle line."""
+        it. While the planner has not told the floor there yet, only one toward where the unit has stood; and on a car,
+        whose ends no floor tells, only one straight back to its middle line."""
         if self.middle_line():
             back = self.back_to_middle(pos)
             return flat(pos, back) >= reach / 2 and math.cos(way - heading(pos, back)) > 0.95
         g = self.s.get("ground")
         if g is None or flat(g["at"], pos) > 3.0 or abs(g["at"][2] - pos[2]) > 0.7:
-            if self.goal not in self.later_level().get("edges", ()):
-                return True
             to = pos[0] + 0.6 * math.cos(way), pos[1] + 0.6 * math.sin(way)
             return any(flat(to, p) <= 0.5 and abs(p[2] - pos[2]) <= 0.6 for p in self.s.get("trail") or ())
         rows, size = g["rows"], g["size"]

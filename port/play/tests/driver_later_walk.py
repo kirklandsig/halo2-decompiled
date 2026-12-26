@@ -1,7 +1,7 @@
 """The later levels' walk by the planner's ways: along them, past what holds the unit, up columns and over gaps."""
 import math
 
-from driver import conditions, look
+from driver import conditions, look, watches
 from tests.common import AHEAD, ORIGIN, box_reads, check, load_drive, walk_of
 from tests.worlds import MADE_UP, NoPlanner, ToyAim, made_up_level, one_wait
 
@@ -153,11 +153,15 @@ class OneWay:
         self.d.s["view"] = view, 0.0
         ahead = math.cos(math.radians(view)), math.sin(math.radians(view)), 0.0
         self.d.later_follow(tick / 30.0, tick, {}, pos, ahead, 1, w)
-        return self.sent[0] if self.sent else STILL
+        return next((walk for walk in self.sent if walk != STILL), STILL)
 
 
 UP = one_wait(up=())
-UP_BESIDE_A_SHAFT = dict(UP, edges=("up",))
+
+
+def ground(row):
+    """The floor round (2, 0) as the planner tells it, each row the same: # a wall, o a fall."""
+    return {"at": (2.0, 0.0, 0.0), "corner": [-1.0, -3.0], "size": 0.2, "rows": [row] * 30}
 
 
 @check
@@ -190,6 +194,28 @@ def later_wide_turn():
 
 
 @check
+def later_pushes_end():
+    """The lines of a look take the ends of the last one's pushes with them. So the view stops once it is where the walk
+    goes, and a jump lasts as long as it is to, not as long as the walk before it."""
+    with made_up_level(UP):
+        script, one = Due(), OneWay()
+        one.d.send, sticks = script.send, {"left": STILL, "right": STILL}
+
+        def at(tick, does=lambda: None):
+            script.tick = tick
+            does()
+            sticks.update((w[1], tuple(map(float, w[2:]))) for w in script.now() if w[0] == "stick")
+            return sticks
+        w = on_a_way()
+        one.d.s["later_turned"] = 13        # (its wait for a turn of the view is over)
+        assert at(200, lambda: one.follow(200, w, view=40.0))["right"] != STILL
+        assert at(204, lambda: one.follow(204, w, view=5.0))["right"] == STILL
+        at(208, lambda: one.follow(208, w, pos=(5.6, 0.0, 0.0)))
+        at(210, lambda: one.d.step_to((5.6, 0.0, 0.0), AHEAD, (8.0, 0.0, 0.0), 40, 210, jump="crouched"))
+        assert all(at(tick)["left"][1] > 0.9 for tick in range(211, 250)) and at(260)["left"] == STILL
+
+
+@check
 def later_look_ends_the_walk():
     """The view is turned to an enemy or a control only once the walk's last push is let go: it would bend with the
     view, off a ledge say. The second look leaves the turn alone."""
@@ -217,14 +243,14 @@ def later_back_onto_the_line():
 
 @check
 def later_held():
-    """Held on its way: two jumps, then a step to each side; but beside a shaft only over places the unit has stood
-    on."""
+    """Held on its way: two jumps, then a step to each side; but while the floor round the unit is not told yet only
+    over places it has stood on."""
     walked = [(2.0 + 0.3 * k, 0.0, 0.0) for k in range(-9, 9)]
-    for level, trail, wanted in ((UP, (), ["crouched"] * 2 + [None] * 2), (UP_BESIDE_A_SHAFT, (), []),
-                                 (UP_BESIDE_A_SHAFT, walked, ["crouched"] * 2)):
-        with made_up_level(level):
+    for floor, trail, wanted in ((ground("." * 30), (), ["crouched"] * 2 + [None] * 2), (None, (), []),
+                                 (None, walked, ["crouched"] * 2)):
+        with made_up_level(UP):
             one, w = OneWay(pushes_only=True), on_a_way()
-            one.d.s["trail"] = trail
+            one.d.s.update(trail=trail, ground=floor)
             for tick in range(2000, 2190, 4):
                 one.follow(tick, w)
         assert [j or None for j in one.pushes] == wanted, (trail, one.pushes)
@@ -235,15 +261,10 @@ def later_held_while_the_view_turns():
     """No jump while the view still turns: the stick would be taken from another view."""
     with made_up_level(UP):
         one, w = OneWay(pushes_only=True), on_a_way()
-        w["best"], one.d.s["later_look"] = (1, 6.0, 2150), 2210
+        w["best"], one.d.s["later_look"], one.d.s["ground"] = (1, 6.0, 2150), 2210, ground("." * 30)
         for tick in range(2200, 2220, 4):
             one.follow(tick, w)
             assert len(one.pushes) == (tick >= 2210), (tick, one.pushes)
-
-
-def ground(row):
-    """The floor round (2, 0) as the planner tells it, each row the same: # a wall, o a fall."""
-    return {"at": (2.0, 0.0, 0.0), "corner": [-1.0, -3.0], "size": 0.2, "rows": [row] * 30}
 
 
 @check
@@ -258,6 +279,47 @@ def later_low_rim():
             for tick in range(2400, 2500, 4):
                 one.follow(tick, w)
         assert one.pushes == ["crouched"] * hops, (how, one.pushes)
+
+
+@check
+def later_deep_drop():
+    """At half the pace over the rim of a deep drop, and in the air over its foot; at a run before that, and over a low
+    step."""
+    for x, deep, pace in ((1.0, 2.9, 1.0), (3.2, 2.9, 0.5), (4.2, 2.9, 0.5), (3.2, 1.0, 1.0)):
+        way = [(0.0, 0.0, 0.0, "walk"), (4.0, 0.0, 0.0, "walk"), (4.6, 0.0, -deep, "drop"), (9.0, 0.0, -deep, "walk")]
+        with made_up_level(UP):
+            _, ahead = OneWay().follow(300, on_a_way(way, i=2 if x > 4.0 else 1), (x, 0.0, 0.0))
+        assert abs(ahead - pace) < 0.02, (x, deep, ahead)
+
+
+@check
+def stranded_unit_goes_back():
+    """900 ticks at a place from which no floor leads to the goal: back to the checkpoint. Not where the way is for an
+    enemy: a unit that waits on a car looks for one too."""
+    for key, back in ((1, True), (("foe", 7), False)):
+        with made_up_level(UP):
+            one, went = OneWay(), []
+            one.d.s["planner"] = planner = NoPlanner()
+            planner.got = lambda number: {"way": [], "end": "no floor"}
+            one.d.scene_plays, one.d.back_to_checkpoint = lambda reads: False, went.append
+            for tick in range(1000, 2200, 10):
+                one.d.later_go(tick / 30.0, tick, {watches.STRUCTURE: 0}, ORIGIN, AHEAD, key,
+                               {"point": (9.0, 0.0, 0.0)})
+        assert bool(went) == back, (key, went)
+
+
+@check
+def answer_for_a_place_left_behind():
+    """A way that was asked for on a car, and comes when the car has carried the unit off, leads back to where the car
+    was: it is asked for again."""
+    for carried, asks in ((0.5, 1), (2.0, 2)):
+        with made_up_level(UP):
+            one, planner = OneWay(), StraightLines()
+            one.d.s.update(planner=planner, structures=2)
+            for tick, x in ((100, 0.0), (104, carried), (108, carried)):
+                one.d.later_go(tick / 30.0, tick, {watches.STRUCTURE: 0}, (x, 0.0, 0.0), AHEAD, 1,
+                               {"point": (9.0, 0.0, 0.0)})
+        assert [q["at"][0] for q in planner.asked] == [0.0, carried][:asks], planner.asked
 
 
 @check

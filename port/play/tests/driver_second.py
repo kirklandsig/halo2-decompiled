@@ -133,6 +133,22 @@ def second_on_ramps():
 
 
 @check
+def second_at_a_deep_drop():
+    """With half a stick from the rim of a drop of 2.9 on until it is down, and at a run before and behind it; over a
+    drop of 1.0 at a run too."""
+    for deep, low, at, pace in ((2.9, 0.0, 0.0, 1.0), (2.9, 0.0, 3.2, 0.5), (2.9, -1.8, 4.3, 0.5),
+                                (2.9, -2.9, 4.6, 1.0), (1.0, 0.0, 3.2, 1.0)):
+        sent = []
+        two = other_player.OtherPlayer(sent.extend, lambda text: None, 2)
+        for x, z in [(0.6 * k, 0.0) for k in range(7)] + [(4.0, -deep / 2), (4.4, -deep), (5.0, -deep), (9.0, -deep)]:
+            two.look(0.0, 100, reads_of(ORIGIN), (x, 0.0, z))
+        for x, z in ((3.2, 0.0), (at, low)) if at > 3.2 else ((at, low),):
+            two.trail = [p for p in two.trail if p[0] > x or p[2] < z - 0.5]
+            two.look(0.1, 104, reads_of((x, 0.0, z)), (9.0, 0.0, -deep))
+        assert abs(math.hypot(*walk_of(*sent[-1].split()[-2:])) - pace) < 0.02, (deep, at, sent[-1])
+
+
+@check
 def second_in_a_scene():
     """The stick is let go while a scene plays, and it walks on afterwards."""
     w = Follower(stands_at(20.0), plays=lambda t: t < 60).run(600)

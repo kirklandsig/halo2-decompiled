@@ -9,7 +9,7 @@ from driver.levels import level3
 from driver.look import move_stick
 from driver.weapons import OTHER_WEAPON
 
-PULL, PULL_ON = 12, 5       # ticks from pull to pull of the trigger of a weapon that fires once a pull, and of each
+PULL_UP = 3                 # ticks that the trigger is up between two pulls
 # ticks the trigger is held on after a sample, and at a stretch: a weapon that charges fires as it is let go
 HOLD, HOLD_MOST = 15, 45
 BLOW_EVERY, THROW_EVERY = 25, 90
@@ -119,7 +119,7 @@ class Shooting:
         full = min(HOLD, max(0, tick - f.get("burst", -1000))) / 15.0
         for k in ("at_it", "on_it", "worked", "dry"):
             f[k] = f.get(k, 0) + full
-        f["burst"], f["bursts"], s["pulls"] = tick, f["bursts"] + 1, s.get("pulls", 0) + 1
+        f["burst"], f["bursts"] = tick, f["bursts"] + 1
         if s.get("fresh") is not None:
             s["fresh_bursts"] = s.get("fresh_bursts", 0) + full
 
@@ -131,21 +131,22 @@ class Shooting:
         return [(0, "up right-trigger")]
 
     def single(self):
-        """Whether the weapon in hand is known to fire once a pull of the trigger."""
-        return self.s.get("weapon") is not None and self.s.get("pulled", {}).get(self.s["weapon"], 0) >= 2
+        """Whether the weapon in hand fires once a pull of the trigger."""
+        weapon = self.s.get("in_hand")
+        return bool(weapon and weapon.pull)
 
     def pull_ticks(self):
-        """(ticks from pull to pull of a weapon that fires once a pull, and of each with the trigger down);
-        port/winplay's rule for the weapons gives those of the weapon in hand."""
-        return PULL, PULL_ON
+        """(ticks from pull to pull of the weapon in hand, one that fires once a pull, and of each with the trigger
+        down). It is held down until the weapon can fire again: a pull that comes too early waits for that, and one let
+        go of before it is lost."""
+        pull = self.s["in_hand"].pull
+        return pull, pull - PULL_UP
 
     def trigger(self, f, tick, fire):
         """The trigger held from fire ticks on, or pulled again and again (pull_ticks) where the weapon in hand fires
         once a pull."""
-        s, held = self.s, self.s.get("trigger")
-        s["trigger"] = True
+        held, self.s["trigger"] = self.s.get("trigger"), True
         if not self.single():
-            self.weigh_pull(f, tick, fire, held)
             return [(fire, "down right-trigger"), (fire + HOLD, "up right-trigger")]
         first, (pull, pull_on) = f.get("tap"), self.pull_ticks()
         if first is None or not held or not -40 <= first - tick <= 20:
@@ -159,23 +160,6 @@ class Shooting:
             if down + pull_on > 0:
                 lines += [(max(0, down), "down right-trigger"), (down + pull_on, "up right-trigger")]
         return lines
-
-    def weigh_pull(self, f, tick, fire, held):
-        """Whether the weapon in hand fires once a pull is told by its rounds: 4 at the most gone in each of two holds
-        of 30 ticks, where the others use 10."""
-        s, was = self.s, f.get("hold")
-        weapon, now = s.get("weapon"), (s.get("rounds") or (None,))[0]
-        if fire > 0:
-            f.pop("hold", None)             # (put off again at each sample, it is not held yet)
-        elif not held or was is None or was[0] != weapon or None in (weapon, now, was[2]) or now > was[2]:
-            f["hold"] = weapon, tick, now
-        elif tick - was[1] >= 30:
-            f["hold"], known, gone = (weapon, tick, now), s.setdefault("pulled", {}), was[2] - now
-            if now and gone and not s.get("energy"):
-                known[weapon] = known.get(weapon, 0) + 1 if gone <= 4 else 0
-            if self.single():
-                self.log("t%d %d rounds gone in %d ticks of the trigger held: this weapon fires once a pull" % (
-                    tick, gone, tick - was[1]))
 
     def other_weapon(self, f, tick):
         """The button for the other weapon, where the one in hand reads dry and the other does not, or has done

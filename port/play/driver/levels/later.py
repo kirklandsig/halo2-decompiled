@@ -112,7 +112,6 @@ LEVELS = {
     },
     107: {
           "name": "tenth", "thousand": 7000, "friends": (3, 7),
-          "edges": ("ride10",),
           "goals": ("down10a", "down10b", 7002, 7020, "down10c", 7003, 7022, 7023, "down10d", 7004, 7024,
                     "down10e", 7005, "plug10", 7064, "ride10", 7033, "sill10", "down10f", 7035, "down10g", 7007, 7036,
                     7037, 7038, 7039, 7040, "down10h", 7008, 7041, 7043, 7044, 7045, "down10i", 7009, 7051, 7052, 7053,
@@ -146,7 +145,7 @@ LEVELS = {
                        ("wait", ("device", 423, 0.9), ("ticks", 9000)),
                        ("wait", ("device", 440, 0.98), ("ticks", 1800)),
                        # (2.0: from the raised car, 3.2, and from the landing, 1.2, a height within a fall's 1.5)
-                       ("fall", (-222.9, 149.3, 2.0, 14.0), ("near", (-222.9, 149.3, 1.46), 0.2), ("inside", 33)),
+                       ("fall", (-222.9, 149.3, 2.0, 18.0), ("near", (-222.9, 149.3, 1.46), 0.2), ("inside", 33)),
                        ("leap", (-221.9, 147.8, 2.7), (-222.9, 149.3, 1.46), ("ticks", 45)),
                        ("fall", (-221.2, 148.25, 2.7, 3.0), ("lost", 2.0), ("near", (-221.2, 148.25, 2.7), 0.15)),
                        ("fall", (-219.7, 149.35, 2.7, 3.0), ("lost", 2.0), ("near", (-219.7, 149.35, 2.7), 0.2)),
@@ -186,9 +185,6 @@ LEVELS = {
     },
     143: {
           "name": "twelfth", "thousand": 9000, "friends": (2,),
-          # (a shaft is beside each, and the last hall is a bridge: a fight's steps only where the floor goes on)
-          "edges": ("room12", 9141, 9095, 9105, 9111, 9115, 9015, 9116, 9117, "tube12b", 9016, 9108, 9109, 9076, 9073, 9074,
-                    9075, 9018),
           # (two columns that carry upwards, from each of the round room's floors to the next)
           "carried": {2: (((-185.1, -142.6, -88.85), (-184.2, -141.6, -85.85)),
                           ((-186.0, -144.1, -85.85), (-185.2, -143.2, -82.85))),
@@ -250,8 +246,6 @@ LEVELS = {
     },
     74: {
          "name": "fourteenth", "thousand": 11000, "friends": (2,),
-         # (its floors and carriers lie beside deep rooms; the way to its first room is two strips, each two wide)
-         "edges": (11004, 11005, 11006, 11014, "door14", "ring14a", "ring14b", 11027),
          "machines": {1: (144, 146, 147), 2: (158,)},   # (the lift, at the top of its way)
          "goals": (11004, 11005, 11006, 11010, 11019, 11014, "door14", "ring14a", "ring14b", 11027, 11028,
                    11029, 11036, 11001, 11037, 11038, 11041, 11043, 11046, "lift14", 11050, 11051, 11052, "shaft14",

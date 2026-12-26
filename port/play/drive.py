@@ -146,7 +146,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     def sample(self, seconds, tick, reads, scripts=None):
         """One look at the run: its second, the game's tick (or None), {watch place: value} and link.py's script threads
         ((game time, threads) or None)."""
-        s = self.s
+        s, reads = self.s, self.with_volumes(reads)
         self.sample_rate(tick)
         pos, fw = triple(reads.get(watches.PLACE)), triple(reads.get(watches.FACING))
         s["seat"] = self.seated(reads)

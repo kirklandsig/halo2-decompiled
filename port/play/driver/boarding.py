@@ -3,6 +3,7 @@ import math
 
 from driver.geometry import SPEED, bearing, flat, half_turn, off_line
 from driver.levels import level4, level5, level6
+from driver.look import LET_GO
 
 # a vehicle this far off is gone to, and one that the unit was just thrown from is still its own
 NEAR, OWN_NEAR = 16.0, 3.0
@@ -27,7 +28,7 @@ class Boarding:
 
     def press_out(self):
         """The sticks and the trigger let go, and the action button, which takes the unit out of a seat."""
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", ACTION])
+        self.send(LET_GO + (ACTION,))
 
     def forget(self, names):
         for k in names:
@@ -158,7 +159,7 @@ class Boarding:
         v = min(near, key=lambda v: flat(v.place, pos))
         s["board"] = {"t0": tick, "handle": v.handle, "kind": v.kind, "walks": 0, "walked": 0, "tries": 0, "faced": 0,
                       "held": None, "turned": False}
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.send(LET_GO)
         s.pop("pending", None)
         self.reset_walk()
         self.log("t%d to the vehicle at %s, %.1f away" % (tick, self.where(v.place), flat(v.place, pos)))

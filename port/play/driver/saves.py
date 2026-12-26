@@ -2,6 +2,7 @@
 import os
 
 from driver import levels, watches
+from driver.look import LET_GO
 
 # the pause screen and its last item, then the dialog's first choice (it opens on its second, cancel); from the main
 # menu to the campaign's saved game (its first entry when there is one, src/settings_and_options_screens.cpp); and the
@@ -10,7 +11,6 @@ QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2
               "+2 tap dpad-down", "+3 tap a-button", "+5 tap dpad-up", "+3 tap a-button")
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
 BACK_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+3 tap a-button")
-LET_GO = ("+0 drop", "+0 stick left 0 0", "+0 stick right 0 0")
 SAVE_GOALS = "2"            # the goals before which run.py --keep-saves asks for a save (the save_at option)
 # A save is of the game's last checkpoint, so it is made only while that is at most SAVE_AGE ticks old. One put off for
 # that is made at one of the next SAVE_LATE goals, if a checkpoint is written there

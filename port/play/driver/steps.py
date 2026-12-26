@@ -36,10 +36,12 @@ class Steps:
 
     @staticmethod
     def step_lines(f, tick, yaw):
-        """The move stick for the step under way, its way kept in the world as the view turns."""
-        st = f.get("step")
+        """The move stick for the step under way, its way kept in the world as the view turns. It is let go of in the
+        first sample without one: the lines of that sample take away the end that was sent with the step."""
+        st, moved = f.get("step"), f.get("stepping")
+        f["stepping"] = bool(st)
         if not st:
-            return []
+            return [(0, "stick left 0 0")] if moved else []
         off = st["way"] - math.radians(yaw)
         return [(0, "stick left %.3f %.3f" % move_stick(-math.sin(off), math.cos(off))),
                 (max(1, st["t0"] + (DODGE + 6 if st.get("dodge") else STEP) - tick), "stick left 0 0")]

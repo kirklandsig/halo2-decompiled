@@ -189,23 +189,29 @@ The same tower, from the landing's door in.
   from a point 22 over it by three parts (378 to 380). Only a blade harms them; each has
   a mark on it (objects 93, 92 and 91), and three blades lie there. The driver fetches
   one, walks to the nearest mark by a graph of the still floor (`WEB`, whose narrowest
-  places leave 0.2 beside the unit) and strikes; three blows cut a part.
+  places leave 0.2 beside the unit) and strikes; three blows cut a part. The cut throws
+  the unit straight away from the mark at five times its run, and nothing slows it for a
+  second (`biped_apply_damage_impulse` marks it as slipping). So it strikes from a place
+  beside the mark and farther out (`STANDS`), where the wall behind the ring stops it.
 - **The floor swings with each cut**, and nothing harms the other parts until global 30
   is set again. With two cut it hangs 3.7 to the side and 10 degrees over, so every way
   is turned by the matrix the game keeps for the object (`swung`), and is walked in
   steps of 14 ticks at most.
 - **The fight there** is won with the blade: five at once, up to ten more a round, and
-  up to eight that fly. Who comes within 2.2 on the unit's own level is struck first
-  (`strike`); a blow at one that flies would carry the unit off the floor. The game
-  makes a checkpoint with two parts cut.
+  up to eight that fly. The unit waits for them where the floor is wide: in the middle
+  before the first cut, at the last mark after the third. Who comes within 2.2 on its
+  own level is struck first (`strike`). A blow carries the unit to its enemy and up to
+  0.8 past it, so it strikes at none that flies and fires its other weapon where the
+  floor ends. The game may make no checkpoint before the unit is down again.
 - **Down again** (`down7`): after the third cut global 3 is set, and another object
   (393) carries the floor, 2.5 lower. The lift's plate waits at that height, and its
   control (361) has power once the floor has stopped.
 - **The core once more** (`core8`): script 278 places five squads there, but volume 49
   behind the open north door begins the next script, which takes them away: so straight
   to that door. Then 10 down a shaft (`fall7`), and round under the core to its south
-  side (volumes 50, 51), between the pillars and the outer wall. Nobody is fought on
-  that way and nothing is fired.
+  side (volumes 50, 51), between the pillars and the outer wall. There the unit stops
+  only to shoot at whoever comes within 4 on its level, for they push it off
+  (`clears_landing`).
 - **Before volume 53** squad 87 waits with blades, and one blow of theirs ends a unit
   with a full shield. They are fought from afar. No step of that fight may leave the
   landing (`under_core`), and what blocks a step is not jumped at there (`brink`).
@@ -214,10 +220,11 @@ The same tower, from the landing's door in.
   (`fly7`, to volume 54), at full speed: flown slowly the vehicle climbs, and comes to
   rest on a beam. A scene takes the unit out there.
 - **Up through that building** from volume 57 to 83 (`UP`), along the sixth
-  level's way in reverse, to the last fight (`boss7`). More enemies come as
-  a fight goes on, so the unit runs through. Before 67 it waits behind the
-  corner at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave
-  if neither squad 109 nor 110 is in sight and the shield has recovered.
+  level's way in reverse, to the last fight (`boss7`). More enemies come as a
+  fight goes on, so the unit runs through. Before 67 it waits behind the corner
+  at `RAMP_LEE` for up to 1,200 ticks. After 120 ticks it can leave if neither
+  squad 109 nor 110 is in sight and the shield has recovered. It fights whoever
+  shoots at it from the first landing.
 - **The last room**: three as strong as the unit's own kind, and only squad 135 counts
   (`ONLY`). The others have their shields back a moment after the fire has gone over to
   another.
@@ -282,11 +289,12 @@ A `fall` step can take it straight across a moving gangway or through a tube.
 
 **Beside a shaft** the walk is careful: it stands still while the view makes a
 wide turn, and a unit pushed off its line goes back onto it before it goes on.
-The driver checks the floor before a fight step, side step or jump. If it has
-no floor data, it normally allows the step. At goals listed under `edges`
-it then allows only a step back toward the unit's own trail.
-If the floor ends short of the goal, the unit tries a hop toward it. It adds
-a crouch from the second try and can change direction from the fourth.
+The driver checks the floor before a fight step, side step or jump. Until the
+planner has told it that floor, it allows only a step back toward the unit's own
+trail. Over a drop of more than 1.5 it goes with half a stick, and so does a
+player who follows it. If the floor ends short of the goal, the unit tries a hop
+toward it. It adds a crouch from the second try and can change direction from
+the fourth.
 
 **Using a control.** The driver aims to stand 0.95 away horizontally
 (`step_before` in `later_steps.py`). The game checks the unit's and control's
@@ -307,10 +315,10 @@ in parts.
 | --- | --- | --- |
 | first, second | their ends | every run |
 | third | its end | most lives go at volumes 31 and 26, and at the group round the last lift's foot |
-| fourth | its end | some four lives, most in the vehicle or on the way to it |
+| fourth | its end | at best to volume 88 with no life lost, else some four, most in the vehicle or on the way to it |
 | fifth | its end | several tries at the walking platform |
 | sixth | its end | without a life lost |
-| seventh | its end | each part from the preceding save. In one run from the start to volume 74. Most lives go on the core's top floor and on the ramp before volume 67 |
+| seventh | its end | each part from the preceding save: over the core's top floor and down again once with no life lost, from the ramp before volume 67 to its end with five. In one run from the start to volume 74 |
 
 **Every level of the campaign has been played.** The eighth to the fifteenth were gone
 through goal by goal from their starts, with test settings that are not part of the
@@ -328,12 +336,12 @@ See [What holds the addresses](../../longrun/docs/addresses.md).
 
 **The campaign for two on one copy** begins on all thirteen levels that two can choose.
 Without any aid a pair has played the third level to its end. With the test settings
-above pairs have played all the others: the sixth and twelfth in good part, the tenth to
-its last fight, the other nine from start to end, in the Linux or the Windows program;
-the end of a level led into the next one with both there. Three, with the same settings,
-have gone through the sixth and the seventh level from start to end. Two copies on one
-computer play the first ticks of a match over the system link; split screen starts a
-match on one copy.
+above pairs have played all the others: the sixth in good part, the tenth to its last
+fight, the other ten from start to end, in the Linux or the Windows program; the end of
+a level led into the next one with both there. Three, with the same settings, have gone
+through the sixth and the seventh level from start to end, and four through the third as
+far as its volume 29. Two copies on one computer play the first ticks of a match over
+the system link; split screen starts a match on one copy.
 
 **What stopped these runs.** The unit died or fell, or the driver waited for
 a condition it did not understand. No game fault ended these runs.
@@ -349,13 +357,15 @@ a condition it did not understand. No game fault ended these runs.
 - **The plate of the core's lift.** The driver avoids fighting on the way there.
   Enemies from squads 60 to 63 can reach the plate first.
 - **The top floor of the seventh level's core** (`cut7`) has no cover in which
-  to wait for the shield.
+  to wait for the shield, and with the present rules it was won once.
 - **From volume 63 to 76** of the seventh level the unit passes between two
-  sides fighting along a corridor and a narrow ramp.
+  sides fighting along a corridor and a narrow ramp. Most lives go at the ramp's
+  foot.
 - **The eighth to the fifteenth level by an ordinary unit**, without `port/winplay`'s
   rules: the driver knows no cover and no weapons there.
 - **Harder settings.** The driver's rules were made on easy. On normal it
-  reached volume 39 of the third level. The heroic runs used the test settings above.
+  reached volume 39 of the third level, and lost seven lives before volume 11 of
+  the sixth. The heroic runs used the test settings above.
 - **Two copies past the first seconds of a match**: no driver plays it.
 - **A busy machine.** Under some 10 frames a second a push of the look stick is rough
   and fights go worse ("held still by the sampler" in the report).

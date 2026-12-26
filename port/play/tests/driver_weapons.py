@@ -57,17 +57,22 @@ def charges_are_read():
 class LyingAbout:
     """The game's pool with these weapons in it, each (place, spare and loaded rounds, share of its charge spent, kind),
     and with one that is carried and an object that is no weapon. Kind 0 has a magazine, 1 fires from a charge, 2 is a
-    blade."""
+    blade, and 3 and 4 fire once a pull, the one every 0.3 s and the other every 0.1."""
     TABLE, KINDS, POOL = 0x100000, 0x200000, 0x300000
 
     def __init__(self, *weapons):
-        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 3)}
-        for kind, (magazines, most, triggers) in enumerate(((1, 36, 1), (1, 0, 1), (0, 0, 0))):
+        self.parts = {self.POOL: bytearray(12 * watches.POOL_SIZE), self.TABLE: bytearray(16 * 5)}
+        for kind, (magazines, most, triggers, behavior, recovery) in enumerate((
+                (1, 36, 1, 0, 0.1), (1, 0, 1, 3, 0.1), (0, 0, 0, 0, 0.0), (1, 12, 1, 1, 0.3), (1, 12, 1, 1, 0.1))):
             at = self.KINDS + 0x1000 * kind
             struct.pack_into("<I", self.parts[self.TABLE], 16 * kind + 8, at)
-            self.parts[at] = bytearray(objects.PARTS + 20)
-            struct.pack_into("<iIiIi", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, 0, triggers)
+            self.parts[at] = bytearray(objects.PARTS + 24)
+            struct.pack_into("<iIiIiI", self.parts[at], objects.PARTS, magazines, at + 0x800, triggers, at + 0x900,
+                             2 * triggers, at + 0xa00)
             self.parts[at + 0x800] = struct.pack("<10x2h", most, 0)
+            self.parts[at + 0x900] = struct.pack("<6x2h", behavior, 1)          # (the second of its barrels)
+            self.parts[at + 0xa00] = bytearray(2 * objects.BARREL)
+            struct.pack_into("<f", self.parts[at + 0xa00], objects.BARREL + objects.RECOVERY, recovery)
         rows = [(w, objects.WEAPON, 0xffffffff) for w in weapons]
         rows += [(((1.0, 0.0, 0.0), 90, 30, 0.0, 0), sort, held) for sort, held in ((1, 0xffffffff), (2, 0xe1000005))]
         for i, ((place, spare, loaded, spent, kind), sort, held) in enumerate(rows):
@@ -96,6 +101,37 @@ def weapons_that_lie_about():
     d.memory = there.memory
     assert d.weapons_lying(there.reads) == [((3.0, 0.0, 0.0), 120), ((4.0, 0.0, 0.0), 0), ((5.0, 0.0, 0.0), 75)]
     assert not d.weapons_lying({}) and not d.weapons_lying({watches.POOL: there.POOL})
+
+
+@check
+def what_a_weapon_is():
+    """By its definition: whether it fires at all, from what, and how soon after a pull of the trigger the next one."""
+    there = LyingAbout()
+    d, _, _ = fighter([])
+    d.memory = there.memory
+    assert [tuple(d.make_of(0xab0000 + kind, there.TABLE)) for kind in range(5)] == [
+        (True, False, None), (True, True, None), (False, True, None), (True, False, 11),
+        (True, False, objects.PULL_LEAST)]
+    there.parts.clear()
+    assert d.make_of(0xab0003, there.TABLE).pull == 11 and d.make_of(0xab0005, there.TABLE) is None
+
+
+@check
+def blade_is_put_away():
+    """With a blade in the hand the other weapon, if that has anything left; not while the blade is at work. A blade
+    counts as empty in the hand and out of it."""
+    there = LyingAbout()
+    for held, spare, cutting, away in ((0, 40, 0, True), (0, 0, 0, False), (0, 40, 990, False), (1, 40, 0, False)):
+        d, sent, _ = fighter([])
+        d.memory, reads = there.memory, dict(there.reads, **{watches.HELD: held})
+        for i, (handle, both, kind) in enumerate(((0xe1000003, 0, 0xab0002), (0xe1000004, spare, 0xab0003))):
+            reads.update(zip(watches.weapon_specs(i), (handle, both, as_read(0.0))))
+            reads.update(zip(watches.magazine_specs(i), (kind, 1 if i else 0, 12)))
+        d.s["cutting"] = cutting
+        d.weapon_in_hand(1000, reads)
+        assert d.s["blades"] == [0xe1000003] and d.single() == bool(held), d.s
+        assert d.s["rounds"] == ((spare, 0) if held else (0, spare)), d.s["rounds"]
+        assert sent == ["+0 " + weapons.OTHER_WEAPON] * away, (held, spare, cutting, sent)
 
 
 @check
@@ -262,11 +298,16 @@ def rack_gone_to():
 
 @check
 def rack_gone_to_again():
-    """A trip broken off by a fight of 900 ticks before the unit is there is made again."""
+    """A trip broken off by a fight of 900 ticks before the unit is there is made again; after two in vain the place is
+    left alone, but not with both weapons dry."""
     d, _, log = near_the_racks()
     at = in_world(d, DOORWAY)
     assert d.take(1000, at, AHEAD) and d.take(1950, at, AHEAD) and d.s["take"]["t0"] == 1950, d.s["take"]
     assert "30 rounds left: to the weapons kept at (+18.58 -42.70" in log[-1], log
+    rack = d.s["take"]["place"]
+    assert d.take(2900, at, AHEAD) and d.s["take"]["place"] != rack, d.s["take"]
+    d.s.update(arms={}, rounds=(0, 0))
+    assert same(d.arms(2910, at)[-1], rack), "with both dry"
 
 
 @check

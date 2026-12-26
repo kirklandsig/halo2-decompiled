@@ -6,13 +6,12 @@ from driver import watches
 from driver.conditions import At, device_value, global_place
 from driver.geometry import box, centre, flat, inside
 from driver.later_rides import OFFER
+from driver.level_changes import KEPT
 from driver.levels import later
+from driver.look import LET_GO
 
 # ticks inside a volume before its wait counts as passed: a script asks once in 30 at the most
 INSIDE = 45
-# what outlives a level's end
-KEPT = ("difficulty", "last_log", "prev_tick", "every", "lvl", "lvl_tick", "gone", "l2", "pace", "menus_done", "clock",
-        "made", "apart")
 SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
 WITH_PLACE = ("use", "stand", "fall", "leap", "spring", "board", "aboard", "take", "fly", "land")
@@ -64,11 +63,8 @@ class LaterPlay:
         self.later_watch(level)
 
     def later_watch(self, level):
-        """The globals and devices the level's waits ask for, and its volumes past those that every run watches."""
-        want = [watches.box_spec(g % 1000, f) for g in level["goals"] if isinstance(g, int) and
-                g % 1000 >= watches.VOLUME_COUNT_WATCHED
-                for f in watches.BOX_FIELDS]
-        devices = set()
+        """The globals and devices the level's waits ask for."""
+        want, devices = [], set()
         for step in (step for steps in level["waits"].values() for step in steps):
             what, about, *_ = step_parts(step)
             if what == "use" and isinstance(about[0], int):
@@ -149,7 +145,7 @@ class LaterPlay:
         """The level's own last script has what it waits for."""
         if self.s.get("later_over") != goal:
             self.s["later_over"] = goal
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+            self.send(LET_GO)
             self.log(
                 "%.1f s t%d: the level's own last script has what it waits for: its scene is watched, nothing pressed" %
                 (seconds, tick))

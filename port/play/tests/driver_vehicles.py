@@ -88,7 +88,7 @@ def vehicle_taken_and_driven():
     assert w.seat and w.driver.s["ride"]["i"] <= was - 5, (w.driver.s["ride"], w.logs[-6:])
     enemy_ahead(w)
     w.run(8.0)
-    assert w.fired > 60, w.fired
+    assert w.fired > 180, "let go of between two samples: %d of 240 ticks" % w.fired
     nobody(w)
     assert w.run(600.0, lambda w: not w.seat) and "the road's end" in said(w), w.logs[-12:]
     assert geometry.flat(w.at, at(ROAD[-1])) < 8.0, (w.at, w.logs[-5:])

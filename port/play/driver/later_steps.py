@@ -3,6 +3,7 @@ after whoever is left."""
 import math
 
 from driver.geometry import SPEED, flat, heading
+from driver.look import LET_GO
 from driver.planned_walk import ARRIVED
 from driver.watches import middle_specs, triple
 
@@ -24,7 +25,9 @@ class LaterSteps:
     """What one sample of a step does."""
 
     def step_to(self, pos, fw, to, ticks, tick, **how):
-        """A push toward a place that the next sample may take back."""
+        """A push toward a place that the next sample may take back, in place of what the last one has still to send:
+        the end of that one's push would end this one."""
+        self.later_stop()
         self.push(pos, fw, to, ticks, tick, "later", **how)
         self.s.pop("pending", None)
         self.s["later_moves"] = True
@@ -32,7 +35,7 @@ class LaterSteps:
     def later_stop(self):
         """The sticks let go, if a step or a way has moved them."""
         if self.s.pop("later_moves", None):
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+            self.send(LET_GO)
 
     # ---- a control
 
@@ -68,7 +71,7 @@ class LaterSteps:
             u["presses"] += 1
             u["all"] += 1
             self.log("t%d %s: the action button before the control, from %s" % (tick, key[0], self.where(pos)))
-            self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", "+0 press x-button 30t"])
+            self.send(LET_GO + ("+0 press x-button 30t",))
 
     def nearest_control(self, seconds, tick, reads, pos, goal, numbers):
         """The place of the nearest of these controls, script objects that may move, or None."""

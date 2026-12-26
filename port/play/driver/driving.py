@@ -4,6 +4,7 @@ import math
 from driver.boarding import ON_FOOT, WALKED
 from driver.geometry import bearing, box, flat, half_turn, heading, inside, off_line, road_ahead
 from driver.levels import level4, level5
+from driver.look import LET_GO
 
 # the vehicle tips over: its upward axis under TIP and falling, or under TIP_LOST, from where one in two went on to
 # the ground; some 10 ticks later. The stick is let go for TIP_LONG ticks at the most, for a slope of the road can
@@ -114,7 +115,7 @@ class Driving:
         r = self.s.pop("ride", None)
         if not r:
             return
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.send(LET_GO)
         self.reset_walk()
         self.forget(WALKED)
         self.log("%.1f s t%d: out of the vehicle at %s after %d ticks and %.0f of road" % (
@@ -304,13 +305,14 @@ class Driving:
         return up - pitch, aside <= max(6.0, math.degrees(math.atan2(0.8, max(0.5, far)))) and near <= far <= SHOT
 
     def gun_lines(self, tick, r, fire):
-        """The trigger held while the gun is to fire; pulled once every SHOT_EVERY ticks in the fifth level."""
+        """The trigger held while the gun is to fire, told again at each sample, or its lines would let it go; pulled
+        once every SHOT_EVERY ticks in the fifth level."""
         held = bool(self.s.get("trigger"))
         if self.level == 5:
             fire = fire and not held and not 0 <= tick - r.get("shot", -1000) < SHOT_EVERY
             if fire:
                 r["shot"] = tick
-        if fire == held:
+        if not fire and not held:
             return []
         self.s["trigger"] = fire
         return [(0, "down right-trigger" if fire else "up right-trigger")]

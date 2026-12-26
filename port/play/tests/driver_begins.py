@@ -4,7 +4,7 @@ import os
 import re
 import struct
 
-from driver import level_changes, saves, watches
+from driver import geometry, level_changes, saves, watches
 from driver.levels import level2, level3
 from harness import script_copy
 from tests.common import AHEAD, HERE, ORIGIN, box_reads, check, fighter, kept_save_reads, load_drive, scratch
@@ -116,7 +116,7 @@ def watches_and_options():
     drive = load_drive()
     for spec in (watches.PLACE, watches.FACING, watches.VOLUMES, watches.DEVICE_VALUE, watches.VITALITY,
                  watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445)[3],
-                 watches.device_specs(446)[3], watches.box_spec(47, 0x30)):
+                 watches.device_specs(446)[3]):
         assert spec in drive.WATCHES, spec
     assert len(set(drive.WATCHES)) == len(drive.WATCHES)
     o = drive.parse_opts(["fight_near=5", "charge=2", "avoid=1,2,3/4,5,6", "hints=0"])
@@ -415,13 +415,13 @@ def begins_from_a_kept_save():
 
 
 class KeptSave:
-    """A run from a kept save of the third level, at goal 2, that is to save there: what it sends, and its log."""
+    """A run from a kept save of the third level, at a goal, that is to save there: what it sends, and its log."""
 
-    def __init__(self, checkpoint=None):
+    def __init__(self, checkpoint=None, goal=2):
         drive = load_drive()
         self.sent, self.logs = [], []
         self.d = drive.Driver(self.sent.extend, lambda: "", self.logs.append, [],
-                              drive.parse_opts(["save_at=2", "resume=2"]))
+                              drive.parse_opts(["save_at=%s" % goal, "resume=%s" % goal]))
         self.reads = dict(kept_save_reads()[0], **{watches.PLACE: struct.pack("<3f", 31.0, -12.0, 5.0)})
         self.checkpoint = checkpoint
 
@@ -463,6 +463,14 @@ def saves_and_goes_on():
     assert "saving" not in w.d.s and w.said("the save goes on (tick 18711, left at 18790)"), w.logs
     assert level3.GOALS[w.d.s["goal"]] == 2 and len(w.d.s["passed"]) == w.d.s["goal"], w.d.s
     assert not any("start-button" in l for l in w.play((95.0 + k, 18720 + 12 * k) for k in range(20))), w.sent
+
+
+@check
+def saves_before_a_wait():
+    """A goal that is a wait, not a volume, is saved before as well."""
+    w = KeptSave(goal="last")
+    w.play(BEFORE_IT)
+    assert w.look(5.0, 18790)[-1] == saves.QUIT_LINES[-1] and w.said("saving and quitting before goal last"), w.logs
 
 
 @check
@@ -570,9 +578,8 @@ def set_back_turns_the_view():
 
 @check
 def actors_are_read():
-    """Those in use with a unit, by squad and team, the nearest to the log; a hit is any drop of the shield,
-    and of the body with the shield gone; and what an enemy sees of the unit, its references walked to the one
-    whose object is the unit."""
+    """Those in use with a unit, by squad and team, the nearest to the log; and a hit is any drop of the shield, and of
+    the body with the shield gone."""
     drive = load_drive()
     logs = []
     d = drive.Driver(lambda l: None, lambda: "", logs.append, [], drive.parse_opts([]))
@@ -594,23 +601,54 @@ def actors_are_read():
         d.s["vit_now"] = (30.0, 70.0, body, shield)
         d.actors(1.1, 400 + 10 * k, ra, (0.0, 0.0, 0.0), (1.0, 0.0, 0.0))
         assert (d.s.get("hit_at") == 400 + 10 * k) == hit, k
-    rf = {watches.UNIT_INDEX: 0xe1230007 - (1 << 32)}
-    rf.update((w, 0xe2000010 + k) for k, w in enumerate(w for w in watches.sight_specs(4) if w.startswith("p4r")))
-    for k, (what, state) in enumerate(((0xe1000003, 0x02000003), (0xe1230007, 0x01000003), (0xffffffff, 0))):
-        rf["g_prop_references->0x44->0x20+[p4r%d&0xffff]*60" % k] = what
-        rf["g_prop_references->0x44->0x24+[p4r%d&0xffff]*60" % k] = state
-    assert watches.sight(rf, 4) == 1 and watches.sight(rf, 5) is None and watches.sight({}, 4) is None
-    rf["g_prop_references->0x44->0x24+[p4r1&0xffff]*60"] = 0x00000003
-    assert watches.sight(rf, 4) == 0
-    # (a chain that ends without the unit: the actor knows nothing of it; one that begins at none: of nothing)
-    rf[watches.sight_specs(4)[3]] = 0xffffffff
-    assert watches.sight(rf, 4) == -1
-    rf[watches.sight_specs(4)[0]] = 0xffffffff
-    assert watches.sight(rf, 4) == -1
-    rf[watches.UNIT_INDEX] = 0xffffffff
-    assert watches.sight(rf, 4) is None
-    assert all(w in drive.WATCHES for w in watches.sight_specs(0) + watches.sight_specs(watches.ACTORS_WATCHED - 1))
-    assert all(w.split("=")[-1] in " ".join(watches.sight_specs(4)) for w in rf if "p4r" in w)
+
+
+class Memory:
+    """The running game's memory at these addresses, and how often it was read."""
+
+    def __init__(self, **parts):
+        self.parts, self.reads = parts, 0
+
+    def __call__(self, address, size):
+        self.reads += 1
+        raw = self.parts.get("at%x" % address)
+        return bytes(raw[:size]) if raw is not None and size <= len(raw) else None
+
+
+@check
+def sights_are_read():
+    """How well each actor sees the unit, from the chain of what it knows of: in one read, however long the chains. One
+    that ends without the unit knows nothing of it; one that leads on for ever, or out of the list, tells nothing."""
+    drive, known = load_drive(), bytearray(60 * 40)
+    d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
+    for n, what, sees, after in [(k, 0xe1000100 + k, 3, k + 1) for k in range(30)] + [
+            (30, 0xe1230007, 2, 31), (31, 5, 1, 0xffff), (32, 5, 1, 32), (33, 5, 1, 90), (34, 0xe1230007, 0, 0xffff)]:
+        struct.pack_into("<I3xB4xI", known, 60 * n + 0x20, what, sees, 0xe2000000 | after)
+    d.memory = Memory(at5000=known)
+    reads = {watches.UNIT_INDEX: 0xe1230007 - (1 << 32), watches.KNOWN: 0x5000, watches.KNOWN_USED: 40}
+    firsts = {0: 0, 1: 31, 2: 0xffff, 3: 32, 4: 33, 5: 34, 6: None}
+    reads.update((watches.first_known(i), None if first is None else 0xe2000000 | first)
+                 for i, first in firsts.items())
+    assert d.sights(reads) == {0: 2, 1: -1, 2: -1, 5: 0} and d.memory.reads == 1, d.sights(reads)
+    assert not d.sights({}) and not d.sights(dict(reads, **{watches.UNIT_INDEX: 0xffffffff}))
+    assert all(w in drive.WATCHES for w in reads)
+
+
+@check
+def volumes_are_read():
+    """Every trigger volume's box and kill number, in one read; the reads as they were where there is no level."""
+    drive, records = load_drive(), bytearray(0x44 * 143)
+    d = drive.Driver(lambda lines: None, lambda: "", lambda text: None)
+    struct.pack_into("<12f", records, 0x44 * 142 + 0xc, 1, 0, 0, 0, 0, 1, 5, 6, 7, 2, 3, 4)
+    struct.pack_into("<H", records, 0x44 * 142 + 0x40, 9)
+    d.memory = Memory(at7000=records)
+    reads = {watches.VOLUMES: 143, watches.VOLUME_RECORDS: 0x7000}
+    got = d.with_volumes(reads)
+    assert geometry.box(got, 142)[3:] == ((5.0, 6.0, 7.0), (2.0, 3.0, 4.0)) and got[watches.kill_spec(142)] == 9
+    assert d.memory.reads == 1 and geometry.box(got, 141) is None and len(reads) == 2, len(reads)
+    for other in ({}, dict(reads, **{watches.VOLUMES: 1 << 20}), dict(reads, **{watches.VOLUME_RECORDS: 0})):
+        assert d.with_volumes(other) is other, other
+    assert all(w in drive.WATCHES for w in reads) and len(drive.WATCHES) < 600, len(drive.WATCHES)
 
 
 @check

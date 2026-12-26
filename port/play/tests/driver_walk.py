@@ -326,7 +326,7 @@ def search_keeps_out_of_volumes_that_kill():
     number, are not kept out of."""
     drive = load_drive()
     d, sent, logs = fighter([])
-    rk = {watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
+    rk = {watches.VOLUMES: 8, watches.KILL_BITS[0]: 0xffffffff & ~(1 << 3), watches.KILL_BITS[1]: 0xffffffff}
     for n, corner, k in ((5, (3.0, -1.0, -1.0), 3), (6, (-5.0, -1.0, -1.0), 40), (7, (0.0, 4.0, -1.0), 0xffff)):
         for field, v in zip(watches.BOX_FIELDS, ((1, 0, 0), (0, 0, 1), corner, (2, 2, 3))):
             rk[watches.box_spec(n, field)] = struct.pack("<3f", *v)
@@ -341,7 +341,7 @@ def search_keeps_out_of_volumes_that_kill():
     rk[watches.KILL_BITS[0]] = 1 << 3
     d.kills(120, rk, ORIGIN)
     assert d.s["kill"] == [] and "on now: none" in logs[-1]
-    assert all(w in drive.WATCHES for w in (watches.kill_spec(51),) + watches.KILL_BITS)
+    assert all(w in drive.WATCHES for w in watches.KILL_BITS)
 
 
 @check

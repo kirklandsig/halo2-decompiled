@@ -157,12 +157,11 @@ def sections_are_passed():
 @check
 def volumes_that_kill_are_read():
     """Up to the level's own count."""
-    # the volumes that kill are read up to the level's own count, all of them where the count is not read
     d, sent, logs = a_driver()
     kill = world(START, (), [(48, FAR, 2.0), (100, YARD, 2.0)])
     kill.update({watches.kill_spec(48): 1, watches.kill_spec(100): 2})
     kill.update((k, 0) for k in watches.KILL_BITS)
-    for count, want in ((52, [48]), (132, [48, 100]), (None, [48, 100])):
+    for count, want in ((52, [48]), (132, [48, 100]), (None, [])):
         d.kills(1000, dict(kill, **{watches.VOLUMES: count}), START)
         assert [n for n, _ in d.s["kill"]] == want, (count, d.s["kill"])
 

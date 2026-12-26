@@ -312,11 +312,9 @@ def footing_by_the_ground():
             assert d.later_footing(wall, 0.0, 0.6) == ok, (gone, d.s["ground"])
         grid.mesh.floors = floors
         d.s["ground"] = ground(here)
-        # not known, at another height: before a goal of "edges" only toward where the unit has stood
+        # not told yet, at another height: only toward where the unit has stood
         up = here[:2] + (1.5,)
         d.s["trail"].append((up[0] + 0.4, up[1], 1.5))
-        assert all(d.later_footing(up, math.radians(a), 0.6) for a in (0, 180))
-    with made_up_level(dict(goals=("up",), edges=("up",)), 5):
         assert [d.later_footing(up, math.radians(a), 0.6) for a in (0, 180)] == [True, False]
 
 

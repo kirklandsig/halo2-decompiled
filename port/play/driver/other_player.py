@@ -6,7 +6,7 @@ never shoots and takes no weapon: a run shows what the game does with a player w
 calls look() at each sample; the lines it sends go into the run's script."""
 import math
 
-from driver.geometry import bearing, half_turn
+from driver.geometry import DEEP, TO_THE_RIM, bearing, half_turn
 from driver.look import move_stick
 from driver.watches import other_specs, triple
 
@@ -49,9 +49,10 @@ ACTION = "press x-button 35t"
 
 class OtherPlayer:
     """Its places: "own" where it is, "first" where the first player is, "trail" the places between them, "past" those
-    of the first one's way that it has come by, "back" the place that it went back to one of them for. "sits" is its
-    seat as (what it sits in, the seat, what that is on), "car" the vehicle it goes to, "refused" those it got into by
-    no side, "air" its flight, "behind" whether the first player has flown off without it."""
+    of the first one's way that it has come by, "back" the place that it went back to one of them for, "foot" that of
+    the deep drop it is at. "sits" is its seat as (what it sits in, the seat, what that is on), "car" the vehicle it
+    goes to, "refused" those it got into by no side, "air" its flight, "behind" whether the first player has flown off
+    without it."""
 
     def __init__(self, send, log, pad):
         self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)
@@ -64,7 +65,7 @@ class OtherPlayer:
     def forget(self):
         """The level begins anew: whoever had fallen has a unit again, and nobody has walked anywhere."""
         self.trail, self.last, self.first, self.own, self.gone = [], None, None, None, None
-        self.past, self.back = [], None
+        self.past, self.back, self.foot = [], None, None
         self.toward, self.nearest, self.aside, self.hopped = None, (0.0, 0), (0, 0.0), -1000
         self.car, self.refused, self.out_at, self.air, self.behind = None, [], -1000, None, False
 
@@ -269,7 +270,18 @@ class OtherPlayer:
             x, y = round(y * self.aside[1], 1) + 0.0, round(-x * self.aside[1], 1) + 0.0
         elif held > HELD and tick - self.hopped > HOP:
             self.hopped, more = tick, ["tap a-button"]
+        if self.goes_deep(at):
+            x, y = 0.5 * x, 0.5 * y
         self.push(x, y, more)
+
+    def goes_deep(self, at):
+        """Whether it is at the rim of a deep drop of the trail, or in the air over its foot."""
+        near = [p for p in self.trail[:6] if math.dist(p[:2], at[:2]) < TO_THE_RIM + STEP and at[2] - p[2] > DEEP]
+        if near:
+            self.foot = near[-1]
+        elif self.foot and at[2] - self.foot[2] < LEVEL:
+            self.foot = None
+        return self.foot is not None
 
     def held_at(self, seconds, tick, at, to):
         """No nearer to a place of the trail for so long: a step to one side of it, then to the other for longer, SIDES

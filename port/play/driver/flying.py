@@ -4,6 +4,7 @@ import math
 from driver.boarding import ON_FOOT, WALKED
 from driver.geometry import bearing, flat, half_turn
 from driver.levels import level6, level7
+from driver.look import LET_GO
 
 LEAD = 9.0                  # how far ahead on the line the view is
 STANDS_FOR, BACK_FOR = 60, 45               # ticks after which one that something holds goes back, and for how long
@@ -121,7 +122,7 @@ class Flying:
         r = self.s.pop("fly", None)
         if not r:
             return
-        self.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0"])
+        self.send(LET_GO)
         self.reset_walk()
         self.forget(WALKED)
         self.log("%.1f s t%d: out of the vehicle at %s after %d ticks in the air" % (

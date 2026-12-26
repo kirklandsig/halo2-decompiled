@@ -14,13 +14,20 @@ UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
 WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # flags of one that the game lets nobody into (vehicle_seat_can_take_unit)
-# a weapon's: the share of its charge that is spent, and its rounds, two numbers; and in its definition the magazines,
-# the triggers and the barrels, a count and a place each, and the most rounds that a magazine holds loaded
+# a weapon's: the share of its charge that is spent, and its rounds, two numbers; and in its definition
+# (include/weapon_definition.h) the magazines, the triggers and the barrels, a count and a place each; the most rounds
+# that a magazine holds loaded; a trigger's behavior and its barrel, and the behaviors of one shot a pull; and a
+# barrel's size and its recovery time in seconds
 CHARGE, ROUNDS = 0x184, 0x22a
 PARTS, LOADED = 0x2c0, 0xa
+BEHAVIOR, ONE_SHOT, BARREL, RECOVERY = 6, (1, 2, 4, 5), 0xec, 0x20
+PULL_LEAST = 6              # ticks from pull to pull of the trigger at the least
 
 # (up: how much of its upward axis is up, 1 as it stands)
 Vehicle = collections.namedtuple("Vehicle", "handle kind place up speed sitting heading")
+# (fires: not a blade; charged: from a charge, not a magazine; pull: the ticks from one pull of the trigger to the next
+# for a weapon that fires once a pull, else None)
+Make = collections.namedtuple("Make", "fires charged pull")
 
 
 class Objects:
@@ -81,17 +88,35 @@ class Objects:
 
     def left_in(self, raw, table):
         """What is left in the weapon with this record, as watches.rounds counts it: rounds, or the hundredths of a
-        charge where its magazines hold none. None for a blade, which has no trigger or no barrel."""
-        entry = self.memory(table + 16 * (struct.unpack_from("<I", raw)[0] & NONE) + 8, 4)
-        parts = self.memory(struct.unpack("<I", entry)[0] + PARTS, 20) if entry else None
-        if parts is None:
+        charge. None for a blade."""
+        make = self.make_of(struct.unpack_from("<I", raw)[0], table)
+        if make is None or not make.fires:
             return None
-        magazines, first, triggers, _, barrels = struct.unpack("<iIiIi", parts)
-        if triggers <= 0 or barrels <= 0:
-            return None
-        if magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2):
+        if make.charged:
             return int(100 * (1.0 - min(max(struct.unpack_from("<f", raw, CHARGE)[0], 0.0), 1.0)) + 0.5)
         return sum(max(n, 0) for n in struct.unpack_from("<2h", raw, ROUNDS))
+
+    def make_of(self, kind, table):
+        """What a weapon of that kind is (Make), by the game's own definition; None where that is not read. Each kind is
+        read once in a level."""
+        makes = self.s.setdefault("makes", {})
+        if kind not in makes:
+            entry = self.memory(table + 16 * (kind & NONE) + 8, 4)
+            parts = self.memory(struct.unpack("<I", entry)[0] + PARTS, 24) if entry else None
+            if parts is None:
+                return None
+            magazines, first, triggers, trigger, barrels, barrel = struct.unpack("<iIiIiI", parts)
+            fires = triggers > 0 and barrels > 0
+            makes[kind] = Make(fires, magazines <= 0 or self.memory(first + LOADED, 2) == bytes(2),
+                               self.pull_of(trigger, barrel, barrels) if fires else None)
+        return makes[kind]
+
+    def pull_of(self, trigger, barrel, barrels):
+        """The ticks from one pull of this trigger to the next, for a weapon that fires once a pull; else None."""
+        raw = self.memory(trigger + BEHAVIOR, 4)
+        behavior, n = struct.unpack("<2h", raw) if raw else (0, 0)
+        time = self.memory(barrel + BARREL * n + RECOVERY, 4) if behavior in ONE_SHOT and 0 <= n < barrels else None
+        return max(PULL_LEAST, math.ceil(min(30.0 * struct.unpack("<f", time)[0], 60.0) - 0.01) + 2) if time else None
 
     def vehicle_kinds(self, types, every):
         """{an object's own type: the level's number for that kind of vehicle}."""

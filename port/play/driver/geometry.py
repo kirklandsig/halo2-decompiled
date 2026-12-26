@@ -4,6 +4,8 @@ import math
 from driver.watches import BOX_FIELDS, box_spec, triple
 
 SPEED = 0.066            # a free walk's distance in one of the game's ticks, the stick at its end
+# a drop deeper than DEEP is gone to with half a stick from so near its rim on: at a run a unit flies far past it
+DEEP, TO_THE_RIM = 1.5, 1.2
 
 
 def flat(a, b):
