@@ -369,6 +369,7 @@ void c_saved_variant_menu::fill_and_keep_focus()
 // @retail 0x2cac1a
 screen_load_proc c_custom_game_profile_screen::get_load_proc()
 {
+	// Editing takes precedence over opening the map list.
 	if (game_type != _saved_game_type_slayer)
 	{
 		if (game_type != _saved_game_type_king_of_the_hill)
@@ -406,6 +407,7 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
 					}
 					else
 					{
+						// Headhunter shares the Capture the Flag menu.
 						if (is_edit_mode)
 						{
 							return variant_ctf_screen_load_edit;
@@ -432,6 +434,7 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
 			}
 			else
 			{
+				// Race shares the Oddball menu.
 				if (is_edit_mode)
 				{
 					return variant_oddball_screen_load_edit;
@@ -901,6 +904,7 @@ void c_custom_game_profile_screen::update_variant_info()
 // @retail 0x2cad45
 void c_custom_game_profile_screen::update_tree()
 {
+	// The game type stays visible as the player browses variants.
 	c_label_widget_base *title = (c_label_widget_base *)find_child(_ui_widget_label, 2, false);
 	c_label_widget_base *help = (c_label_widget_base *)find_child(_ui_widget_label, 5, false);
 	c_ui_widget *bitmap = find_child(_ui_widget_image, 4, false);
@@ -1024,5 +1028,6 @@ void c_custom_game_profile_screen::update_tree()
 
 	// the variant with the focus
 	update_variant_info();
+	// The list can now refresh after an edit or deletion.
 	c_ui_widget::update_tree();
 }

@@ -86,6 +86,7 @@ struct s_unit_dialogue_state
 	short cry_count; /* three recent cries block another ordinary cry */
 	short cry_pause_ticks; /* ordinary cries wait half a second, or two after the third */
 	short severe_cry_ticks; /* a severe cry blocks all injury cries for two seconds */
+	// Both callers of unit_dialogue_can_start pass NULL for previous.
 	long previous_output; /* starts at NONE, returned through previous by unit_dialogue_can_start */
 	byte started; /* set on the first update, or immediately when adopting a playing sound */
 	byte listeners_notified;

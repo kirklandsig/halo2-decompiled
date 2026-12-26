@@ -146,6 +146,7 @@ void __stdcall parse_mapname(long text_token, word *buffer)
 	long map_id;
 	const wchar_t *name;
 
+	// The campaign ID tells which map list to search.
 	if (session_lobby_get_map(&campaign_id, &map_id))
 	{
 		if (campaign_id != NONE)
@@ -174,6 +175,7 @@ void __stdcall parse_mapname(long text_token, word *buffer)
 		}
 	}
 fallback:
+	// The menus remember the player's last campaign choice.
 	if (g_window_manager.campaign_id == NONE || g_window_manager.campaign_map_id == NONE)
 	{
 		goto done;
@@ -194,6 +196,7 @@ fallback:
 copy:
 	parse_copy((word *)g_parse_last_map_name, name);
 done:
+	// If both lookups fail, the last name stays on screen.
 	parse_copy(buffer, g_parse_last_map_name);
 }
 
@@ -541,6 +544,7 @@ void __stdcall parse_qos(long text_token, word *buffer)
 			value = nat_type;
 			break;
 		case _text_token_qos_estimated_bandwidth:
+			// The estimate appears in whole kilobits per second.
 			value = (long)((real)estimated_bandwidth * k_kilobits_per_bit);
 			break;
 		}
@@ -549,6 +553,7 @@ void __stdcall parse_qos(long text_token, word *buffer)
 	return;
 
 print_real:
+	// A zero rate appears without a decimal point.
 	if (kilobits != 0.0f)
 	{
 		unicode_string_format(buffer, (const word *)L"%.1f", (double)kilobits);
@@ -857,6 +862,7 @@ enum
 void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 {
 	word character[2];
+	// Both sticks follow the same half-second cycle.
 	dword phase = g_window_manager_time_ms % k_stick_cycle_time;
 
 	if (phase < k_stick_second_frame_time)
@@ -984,6 +990,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 		action = _gamepad_action_cancel;
 		break;
 	case _text_token_dual_fire_binding:
+		// The second weapon has no binding of its own.
 		action = NONE;
 		break;
 	default:
@@ -1005,6 +1012,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 
 			thumbstick[0] = 0;
 			character[1] = 0;
+			// The player's layout determines which button the prompt shows.
 			layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
 			character[0] = '?';
 			button = parse_button_resolve_binding(&layout, action);
@@ -1052,6 +1060,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 			case _gamepad_button_back:
 				character[0] = _text_glyph_back_button;
 				break;
+			// A stick press shows the current frame of its animation.
 			case _gamepad_button_left_stick:
 				parse_animating_thumbstick(_text_token_animated_left_thumbstick, thumbstick);
 				character[0] = thumbstick[0];
@@ -1066,6 +1075,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	}
 	else
 	{
+		// Without a player, the prompt shows a question mark.
 		unicode_string_format(buffer, (const word *)L"?");
 	}
 }
@@ -1078,6 +1088,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 	long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 	word character[4];
 
+	// The prompt stays empty if the player lacks a controller.
 	memset(character, 0, sizeof(character));
 
 	if (player_index != NONE)
@@ -1090,6 +1101,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 		{
 			s_gamepad_preferences layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
 
+			// The move and look prompts always show opposite sticks.
 			if (string_handle == _text_token_move_stick)
 			{
 				switch (layout.stick_layout)
@@ -1625,6 +1637,7 @@ void parse_text_substitutions(word *string, long maximum_length)
 
 		replacement[0] = 0;
 		matched_length = 0;
+		// Only special characters with a procedure expand into text.
 		if (c >= k_first_private_use_character && c <= k_last_private_use_character)
 		{
 			for (i = 0; i < NUMBEROF(g_ui_text_substitutions_table); i++)
@@ -1642,6 +1655,7 @@ void parse_text_substitutions(word *string, long maximum_length)
 				}
 			}
 		}
+		// A face typed with or without a nose becomes one glyph.
 		for (i = 0; i < NUMBEROF(g_parse_emoticon_table); i++)
 		{
 			long text_length = wcslen(g_parse_emoticon_table[i].text);
@@ -1662,6 +1676,7 @@ replace:
 		{
 			long replacement_length = wcslen(replacement);
 
+			// The rest of the text shifts to fit the replacement.
 			if (replacement_length - matched_length + length < maximum_length)
 			{
 				memmove(character + replacement_length, character + matched_length,

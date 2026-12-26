@@ -74,6 +74,7 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 	s_object_seat seats[k_unit_seat_search_limit];
 	short selected_seat = NONE;
 	short count = 0;
+	// The vehicle's seats come before those of its variant children.
 	unit_collect_seats(object_index, seats, &count, k_unit_seat_search_limit);
 	for (short i = 0; i < count; i++)
 	{
@@ -90,6 +91,7 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 			s_unit_seat_definition *seat_definition = seat->definition;
 			if (seat_definition->squad_seat_type == _squad_seat_none)
 				continue;
+			// The default actor search skips seats that carry vehicles.
 			switch (mode)
 			{
 			case k_actor_seat:
@@ -234,9 +236,11 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 		s_object_seat *seat = &seats[i];
 		bool valid;
 
+		// Each seat's owner determines which scenario filter applies.
 		if (!unit_seat_is_allowed(filter_range, seat->object_index, seat->seat_index))
 			continue;
 
+		// A passenger can neither steer nor control a weapon.
 		switch (seat_type)
 		{
 		case _seat_filter_no_steering:
@@ -259,6 +263,7 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 		if (!valid)
 			continue;
 
+		// Only requests for empty or occupied seats check for riders.
 		switch (occupancy)
 		{
 		case _seat_filter_occupied:
