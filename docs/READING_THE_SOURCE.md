@@ -35,7 +35,7 @@ To find a function by a word, search for the word in front of a bracket. This li
 that have "grenade" in their names, with file and line:
 
 ```
-grep -nE '^\S.*grenade\w*\(' src/*.cpp
+grep -rnE '^\S.*grenade\w*\(' src
 ```
 
 The [index by word](README.md#where-do-i-find-) has the most common questions.
@@ -52,8 +52,9 @@ hex. These globals need no row in `config/globals.csv`.
 To look up an old name such as `function_163ba0`, see
 [RENAMES.tsv](RENAMES.tsv). Its last column gives the new name.
 
-All these names were made here, from what the code does. They are not the original
-developers' names.
+These names were chosen here, from what the code does. They are not the original
+developers' names. Those that begin with `hk` are the physics library's vocabulary.
+[PROVENANCE.md](../PROVENANCE.md) has the rules.
 
 ## What the names say
 

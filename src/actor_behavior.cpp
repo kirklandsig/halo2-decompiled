@@ -99,8 +99,8 @@ extern s_slot_handler_2 g_actor_behavior_keep_distance;
 extern s_slot_handler_1 g_actor_behavior_default;
 extern s_slot_handler_2 g_actor_behavior_point_circuit;
 
-/* The PC version supplies the root's default children in the order they are tried.
-   The actor's class can add or replace children. */
+/* The root's default children in the order they are tried. The actor's class can add or replace children.
+   The console has the same table in its data, so only the game build needs it written out. */
 #if GAME_BUILD
 s_slot_child g_actor_behavior_root_child_table[] =
 {

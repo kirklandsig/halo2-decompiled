@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an actor avoids a hazard on foot or as a driver, dives or evades a target to the side.
-   Also holds the rally group's choice of behavior. Start at actor_behavior_avoid_threat_priority for
-   hazards and actor_behavior_evade_trigger for a sideways evade. */
+/* How an actor avoids a hazard on foot or as a driver, dives, or evades a target to the side. The dive's trigger is
+   in actor_behavior_dive_trigger.cpp. Also holds the rally group's choice of behavior. Start at
+   actor_behavior_avoid_threat_priority for hazards and actor_behavior_evade_trigger for a sideways evade. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
