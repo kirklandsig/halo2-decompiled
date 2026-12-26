@@ -1,5 +1,6 @@
-/* port/compat/not_x86/arm64_test.h: what the two sides of arm64_test.py tell each other. Read by game code (4-byte
-   pointers) and by ordinary 64-bit C: an address in a record is a number of 4 bytes for the C side. */
+/* Both sides of the ARM64 test use these records and argument lists.
+   Game code stores pointers directly. Native C stores the same four
+   bytes as an unsigned integer. */
 #ifndef PORT_ARM64_TEST_H
 #define PORT_ARM64_TEST_H
 
@@ -18,7 +19,8 @@ struct test_record
 	ADDRESS(const char) text;
 };
 
-/* one value of each kind, more than the processor has registers for */
+/* Both sides collect the 13 TEST_VALUES arguments here for comparison.
+   The call passes some arguments in registers and others on the stack. */
 struct test_values
 {
 	double real8;
@@ -37,8 +39,8 @@ struct test_values
 #else
 #define TEST_BOOL _Bool
 #endif
-#define TEST_VALUES TEST_BOOL a, signed char b, float c, unsigned char d, short e, long long f, unsigned short g, double h, \
-	int i, unsigned int j, const void *k, int l, int m
+#define TEST_VALUES TEST_BOOL a, signed char b, float c, unsigned char d, short e, long long f, \
+	unsigned short g, double h, int i, unsigned int j, const void *k, int l, int m
 
 struct test_three { float x, y, z; };
 struct test_two { int a, b; };

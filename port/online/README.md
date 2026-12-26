@@ -97,6 +97,7 @@ clock and sound. `online_host.h` is all that they know of each other.
 | `full_house_test.py`, `.cpp` | Up to 16 players on up to 16 copies, a game of any kind to its own end. |
 | `full_house_test_objective.h`, `_world.h`, `_board.h`, `_drive.h`, `_jumps.h`, `_hits.h`, `_mouse.h`, `_voice.h`, `_mute.h`, `_voice_map.h`, `_meet.h` | Its players and what each copy writes down, by subject. |
 | `full_house_compare_test.py` | Whether the comparison of the copies finds a fault. |
+| `full_house_plans_test.py`, `.cpp` | Whether its host and its drivers do what they are to, in a made-up world. |
 
 | Copies driven through the menus | |
 | --- | --- |
@@ -772,10 +773,11 @@ links `voice_sound.c` or `menu_pad.c` links `port/runtime/sse_fixup.c` too.
 | Script | What it checks | Needs |
 | --- | --- | --- |
 | `build_test.py` | Offline answers: 159 checks. `--native`: 103 offline checks on the native build and 401 native ones, the name rule, the scripted gamepads, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with 70 checks of a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
-| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; and what a copy says of a headset that lacks an end. | Linux with user namespaces |
+| `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; what a copy says of a headset that lacks an end, and of a list of addresses or bases that it cannot read whole; and the ports that the tests take. | Linux with user namespaces |
 | `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | the same |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
+| `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, and every copy hears of a meeting, whichever copy leads. | Linux |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | 66 checks of the online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. 59 checks. `--no-join` finds only. | the link |

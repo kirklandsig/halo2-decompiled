@@ -53,8 +53,8 @@ def alive(pid):
 
 
 def end_game(game):
-    """Ends the run of GAME before its time limit, with its whole report: link.py, which started it, takes an interrupt
-    as it takes the time limit. Where another program started the game (a check's), the game itself is asked to end."""
+    """Ask the parent link.py to end the run with SIGINT so it writes the full report.
+    If another program started GAME, send SIGTERM directly to the game process."""
     parent = (process_fields(game) or [None] * 2)[PARENT]
     try:
         with open("/proc/%s/cmdline" % parent, "rb") as f:
@@ -71,9 +71,8 @@ def stop_on_term(signum, frame):
 
 
 def end_run(process, wait=120):
-    """Ends a harness that is still going, by its own answer to SIGTERM, which stops link.py and the game and deletes
-    the scratch root. Where that takes more than WAIT seconds it is killed with everything under it (link.py and the
-    game are in a group of their own, which would outlive it)."""
+    """Give the harness WAIT seconds after SIGTERM to stop the game and clean up.
+    On timeout, kill the harness and its descendants. The game and link.py run in a separate process group."""
     if process.poll() is not None:
         return
     process.send_signal(signal.SIGTERM)

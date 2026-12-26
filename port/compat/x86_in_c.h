@@ -129,8 +129,8 @@ X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, un
 
 /* ---- a buffer's checksum ---- */
 
-/* XOR the two halves of each complete word. The seed contributes
-   only when the number of words is odd. */
+/* XOR the halves of every complete eight-byte word. The seed
+   contributes only when the number of words is odd. */
 X86_BODY unsigned long x86_checksum(void const *buffer, unsigned long size)
 {
 	const unsigned long words = size >> 3;
@@ -258,7 +258,7 @@ X86_BODY void x86_rotation_blend_shorter(float *destination, float const *source
 {
 	const float dot = (destination[0] * source[0] + destination[2] * source[2]) +
 		(destination[1] * source[1] + destination[3] * source[3]);
-	/* (a sum without a result has its sign set on x86 alone, and the block goes by it) */
+	/* The block uses the sign bit. An invalid x86 sum gives a negative NaN. */
 	const unsigned int sign = dot != dot ? 0x80000000u : (unsigned int)x86_bits(dot) & 0x80000000u;
 	float q[4];
 	for (int i = 0; i < 4; i++)

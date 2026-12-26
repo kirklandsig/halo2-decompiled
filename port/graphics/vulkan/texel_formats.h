@@ -1,7 +1,7 @@
 /* port/graphics/vulkan/texel_formats.h: a texture's texels as an image holds them: bytes, fours or four floats */
 
 /* textures as images of bytes. The software path's texel reads
-   (graphics_pixel.c's port_texel_bytes and port_block_texel, which
+   (graphics_samplers.c's port_texel_bytes and port_block_texel, which
    port_sampler_decode runs over a level) give each channel of the formats
    below as a whole number k over that channel's divisor d, k from 0 to d:
    its tables port_over_255, port_over_63, port_over_31 and port_over_15 hold
@@ -92,7 +92,7 @@ static int port_vk_rounds(struct port_sampler const *s)
 
 /* the divisors of a sampler's texture's four channels (red, green, blue, alpha) when its image is
    one of bytes, 4 (the bytes a texel), or of fours, PORT_VK_FOURS; else 16 (four floats; divisors
-   untouched). The formats as graphics_pixel.c's port_texel_kind lists them */
+   untouched). The formats as graphics_samplers.c's port_texel_kind lists them */
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
@@ -133,8 +133,8 @@ static DWORD port_vk_texture_divisors(struct port_sampler const *s, float diviso
 
 /* one level's face (a volume's slice) of a texture, as the software path reads
    it, written as bytes at out: each channel's k with its value k over the
-   channel's divisor. The column table in port_sampler_decode_bytes also takes a
-   swizzled volume read as flat. What neither reader takes is decoded to values
+   channel's divisor. What the reader of bytes does not take, as a volume or
+   signed parts (port_sampler_decode_bytes), is decoded to values
    (port_sampler_decode), and 0 is the answer where one is not such a k over its
    divisor, bit for bit (nothing else to be trusted then) */
 static int port_vk_texels_to_bytes(struct port_sampler const *s, DWORD level, DWORD face, size_t texels,

@@ -1,19 +1,20 @@
-// port/compat/console_results/power_of_two.cpp: a speaker's share of a sound takes two to the power of a distance
-// (src/sound_speaker_gains.cpp). The Linux and the Windows program have to ask the same library function for it: pow, as
-// the source says, and never exp2, which only a Linux host's library has (port/compat/math.h). There is no console's
-// number here.
+// Check which library function computes a speaker's gain. Both builds must call pow for a power of two because
+// exp2 is unavailable on older Windows systems.
 // @with port/compat/console_results/power_of_two_library.c
 
 #include "../../../src/sound_speaker_gains.cpp"
-#include <string.h>
 #include "check.h"
 
-/* how often each was called (power_of_two_library.c) */
+	/* Call counts from power_of_two_library.c. */
 extern "C" int port_powers, port_powers_of_two, port_exp2s;
 
 static void port_test(void)
 {
-	static const point3f places[4] = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, { -0.6f, 0.3f, 0.2f }, { 0.25f, -0.5f, 0.75f } };
+	static const point3f places[4] =
+	{
+		{ 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f },
+		{ -0.6f, 0.3f, 0.2f }, { 0.25f, -0.5f, 0.75f }
+	};
 	int calls = 0, in_range = 0;
 
 	for (int i = 0; i < 4; i++)

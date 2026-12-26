@@ -18,8 +18,8 @@ def group_of(thread, name, main_thread):
 
 
 def device_processors(threads, a, b):
-    """The processors the host device's threads had from A to B seconds. They block the sampler's signal, so only
-    these counts tell of them."""
+    """Return the average number of processors used by llvmpipe threads from A to B seconds.
+    Use the host's cumulative thread ticks for a measurement independent of the address samples."""
     def at(rows, second):
         before = [ticks for ms, ticks, _ in rows if ms / 1000.0 <= second]
         return before[-1] if before else 0
@@ -28,9 +28,9 @@ def device_processors(threads, a, b):
 
 
 def threads_busy(threads, a, b, ticks=TICKS):
-    """[(thread, name, busy, waiting)] of A to B seconds, the busiest first: the shares of the time from the thread's
-    first row in that part to its last in which it ran, and in which it was ready to run but had no processor (None
-    where the rows have no such count). A thread with fewer than two rows there is left out."""
+    """Return (thread, name, busy, waiting) rows, busiest first.
+    Use each thread's first and last readings in [a, b] seconds. Skip threads that cover no time.
+    Busy and waiting are fractions of that time spent running and ready to run. Missing waits give None."""
     out = []
     for thread, t in threads.items():
         rows = [r for r in t["rows"] if a * 1000 <= r[0] <= b * 1000]
@@ -44,9 +44,10 @@ def threads_busy(threads, a, b, ticks=TICKS):
 
 
 def busy_groups(busy, main_thread):
-    """threads_busy's rows by group: [(group, threads at work, threads, processors in all, least, mean, most, mean
-    waiting share)], most processors first. The shares are of the threads at work alone; the waiting one is None where
-    one of them has no count."""
+    """Group threads_busy's rows by name or role, highest processor use first.
+    Each row gives the group, active and total counts, total processor use, minimum, mean and maximum busy
+    shares and mean waiting share. Only active threads contribute to the statistics.
+    Mean waiting is None if no thread is active or any active thread lacks a wait count."""
     groups = {}
     for thread, name, share, waiting in busy:
         groups.setdefault(group_of(thread, name, main_thread), []).append((share, waiting))

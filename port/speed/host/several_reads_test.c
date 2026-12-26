@@ -1,6 +1,6 @@
 /* port/speed/host/several_reads_test.c: a texture read several times along a
    pixel's longer side (the anisotropic filter) and the alpha state of a stage
-   of mode 6, in the software path (graphics_pixel.c, "the anisotropic
+   of mode 6, in the software path (graphics_samplers.c, "the anisotropic
    filter"), a host C test of port/speed/test.py's.
 
    Each draw covers the target with two triangles or a mesh of small ones, on a

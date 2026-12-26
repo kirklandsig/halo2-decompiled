@@ -1,17 +1,10 @@
-/* port/runtime/game_async_test.cpp: the game's asynchronous task queue and
-   its file tasks on the runtime. test.py links this with the game's
-   async.cpp (150 task nodes on a free list and a work list, two mutexes, a
-   semaphore and a worker thread: async_queue_start), async_file_tasks.cpp
-   (create, write, read, size, set size, whole-file read, flush and close as
-   tasks), string_append.cpp, file_reference_path.cpp and file_search.cpp
-   (paths), compiled as the game's objects are, and the compiler layer's
-   runtime (_chkstk). async.cpp's two
-   inline calls that async_file_tasks.cpp uses (async_task_submit,
-   async_wait_until_done) are emitted by a generated unit that includes async.cpp,
-   as port/link.py does. Every check runs the game's code: its worker
-   thread on the runtime's CreateThread, its locks on CreateMutexA and
-   CreateSemaphoreA, its file tasks on the runtime's files. The game files
-   include <string.h>, so this test needs the compiler layer's C headers. */
+/* port/runtime/game_async_test.cpp: test the game's asynchronous task queue
+   and file tasks against the runtime's threads, locks and files.
+
+   test.py links the game's async.cpp, async_file_tasks.cpp and path helpers
+   with the compiler layer's C runtime. The game files need its C headers too.
+   A generated source file includes async.cpp to emit the two inline functions
+   that async_file_tasks.cpp calls, async_task_submit and async_wait_until_done. */
 
 #include "test.h"
 #include "test_root.h"
@@ -31,7 +24,7 @@ void sound_system_update_while_waiting(void)
 void async_queue_start(void);
 bool async_task_set_priority(long job, long priority);
 
-/* the game's handles, for a check against the main thread */
+/* Compare thread IDs to check that the worker runs the callback. */
 static DWORD g_main_thread;
 static DWORD volatile g_worker_thread;
 
@@ -84,8 +77,8 @@ static long queue(long priority, async_work_callback callback, long word, long c
 	return async_task_submit(priority, &task, category, callback, done);
 }
 
-/* waits for a done flag as the game does (async_wait_until_done), at most a few
-   seconds: a stuck queue fails the check instead of hanging the test */
+/* Poll the flag for up to 5000 sleeps. Call the game's unbounded wait
+   only once the flag is set, so a stuck queue fails the check. */
 static bool wait_done(bool volatile *done)
 {
 	for (long i = 0; i < 5000 && !*done; i++)
@@ -105,19 +98,24 @@ static void one_task()
 
 	async_queue_start();
 	TEST_CHECK("async.cpp", "async_queue_start makes the locks and the worker thread",
-		async_globals.free_list_mutex != NULL && async_globals.work_list_mutex != NULL && async_globals.work_semaphore != NULL && async_globals.thread != NULL);
+		async_globals.free_list_mutex != NULL && async_globals.work_list_mutex != NULL &&
+		async_globals.work_semaphore != NULL && async_globals.thread != NULL);
 
 	long id = queue(0, count_task, 0, 0, &done);
 	async_wait_until_done(&done, true);
-	TEST_CHECK("async.cpp", "a task runs and sets its done flag (async_wait_until_done waits for it)", done && g_runs == 1);
-	TEST_CHECK("async.cpp", "on the worker thread, not the caller's", g_worker_thread != 0 && g_worker_thread != g_main_thread);
+	TEST_CHECK("async.cpp", "a task runs and sets its done flag (async_wait_until_done waits for it)",
+		done && g_runs == 1);
+	TEST_CHECK("async.cpp", "on the worker thread, not the caller's",
+		g_worker_thread != 0 && g_worker_thread != g_main_thread);
 	TEST_CHECK("async.cpp", "the task id is the node's index under a counter", (id & 0xff) < 150 && (id >> 8) == 0);
 
-	/* The loading screen can wake for either the picture or the disk. */
+	/* First let the frame deadline expire with no task queued. Then queue
+	   a slow task in category 1, which makes async.cpp signal port_copy_finished. */
 	done = false;
 	DWORD from = GetTickCount();
 	port_copy_wait(&done, 5);
-	TEST_CHECK("async.cpp", "the next picture is due before the disk is ready", !done && GetTickCount() - from >= 4);
+	TEST_CHECK("async.cpp", "the next picture is due before the disk is ready",
+		!done && GetTickCount() - from >= 4);
 	queue(0, slow_piece, 0, 1, &done);
 	from = GetTickCount();
 	port_copy_wait(&done, 2000);
@@ -127,10 +125,12 @@ static void one_task()
 	/* a task that takes several passes (the callback returns 0 until done) */
 	done = false;
 	queue(0, three_pass_task, 0, 0, &done);
-	TEST_CHECK("async.cpp", "a task that returns 0 runs again until it returns 1", wait_done(&done) && g_passes == 3);
+	TEST_CHECK("async.cpp", "a task that returns 0 runs again until it returns 1",
+		wait_done(&done) && g_passes == 3);
 }
 
-/* the category search too; a task holds the worker meanwhile */
+/* Keep the worker in gate_task while four tasks queue. Check their categories
+   and raise the lowest priority before letting the worker record the order. */
 static void priorities()
 {
 	bool volatile gate_done = false, a = false, b = false, c = false, d = false;
@@ -141,8 +141,10 @@ static void priorities()
 	queue(5, record_task, 5, 3, &b);
 	queue(3, record_task, 3, 3, &c);
 	queue(3, record_task, 33, 3, &d);
-	TEST_CHECK("async.cpp", "async_category_has_tasks finds a queued task's category", async_category_has_tasks(3) && async_category_has_tasks(7));
-	TEST_CHECK("async.cpp", "async_task_set_priority moves a queued task to a new priority", async_task_set_priority(low, 4));
+	TEST_CHECK("async.cpp", "async_category_has_tasks finds a queued task's category",
+		async_category_has_tasks(3) && async_category_has_tasks(7));
+	TEST_CHECK("async.cpp", "async_task_set_priority moves a queued task to a new priority",
+		async_task_set_priority(low, 4));
 	g_gate_open = true;
 	bool all = wait_done(&gate_done) && wait_done(&a) && wait_done(&b) && wait_done(&c) && wait_done(&d);
 	TEST_CHECK("async.cpp", "the held tasks all run", all && g_order_count == 4);
@@ -151,7 +153,8 @@ static void priorities()
 	/* a task sets its flag before the worker frees its node, which takes a moment on a busy PC */
 	for (long i = 0; i < 2000 && (async_category_has_tasks(3) || async_category_has_tasks(7)); i++)
 		Sleep(1);
-	TEST_CHECK("async.cpp", "async_category_has_tasks finds none once they ran", !async_category_has_tasks(3) && !async_category_has_tasks(7));
+	TEST_CHECK("async.cpp", "async_category_has_tasks finds none once they ran",
+		!async_category_has_tasks(3) && !async_category_has_tasks(7));
 	TEST_CHECK("async.cpp", "async_task_set_priority refuses a finished task", !async_task_set_priority(low, 9));
 }
 
@@ -189,13 +192,15 @@ static void written_and_read(s_file_handle file)
 	dword count = 0;
 	bool volatile done = false;
 	async_write_queue_task(file, g_data, sizeof(g_data), 0, s_file_write_flags(1), 0, 0, &count, &done);
-	TEST_CHECK("async_file_tasks.cpp", "async_write_queue_task writes 0x50000 bytes in its 0x40000-byte steps, then flushes",
+	TEST_CHECK("async_file_tasks.cpp",
+		"async_write_queue_task writes 0x50000 bytes in its 0x40000-byte steps, then flushes",
 		wait_done(&done) && count == sizeof(g_data));
 
 	dword size = 0;
 	done = false;
 	async_size_queue_task(file, 0, 0, &size, &done);
-	TEST_CHECK("async_file_tasks.cpp", "async_size_queue_task gives the size", wait_done(&done) && size == sizeof(g_data));
+	TEST_CHECK("async_file_tasks.cpp", "async_size_queue_task gives the size",
+		wait_done(&done) && size == sizeof(g_data));
 
 	done = false;
 	count = 0;
@@ -208,7 +213,8 @@ static void written_and_read(s_file_handle file)
 	done = false;
 	count = 0;
 	async_read_queue_task(file, g_back, 0x100, sizeof(g_data) - 0x10, 0, 0, &count, &done);
-	TEST_CHECK("async_file_tasks.cpp", "a read past the end ends with what there was", wait_done(&done) && count == 0x10 && g_back[0] == g_data[sizeof(g_data) - 0x10]);
+	TEST_CHECK("async_file_tasks.cpp", "a read past the end ends with what there was",
+		wait_done(&done) && count == 0x10 && g_back[0] == g_data[sizeof(g_data) - 0x10]);
 }
 
 static void resized_and_closed(s_file_handle file)
@@ -220,14 +226,16 @@ static void resized_and_closed(s_file_handle file)
 	bool size_done = wait_done(&done);
 	done = false;
 	async_size_queue_task(file, 0, 0, &size, &done);
-	TEST_CHECK("async_file_tasks.cpp", "async_resize_queue_task sets the size", size_done && success && wait_done(&done) && size == 0x1000);
+	TEST_CHECK("async_file_tasks.cpp", "async_resize_queue_task sets the size",
+		size_done && success && wait_done(&done) && size == 0x1000);
 
 	done = false;
 	async_flush_file(file, 0, 0, &done);
 	TEST_CHECK("async_file_tasks.cpp", "async_flush_file", wait_done(&done));
 	done = false;
 	async_close_queue_task(file, 0, 0, &done);
-	TEST_CHECK("async_file_tasks.cpp", "async_close_queue_task closes the file", wait_done(&done) && GetFileSize(file.handle, NULL) == 0xFFFFFFFF);
+	TEST_CHECK("async_file_tasks.cpp", "async_close_queue_task closes the file",
+		wait_done(&done) && GetFileSize(file.handle, NULL) == 0xFFFFFFFF);
 }
 
 /* DATA.BIN has the first 0x1000 bytes that written_and_read wrote */

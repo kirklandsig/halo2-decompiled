@@ -937,7 +937,7 @@ static void look_at_files(const char *folder)
 }
 
 /* how many bytes the game's copies of its maps have that are there already:
-   two on z and four on n (port/runtime/drives.c) */
+   two on z and four on n (port/runtime/map_copies.c) */
 static uint64_t bytes_of_copies(const char *root)
 {
 	char path[PATH_ROOM + 40];
@@ -1047,7 +1047,7 @@ static unsigned long names_left(const char *folder, int depth)
 		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
 			continue;
 		if (strcmp(entry->d_name, "port~saves.room") == 0)
-			continue; /* room kept for one more save (files.c): there after every game */
+			continue; /* room kept for one more save (saves.c): there after every game */
 		if (strncmp(entry->d_name, "port~", 5) == 0)
 			count++;
 		else if (snprintf(path, sizeof(path), "%s\\%s", folder, entry->d_name) < (int)sizeof(path) && is_folder(path))

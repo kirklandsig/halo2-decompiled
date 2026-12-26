@@ -58,8 +58,10 @@ static inline int port_map_condition(const char *value, size_t length)
 		return 0;
 	memcpy(name, value, n);
 	name[n] = 0;
+	/* the default's digits, up to the line's end: behind a file's last line the text itself has none */
 	if (n + 2 < length && value[n + 1] == '=')
-		holds = atoi(value + n + 2) != 0;
+		for (n += 2; n < length && value[n] >= '0' && value[n] <= '9'; n++)
+			holds |= value[n] != '0';
 	found = getenv(name);
 	if (found && *found)
 	{

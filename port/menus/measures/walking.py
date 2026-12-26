@@ -1,4 +1,4 @@
-"""Walks a player about in a level that the runner has no map of: over the ground its players know, or by trying."""
+"""Guide players through a level by recording routes as they walk and exploring where no route is known."""
 import heapq
 import itertools
 import math
@@ -33,8 +33,8 @@ def apart(a, b):
 
 
 class Ground:
-    """The ground of a run's map as its players have walked it: cells of CELL units, and from each the ones that
-    somebody came to from there. A stretch leads back as well unless that is too steep, as up a ledge."""
+    """A map shared by the run's players. PLACES stores a position in each cell of width CELL.
+    WAYS links cells a player can walk between. A steep drop gives a one-way link."""
 
     CELL, NOTED, BROKEN = 0.8, 0.4, 1.6
 
@@ -66,8 +66,8 @@ class Ground:
             self.ways.setdefault(here, set()).update(x for x in map(over_there, others) if x != here)
 
     def note(self, who, place, leaps=False):
-        """WHO is at PLACE now, or in the air above it (LEAPS): that is no ground, but where it comes down is, and leads
-        on from where it leapt."""
+        """Record WHO's position and link it to the previous one if close enough.
+        Skip airborne samples (LEAPS) and allow a longer link from takeoff to landing."""
         if leaps:
             self.leapt.add(who)
             return
@@ -86,8 +86,7 @@ class Ground:
 
     def route(self, mine, there):
         """The known way from MINE that ends nearest to THERE: a list of cells, or None where none leads much nearer."""
-        # (from any of the cells close by, but for those overhead: not all that lie side by side are known to lead to
-        # each other)
+        # Start the search from every nearby cell below the overhead cutoff. Neighbouring cells may be disconnected.
         begins = dict((c, 2 * apart(self.places[c], mine)) for c in self.ways
                       if apart(self.places[c], mine) < 3 and self.places[c][2] - mine[2] < 0.5)
         if not begins:
@@ -100,6 +99,8 @@ class Ground:
                 if now < far.get(other, math.inf):
                     far[other], came[other] = now, cell
                     heapq.heappush(open_ways, (now, other))
+
+        # The goal may be unexplored. Trace back from the reachable cell closest to it.
         ends = min(far, key=lambda c: apart(self.places[c], there))
         if apart(self.places[ends], there) > max(2.0, 0.6 * apart(mine, there)):
             return None
@@ -127,7 +128,7 @@ class Walker:
         self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
         self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
         self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
-        # (patient: who calls it knows better when it is held back)
+        # A patient walker leaves the decision to detour after standing still to the caller.
         self.round, self.here, self.leapt, self.stood, self.patient = False, None, -math.inf, None, False
 
     def via(self, mine, there):
@@ -161,8 +162,8 @@ class Walker:
         return aim
 
     def step(self, mine, there, near):
-        """One step from MINE to THERE, no nearer than NEAR; how far the view is off it, in degrees (None on another
-        way)."""
+        """Steer from MINE towards THERE, stopping forward movement within NEAR on a direct approach.
+        Return the signed yaw error in degrees, or None during a detour or without control of a unit."""
         tick, far = self.probe.tick, math.dist(mine, there)
         self.here = mine, there
         self.ground.note(self.pad, mine, tick - self.leapt < LEAP)
@@ -220,11 +221,11 @@ class Walker:
             mine, there = self.here
             straight = math.atan2(there[1] - mine[1], there[0] - mine[0])
 
-            def news(turn):
+            def distance_from_known_ground(turn):
                 ahead = (tuple(m + 4 * f(straight + math.radians(turn)) for m, f in zip(mine, (math.cos, math.sin))) +
                          (mine[2],))
                 return min((apart(place, ahead) for place in self.ground.places.values()), default=0.0)
-            self.turned = max(ways, key=news)
+            self.turned = max(ways, key=distance_from_known_ground)
         # (longer each time it was of no use, but for a goal that is close: that one is found by many short tries)
         self.until = (self.probe.tick +
                       int(self.chance.randint(40, 110) * (1 if close else min(1 + 0.5 * self.strays, 5))))
@@ -282,8 +283,8 @@ def explore(probe, done, most):
 
 
 def is_steady(probe, unit):
-    """(tick, what carried reads) of a unit, both of one moment: on a loaded PC the game goes on between a look's tick
-    and its place."""
+    """Return (tick, Level.carried(unit)). Try up to 20 times to read both within one tick.
+    If the clock changes on every attempt, return the last pair."""
     for _ in range(20):
         tick = probe.clock()
         got = Level(probe).carried(unit)

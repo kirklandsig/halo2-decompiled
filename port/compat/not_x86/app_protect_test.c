@@ -1,4 +1,5 @@
-/* A movie borrows 4 KB blocks from a cache on a 16 KB host. */
+/* A 32 KB read-only range starts 4 KB into a 16 KB page.
+   The callback must report all three pages, while neighbouring bytes stay writable. */
 #include <assert.h>
 #include <stdio.h>
 #include <sys/mman.h>

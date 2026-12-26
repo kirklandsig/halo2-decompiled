@@ -11,20 +11,18 @@ right; the game does not take any other.
   saves.py library [FILE]        builds disk_test_library.c for a run of the
                                  Linux program (build/menus/disk.so) and says
                                  how to use it
-  saves.py steps KEEP LOG        every step a run with that library made, and
-                                 what a program ended before each would leave;
-                                 --start PROGRAM: what is there once PROGRAM,
-                                 any that lists the saves through the port's
-                                 runtime, has begun on it, for a runtime that
-                                 puts right what an ended program left
-  saves.py watch FOLDER PID      every state of the saves in FOLDER that can be
-                                 caught by looking all the time, until the
-                                 process PID ends: for the Windows program,
-                                 which the library cannot go into
-  saves.py many FROM TO COUNT    a folder TO with COUNT saves, copies of the
-                                 first one in FROM with names of their own
-  saves.py harm FROM TO KIND     a copy TO of the saves in FROM with the
-                                 newest one damaged (KIND: see HARMS)
+  saves.py steps KEEP LOG        show what survives a stop before each logged
+                                 disk operation. With --start PROGRAM, run
+                                 PROGRAM on a copy of each snapshot first.
+                                 A program that lists saves through the port
+                                 lets the runtime recover interrupted saves.
+  saves.py watch FOLDER PID      poll FOLDER for changes until PID ends.
+                                 Use this for Windows, where the disk library
+                                 cannot run.
+  saves.py many FROM TO COUNT    make COUNT numbered copies in TO of the first
+                                 whole save in FROM
+  saves.py harm FROM TO KIND     copy FROM to TO and damage the save in the
+                                 last folder by name (see HARMS)
 
 It never prints a save's name: a save is a letter here, the same one wherever
 the name is the same. Exit status 1 when a save is damaged, or when a program
@@ -51,8 +49,8 @@ NAME_FILE = "savename.port"
 # and NAME.port-whole is, before the file NAME itself
 COPIES = re.compile(r"\.new$|\.port-new(-[0-9a-f]+)?$", re.I)
 WHOLE = ".port-whole"
-# a save that gets another name keeps its own as this and the number of the
-# folder that is to take its place, until the save there is whole
+# During a rename, savename.old-N holds the old name until the save in folder N is whole.
+# N is zero for a deletion.
 OLD_NAME = re.compile(r"savename\.old-([0-9a-f]{8})$", re.I)
 # the runtime's signature (port/runtime/save_signatures.c): SHA-1 over its own prefix,
 # a byte that is 0 for a save the player may take along, and the file's bytes
@@ -91,21 +89,21 @@ def drive_of(folder):
 
 
 def files_of(at):
-    """The names of the files that are the save in the folder AT: those that
-    wait to take a file's place in front, in that file's stead."""
+    """List the save's data files in AT, ignoring temporary copies.
+    List each NAME.port-whole first and omit the NAME it replaces."""
     names = [n for n in sorted(os.listdir(at)) if not n.startswith("savename.") and not COPIES.search(n)]
     waiting = [n for n in names if n.endswith(WHOLE)]
     return waiting + [n for n in names if n not in waiting and n + WHOLE not in waiting]
 
 
 def saves_in(folder):
-    """{folder name: (state, name, contents)} of the saves' folders in FOLDER:
-    the state "whole", "damaged" (its name is there, so the game lists it, but
-    its file is not right), "no file" or "no name"; the name's and the file's
-    bytes as short hashes. What is no folder there is the runtime's own (the
-    room it keeps for a full disk). A save whose name was put away for another
-    has it back at the next start when the other is not whole, so it counts;
-    one with no other (00000000) is being deleted and does not."""
+    """Map each save folder to (state, name hash, contents hash).
+    The state is "whole", "damaged", "no file" or "no name". A missing name
+    or the absence of a signed file leaves the corresponding hash as None.
+
+    Count a name set aside during a rename until the replacement is whole.
+    The runtime restores that name on startup if the rename is incomplete.
+    A name set aside for deletion never counts."""
     drive, found, away = drive_of(folder), {}, {}
     for entry in sorted(os.listdir(drive)):
         at = os.path.join(drive, entry)
@@ -150,6 +148,7 @@ def judged(found, letter):
 
 
 def whole(found):
+    """Return the set of (name hash, contents hash) pairs for whole saves, regardless of folder."""
     return set((n, c) for s, n, c in found.values() if s == "whole")
 
 
@@ -165,8 +164,9 @@ def actions(steps):
 
 
 def verdict(before, now, after):
-    """What a program ended here has lost, or "": BEFORE and AFTER are the
-    whole saves around the action, NOW those of this moment."""
+    """Describe any loss if the game stops at NOW, or return an empty string.
+    Saves common to BEFORE and AFTER must survive throughout the action.
+    During a replacement, at least one old or new save must survive too."""
     stay = before & after
     if stay - now:
         return "%d other save%s lost" % (len(stay - now), "" if len(stay - now) == 1 else "s")
@@ -197,10 +197,11 @@ def started(folder, program):
 
 
 def steps_table(keep, log, end=None, start=None):
-    """The table's lines for a run whose library kept the saves before each
-    step in KEEP and wrote LOG, and how many of its steps would lose a save.
-    END: the saves after the run (default: those before the last step).
-    START: a program that begins on each state first (started)."""
+    """Return the report lines and the number of steps where a stop would lose a save.
+    KEEP holds a snapshot before each step in LOG. The next action's first
+    snapshot shows how the previous action ended. For the last action use
+    END, or the snapshot before the last step if END is absent.
+    If given, run START on a copy of each snapshot before judging it."""
     steps, letter, lines, lost = read_log(log), Letters(), [], 0
     look = (lambda folder: started(folder, start)) if start else saves_in
     states = dict((s[0], look(os.path.join(keep, "%04d" % s[0]))) for s in steps)
@@ -230,8 +231,9 @@ def steps_table(keep, log, end=None, start=None):
 
 
 def watch(folder, going, look=None, pause=0.0002):
-    """The states of the saves in FOLDER one after another, [(ms, state)],
-    looked at again and again while GOING() says so."""
+    """Return the first state and each change as (monotonic milliseconds, state).
+    LOOK() supplies the state, by default saves_in(FOLDER). Poll every PAUSE
+    seconds and check GOING() every 256 attempts."""
     look = look or (lambda: saves_in(folder))
     seen, turn = [], 0
     while True:
@@ -303,7 +305,7 @@ def many(source, target, count):
         with open(os.path.join(at, NAME_FILE), "wb") as f:
             f.write((kind + own).encode("utf-16le"))
         for n, data in files.items():
-            # (a file that holds the name too: its first characters replaced)
+            # If a signed file also contains the display name, replace its first occurrence and sign it again.
             place = data.find(shown.encode("utf-16le"))
             if place >= 0 and signed(data):
                 room = max(len(shown), len(own)) * 2
@@ -314,10 +316,10 @@ def many(source, target, count):
 
 
 def harm(source, target, kind):
-    """TARGET: SOURCE's saves with the newest one damaged."""
+    """Copy SOURCE to TARGET and damage the save whose folder sorts last by name."""
     shutil.copytree(source, target)
-    newest = max(saves_in(target))
-    at = os.path.join(drive_of(target), newest)
+    last_folder = max(saves_in(target))
+    at = os.path.join(drive_of(target), last_folder)
     if kind == "unnamed":
         os.unlink(os.path.join(at, NAME_FILE))
         return
@@ -336,7 +338,8 @@ def harm(source, target, kind):
 
 
 def build(out):
-    """Builds the disk library; the compiler's words, or None when it did."""
+    """Build the disk library at OUT. Return None for a successful build with empty stderr,
+    otherwise the compiler's stderr or "no compiler"."""
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     for compiler in ("clang", "gcc"):
         if shutil.which(compiler):

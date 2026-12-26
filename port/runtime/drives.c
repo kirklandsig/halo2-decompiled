@@ -21,7 +21,7 @@
      one ends. It also has the saves that were ended in the middle of their
      making taken away (save_folders.c, port_saves_start), and the copy of the
      menu's map and those of maps the player has no longer emptied
-     (port_menu_copy_empty, port_copies_compare);
+     (map_copies.c, port_copies_start);
    - port_drive_fault, as a call on a file fails: a full disk, a folder the
      game may not write in, a file held by another program, a folder that
      has gone (a drive unplugged, a network down), a disk that fails. Each
@@ -48,7 +48,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -61,6 +60,7 @@
 #include "host_settings.h"
 #include "host_player.h"
 #include "host_paths.h"
+#include "map_copies.h"
 
 #define PREFIX "port runtime: drives: "
 #define PORT_PATH_SIZE 1024
@@ -68,35 +68,6 @@
 
 /* the exit status of a second copy of the game on the same folders */
 #define PORT_DRIVES_IN_USE_STATUS 2
-
-/* the game's copies of the maps and the size each file is given
-   (g_cache_file_limits_table and cache_file_path_from_slot, src/cache_file_slots.cpp) */
-static const struct
-{
-	char drive;
-	const char *name;
-	unsigned long size;
-} port_copies[] = {
-	{'z', "cache000.map", 0xb400000ul},
-	{'z', "cache001.map", 0x20800000ul},
-	{'n', "cache002.map", 0x5000000ul},
-	{'n', "cache003.map", 0x5000000ul},
-	{'n', "cache004.map", 0x11800000ul},
-	{'n', "cache005.map", 0x11800000ul}
-};
-#define PORT_COPIES (sizeof(port_copies) / sizeof(port_copies[0]))
-
-unsigned long port_copy_length(const char *path)
-{
-	const char drive = port_path_drive(path);
-	size_t i;
-	if (!path || path[0] == 0 || path[1] != ':' || path[2] != '\\')
-		return 0;
-	for (i = 0; i < PORT_COPIES; i++)
-		if (port_copies[i].drive == drive && strcasecmp(path + 3, port_copies[i].name) == 0)
-			return port_copies[i].size;
-	return 0;
-}
 
 /* what a drive holds: the player's own copy of the game (d:), the game's
    settings and its copies of the maps (z:, n:), or profiles, saved games
@@ -393,9 +364,9 @@ static int port_copies_room(char shown[2][PORT_PATH_SIZE], uint64_t wants[2], ui
 		wants[drive] = 0;
 		room[drive] = (uint64_t)disk.f_bavail * disk.f_frsize;
 		whole[drive] = (uint64_t)disk.f_blocks * disk.f_frsize;
-		for (i = 0; i < PORT_COPIES; i++)
-			if (port_copies[i].drive == drives[drive])
-				wants[drive] += port_copy_wants(folder, port_copies[i].name, port_copies[i].size);
+		for (i = 0; i < PORT_MAP_COPIES; i++)
+			if (port_map_copies[i].drive == drives[drive])
+				wants[drive] += port_copy_wants(folder, port_map_copies[i].name, port_map_copies[i].length);
 	}
 	if (whole[0] == whole[1])
 	{
@@ -666,105 +637,6 @@ static void port_look_at_drives(int make)
 		port_look_at_room();
 }
 
-/* ---- the menu's copy ---- */
-
-#define PORT_MENU_COPY "n:\\cache002.map"
-
-/* the game's header of a map, at the start of a copy: written last, so one of
-   zeros is no copy to the game (cache_files_open_slots,
-   src/disc_error_overlay.cpp) */
-#define PORT_COPY_HEADER 0x800
-/* what a copy's header has of its own beside the map's: the map's path, and
-   when the copy was last used (s_copy_header_view, include/cache_copy_globals.h) */
-#define PORT_COPY_PATH 0x20
-#define PORT_COPY_PATH_SIZE 0x100
-#define PORT_COPY_USED 0x14c
-#define PORT_COPY_USED_SIZE 8
-
-/* no copy any more, to the game: its header goes and its length stays. With
-   another length the game takes all copies after it for wrong ones too, and
-   deletes them */
-static void port_copy_empty(const char *host_path)
-{
-	static const char none[PORT_COPY_HEADER];
-	struct stat status;
-	int file, done;
-	if (stat(host_path, &status) != 0)
-		return;
-	file = open(host_path, O_WRONLY | O_CLOEXEC);
-	done = file >= 0 && (status.st_size < PORT_COPY_HEADER ? ftruncate(file, 0) == 0 :
-		write(file, none, sizeof(none)) == (ssize_t)sizeof(none));
-	if (file >= 0)
-		close(file);
-	if (!done)
-		unlink(host_path); /* one that may not be written to */
-}
-
-/* the header of a map or of a copy, by its console path: 1, or 0 where there
-   is none to read */
-static int port_copy_header(const char *path, char *host_path, char *header)
-{
-	int file, good;
-	if (port_host_path(path, host_path, PORT_PATH_SIZE) != 0 || (file = open(host_path, O_RDONLY | O_CLOEXEC)) < 0)
-		return 0;
-	good = read(file, header, PORT_COPY_HEADER) == PORT_COPY_HEADER && memcmp(header, "daeh", 4) == 0;
-	close(file);
-	return good;
-}
-
-/* The game knows a kept copy by its map's path alone: a console's disc is
-   always the same one. A PC's player may put other files in its place,
-   another language's or mended ones, and a copy of the old ones would then be
-   played with the new ones. So a copy whose header is not that of the
-   player's own map is none any more. Where that map cannot be read now, the
-   copy stays. */
-static void port_copies_compare(void)
-{
-	static char copy[PORT_COPY_HEADER], map[PORT_COPY_HEADER];
-	char host_path[PORT_PATH_SIZE], map_path[PORT_PATH_SIZE], path[PORT_COPY_PATH_SIZE];
-	size_t i;
-	for (i = 0; i < PORT_COPIES; i++)
-	{
-		snprintf(path, sizeof(path), "%c:\\%s", port_copies[i].drive, port_copies[i].name);
-		if (!port_copy_header(path, host_path, copy))
-			continue;
-		memcpy(path, copy + PORT_COPY_PATH, sizeof(path));
-		path[sizeof(path) - 1] = 0;
-		if (!port_copy_header(path, map_path, map))
-			continue;
-		memcpy(map + PORT_COPY_PATH, copy + PORT_COPY_PATH, PORT_COPY_PATH_SIZE);
-		memcpy(map + PORT_COPY_USED, copy + PORT_COPY_USED, PORT_COPY_USED_SIZE);
-		if (memcmp(copy, map, sizeof(map)) != 0)
-			port_copy_empty(host_path);
-	}
-}
-
-/* Every start begins without a copy of the menu's map.
-
-   The game shows the opening film in one of two places. Where the menu's
-   map has no copy yet, the film plays while the map is copied, and the map
-   is opened when the copy is there and the film is over (map_request_and_wait,
-   src/loading.cpp): the three seconds the game keeps the menu black, its
-   fade and the start of its music all come after the film. Where a copy is
-   there, the map is opened first and the film in front of it
-   (main_play_intro_movie, src/main_requests.cpp): the menu fades in and
-   its music plays unseen behind the film. A console shows the first of
-   these at every start, so its second utility drive, where this copy is,
-   has none by then.
-
-   The levels' copies stay: whether a console's start finds them is not
-   known, and without them each start would copy them again, and the opening
-   scene of a level could not be skipped until the next level is copied.
-   HALO2_PORT_KEEP_COPIES keeps the menu's too, for test runs that start the
-   game many times. */
-static void port_menu_copy_empty(void)
-{
-	const char *keep = port_setting("HALO2_PORT_KEEP_COPIES");
-	char host_path[PORT_PATH_SIZE];
-	if ((!keep || strcmp(keep, "0") == 0) && port_host_path(PORT_MENU_COPY, host_path, sizeof(host_path)) == 0)
-		port_copy_empty(host_path);
-}
-
 void port_drives_start(void)
 {
 	static int started;
@@ -784,8 +656,7 @@ void port_drives_start(void)
 	}
 	port_log_watch(); /* log_limit.c */
 	port_player_settings();
-	port_menu_copy_empty(); /* the folder is this program's by now */
-	port_copies_compare();
+	port_copies_start(); /* map_copies.c; the folder is this program's by now */
 	port_look_at_drives(1);
 	port_saves_start(); /* save_folders.c */
 	port_settings_start(); /* settings.c: the player's file, once the folder is this game's own */

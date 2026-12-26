@@ -8,6 +8,7 @@ from driver.levels import level3
 SHIELD_LOW = 0.45           # under this the unit goes back, where the goal says no other
 BACK, FAR_BACK = 4.0, 9.0   # how far back at the least, and on the later levels
 TRAIL = 120                 # so many of the places the unit walked are kept
+OFF_TRAIL = 1.5             # so far above or below the newest of them, and steeper than a stair, it was lifted or fell
 # ticks a retreat may last, and those of a run with no way back after one that failed
 AT_COVER_FOR, RUN_ON_FOR = 900, 500
 HURTS = 0.2                 # the body lost at a retreat's end that sends the unit farther back
@@ -88,11 +89,14 @@ class Retreat:
 
     def record_trail(self, pos, shield):
         """Every place walked, in s["trail"], so that the way back goes round what the walk went round; and in
-        s["trail_full"] whether the shield was full there."""
+        s["trail_full"] whether the shield was full there. A lift or a fall ends it: there is no way back from there."""
         s = self.s
         trail, full = s.setdefault("trail", []), s.setdefault("trail_full", [])
         if s.get("retreat"):
             return
+        if trail and abs(pos[2] - trail[-1][2]) > max(OFF_TRAIL, flat(pos, trail[-1])):
+            trail.clear()
+            full.clear()
         if not trail or flat(pos, trail[-1]) >= 0.5:
             trail.append(pos)
             full.append(shield >= 0.99)

@@ -4,8 +4,9 @@ put back and pressed by a program (host/stand_in_pads.c says how).
 
 Pads(folder) keeps the folder HALO2_PORT_INPUT_DIR names; run the game with build(folder)'s library in LD_PRELOAD. do()
 takes the lines of the runtime's gamepad script (port/runtime/README.md, "A scripted gamepad"): "+0 pad 2 tap a-button",
-"+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held 0.12 s, as a
-thumb does. A press comes to the game through the backend's thread and its search, with their delays.
+"+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
+STEP seconds, below, and on until the game has read it where Pads.read can tell. A press comes to the game through the
+backend's thread and its search, with their delays.
 """
 
 import heapq
@@ -24,11 +25,11 @@ AXES = {"dpad-left": (0x10, -1), "dpad-right": (0x10, 1), "dpad-up": (0x11, -1),
         "left-trigger": (2, 255), "right-trigger": (5, 255)}
 STICKS = {"left": (0, 1), "right": (3, 4)}
 KEY, AXIS, REPORT = 1, 3, 0
-# seconds: a gamepad keeps no press for the reader, so on a busy machine, where one frame can take 1 to 3 seconds, a tap
-# may begin and end between two of the game's reads (the player presses again); below a second, since the player may
-# press the next button after one look at the game
+# How many seconds a tap is held. The game reads a gamepad once a frame, and the runtime forgets a press that began and
+# ended in a frame of more than a second, which a busy machine has.
 TAP = 0.9
-STEP = 0.2              # one step in a list: a longer one is repeated by the game
+STEP = 0.2              # on the direction pad: the game takes a longer one for two steps in a list
+LONGEST = 5             # and no longer than this for a game that does not read it
 
 
 def build(folder):
@@ -43,6 +44,7 @@ class Pads:
     def __init__(self, folder):
         self.folder, self.near, self.links, self.count = folder, {}, {}, 0
         self.queue, self.order, self.wake = [], 0, threading.Condition()
+        self.read = lambda pad, button: True    # whether the game has BUTTON of PAD down, for who can look into the game
         os.makedirs(folder, exist_ok=True)
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -110,15 +112,20 @@ class Pads:
                 if words[0] == "pad":
                     pad, words = int(words[1]), words[2:]
                 steps = [(at, words)]
-                if words[0] in ("tap", "press"):
+                if words[0] == "press":
                     hold = float(words[2]) if len(words) > 2 else 0.5
-                    if words[0] == "tap":
-                        hold = STEP if words[1].startswith("dpad") else TAP
                     steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1]])]
+                elif words[0] == "tap":
+                    hold = STEP if words[1].startswith("dpad") else TAP
+                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1], at + LONGEST])]
                 for when, what in steps:
-                    self.order += 1
-                    heapq.heappush(self.queue, (when, self.order, pad, what))
+                    self.later(when, pad, what)
             self.wake.notify()
+
+    def later(self, when, pad, what):
+        """WHAT at the time WHEN; with the queue's lock."""
+        self.order += 1
+        heapq.heappush(self.queue, (when, self.order, pad, what))
 
     def run(self):
         while True:
@@ -126,4 +133,9 @@ class Pads:
                 while not self.queue or self.queue[0][0] > time.monotonic():
                     self.wake.wait(None if not self.queue else max(0.001, self.queue[0][0] - time.monotonic()))
                 _, _, pad, what = heapq.heappop(self.queue)
-            self.make(pad, what)
+            now = time.monotonic()
+            if what[0] == "up" and len(what) > 2 and now < what[2] and not self.read(pad, what[1]):
+                with self.wake:
+                    self.later(now + 0.02, pad, what)
+            else:
+                self.make(pad, what)

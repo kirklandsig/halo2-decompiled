@@ -20,8 +20,8 @@ def symbol_address(image, name=MANAGER):
 
 
 def image_symbols(image):
-    """The run image's variables and functions, [(address, name)], from one nm for every name a run looks up: a busy
-    machine takes half a second for an nm. They are read again when the image is another file or was linked again."""
+    """Return (address, name) pairs for the image's variables and functions.
+    Cache the result of nm so all lookups share it until the image changes."""
     try:
         now = os.stat(image)
         path, key = os.path.abspath(image), (now.st_mtime_ns, now.st_size, now.st_ino)
@@ -39,10 +39,11 @@ def image_symbols(image):
     return found
 
 
-IMAGE_SYMBOLS = {}    # the image's path -> (its change time, size and file, its symbols)
+IMAGE_SYMBOLS = {}    # absolute path -> ((modification time in ns, size, inode), symbols)
 
 
 def find_game(pid, image):
+    """Return the first descendant PID running IMAGE, or None."""
     real = os.path.realpath(image)
     for p in descendants(pid):
         try:
@@ -54,9 +55,9 @@ def find_game(pid, image):
 
 
 class LinuxProgram:
-    """The game of one Linux run, as the watch reads it: the process whose file is the run's IMAGE, its globals at the
-    image's own addresses, its seconds from its start, its end through port/play/link.py. WindowsProgram is the same
-    for a run of the Windows program (--windows)."""
+    """Find and control the Linux game process for the watch.
+    Use the executable's symbol addresses and count seconds from process start.
+    Ask port/link.py to end the run and write its report."""
 
     def __init__(self, image):
         self.image = image

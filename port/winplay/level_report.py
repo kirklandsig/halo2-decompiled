@@ -1,7 +1,4 @@
-"""port/winplay/level_report.py: the report's lines for what the level answer (player/level.py) did, from its summary().
-
-One function for each kind of thing: the unit's vitality and fights, its errands, the ways, the waits, the searches, and what
-became of the level."""
+"""Format LevelAnswer.summary() from player/level.py as the level section of the run report."""
 
 from winplay.player.common import LEVEL_VITALS_EVERY
 from winplay.player.doors import DOOR_NOT_ITSELF, DOOR_ONE_SIDE, DOOR_ONE_SIDE_PLAYER, DOOR_STAYS
@@ -109,15 +106,16 @@ def death_line(d):
 
 
 def fight_line(f):
-    def body(values):
+    def body_and_shield(values):
         return " ".join(shown(x, "%.2f") for x in values or [None])
     return "    fight at %.1f s at %s (%d enemies, the nearest %.2f; body and shield %s): %d bursts, %d look pushes, %d gone, " \
         "%.2f taken, %d let be%s%s; %s at %s, body and shield %s" % (
-            f["run second"], place(f["place"]), f["enemies"], f["nearest"], body(f["before"]), f["bursts"], f["looks"],
+            f["run second"], place(f["place"]), f["enemies"], f["nearest"],
+            body_and_shield(f["before"]), f["bursts"], f["looks"],
             f["gone"], f["taken"], f["let be"],
             ", %d held for an ally" % f["ally in the line"] if f.get("ally in the line") else "",
             "".join(", %d %s" % (f[k], k) for k in ("blows", "swaps", "charges", "throws") if f.get(k)),
-            f["ended"] or "still going", shown(f["to"], "%.1f s"), body(f["after"]))
+            f["ended"] or "still going", shown(f["to"], "%.1f s"), body_and_shield(f["after"]))
 
 
 def arms_text(arms):
@@ -200,8 +198,7 @@ def vehicles_text(vehicles):
 
 
 def doors_text(doors):
-    """The doors that came near the unit: each one's flags as the game's machine update uses them, and each change of its
-    state."""
+    """Summarise all recorded doors and their flags. Show state changes for doors near the unit."""
     if not doors:
         return []
     sided = [d for d in doors if d["flags"] & (DOOR_ONE_SIDE | DOOR_ONE_SIDE_PLAYER) and not d["flags"] & DOOR_NOT_ITSELF]
@@ -220,7 +217,8 @@ def doors_text(doors):
             lines.append("A door (object %d) at %s, facing %.0f degrees, its radius %.2f (%s; flags 0x%x): %s." % (
                 d["object"], place(d["place"]), d["faces"], d["radius"], how, d["flags"], "; ".join(
                     "%.1f s %s, the unit %.2f away at its %s, %d %s in its radius" % (
-                        second, state, away, side, n, plural(n, "other")) for second, state, _, away, side, n, *_ in d["rows"][:24])))
+                        second, state, away, side, n, plural(n, "other"))
+                    for second, state, _, away, side, n, *_ in d["rows"][:24])))
     return lines
 
 
@@ -261,9 +259,12 @@ def walked_line(n):
     return "The %sway to %s%s from %.0f s: %s; %d places reached of %d, %d pushes (%d failed), %d steps back; %s.%s" % (
         "planned " if n.get("planned") else "", way_name(n["volume"]),
         " (after the file's way%s to %s)" % (plural(len(linked)), listed(linked)) if linked else "", n["run second"],
-        shown(n["joined"], "joined at place %d", "not joined"), n["reached"], n["places"], n["pushes"], n["failed"], n["backs"],
-        "still walked at the run's end" if n["ended"] is None else "ended%s: %s" % (shown(n["to"], " at %.0f s", ""), n["ended"]),
-        " It went on %d %s at a place ahead whose height fitted the unit's." % (again, plural(again, "time")) if again else "")
+        shown(n["joined"], "joined at place %d", "not joined"),
+        n["reached"], n["places"], n["pushes"], n["failed"], n["backs"],
+        "still walked at the run's end" if n["ended"] is None else
+        "ended%s: %s" % (shown(n["to"], " at %.0f s", ""), n["ended"]),
+        " It went on %d %s at a place ahead whose height fitted the unit's." %
+        (again, plural(again, "time")) if again else "")
 
 
 def planner_text(v):

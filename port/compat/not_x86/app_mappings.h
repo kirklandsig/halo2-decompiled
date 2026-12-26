@@ -1,6 +1,6 @@
-/* Keep a list of the low image's mappings for teardown. MAP_FIXED
-   may change the backing only inside an existing reservation. The
-   host owns everything outside these spans. */
+/* Track the game's mappings so the app can release them at shutdown.
+   A MAP_FIXED request may replace pages only inside a listed mapping.
+   The game can also borrow unused pages from the Java heap. */
 static struct mapping
 {
 	void *start;
@@ -10,19 +10,19 @@ static struct mapping
 } *maps;
 static pthread_mutex_t map_lock = PTHREAD_MUTEX_INITIALIZER;
 
+#define PORT_LENDER_NAME "dalvik-free list large object space"
 #ifdef __ANDROID__
 #include <sys/prctl.h>
+#define PORT_LENDER_MAPPING "[anon:" PORT_LENDER_NAME "]\n"
+#else
+/* The Linux tests use a named memory file for the Java heap. */
+#define PORT_LENDER_MAPPING "/memfd:" PORT_LENDER_NAME " (deleted)\n"
 #endif
-#define PORT_LENDER_NAME "dalvik-free list large object space"
 #define PORT_LENDER_KEEPS (64ul << 20)
 
-/* Android's Java runtime sets aside a range below 4 GB for large Java
-   objects, as long as its largest heap: 256 or 512 MB. On most phones it
-   lies across the game's own addresses. The runtime fills it from its
-   start, and the app's few objects never get as far as the game's place.
-   So the game borrows the part it needs, and gives back empty pages with
-   the name they had. The range can lie in several pieces side by side; a
-   gap between two of them can belong to another allocator. */
+/* Leave the first 64 MB of the Java heap alone. The exact heap name
+   must cover the entire requested range, even across mapping boundaries.
+   A gap between matching mappings may belong to another allocator. */
 static int port_in_lender(uintptr_t start, size_t size)
 {
 	FILE *file = fopen("/proc/self/maps", "r");
@@ -31,7 +31,10 @@ static int port_in_lender(uintptr_t start, size_t size)
 	while (file && covered < start + size && fgets(line, sizeof(line), file))
 	{
 		unsigned long low, high;
-		if (!strstr(line, PORT_LENDER_NAME) || sscanf(line, "%lx-%lx", &low, &high) != 2)
+		int name = 0;
+		if (sscanf(line, "%lx-%lx %*s %*s %*s %*s %n", &low, &high, &name) != 2 || !name)
+			continue;
+		if (strcmp(line + name, PORT_LENDER_MAPPING))
 			continue;
 		if (!first)
 			first = low;
@@ -43,9 +46,9 @@ static int port_in_lender(uintptr_t start, size_t size)
 	return first && start >= first + PORT_LENDER_KEEPS && covered >= start + size;
 }
 
-/* Whether any page of the range is resident. A page has 4 KB or
-   more, so a byte for every 4 KB is enough on each system. */
-static int port_range_touched(uintptr_t start, size_t size)
+/* Treat the range as occupied if any page is resident or the check fails.
+   mincore needs one byte per page. The smallest page is 4 KB. */
+static int port_may_have_resident_pages(uintptr_t start, size_t size)
 {
 	size_t count = size / 4096;
 	unsigned char *pages = calloc(count, 1);
@@ -64,9 +67,11 @@ static int port_can_borrow(uintptr_t start, size_t size)
 	for (struct mapping *mapping = maps; mapping; mapping = mapping->next)
 		if (start < (uintptr_t)mapping->start + mapping->size && (uintptr_t)mapping->start < start + size)
 			return 0;
-	return port_in_lender(start, size) && !port_range_touched(start, size);
+	return port_in_lender(start, size) && !port_may_have_resident_pages(start, size);
 }
 
+/* Return borrowed pages to the Java heap as zeroed, writable memory.
+   Release other mappings outright. */
 static int port_unmap(const struct mapping *mapping)
 {
 	if (!mapping->borrowed)
@@ -103,7 +108,8 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 	{
 		errno = EINVAL;
 		for (struct mapping *mapping = maps; mapping; mapping = mapping->next)
-			if (mapping->size >= size && (uintptr_t)start - (uintptr_t)mapping->start <= mapping->size - size)
+			if (mapping->size >= size &&
+				(uintptr_t)start - (uintptr_t)mapping->start <= mapping->size - size)
 			{
 				result = mmap(start, size, prot, flags, fd, offset);
 				break;
@@ -114,6 +120,7 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 		struct mapping *mapping = malloc(sizeof(*mapping));
 		if (mapping)
 		{
+			/* Try the address as a hint. Enforce MAP_FIXED_NOREPLACE ourselves. */
 			result = mmap(start, size, prot, flags & ~MAP_FIXED_NOREPLACE, fd, offset);
 			if (result != MAP_FAILED && (flags & MAP_FIXED_NOREPLACE) && result != start)
 			{
@@ -121,9 +128,12 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 				result = MAP_FAILED;
 				errno = EEXIST;
 			}
-			int borrowed = result == MAP_FAILED && errno == EEXIST && port_can_borrow((uintptr_t)start, size);
+
+			int borrowed = result == MAP_FAILED && errno == EEXIST &&
+				port_can_borrow((uintptr_t)start, size);
 			if (borrowed)
-				result = mmap(start, size, prot, (flags & ~MAP_FIXED_NOREPLACE) | MAP_FIXED, fd, offset);
+				result = mmap(start, size, prot, (flags & ~MAP_FIXED_NOREPLACE) | MAP_FIXED,
+					fd, offset);
 			if (result == MAP_FAILED)
 				free(mapping);
 			else
@@ -140,6 +150,7 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 	return result;
 }
 
+/* Release only a whole mapping, with the address and size recorded at creation. */
 int port_app_munmap(void *start, size_t size)
 {
 	pthread_mutex_lock(&map_lock);

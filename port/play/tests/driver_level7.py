@@ -1,4 +1,4 @@
-"""The seventh level up to its core's lift: its play begun, and its waits one after the other."""
+"""Check level 7's routes, the start of play, the waits up to the core lift and the last building's ramp."""
 import math
 import struct
 
@@ -97,7 +97,7 @@ def first_room_is_won():
 
 @check
 def enemies_of_the_first_room():
-    """One is gone to in that room only."""
+    """Pursue an enemy only if it is inside the first room and on the unit's floor."""
     d = Waits("hall7", spent={}).d
     d.approach = lambda *a, **k: False
     for place, gone_to in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):
@@ -162,8 +162,8 @@ def steps_beside_the_shaft():
 
 @check
 def nothing_left_to_fire():
-    """From the shaft's foot the unit goes on past everybody but one beside it, to the weapons in the hall; so it does
-    on the lift, where it also leaves the plate's side for its middle before it fights anybody 3 away."""
+    """On the way to the weapons, fight only enemies within 1.2 units when out of ammunition.
+    The same limit applies near the lift's edge even with ammunition, so the unit can move back to the middle."""
     for goal, x, rounds, near, fights in ((4018, 0.0, (40, 0), 3.0, True), (4018, 0.0, (0, 0), 3.0, False),
                                           (4018, 0.0, (0, 0), 1.0, True), ("lift7", 0.0, (40, 0), 3.0, True),
                                           ("lift7", 0.0, (0, 0), 3.0, False), ("lift7", 3.0, (40, 0), 3.0, False),
@@ -181,8 +181,8 @@ def nothing_left_to_fire():
 
 @check
 def hall_under_the_ledge():
-    """Stood in until script 221 frees the south door, and the shield is full; back to the stand from a save made before
-    the door was free, and no more once it is free again."""
+    """Wait for the shield to recover and for script 221 to signal that the south door is free.
+    Restoring a save from before that signal sends the unit back to the stand until the door is free again."""
     w, full, low = Waits("yard7"), (30.0, 70.0, 1.0, 1.0), (30.0, 70.0, 1.0, 0.4)
     d, at = w.d, level7.YARD
     d.s["threads"] = {208: "", 224: "f5,f21,f0"}
@@ -217,8 +217,8 @@ def cover_of_the_seventh_level():
 
 @check
 def room_between_two_doors():
-    """In its corner until script 233 runs or the door has been seen open, 300 ticks more, and the shield is full; past
-    the door at once."""
+    """Wait in the corner for 300 ticks after script 233 starts or the door opens, and until the shield
+    recovers. If the unit is already past the door, move on immediately."""
     w = Waits("door7")
     for tick, door, runs, shield, done in ((670, 0.0, "", 1.0, False), (700, 0.0, "f16,f21,f0", 1.0, False),
                                            (900, 0.6, "f0", 1.0, False), (1010, 0.0, "", 0.6, False),
@@ -234,8 +234,8 @@ def room_between_two_doors():
 
 @check
 def core_is_won():
-    """Before it the unit stands until script 236 runs, and presses the A button once nobody has been near for 300
-    ticks: the scene's. That moves the unit, so its trail begins anew."""
+    """After 300 ticks without nearby enemies, press A to skip the scene. Script 236 signals its end.
+    Clear the trail because the scene moves the unit."""
     w, foe = Waits("core7", spent={}, trail=[ORIGIN], trail_full=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),
@@ -248,7 +248,8 @@ def core_is_won():
 
 @check
 def enemies_of_the_core():
-    """One in there is gone to from the stand only, by the door and round the middle on its own side."""
+    """Visit the stand at the door before pursuing enemies inside the core. Go around the middle on the
+    target's side and keep pursuing after leaving the stand."""
     w = Waits("core7", spent={}, threads={236: "", 252: WAITING}, actors=[(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)])
     for x, side in ((8.3, 1), (-8.5, -1)):
         way = w.d.hunt_way((x, -0.5, 25.0), level7.CORE_DOOR)
@@ -263,8 +264,8 @@ def enemies_of_the_core():
 
 @check
 def places_that_are_run_through():
-    """Past those that fly nobody is fought, and nothing is fired on the way to the core's lift; where the unit runs
-    through under fire a push is as long as the leg, not 14 ticks at a time as on any other way with heights."""
+    """Run past the flying enemies and hold fire on the way to the core lift. In the last building a push
+    can last up to 60 ticks. On the route to 4030 the limit is 14."""
     assert levels.DASH[4035] == (1.2, 0.25) and 4053 not in levels.DASH and "ride7" in levels.NO_SHOTS
     assert all(levels.DASH[goal][0] < -50 for goal in ("ride7", "core8", 4049, "fall7", 4050, 4051))
     assert {4018, 4035} <= set(levels.NO_PEN)
@@ -280,8 +281,8 @@ def places_that_are_run_through():
 
 @check
 def ramp_of_the_last_building():
-    """Behind its corner until squads 109 and 110 are off it, 120 ticks at the least and 1,200 at the most, and with a
-    full shield; a set back begins the wait anew; on the ramp itself no wait."""
+    """Wait behind the corner for at least 120 ticks, then leave once squads 109 and 110 are gone and the
+    shield has recovered. Leave after 1,200 ticks regardless. A setback restarts the wait. Skip it on the ramp."""
     w = Waits(4067)
     for tick, squads, shield, z, held in ((5000, (109, 110), 1.0, 28.0, True), (5100, (), 1.0, 28.0, True),
                                           (5130, (), 1.0, 28.0, False), (5130, (), 0.5, 28.0, True),
@@ -312,7 +313,7 @@ def lift_in_the_core():
         w.stood.clear()
     first, step = w.pressed.index("+2t press x-button 30t"), "+0 stick left 0 0.6"
     assert w.pressed.count(step) == 1 and w.pressed.index(step) > first, w.pressed
-    # (no way back to the plate's middle for having taken that step)
+    # After stepping toward the control, allow 240 ticks before returning to the middle of the plate.
     beside = (0.0, 1.2, 32.4)
     assert w.wait("ride7", beside, 3350) and not w.stood and w.stands("ride7", beside, 3600)
     assert w.passes("ride7", (0.0, 0.5, 38.0), 3400) and set(w.looks) == {level7.CORE_LIFT_CONTROL}

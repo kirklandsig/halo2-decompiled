@@ -1,5 +1,5 @@
-// port/compat/console_results/inspection_without_tracking.cpp: an actor that inspects a place, whose target has no
-// tracking record any more when its controls run (src/actor_behavior_inspect.cpp).
+// An actor loses its target's tracking record during an inspection. Check that it ends the inspection without
+// raising its weapon.
 
 #include "../../../src/actor_behavior_inspect.cpp"
 #include "check.h"

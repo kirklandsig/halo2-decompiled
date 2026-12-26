@@ -9,18 +9,17 @@ from .names import C_DECORATED_RE, c_name
 from .objects import STRONG_TYPES, UNDEF_TYPES, read_symbols
 
 
-# The game's objects call C library functions (memset, sqrt, strncpy, ...) that no object of the link defines: the console's
-# library was linked into the game. A port object that defines this prefix and a name (port/link/game_runtime.c) is the
-# game's own definition of the name, to which the link's copies of the game's objects are pointed; the PC's library answers
-# the rest. The port's own code keeps calling the PC's library.
+# For an unresolved game call such as memset, look for port_game_memset in the port's objects
+# (port/link/game_runtime.c). Redirect the call in the game's object copies if that definition exists.
+# Other calls keep their original names so the host library can supply them.
 GAME_RUNTIME_PREFIX = "port_game_"
 
 
 def game_runtime_plan(tables, built, port_built, host):
-    """([row], {game object: {name: new name}}): a row for each function the game's objects call that no object defines and the
-    PC's libraries or a port file do: [name, kind (runtime or compiler-helper), game objects, port objects, the port file
-    that defines it for the game or "", the PC's file that defines it or ""]. The map points the game's calls at the port's
-    definitions."""
+    """Return (rows, renames) for unresolved game calls supplied by the host or a prefixed port definition.
+    Each row holds [name, kind, game callers, port callers, port source file, host library].
+    Callers are object names. A missing file or library is "".
+    renames maps each game object to {original name: prefixed name} for calls to redirect."""
     defined = set()
     for syms in tables.values():
         defined.update(n for n, t, size in syms if t not in UNDEF_TYPES)
@@ -39,7 +38,7 @@ def game_runtime_plan(tables, built, port_built, host):
     for n in sorted(gref):
         if n in defined or not (n in host.code or n in port_defs):
             continue
-        # grouped as undefined.tsv groups a name (group_of): a support file's first
+        # Match undefined.tsv's group_of when both a compiler support file and a runtime library define the name.
         kind = "compiler-helper" if n in host.helper else "runtime"
         rows.append([n, kind, sorted(gref[n]), sorted(pref.get(n, ())), port_defs.get(n, ""),
                      host.helper.get(n) or host.runtime.get(n) or ""])
@@ -49,9 +48,8 @@ def game_runtime_plan(tables, built, port_built, host):
     return rows, renames
 
 
-# The game's own sound update is its work call: the one function of port/sound whose whole body is the device's pump. The
-# device also plays on a clock of its own, so its frames say nothing of the game; a counting entry in front of the call does,
-# and a run reads it beside the devices' counters (progress.tsv). The name is read from the port's file.
+# The sound device plays on its own clock. To measure the game's sound updates, count its calls
+# to the function whose entire body calls sound_pump(). progress.tsv records both counts.
 SOUND_FOLDER, SOUND_PUMP = "port/sound", "sound_pump"
 WORK_ENTRY, WORK_COUNTER = "port_link_work_entry", "port_link_work_calls"
 WORK_LABEL = "sound work calls"
@@ -87,9 +85,9 @@ def work_call_name(name, work):
 
 
 def work_call_plan(tables, built, link_names, work=None):
-    """(the counting entry's assembly, {game object: {name: WORK_ENTRY}}, the name) where the game's objects call the sound
-    work call by one name that some object defines; (None, {}, why not) otherwise. The entry jumps to the name as the
-    linkers read it."""
+    """Find the one spelling of the sound work call that game objects use and an object defines.
+    Return (assembly, {game object: {name: WORK_ENTRY}}, name), or (None, {}, reason) on failure.
+    The assembly increments the counter and jumps to the spelling in link_names."""
     work = work or sound_work_call()
     if not work:
         return None, {}, "no function of %s has %s's call as its whole body" % (SOUND_FOLDER, SOUND_PUMP)
@@ -134,7 +132,8 @@ def count_sound_work(link):
     entry = assembled(link, link.out / "work-call" / "work-call.s", text)
     if entry is None:
         return
-    link.add_object(entry.with_suffix(".s"), entry, [(link.unlink.get(n, n), t, size) for n, t, size in read_symbols(entry)])
+    link.add_object(entry.with_suffix(".s"), entry,
+                    [(link.unlink.get(n, n), t, size) for n, t, size in read_symbols(entry)])
     link.renames.counted.update(calls)
     say("the game's sound work call: a counting entry in front of %s for %d game object%s (work-call/)" % (
         name, len(calls), plural(len(calls))))
@@ -160,5 +159,6 @@ def list_runtime_calls(link):
         link.tell("unanswered", "THE GAME CALLS THE PC'S OWN %s, which no file of the port answers: such a function keeps another "
                   "stack, and one for wide texts reads characters of 4 bytes. Where the source has no such call the compiler wrote "
                   "it: a flag in port/probe.py keeps it out (port/link/README.md)" % ", ".join(
-                      "%s (%s)" % (name, ", ".join(sorted(link.file_of(o) for o in game)[:3])) for name, _, game, *_ in unanswered))
+                      "%s (%s)" % (name, ", ".join(sorted(link.file_of(o) for o in game)[:3]))
+                      for name, _, game, *_ in unanswered))
     link.record["game_runtime"] = dict((r[0], {"defined by": r[4] or r[5], "game objects": len(r[2])}) for r in calls)

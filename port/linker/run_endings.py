@@ -3,9 +3,9 @@
 import re
 
 
-# The stand-ins' object (missing_code.s) has a routine for every function the program still lacks, which says its name and
-# caller and ends the process with STOP_EXIT, and a handler for faults, whose report fault_report.py reads. Both make their
-# system calls themselves, so they work before the C library is ready.
+# A missing function's stand-in reports its name and caller, then exits with STOP_EXIT. With --run-through,
+# a stand-in that knows how many bytes to pop reports only its first call and returns zero.
+# The stand-ins and the fault handler use direct system calls so they work before the C library is ready.
 STOP_EXIT = 99
 STACK_WORDS = 64                   # the interrupted stack's words a fault report lists
 FRAME_LINKS = 64                   # the frame pointer chain's links a fault report follows at most
@@ -15,9 +15,9 @@ ABORT_SIGNAL = 6                   # the run stopped itself (abort): the port ru
                                    # host library's own checks
 TIME_SIGNAL = 15                   # sent at the run's time limit: the handler reports where it was
 
-# At the time limit the handler has a thread of port/link/time_limit.c end the run through exit, so that what the program
-# registered for its end is done (the sound's output, the gamepad's motors). The status is the Windows start-up's for its own
-# time limit. A run still there TIME_GRACE seconds after the signal is killed.
+# At the time limit the handler asks a thread in port/link/time_limit.c to call exit so cleanup functions run.
+# If the thread cannot take the request, the handler exits with STOP_EXIT. TIME_STATUS matches the Windows time limit.
+# link.py kills a program still running TIME_GRACE seconds after the signal.
 TIME_STATUS = 5
 TIME_GRACE = 10
 TIME_LINE_RE = re.compile(r"^port link: time limit: the run ends through exit, status (\d+)$", re.M)

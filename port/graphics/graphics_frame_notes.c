@@ -26,9 +26,8 @@
 				port_note_left - 1; \
 	} while (0)
 
-/* a notes line of the numbers counted: "number: count"
-   for each one counted, else "none" */
-static void port_frame_unread(struct port_notes *file, char const *what, unsigned long const *counts, unsigned n)
+/* a line of numbers with a count each (a texture mode, a format): "number: count" for each one counted, or "none" */
+static void port_frame_notes_numbers(struct port_notes *file, char const *what, unsigned long const *counts, unsigned n)
 {
 	unsigned i;
 	int any = 0;
@@ -58,12 +57,11 @@ static void port_frame_notes_copies(struct port_notes *file, struct port_target 
 	PORT_NOTE(file, "copies of the backend's image to the memory\t%lu\n", port_target_counts.downloads);
 	PORT_NOTE(file, "of them, by what asked: a lock, the surface found within a texture, a clear of some channels, a "
 		"draw the software path took, a swizzled target's rows, a texture read from a target's memory, an image "
-		"retired for another target over its memory, an image retired for room\t%lu, %lu, %lu, %lu, %lu, %lu, %lu, %lu\n", port_target_counts.downloads_by[PORT_DOWNLOAD_LOCK],
-		port_target_counts.downloads_by[PORT_DOWNLOAD_FIND], port_target_counts.downloads_by[PORT_DOWNLOAD_CLEAR],
-		port_target_counts.downloads_by[PORT_DOWNLOAD_SOFTWARE],
-		port_target_counts.downloads_by[PORT_DOWNLOAD_SWIZZLED],
-		port_target_counts.downloads_by[PORT_DOWNLOAD_TEXTURE], port_target_counts.downloads_by[PORT_DOWNLOAD_RETIRED],
-		port_target_counts.downloads_by[PORT_DOWNLOAD_ROOM]);
+		"retired for another target over its memory, an image retired for room\t%lu, %lu, %lu, %lu, %lu, %lu, %lu, %lu\n",
+		port_target_counts.downloads_by[PORT_DOWNLOAD_LOCK], port_target_counts.downloads_by[PORT_DOWNLOAD_FIND],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_CLEAR], port_target_counts.downloads_by[PORT_DOWNLOAD_SOFTWARE],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_SWIZZLED], port_target_counts.downloads_by[PORT_DOWNLOAD_TEXTURE],
+		port_target_counts.downloads_by[PORT_DOWNLOAD_RETIRED], port_target_counts.downloads_by[PORT_DOWNLOAD_ROOM]);
 	PORT_NOTE(file, "the game's memory handed on (its page-protection calls), the backend's images dropped then, "
 		"not copied back\t%lu, %lu\n", port_target_counts.memory_handed_on, port_target_counts.images_dropped);
 	PORT_NOTE(file, "of them, images whose pixels were newer than the memory (a write-back the drop kept out)\t%lu\n",
@@ -78,8 +76,7 @@ static void port_frame_notes_copies(struct port_notes *file, struct port_target 
 	}
 }
 
-/* what stayed on the card: pixels carried, targets read as textures, memory compared,
-   textures kept */
+/* what stayed on the card: pixels carried, targets read as textures, memory compared, textures kept */
 static void port_frame_notes_carried(struct port_notes *file)
 {
 	{
@@ -185,7 +182,7 @@ static void port_frame_notes_stops(struct port_notes *file)
 		PORT_NOTE(file, "graphics devices lost while the program ran, opened again, tries that failed, frames not "
 			"shown for it\t%lu, %lu, %lu, %lu\n", losses[0], losses[1], losses[2], port_frames_kept_back());
 	}
-	/* what frames left out still draw (port_target_passed) */
+	/* what frames left out still draw (graphics_target.c's port_target_passed) */
 	PORT_NOTE(file, "frames left out whose draws went to the host device at their own present\t%lu\n",
 		port_vulkan_on() ? port_vulkan_given_left_out() : 0ul);
 	{
@@ -196,9 +193,6 @@ static void port_frame_notes_stops(struct port_notes *file)
 		PORT_NOTE(file, "the pixel stage's draw commands, draws added to the one before as their state is the same, "
 			"their triangles\t%llu, %llu, %llu\n", merged[0], merged[1], merged[2]);
 	}
-	/* whether the pixel stage's shaders read the
-	   triangle's flat numbers from the subgroup's first lane, and the
-	   subgroup's lanes then */
 	PORT_NOTE(file, "pixel stage's shaders reading the triangle's flat numbers from the subgroup's first lane, "
 		"the subgroup's lanes\t%d, %lu\n", port_vulkan_on() ? port_vulkan_first_lane() : 0,
 		port_vulkan_on() ? port_vulkan_subgroup_lanes() : 0ul);
@@ -387,7 +381,7 @@ static void port_frame_notes_draws(struct port_notes *file)
 	PORT_NOTE(file, "draws of lines, of points (each line or point two triangles)\t%lu, %lu\n",
 		port_target_counts.line_draws, port_target_counts.point_draws);
 	PORT_NOTE(file, "triangles\t%lu\n", port_target_counts.triangles);
-	/* with those of the queue's drawn draws the count does not have until the next wait for every draw */
+	/* (the count has those of the queue's drawn draws only after the next wait for every draw) */
 	PORT_NOTE(file, "pixels drawn in memory\t%lu\n", port_target_counts.pixels + port_raster_queued_pixels());
 	{
 		unsigned long places[5];
@@ -414,10 +408,9 @@ static void port_frame_notes_draws(struct port_notes *file)
 	}
 }
 
-/* the pixel stage in memory */
+/* the pixel stage in memory (graphics_pixel.c) */
 static void port_frame_notes_pixels(struct port_notes *file)
 {
-	/* the pixel stage (graphics_pixel.c) */
 	PORT_NOTE(file, "pixels through a pixel program\t%lu\n", port_pixel_counts.shaded);
 	PORT_NOTE(file, "pixels blended\t%lu\n", port_pixel_counts.blended);
 	PORT_NOTE(file, "pixels the alpha test kept out\t%lu\n", port_pixel_counts.alpha_tested_out);
@@ -434,8 +427,8 @@ static void port_frame_notes_pixels(struct port_notes *file)
 		port_pixel_counts.flat_as_volume);
 	PORT_NOTE(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
 	/* which modes and formats those were (number: draws) */
-	port_frame_unread(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
-	port_frame_unread(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
+	port_frame_notes_numbers(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
+	port_frame_notes_numbers(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
 		port_pixel_unread.formats, 256);
 	PORT_NOTE(file, "draws the drawing backend handed to the pixel stage\t%lu\n",
 		port_pixel_counts.software_for_backend);
@@ -580,10 +573,10 @@ static void port_frame_notes_checked_pixels(struct port_notes *file)
 		c[PORT_VKP_TARGET_READS]);
 }
 
-/* the visibility tests */
+/* the visibility tests (graphics_visibility.c) */
 static void port_frame_notes_visibility(struct port_notes *file)
 {
-	/* the visibility tests (graphics_visibility.c) */
+	/* in port_visibility_counts' order (graphics_test_calls.h); the last two are with the frames left out */
 	unsigned long v[PORT_VISIBILITY_COUNTS];
 	port_visibility_counts(v);
 	PORT_NOTE(file, "visibility tests ended, results read, ended with no clear before\t%lu, %lu, %lu\n", v[0], v[1],
@@ -595,8 +588,7 @@ static void port_frame_notes_visibility(struct port_notes *file)
 		v[6], port_vulkan_queries_precise() ? "yes" : "no");
 }
 
-/* where the frames' time went (graphics_time.c): these lines all start with "time:", as
-   they differ from run to run */
+/* where the frames' time went (graphics_time.c). A line that differs from run to run starts with "time:" */
 static void port_frame_notes_time(struct port_notes *file)
 {
 	struct port_time_totals t;

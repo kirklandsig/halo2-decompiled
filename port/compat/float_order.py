@@ -1,39 +1,37 @@
-"""port/compat/float_order.py: the order in which the console's compiler adds three products.
+"""Reorder sums of three products to match the console compiler's SSE arithmetic.
 
-C++ adds from left to right, and clang keeps that: x*x' + y*y' + z*z' is (x*x' + y*y') + z*z'. The console's compiler
-ranks the products of one expression, and in most sums of three it adds the second and the third first and the first one
-last. With floats of 24 bits the last digit of the sum depends on it. port/compat/float_unit.py asks this module twice, for
-the files that the console builds with SSE arithmetic; on the old float unit a sum has a double's precision, and the order
-hardly ever shows.
+Clang groups t1 + t2 + t3 as (t1 + t2) + t3. The console often computes (t2 + t3) + t1.
+The grouping can change the last bit of a float. The difference rarely shows in x87 sums,
+which use double precision.
 
-The rule, for t1 + t2 + t3 written as one expression, each of them a product:
-- if their ranks rise, as those of x, y and z do, the sum is (t2 + t3) + t1; if t3 does not rank highest it stays
-  (t1 + t2) + t3. In the order y, x, z it stays too when the first factors are read through one pointer, as the rows of a
-  matrix that a function was handed, and becomes (t2 + t3) + t1 otherwise;
-- of two numbers in one structure or array the one further from its start ranks higher; of two variables the one that is
-  given its value later. A product ranks by its first factor, or by its second where the first does not tell;
-- the sum also stays as it is written when each product is the square of a number that lies in memory, as in the length of
-  a vector that a function was handed. For squares of numbers that were just worked out t3 only has to rank above t1;
-- and it stays when t1 reads the very first number behind a pointer variable that the function gives another value on its
-  way, as a product of two matrices does whose result may be one of them.
-A sum that is put together over several statements (sum = x * x; sum += y * y; ...) and one with a term that is no product
-are added as they are written.
+Only consider three products in one expression. Keep sums built across statements in source order.
+
+Rank factors by byte offset within the same structure or array, or by the order of the first
+stores to separate variables. A larger offset or later store ranks higher. Compare the first
+factors of two products, then the second if the first comparison is inconclusive.
+
+Move t1 to the end only if t3 ranks above t1. Further rules depend on the products.
+
+- For three squares, keep the original order if all three values come from memory after optimisation.
+- For other products, keep the original order if t2 ranks above t3.
+  Also keep it if the first factors of t1 and t2 come through one pointer in descending offset order,
+  or if either factor of t1 comes from offset zero through a pointer variable assigned more than once.
 
     python3 port/compat/float_order.py FILE.ll       # what it makes of one file
 
 FILE.ll is what clang writes with -O2 -Xclang -disable-llvm-passes -S -emit-llvm -fno-discard-value-names.
 
-before() works on clang's intermediate form ahead of its optimiser, where an expression is still whole. Two things can be
-told only on one side of the optimiser, and a mark carries them over: a flag of clang's that means nothing to an addition,
-a subtraction or a product.
-- Whether the number of a square lies in memory shows behind it, when inline functions stand in their callers' lines. The
-  sums of squares that may have to change have the mark SQUARE, and after() looks at them.
-- That a number is read from a field shows ahead of it: where the function has stored the field itself, the optimiser hands
-  the stored value on. A step that reads one such number has the mark READS_FIELD, which float_unit.py looks at.
-without_marks() takes them out in the end.
+float_rules.py calls before() while each expression is still intact in clang's intermediate code.
+Two temporary flags carry information across optimisation.
 
-The rule was read off the code that the console's compiler makes of the game's source. It gives the console's order in
-about 19 of 20 such sums; for the others the compiler's ranks depend on more than this."""
+- SQUARE marks the first product and both additions of a sum of squares. After inlining,
+  after() can tell whether the values still come from memory.
+- READS_FIELD marks arithmetic with exactly one operand read through a pointer. The optimiser
+  can replace a field read with a value stored earlier. float_rules.py uses the mark to recognize it.
+
+without_marks() removes both flags before code generation.
+
+These rules reproduce the console compiler's order in about 19 out of 20 sums in the game."""
 
 import re
 import sys
@@ -56,7 +54,7 @@ PIECE = re.compile(r'\s*(<\{|\}>|[{}\[\],]|x(?=\s)|%(?:"[^"]*"|[-\w$.]+)|[\w.]+)
 
 
 class Types:
-    """The sizes of the intermediate form's types and the places of their members, as the 32-bit Windows layout has them."""
+    """Compute type sizes, alignments and member offsets for 32-bit Windows."""
     SIZES = {"float": (4, 4), "double": (8, 8), "ptr": (4, 4), "i1": (1, 1), "i8": (1, 1), "i16": (2, 2), "i32": (4, 4),
              "i64": (8, 8), "half": (2, 2), "x86_mmx": (8, 8)}
 
@@ -65,7 +63,9 @@ class Types:
         self.known = {}
 
     def read(self, text, at=0):
-        """(a type as (size, alignment, members' places or None, members), where it ends)"""
+        """Parse a type at position at and return its layout and the next position.
+        A layout holds the size, alignment, member offsets and member layouts.
+        For arrays the last two entries are the element stride and element layout."""
         m = PIECE.match(text, at)
         word, at = m.group(1), m.end()
         if word in self.SIZES:
@@ -94,7 +94,8 @@ class Types:
         raise ValueError(word)          # (a vector: no float of the game's own lines lies in one)
 
     def place(self, words):
-        """(the pointer, the distance from it in bytes, the numbers that are not known) of an address"""
+        """Split a getelementptr address into its base pointer, constant byte offset
+        and a list of (variable index, stride in bytes) pairs."""
         kind, at = self.read(words)
         parts = [p.strip() for p in words[at:].lstrip(" ,").split(",")]
         parts = [p for p in parts if p and not p.startswith(("align", "!"))]
@@ -169,8 +170,8 @@ class Body:
         return None
 
     def above(self, a, b):
-        """whether the product A ranks above B: by their first factors, or else their second ones, or else crosswise, when
-        the two ways across agree"""
+        """Does product A rank above B? Compare first factors, then second factors.
+        If neither decides, accept a crosswise comparison in A's favour unless the other contradicts it."""
         first, second, one, other = (self.higher(a.group(i), b.group(k)) for i, k in ((4, 4), (5, 5), (4, 5), (5, 4)))
         for straight in (first, second):
             if straight is not None:
@@ -218,7 +219,8 @@ def without_marks(text):
 
 
 def last_is_first(lines, inner, outer, first, second, third):
-    """(first + second) + third becomes (second + third) + first: the inner addition moves to just ahead of the outer one"""
+    """Rewrite (first + second) + third as (second + third) + first.
+    Move the inner addition next to the outer one so that third is available."""
     a, b = STEP.match(lines[inner]), STEP.match(lines[outer])
     lines[inner] = None
     lines[outer] = "  %s = fadd %sfloat %s, %s%s\n  %s = fadd %sfloat %s, %s%s" % (
@@ -226,7 +228,7 @@ def last_is_first(lines, inner, outer, first, second, third):
 
 
 def functions(text, work):
-    """TEXT with each function's lines given to WORK, which changes them in place. A line set to None goes"""
+    """Apply work to each function containing fadd. Return the edited text, omitting lines set to None."""
     lines, out, at = text.split("\n"), [], 0
     while at < len(lines):
         if lines[at].startswith("define ") and lines[at].endswith("{"):
@@ -242,8 +244,7 @@ def functions(text, work):
 
 
 def before(text):
-    """clang's intermediate form ahead of its optimiser, each sum of three products in the console's order. Sums of squares
-    that may have to change are marked for after()"""
+    """Reorder eligible sums before optimisation. Mark sums of squares for after()."""
     types, inline = Types(text), set(INLINE.findall(text))
 
     def work(lines):
@@ -264,7 +265,9 @@ def before(text):
             if not all(steps):
                 continue
             squares = all(body.square(step) for step in steps)
-            if not body.above(steps[2], steps[0]) or len(re.findall(re.escape(outer.group(4)) + r'(?![-\w$.])', used)) != 2:
+            # Moving the inner sum is safe only if its name occurs once at definition and once at use.
+            if not body.above(steps[2], steps[0]) or len(re.findall(
+                    re.escape(outer.group(4)) + r'(?![-\w$.])', used)) != 2:
                 continue
             if not squares and (body.above(steps[1], steps[2]) or body.behind_one_pointer(steps[0], steps[1]) or
                                 body.at_changed(steps[0].group(4)) or body.at_changed(steps[0].group(5))):
@@ -280,7 +283,8 @@ def before(text):
 
 
 def after(text):
-    """The same behind the optimiser: the marked sums of squares, but for those of numbers that lie in memory"""
+    """Reorder marked sums of squares after optimisation unless all three inputs are loads.
+    The optimiser can swap the operands of either addition, so search both orders."""
     if " %s " % SQUARE not in text:
         return text
 

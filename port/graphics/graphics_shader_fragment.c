@@ -1,40 +1,32 @@
-/* port/graphics/graphics_shader_fragment.c: the fragment shader of the backend's pixel stage, put together from
-   its parts: the triangle's depth and its early test, the colours and coordinates (graphics_shader_weigh.c), the
-   texture reads (graphics_shader_texture.c), the combiners, the tests and the blend (graphics_shader_combine.c).
+/* port/graphics/graphics_shader_fragment.c builds a Vulkan fragment shader for a draw's shape (struct port_shader_key).
+   Materials can share a shader because the draw supplies their constants in a uniform block.
 
-   A shader is made for a shape (struct port_shader_key): the pixel program's texture modes, combiner words and
-   final combiner, the alpha test's compare function, the depth mode, the blend. What is no part of the shape comes
-   from the draw's uniform block, so the game's materials share shaders: the constants, the fog colour, each
-   texture's size, filters, address modes and border colour, the alpha reference, the clip planes, the blend colour.
+   The exact shader follows the software path's arithmetic (HALO2_PORT_GRAPHICS_CHECK compares the two).
+   This file handles depth and assembles the other parts. graphics_shader_weigh.c interpolates colours and
+   coordinates, graphics_shader_lod.c chooses texture levels, graphics_shader_texture.c reads texels and
+   graphics_shader_combine.c handles the combiners, alpha test and blend. graphics_shader_light.c builds the
+   lighter shader.
 
-   The arithmetic is graphics_pixel.c's, step for step and in single precision, each step kept apart
-   (NoContraction), so the backend draws what the software path draws; HALO2_PORT_GRAPHICS_CHECK compares the two.
-   A register of the pixel program is four scalars. Texels are fetched whole, and filtered, addressed and given the
-   border colour here. A cube map is six flat layers, its face chosen by graphics_lod.h's steps. The triangle's
-   edges are weighed in pairs of 32-bit integers, which every card has. Where the card reads its target in the order
-   the pixels are drawn, a shape that blends reads the target's pixel and blends itself.
-
-   Words follow the public SPIR-V specification (version 1.0, the Shader capability, the GLSL450 instructions). */
+   The shaders use SPIR-V 1.0, or 1.3 when reading from the subgroup's first lane. */
 
 #define _GNU_SOURCE
 #include <string.h>
 
 #include "graphics_shader_internal.h"
 
-/* ---- the fragment shader ---- */
+/* ---- the numbers of the uniform block ---- */
 
-/* a number of the uniform buffer that the draw's key settles
-   (struct port_shader_key's fixed): 1 and its value, else 0. The same
-   numbers as vulkan/draw_sets.h's port_vk_pixel_uniforms writes, but that an
-   address mode that is none of wrap, mirror and border reads as 3 (every
-   such mode clamps) */
+/* If the key fixes component part of uniform vector index, store it in *value and return 1.
+   Otherwise return 0 so the shader reads the uniform block (port_vk_pixel_uniforms).
+   The key encodes all clamping address modes as 3 (port_vk_fixed_address). */
 static int port_uniform_fixed(struct port_shader_key const *key, int index, int part, float *value)
 {
 	DWORD fixed;
 	if (index >= PORT_U_TEXEL && index < PORT_U_TEXEL + 3 * PORT_TEXTURE_STAGES)
 	{
 		int row = (index - PORT_U_TEXEL) % 3;
-		static DWORD const flags[4] = { PORT_FIXED_MAG_LINEAR, PORT_FIXED_MIN_LINEAR, PORT_FIXED_TEXELS, PORT_FIXED_BYTES };
+		static DWORD const flags[4] = {
+			PORT_FIXED_MAG_LINEAR, PORT_FIXED_MIN_LINEAR, PORT_FIXED_TEXELS, PORT_FIXED_BYTES };
 		fixed = key->fixed[(index - PORT_U_TEXEL) / 3];
 		if (!(fixed & PORT_FIXED_SET) || row == 2 || (row == 0 && part < 2))
 			return 0;
@@ -49,13 +41,19 @@ static int port_uniform_fixed(struct port_shader_key const *key, int index, int 
 		if (!(fixed & PORT_FIXED_SET) || (fixed & PORT_FIXED_LEVELS_OPEN))
 			return 0;
 		*value = 0.0f;
-		switch (number)
+		switch (number)      /* port_stage_lod_numbers' eight */
 		{
 		case 2: return (fixed & PORT_FIXED_NO_BIAS) != 0;
 		case 3: case 4: return (fixed & PORT_FIXED_ONE_LEVEL) != 0;
-		case 5: *value = (fixed & PORT_FIXED_MIP_READS) ? 1.0f : 0.0f; return 1;
-		case 6: *value = (fixed & PORT_FIXED_HELD) ? 1.0f : 0.0f; return 1;
-		case 7: *value = (fixed & PORT_FIXED_MIP_LINEAR) ? 1.0f : 0.0f; return 1;
+		case 5:
+			*value = (fixed & PORT_FIXED_MIP_READS) ? 1.0f : 0.0f;
+			return 1;
+		case 6:
+			*value = (fixed & PORT_FIXED_HELD) ? 1.0f : 0.0f;
+			return 1;
+		case 7:
+			*value = (fixed & PORT_FIXED_MIP_LINEAR) ? 1.0f : 0.0f;
+			return 1;
 		default: return 0;
 		}
 	}
@@ -67,6 +65,7 @@ static int port_uniform_fixed(struct port_shader_key const *key, int index, int 
 	return 0;
 }
 
+/* a part of the block's vector of this number */
 uint32_t port_uniform(struct port_fragment *f, int index, int part)
 {
 	struct port_spirv *s = &f->s;
@@ -81,7 +80,7 @@ uint32_t port_uniform(struct port_fragment *f, int index, int part)
 	return port_extract(s, vector, part);
 }
 
-/* a uniform vector whole */
+/* the vector whole */
 uint32_t port_uniform_vector(struct port_fragment *f, int index)
 {
 	struct port_spirv *s = &f->s;
@@ -93,8 +92,7 @@ uint32_t port_uniform_vector(struct port_fragment *f, int index)
 
 /* ---- the depth word and the early depth test ---- */
 
-/* the kind of the host device's depth buffer (graphics_shader.h): 1 a
-   floating-point one, which holds a word as a fraction of 2 to the 24 */
+/* whether the host device's depth buffer is a floating-point one (graphics_shader.h) */
 static int port_shader_float_depth;
 
 void port_shader_depth_float(int on)
@@ -102,26 +100,14 @@ void port_shader_depth_float(int on)
 	port_shader_float_depth = on != 0;
 }
 
-/* the pixel's depth word's 24 bits as graphics_raster.c takes them, as a
-   float (a whole number from 0 to the largest, 16777215). On w (key->depth
-   2): one over w from the triangle's depth plane at the pixel's column and
-   row (the place less a half), summed as the software rasteriser sums it
-   (port_triangle_depth_plane; each step kept as it is written, never joined
-   into one: the NoContraction decoration), then w itself, the pixel left out
-   beyond the depth clip planes, and the depth offset added where one is on;
-   0 at or below 0, the largest at or past it, else w plus a half, then its
-   whole part. On z (key->depth 1) from the triangle's plane
-   (port_triangle_z_plane: the window z, with the depth offset where it is
-   on; input 22, the place less a half from the planes' 7 and 8), at the
-   pixel's column and row, summed as the software rasteriser sums it, then
-   held at 0 and the largest and made the 24 bits as on w; no clip planes
-   (the light passes' cut at the depth range was made on the triangles,
-   graphics_target_draw.c). These are the shader's first steps (the depth needs no
-   colour), so that the early depth test can come before the colours. *block:
-   the label of the block the code goes on in (after the clip planes' test on
-   w) */
+/* Return the id of the pixel's 24-bit depth as a float rounded to a whole number in [0, 16777215].
+   Subtract half a pixel from FragCoord to get the column and row used by graphics_raster.c.
+
+   For depth on w (2), evaluate the 1/w plane in inputs 7 and 8, recover w and clip it before adding the offset.
+   For depth on z (1), input 22 holds the window z plane with the offset included. graphics_target_draw.c
+   clips triangles to the depth range when requested. */
 static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4],
-	uint32_t frag_coord, uint32_t *block)
+	uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t zero = port_const_f(s, 0.0f), whole;
@@ -133,18 +119,15 @@ static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[
 		uint32_t across = port_mul(s, loaded[7][1], port_sub(s, column, loaded[7][3]));
 		uint32_t down = port_mul(s, loaded[7][2], port_sub(s, row, loaded[8][0]));
 		uint32_t over = port_add(s, port_add(s, loaded[7][0], across), down);
-		/* (exact: the depth word hangs on it, and the levels of detail go on
-		   from it) */
+		/* (kept for the levels of detail) */
 		uint32_t w = port_select(s, port_relation(s, OP_FGREATER, over, zero), f->w = port_inverse(s, over), zero);
 		uint32_t inside = port_binary(s, OP_AND, s->t_bool,
 			port_relation(s, OP_FGREATEREQUAL, w, port_uniform(f, PORT_U_TESTS, 1)),
 			port_relation(s, OP_FLESSEQUAL, w, port_uniform(f, PORT_U_TESTS, 2)));
 		uint32_t outside = port_new_id(s);
 		PORT_OP(s, &s->code, OP_NOT, s->t_bool, outside, inside);
-		*block = port_discard_if(s, outside);
-		/* the depth offset on w (graphics_pixel.c: what is laid on a
-		   surface), added to the pixel's w as the software rasteriser adds
-		   it; 0 without one, and w plus 0 is w */
+		port_discard_if(s, outside);
+		/* the depth offset of what is laid on a surface; 0 without one */
 		w = port_add(s, w, port_uniform(f, PORT_U_TESTS, 3));
 		whole = port_glsl1(s, GLSL_FLOOR, port_add(s, w, port_const_f(s, 0.5f)));
 		whole = port_select(s, port_relation(s, OP_FGREATEREQUAL, w, port_const_f(s, 16777215.0f)),
@@ -165,15 +148,10 @@ static uint32_t port_shader_depth_word(struct port_fragment *f, uint32_t loaded[
 	return whole;
 }
 
-/* the stipple pattern (key->stipple; the rule is in README.md: a pixel of the
-   target at a column and a row has the word row modulo 32 of the pattern and in
-   it the bit of column modulo 32, the highest bit the first column's; a pixel
-   whose bit is 0 is not drawn). It is out before the depth and the stencil
-   tests, so it writes nothing and counts for nothing: the shader leaves it out
-   before its first other step, and as it can leave pixels out, the host device
-   writes no depth and counts no sample before it. The rows come with each
-   word's bits turned round, so a column's bit is its number. Returns the label
-   of the block the code goes on in */
+/* Discard pixels whose bit in the repeating 32 by 32 stipple pattern is zero.
+   port_stipple_rows reverses each row's bits so bit 0 is column 0.
+   Discarded pixels write nothing and do not count towards visibility.
+   Return the label of the block where the remaining pixels continue. */
 uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;
@@ -191,60 +169,52 @@ uint32_t port_shader_stipple(struct port_fragment *f, uint32_t frag_coord)
 		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, word, column), port_const_index(s, 1)), port_const_index(s, 0)));
 }
 
-/* the early depth test (key->depth_read). The depth buffer's stored word at the pixel, read in the
-   order the pixels are drawn (the input attachment of the depth part, binding 7: what the draw's earlier
-   pixels there left), comes back as the fraction the buffer holds (graphics_shader.h, PORT_DEPTH_STEP); times
-   the number of steps in it and rounded to even it is the word within PORT_DEPTH_READ_MARGIN steps. The
-   pixel is left out where its own word fails the draw's compare function against every word within the
-   margin of that: the host device's test after the shader, on the exact words, then fails it too, so the
-   same pixels are drawn as without the early test, and those it leaves out are spared the weighing, the
-   texture reads and the combiners. A pixel within the margin goes on to the host device's test as
-   before. Not equal has no early test (graphics_vulkan.c leaves depth_read 0 for it). Returns the label
-   of the block the code goes on in */
-static uint32_t port_shader_early_depth_test(struct port_fragment *f, uint32_t whole, uint32_t block)
+/* Discard a pixel before interpolation and texture reads only if its depth word (whole) must fail the depth test.
+   Converting the stored fraction back to a depth word can introduce a rounding error. Allow PORT_DEPTH_READ_MARGIN
+   steps either way and leave uncertain cases to the card's depth test. */
+static void port_shader_early_depth_test(struct port_fragment *f, uint32_t whole)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t image = port_load(s, f->t_subpass, f->depth_target), pixel = port_new_id(s), origin = port_new_id(s);
-	uint32_t stored, ahead, margin = port_const_f(s, (float)PORT_DEPTH_READ_MARGIN), fails;
+	uint32_t stored, difference, margin = port_const_f(s, (float)PORT_DEPTH_READ_MARGIN), fails;
 	PORT_OP(s, &s->globals, OP_CONSTANT_COMPOSITE, f->t_ivec2, origin, port_const_index(s, 0), port_const_index(s, 0));
 	PORT_OP(s, &s->code, OP_IMAGE_READ, s->t_vec4, pixel, image, origin);
-	/* (a floating-point depth buffer holds the word times 2 to the -24) */
+	/* the fraction times the steps in it */
 	stored = port_glsl1(s, GLSL_ROUND_EVEN, port_mul(s, port_extract(s, pixel, 0),
 		port_const_f(s, port_shader_float_depth ? 16777216.0f : 16777215.0f)));
-	/* how far the pixel's word lies behind the stored one (exact: two
-	   whole numbers from 0 to the largest) */
-	ahead = port_sub(s, whole, stored);
+	/* The difference is positive when the pixel lies behind the stored depth. */
+	difference = port_sub(s, whole, stored);
 	switch (f->key->depth_read)
 	{
 	case 0x201:   /* less: fails at or behind the stored word */
-		fails = port_relation(s, OP_FGREATEREQUAL, ahead, margin);
+		fails = port_relation(s, OP_FGREATEREQUAL, difference, margin);
 		break;
 	case 0x202:   /* equal: fails anywhere else */
-		fails = port_relation(s, OP_FGREATER, port_glsl1(s, GLSL_FABS, ahead), margin);
+		fails = port_relation(s, OP_FGREATER, port_glsl1(s, GLSL_FABS, difference), margin);
 		break;
 	case 0x203:   /* less or equal: fails behind it */
-		fails = port_relation(s, OP_FGREATER, ahead, margin);
+		fails = port_relation(s, OP_FGREATER, difference, margin);
 		break;
 	case 0x204:   /* greater: fails at or before it */
-		fails = port_relation(s, OP_FLESSEQUAL, ahead, port_const_f(s, -(float)PORT_DEPTH_READ_MARGIN));
+		fails = port_relation(s, OP_FLESSEQUAL, difference, port_const_f(s, -(float)PORT_DEPTH_READ_MARGIN));
 		break;
 	case 0x206:   /* greater or equal: fails before it */
-		fails = port_relation(s, OP_FLESS, ahead, port_const_f(s, -(float)PORT_DEPTH_READ_MARGIN));
+		fails = port_relation(s, OP_FLESS, difference, port_const_f(s, -(float)PORT_DEPTH_READ_MARGIN));
 		break;
 	default:
-		return block;
+		return;
 	}
-	return port_discard_if(s, fails);
+	port_discard_if(s, fails);
 }
 
 /* ---- a fragment shader, part by part ---- */
 
-/* The interface: the colour, the specular colour and four texture coordinates,
-   the triangle's four levels of detail and its depth plane in two vectors
-   (flat: one corner's, all three being the same), the fog factor, the planes of
-   each coordinate over w (flat), the colour output, the fragment's place (its
-   pixel), and with the depth on w (or on z from the plane) its depth. How many
-   variables */
+/* whether input i is one of the triangle's own numbers, the same at its three corners */
+#define PORT_FLAT_INPUT(i) (((i) >= 6 && (i) <= 8) || (i) >= 10)
+
+/* Declare the fragment shader's inputs and outputs, fill interface with their ids and return the count.
+   On devices with too few input components, the vertex shader passes the record's first vector index
+   in place of the flat inputs (graphics_shader_vertex.c). */
 static int port_fragment_interface(struct port_fragment *f, uint32_t interface[PORT_FRAGMENT_INPUTS + 4])
 {
 	struct port_shader_key const *key = f->key;
@@ -262,11 +232,11 @@ static int port_fragment_interface(struct port_fragment *f, uint32_t interface[P
 	for (i = 0; i < PORT_FRAGMENT_INPUTS; i++)
 	{
 		f->inputs[i] = 0;
-		if (port_shader_few && ((i >= 6 && i <= 8) || i >= 10))
+		if (port_shader_few && PORT_FLAT_INPUT(i))
 			continue;
 		f->inputs[i] = port_declare(s, s->p_in_vec4, STORAGE_INPUT);
 		PORT_OP(s, &s->notes, OP_DECORATE, f->inputs[i], DECORATION_LOCATION, (uint32_t)i);
-		if ((i >= 6 && i <= 8) || i >= 10)
+		if (PORT_FLAT_INPUT(i))
 			PORT_OP(s, &s->notes, OP_DECORATE, f->inputs[i], DECORATION_FLAT);
 		interface[n++] = f->inputs[i];
 	}
@@ -296,7 +266,7 @@ void port_fragment_uniforms(struct port_fragment *f)
 	t_struct = port_new_id(s);
 	if (key->stipple)
 	{
-		/* and 8 vectors of whole numbers after them */
+		/* and the pattern's rows after them, as whole numbers */
 		uint32_t t_vector = port_new_id(s), t_rows = port_new_id(s);
 		f->t_ivec4 = t_vector;
 		PORT_OP(s, &s->globals, OP_VECTOR, t_vector, s->t_int, 4);
@@ -319,8 +289,8 @@ void port_fragment_uniforms(struct port_fragment *f)
 	PORT_OP(s, &s->notes, OP_DECORATE, f->uniform, DECORATION_BINDING, 4);
 }
 
-/* the textures: a flat one (dimension 2D), or a cube map as its six
-   faces in layers (dimension 2D, arrayed), sampled */
+/* the stages' textures, and what their texel reads need. An image is a flat one, or one of layers: a cube map's six
+   faces, a volume's slices */
 void port_fragment_textures(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;
@@ -328,6 +298,7 @@ void port_fragment_textures(struct port_fragment *f)
 	uint32_t t_image[2], p_sampled[2], p_four_sampled[2] = { 0, 0 };
 	DWORD stage;
 	int i;
+	/* (an image's numbers: 2D, no depth compare, arrayed or not, one sample, read through a sampler, no format) */
 	for (i = 0; i < 2; i++)
 	{
 		t_image[i] = port_new_id(s);
@@ -338,7 +309,7 @@ void port_fragment_textures(struct port_fragment *f)
 		p_sampled[i] = port_new_id(s);
 		PORT_OP(s, &s->globals, OP_POINTER, p_sampled[i], STORAGE_RESOURCE, f->sampled_types[i]);
 	}
-	/* and of images of fours, read as whole numbers */
+	/* the same of images of fours, read as whole numbers */
 	if ((key->fixed[0] | key->fixed[1] | key->fixed[2] | key->fixed[3]) & PORT_FIXED_FOURS)
 	{
 		if (!f->t_ivec4)
@@ -356,8 +327,8 @@ void port_fragment_textures(struct port_fragment *f)
 			PORT_OP(s, &s->globals, OP_POINTER, p_four_sampled[i], STORAGE_RESOURCE, f->four_sampled_types[i]);
 		}
 	}
-	/* the texel reads' coordinates (two and three whole numbers), a
-	   condition for each of four parts, and four halves and four 255s */
+	/* the texel reads' coordinates (two and three whole numbers), a condition for each of four parts, and four halves,
+	   ones and zeros */
 	f->t_ivec2 = port_new_id(s);
 	PORT_OP(s, &s->globals, OP_VECTOR, f->t_ivec2, s->t_int, 2);
 	f->t_ivec3 = port_new_id(s);
@@ -379,13 +350,13 @@ void port_fragment_textures(struct port_fragment *f)
 	for (stage = 0; stage < PORT_TEXTURE_STAGES; stage++)
 	{
 		DWORD mode = key->modes[stage];
-		/* a depth texture under mode 2 is a flat image */
-		int cube = (mode == 2 && !key->shadow_functions[stage]) || mode == 3 || mode == 11 || mode == 12;
+		/* Volume slices and cube faces are layers. A depth texture under mode 2 is flat. */
+		int layered = (mode == 2 && !key->shadow_functions[stage]) || mode == 3 || mode == 11 || mode == 12;
 		if ((mode == 1 || mode == 2 || mode == 3 || mode == 6 || mode == 9 || mode == 11 || mode == 12) &&
 			(key->reads & (1u << stage)))
 		{
 			f->samplers[stage] = port_light_filters(f, stage) ? port_light_sampler(f, stage) : port_declare(s,
-				(key->fixed[stage] & PORT_FIXED_FOURS ? p_four_sampled : p_sampled)[cube], 0);
+				(key->fixed[stage] & PORT_FIXED_FOURS ? p_four_sampled : p_sampled)[layered], 0);
 			PORT_OP(s, &s->notes, OP_DECORATE, f->samplers[stage], DECORATION_SET, 0);
 			PORT_OP(s, &s->notes, OP_DECORATE, f->samplers[stage], DECORATION_BINDING, stage);
 		}
@@ -411,10 +382,9 @@ static void port_fragment_corners(struct port_fragment *f)
 	PORT_OP(s, &s->notes, OP_DECORATE, f->corners, DECORATION_BINDING, 5);
 }
 
-/* with key->blend, the target's colour image: an input attachment (dimension
-   SubpassData, read without a sampler), set 0, binding 6, the first input
-   attachment; with key->depth_read, the depth buffer's depth part: an input
-   attachment of the same type, set 0, binding 7, the second input attachment */
+/* the images the draw writes, read back as input attachments (dimension SubpassData, without a sampler): with
+   key->blend the target's colour, binding 6, the first of them; with key->depth_read the depth buffer's depth part,
+   binding 7, the second */
 static void port_fragment_targets(struct port_fragment *f)
 {
 	struct port_shader_key const *key = f->key;
@@ -458,19 +428,15 @@ static void port_fragment_loads(struct port_fragment *f)
 			vector = port_load(s, s->t_vec4, f->inputs[i]);
 		else
 		{
-			/* the flat row of the triangle's record (above port_shader_vertex) */
+			/* the flat row of the triangle's record (port_corner_row) */
 			int in_record, at = port_corner_row(i + 1, &in_record);
 			uint32_t pointer = port_new_id(s);
 			PORT_OP(s, &s->code, OP_ACCESS, f->p_corner_vector, pointer, f->corners, port_const_index(s, 0),
 				port_binary(s, OP_IADD, s->t_int, f->number, port_const_index(s, at / 4)));
 			vector = port_load(s, s->t_vec4, pointer);
 		}
-		/* with key->first_lane, the triangle's place in the
-		   corners' buffer and its other flat numbers (input 8) as the
-		   subgroup's first lane has them: the host device shades one
-		   triangle's pixels at a time in a subgroup (llvmpipe), so every
-		   lane holds the same, and the host device then reads the corners
-		   once for all the lanes where it gathered them lane by lane */
+		/* with key->first_lane, the triangle's place in the corners' buffer as the subgroup's first lane has it: every
+		   lane holds the same, and the host device then reads the corners once for all of them */
 		if (i == 8 && s->first_lane)
 		{
 			uint32_t first = port_new_id(s);
@@ -487,7 +453,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	struct port_fragment fragment;
 	struct port_fragment *f = &fragment;
 	struct port_spirv *s = &f->s;
-	uint32_t interface[PORT_FRAGMENT_INPUTS + 4], out[4], function, entry, whole = 0;
+	uint32_t interface[PORT_FRAGMENT_INPUTS + 4], out[4], function, block, whole = 0;
 	int n, c;
 	if (key->light)
 		return port_light_fragment(key, count);
@@ -506,36 +472,28 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	if (key->depth)
 		PORT_OP(s, &s->head, OP_MODE, function, 12);                       /* DepthReplacing */
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
-	entry = port_new_id(s);
-	PORT_OP(s, &s->code, OP_LABEL, entry);
+	PORT_OP(s, &s->code, OP_LABEL, port_new_id(s));
 	port_const_f(s, 0.0f);                 /* (every shader has it, before the numbers of its parts) */
 	port_fragment_loads(f);
-	/* the stipple pattern's holes before anything else */
+	/* what can leave a pixel out goes first, so that it is spared the rest */
 	if (key->stipple)
-		entry = port_shader_stipple(f, f->frag_coord);
-	/* the depth word before anything else (with the depth on w, the pixels
-	   beyond the depth clip planes left out there), and with key->depth_read
-	   the early depth test, so a pixel the test leaves out is spared the
-	   weighing and the texture reads */
+		port_shader_stipple(f, f->frag_coord);
 	if (key->depth)
 	{
-		whole = port_shader_depth_word(f, f->loaded, f->frag_coord, &entry);
+		whole = port_shader_depth_word(f, f->loaded, f->frag_coord);
 		if (key->depth_read)
-			entry = port_shader_early_depth_test(f, whole, entry);
+			port_shader_early_depth_test(f, whole);
 	}
-	entry = port_shader_weigh(f, f->loaded, f->frag_coord);   /* the block the code goes on in */
-	port_fragment_lods(f, entry);
+	/* the colours, the coordinates and their levels of detail, then the pixel program */
+	block = port_shader_weigh(f, f->loaded, f->frag_coord);
+	port_fragment_lods(f, block);
 	if (key->program)
 		port_fragment_program(f, out);
 	else
 		memcpy(out, f->loaded[0], sizeof(out));      /* the vertex colour */
 	if (key->alpha_function)
 		port_fragment_alpha_test(f, out[3]);
-	/* the depth word (port_shader_depth_word) as the fraction the depth buffer holds for it
-	   (graphics_shader.h, PORT_DEPTH_STEP), with no division, so that every card and every program writes
-	   the float the clear and the copy from the memory write for that word: a floating-point buffer
-	   the word times 2 to the -24; a 24-bit one the nearest float to the word over the largest,
-	   which the card's own rounding to its 24 bits gives back as the word, for every one of them */
+	/* the depth word as the fraction the depth buffer holds for it (graphics_shader.h, PORT_DEPTH_STEP) */
 	if (key->depth)
 	{
 		uint32_t fraction = port_mul(s, whole, port_const_f(s, PORT_DEPTH_STEP));
@@ -543,11 +501,9 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 			fraction = port_add(s, fraction, port_mul(s, fraction, port_const_f(s, PORT_DEPTH_REST)));
 		PORT_OP(s, &s->code, OP_STORE, f->depth_output, fraction);
 	}
-	/* the blend, with key->blend (after the alpha test, as
-	   port_pixel_finish) */
 	if (key->blend)
 		port_shader_blend(f, out);
-	/* less PORT_RASTER_NUDGE, as the software rasteriser's bytes */
+	/* Round colours halfway between two bytes towards the lower byte, as the software rasteriser does. */
 	{
 		uint32_t vector = port_new_id(s), nudge = port_const_f(s, PORT_RASTER_NUDGE);
 		for (c = 0; c < 4; c++)
@@ -560,18 +516,16 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 	return port_spirv_finish(s, count);
 }
 
-/* the shape of a draw's pixel stage (graphics_vulkan.c keys its shaders
-   on it) */
+/* ---- a draw's shape ---- */
+
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key)
 {
 	DWORD i;
 	memset(key, 0, sizeof(*key));
 	key->program = state->program;
 	key->fog = state->program && state->fog;
-	/* the depth on w or on z, worked out in the shader (on z from port_triangle_z_plane's plane,
-	   with the depth offset where it is on): held at 0 and the largest as the software path holds
-	   it, and the same 24 bits */
 	key->depth = state->depth == 2 ? 2 : state->depth == 1 ? 1 : 0;
+	/* (a function that lets every pixel pass, 0x207 or none set, is no test) */
 	key->alpha_function = state->alpha_test ? (state->alpha_function ? state->alpha_function : 0x207) : 0;
 	if (state->alpha_test && key->alpha_function == 0x207)
 		key->alpha_function = 0;
@@ -585,8 +539,7 @@ void port_shader_key_of(struct port_pixel_state const *state, struct port_shader
 			key->reads |= 1u << i;
 		key->dot_mappings[i] = state->dot_mappings[i];
 		key->input_textures[i] = state->input_textures[i];
-		/* a depth texture through the shadow compare: modes 1
-		   and 2 read it so (graphics_pixel.c's port_pixel_shade) */
+		/* a depth texture through the shadow compare, as modes 1 and 2 read it (graphics_pixel.c's port_pixel_shade) */
 		if (state->samplers[i].on && state->samplers[i].format == PORT_SHADOW_FORMAT &&
 			(state->texture_modes[i] == 1 || state->texture_modes[i] == 2))
 		{

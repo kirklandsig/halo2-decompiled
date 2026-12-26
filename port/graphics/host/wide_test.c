@@ -1,5 +1,5 @@
 /* port/graphics/host/wide_test.c: the Vulkan backend's record of a
-   triangle written from the SSE registers (vulkan/corners.h's
+   triangle written from the SSE registers (vulkan/corners_wide.h's
    port_vk_record_wide) on random draws, a host C test of
    test.py's (one folder down, so port/link.py, which links every C file
    one level under port/, never takes it into the game). Each draw has a
@@ -10,8 +10,8 @@
    random triangles: most as a level's draws have them, others with one w,
    a w of 0 or below, no area, corners far outside the window, texture
    changes close to where a stage's level passes level 0, and numbers that
-   are infinite, huge, tiny or not numbers. The old way, one number at a
-   time (port_vk_record_one), is the reference: every float a shader reads
+   are infinite, huge, tiny or not numbers. The record made one number at a
+   time (corners.h's port_vk_record_one) is the reference: every float a shader reads
    must be the same bits (the three corners, the triangle's own numbers,
    its levels on the stages on, its planes on the stages read) and the
    count of triangles past level 0 the same. Each check prints "PASS wide

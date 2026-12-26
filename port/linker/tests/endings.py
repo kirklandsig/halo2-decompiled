@@ -494,70 +494,60 @@ def signal_end_run(image, cwd, err_path, sends, ignore_interrupt=False, env=None
             proc.wait()
 
 
-def check_signal_end(case, link, out):
-    """A signal from outside: the interrupt, a termination request or a hang-up, at its default action when main starts, ends
-    a run through exit and then by the same signal (port/link/time_limit.c's handler, port/link/start.cpp's end of a run): a
-    game file whose main registers an exit-time function and spins, linked with start.cpp and time_limit.c, run straight from
-    here. Ctrl+C and a hang-up (with the stand-ins, as in a run image) and a termination request (without them): the thread's
-    line, the exit-time function run, the static destructor not, and the process ended by that signal. Not taken: the
-    termination request in an image with the stand-ins (their handler, the time limit's way: TIME_STATUS) and the interrupt
-    where it is ignored at the start (port/link.py's own runs: the run goes on; then the time limit's way). A second Ctrl+C
-    while the exit-time function waits ends the process at once by it. The control, the same link without time_limit.c, ends
-    at Ctrl+C by it with no exit-time function."""
-    sdir = fresh(out / "signal-end")
-    objects, handler = case.with_start(sdir, case.compiled(sdir, "game.cpp", SIGNALEND_SOURCE)), case.handler(sdir)
-    limit = case.host_built(sdir, ROOT / "port/link/time_limit.c")
-    images = dict((name, case.linked(sdir / (name + ".elf"), parts)) for name, parts in (
-        ("end", [handler] + objects + [limit]), ("plain", objects + [limit]), ("control", [handler] + objects)))
+# One end by a signal from outside. what: the case in words; program: which of check_signal_end's three; sends: (signal, the line
+# to wait for before it) each; what must come of it: status, line (the signal that the thread's line names, or None for no such
+# line), limit (whether the time limit's line comes) and later (whether the exit-time function ran). ignored: Ctrl+C is ignored
+# from the start, as in link.py's own runs; settings: the run's environment.
+SignalEnd = collections.namedtuple("SignalEnd", "what program sends status line limit later ignored settings", defaults=(False, None))
+
+
+def signal_ends(limit_status):
+    """check_signal_end's cases; limit_status: the time limit's."""
     INT, TERM, HUP = signal.SIGINT, signal.SIGTERM, signal.SIGHUP
-    # (case, image, [(signal, wait for)], interrupt ignored, environment,
-    #  the status, the signal the thread's line names (None: no such line),
-    #  the time limit's line, the exit-time function ran)
-    cases = (
-        ("Ctrl+C", "end", [(INT, None)], False, None, -INT, INT, False, True),
-        ("a hang-up", "end", [(HUP, None)], False, None, -HUP, HUP, False, True),
-        ("a termination request without the stand-ins", "plain", [(TERM, None)], False, None, -TERM, TERM, False,
-         True),
-        ("a termination request with the stand-ins (their handler: the time limit's way)", "end", [(TERM, None)],
-         False, None, link.TIME_STATUS, None, True, True),
-        ("Ctrl+C ignored at the start (port/link.py's runs), then a termination request", "end",
-         [(INT, None), (TERM, None)], True, None, link.TIME_STATUS, None, True, True),
-        ("a second Ctrl+C while the exit-time function waits", "end",
-         [(INT, None), (INT, "port test: later waits")], False, {"PORT_TEST_EXIT_WAIT": "1"}, -INT, INT, False,
-         True),
-        ("Ctrl+C without time_limit.c (the control)", "control", [(INT, None)], False, None, -INT, None, False,
-         False),
-    )
-    fails, said = [], []
-    for i, (what, mode, sends, ignore, env, want_status, want_line, want_time, want_later) in enumerate(cases):
-        status, err, took, held = signal_end_run(images[mode], sdir, sdir / ("case%d-stderr.txt" % i), sends,
-                                                 ignore, env)
-        lines = link.SIGNAL_END_LINE_RE.findall(err)
-        got = (status, int(lines[0][0]) if lines else None, len(lines), bool(link.TIME_LINE_RE.search(err)),
-               "later ran" in err, "destructor ran" in err)
-        want = (want_status, want_line, 1 if want_line else 0, want_time, want_later, False)
-        if took is None:
-            fails.append("%s: the run never said it was ready (status %s)" % (what, status))
-            continue
-        if got != want:
-            fails.append("%s: status %s, the thread's line %s (%d), the time limit's line %s, the exit-time "
-                         "function %s, the destructor %s (expected %s)" % (what, got[0], got[1], got[2], got[3],
-                                                                           got[4], got[5], want))
-            continue
-        if ignore and not held:
-            fails.append("%s: the run ended at the ignored interrupt" % what)
-            continue
-        if "second" in what and ("later done" in err or took > 10):
-            fails.append("%s: the second signal waited for the exit-time function (%.1f s; %s)" % (
-                what, took, "it finished" if "later done" in err else "it did not finish"))
-            continue
-        said.append("%s %.2f s" % (what.split(" (")[0].split(",")[0], took))
-    shutil.rmtree(sdir, ignore_errors=True)
-    if fails:
-        return failed("signalend: " + "; ".join(fails))
-    return passed("signalend: Ctrl+C, a hang-up and (with no other handler) a termination request end a run "
-                  "through exit (the thread's line, the exit-time function run, the static destructor not) and then by "
-                  "the same signal; the stand-ins' termination request keeps the time limit's way (%d) and so does a "
-                  "run that ignores Ctrl+C from its start; a second Ctrl+C ends it at once; without time_limit.c "
-                  "Ctrl+C ends it at once with no exit-time function (from the first signal to the end: %s)" % (
-                      link.TIME_STATUS, ", ".join(said)))
+    return (
+        SignalEnd("Ctrl+C", "end", [(INT, None)], -INT, INT, False, True),
+        SignalEnd("a hang-up", "end", [(HUP, None)], -HUP, HUP, False, True),
+        SignalEnd("a termination request without the stand-ins", "plain", [(TERM, None)], -TERM, TERM, False, True),
+        SignalEnd("a termination request with the stand-ins", "end", [(TERM, None)], limit_status, None, True, True),
+        SignalEnd("an ignored Ctrl+C, then a termination request", "end", [(INT, None), (TERM, None)], limit_status, None, True, True,
+                  ignored=True),
+        SignalEnd("a second Ctrl+C while the exit-time function waits", "end", [(INT, None), (INT, "port test: later waits")],
+                  -INT, INT, False, True, settings={"PORT_TEST_EXIT_WAIT": "1"}),
+        SignalEnd("Ctrl+C without time_limit.c", "control", [(INT, None)], -INT, None, False, False))
+
+
+def signal_end_fault(link, end, status, errors, took, held):
+    """What is wrong with a run of a SignalEnd, by signal_end_run's answer; "" when it ended as it must."""
+    if took is None:
+        return "the run never said it was ready (status %s)" % status
+    named = [int(line[0]) for line in link.SIGNAL_END_LINE_RE.findall(errors)]
+    got = (status, named, bool(link.TIME_LINE_RE.search(errors)), "later ran" in errors, "destructor ran" in errors)
+    want = (end.status, [end.line] if end.line else [], end.limit, end.later, False)
+    if got != want:
+        return "%s, expected %s (the status, the signals the thread's lines name, the time limit's line, the exit-time function, " \
+            "the static destructor)" % (got, want)
+    if end.ignored and not held:
+        return "the run ended at the ignored interrupt"
+    if len(end.sends) == 2 and not end.ignored and ("later done" in errors or took > 10):
+        return "the second signal waited for the exit-time function (%.1f s)" % took
+    return ""
+
+
+def check_signal_end(case, link, out):
+    """Ctrl+C, a hang-up and a termination request end a run through exit, then by the same signal (port/link/time_limit.c); a
+    second Ctrl+C ends it at once. The stand-ins take a termination request themselves, as the time limit. The control has no
+    time_limit.c: Ctrl+C ends it with no exit-time function."""
+    folder, faults, took = fresh(out / "signal-end"), [], []
+    objects, handler = case.with_start(folder, case.compiled(folder, "game.cpp", SIGNALEND_SOURCE)), case.handler(folder)
+    limit = case.host_built(folder, ROOT / "port/link/time_limit.c")
+    programs = dict((name, case.linked(folder / (name + ".elf"), parts)) for name, parts in (
+        ("end", [handler] + objects + [limit]), ("plain", objects + [limit]), ("control", [handler] + objects)))
+    for number, end in enumerate(signal_ends(link.TIME_STATUS)):
+        run = signal_end_run(programs[end.program], folder, folder / ("case%d-stderr.txt" % number), end.sends, end.ignored, end.settings)
+        fault = signal_end_fault(link, end, *run)
+        if fault:
+            faults.append("%s: %s" % (end.what, fault))
+        else:
+            took.append("%s %.2f s" % (end.what, run[2]))
+    shutil.rmtree(folder, ignore_errors=True)
+    return verdict("signalend", faults, "from the first signal to the end: " + ", ".join(took))

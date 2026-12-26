@@ -8,7 +8,8 @@ import time
 from tests.common import HERE, capture, scratch
 
 FAKE_LINK = r'''
-# a stand-in for port/link.py in port/play/test.py: writes what a run writes
+# Record the launch arguments, environment and initial cache contents in seen.json.
+# Then simulate a run that produces frames and logs and ends with a signal.
 import os, sys, time, struct, json
 args = sys.argv[1:]
 def opt(name):
@@ -90,8 +91,7 @@ QUICK_LINK = FAKE_LINK.replace("for n in range(1, 13):", "for n in range(1, 2):"
     "time.sleep(0.6)", "time.sleep(0.05)").replace("time.sleep(0.3)", "time.sleep(0.05)")
 
 HANGING_LINK = r'''
-# a stand-in for port/link.py in port/play/test.py: a run that never ends,
-# with a child of its own (as link.py runs the game's image)
+# Simulate a stalled run. The stand-in and its child both sleep for five minutes.
 import os, subprocess, sys, time
 args = sys.argv[1:]
 root = args[args.index("--port-root") + 1]
@@ -104,7 +104,8 @@ time.sleep(300)
 
 
 class StandIn:
-    """A folder of its own with a stand-in for link.py in it: run.py's words for a run there, and what came of one."""
+    """Set up a scratch folder for run.py with the supplied Python source in place of link.py.
+    words holds the command-line arguments shared by runs in this folder."""
 
     def __init__(self, name, program):
         self.work = os.path.join(scratch(), name)
@@ -120,11 +121,12 @@ class StandIn:
         return path
 
     def run(self, name, *more):
-        """(run.py's answer, what it printed)."""
+        """Call run.py with the extra arguments and return its exit code and standard output."""
         return capture(["--name", name, *self.words, *more])
 
     def start(self, name, *more):
-        """The same in a process of its own, once the stand-in's child runs: (the process, the child's number)."""
+        """Start run.py in a separate process and wait for the stand-in to write child.pid.
+        Return the run.py process and the PID of the stand-in's child."""
         process = subprocess.Popen([sys.executable, os.path.join(HERE, "run.py"), "--name", name, *self.words, *more],
                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         path = os.path.join(self.work, "child.pid")

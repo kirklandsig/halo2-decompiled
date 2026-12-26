@@ -1,28 +1,23 @@
-# The film player's cases: made-up films written here bit by bit, played by
-# movie_film_test.c the way the game plays one, and judged here.
-"""port/library/movie_test.py: what port/library/test.py runs for the films.
+"""Build test films, play them through movie_film_test.c and check the results.
 
-The films are made up: small pictures of known colours and sound of known
-tones, written in the films' own container and coding by the few lines
-below (a picture is blocks of one colour, of 64 given values or kept from
-the picture before; a sound block is one tone a channel), and damaged and
-cut copies of them. Nothing here is taken from a real film. The real ones
-are played only when the caller names a copy's folder (HALO2_PORT_DRIVE_D)
-that has them: each to its end, and its pictures and its sound are counted
-against its own header. They are called film 1, 2 and 3, in the order of
-their names; no name, picture or sound of them is printed or kept.
+The films contain pictures of known colours and sound of known tones.
+We encode them here from scratch and also test damaged and cut copies.
 
-A film's time is the fixture's own (movie_clock_test.c): it moves when the
-player or the game would sleep, and not while the machine is busy with
-something else. So every time below is exact, the limits are the player's own
-steps, and a loaded machine gives the same answer as an idle one. The cases
-that run on the machine's clock and threads (clock=host) are judged by what
-no load can change: the order, the counts, and that nothing comes too early.
+If the caller supplies a game folder with films, we play each to the end.
+We check the picture count against the header and the sound against the
+packet lengths. The report numbers the films in filename order and keeps
+no filenames, pictures or sound.
 
-measure(binary, shim, out, drive, log) returns (checks passed, a line on
+Normally movie_clock_test.c controls time and schedules the threads.
+The clock advances on sleeps and clock reads, independently of host load.
+With clock=host we allow late or skipped pictures and check their order
+and how early they appear.
+
+measure(binary, mac, shim, out, drive, log) returns (checks passed, a line on
 them) or raises RuntimeError with the checks that failed.
 """
 import math
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -90,13 +85,15 @@ def plane(bits, rows, width):
         if r == 0:
             bits.put(0, log2((wide >> 4) + 511) + 1)    # no kinds of smaller blocks
         if not finished and not waiting:
-            # colours are read only when all that were read are used: those of the next row that has any
+            # When the decoder runs out of colours, supply the next row that needs any.
+            # Rows of SKIP blocks consume none.
             ahead = next((q for q in range(r, len(rows)) if need[q]), None)
             if ahead is None:
                 bits.put(0, colour_bits)
                 finished = True
             else:
-                values = [v for kind, data in rows[ahead] for v in ([data] if kind == FILL else data if kind == RAW else [])]
+                values = [v for kind, data in rows[ahead]
+                          for v in ([data] if kind == FILL else data if kind == RAW else [])]
                 bits.put(len(values), colour_bits)
                 alike = len(set(values)) == 1
                 bits.put(1 if alike else 0, 1)
@@ -160,8 +157,8 @@ def sound_packet(blocks):
 
 
 def film(pictures, packets=None, width=64, height=48, rate=RATE, revision=b"i", channels=0, places=None, head=()):
-    """the bytes of a film: its pictures, and with channels the sound packet of each frame (None: none).
-    places changes the list of the frames' places before it is written; head changes header numbers"""
+    """Return a film as bytes. With sound, packets has one entry per picture, or None for a frame without sound.
+    To make damaged films, places rewrites the frame offsets and head supplies (header word index, value) pairs."""
     frames = []
     for i, bits in enumerate(pictures):
         packet = (packets[i] or b"") if channels else None
@@ -285,14 +282,14 @@ class Cases:
             self.failed.append(label)
         self.log.write("%s %s\n" % ("PASS" if good else "FAIL", label))
 
-    def play(self, path, *words, environment=None, show=True):
+    def play(self, path, *words, environment=None, show=True, binary=None):
         """the fixture's lines for one film as a record of what it said"""
         played = None
         for word in words:
             if word.startswith("played="):
                 played = Path(word[7:])
                 self.made.append(played)
-        run = subprocess.run([self.binary, str(path), *words], cwd=self.out, capture_output=True, text=True,
+        run = subprocess.run([str(binary or self.binary), str(path), *words], cwd=self.out, capture_output=True, text=True,
                              errors="replace", timeout=GUARD, env=dict(test_settings.fresh(), **(environment or {})))
         if show:
             self.log.write("$ movie_film_test %s %s\n%s%s" % (Path(path).name, " ".join(words), run.stdout, run.stderr))
@@ -345,7 +342,8 @@ def in_order(said, count, squares=True):
 
 
 def timing(said, late=0.0):
-    """how far each picture after the first came behind its own time, and how far the sound was then ahead of it"""
+    """Return two lists of offsets in seconds from each picture's due time, starting with picture 2.
+    The first uses the display time, the second the amount of sound played. Add late to each due time."""
     told = [(p, (int(p["number"]) - 1) * PERIOD + late) for p in said["pictures"][1:]]
     return [float(p["at"]) - due for p, due in told], [float(p["sound"]) - due for p, due in told]
 
@@ -374,18 +372,18 @@ def channel(path, channels, which):
     return words[which::channels]
 
 
-def measure(binary, shim, out, drive, log):
+def measure(binary, mac, shim, out, drive, log):
     cases = Cases(binary, shim, out, log)
     check, play, films = cases.check, cases.play, cases.films
     try:
-        return run_cases(cases, check, play, films, drive)
+        return run_cases(cases, check, play, films, drive, mac)
     finally:
         # no film and no sound of a run stays
         for path in cases.made:
             path.unlink(missing_ok=True)
 
 
-def run_cases(cases, check, play, films, drive):
+def run_cases(cases, check, play, films, drive, mac):
     count = 46
     length = (count - 1) * PERIOD
     plain = cases.write("plain.film", plain_film())
@@ -421,13 +419,16 @@ def run_cases(cases, check, play, films, drive):
         if problems:
             return problems
         late, ahead = timing(said)
-        # a busy machine shows a picture late, or none for it: but never early, and never before its sound
+        # A busy host may delay or skip pictures. The device counts only complete packets,
+        # and the picture clock may advance another SLACK seconds beyond the current packet.
         problems += within("pictures behind their time", late, 0, GUARD)
         problems += within("the sound ahead of the pictures", ahead, -PACKET - SLACK - 0.001, GUARD)
         problems += within("the film's length", [float(said["end"]["seconds"])], length, GUARD)
         return problems
     cases.judged("on the machine's own clock no picture comes before its time or before its sound, and none out of order",
                  on_the_host(play(plain, "samples=1", "clock=host")))
+
+    # Resume checking the first run, which recorded the sound in sound_file.
     device = said.get("device", {})
     check("the film's record gives the game its size, its pictures and its rate",
           said.get("record") == {"width": "64", "height": "48", "frames": str(count), "number": "1",
@@ -497,8 +498,9 @@ def run_cases(cases, check, play, films, drive):
 
     # ---- the pictures go by the sound that is heard ----
     def heard_later(said, later, stays):
-        """later: from which picture on the sound is heard how much later; stays: how much longer than the others the
-        first picture of each stretch is up"""
+        """Check the effect of sound output delay on picture timing.
+        later lists (first picture affected, total delay in seconds).
+        stays lists (picture held, extra seconds on screen)."""
         problems = in_order(said, count)
         if problems:
             return problems
@@ -704,6 +706,15 @@ def run_cases(cases, check, play, films, drive):
                  "its list of pictures is out of order")
     refused_film("a list of pictures that begins inside the header", plain_film(places=lambda where: [41] + where[1:]),
                  "its list of pictures is out of order")
+    # The index describes one frame just under 2 GB. Two padded frame buffers would overflow a 32-bit size.
+    # Extend the file without writing the frame.
+    longest = 0x7fffffff
+    huge = cases.write("huge.film", film([b""])[:44] + struct.pack("<II", 52, longest & ~1))
+    os.truncate(huge, longest)
+    said = play(huge, "memory=1")
+    check("a picture of 2 GB: not opened, one line",
+          said.get("open") == "no" and ends(said) and said["errors"].count("larger than any can be") == 1 and
+          said["errors"].count("\n") == 1)
     seed, noise = 12345, bytearray()
     for _ in range(4096):
         seed = (seed * 1103515245 + 12345) & 0x7fffffff
@@ -746,7 +757,8 @@ def run_cases(cases, check, play, films, drive):
           not in_order(said, count, squares=False) and said["device"]["frames"] == str(count * BLOCK) and
           not any(quiet) and len(quiet) > 1000)
 
-    # a length of 1 GB: the packet before says how long it was. The decoder gives this one all the same
+    # Claim 1 GB of decoded sound but keep the packet data intact.
+    # The player uses the previous packet's decoded length when the claim exceeds two seconds.
     endless = packets[:20] + [struct.pack("<I", 1 << 30) + packets[20][4:]] + packets[21:]
     said = play(cases.write("bad.film", film(frames, endless, channels=2)))
     check("a sound packet with a damaged length: the film plays on, and no sound behind it is lost",
@@ -781,6 +793,10 @@ def run_cases(cases, check, play, films, drive):
           lines[1].startswith("film: with no film to show, each start has the game's loading screen ") and
           lines[0].startswith("film: the game's films are skipped: the 32-bit libavcodec is not installed. Install ") and
           said.get("device", {}).get("streams") == "0")
+    said = play(plain, environment={"LD_PRELOAD": cases.shim, "PORT_TEST_FILM_NO_LIBRARY": "1"}, binary=mac)
+    lines = [line for line in said["errors"].splitlines() if line.startswith("film: ")]
+    check("on a Mac the line says how to install the decoder there",
+          said.get("open") == "no" and said["done"] and len(lines) == 2 and lines[0].endswith(": brew install ffmpeg"))
 
     # ---- the real films, where the caller has them ----
     real = real_films(cases, drive)

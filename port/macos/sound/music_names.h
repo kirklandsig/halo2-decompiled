@@ -1,5 +1,6 @@
-/* Force-included for music_linux.c: its Linux library names become the names
-   of Homebrew's FFmpeg. HALO2_PORT_SOUND_MUSIC_LIBRARY still passes as is. */
+/* port/macos/sound/music_names.h: put in front of music_linux.c by build.py
+   (-include). The Linux names of FFmpeg's library become those of Homebrew's;
+   any other name, as HALO2_PORT_SOUND_MUSIC_LIBRARY gives one, stays. */
 #include <dlfcn.h>
 #include <stdio.h>
 #include <string.h>

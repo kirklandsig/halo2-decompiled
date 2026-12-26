@@ -35,8 +35,6 @@ class FollowPad:
     FIRST_EVENTS: the first script's steps; THEN: the second script's plan, THEN_RAWS: its lines; LIMIT: no round is added
     past this script second."""
 
-    drops = True                    # the reader knows a "drop" line, which takes away the steps that still wait
-
     def __init__(self, path, lines, first_events, then=None, then_raws=(), limit=None):
         self.path, self.lines, self.then, self.then_raws, self.limit = path, lines, then, list(then_raws), limit
         with open(path) as f:

@@ -9,67 +9,76 @@ from winplay.tests.support import HERE, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
+def campaign_run(stage, name, step, *options):
+    """One run of the harness by port/play's campaign script with OPTIONS, whose program tells of the script's step STEP: (the
+    script's steps, those of the copy that the run read)."""
+    play = paths.load_play()
+    script = pad_scripts.timed_script(play, play.find_script("campaign"))
+    with open(script) as f:
+        before = f.read()
+    steps, _ = play.read_script(script)
+    status, out, err = capture(stage.argv("--no-data", "--script", "campaign", *options, "--name", name),
+                               stage.env(pad_line=steps[step]["line"]))
+    assert status == 0, err + out
+    copy = os.path.join(stage.out, name, "gamepad-script.txt")
+    assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
+    got, problems = play.read_script(copy)
+    assert not problems and len(got) == len(steps), problems
+    with open(script) as f:
+        assert f.read() == before, "port/play's script was changed"
+    return steps, got
+
+
+def script_copied(text, delay, hold=None):
+    """The steps of a script after pad_scripts.delayed_script()."""
+    with scratch_folder() as d:
+        script, copy = os.path.join(d, "s.txt"), os.path.join(d, "t.txt")
+        with open(script, "w") as f:
+            f.write(text)
+        pad_scripts.delayed_script(script, delay, copy, *([] if hold is None else [hold]))
+        got, problems = paths.load_play().read_script(copy)
+        assert not problems, problems
+        return got
+
+
 @check
 def script_delay():
     """--script-delay: the run reads a copy of port/play's script with every step later, each line under its own number with
     its comment, and the report's notes still fit; port/play's file is not touched."""
     with Stage() as stage:
-        play = paths.load_play()
-        script = pad_scripts.timed_script(play, play.find_script("campaign"))
-        with open(script) as f:
-            before = f.read()
-        steps, _ = play.read_script(script)
-        status, out, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "12.5",
-                                              "--name", "late"), stage.env(pad_line=steps[1]["line"]))
-        assert status == 0, err + out
-        copy = os.path.join(stage.out, "late", "gamepad-script.txt")
-        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
-        later, problems = play.read_script(copy)
-        assert not problems and len(later) == len(steps), problems
+        steps, later = campaign_run(stage, "late", 1, "--script-delay", "12.5")
         for a, b in zip(steps, later):
             assert b["line"] == a["line"] and b["note"] == a["note"] and b["action"] == a["action"] and \
                 b["words"] == a["words"] and abs(b["time"] - a["time"] - 12.5) < 1e-6, (a, b)
-        with open(script) as f:
-            assert f.read() == before, "port/play's script was changed"
         report = stage.report("late")
         assert report["settings"]["script_delay"] == 12.5 and "every step 12.5 s later" in stage.text("late")
         pad = [p for p in report["summary"]["gamepad"] if "line" in p]
         assert pad and pad[0]["note"] == steps[1]["note"], pad
-        # a script with times counted from the step before: only the first moves
-        with scratch_folder() as d:
-            with open(os.path.join(d, "s.txt"), "w") as f:
-                f.write("# a test script\n2 press start-button 1 # first\n+3 press a-button 1 # second\n")
-            pad_scripts.delayed_script(os.path.join(d, "s.txt"), 5, os.path.join(d, "t.txt"))
-            got, problems = play.read_script(os.path.join(d, "t.txt"))
-            assert not problems and [g["time"] for g in got] == [7.0, 10.0] and got[1]["note"] == "second", got
-        status, out, err = capture(stage.argv("--no-data", "--script", "title", "--script-delay", "-1"), stage.env())
+        status, _, err = capture(stage.argv("--no-data", "--script", "title", "--script-delay", "-1"), stage.env())
         assert status != 0 and "--script-delay" in err
-        # --script-hold: every press held that long or longer, the times as
-        # they were; a press with no hold of its own gets one, a longer hold stays, other steps are left alone
-        with scratch_folder() as d:
-            with open(os.path.join(d, "s.txt"), "w") as f:
-                f.write("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
-                        "30 down x-button # d\n31 up x-button\n")
-            pad_scripts.delayed_script(os.path.join(d, "s.txt"), 0, os.path.join(d, "t.txt"), 8)
-            got, problems = play.read_script(os.path.join(d, "t.txt"))
-            assert not problems and [g["time"] for g in got] == [1.0, 5.0, 9.0, 30.0, 31.0], got
-            assert [g["words"] for g in got[:3]] == [["start-button", "8"], ["a-button", "8"], ["a-button", "12"]], got
-            assert got[3]["words"] == ["x-button"] and [g["note"] for g in got[:4]] == ["a", "b", "c", "d"], got
-        status, out, err = capture(stage.argv("--no-data", "--script", "campaign", "--script-delay", "0",
-                                              "--script-hold", "7.5", "--name", "held"),
-                                   stage.env(pad_line=steps[0]["line"]))
-        assert status == 0, err + out
-        copy = os.path.join(stage.out, "held", "gamepad-script.txt")
-        assert stage.seen_runs()[-1]["env"]["HALO2_PORT_GAMEPAD_SCRIPT"] == "Z:" + copy
-        held, problems = play.read_script(copy)
-        assert not problems and [h["time"] for h in held] == [s["time"] for s in steps]
+    # a script with times counted from the step before: only the first moves
+    got = script_copied("# a test script\n2 press start-button 1 # first\n+3 press a-button 1 # second\n", 5)
+    assert [g["time"] for g in got] == [7.0, 10.0] and got[1]["note"] == "second", got
+    return "%d steps, each 12.5 s later" % len(steps)
+
+
+@check
+def script_hold():
+    """--script-hold: every press held that long or longer, the times as they were; a press with no hold of its own gets one, a
+    longer hold stays, other steps are left alone."""
+    got = script_copied("1 press start-button 3 # a\n5 press a-button # b\n9 press a-button 12 # c\n"
+                        "30 down x-button # d\n31 up x-button\n", 0, 8)
+    assert [g["time"] for g in got] == [1.0, 5.0, 9.0, 30.0, 31.0], got
+    assert [g["words"] for g in got[:4]] == [["start-button", "8"], ["a-button", "8"], ["a-button", "12"], ["x-button"]], got
+    assert [g["note"] for g in got[:4]] == ["a", "b", "c", "d"], got
+    with Stage() as stage:
+        steps, held = campaign_run(stage, "held", 0, "--script-delay", "0", "--script-hold", "7.5")
+        assert [h["time"] for h in held] == [s["time"] for s in steps]
         assert all(h["words"][1] == ("7.5" if len(s["words"]) < 2 or float(s["words"][1]) < 7.5 else s["words"][1])
                    for h, s in zip(held, steps) if h["action"] == "press"), held
         assert stage.report("held")["settings"]["script_hold"] == 7.5
         assert "every press held 7.5 s or longer" in stage.text("held")
-        with open(script) as f:
-            assert f.read() == before, "port/play's script was changed"
-    return "%d steps, each 12.5 s later; presses held 8 and 7.5 s or longer" % len(steps)
+    return "presses held 8 and 7.5 s or longer"
 
 
 @check

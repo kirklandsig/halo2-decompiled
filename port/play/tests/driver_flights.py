@@ -1,4 +1,4 @@
-"""A later level's flight on made-up air, for one player and for two."""
+"""Test boarding, flying and landing in a simulated level with one or two players."""
 import math
 import struct
 
@@ -10,15 +10,15 @@ from tests.worlds import MADE_UP, made_up_level
 SECOND = watches.other_specs(2)             # what is read of the second player
 LINE = ((0.0, 0.0, 2.0), (0.0, 30.0, 12.0), (40.0, 60.0, 16.0))         # the way through the air
 LANDING = (70.0, 60.0, 1.0)
-WAITED_FOR = 900            # ticks after the line's end has been reached until what the flight waits for has come
+WAITED_FOR = 900            # global 7 becomes true more than this many ticks after arrival at the end of LINE
 LEVEL = {"name": "made up", "thousand": 90000, "friends": (), "switches": (), "goals": ("air", "over"), "waits": {
     "air": (("take", (5, 6), ("seated",)), ("fly", LINE, ("dropped",), ("global", 7)),
             ("land", (LINE[-1], LANDING), ("afoot",)))}}
 
 
 class Flyer:
-    """One player: on foot 0.26 a look along its stick, in its seat 1.2 the way it looks. upon counts the looks at
-    which it stood on a vehicle, climbed those of before it got in."""
+    """At full forward push a player walks 0.26 units or flies 1.2 units per sample.
+    upon counts samples spent standing on a vehicle. climbed records that count when the player boards."""
 
     def __init__(self, at):
         self.at, self.yaw, self.pitch, self.stick, self.car = list(at), 0.0, 0.0, (0.0, 0.0), None
@@ -71,20 +71,20 @@ class EvenLook:
         return x, y
 
     @staticmethod
-    def deflection(axis, angle, ticks, held=0.0):
+    def deflection(axis, angle, seconds, held=0.0):
         return angle
 
 
 class Air:
-    """The made-up level: two vehicles parked beside one another, their fronts along y, and one player or two. door: the
-    side their seat is offered from, in degrees from the front (any, when None); thrown: the tick at which the first
-    player is thrown out of its vehicle."""
+    """One or two players and two parked vehicles facing along positive y.
+    door is the boarding angle in degrees from the front, or None for any side.
+    thrown is the earliest tick at which the first player is thrown out of a vehicle."""
 
     def __init__(self, two=False, door=None, thrown=None):
         self.two, self.door, self.thrown = two, door, thrown
         self.cars = {5: [3.0, 0.0, 0.5], 6: [3.0, 12.0, 0.5]}
         self.one, self.other, self.tick, self.logs = Flyer((0.0, -3.0, 0.0)), Flyer((-1.0, -3.0, 0.0)), 0, []
-        # when the line's end was reached; how far off the line it came before; where it was while it waited there
+        # Arrival tick, greatest distance from LINE before arrival, and positions while waiting there.
         self.came, self.off, self.held = None, 0.0, []
         drive = load_drive()
         self.d = d = drive.Driver(self.send, lambda: "", self.logs.append,
@@ -140,7 +140,7 @@ class Air:
                                 flight=self.d.flight(self.tick))
 
     def look(self):
-        """One look of the driver, and where the players are after it."""
+        """Give the driver one sample, then move both players according to the commands it sends."""
         d, one, goal = self.d, self.one, self.goal()
         d.s["seat"] = None if one.car is None else {"handle": self.seat(one), "seat": 0, "place": tuple(one.at),
                                                     "forward": (0.0, 1.0, 0.0)}
@@ -166,7 +166,8 @@ class Air:
             self.held.append(tuple(self.one.at))
 
     def fly(self):
-        """To the end of the level, and with two players for a while after it: neither gets into its vehicle again."""
+        """Run the flight and return this simulation. With two players, keep sampling after landing to
+        catch either player boarding again."""
         over = 0
         for self.tick in range(104, 12000, 4):
             if self.thrown is not None and self.tick >= self.thrown and self.one.car is not None:
@@ -230,8 +231,8 @@ def flight_begun_again():
 
 @check
 def flight_told_to_the_second():
-    """What the second player is told of the first one's flight: from the very look in which the seventh level's scene
-    has put both into their vehicles, for some time after it is over, and no longer."""
+    """The second player gets "on" as soon as the level 7 scene seats the first player. After the last
+    flight tick, the status is "over" for 3,000 ticks unless the first player boards again."""
     d, seat = load_drive().Driver(lambda lines: 1, lambda: "", lambda text: None), {"handle": 1, "seat": 0}
     assert d.flight(5000) is None
     d.s.update(level=7, goal=level7.GOALS.index("scene7"), seat=seat)

@@ -3,17 +3,20 @@
 
     python3 port/compat/start_order_test.py --tag TAG
 
-The console runs its start-up code (the constructors of the game's variables) in the order its program was linked in. The
-port's programs run it by the files' names, all of one file's together. That is the same only as long as no file's start-up
-code needs a value another file's has made. This test starts the Linux program that port/link.py left under
-build/port/TAG three times: with its own order, with the game's files the other way round and with them mixed. Each time
-it is stopped where main begins, before anything of the game runs, and all its variables are compared. The host's own
-(port/) may differ, as they do between two runs of one program. The two Windows programs run the same list.
+The console runs global constructors in link order. The port groups them
+by source file in filename order. A constructor that reads a global from
+another file may get a different value.
 
-First the test makes a small program with one such need in it, and has to find it.
+Run the Linux image from port/link.py with the game files in their original,
+reversed and shuffled orders. Compare .data and .bss at entry to main.
+Ignore changes in the port's variables and the C++ exception pool.
+Both Windows builds use the same constructor list.
 
-Needs Linux, nm and clang with a 32-bit host C library. The exit status is 0 when no variable differs, 1 when one does or
-the small program's was not found, 2 when there is no program to start."""
+First check that the test detects the dependency in SMALL, where the
+constructor of first reads second.
+
+Needs Linux, nm and clang with a 32-bit host C library. Exit 0 if the checks
+pass, 1 for a failed check, or 2 if build/port/TAG/image-run.elf is missing."""
 
 import argparse
 import bisect
@@ -45,14 +48,16 @@ class Program:
 
     def __init__(self, path, game):
         self.data = Path(path).read_bytes()
+        # Read the ELF section table offset, entry size, count and section name table index.
         at, = struct.unpack_from("<I", self.data, 32)
         width, count, names = struct.unpack_from("<HHH", self.data, 46)
         heads = [struct.unpack_from("<10I", self.data, at + width * i) for i in range(count)]
-        text = lambda h: self.data[heads[names][4] + h[0]:self.data.index(b"\0", heads[names][4] + h[0])].decode()
-        array = next(h for h in heads if text(h) == ".init_array")
+        section_name = lambda h: self.data[heads[names][4] + h[0]:
+                                           self.data.index(b"\0", heads[names][4] + h[0])].decode()
+        array = next(h for h in heads if section_name(h) == ".init_array")
         self.at = array[4]
         self.order = list(struct.unpack_from("<%dI" % (array[5] // 4), self.data, self.at))
-        self.places = [(h[3], h[5]) for h in heads if text(h) in (".data", ".bss")]
+        self.places = [(h[3], h[5]) for h in heads if section_name(h) in (".data", ".bss")]
         functions, self.variables, sizes = {}, [], {}
         for line in subprocess.run(["nm", "-S", path], capture_output=True, text=True, check=True).stdout.splitlines():
             row = line.split()
@@ -68,7 +73,9 @@ class Program:
         self.slots = [i for i, a in enumerate(self.order) if re.match(game, functions.get(a, ""))]
 
     def run(self, path, turn):
-        """Writes the program with the game's start-up functions in another order, and returns its variables at main."""
+        """Write a copy at path with the selected constructors in the order given by turn.
+        Each index in turn selects an entry in self.slots. Return the address and bytes
+        of each data section at entry to main."""
         order, data = list(self.order), bytearray(self.data)
         for slot, other in zip(self.slots, turn):
             order[slot] = self.order[self.slots[other]]
@@ -82,7 +89,8 @@ class Program:
             nothing = os.open(os.devnull, os.O_RDWR)
             for stream in range(3):
                 os.dup2(nothing, stream)
-            os.execve(path, [str(path)], {k: v for k, v in os.environ.items() if not k.startswith(("HALO2", "DISPLAY", "WAYLAND"))})
+            os.execve(path, [str(path)], {k: v for k, v in os.environ.items()
+                                          if not k.startswith(("HALO2", "DISPLAY", "WAYLAND"))})
         begun, passed = False, 0
         while True:
             _, status = os.waitpid(process, 0)
@@ -99,7 +107,9 @@ class Program:
                         os.kill(process, signal.SIGKILL)
                         os.waitpid(process, 0)
                         return found
-                    memory.seek(self.main)  # a program that has just begun; the port's may start itself once more
+                    # Each exec replaces the image and removes the breakpoint.
+                    # Install it again if the port restarts before main.
+                    memory.seek(self.main)
                     memory.write(b"\xcc")
                 begun, passed = True, 0
             else:
@@ -107,7 +117,8 @@ class Program:
             LIBC.ptrace(CONTINUE, process, None, ctypes.c_void_p(passed))
 
     def differ(self, one, other):
-        """The variables that are not the same in two runs."""
+        """Compare sections in 4096-byte chunks. Assign each changed byte to the
+        last variable whose start address is at or below that byte's address."""
         names = set()
         for (start, a), (_, b) in zip(one, other):
             for i in range(0, len(a), 4096):
@@ -118,7 +129,8 @@ class Program:
 
 
 def compare(path, folder, game, what):
-    """Runs a program in three orders; the game's variables that come out otherwise in a changed order."""
+    """Return the names of game variables that change in either reordered run
+    and the number of start-up functions selected by the game pattern."""
     program = Program(str(path), game)
     count = len(program.slots)
     mixed = list(range(count))
@@ -127,7 +139,7 @@ def compare(path, folder, game, what):
     own = program.run(copy, range(count))
     for name, turn in (("the other way round", range(count - 1, -1, -1)), ("mixed", mixed)):
         names = program.differ(own, program.run(copy, turn))
-        # the port's own, and the C++ library's spare memory for exceptions, taken from the heap at the start
+        # Ignore the port's variables and the C++ library's heap-allocated exception pool.
         host = {n for n in names if re.match(r"_?port_|_ZN12_GLOBAL__N_114emergency_poolE$", n)}
         print("%s: %d files' start-up code %s: %d of the game's variables differ%s" % (
             what, count, name, len(names - host), ", %d of the host's" % len(host) if host else ""))

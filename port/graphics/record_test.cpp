@@ -1,33 +1,17 @@
-/* port/graphics/record_test.cpp: tests of the device's push recorder (graphics_record.c, on when
-   HALO2_PORT_PUSH_RECORD names a file). It writes into the push buffer the way the game's five
-   writers do (immediate_primitive_end, immediate_draw_line_strip, the visibility tests in
-   render_filters_and_visibility.cpp, push_buffer_draw_vertices, and effect_sprite_draw_quad through
-   push_buffer_reserve), each with its own space check, over three frames, and reads the recorder's
-   table back. Each check prints "PASS record <what>" or "FAIL record <what>". */
+/* port/graphics/record_test.cpp tests the push recorder in graphics_record.c.
+   Check that recording is off by default, then set HALO2_PORT_PUSH_RECORD to the table's file name.
+   Imitate the game's five push buffer writers over three frames and check the recorded counts for each. */
 
-#include "test.h"
+#include "test_drawing.h"
 
-#define RECORD_PATH "build/port/graphics/record_test.tsv"
+#define RECORD_PATH "build/port/graphics/record_test.tsv"      /* (test.py runs this from the tree's root) */
 
-static D3DPRESENT_PARAMETERS parameters(void)
-{
-	/* render_device_create_basic's block */
-	D3DPRESENT_PARAMETERS block;
-	unsigned char *bytes = (unsigned char *)&block;
-	for (unsigned i = 0; i < sizeof(block); i++)
-		bytes[i] = 0;
-	block.FullScreen_RefreshRateInHz = 60;
-	block.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	block.EnableAutoDepthStencil = true;
-	block.AutoDepthStencilFormat = D3DFMT_D24S8;
-	block.BackBufferFormat = D3DFMT_A8R8G8B8;
-	block.BackBufferWidth = 640;
-	block.BackBufferHeight = 480;
-	block.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
-	return block;
-}
+/* ---- the game's writers ----
 
-/* immediate_primitive_end's shape: the end of a primitive, two words */
+   Each is a function of its own (noinline), as the recorder tells writers apart by their return addresses.
+   The device's first word is the push pointer, its second the limit. */
+
+/* immediate_primitive_end writes a begin/end header and one data word, zero, to end the primitive. */
 __declspec(noinline) static void emit_primitive_close(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -46,12 +30,13 @@ __declspec(noinline) static void write_colour(DWORD colour)
 	DWORD volatile *push = (DWORD *)device[0];
 	if (push >= (DWORD *)device[1])
 		push = D3DDevice_MakeSpace();
-	push[0] = 0x41964;
+	push[0] = D3DPUSH_ENCODE(0x1964, 1);
 	push[1] = colour;
 	device[0] = (DWORD)(push + 2);
 }
 
-/* the visibility tests' shape (render_filters_and_visibility.cpp): two words at 0x17c8 */
+/* visibility_slots_draw writes one header for two data words. The first clears the pixel count at 0x17c8,
+   the second enables counting at 0x17cc. */
 __declspec(noinline) static void write_visibility(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -61,13 +46,14 @@ __declspec(noinline) static void write_visibility(void)
 		DWORD full_size = D3D::CDevice::m_PushSegmentSize;
 		push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 	}
-	push[0] = 0x817c8;
+	push[0] = D3DPUSH_ENCODE(0x17c8, 2);
 	push[1] = 1;
 	push[2] = 1;
 	device[0] = (DWORD)(push + 3);
 }
 
-/* push_buffer_draw_vertices's shape: a primitive with its vertices inline */
+/* Imitate push_buffer_draw_vertices. words counts the inline vertex data. The other five words are the
+   begin and end pairs and the inline array header. */
 __declspec(noinline) static void write_primitive(DWORD primitive, DWORD words)
 {
 	DWORD *push = D3DDevice_BeginPush(words + 5);
@@ -100,7 +86,7 @@ __declspec(noinline) static void write_vertex_data(long slot)
 	D3DDevice_EndPush(push + 5);
 }
 
-/* a word the game never writes (bit 0 set): counted as not read */
+/* Bit 0 makes the header invalid. The recorder counts the whole remaining block as unread, including the zero. */
 __declspec(noinline) static void write_odd(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -112,6 +98,10 @@ __declspec(noinline) static void write_odd(void)
 	device[0] = (DWORD)(push + 2);
 }
 
+/* ---- the recorder's table ---- */
+
+/* One row per writer, method, subchannel and same_method flag. most is the largest number of occurrences
+   in one frame. For one-word methods, bit n of small_values records a value n below 32. */
 struct row
 {
 	unsigned long writer, method, subchannel, count_min, count_max, frames, most, small_values;
@@ -121,8 +111,11 @@ struct row
 
 static struct row rows[64];
 static int row_count;
+/* Totals from the "# frames" line, before the column headings. */
 static unsigned long frames, requests, unread;
 
+/* Read the totals and up to 64 rows. Return false only if the file cannot be opened.
+   The checks in main establish which entries must be present. */
 static bool read_table(void)
 {
 	char line[512];
@@ -150,8 +143,8 @@ static bool read_table(void)
 	return true;
 }
 
-/* the row of a method written by the function at that address (the
-   writer is a return address inside it) */
+/* Find a row by method and same_method flag, or return 0. Treat a return address within the first 0x400 bytes
+   after the function's entry as belonging to that writer. */
 static struct row *find(void *function, unsigned long method, int same_method)
 {
 	for (int i = 0; i < row_count; i++)
@@ -163,7 +156,7 @@ static struct row *find(void *function, unsigned long method, int same_method)
 
 int main()
 {
-	D3DPRESENT_PARAMETERS block = parameters();
+	D3DPRESENT_PARAMETERS block = present_parameters(640, 480);
 	void *device = 0;
 
 	/* without the setting: the limit leaves room (no request per write) */
@@ -188,11 +181,11 @@ int main()
 	D3DDevice_Swap(0);
 	/* frame 2: the visibility test and a primitive of 12 words */
 	write_visibility();
-	write_primitive(5, 12);
+	write_primitive(D3DPT_TRIANGLELIST, 12);
 	D3DDevice_Swap(0);
 	/* frame 3: a primitive of 3 words, vertex data on slot 3, the end, a
 	   word the game never writes */
-	write_primitive(8, 3);
+	write_primitive(D3DPT_QUADLIST, 3);
 	write_vertex_data(3);
 	emit_primitive_close();
 	write_odd();
@@ -205,7 +198,8 @@ int main()
 	TEST_CHECK("record", "the word with bit 0 set and the word after it are not read", unread == 2);
 
 	struct row *r = find((void *)&emit_primitive_close, 0x17fc, 0);
-	TEST_CHECK("record", "immediate_primitive_end's shape: begin/end, one word, three times in two frames, at most twice a frame",
+	TEST_CHECK("record", "immediate_primitive_end's shape: begin/end, one word, three times in two frames, at most "
+		"twice a frame",
 		r && r->count_min == 1 && r->count_max == 1 && r->times == 3 && r->frames == 2 && r->most == 2 &&
 		r->small_values == 1 && !r->large_values);
 	r = find((void *)&write_colour, 0x1964, 0);

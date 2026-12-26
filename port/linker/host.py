@@ -14,14 +14,15 @@ HOST_LINK_PACKAGE = "g++-multilib"
 
 
 def host_link_files(args):
-    """The host's 32-bit files a host link needs that g++ -m32 does not find: none when all are there, or when no host link is
-    made (or g++ itself is missing, which link_tools reports)."""
+    """List required 32-bit files that g++ -m32 cannot find.
+    Return an empty list if the host link is disabled or g++ itself is missing. link_tools reports a missing g++."""
     if getattr(args, "no_host_link", False) or not shutil.which("g++"):
         return []
     return [name for name in HOST_LINK_FILES if not host_file(name)]
 
 
 def host_file(name):
+    """Return the path g++ -m32 finds for name, or None if it echoes the name or gives no existing path."""
     p = subprocess.run(["g++", "-m32", "-print-file-name=" + name], capture_output=True,
                        text=True, env=environment())
     out = p.stdout.strip()
@@ -40,7 +41,7 @@ class Host:
         self.runtime = {}       # symbol -> library file name
         self.helper = {}        # symbol -> support file name
         self.code = set()       # the symbols of either that are code (functions)
-        self.runtime_names = set()   # unversioned C names (for the probe's kinds)
+        self.runtime_names = set()   # C names used by undefined.Grouping to recognise declarations with C++ linkage
         for name in self.SHARED:
             path = host_file(name)
             if not path:

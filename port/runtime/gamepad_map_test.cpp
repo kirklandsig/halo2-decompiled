@@ -501,7 +501,8 @@ static void write_lines(const char *root)
 	write_file(join(path, root, "sdl-maps.txt"),
 		"# the library's file\n"
 		"03000000333300000100000000000000,Order pad 1,a:b0,platform:Linux,\n"
-		"03000000343300000100000000000000,Order pad 2,a:b0,platform:Linux,\n");
+		/* the file ends behind the check of a name, which is no pad's here */
+		"03000000343300000100000000000000,Order pad 2,a:b0,platform:Linux,crc:beef");
 	setenv("SDL_GAMECONTROLLERCONFIG_FILE", path, 1);
 	setenv("SDL_GAMECONTROLLERCONFIG",
 		"03000000333300000100000000000000,Order pad 1,a:b1,platform:Linux,\n"
@@ -510,7 +511,9 @@ static void write_lines(const char *root)
 		"03000000333300000100000000000000,Order pad 1,a:b2,platform:Linux,\r\n"
 		"03000000343300000100000000000000,Order pad 2,a:b2,platform:Linux,\r\n"
 		"  # a comment, and an empty line\n"
-		"\n");
+		"\n"
+		/* the file ends behind the condition's number */
+		"03000000705500000100000000000000,Last pad,a:b1,platform:Linux,hint:HALO2_TEST_NO_HINT:=1");
 	setenv("HALO2_PORT_GAMEPAD_MAP_FILE", path, 1);
 	setenv("HALO2_PORT_GAMEPAD_MAP",
 		/* the search's pad: a plain HID pad with no BTN_A */
@@ -830,6 +833,8 @@ static void test_which_line()
 		a_from(new_pad(0, 0x5555, 0x0001, 0, "Hint pad"), 1));
 	TEST_CHECK("port_evdev_attach", "hint:NAME:=0 holds when NAME is 1; hint:!NAME:=0 does not",
 		a_from(new_pad(0, 0x5556, 0x0001, 0, "Hint pad 2"), 2));
+	TEST_CHECK("port_evdev_attach", "a file's last line counts with no line end behind it",
+		a_from(new_pad(0, 0x5570, 0x0001, 0, "Last pad"), 1));
 	TEST_CHECK("port_evdev_attach", "a line with no platform counts", a_from(new_pad(0, 0x5557, 0x0001, 0, "No platform pad"), 2));
 	TEST_CHECK("port_evdev_attach", "a GUID of 31 digits is no line", a_from(new_pad(0, 0x5558, 0x0001, 0, "Short GUID pad"), 3));
 	TEST_CHECK("port_evdev_attach", "a device with no vendor and product: its name in the GUID (11 bytes)",

@@ -4,6 +4,8 @@
 #define PORT_APP 1
 #include "app_internal.h"
 #include "app_calls.h"
+#include <errno.h>
+#include <signal.h>
 #include <stdio.h>
 #include <fenv.h>
 #include <stdlib.h>
@@ -231,12 +233,33 @@ int port_low_main(int argc, uint32_t *argv)
 		CHECK(!port_app_pthread_cond_wait(&wake, &lock));
 }
 
+int port_app_nanosleep(const struct timespec *, struct timespec *);
+
+static void interrupt_sleep(int signal_number)
+{
+	(void)signal_number;
+}
+
+/* Run before the workers start so the timer interrupts this thread.
+   The port's callers retry with the same timespec for request and rest. */
+static void check_sleep(void)
+{
+	struct timespec wait = {1, 50000000};
+	CHECK(signal(SIGALRM, interrupt_sleep) != SIG_ERR);
+	ualarm(10000, 0);
+	CHECK(port_app_nanosleep(&wait, &wait) == -1 && errno == EINTR);
+	CHECK(wait.tv_sec == 1 || (wait.tv_sec == 0 && wait.tv_nsec >= 950000000));
+	CHECK(signal(SIGALRM, SIG_DFL) != SIG_ERR);
+	puts("PASS interruption preserves the unslept part of the whole wait");
+}
+
 int main(int argc, char **argv)
 {
 	fail_primary = argc > 1 && !strcmp(argv[1], "primary");
 	char *pairs[] = {"TEST=copy", NULL};
 	struct port_session app = {.lock = PTHREAD_MUTEX_INITIALIZER, .changed = PTHREAD_COND_INITIALIZER,
 		.began = port_monotonic_ns(), .settings = pairs};
+	check_sleep();
 	alarm(20);
 	CHECK(!fesetround(FE_DOWNWARD));
 	port_app_text = sample;

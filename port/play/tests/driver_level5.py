@@ -38,8 +38,8 @@ def in_a_fight(at, *foes, **more):
 
 
 class Aboard:
-    """A driver past the last volume, and the platform before the ledge, out of made-up memory: the machine of the
-    level's first type, its body turned a quarter to the left. The driver's own walk only notes where it goes."""
+    """Start the driver past the last volume. Simulate the platform in game memory as the level's first
+    machine type, facing 90 degrees left. Record the routes the driver requests without walking them."""
     PLACE, BODY = (1070.0, 620.0, -22.0), (1074.5, 629.0, -11.5)
     POOL, TYPES, OBJECT, TYPE = 0x1000, 0x9000, 0x5000, 0xe1230045
 
@@ -79,7 +79,7 @@ class Aboard:
             self.d.aboard(100.0, tick, LEDGE, AHEAD)
 
     def on_board(self, **more):
-        """The driver on its upper floor, at the first stand."""
+        """Prepare the driver for a sample after the jump. The caller supplies the position and any deck state."""
         self.jump()
         self.sent.clear()
         self.d.reset_walk = lambda: None
@@ -88,15 +88,15 @@ class Aboard:
         return self.d
 
     def put(self, seconds, tick, q):
-        """A sample with the unit at a place of the platform's own frame: whether the driver has work there. asked
-        then has where it goes."""
+        """Run one sample at platform coordinates q. Return whether the driver handles it and record any
+        requested route or hunt in self.asked."""
         place = self.d.on_platform(q)
         self.d.deck(seconds, tick, place)
         self.asked.clear()
         return self.d.aboard(seconds, tick, place, AHEAD)
 
     def goes(self, name, way=None):
-        """Whether that is where it went, by a way as long as that one."""
+        """Check the last requested goal and, if way is given, the number of points in the route."""
         return bool(self.asked) and self.asked[-1][0] == name and (way is None or len(self.asked[-1][2]) == len(way))
 
     def by(self, way):
@@ -335,8 +335,8 @@ def jump_onto_the_platform():
 
 @check
 def jump_waits_for_the_crew():
-    """With somebody on its upper floor the unit stands at the rim until they are gone for a while, for so long at the
-    most."""
+    """An enemy on the upper floor delays the jump. An enemy below does not. Once the upper floor clears,
+    the driver waits 150 ticks from the last sighting in this test."""
     p = Aboard()
     d = p.d
     p.jump()
@@ -384,9 +384,9 @@ def stands_on_board():
 
 @check
 def crew_called_up():
-    """Those on the lower floor are called up first: from the slope's head two grenades down it, or a shot with none
-    held; back to the front with no fight once one of them sees the unit, and after so many calls that brought nobody
-    down to volume 85."""
+    """Lure the crew upstairs with two grenades on the first call, or a shot if there are no grenades.
+    Return to the front when spotted. A fight resets the count of unanswered calls. After CALLS unanswered
+    calls and a quiet wait, go down to volume 85."""
     p = Aboard()
     below = (-3.1, 1.2, 1.2)
     d = p.on_board(on_deck=20000, in85=None, fronts=1, due=1, front_at=20000, grenades=(2, 1))
@@ -418,8 +418,8 @@ def crew_called_up():
 
 @check
 def refuge_on_the_roof():
-    """Hurt on the upper floor the unit goes to the roof, by the lane with the fewer enemies and with no fight, stays
-    until the shield is full, and goes off its front edge again; for so long at the most."""
+    """After a hit on the upper floor, a low shield sends the unit to the roof by the less crowded lane.
+    Allow 500 ticks to reach the roof. Once there, wait for the shield to recover and leave by the front edge."""
     p = Aboard()
     d = p.on_board(on_deck=20000, front_at=20000, fronts=1, due=1)
     d.s["actors"] = [p.foe((1.0, 1.5, 3.0))]
@@ -464,8 +464,9 @@ def seen_on_the_way_down():
 
 @check
 def crew_that_is_fought():
-    """On board those on the unit's own floor, from the ledge those on the upper one, and none 3 off with nothing to
-    fire; from the ledge those that do not see it too, and a nearly beaten one before a nearer whole one."""
+    """On board, fight enemies on the same floor and stay within striking distance when out of ammunition.
+    From the ledge, target the upper floor even when unseen. A nearly beaten enemy can take priority if
+    it is within 2.5 units of the nearest enemy's distance."""
     for on, up, rounds, far, fights in ((1, -1.8, (8, 144), 3.0, False), (1, 0.0, (8, 144), 3.0, True),
                                         (None, -1.7, (8, 144), 6.0, True), (None, -3.7, (8, 144), 5.0, False),
                                         (1, 0.0, (0, 0), 3.0, False), (1, 0.0, (0, 0), 1.4, True)):
@@ -483,8 +484,8 @@ def crew_that_is_fought():
 
 @check
 def steps_end_on_the_floor():
-    """The upper floor's on board, wherever the unit has walked before, and the ledge's: a side step, which goes twice
-    as far, is none within 0.5 of the rim, nor one that ends at the corner."""
+    """On board, check the step's endpoint against the deck or roof even if the trail goes farther.
+    On the ledge, a 1.15-unit dodge needs 0.5 more clearance from the rim than a 0.6-unit step."""
     p = Aboard()
     d = p.on_board(on_deck=9000)
     for q, way, good in (((4.5, 0.0, 3.0), 1.0, False), ((4.5, 0.0, 3.0), -1.0, True), ((2.0, 0.0, 3.0), 1.0, True),
@@ -519,7 +520,8 @@ def bursting_weapon_on_board():
 
 @check
 def those_left_alone_are_enemies_again():
-    """After 300 ticks with nobody to go to; not over a gap, where something else went on between."""
+    """Reconsider skipped enemies after 300 idle ticks. A gap of more than 60 ticks between checks
+    restarts the count."""
     d = on_level5("aboard5")
     d.s["spent"] = {3: (3.0, 0.0, 0.0)}
     for tick in range(9000, 9301, 30):

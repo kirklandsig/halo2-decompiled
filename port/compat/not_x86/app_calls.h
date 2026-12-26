@@ -1,4 +1,6 @@
-/* Calls from the native files of the low image. */
+/* Native code in the game image calls these functions to coordinate
+   with the host app. Check addresses with PORT_APP_WORD before passing
+   them to game code that stores only four bytes. */
 #ifndef PORT_APP_CALLS_H
 #define PORT_APP_CALLS_H
 void port_app_no_room(const char *what);
@@ -15,6 +17,7 @@ void port_android_program_made(void);
 int port_android_preparing(void);
 void port_android_keep_programs(void);
 #endif
+/* Bracket each sound write so a pause can wait for it to finish. */
 void port_app_output_begin(void);
 void port_app_output_end(void);
 void port_app_callback(void (*call)(void *), void *argument);

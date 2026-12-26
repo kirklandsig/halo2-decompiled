@@ -9,17 +9,15 @@ reads.
 Nothing is linked and nothing is run. Each file has a log in build/port/TAG/, beside results.json (every file's status
 and first error) and summary.txt (what is printed). The files that fail are grouped by the kind of their first error:
 
-  platform layer   a type, call or constant of the console's libraries that port/platform does not declare, or that the
-                   game declares or uses otherwise than it does
-  C library        a name or header of the C library that port/compat lacks
-  SSE              the vector types and calls (port/compat/xmmintrin.h)
-  keyword          a Microsoft keyword, declaration form or ending of a number
   inline assembly  an __asm block or line
   jump past an initialisation
                    a goto or a case that passes a variable's first value
   Microsoft language rule
                    another rule that Microsoft's compiler does not hold the source to
   layout           one of the game's own checks of a size or an offset
+  keyword          a Microsoft keyword, declaration form or ending of a number
+  undeclared name  a type, call, constant or header that neither the game declares nor the port: it belongs into
+                   port/platform when it is of the console's libraries, and else into port/compat
   other            anything else
 
 The port's other tools take from here how a game file is compiled (command and settings) and what a Windows build on
@@ -358,305 +356,53 @@ def arm_object(cmd, obj, env):
 # ---------------------------------------------------------------------------
 # The kind of a file's first error
 
-KINDS = ("platform layer", "C library", "SSE", "keyword", "inline assembly",
-         "jump past an initialisation", "Microsoft language rule", "layout",
-         "other")
-
-ERROR_RE = re.compile(
-    r"^(?P<file>[^:\n]+?):(?P<line>\d+):(?:(?P<col>\d+):)? "
-    r"(?:fatal )?error: (?P<msg>.*)$", re.M)
-DRIVER_ERROR_RE = re.compile(r"^(?:\S+: )?(?:fatal )?error: (?P<msg>.*)$", re.M)
-
-ASM_RE = re.compile(r"\b_?_asm\b(?!_)")
-SSE_RE = re.compile(r"__m128|__m64|\bm128_|\bm64_|\b_mm_|\b_MM_|\b_m_")
-KEYWORD_RE = re.compile(
-    r"__declspec|__forceinline|__inline\b|__int(8|16|32|64)\b|__w64|__based|"
-    r"__try|__except|__finally|__leave|__uuidof|__super|__if_(not_)?exists|"
-    r"__noop|__assume|__(single|multiple|virtual)_inheritance|__ptr(32|64)|"
-    r"__unaligned|__sptr|__uptr|__(std|c|fast|this)call|invalid suffix|"
-    r"\bi64\b|\bui64\b|__alignof|_alignof")
-MS_RULE_RE = re.compile(
-    r"cannot call constructor .* directly|explicit constructor call|"
-    r"ordered comparison (of|between) pointer (with integer|and) zero|"
-    r"previously declared without calling convention|"
-    r"inline declaration of .* follows non-inline definition|"
-    r"ambiguating new declaration of .*\b(word|wchar_t)\b|"
-    r"functions that differ only in their return type.*\b(word|wchar_t)\b")
-LAYOUT_RE = re.compile(r"size '-1' of array|array with a negative size|"
-                       r"static assertion failed")
-JUMP_RE = re.compile(
-    r"jump to (case )?label|crosses initiali[sz]ation|cannot jump from|"
-    r"jump bypasses|enters scope of")
-HEADER_RE = re.compile(r"(?:fatal error: )?['\"]?([\w./]+\.h|[\w./]+)['\"]?"
-                       r"(?:: No such file or directory| file not found)")
-NAME_RES = [re.compile(p) for p in (
-    r"'(\w+)' does not name a type",
-    r"'(\w+)' was not declared in this scope",
-    r"'(\w+)' has not been declared",
-    r"'(\w+)' is not a type",
-    r"'(\w+)' is not a member of '(?:std|)'",
-    r"'(\w+)' is not a member of",
-    r"'(\w+)' not declared",
-    r"there are no arguments to '(\w+)'",
-    r"unknown type name '(\w+)'",
-    r"use of undeclared identifier '(\w+)'",
-    r"no type named '(\w+)'",
-    r"no member named '(\w+)' in the global namespace",
-    r"no template named '(\w+)'",
-    r"'(\w+)' was not declared",
-    r"incomplete type '(?:struct |class |union )?(\w+)'",
-    r"expected .* before '(\w+)'",
-    r"expected .* after '(\w+)'",
-)]
-
-# C library names (standard C and C++ library, and Microsoft's C library
-# spellings that begin with an underscore and a lower-case letter).
-C_LIBRARY_NAMES = set("""
-abs acos asin atan atan2 atof atoi atol bsearch calloc ceil cos cosh div exit
-exp fabs fclose feof fflush fgets floor fmod fopen fprintf fputs fread free
-frexp fscanf fseek ftell fwrite getc getenv gmtime isalnum isalpha iscntrl
-isdigit isgraph islower isprint ispunct isspace isupper iswalpha iswdigit
-iswspace isxdigit labs ldexp ldiv localtime log log10 longjmp malloc mblen
-mbstowcs memchr memcmp memcpy memmove memset mktime modf pow printf putc puts
-qsort rand realloc remove rename rewind scanf setjmp sin sinh sprintf sqrt
-srand sscanf strcat strchr strcmp strcoll strcpy strcspn strerror strftime
-strlen strncat strncmp strncpy strpbrk strrchr strspn strstr strtod strtok
-strtol strtoul swprintf tan tanh time tolower toupper towlower towupper
-ungetc va_arg va_end va_list va_start vfprintf vprintf vsprintf vswprintf
-wcscat wcschr wcscmp wcscpy wcslen wcsncat wcsncmp wcsncpy wcsrchr wcsstr
-wcstol wmemcpy wmemset size_t ptrdiff_t wchar_t offsetof FLT_MAX FLT_MIN
-FLT_EPSILON DBL_MAX INT_MAX INT_MIN UINT_MAX SHRT_MAX SHRT_MIN LONG_MAX
-LONG_MIN NULL EOF FILE time_t tm clock clock_t
-""".split())
-
-C_LIBRARY_HEADERS = set("""
-assert.h ctype.h errno.h float.h limits.h locale.h math.h new.h malloc.h
-memory.h setjmp.h signal.h stdarg.h stddef.h stdio.h stdlib.h string.h time.h
-wchar.h wctype.h search.h io.h direct.h
-""".split())
-
-CXX_WORDS = set("""
-alignas alignof and asm auto bool break case catch char class const const_cast
-continue default delete do double dynamic_cast else enum explicit export
-extern false float for friend goto if inline int long mutable namespace new
-operator private protected public register reinterpret_cast return short
-signed sizeof static static_cast struct switch template this throw true try
-typedef typeid typename union unsigned using virtual void volatile wchar_t
-while NULL
-""".split())
-
-CXX_KEYWORDS = set("""
-return else case new delete throw goto sizeof do typedef using namespace
-operator if while for switch
-""".split())
+ERROR_RE = re.compile(r"^(?P<file>[^:\n]+?):(?P<line>\d+):(?:\d+:)? (?:fatal )?error: (?P<msg>.*)$", re.M)
+ASM_WORD = r"\b__?asm\b"
+# each kind by what the compilers say; the first that fits is taken
+KINDS = tuple((kind, re.compile(words)) for kind, words in (
+    ("inline assembly", r"inline assembly"),
+    ("jump past an initialisation", r"jump to (case )?label|crosses initiali[sz]ation|cannot jump from"),
+    ("Microsoft language rule", r"cannot call constructor|ambiguating new declaration"),
+    ("layout", r"negative size|size '-\d+' of array|static assertion failed"),
+    ("keyword", r"invalid suffix|'__(?!m\d)\w+'"),
+    ("undeclared name", r"does not name a type|not (been )?declared|unknown type name|undeclared identifier|"
+                        r"no (type|member|template) named|No such file or directory|file not found"),
+    ("other", r"")))
 
 
-def game_definitions():
-    """Names the game's own source defines (types, macros, enumerators,
-    functions), so an undeclared name outside this set is a library name."""
-    names = set()
-    type_re = re.compile(r"\b(?:struct|class|union|enum)\s+(\w+)\s*(?:\{|:[^:])")
-    define_re = re.compile(r"^\s*#\s*define\s+(\w+)", re.M)
-    typedef_re = re.compile(r"\btypedef\b[^;{}]*?\(?\s*\*?\s*(\w+)\s*\)?"
-                            r"\s*(?:\[[^\]]*\]\s*)?(?:\([^;]*\))?\s*;")
-    enum_body_re = re.compile(r"\benum\b[^{;]*\{([^}]*)\}", re.S)
-    func_re = re.compile(r"^[ \t]*(?:[\w:<>]+[\s\*&]+)+\**&?(\w+)\s*\(", re.M)
-    for path in list(ROOT.glob("include/**/*.h")) + list(ROOT.glob("src/**/*.cpp")) \
-            + list(ROOT.glob("src/**/*.h")):
-        try:
-            text = path.read_text(errors="replace")
-        except OSError:
-            continue
-        text = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-        text = re.sub(r"//[^\n]*", "", text)
-        names.update(type_re.findall(text))
-        names.update(define_re.findall(text))
-        names.update(typedef_re.findall(text))
-        for body in enum_body_re.findall(text):
-            for item in body.split(","):
-                m = re.match(r"\s*([A-Za-z_]\w*)", item)
-                if m:
-                    names.add(m.group(1))
-        for m in func_re.finditer(text):
-            first = m.group(0).split()[0] if m.group(0).split() else ""
-            if first not in CXX_KEYWORDS:
-                names.add(m.group(1))
-    return names
+def source_lines(path, line):
+    """A line of a file and the two before it."""
+    return "\n".join((ROOT / path).read_text(errors="replace").splitlines()[max(0, line - 3):line])
 
 
 def first_error(log):
+    """The first error of a failing file's log: its kind, the name that is not declared, the message and its place."""
     m = ERROR_RE.search(log)
-    if m:
-        return m.group("file"), int(m.group("line")), m.group("msg").strip(), m.start()
-    m = DRIVER_ERROR_RE.search(log)
-    if m:
-        return None, 0, m.group("msg").strip(), m.start()
-    return None, 0, log.strip().splitlines()[-1] if log.strip() else "(no message)", 0
-
-
-def source_lines(path, line, before=2):
-    try:
-        lines = (ROOT / path).read_text(errors="replace").splitlines() \
-            if not os.path.isabs(path) else Path(path).read_text(errors="replace").splitlines()
-    except OSError:
-        return ""
-    lo = max(0, line - 1 - before)
-    return "\n".join(lines[lo:line])
-
-
-def name_kind(name, defined):
-    """The kind of an undeclared name, or None when it is the game's own."""
-    if SSE_RE.search(name):
-        return "SSE"
-    if KEYWORD_RE.search(name):
-        return "keyword"
-    if name in C_LIBRARY_NAMES or re.match(r"^_[a-z]\w*$", name):
-        return "C library"
-    if name not in defined and name not in CXX_WORDS and \
-            not re.match(r"^(function|data|g|c|s|e|k)_", name):
-        return "platform layer"
-    return None
-
-
-def declared_name(msg, line_text):
-    """The function a declaration or call error is about: the name quoted in
-    the message, or else the first name followed by ( on the line."""
-    for quoted in re.findall(r"'([^']*)'", msg):
-        m = re.search(r"(\w+)\s*\(", quoted) or re.match(r"^(\w+)$", quoted)
-        if m and m.group(1) not in CXX_WORDS and not re.match(r"^_*(std|c|fast|this|vector)call$",
-                                                             m.group(1)):
-            return m.group(1)
-    for m in re.finditer(r"\b([A-Za-z_]\w*)\s*\(", line_text):
-        if m.group(1) not in CXX_WORDS and not m.group(1).startswith("__"):
-            return m.group(1)
-    return ""
-
-
-def platform_note(log, pos, platform):
-    """True when the notes that follow the first error (up to the next
-    error) point into the platform layer's folder: the game's own
-    declaration or call disagrees with the platform layer's declaration."""
-    nxt = ERROR_RE.search(log, pos + 1)
-    notes = log[pos:nxt.start() if nxt else len(log)]
-    prefix = re.escape(platform.rstrip("/") + "/")
-    return re.search(r"^(?:\./)?%s[^:\n]+:\d+:(?:\d+:)? note:" % prefix, notes, re.M) is not None
-
-
-def classify(log, defined, platform="port/platform"):
-    """Return (kind, name, message, location) for a failing file's log."""
-    path, line, msg, pos = first_error(log)
-    where = "%s:%d" % (path, line) if path else ""
-    src = source_lines(path, line) if path else ""
-    last = src.splitlines()[-1] if src else ""
-    if JUMP_RE.search(msg):
-        return "jump past an initialisation", "", msg, where
-    # a game declaration or call that disagrees with the platform layer's
-    # declaration (a calling convention, a parameter type): the platform
-    # layer's to settle, whatever the message's own kind
-    in_platform = bool(path) and path.lstrip("./").startswith(platform.rstrip("/") + "/")
-    if in_platform or (path and platform_note(log, pos, platform)):
-        return "platform layer", declared_name(msg, last), msg, where
-    hm = HEADER_RE.search(msg)
-    if hm:
-        header = hm.group(1)
-        if os.path.basename(header) in C_LIBRARY_HEADERS or header in ("new", "algorithm"):
-            return "C library", header, msg, where
-        if header in ("mmintrin.h", "xmmintrin.h", "emmintrin.h"):
-            return "SSE", header, msg, where
-        return "platform layer", header, msg, where
-    if ASM_RE.search(last) or \
-            (ASM_RE.search(src) and re.search(r"before '\{'|'\{' token|asm", msg)) or \
-            re.search(r"\basm\b|inline assembly", msg):
-        return "inline assembly", "", msg, where
-    if MS_RULE_RE.search(msg):
-        return "Microsoft language rule", "", msg, where
-    if LAYOUT_RE.search(msg):
-        return "layout", "", msg, where
-    if SSE_RE.search(msg):
-        return "SSE", "", msg, where
-    if KEYWORD_RE.search(msg):
-        return "keyword", "", msg, where
-    name = ""
-    for rx in NAME_RES:
-        nm = rx.search(msg)
-        if nm:
-            name = nm.group(1)
-            break
-    if name:
-        kind = name_kind(name, defined)
-        if kind:
-            return kind, name, msg, where
-    # A parse error at an unknown name ("expected class-name before '{'",
-    # "expected initializer before 'f'"): the first library-style name on
-    # the line (one with a capital letter that the game does not define).
-    if re.search(r"^expected |^a type specifier is required|requires a type specifier", msg):
-        lines = src.splitlines()[::-1]
-        for ident in [i for text in lines for i in re.findall(r"\b[A-Za-z_]\w*\b", text)]:
-            if re.search(r"[A-Z]", ident) and name_kind(ident, defined) == "platform layer":
-                return "platform layer", ident, msg, where
-    # GCC reports some unknown names second ("variable or field 'f' declared
-    # void", then the unknown parameter type): use the next error's name.
-    for m in list(ERROR_RE.finditer(log, pos))[1:3]:
-        for rx in NAME_RES[:-2]:
-            nm = rx.search(m.group("msg"))
-            if nm:
-                kind = name_kind(nm.group(1), defined)
-                if kind:
-                    return kind, nm.group(1), msg, where
-                break
-    if KEYWORD_RE.search(last):
-        return "keyword", "", msg, where
-    return "other", name, msg, where
+    if not m:
+        return dict(kind="other", name="", error=(log.strip().splitlines() or ["(no message)"])[-1], where="")
+    path, line, msg = m.group("file"), m.group("line"), m.group("msg").strip()
+    # GCC takes __asm for a statement of its own, which goes on with a round bracket
+    at_asm = msg.startswith("expected '(' before") and re.search(ASM_WORD, source_lines(path, int(line)))
+    kind = "inline assembly" if at_asm else next(kind for kind, words in KINDS if words.search(msg))
+    name = re.search(r"'(\w+)'|([\w/]+\.h)\b", msg) if kind == "undeclared name" else None
+    return dict(kind=kind, name=name.group(1) or name.group(2) if name else "", error=msg, where="%s:%s" % (path, line))
 
 
 # ---------------------------------------------------------------------------
 # Compiling the files
 
+QUOTED_OR_ASM = re.compile(r"""
+    ( "(?:\\.|[^"\\\n])*"? | '(?:\\.|[^'\\\n])*'? )   # a text or a character in quotes, which stays
+    | %(asm)s (?! [ \t]*\( )                             # an assembly statement (GCC's own has a round bracket):
+      (?: \s*\{ [^}]* (?:\}|\Z)                         # a block,
+        | (?: (?!%(asm)s) [^\n}] )* )                    # or the rest of the line, up to the next one
+    """ % {"asm": ASM_WORD}, re.X)
+
+
 def strip_ms_asm(text):
-    """Replace every Microsoft-style asm statement in preprocessed text with an
-    empty statement, keeping line breaks so locations stay right. Used only by
-    --strip-asm, to see what else a file needs under GCC; GCC itself cannot
-    compile these blocks."""
-    out = []
-    i = 0
-    n = len(text)
-    while i < n:
-        c = text[i]
-        if c == '"' or c == "'":
-            j = i + 1
-            while j < n and text[j] != c and text[j] != "\n":
-                j += 2 if text[j] == "\\" else 1
-            out.append(text[i:j + 1])
-            i = j + 1
-            continue
-        m = ASM_RE.match(text, i) if c == "_" and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")) else None
-        if not m:
-            out.append(c)
-            i += 1
-            continue
-        j = m.end()
-        while j < n and text[j] in " \t":
-            j += 1
-        if j < n and text[j] == "(":
-            out.append(text[i:j])
-            i = j
-            continue
-        b = j
-        while b < n and text[b] in " \t\r\n":
-            b += 1
-        if b < n and text[b] == "{":
-            j = b
-            k = text.find("}", j)
-            k = n if k < 0 else k + 1
-        else:
-            k = j
-            while k < n and text[k] not in "\n}":
-                if ASM_RE.match(text, k) and not (text[k - 1].isalnum() or text[k - 1] == "_"):
-                    break
-                k += 1
-        out.append(";" + "\n" * text.count("\n", i, k))
-        i = k
-    return "".join(out)
+    """Preprocessed text with an empty statement in the place of each of Microsoft's assembly statements. The lines keep
+    their numbers."""
+    return QUOTED_OR_ASM.sub(lambda m: m.group(1) or ";" + "\n" * m.group().count("\n"), text)
 
 
 def log_name(src):
@@ -711,11 +457,13 @@ def compile_without_asm(args, cmd, plain, env):
 # ---------------------------------------------------------------------------
 # --objects: what the game's objects need from outside
 
+def find_tool(*names):
+    """The path of the first of these tools that is installed, or None."""
+    return next(filter(None, map(shutil.which, names)), None)
+
+
 def nm_tool():
-    for tool in ("llvm-nm", "llvm-nm-18", "nm"):
-        if subprocess.run(["sh", "-c", "command -v " + tool], capture_output=True).returncode == 0:
-            return tool
-    return None
+    return find_tool("llvm-nm", "llvm-nm-18", "nm")
 
 
 def host_library_names():
@@ -908,17 +656,10 @@ def windows_start_objects(win, run):
 
 
 def load_runtime_test():
-    """port/runtime/test.py as a module (its Windows file list, compiler
-    command and import library maker), or None"""
-    path = ROOT / "port" / "runtime" / "test.py"
-    if not path.exists():
-        return None
-    import importlib.util
+    """port/runtime/test.py as a module: its list of the Windows files, its compiler command and its maker of import
+    libraries"""
     sys.dont_write_bytecode = True
-    spec = importlib.util.spec_from_file_location("port_runtime_test", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    return port_module("port_runtime_test", "port/runtime/test.py")
 
 
 def coff_names(tools, objects, run, step=200):
@@ -946,14 +687,6 @@ def coff_names(tools, objects, run, step=200):
     return names
 
 
-def find_tool(*names):
-    for name in names:
-        path = shutil.which(name)
-        if path:
-            return path
-    return None
-
-
 def windows_tools():
     """the LLVM tools a Windows link needs, or None"""
     tools = {"lld": find_tool("lld-link", "lld-link-18"),
@@ -971,22 +704,29 @@ def windows_dll_dir(args):
     return dll_dir if dll_dir and os.path.isdir(dll_dir) else None
 
 
+def exported_names(tools, dll, run):
+    """The names a DLL exports; nothing else of it is read."""
+    return re.findall(r"^\s*Name: (\S+)$", run([tools["readobj"], "--coff-exports", dll]).stdout, re.M)
+
+
+def import_library(tools, win, run, dll, exports, name, *flags):
+    """NAME.lib in win, by which a program takes these names from DLL, made with llvm-dlltool; or None."""
+    definition, lib = win / (name + ".def"), win / (name + ".lib")
+    definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (dll, "\n".join(exports)))
+    made = run([tools["dlltool"], "-m", "i386", *flags, "-d", str(definition), "-l", str(lib), "-D", dll + ".dll"])
+    return None if made.returncode else lib
+
+
 def windows_import_libraries(tools, dll_dir, win, run):
-    """an import library for each C library and system DLL in dll_dir, made
-    with llvm-dlltool from the DLL's export list (only the export table is
-    read): {name: (library path, the COFF names it gives)}"""
+    """an import library for each C library and system DLL in dll_dir: {name: (its path, the COFF names it gives)}"""
     libs = {}
     for name in WINDOWS_C_LIBRARIES + WINDOWS_SYSTEM_LIBRARIES:
         dll = os.path.join(dll_dir, name + ".dll")
         if not os.path.exists(dll):
             continue
-        exports = re.findall(r"^\s*Name: (\S+)$", run([tools["readobj"], "--coff-exports", dll]).stdout,
-                             re.M)
-        definition = win / (name + ".def")
-        definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(exports)))
-        lib = win / (name + ".lib")
-        if run([tools["dlltool"], "-m", "i386", "-d", str(definition), "-l", str(lib),
-                "-D", name + ".dll"]).returncode == 0:
+        exports = exported_names(tools, dll, run)
+        lib = import_library(tools, win, run, name, exports, name)
+        if lib:
             # the COFF names: one more leading underscore for a C name
             libs[name] = (lib, set(e if e.startswith("?") else "_" + e for e in exports))
     return libs
@@ -1017,14 +757,11 @@ def windows_decorated_libraries(tools, dll_dir, win, run, objects):
         dll = os.path.join(dll_dir, name + ".dll")
         if not os.path.exists(dll):
             continue
-        exports = set(re.findall(r"^\s*Name: (\S+)$", run([tools["readobj"], "--coff-exports", dll]).stdout, re.M))
+        exports = set(exported_names(tools, dll, run))
         decorated = dict((n, b) for n, b in list(own.items()) + list(imported.items()) if n in exports)
         lines = [("%s@%d" % (e, decorated[e])) if e in decorated else e for e in sorted(exports)]
-        definition = win / (name + ".decorated.def")
-        definition.write_text("LIBRARY %s.dll\nEXPORTS\n%s\n" % (name, "\n".join(lines)))
-        lib = win / (name + ".decorated.lib")
-        if run([tools["dlltool"], "-m", "i386", "-k", "-d", str(definition), "-l", str(lib),
-                "-D", name + ".dll"]).returncode == 0:
+        lib = import_library(tools, win, run, name, lines, name + ".decorated", "-k")
+        if lib:
             system.append(lib)
         for n in own:
             if n in exports:
@@ -1141,7 +878,7 @@ def failure_lines(failing, every):
     """The failing files by the kind of their first error, with the names that come up most. every: list each file, also
     in a large group."""
     lines = []
-    for kind in KINDS:
+    for kind, _ in KINDS:
         group = sorted(path for path, error in failing.items() if error["kind"] == kind)
         if not group:
             continue
@@ -1151,7 +888,7 @@ def failure_lines(failing, every):
             top = sorted(names.items(), key=lambda one: (-one[1], one[0]))
             lines.append("      " + ", ".join("%s %d" % one for one in top[:25]) + (", ..." if len(top) > 25 else ""))
         if every or len(group) <= 30:
-            lines += ["      %s: %s (%s)" % (Path(path).name, failing[path]["msg"][:140], failing[path]["where"])
+            lines += ["      %s: %s (%s)" % (Path(path).name, failing[path]["error"][:140], failing[path]["where"])
                       for path in group]
     return lines
 
@@ -1164,7 +901,7 @@ def comparison_lines(tag, files, failing):
     lost = [path for path in files if path in failing and before.get(path, {}).get("status") == 0]
     gained = [path for path in files if path not in failing and before.get(path, {}).get("status")]
     return ["compare with %s: %d now pass that failed there, %d now fail that passed there" % (tag, len(gained), len(lost))] + \
-        ["      now fails: %s: %s" % (path, failing[path]["msg"][:140]) for path in sorted(lost)]
+        ["      now fails: %s: %s" % (path, failing[path]["error"][:140]) for path in sorted(lost)]
 
 
 def main():
@@ -1177,10 +914,7 @@ def main():
     (out_dir / "obj" if args.objects else out_dir).mkdir(parents=True, exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(max(1, args.jobs)) as pool:
         results = dict(zip(files, pool.map(lambda path: compile_file(args, path, out_dir), files)))
-    defined, failing = game_definitions(), {}
-    for path, (status, messages) in results.items():
-        if status:
-            failing[path] = dict(zip(("kind", "name", "msg", "where"), classify(messages, defined, args.platform)))
+    failing = {path: first_error(messages) for path, (status, messages) in results.items() if status}
     lines = ["probe %s (%s): %d of %d files compile" % (args.tag, mode_name(args), len(files) - len(failing), len(files))]
     lines += failure_lines(failing, args.list)
     if args.compare:

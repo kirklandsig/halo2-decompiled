@@ -1,4 +1,4 @@
-"""A program that calls what nobody has written, or does what it must not: what its stand-ins and its handler say."""
+"""Check missing function and global stand-ins, fault reports, stack limits and timeouts using small test programs."""
 
 import functools
 import re
@@ -9,8 +9,7 @@ import sys
 
 from .case import ROOT, failed, passed, rel, source, verdict
 
-# another class's member function of the same name as one in calls_test.cpp, in an object of its own as two game files would
-# have them
+# Link right::same separately from left::same in calls_test.cpp. The two must still return different values.
 SECOND = """
 struct port_test_right { long same(); };
 long port_test_right::same() { return 3; }
@@ -36,8 +35,9 @@ STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
 
 
 class Calls:
-    """The program of sources/calls_test.cpp, linked with stand-ins in three ways: "through" (each says its first call and
-    returns), "stop" (the first call ends the program) and "globals" (as through, with the missing globals too)."""
+    """Build sources/calls_test.cpp in three modes. In "stop" the first missing call ends the program.
+    In "through" a stand-in with a known argument size reports its first call and returns.
+    "globals" also supplies storage for missing globals."""
 
     def __init__(self, case):
         self.case, self.link, self.folder = case, case.link, case.out
@@ -104,6 +104,7 @@ class Calls:
         return names.where(place), note
 
     def callers(self, mode, text):
+        """Return caller names from the handler's frame pointer chain, innermost first, without offsets."""
         names = self.link.RunNames(self.program(mode), self.unlink)
         return [self.link.short_place(place).split("+")[0] for place in self.link.frame_chain(names, text)]
 
@@ -158,6 +159,7 @@ def check_first_missing(calls):
     """The first call of a missing function ends the program and names the function and its caller."""
     status, text = calls.run("stop")
     m = re.search(r"port link: missing test: (.*) \[(.*)\]\nport link: called from 0x([0-9a-f]{8})", text)
+    # The stand-in reports the return address. One byte earlier is still inside the call instruction.
     caller = calls.function_at("stop", int(m.group(3), 16) - 1) if m else ""
     good = status == calls.link.STOP_EXIT and m and "port_test_c" in m.group(1) and "port_test_calls" in caller
     return verdict("stop", [] if good else ["exit %s, %r, called from %s" % (status, text[:300], caller)],
@@ -203,6 +205,7 @@ def check_abort(calls, out):
     """A program that stops itself after the port runtime refused a release: what was refused, by whom it was asked, and the
     place outside the program by the run's memory map."""
     link = calls.link
+    # port_test_refuse writes the runtime's rejection message itself and calls abort.
     run = link.Run(calls.program("stop"), out, 10, ["refuse"]).go()
     report = calls.fault(run.err)
     place, note = calls.described("stop", run.err, run.maps) if report else ("", "")
@@ -238,6 +241,7 @@ def check_overflow(calls):
         if status != link.STOP_EXIT or not registers or not report or report[0] != 11:
             faults.append("exit %s, %r" % (status, text[-300:]))
             break
+        # Group 5 is ESP. At a page boundary the call pushes its return address into the page below.
         edge = int(registers.group(5), 16) & 0xfff == 0
         if runs > 1 and not edge:
             continue
@@ -269,6 +273,7 @@ def check_time_limit(calls, out):
     """A program still going at the time limit says where it was. A thread that was running gives its place once it is stopped;
     one that waits gives the system call, and the program's code on its stack."""
     link, faults = calls.link, []
+    # calls_test.cpp selects these two cases by argument count. Two arguments spin and five wait in pause (call 29).
     run = link.Run(calls.program("stop"), out, 2, ["fault", "spin"]).go()
     report = calls.fault(run.err)
     main = next((t for t in run.threads if t[1]), (None,) * 6)
@@ -289,14 +294,9 @@ def check_time_limit(calls, out):
 
 def check_runtime_overflow(link):
     """The port runtime's stack overflow line with no run: runtime_overflows reads the line of a
-    thread whose stack the runtime kept (its ends, the address's distance
-    below the bottom, its callers) and of one whose it did not; and
-    fault_description takes the line that names the report's own
-    instruction and address: a fault below the stack pointer (a large
-    frame's probe, which the handler's own rule does not take) is named a
-    stack overflow with the runtime's stack ends, one at the stack
-    pointer's page keeps the handler's words and adds them, and a line for
-    another address changes nothing."""
+    thread with recorded stack bounds and one without. fault_description uses a runtime line only when both the
+    instruction and fault address match. That line identifies a large frame's probe below the stack pointer as an
+    overflow. For a fault on the stack pointer's page it adds the bounds to the handler's description."""
     class Names:
         image = None
 

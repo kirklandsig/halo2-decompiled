@@ -31,7 +31,7 @@ class WatchReader:
         return self.text[self.at:self.at + 12]
 
     def take(self, mark):
-        """Whether the text goes on with this mark, which is then behind."""
+        """Consume mark if it comes next and return whether it matched."""
         found = self.text.startswith(mark, self.at)
         self.at += len(mark) if found else 0
         return found
@@ -62,7 +62,8 @@ class WatchReader:
                 return name, steps
 
     def index(self, depth):
-        """The step of an index, from behind its '+['."""
+        """Parse an index after '+['. A bare name matching an earlier label uses that watch's value.
+        Otherwise parse a nested expression, followed by the optional mask and scale."""
         if depth >= WATCH_INDEX_DEPTH:
             raise WatchError("indexes nest at most %d deep" % WATCH_INDEX_DEPTH)
         label = WATCH_NAME_RE.match(self.text, self.at)
@@ -91,12 +92,15 @@ def watch_kind(m):
 
 
 def watch_parse(spec, labels):
-    """One --watch spec read: (label or None, expression, kind). An expression is (NAME, [step]) and a step ("add", number),
-    ("through", offset) or ("index", source, mask or None, scale), a source being ("watch", position of an earlier watch) or
-    ("expression", expression). kind: ("number", bytes 1 to 8), ("float", count 1 to 4) or ("double", 1). labels: {label:
-    (position, kind)} of the watches before this one. WatchError says why a spec cannot be read.
+    """Parse one --watch spec into (label or None, expression, kind). Raise WatchError for an invalid spec.
+    labels maps earlier labels to (position, kind).
 
-    The grammar (spaces are not allowed):
+    expression   (NAME, list of steps)
+    step         ("add", number), ("through", offset) or ("index", source, mask or None, scale)
+    source       ("watch", position) or ("expression", expression)
+    kind         ("number", 1 to 8 bytes), ("float", 1 to 4 values) or ("double", 1)
+
+    The parser strips surrounding whitespace. Spaces inside a spec are invalid.
       spec  := [LABEL '='] expr [':' (SIZE | 'float' [1-4] | 'double')]
       expr  := NAME step*
       step  := '+' NUMBER | '-' NUMBER | '->' NUMBER
@@ -142,7 +146,7 @@ def watch_place(expr, addrs):
 
 
 def watch_moved(addr, steps, delta):
-    """An expression's address and steps with each global's address moved by delta: a Windows program's lie where Wine put it."""
+    """Shift every global address by delta, including those in nested indexes, to match where Wine loads the image."""
     moved = []
     for step in steps:
         if step[0] == "index" and step[1][0] == "expression":
@@ -186,9 +190,9 @@ def watch_renumbered(steps, kept):
 
 
 def watch_globals(image, specs, names=None, have=()):
-    """--watch's specs (watch_parse) placed in the program: ([(spec, address, steps, kind)] in the order given, the specs that
-    cannot be placed, {spec: why}). The globals' addresses are the program's symbols', or names' ({plain name: address}, a
-    Windows program's from its map). have: the watches (rows as these) the new ones join, whose labels they may use."""
+    """Resolve specs against the image's symbols or the supplied name-to-address map.
+    have contains existing watches whose labels the new specs may use.
+    Return the new (spec, address, steps, kind) rows in input order, rejected specs and a reason for each rejection."""
     got, bad, why, labels, parsed = [], [], {}, {}, []
     base = len(have)
     for i, w in enumerate(have):
@@ -209,7 +213,7 @@ def watch_globals(image, specs, names=None, have=()):
         return [], bad, why
     want = set(n for spec, label, expr, kind in parsed for n in watch_names(expr))
     addrs = dict((n, names[n]) for n in want if n in names) if names is not None else image_names(image, want)
-    # a label's index names a position in parsed: the watches kept are numbered anew
+    # Labels count existing watches first, then all parsed specs. Remap their positions as unresolved specs drop out.
     kept = dict((i, i) for i in range(base))
     for i, (spec, label, expr, kind) in enumerate(parsed, base):
         placed = watch_place(expr, addrs)
@@ -243,7 +247,8 @@ def watch_index(value, mask, size):
 
 
 def watch_address(read_mem, addr, steps, vals, kinds):
-    """The address an expression's steps lead to, or None. vals and kinds: the earlier watches' in this sample."""
+    """Follow the steps from addr, returning the final address or None if it cannot be resolved.
+    A labelled index uses an earlier value and its width from this sample. A nested expression reads a 4-byte index."""
     for step in steps:
         if step[0] == "add":
             addr = (addr + step[1]) & 0xffffffff
@@ -288,7 +293,8 @@ def read_watches(read_mem, watches):
 
 
 def watched_row(read_mem, watches):
-    """read_watches' values, or None when the program ended meanwhile and not one of the names can be read."""
+    """Keep a row of missing values if any global's base address is still readable.
+    Otherwise return None to avoid an empty final row when the program exits."""
     vals = read_watches(read_mem, watches)
     if all(v is None for v in vals) and not any(read_mem(addr, 1) for spec, addr, steps, kind in watches):
         return None
@@ -308,16 +314,16 @@ def watch_text(value, kind):
 
 
 class WatchFile(object):
-    """--watch-file: watches in --watch's own form, one a line (what follows a # is a comment), read again before a sample when
-    the file has changed. A last line without its line end may be half written: it counts once a second look finds it the
-    same. A line changed or taken out stops no watch."""
+    """Read one --watch spec per line, ignoring comments from # to the end of the line.
+    The sampler checks for changes before each sample. Editing or deleting a line leaves existing watches active."""
 
     def __init__(self, path):
         self.path, self.mark, self.tail = path, None, None
 
     def look(self, whole=False):
-        """The file's specs, in order, when it has changed since the last look (or a last line without its end has not), else
-        none. whole: the last line counts as it is."""
+        """Return all specs in file order on a reread, or [] if the file is unchanged or unreadable.
+        Unless whole is true, accept a final line without a newline only after two identical reads.
+        A pending final line forces a reread even when the file is unchanged."""
         try:
             st = os.stat(self.path)
             mark = (st.st_mtime_ns, st.st_size, st.st_ino)

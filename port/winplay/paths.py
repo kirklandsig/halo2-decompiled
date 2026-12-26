@@ -1,4 +1,4 @@
-"""port/winplay/paths.py: where everything lies, scripts of other folders loaded as modules, and paths as a report may show them."""
+"""Locate build files and scripts, load scripts from other folders and shorten paths for reports."""
 
 import importlib.util
 import os
@@ -44,8 +44,7 @@ HIDDEN = []     # paths a report never shows: the player's executable, as the ho
 
 
 def tidy(text):
-    """A line of the run's own with this checkout's folder taken out of its paths (as Linux and as Wine's Z: drive spell it),
-    and the player's executable never named."""
+    """Hide the player's executable and strip the checkout root from host and Wine paths in a report line."""
     for path in HIDDEN:
         text = text.replace(path, "(the player's executable)")
     for lead in ("Z:" + ROOT + "/", "Z:" + ROOT, "z:" + ROOT + "/", ROOT + "/", ROOT):

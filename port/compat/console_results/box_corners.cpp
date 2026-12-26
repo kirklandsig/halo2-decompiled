@@ -1,14 +1,11 @@
-// port/compat/console_results/box_corners.cpp: a box's corners from its 16-bit places
-// (src/havok_sweep_box_bounds.cpp).
+// Recover box corners from 16-bit coordinates. The console rounds only the third inverse scale to a float before
+// multiplying.
 
 #include "../../../src/havok_sweep_box_bounds.cpp"
 #include "check.h"
 
 static void port_test(void)
 {
-	/* the places on the three axes, and the corner the console gives for scales
-	   of 327.67, 51.3 and 1021.7: a place times the scale's inverse. The first
-	   two inverses stay on the float unit, the third is rounded to a real. */
 	static struct { unsigned short place[3]; unsigned long corner[3]; } const boxes[] =
 	{
 		{ { 17135, 62402, 14207 }, { 0x42512c82, 0x44980d3a, 0x415e7bee } },
@@ -30,8 +27,11 @@ static void port_test(void)
 	sweep->scale.m128_f32[2] = 1021.7f;
 	for (int i = 0; i < 3; i++)
 		sweep->axes[i].data = ends[i];
+	/* The slots are lower y, lower z, upper y, upper z, lower x and upper x. */
 	for (int i = 0; i < 6; i++)
 		element.slots[i] = i == 2 || i == 3 || i == 5;
+
+	/* Give both endpoints the same value so both corners must match the same result. */
 	for (int i = 0; i < 6; i++)
 	{
 		for (int j = 0; j < 3; j++)

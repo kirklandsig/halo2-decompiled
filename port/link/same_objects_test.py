@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
 """port/link/same_objects_test.py: whether a change leaves every game object as it was.
 
-The game's source is held to the console's program function by function, and the port may change it only under GAME_BUILD.
-A line under that switch is meant to be nothing in the matching build, and a header of the port's or a comment to be
-nothing in either. This test holds such a change to its word without the console's compiler: it compiles every game file
-that reads a changed text twice, from the tree without the change and from the tree with it, by the port's compiler and
-each tree's own command (port/probe.py), and compares the two objects: the code and the data of each function and
-variable, what each of their addresses leads to, and the order they stand in.
+The port may change the game's source only under GAME_BUILD. Such a change should leave the matching build
+untouched. A change to a comment or a port header may be meant to leave both builds untouched.
 
-    matching build    without GAME_BUILD, as the checker reads the source. Every object must be the same.
-    game build        with it, as port/link.py builds the game. What differs is listed, for a change may be meant to
-                      change the game; with --game-too it must be the same as well.
+This test compiles each affected game file before and after the change, using the port's compiler and each
+tree's own command from port/probe.py. It compares the code and initial data, the targets of references,
+and the order of functions and variables in the two objects.
+
+    matching build    GAME_BUILD is undefined. Every object must match.
+    game build        GAME_BUILD is defined. Differences are reported and fail the test only with --game-too.
 
     python3 port/link/same_objects_test.py                   # the tree as it lies, against its last commit
     python3 port/link/same_objects_test.py --from COMMIT     # against another commit
@@ -18,19 +17,16 @@ variable, what each of their addresses leads to, and the order they stand in.
     python3 port/link/same_objects_test.py --from COMMIT --to COMMIT      # two commits, the change in the second
     python3 port/link/same_objects_test.py --planted         # the check of the test alone, seconds
 
-Before it looks at the tree it is tried on a made-up game with one change of each kind: the harmless ones must pass, and
-each of the others must be found and named.
+The test first checks itself against a small game with known changes.
 
-A file reads a changed text when one of the files it includes, directly or not, is another one; the rest have the same
-object without a compile. The number of a line is left out of the comparison (__LINE__ is 0 in both), so lines may move.
-The console's compiler has the last word, both ways. "The same" here is a good sign and no proof. And a difference here is
-one there too when the change is of the kind above, a line meant for one build or a comment; but a text written another
-way (a volatile taken out, assembly put into C++, a helper renamed or split) is often other code for this compiler and the
-same bytes for that one, and then this test names functions that still match. tools/check.py says which.
+A file needs recompiling if its own text or any direct, indirect or forced include changes. A change to the
+compile command affects every file in that build. Both commands set __LINE__ to 0 so that lines can move.
 
-Nothing in the tree is changed. Products go under build/port/same-objects-test/ and are deleted at the end, but for the
-objects of the files that differ. Exit status 0 when all is well, 1 when an object is another one or a file no longer
-compiles, 2 when there is nothing to compare with.
+Only the console's compiler can settle whether a function matches. Even a rewrite that produces identical
+bytes on the console can produce different code here. Use tools/check.py to check those functions.
+
+The test keeps differing objects under build/port/same-objects-test/differ/ and removes its temporary files.
+Exit status is 0 on success, 1 on a failed check and 2 if the compiler or a tree is unavailable.
 """
 import argparse
 import collections
@@ -56,8 +52,8 @@ OUT = ROOT / "build" / "port" / "same-objects-test"
 # what a game file's compile reads of the tree, and the file that has its command
 READ, COMMAND = ("src", "include", "port/compat", "port/platform"), "port/probe.py"
 MATCHING, GAME = "matching build", "game build"
-# each function and variable in a section of its own, so that one that grows does not move the distances in the next, and no
-# number of a line
+# Give each function and variable its own section so that growth in one cannot shift offsets in another.
+# Ignore changes to line numbers.
 COMPARED = ["-O0", "-ffunction-sections", "-fdata-sections", "-D__LINE__=0"]
 INCLUDE_RE = re.compile(rb'^[ \t]*#[ \t]*include[ \t]*["<]([^">\n]+)[">]', re.M)
 SHOWN = 12
@@ -107,8 +103,8 @@ class Tree:
         return self.read[name]
 
     def reads(self, name):
-        """{every file of the tree the compile of a file may read: its text's digest}, whatever stands in front of the line
-        that includes it"""
+        """Map the source file and its forced and nested includes to their digests.
+        Follow includes even inside conditional blocks. An unreadable file has digest None."""
         got, open_ = {}, [name] + self.forced
         while open_:
             here = open_.pop()
@@ -120,12 +116,14 @@ class Tree:
 
 
 def commit_tree(name, folder):
-    """The files a compile reads as a commit has them, in a folder; the commit's own name, or None where git has none."""
-    asked = subprocess.run(["git", "rev-parse", "--verify", "--quiet", name + "^{commit}"], cwd=str(ROOT), capture_output=True, text=True)
+    """Extract the commit's compile inputs and probe.py into folder.
+    Return the commit ID, or None if git cannot resolve or archive it."""
+    asked = subprocess.run(["git", "rev-parse", "--verify", "--quiet", name + "^{commit}"],
+                           cwd=str(ROOT), capture_output=True, text=True)
     if asked.returncode:
         return None
-    packed = subprocess.run(["git", "archive", "--format=tar", asked.stdout.strip()] + list(READ) + [COMMAND], cwd=str(ROOT),
-                            capture_output=True)
+    packed = subprocess.run(["git", "archive", "--format=tar", asked.stdout.strip()] + list(READ) + [COMMAND],
+                            cwd=str(ROOT), capture_output=True)
     if packed.returncode:
         return None
     with tarfile.open(fileobj=io.BytesIO(packed.stdout)) as tar:
@@ -140,8 +138,9 @@ def commit_tree(name, folder):
 # ---- an object ----
 
 def parts(data):
-    """[(a part's name, what it is)] of a 32-bit ELF object, in the object's order: a function or a variable with its code or
-    its start values, each address in it given as what it leads to. A constant and a string stand where they are used."""
+    """Return (name, contents) pairs for comparing two 32-bit ELF objects.
+    Keep sections in object order and append symbols without sections in sorted order.
+    Compare references by their targets and mergeable strings and constants by their contents."""
     table, = struct.unpack_from("<I", data, 32)
     count, names = struct.unpack_from("<HH", data, 48)
     heads = [struct.unpack_from("<10I", data, table + 40 * i) for i in range(count)]
@@ -181,6 +180,8 @@ def parts(data):
             for at, info in struct.iter_unpack("<II", body(head)):
                 added, = struct.unpack_from("<i", raw, at)
                 fields[head[7]].append((at, info & 255, leads_to(info >> 8, added)))
+
+    # Compare the section bytes and the references separately. Each reference occupies four bytes.
     got = []
     for i, head in enumerate(heads):
         if not head[2] & 2 or head[2] & 0x30 or titles[i].startswith(".llvm") or not head[5] and not held[i]:
@@ -223,8 +224,10 @@ def compile_one(tree, build, name, objects):
 
 
 def compare(without, with_, builds, out, jobs):
-    """{build: Found}: changed, the files that read a changed text; only, those one tree alone has; differ, {file:
-    differences}; broken, {file: the first error} of those the change keeps from compiling (or lets compile)."""
+    """Return a Found record for each build.
+    changed lists files selected for recompilation, including all common files if the command changes.
+    only lists files present in just one tree. differ maps files to object differences.
+    broken maps files that compile in only one tree to a description of the first error."""
     both = [f for f in with_.files if f in set(without.files)]
     only = sorted(set(with_.files) ^ set(without.files))
     other_text = [f for f in both if without.reads(f) != with_.reads(f)]
@@ -301,8 +304,9 @@ def edit(name, old, new):
 
 
 SAME, A, B = {}, "src/a.cpp", "src/b.cpp"
-# (what is changed; the files; what must differ in the matching build, {file: {(how, a part)}}, and in the game build; how many
-# files read a changed text)
+# Each case gives a description, replacement files, expected results for the matching and game builds,
+# and the number of files to recompile. An expected result maps files to sets of (change, part) pairs.
+# SAME expects no differences. None accepts any object difference. "broken" and "only" test file status.
 PLANTS = [
     ("nothing", {}, SAME, SAME, 0),
     ("a comment, and two lines more in front of the code", edit(A, "// a comment", "// another\n// and\n// more"), SAME, SAME, 1),
@@ -336,7 +340,7 @@ def plain_name(name):
 
 
 def planted(out, jobs):
-    """How many of the made-up changes are not told rightly."""
+    """Return the number of failed checks, counting each change separately in each build."""
     wrong = 0
 
     def tree(folder, files):

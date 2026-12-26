@@ -7,8 +7,8 @@ import time
 
 
 class StreamLines(threading.Thread):
-    """Reads one of a run's streams line by line as it comes: its bytes, and (seconds, line) of each that the pattern keep
-    matches. each, set before the start, is called with every line."""
+    """Read one stream in a thread. chunks holds every line as bytes. stamps holds (seconds since t0, decoded line)
+    for lines matching keep. Set each before starting the thread to receive every line as bytes."""
 
     each = None
 
@@ -43,14 +43,12 @@ def stream_readers(proc, t0):
 
 DATA_LINE_START = b"port link: game data: "
 
-# the lines of a run's standard error that run.txt gives with the second of the run they came in (the presses: what the game
-# was given and when)
+# Record when pad and gamepad script messages arrive on standard error.
 STAMPED_LINE_RE = re.compile(r"^port (?:link: pad|runtime: gamepad script): ")
 
 
 def say_data_line(line):
-    """Prints a line of the program's on the game's data as it comes (port/link/data_folder.c): a player with a file missing
-    would else look at a black picture until the run's end."""
+    """Print game data messages immediately so a player with a missing file knows why the screen is black."""
     if not line.startswith(DATA_LINE_START):
         return
     text = line.decode("utf-8", "replace").rstrip("\r\n")
@@ -63,7 +61,8 @@ def say_data_line(line):
 
 
 class FileLines(object):
-    """Calls each with every whole line that a file got since the last call, as a Windows run's errors come."""
+    """Read new bytes from a Windows run's error file on each call. Pass complete lines to each without the newline.
+    Save any partial line for the next call."""
 
     def __init__(self, path, each):
         self.path, self.each = path, each

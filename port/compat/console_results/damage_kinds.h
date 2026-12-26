@@ -1,9 +1,9 @@
-/* port/compat/console_results/damage_kinds.h: every value that a byte can have, handed on as a kind of damage, for
-   damage_kind_*.cpp. The console's build calls that byte a bool in places and copies it whole; clang, unoptimised,
-   copies its lowest bit alone. */
+/* Check all 256 combinations of six damage kind bits and two flags. The console copies the whole byte
+   even where the field is declared bool. Unoptimised clang can copy only the low bit. */
 
 static int port_wrong, port_kind_8, port_kind_3;
 
+/* Compare the original byte with the one received. Keep two examples for the failure report. */
 static void port_arrived(int kind, int arrived)
 {
 	port_wrong += arrived != kind;

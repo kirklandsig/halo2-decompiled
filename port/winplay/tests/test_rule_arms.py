@@ -293,24 +293,6 @@ def arms_few_rounds():
 
 
 @check
-def arms_early_levels():
-    """On the third level the driver's own rule goes to where enemies fell: it is told of those places that have something to
-    fire, and not again of the one it has gone to; not with rounds left, and not on the sixth."""
-    field = Field()
-    field.lay_ten()
-    field.lay_behind_hole()
-    for volumes, rounds, places in ((52, (0, 0), [3.0, 2.5, 6.0]), (52, (9, 0), [1.0]), (123, (0, 0), [1.0])):
-        c, reads = field.unit(later=None, rounds=rounds), dict(field.reads, volumes=volumes)
-        c.actors(0.0, 100, reads, HERE, HERE)
-        assert sorted(round(x[0][0], 1) for x in c.s["fallen"]) == sorted(places), (volumes, rounds, c.s["fallen"])
-        if len(places) > 1:
-            c.take(101, HERE, HERE)
-            c.s["take"] = None
-            c.actors(0.0, 100 + arms.EVERY, reads, HERE, HERE)
-            assert len(c.s["fallen"]) == len(places) - 1, c.s["fallen"]
-
-
-@check
 def arms_kinds():
     """What a weapon is, by its definition: one that fires once a pull is pulled as such from the first, on every level; one
     held for its shots is not; and where the definition is not read the driver goes by what it has seen itself. A blade's

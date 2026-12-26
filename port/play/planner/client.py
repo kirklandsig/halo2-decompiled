@@ -1,5 +1,4 @@
-"""The driver's end of the planner: questions go to a process of its own (serve.py), so that the
-search holds nobody up."""
+"""Send the driver's questions to serve.py in a separate process. The driver can poll for answers as the game runs."""
 import json
 import os
 import subprocess
@@ -21,7 +20,7 @@ def memory_free():
 
 
 class Planner:
-    """ask() gives a question's number at once, got() its answer once there is one."""
+    """ask() returns a question number. got(number) takes the answer once, or returns None while waiting."""
 
     def __init__(self, folder, volumes, kept=GRIDS):
         self.volumes, self.last, self.answers = volumes, 0, {}
@@ -49,9 +48,8 @@ class Planner:
         return self.answers.pop(number, None)
 
     def ahead(self, structures):
-        """Structures the unit may come to next, laid out before it is there, by a process that gives way to every
-        other: a large one takes a minute, and the unit stands for as long as the planner does it. One such process at a
-        time, and none where memory is short; what it cannot take now is asked for again."""
+        """Build grids for upcoming structures in one low-priority process. A large grid can take a minute.
+        If memory is short or that process is busy, leave the request for a later call."""
         wanted = [st for st in structures if st not in self.before]
         if not self.kept or not wanted or self.laying is not None and self.laying.poll() is None or \
                 memory_free() < AHEAD_FREE:

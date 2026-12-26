@@ -1,7 +1,7 @@
 /* port/speed/host/wide_reads_test.c: a stage's eight reads of one level at
-   once (graphics_plan.c's port_wide8_flat) against the reads that take any
-   lanes, a host C test of port/speed/test.py's. It takes graphics_plan.c in
-   whole, for the plan's own parts.
+   once (graphics_wide.c's port_wide8_flat) against the reads that take any
+   lanes, a host C test of port/speed/test.py's. It takes graphics_plan.c,
+   graphics_wide.c and graphics_kept.c in whole, for their own parts.
 
    Each draw is a random stage: compressed blocks of the three kinds, 32-bit
    texels, a palette's indices or greys in the swizzled order, or 32-bit texels
@@ -31,6 +31,7 @@
    eight lanes here" on a machine without them. */
 
 #include "../../graphics/graphics_plan.c"
+#include "../../graphics/graphics_wide.c"
 #include "../../graphics/graphics_kept.c"
 
 /* the form of eight lanes under test: AVX2's, or (TEST_HALVES) by halves */
@@ -341,6 +342,21 @@ static unsigned long test_beats(void)
 	wrong += port_kept_of(&l) != port_kept_none;
 	for (beat = 0; beat < PORT_KEPT_WRITTEN; beat++)
 		port_pixel_kept_beat();
+	for (i = 0; i < 3; i++)
+	{
+		port_plan_level_of(&l, &s, 0);
+		k = port_kept_of(&l);
+	}
+	wrong += !k || !k->texels || memcmp(k->texels, bytes, 4) != 0;
+	/* so it is however long after: here the beats have gone past half of all their numbers since a draw wrote it */
+	port_pixel_kept_written(bytes, 256);
+	bytes[0] ^= 0xff;
+	for (i = 0; i < 2; i++)
+	{
+		port_kept_beats += PORT_KEPT_WRITTEN;
+		port_pixel_kept_tidy(0, 0);
+	}
+	port_kept_beats += ~0ul / 4 * 3;
 	for (i = 0; i < 3; i++)
 	{
 		port_plan_level_of(&l, &s, 0);

@@ -1,16 +1,13 @@
-/* port/graphics/pixel_test.cpp: tests of the pixel stage (graphics_pixel.c): textures, the game's pixel program words, the
-   alpha test, the blend and the cull mode, drawn the way the game draws its loading text: interface_quad_set_material's
-   vertex constants for a 640 x 480 window (its transform rows at 81 and the texture scale at 85, its six registers at 86),
-   render_view_set_constants's window registers, the game's built-in vertex program, and each glyph as
-   interface_quad_draw_corners sends it: a fan of four corners, each the colour (register 9), the texture coordinate
-   (register 3) and the place (register 0).
+/* port/graphics/pixel_test.cpp: tests of the pixel stage (graphics_pixel.c): textures, the game's pixel programs, the
+   alpha test, the blend and the cull mode. Most draws are made as the game draws its loading text: with its built-in
+   vertex program and its constants, each quad a fan of four corners (glyph in pixel_test.h).
 
-   test.py runs it as it runs draw_test.cpp: on the headless device, on the Vulkan backend, there with the backend's check,
-   and with every setting that must change nothing. The frames, each in the header named:
+   test.py runs it as it runs draw_test.cpp: on the headless device, on the Vulkan backend, there with the backend's
+   check, and with every setting that must change nothing. The frames, each in the header named:
 
        1 to 3    cleared alone, the device's first ones
-       4, 5      text, textures of a few texels, blend modes and tests, every pixel known; text off the pixel grid
-                 (pixel_test_text.h)
+       4, 5      text, textures of a few texels, blend modes and tests, every pixel known; text off the pixel
+                 grid (pixel_test_text.h)
        6         draws over memory other draws have used (pixel_test_memory.h), then the depth test (pixel_test_depth.h)
        7         the texture stages (pixel_test_stages.h), shadow maps (pixel_test_shadow.h)
        8 to 11   random draws, the same from both paths (pixel_test_random.h) */
@@ -59,7 +56,7 @@ static bool make_font(void)
 		for (long x = 0; x < 10; x++)
 			g_glyph[y * 10 + x] = glyph_opaque(x, y) ? 0xffff : 0x0fff;
 	font_put(1, 1, 10, 12, g_glyph);
-	/* a second glyph: four columns of alphas 15, 10, 5, 0 */
+	/* a second glyph: four columns, their alphas 15, 10, 5 and 0 of 15 */
 	WORD shades[12 * 4];
 	for (long y = 0; y < 12; y++)
 		for (long x = 0; x < 4; x++)
@@ -69,8 +66,8 @@ static bool make_font(void)
 	return true;
 }
 
-/* For test.py's test of the shapes kept from run to run: one shape no other draw here has (through a stipple pattern),
-   so that every shape after it has another number than in a run without it; the clear after it takes its pixels */
+/* For test.py's test of the shapes kept from run to run: a draw through a stipple pattern, a shape no other draw here
+   has, so that every later shape gets another number than in a run without it. The next clear takes its pixels away */
 static void draw_a_shape_of_its_own(void)
 {
 	static DWORD pattern[32];
@@ -83,7 +80,8 @@ static void draw_a_shape_of_its_own(void)
 	D3DDevice_SetRenderState(D3DRS_STIPPLEENABLE, 0);
 }
 
-/* Nothing to check yet, each cleared, as the device flips (the back buffer is the other memory after each present) */
+/* Three frames with a clear alone: the back buffer is the other of the device's two after each present, so each has
+   been cleared before the first check */
 static void present_first_frames(void)
 {
 	for (int i = 0; i < 3; i++)
@@ -97,46 +95,47 @@ static void check_counts(void)
 {
 	unsigned long counts[8];
 	port_backend_counts(counts);
-	/* where the host device blends, frame 10's blends are a few steps apart (its blend unit rounds in its own steps) */
+	/* (a host device's blend unit rounds in steps of its own) */
 	TEST_CHECK("pixel", "with the check, every presented frame's image was compared with the memory: none differed "
 		"by more than one step in a byte (but frame 10 where the host device blends)",
 		counts[6] == (g_checking ? (unsigned long)g_frames : 0) &&
 		counts[7] <= (g_checking && !port_vulkan_blending_shapes() ? 1u : 0u));
 }
 
-/* The backend's pixel stage: with the backend on every draw through the pixel stage is the backend's, none left to the
-   software path: the shadow map's two quads and the light passes' casters, whose colour target lies over their depth
-   buffer with the colour writes off, are drawn in the depth buffer's pass alone (as are the visibility tests' three
-   draws, which write no colour either), and the eight reads of the depth texture are the backend's, its shaders
-   comparing each texel; only frame 5's off-grid glyphs one step apart, and those only where the host device blends
-   (none where the shaders blend themselves) */
+/* With the backend on every draw is the backend's own, and none is left to the software path. Twelve of them write no
+   colour and are drawn in the depth buffer's pass alone; a card that does not count exactly leaves two of these, the
+   visibility tests' own, to the software path. Frame 5's glyphs off the pixel grid may be one step apart, and only
+   where the host device blends */
 static void check_pixel_stage(void)
 {
-	unsigned long c[PORT_VULKAN_PIXEL_COUNTS];
-	unsigned long blending = port_vulkan_blending_shapes();
-	port_vulkan_pixel_counts(c);
-	unsigned long left = c[PORT_VKP_SHADER] + c[PORT_VKP_TEXTURE] + c[PORT_VKP_DEPTH] + c[PORT_VKP_OTHER];
+	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];
+	unsigned long blending_shapes = port_vulkan_blending_shapes();
+	port_vulkan_pixel_counts(counts);
+	unsigned long left = counts[PORT_VKP_SHADER] + counts[PORT_VKP_TEXTURE] + counts[PORT_VKP_DEPTH] +
+		counts[PORT_VKP_OTHER];
 	TEST_CHECK("pixel", g_drawing ? "the backend drew every draw through the pixel stage (textures, programs, "
 		"blends, the alpha, depth and stencil tests, 1/w, the shadow compare), leaving none to the software path; "
 		"the twelve draws that write no colour in the depth buffer's pass alone: the shadow map's two quads and the "
 		"light passes' seven caster draws (their colour target over their depth buffer) and the visibility "
 		"tests' three (two of these are the software path's where the card does not count exactly)" :
 		"without the backend no draw goes through its pixel stage",
-		g_drawing ? c[PORT_VKP_DRAWN] > 50 && left == (g_counting ? 0u : 2u) &&
-			c[PORT_VKP_DEPTH_ONLY] == (g_counting ? 12u : 10u) : c[PORT_VKP_DRAWN] == 0 && c[PORT_VKP_DEPTH_ONLY] == 0);
+		g_drawing ? counts[PORT_VKP_DRAWN] > 50 && left == (g_counting ? 0u : 2u) &&
+			counts[PORT_VKP_DEPTH_ONLY] == (g_counting ? 12u : 10u) :
+			counts[PORT_VKP_DRAWN] == 0 && counts[PORT_VKP_DEPTH_ONLY] == 0);
 	TEST_CHECK("pixel", "with the check, the frames one step apart in more than a few pixels: frame 5's alone "
 		"where the host device blends, none where the shaders blend themselves; "
 		"no depth buffer a depth step apart (the test's depths come out exact)",
-		c[PORT_VKP_FRAMES_ONE_STEP] == (g_checking && !blending ? 1u : 0u) &&
-			c[PORT_VKP_DEPTH_ONE_STEP] == 0);
+		counts[PORT_VKP_FRAMES_ONE_STEP] == (g_checking && !blending_shapes ? 1u : 0u) &&
+			counts[PORT_VKP_DEPTH_ONE_STEP] == 0);
 	printf("backend pixel stage: %lu draws (%lu in the depth buffer's pass alone), %lu left to the software "
 		"path, %lu texture images, %lu uploads, %lu pipelines; checked pixels one step apart %lu, "
-		"two to four %lu, more %lu\n", c[PORT_VKP_DRAWN], c[PORT_VKP_DEPTH_ONLY], left, c[PORT_VKP_TEXTURES_MADE], c[PORT_VKP_UPLOADS], c[PORT_VKP_PIPELINES],
-		c[PORT_VKP_NEAR], c[PORT_VKP_SMALL], c[PORT_VKP_FAR]);
+		"two to four %lu, more %lu\n", counts[PORT_VKP_DRAWN], counts[PORT_VKP_DEPTH_ONLY], left,
+		counts[PORT_VKP_TEXTURES_MADE], counts[PORT_VKP_UPLOADS], counts[PORT_VKP_PIPELINES],
+		counts[PORT_VKP_NEAR], counts[PORT_VKP_SMALL], counts[PORT_VKP_FAR]);
 }
 
-/* The backend makes each shape of pixel stage drawn (the program's words, the texture modes, the alpha test, the depth
-   on w) into a host shader: the host device takes them all */
+/* The backend makes a host shader for each shape of the pixel stage (the program's words, the texture modes, the alpha
+   test, the depth on w). The host device must take them all */
 static void check_host_shaders(void)
 {
 	unsigned long shaders[3];
@@ -147,32 +146,34 @@ static void check_host_shaders(void)
 	printf("pixel stage shapes made into host shaders: %lu (refused %lu)\n", shaders[0], shaders[1]);
 }
 
-/* what test.py holds the runs' work against: a line of numbers for each */
+/* The numbers test.py compares between the runs (frame_tests.py's COUNTED), a line for each subject */
 static void print_counts(void)
 {
 	unsigned long counts[5] = {0, 0, 0, 0, 0};
 	unsigned long long textures[4] = {0, 0, 0, 0};
 	/* the shapes with the early depth test */
 	printf("early depth shapes %lu\n", port_vulkan_depth_reading_shapes());
-	/* the swizzled targets' copies into rows made in the software path's queue, and the frame file's frames copied there */
+	/* the copies made in the software path's queue: of swizzled targets into rows, of frames for the frame file;
+	   and with the copies' check, those compared and those that differ */
 	port_queued_copy_counts(counts);
 	printf("queued copies %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3]);
-	/* the locks and busy tests that waited for their memory's queued draws alone, with the check compared, and different */
+	/* the locks and busy tests that waited for their own memory's queued draws alone; and with that check, those
+	   compared and those that differ */
 	port_resource_wait_counts(counts);
 	printf("resource waits %lu %lu %lu\n", counts[0], counts[1], counts[2]);
-	/* the draws made from their triangles' places */
+	/* the draws made from their triangles' places (port_target_places_counts) */
 	port_target_places_counts(counts);
 	printf("places %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
-	/* the shapes kept from run to run */
+	/* the shapes kept from run to run (port_vulkan_shapes_counts) */
 	port_vulkan_shapes_counts(counts);
 	printf("shapes %lu %lu %lu %lu %lu\n", counts[0], counts[1], counts[2], counts[3], counts[4]);
-	/* the textures' images: made of bytes, of four floats, fillings of bytes, made again of floats; and images of
-	   fours, their fillings */
+	/* the textures' images: made of bytes, made of four floats, the fillings of bytes, those made again of floats;
+	   then the images of fours and their fillings */
 	port_vulkan_texture_byte_counts(textures);
 	printf("texture bytes %llu %llu %llu %llu\n", textures[0], textures[1], textures[2], textures[3]);
 	port_vulkan_texture_four_counts(textures);
 	printf("texture fours %llu %llu\n", textures[0], textures[1]);
-	/* whether the shaders read the triangle's flat numbers from their subgroup's first lane, and the subgroup's lanes then */
+	/* whether the shaders read a triangle's flat numbers from their subgroup's first lane, and its lanes if so */
 	printf("first lane %d %lu\n", port_vulkan_first_lane(), port_vulkan_subgroup_lanes());
 }
 
@@ -184,7 +185,7 @@ int main()
 		return 1;
 	}
 	if (!make_font())
-		return 1;
+		return test_end();
 	if (getenv("PIXEL_TEST_SHAPE_FIRST"))
 		draw_a_shape_of_its_own();
 	present_first_frames();

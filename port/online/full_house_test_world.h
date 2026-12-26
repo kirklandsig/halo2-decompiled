@@ -3,23 +3,22 @@
    gate). full_house_test.cpp includes this file and nothing else does.
 
    A session gives each such object a number that every copy knows it by
-   (s_object's network_entity_index, include/simulation_objects.h), so what
-   two copies say of one can be laid side by side. Twice a second each copy
-   writes down, for each that it has, where it is, or for a machine how far
-   its two motions have come (0 to 1): DIR/NAME-world, a line each: the clock
-   all copies share, the number, the object's type, three values, and 0
-   for a crate on a rim, else 1; the last line is when it stopped looking, with
-   -1 for the number. The players'
-   grenades push vehicles and crates about, and nobody gets in: who drives is
-   the game test's part.
+   (network_entity_index, include/simulation_objects.h), so what two copies say
+   of one can be laid side by side. Twice a second each copy writes down a line
+   for each that it has (DIR/NAME-world): the clock all copies share, the
+   number, the object's type, three values, and 0 for a crate on a rim, else 1.
+   The values are its place, or a machine's power and position (0 to 1). The
+   last line has -1 for the number, and the clock when the copy stopped looking.
+   The players' grenades push vehicles and crates about. Nobody gets in here:
+   who drives is the part of full_house_test_board.h and _drive.h.
 
    With PORT_TEST_SWITCH 1 a player also uses the map's switch (a control: one
-   map has one, and it opens a gate, once in a round). The host puts one before
-   it, in each game one of the next machine, the first client's in the first; the
-   player's own copy turns to it and presses X, and the game does the rest: a
-   client's press goes to the host as an event of its own (c_device_touch_event,
-   0xa4540), and the host sends back how far the switch's group of machines is
-   to go. */
+   map has one, and it opens a gate, once in a round). The host puts a player
+   before it, of the first client in the first game and of the next machine in
+   each later one. That player's own copy turns to the switch and presses X, and
+   the game does the rest: a client's press goes to the host as an event of its
+   own (c_device_touch_event, 0xa4540), and the host sends back how far the
+   switch's group of machines is to go. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_WORLD_H
 
@@ -27,8 +26,23 @@
 
 enum
 {
-	WORLD_NOTES = 250000,
-	WORLD_EVERY = 500
+	WORLD_NOTES = 250000,	/* the room for lines */
+	WORLD_EVERY = 500	/* milliseconds */
+};
+
+/* the bytes at which the fields read here lie in an object's data
+   (s_object_view of include/simulation_objects.h, s_machine of
+   machine_object_type.cpp, s_control_object_view of device_control.cpp) */
+enum
+{
+	OBJECT_PARENT = 0x14,		/* what it hangs on, or NONE */
+	OBJECT_MIDDLE = 0x30,		/* of the ball around it */
+	OBJECT_PLACE = 0x64,
+	OBJECT_TYPE = 0xaa,		/* _object_kind_* */
+	OBJECT_NUMBER = 0xd4,		/* the session's, or NONE */
+	MACHINE_POWER = 0x134,
+	MACHINE_POSITION = 0x140,
+	CONTROL_GROUP = 0x13c		/* the group of machines that a switch moves, or NONE */
 };
 
 static struct { unsigned int clock; long number; long type; real value[3]; bool on_ground; } world_notes[WORLD_NOTES];
@@ -45,12 +59,14 @@ static void world_anew(void)
    sides: one on the rim of a pit may tip over */
 static bool world_on_ground(long thing, const real *at)
 {
-	bool all = ground_under(thing, at[0], at[1], at[2], 1.0f);
+	bool all = ground_below(thing, at[0], at[1], at[2], 1.0f);
 	for (long side = 0; all && side < 4; side++)
-		all = ground_under(thing, at[0] + (side == 0 ? 0.4f : side == 1 ? -0.4f : 0.0f), at[1] + (side == 2 ? 0.4f : side == 3 ? -0.4f : 0.0f), at[2], 1.0f);
+		all = ground_below(thing, at[0] + (side == 0 ? 0.4f : side == 1 ? -0.4f : 0.0f),
+			at[1] + (side == 2 ? 0.4f : side == 3 ? -0.4f : 0.0f), at[2], 1.0f);
 	return all;
 }
 
+/* one frame in the map: twice a second a line for each object */
 static void world_frame(void)
 {
 	unsigned int now = port_link_test_shared_milliseconds();
@@ -63,11 +79,11 @@ static void world_frame(void)
 		byte *object = *(word *)header ? *(byte **)(header + 8) : NULL;
 		if (!object)
 			continue;
-		long type = object[0xaa], number = *(long *)(object + 0xd4);
+		long type = object[OBJECT_TYPE], number = *(long *)(object + OBJECT_NUMBER);
 		bool machine = type == _object_kind_machine || type == _object_kind_control;
 		bool item = type == _object_kind_weapon || type == _object_kind_equipment;
 		/* one that hangs on another, or that the session does not know, is left out */
-		if (number == NONE || *(long *)(object + 0x14) != NONE ||
+		if (number == NONE || *(long *)(object + OBJECT_PARENT) != NONE ||
 			!(machine || item || type == _object_kind_vehicle || type == _object_kind_crate || type == _object_kind_scenery))
 			continue;
 		world_notes[world_note_count].clock = now;
@@ -76,13 +92,12 @@ static void world_frame(void)
 		world_notes[world_note_count].on_ground = true;
 		if (machine)
 		{
-			/* s_machine, machine_object_type.cpp */
-			world_notes[world_note_count].value[0] = *(real *)(object + 0x134);
-			world_notes[world_note_count].value[1] = *(real *)(object + 0x140);
+			world_notes[world_note_count].value[0] = *(real *)(object + MACHINE_POWER);
+			world_notes[world_note_count].value[1] = *(real *)(object + MACHINE_POSITION);
 			world_notes[world_note_count].value[2] = 0.0f;
 		}
 		else
-			memcpy(world_notes[world_note_count].value, object + 0x64, sizeof(world_notes[0].value));
+			memcpy(world_notes[world_note_count].value, object + OBJECT_PLACE, sizeof(world_notes[0].value));
 		if (type == _object_kind_crate)
 			world_notes[world_note_count].on_ground = world_on_ground((long)(((dword)*(word *)header << 16) | (dword)i),
 				world_notes[world_note_count].value);
@@ -111,24 +126,36 @@ bool voice_player_is_alive(long player_index);
 
 enum
 {
+	/* milliseconds */
 	SWITCH_TURN = 700,	/* a player before it looks at it for so long, */
 	SWITCH_PRESS = 400,	/* holds X for so long, */
-	SWITCH_WAIT = 3000	/* and so long after the press the group has moved */
+	SWITCH_WAIT = 3000,	/* and stands there for so long more, while the group moves */
+
+	/* a group of machines in the game's table of them (s_control_group_view, device_control.cpp) */
+	GROUP_SIZE = 12,
+	GROUP_VALUE = 4		/* how far it is to go, 0 to 1 */
 };
 static bool switch_asked;	/* PORT_TEST_SWITCH */
 static long switch_presses;	/* by this copy's players in this game, */
 static long switch_answers;	/* and those after which the group moved here */
 static long switch_moves;	/* how often it went the other way here, whoever pressed */
-static struct { unsigned int since; unsigned int pressed; bool pressing; bool done; bool before; } switch_visit[4];
-static long switch_was = NONE;
+static struct
+{
+	unsigned int since;	/* when the player came before the switch, or 0 */
+	bool done;		/* it has pressed X since then */
+	bool pressed;		/* and the group has not moved yet, */
+	bool before;		/* which was so when it pressed (switch_is_on) */
+} switch_visit[4];		/* for each local player */
+static long switch_was = NONE;	/* switch_is_on in the last frame */
 
+/* the map's switch: its object's data, and in control its handle; or NULL */
 static byte *switch_find(long *control)
 {
 	for (long i = 0; g_object_headers && i < g_object_headers->maximum_count; i++)
 	{
 		byte *header = g_object_headers->data + i * g_object_headers->size;
 		byte *object = *(word *)header ? *(byte **)(header + 8) : NULL;
-		if (!object || object[0xaa] != _object_kind_control || *(long *)(object + 0x13c) == NONE)
+		if (!object || object[OBJECT_TYPE] != _object_kind_control || *(long *)(object + CONTROL_GROUP) == NONE)
 			continue;
 		*control = (long)(((dword)*(word *)header << 16) | (dword)i);
 		return object;
@@ -140,7 +167,7 @@ static byte *switch_find(long *control)
    (control_activate, 0x11ba50) */
 static bool switch_is_on(const byte *control)
 {
-	return *(real *)(g_device_groups.groups->data + (*(long *)(control + 0x13c) & 0xffff) * 12 + 4) > 0.5f;
+	return *(real *)(g_device_groups.groups->data + (*(long *)(control + CONTROL_GROUP) & 0xffff) * GROUP_SIZE + GROUP_VALUE) > 0.5f;
 }
 
 /* a place on the ground from which a player who looks at the switch can use
@@ -152,7 +179,7 @@ static bool switch_place(real *place)
 	byte *object = switch_find(&control);
 	if (!object || !device_can_be_operated(control))
 		return false;
-	const real *centre = (const real *)(object + 0x30);
+	const real *centre = (const real *)(object + OBJECT_MIDDLE);
 	for (long k = 0; k < 48; k++)
 	{
 		double angle = (double)(k % 16) * 0.3926991;
@@ -164,7 +191,7 @@ static bool switch_place(real *place)
 			continue;
 		along.i = centre[0] - place[0];
 		along.j = centre[1] - place[1];
-		along.k = centre[2] - place[2] - 0.62f;
+		along.k = centre[2] - place[2] - EYES;
 		if (control_is_usable_from_direction(control, &along) && kill_volume_at(place) == NONE)
 			return true;
 	}
@@ -179,16 +206,16 @@ static void switch_pad(long local, s_pad_state *pad)
 	real at[3];
 	byte *object = switch_asked ? switch_find(&control) : NULL;
 	bool here = object && player != NONE && player_unit_position(player & 15, at) && voice_player_is_alive(player & 15) &&
-		separation(at, (const real *)(object + 0x30)) < 1.3f;
+		separation(at, (const real *)(object + OBJECT_MIDDLE)) < 1.3f;
 	if (switch_visit[local].pressed && object && switch_is_on(object) != switch_visit[local].before)
 	{
 		switch_answers++;
-		switch_visit[local].pressed = 0;
+		switch_visit[local].pressed = false;
 	}
 	if (!here)
 	{
 		switch_visit[local].since = 0;
-		switch_visit[local].done = switch_visit[local].pressing = false;
+		switch_visit[local].done = false;
 		return;
 	}
 	if (!switch_visit[local].since)
@@ -196,11 +223,11 @@ static void switch_pad(long local, s_pad_state *pad)
 	unsigned int since = now - switch_visit[local].since;
 	if (since > SWITCH_TURN + SWITCH_PRESS + SWITCH_WAIT)
 		return;		/* and it runs on */
-	const real *centre = (const real *)(object + 0x30);
+	const real *centre = (const real *)(object + OBJECT_MIDDLE);
 	vector3f along;
 	along.i = centre[0] - at[0];
 	along.j = centre[1] - at[1];
-	along.k = centre[2] - at[2] - 0.62f;
+	along.k = centre[2] - at[2] - EYES;
 	real length = sqrtf(along.i * along.i + along.j * along.j + along.k * along.k);
 	along.i /= length;
 	along.j /= length;
@@ -213,14 +240,14 @@ static void switch_pad(long local, s_pad_state *pad)
 	if (!switch_visit[local].done)
 	{
 		switch_visit[local].done = true;
-		switch_visit[local].pressed = marked(now);
+		switch_visit[local].pressed = true;
 		switch_visit[local].before = switch_is_on(object);
 		switch_presses++;
 	}
-	pad->analog[2] = 255;		/* X */
+	pad->analog[PAD_USE] = 255;
 }
 
-/* a player of the machine whose turn it is */
+/* for objective_put_somebody: a player of the machine whose turn it is */
 static bool switch_takes(long player, long)
 {
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
@@ -228,6 +255,8 @@ static bool switch_takes(long player, long)
 	return players && s && s->member_count > 0 && players[player].member_index == (voice_get_host_member() + house_game) % s->member_count;
 }
 
+/* one frame in the map: whether the group went the other way, and on the host
+   the next player before the switch */
 static void switch_frame(void)
 {
 	long control;

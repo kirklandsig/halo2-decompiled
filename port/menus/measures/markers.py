@@ -18,9 +18,8 @@ DRAWS_FOR, DRAWS_MOST = "game_engine_render_hud_for_player", 0x40
 
 
 def marker_due(engine, value, side, state, carrier, own):
-    """Whether a player of side OWN has a marker over a thing of SIDE (c_game_engine_markers' and
-    c_ball_possession_engine's draw_player_hud), with the type's setting at VALUE: STATE has the thing's bits, CARRIER
-    the side of who carries it, or None."""
+    """Whether draw_player_hud should show the objective marker to team OWN under setting VALUE.
+    SIDE owns the objective, STATE holds its flags and CARRIER is the carrier's team or None."""
     away = bool(state & FLAG_AWAY)
     if engine == ODDBALL:
         return value == 0 and carrier != own or value == 1 and carrier is None
@@ -31,16 +30,16 @@ def marker_due(engine, value, side, state, carrier, own):
             return value != 3
         return value in (1, 2) if engine == CTF else value == 0 or value == 2 and bool(state & ARMED)
     if (side == own) == (engine == ASSAULT):
-        return True                 # (what a player's own side is to take)
+        return True                 # The opposing team's flag or the viewer's own team's bomb.
     if engine == CTF:
         return value == 1 or value == 0 and away and carrier is None or value == 2 and away
     return value == 0 or value == 1 and away and carrier is None or value == 2 and bool(state & ARMED)
 
 
 def stack_ends(lines, look):
-    """Where a game's stacks end, from the LINES of its memory's list and LOOK(address, size): on Linux the program's
-    own, which the system names; in the Windows program that of every thread, by the thread's own record (at the start
-    of a page: +4 where its stack ends, +8 how far it is used, +0x18 the record's own place)."""
+    """Return sorted stack tops from /proc/PID/maps LINES and the memory reader LOOK(address, size).
+    Linux labels the main stack [stack]. For Windows threads, look for a record at a page boundary
+    with the stack top at +4, a lower stack address at +8 and the record's own address at +0x18."""
     out = set()
     for line in lines:
         words = line.split()
@@ -68,17 +67,16 @@ def stacks(probe):
 
 
 def drawn_for(raw, at, code):
-    """The gamepad of the player for whom the record at AT of the stack's end RAW was made, or None: what the function
-    at CODE (DRAWS_FOR) gave the call that made it, which lies next to the place that call returns to."""
+    """Return the local player number for the marker at offset AT in RAW, or None.
+    Find a return address inside DRAWS_FOR, which starts at CODE. The next word is its player argument."""
     words = struct.unpack_from("<%dI" % ((len(raw) - at) // 4), raw, at)
     return next((player for back, player in zip(words, words[1:]) if code <= back < code + DRAWS_MOST), None)
 
 
 def find_records(probe, records, seconds):
-    """Reads the ends of the game's stacks over and over for so many real SECONDS: ({the number of a record made for
-    the probe's player: where it stood}, the readings). A record is there only while its marker is drawn, a small part
-    of each picture's time, and the players of one screen have theirs in the same place, one after another. One thread
-    draws them all: once the run has found a marker, only that thread's stack is read, which is many times quicker."""
+    """Search for RECORDS for up to SECONDS of real time. Return ({record index: address}, scan count).
+    Markers exist briefly, and local players reuse the same stack space. Check which player each match
+    belongs to. Once a match identifies the drawing thread, scan only its stack."""
     found, count, end = {}, 0, time.time() + seconds
     while time.time() < end and len(found) < len(records):
         count += 1
@@ -95,9 +93,9 @@ def find_records(probe, records, seconds):
 
 
 def watch_markers(probe, seconds):
-    """For so many SECONDS: over which flags, bombs and balls the game draws a marker for the step's player. It
-    builds the marker's record on its stack just before it draws it, once a picture, and the runner reads the stack as
-    fast as it can: none is there where none is drawn. That proves nothing before the run has found its first marker."""
+    """Watch the player's objective markers for SECONDS of game time and check them against the variant.
+    A visible marker must appear in more than one sample. A missing marker counts as evidence only
+    once this run has found the drawing thread."""
     me = player_at(probe)
     seen, looks, reads, asks, start = {}, 0, 0, {}, probe.tick
     while probe.tick < start + seconds * TICKS:
@@ -112,7 +110,8 @@ def watch_markers(probe, seconds):
                              slot_state(probe, side)[0] if engine != ODDBALL else 0, carrier, own)
             asks.setdefault(thing, set()).add((side, due))
             things.append(thing)
-        # (b0 and b1, the label's number, the place, then these four)
+        # Match s_marker_list through its position. None skips an unknown byte or a coordinate byte.
+        # The packed suffix holds base height, maximum lift, screen height offset and object index.
         first = [1, 0, None, None, 1, 0, 0, 0] + [None] * 12
         found, count = (find_records(
             probe, [(first, struct.pack("<3fi", MARK_HEIGHT[engine], 0.1, 0.0, thing)) for thing in things], 0.25)

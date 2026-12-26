@@ -4,9 +4,10 @@
    A small library put in front of the host's C library in a run of the Linux
    program (LD_PRELOAD; it is 32-bit, as the program is). It counts every step
    that changes something in one folder, the drive of the saves: a folder or
-   a file made, bytes written, a length set, a file synced to the disk, closed
-   after writing, deleted or renamed. The steps come in the same order in
-   every run of one script on one set of saves, so a step has a number.
+   a file made, bytes written, a length set, room on the disk taken, a file
+   synced to the disk, closed after writing, deleted or renamed. The steps come
+   in the same order in every run of one script on one set of saves, so a step
+   has a number.
 
      HALO2_MENUS_DISK       the folder (without it the library does nothing)
      HALO2_MENUS_DISK_LOG   a file: a line for each step, its number, what it
@@ -19,9 +20,10 @@
                             A step that needs room fails, and no room is free
      HALO2_MENUS_DISK_STOP  a step's number: the program is killed before it
 
-   A length set to more than a file has takes room on the console and none on
-   most of a PC's file systems, so it still succeeds on a full disk here, as
-   it does there. Nothing is written outside the folders named. */
+   A length set to more than a file has takes no room on most of a PC's file
+   systems, so it succeeds on a full disk here too. The room that the runtime
+   then asks for (fallocate) is what fails. Nothing is written outside the
+   folders named. */
 
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -40,8 +42,8 @@
 #include <time.h>
 #include <unistd.h>
 
-#define FILES 4096
-#define PLACE 1024
+#define FILES 4096 /* descriptors that can have a place */
+#define PLACE 1024 /* the longest place, as the runtime's paths */
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static const char *root, *keep;
@@ -58,6 +60,7 @@ static int (*real_rmdir)(const char *);
 static int (*real_unlink)(const char *);
 static int (*real_rename)(const char *, const char *);
 static int (*real_ftruncate)(int, off64_t);
+static int (*real_fallocate)(int, int, off64_t, off64_t);
 static int (*real_fsync)(int);
 static int (*real_statvfs)(const char *, struct statvfs64 *);
 
@@ -67,7 +70,8 @@ static int number_of(const char *name)
 	return value ? atoi(value) : 0;
 }
 
-static void begin(void)
+/* the settings and the C library's own calls, looked up at the first call */
+static void get_ready(void)
 {
 	const char *log;
 	pthread_mutex_lock(&lock);
@@ -82,6 +86,7 @@ static void begin(void)
 		*(void **)&real_unlink = dlsym(RTLD_NEXT, "unlink");
 		*(void **)&real_rename = dlsym(RTLD_NEXT, "rename");
 		*(void **)&real_ftruncate = dlsym(RTLD_NEXT, "ftruncate64");
+		*(void **)&real_fallocate = dlsym(RTLD_NEXT, "fallocate64");
 		*(void **)&real_fsync = dlsym(RTLD_NEXT, "fsync");
 		*(void **)&real_statvfs = dlsym(RTLD_NEXT, "statvfs64");
 		root = getenv("HALO2_MENUS_DISK");
@@ -140,10 +145,10 @@ static void copy_folder(const char *from, const char *to)
 		closedir(folder);
 }
 
-/* One step begins, with the lock held until ends(): its number is counted,
+/* A step begins, with the lock held until step_ends(): its number is counted,
    the saves are kept as they are, and the program is killed if it is the
    step to stop at. Gives 1 when the disk is full by now. */
-static int begins(void)
+static int step_begins(void)
 {
 	pthread_mutex_lock(&lock);
 	step++;
@@ -157,14 +162,16 @@ static int begins(void)
 	{
 		char line[64];
 		int n = snprintf(line, sizeof(line), "%d\tstopped\t-\t0\t0\t0\n", step);
-		if (log_file >= 0 && real_write(log_file, line, (size_t)n) < 0)
-			errno = 0;
+		if (log_file >= 0)
+			real_write(log_file, line, (size_t)n);
 		kill(getpid(), SIGKILL);
 	}
 	return full && step >= full;
 }
 
-static void ends(const char *what, const char *place, long long size, long long answer)
+/* The step is done: its line for the log, and the lock is free again. errno
+   stays what the step left. */
+static void step_ends(const char *what, const char *place, long long size, long long answer)
 {
 	int e = errno;
 	char line[PLACE * 2];
@@ -173,8 +180,8 @@ static void ends(const char *what, const char *place, long long size, long long 
 	clock_gettime(CLOCK_MONOTONIC, &now);
 	n = snprintf(line, sizeof(line), "%d\t%s\t%s\t%lld\t%s\t%lld\n", step, what, place, size,
 		answer < 0 ? strerror(e) : "0", now.tv_sec * 1000LL + now.tv_nsec / 1000000);
-	if (log_file >= 0 && real_write(log_file, line, (size_t)n) < 0)
-		errno = 0;
+	if (log_file >= 0)
+		real_write(log_file, line, (size_t)n);
 	pthread_mutex_unlock(&lock);
 	errno = e;
 }
@@ -191,11 +198,11 @@ int open64(const char *path, int flags, ...)
 		mode = (mode_t)va_arg(more, int);
 		va_end(more);
 	}
-	begin();
+	get_ready();
 	place = (flags & O_ACCMODE) == O_RDONLY ? NULL : place_of(path);
 	if (!place)
 		return real_open(path, flags, mode);
-	if (begins() && (flags & O_CREAT) && access(path, F_OK) != 0)
+	if (step_begins() && (flags & O_CREAT) && access(path, F_OK) != 0)
 	{
 		errno = ENOSPC;
 		file = -1;
@@ -207,14 +214,14 @@ int open64(const char *path, int flags, ...)
 		free(places[file]);
 		places[file] = strdup(place);
 	}
-	ends(flags & O_TRUNC ? "open anew" : flags & O_CREAT ? "open or make" : "open", place, 0, file);
+	step_ends(flags & O_TRUNC ? "open anew" : flags & O_CREAT ? "open or make" : "open", place, 0, file);
 	return file;
 }
 
 /* the place a file open for writing has in the folder, or NULL */
 static const char *written_place(int file)
 {
-	begin();
+	get_ready();
 	return root_length && file >= 0 && file < FILES ? places[file] : NULL;
 }
 
@@ -241,7 +248,7 @@ ssize_t write(int file, const void *bytes, size_t size)
 	ssize_t n;
 	if (!place)
 		return real_write(file, bytes, size);
-	if (begins())
+	if (step_begins())
 	{
 		n = room_for(file, size, lseek64(file, 0, SEEK_CUR));
 		if (n > 0)
@@ -249,7 +256,7 @@ ssize_t write(int file, const void *bytes, size_t size)
 	}
 	else
 		n = real_write(file, bytes, size);
-	ends("write", place, (long long)size, n);
+	step_ends("write", place, (long long)size, n);
 	return n;
 }
 
@@ -259,7 +266,7 @@ ssize_t pwrite64(int file, const void *bytes, size_t size, off64_t at)
 	ssize_t n;
 	if (!place)
 		return real_pwrite(file, bytes, size, at);
-	if (begins())
+	if (step_begins())
 	{
 		n = room_for(file, size, at);
 		if (n > 0)
@@ -267,7 +274,7 @@ ssize_t pwrite64(int file, const void *bytes, size_t size, off64_t at)
 	}
 	else
 		n = real_pwrite(file, bytes, size, at);
-	ends("write", place, (long long)size, n);
+	step_ends("write", place, (long long)size, n);
 	return n;
 }
 
@@ -277,9 +284,26 @@ int ftruncate64(int file, off64_t size)
 	int answer;
 	if (!place)
 		return real_ftruncate(file, size);
-	begins();
+	step_begins();
 	answer = real_ftruncate(file, size);
-	ends("set length", place, (long long)size, answer);
+	step_ends("set length", place, (long long)size, answer);
+	return answer;
+}
+
+int fallocate64(int file, int mode, off64_t at, off64_t size)
+{
+	const char *place = written_place(file);
+	int answer;
+	if (!place)
+		return real_fallocate(file, mode, at, size);
+	if (step_begins() && room_for(file, (size_t)size, at) < (ssize_t)size)
+	{
+		errno = ENOSPC;
+		answer = -1;
+	}
+	else
+		answer = real_fallocate(file, mode, at, size);
+	step_ends("take room", place, (long long)size, answer);
 	return answer;
 }
 
@@ -289,9 +313,9 @@ int fsync(int file)
 	int answer;
 	if (!place)
 		return real_fsync(file);
-	begins();
+	step_begins();
 	answer = real_fsync(file);
-	ends("sync", place, 0, answer);
+	step_ends("sync", place, 0, answer);
 	return answer;
 }
 
@@ -301,10 +325,10 @@ int close(int file)
 	int answer;
 	if (!place)
 		return real_close(file);
-	begins();
+	step_begins();
 	answer = real_close(file);
 	places[file] = NULL;
-	ends("close", place, 0, answer);
+	step_ends("close", place, 0, answer);
 	free((char *)place);
 	return answer;
 }
@@ -313,18 +337,18 @@ int mkdir(const char *path, mode_t mode)
 {
 	const char *place;
 	int answer;
-	begin();
+	get_ready();
 	place = place_of(path);
 	if (!place || access(path, F_OK) == 0)
 		return real_mkdir(path, mode);
-	if (begins())
+	if (step_begins())
 	{
 		errno = ENOSPC;
 		answer = -1;
 	}
 	else
 		answer = real_mkdir(path, mode);
-	ends("make folder", place, 0, answer);
+	step_ends("make folder", place, 0, answer);
 	return answer;
 }
 
@@ -332,13 +356,13 @@ int rmdir(const char *path)
 {
 	const char *place;
 	int answer;
-	begin();
+	get_ready();
 	place = place_of(path);
 	if (!place)
 		return real_rmdir(path);
-	begins();
+	step_begins();
 	answer = real_rmdir(path);
-	ends("remove folder", place, 0, answer);
+	step_ends("remove folder", place, 0, answer);
 	return answer;
 }
 
@@ -346,13 +370,13 @@ int unlink(const char *path)
 {
 	const char *place;
 	int answer;
-	begin();
+	get_ready();
 	place = place_of(path);
 	if (!place)
 		return real_unlink(path);
-	begins();
+	step_begins();
 	answer = real_unlink(path);
-	ends("delete", place, 0, answer);
+	step_ends("delete", place, 0, answer);
 	return answer;
 }
 
@@ -360,20 +384,20 @@ int rename(const char *from, const char *to)
 {
 	const char *place;
 	int answer;
-	begin();
+	get_ready();
 	place = place_of(from);
 	if (!place)
 		return real_rename(from, to);
-	begins();
+	step_begins();
 	answer = real_rename(from, to);
-	ends("rename", place, 0, answer);
+	step_ends("rename", place, 0, answer);
 	return answer;
 }
 
 int statvfs64(const char *path, struct statvfs64 *status)
 {
 	int answer;
-	begin();
+	get_ready();
 	answer = real_statvfs(path, status);
 	if (answer == 0 && root_length && full && step >= full && strncmp(path, root, root_length) == 0)
 		status->f_bavail = status->f_bfree = 0;

@@ -5,7 +5,7 @@
    out and knows the host's error numbers, its interfaces and its random
    source; the headset is voice_headset.c. Host code; besides those files only
    their Windows test (online_windows_test.c) and the PC check
-   (port/runtime/windows/pc_check.c) include this.
+   (port/runtime/windows/pc_check_network.c) include this.
 
    Every socket call of online_host.h that is not named here is defined
    by the host's part directly (open, connect, send and receive on a
@@ -121,8 +121,9 @@ void port_net_card_broadcast(struct port_net_card *card, int broadcasts);
 /* the host's: the cards, at most room of them: how many, or -1 when the host
    does not say */
 int port_net_host_cards(struct port_net_card *cards, int room);
-/* the hardware addresses of the cards that have an IPv4 address, 6 bytes
-   each, at most room of them: how many (0 when the host does not say) */
+/* the hardware addresses of the cards that have an IPv4 address (on Windows:
+   of every card that may have one), 6 bytes each, at most room of them: how
+   many (0 when the host does not say) */
 int port_net_host_hardware(unsigned char *addresses, int room);
 /* the address the system would send from to another one: 0 with it, or -1
    when there is no way there */
@@ -135,14 +136,16 @@ static __inline int port_net_host_way_out(unsigned char *from)
 	return port_net_host_way_to(far_host, from);
 }
 
-/* What a card is worth as the first of the machine's addresses, from its own
-   address, whether it can broadcast, and whether it is the one the system
-   sends to far hosts from; the first of the best is taken. (A search for games
-   goes out on all of them, and the machine's others are told beside this one,
-   so another machine finds it by any.) One that cannot broadcast (a private
-   network's tunnel) comes last, though the system may send everything through
-   it; then the way out, which is not a virtual machine's network; then an
-   address that was given, before one a card gave itself (169.254.x.y) */
+/* What a card is worth as the first of the machine's addresses; the first of
+   the best is taken. What counts, the weightiest first:
+   - whether it can broadcast: a private network's tunnel cannot, and comes
+     last though the system may send everything through it;
+   - whether it is the way out, the one the system sends to far hosts from: a
+     virtual machine's network is not;
+   - whether its address was given to it: one of 169.254.x.y a card gave
+     itself.
+   A search for games goes out on all the cards, and the machine's other
+   addresses are told beside this one, so another machine finds it by any. */
 static __inline int port_net_interface_worth(const unsigned char *own, int broadcasts, int way_out)
 {
 	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;
@@ -156,8 +159,8 @@ int port_net_holds_address(const unsigned char *address);
 /* An IPv4 address in dotted form: 1 with the 4 bytes (network order) when
    the text is four numbers of 0 to 255 with dots between them and nothing
    else, none with a zero in front; 0 when not. Here, and not in
-   online_host.c, for the PC check (port/runtime/windows/pc_check.c), which
-   links the Windows part without the shared one */
+   online_host.c, for the PC check (port/runtime/windows/pc_check_network.c),
+   which links the Windows part without the shared one */
 static __inline int port_net_host_ipv4(const char *text, unsigned char *address)
 {
 	unsigned char bytes[4];

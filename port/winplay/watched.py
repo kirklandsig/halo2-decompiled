@@ -1,7 +1,8 @@
-"""port/winplay/watched.py: what the watched values (--watch) did in a run: their table, their summary and the report's lines.
+"""port/winplay/watched.py: save --watch samples and summarise them for the run report.
 
-Three floats are taken for a point, whose path and jumps are told, or for a direction, whose angles are. For a second script
-the summary also says what each point and direction did in the span of each step, so that a step can be seen to have worked.
+Treat triples as directions if their lengths stay close to one, otherwise as points.
+Report angles for directions and paths and jumps for points. With --then, also summarise movement
+for each step of the second script across all rounds.
 """
 
 import json
@@ -10,10 +11,10 @@ import re
 from winplay.geometry import angles, distance, is_direction, turn
 from winplay.report_words import shown
 
-WATCH_MOVED = 0.05              # a point that went this far or more in a span moved in it
-WATCH_TURNED = 2.0              # a direction that turned this many degrees or more in a span turned in it
-WATCH_JUMP = 10.0               # a point that went this far between two reads jumped: a cut, a new view
-# the render camera holds these between two views: such a read is idle, counted apart and left out of the movement
+WATCH_MOVED = 0.05              # minimum distance for a moving read or a span with movement
+WATCH_TURNED = 2.0              # minimum change in either angle, in degrees, to count a turn
+WATCH_JUMP = 10.0               # distances this large or larger between reads count as jumps and add nothing to the path
+# The render camera holds this position and direction between views.
 WATCH_IDLE = ([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])
 THEN_HEAD_RE = re.compile(r"^# the second script(?:, round (\d+))?, from script second ")
 
@@ -29,8 +30,8 @@ def watch_cell(value):
 
 
 def write_watch_table(path, specs, samples):
-    """Each read's run second and its values. The second is kept to the millisecond: a read just after a step must stay in
-    that step's span when --report-only sums the table up again."""
+    """Write each sample's run time and values to the table.
+    Keep millisecond precision so --report-only assigns samples to the same steps as the original report."""
     with open(path, "w") as f:
         f.write("seconds\t" + "\t".join(s[0] for s in specs) + "\n")
         for second, values in samples:
@@ -56,16 +57,17 @@ def read_watch_table(path):
 # ---- the gamepad's steps as spans of the run
 
 def pad_spans(pad, copy=None):
-    """The gamepad's steps as spans: [(run second from, until the next step or None, the script copy's line, what it did, the
-    step of the second script or None)]. COPY: the script copy the run read."""
+    """Return (start, end, line number, action, second-script step) for each timed gamepad step.
+    Times are run seconds. Each span ends when the next step starts. The last has no end.
+    If copy names the script file the run read, look up its second-script steps with then_steps()."""
     steps = [(p["run second"], p["line"], p["what"]) for p in pad if "line" in p and "run second" in p]
     own, ends = then_steps(copy) if copy else {}, [s[0] for s in steps[1:]] + [None]
     return [(second, end, line, what, own.get(line)) for (second, line, what), end in zip(steps, ends)]
 
 
 def then_steps(copy):
-    """The second script's steps in a script copy, by its round headings: {line: (round, step, the step without its time)},
-    numbered from 1 in each round."""
+    """Map each line number in the copy that belongs to the second script to (round, step, text without the time).
+    Each round heading restarts the step count at 1."""
     got, rnd, step = {}, None, 0
     try:
         with open(copy) as f:
@@ -86,11 +88,15 @@ def then_steps(copy):
 # ---- the summary
 
 def watch_summary(specs, samples, spans, unread=0, where=None):
-    """What a run's watched values did: a row for each spec, and one for each step of the second script."""
-    def three(v):
+    """Summarise the samples by watch spec and by step of the second script."""
+    def is_vector(v):
         return isinstance(v, list)
-    idle = [any(map(three, vals)) and all(v in WATCH_IDLE for v in vals if three(v)) for _, vals in samples]
-    samples = [(s, [None if off and three(v) else v for v in vals]) for (s, vals), off in zip(samples, idle)]
+
+    # A sample is idle if it has at least one vector and all its vectors are camera defaults.
+    # Omit those vectors from the summary but keep the scalar readings.
+    idle = [any(map(is_vector, vals)) and all(v in WATCH_IDLE for v in vals if is_vector(v)) for _, vals in samples]
+    samples = [(s, [None if off and is_vector(v) else v for v in vals]) for (s, vals), off in zip(samples, idle)]
+
     rows = [spec_row(spec, [(s, v[i]) for s, v in samples if v[i] is not None], len(samples))
             for i, spec in enumerate(specs)]
     if any(idle):
@@ -108,7 +114,9 @@ def spec_row(spec, values, reads):
     changes = [s for (s, v), (_, before) in zip(values[1:], values) if v != before]
     row.update({"first": {"second": values[0][0], "value": values[0][1]},
                 "last": {"second": values[-1][0], "value": values[-1][1]}, "changes": len(changes),
-                "first change": changes[0] if changes else None, "distinct": len(set(json.dumps(v) for _, v in values))})
+                "first change": changes[0] if changes else None,
+                "distinct": len(set(json.dumps(v) for _, v in values))})
+
     points = [v for _, v in values]
     if not all(isinstance(v, list) and len(v) == 3 for v in points):
         return row
@@ -125,13 +133,14 @@ def spec_row(spec, values, reads):
 
 
 def step_rows(rows, samples, spans):
-    """For each step of the second script what each point and direction did in its spans: a point's path inside one, jumps
-    left out, and a direction's change from the first read to the last."""
+    """Group completed spans of at least one second by step number across rounds of the second script.
+    For each span, measure a point's path excluding jumps or a direction's change from first read to last."""
     got = {}
-    for start, end, _, what, own in spans:
-        if own is None or end is None or end - start < 1.0:
+    for start, end, _, what, script_step in spans:
+        if script_step is None or end is None or end - start < 1.0:
             continue
-        entry = got.setdefault(own[1], {"step": own[1], "line": own[2], "what": what, "spans": 0, "per spec": {}})
+        entry = got.setdefault(script_step[1], {"step": script_step[1], "line": script_step[2], "what": what,
+                                               "spans": 0, "per spec": {}})
         entry["spans"] += 1
         for i, row in enumerate(rows):
             values = [v[i] for s, v in samples if start <= s <= end and v[i] is not None]
@@ -145,6 +154,8 @@ def step_rows(rows, samples, spans):
                 cell["values"].append(round(sum(d for d in steps if d < WATCH_JUMP), 4))
             else:
                 cell["values"].append([round(x, 2) for x in turn(values[0], values[-1])])
+
+    # Combine each watch's measurements across the spans of the same step.
     kinds = dict((row["spec"], row.get("kind")) for row in rows)
     for entry in got.values():
         for spec, cell in entry["per spec"].items():
@@ -153,6 +164,7 @@ def step_rows(rows, samples, spans):
 
 
 def middle(values):
+    """Return the middle value in sorted order, choosing the higher of the two for an even count."""
     return sorted(values)[len(values) // 2]
 
 
@@ -169,47 +181,56 @@ def direction_cell(changes):
 
 # ---- the report's lines
 
-def watch_text(w):
-    base = w["where"].get("image base")
+def watch_text(summary):
+    """Return the report lines for a watch summary."""
+    base = summary["where"].get("image base")
     lines = ["", "Watched values (%d reads; %s):" % (
-        w["reads"], shown(base, "the image's process found at base %s", "the image's process not found"))]
-    if w.get("problem"):
-        lines.append("- %s" % w["problem"])
-    if w.get("missing"):
-        lines.append("- not in the image's map: %s" % ", ".join(w["missing"]))
-    lines += [spec_line(row) for row in w["specs"]]
-    steps, seen = w["second script steps"], [r for r in w["specs"] if r.get("kind")]
+        summary["reads"], shown(base, "the image's process found at base %s", "the image's process not found"))]
+    if summary.get("problem"):
+        lines.append("- %s" % summary["problem"])
+    if summary.get("missing"):
+        lines.append("- not in the image's map: %s" % ", ".join(summary["missing"]))
+    lines += [spec_line(row) for row in summary["specs"]]
+
+    steps, seen = summary["second script steps"], [r for r in summary["specs"] if r.get("kind")]
     if steps:
-        lines += ["", "The second script's steps (each span from the step to the next; a point's path inside it, a direction's "
-                  "change in degrees from its first read to its last):", "",
+        lines += ["", "The second script's steps (each span from the step to the next; a point's path inside it, "
+                  "a direction's change in degrees from its first read to its last):", "",
                   "| Step | Its line | Spans | %s |" % " | ".join("%s (%s)" % (r["spec"], r["kind"]) for r in seen),
                   "| --- | --- | --- | %s |" % " | ".join("---" for _ in seen)]
-        lines += ["| %d | `%s` | %d | %s |" % (entry["step"], entry["line"].replace("|", "/"), entry["spans"], " | ".join(
-            step_words(r["kind"], entry["per spec"].get(r["spec"])) for r in seen)) for entry in steps]
+        lines += ["| %d | `%s` | %d | %s |" % (
+            entry["step"], entry["line"].replace("|", "/"), entry["spans"],
+            " | ".join(step_words(r["kind"], entry["per spec"].get(r["spec"])) for r in seen))
+            for entry in steps]
     return lines
 
 
 def spec_line(row):
     """What one watched value did."""
-    text = "- %s: %d read, %d unread%s" % (row["spec"], row["read"], row["unread"], " (%d of them idle: a point of zeros or the "
-                                           "first axis, held between two views)" % row["idle"] if row.get("idle") else "")
+    text = "- %s: %d read, %d unread%s" % (
+        row["spec"], row["read"], row["unread"],
+        " (%d of them idle: a point of zeros or the first axis, held between two views)" % row["idle"]
+        if row.get("idle") else "")
     if row["read"]:
         text += ", %d distinct values, %d changes%s" % (
             row["distinct"], row["changes"], shown(row["first change"], " (the first at %.0f s)", ""))
     if row.get("kind") == "point":
-        text += "; a point: %.2f along its path (%d reads moving), %d jumps of %g or more, at most %.2f from its first value" % (
+        text += "; a point: %.2f along its path (%d reads moving), %d jumps of %g or more, " \
+                "at most %.2f from its first value" % (
             row["path"], row["moving reads"], row["jumps"], WATCH_JUMP, row["farthest from the first"])
     elif row.get("kind") == "direction":
         text += "; a direction: up-down angle from %.1f to %.1f degrees" % tuple(row["up-down angle range"])
     return text
 
 
-def step_words(kind, c):
+def step_words(kind, cell):
     """What one watched value did in the spans of one step."""
-    if not c:
+    if not cell:
         return "not read"
     if kind == "point":
         return "moved in %d of %d, median %.2f, most %.2f%s" % (
-            c["moved"], c["spans read"], c["median"], c["most"], ", %d jumps left out" % c["jumps"] if c["jumps"] else "")
+            cell["moved"], cell["spans read"], cell["median"], cell["most"],
+            ", %d jumps left out" % cell["jumps"] if cell["jumps"] else "")
     return "turned in %d of %d (up %d, down %d), median up-down %+.1f, turn %+.1f" % (
-        c["turned"], c["spans read"], c["up"], c["down"], c["up-down change, median"], c["turn change, median"])
+        cell["turned"], cell["spans read"], cell["up"], cell["down"],
+        cell["up-down change, median"], cell["turn change, median"])

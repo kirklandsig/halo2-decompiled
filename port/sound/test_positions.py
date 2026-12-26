@@ -17,13 +17,15 @@ FACINGS = {"ahead": (0.0, 0.0, 1.0), "turned": (1.0, 0.0, 0.0)}
 
 
 def known_sound(count):
-    """The test programs' sound: no sample is nothing, and every other one is below it"""
+    """Return the test programs' nonzero samples, alternating in sign and starting positive."""
     return [(-1 if i % 2 else 1) * (3000 + (i * 7919 & 0xffffffff) % 5000) for i in range(count)]
 
 
 def position_gains(at, forward, light):
-    """The gains of bins 6 to 9 for a source AT a place, for a listener who faces FORWARD: routing.c's operations in its own
-    order. LIGHT: with the game's selection"""
+    """Return gains for bins 6 to 9 in routing.c's order of calculation.
+    AT is the source position relative to the listener. FORWARD is the listener's facing direction.
+    LIGHT selects the game's light four-channel positional processing.
+    """
     x, y, z = (float(c) for c in at)
     distance = math.sqrt(x * x + y * y + z * z)
     rx = UP[1] * forward[2] - UP[2] * forward[1]
@@ -50,8 +52,9 @@ def on_two_speakers(front, rear):
 
 
 def played_gains(gains, width):
-    """position_gains' four as WIDTH speakers play them. Front and rear stand to each other alike on both sides, so either
-    side with any sound gives the scale for two"""
+    """Return the four bin gains adjusted for two or six speakers.
+    Both sides have the same front-to-rear ratio, so the louder side gives the stereo scale for both.
+    """
     if width == 6:
         return gains
     side = 6 if gains[6] + gains[8] > gains[7] + gains[9] else 7
@@ -72,7 +75,7 @@ def on_front(value, width):
 
 
 def sound_runs(recording):
-    """The stretches of a recording with any sound: (first frame, the frame after it)"""
+    """Return each run of non-silent frames as (first frame, exclusive end frame)."""
     runs, start = [], None
     for i in range(len(recording) + 1):
         loud = i < len(recording) and any(recording.frame(i))
@@ -162,10 +165,10 @@ def room_sends_part(bench, check):
         check(f"{label} ({len(POSITIONS)} positions, {SOUND_FRAMES} frames of the sound and of its reflection each)", problems)
 
 
-# Once the game has selected its positional processing, every gain that it moves glides in a straight line from where it is
-# to its new value. It takes as long as the voice's last move is old; a voice at rest for more than GLIDE_STILL frames of
-# the game or half a second takes one frame of the game, the frames between its last two commits. Either time is a block at
-# the least and half a second at the most.
+# In light mode a gain moves linearly from its current value to its target.
+# A glide normally lasts as long as the interval between moves. After more than GLIDE_STILL game frames
+# or half a second at rest, use the interval between the last two commits instead.
+# Clamp the duration to one mixer block at minimum and half a second at maximum.
 BLOCK = 256
 GLIDE_LEAST, GLIDE_MOST, GLIDE_STILL = BLOCK, 24000, 3
 
@@ -185,8 +188,10 @@ def glide_gain(start, end, back):
 
 
 class GlidingVoice:
-    """The gains of one voice (struct sound_glide). Each route has three paths, to the speakers or a bus and to the two rooms.
-    A path is [the pair of gains it set out from, the pair it goes to, the frames of its glide, those rendered]"""
+    """Model one voice's gains as in struct sound_glide.
+    Route i uses path 3*i for the speakers or a bus and the next two paths for the rooms.
+    Each path stores [starting gain pair, target gain pair, glide length in frames, frames rendered].
+    """
 
     def __init__(self, light):
         self.light = light
@@ -222,8 +227,9 @@ class GlidingVoice:
                    for path in range(3 * route, 3 * route + 3))
 
     def block(self, frame, frames, routes):
-        """A block of the mixer's. ROUTES: (number, bin, level, {path: its pair of gains now}). Gives each path's state at the
-        block's start"""
+        """Advance the voice by FRAMES starting at FRAME. Return the path states at the start of the block.
+        Each route supplies (route number, bin, level, {path: target gain pair}).
+        """
         if not self.light:
             return {path: (pair, pair, 0, 0) for _, _, _, pairs in routes for path, pair in pairs.items()}
         known = self.known if self.at == frame else set()
@@ -281,9 +287,10 @@ def glide_text(voice):
         if voice.glides else "no glide"
 
 
-# The moves of positions_test.c, each between two work calls: "moving" goes on every second call, with "turning" the listener
-# turns every fourth. "restarting" and "stopping" begin the sound anew every fourth, so the new place's gains hold from its
-# first frame. "pacing" moves at the program's own uneven pace: (a call's milliseconds, whether the voice moves before it).
+# "moving" changes position every two work calls. "turning" turns the listener every four.
+# Every four calls "restarting" replays the samples from the start, while "stopping" resumes where it stopped.
+# Both take the new position's gains immediately.
+# For "pacing", each entry gives the interval in ms and whether the voice moves before it.
 MOVE_STEPS, MOVE_STEP_FRAMES = 20, 960
 STEPS_AFTER_RESTART = 5
 TURNS = tuple(tuple(single(c) for c in facing) for facing in ((0, 0, 1), (1, 0, 0), (0, 0, -1), (-1, 0, 0), (0.6, 0, 0.8)))

@@ -1,7 +1,7 @@
-/* port/runtime/gamepad_halves_test.cpp: a gamepad in two halves on the Linux
-   backend (gamepad_evdev_halves.c). What each half reports is what the
-   kernel's own driver for them, hid-nintendo, gives it. The devices are
-   stand-ins (test_stand_in_pads.h). No such pad was at hand. */
+/* port/runtime/gamepad_halves_test.cpp tests how the Linux backend pairs
+   Joy-Con halves and reads them as one gamepad (gamepad_evdev_halves.c).
+   Stand-ins (test_stand_in_pads.h) supply the events that the kernel's
+   hid-nintendo driver would send. No real pad was available. */
 
 #include "test.h"
 #include "test_root.h"
@@ -27,10 +27,13 @@ static const kind g_right = { "the right half", 0x057e, 0x2007, 0x8001, RIGHT_KE
 		{RIGHT_X, -1, EV_ABS, ABS_RX, -32767}, {RIGHT_X, 1, EV_ABS, ABS_RX, 32767}, {RIGHT_Y, 1, EV_ABS, ABS_RY, -32767},
 		{RIGHT_Y, -1, EV_ABS, ABS_RY, 32767}, {NOTHING, 0, EV_KEY, BTN_MODE, 1}, {NOTHING, 0, EV_KEY, BTN_TL, 1},
 		{NOTHING, 0, EV_KEY, BTN_TL2, 1}} };
-/* the two in a charging grip have its number */
-static const kind g_grip_left = { "the left half in a grip", 0x057e, 0x200e, 0x8111, LEFT_KEYS, false, {STICK(ABS_X), STICK(ABS_Y)}, {} };
-static const kind g_grip_right = { "the right half in a grip", 0x057e, 0x200e, 0x8111, RIGHT_KEYS, false, {STICK(ABS_RX), STICK(ABS_RY)}, {} };
-/* and these are no halves */
+/* Both halves report the grip's product ID. Their controls tell them apart. */
+static const kind g_grip_left = { "the left half in a grip", 0x057e, 0x200e, 0x8111, LEFT_KEYS, false,
+	{STICK(ABS_X), STICK(ABS_Y)}, {} };
+static const kind g_grip_right = { "the right half in a grip", 0x057e, 0x200e, 0x8111, RIGHT_KEYS, false,
+	{STICK(ABS_RX), STICK(ABS_RY)}, {} };
+
+/* Each pad below can play alone. */
 #define WHOLE_KEYS {BTN_A, BTN_B, BTN_X, BTN_Y, BTN_TL, BTN_TR, BTN_SELECT, BTN_START, BTN_THUMBL, BTN_THUMBR}
 static const kind g_whole = { "a whole gamepad", 0x045e, 0x028e, 0x0114, WHOLE_KEYS, false,
 	{STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX), STICK(ABS_RY)}, {} };
@@ -44,8 +47,9 @@ static const char g_line[] = "030000007e0500001720000001800000,A Half On Its Sid
 static const char *const g_call = "port_evdev_attach";
 static stand_in *const g_pads = g_stand_ins;
 
-/* the ports that have a gamepad, a bit each, after LONGEST milliseconds or as
-   soon as they are WANTED */
+/* Poll for up to LONGEST milliseconds or until the occupied ports match
+   WANTED. Return the latest mask, with one bit per occupied port.
+   Pass ~0u to wait the full time. Only four bits can ever be set. */
 static DWORD ports(DWORD wanted, long longest = 3000)
 {
 	static DWORD there;
@@ -59,20 +63,21 @@ static DWORD ports(DWORD wanted, long longest = 3000)
 	return there;
 }
 
-/* whether these ports have one, and no other after a while */
+/* Does the mask reach WANTED and still match 300 ms later? */
 static bool ports_stay(DWORD wanted)
 {
 	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
 }
 
-/* a pad out, and the ports that then have one */
-static void out(stand_in *pad, DWORD left)
+/* Unplug PAD and wait for the remaining ports to match WANTED. */
+static void out(stand_in *pad, DWORD wanted)
 {
 	pull_out(pad);
-	ports(left);
+	ports(wanted);
 }
 
-/* a half out that has no port to lose: until the backend has closed its end */
+/* Unplug a waiting half. It has no port to lose, so watch for the backend
+   to close its end of the socket instead of waiting for a port change. */
 static void waiting_one_out(stand_in *pad)
 {
 	char end[40], what[40];
@@ -109,7 +114,8 @@ static void check_pair(void)
 	{
 		Sleep(2);
 		XInputGetState(game, &g_state);
-		both = g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.sThumbRX == 32767 && g_state.Gamepad.bAnalogButtons[LEFT_TRIGGER] == 255 &&
+		both = g_state.Gamepad.sThumbLY == 32767 && g_state.Gamepad.sThumbRX == 32767 &&
+			g_state.Gamepad.bAnalogButtons[LEFT_TRIGGER] == 255 &&
 			g_state.Gamepad.bAnalogButtons[RIGHT_TRIGGER] == 255;
 	}
 	TEST_CHECK(g_call, "walking, turning and both triggers at once are there together", both);
@@ -184,6 +190,8 @@ static void check_two_players(void)
 	TEST_CHECK(g_call, "the first player's left half is the first player's", !wrong_acts(&g_pads[4], game, &count) && count == 15);
 	XInputClose(game);
 
+	/* Leave the second player's left half (6) and the first player's right
+	   half (5). The new pair takes the right half's old port. */
 	out(&g_pads[4], both & ~one);
 	out(&g_pads[7], 0);
 	report(&g_pads[6], EV_KEY, BTN_TL, 1);
@@ -228,11 +236,12 @@ static void check_full(void)
 	ports(0);
 }
 
-/* both halves among the devices, beside the driver's third, which tells how
-   they are held and has neither a button nor a stick to press */
+/* The search must pair the halves and ignore the motion sensor.
+   The sensor reports the left half's product ID and three axes but no keys. */
 static void check_search(const char *folder)
 {
-	static const kind motion = { "a half's sense of motion", 0x057e, 0x2006, 0x8001, {}, false, {STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX)}, {} };
+	static const kind motion = { "a half's sense of motion", 0x057e, 0x2006, 0x8001, {}, false,
+		{STICK(ABS_X), STICK(ABS_Y), STICK(ABS_RX)}, {} };
 	lay_down(&g_pads[4], &g_left, folder, 5);
 	lay_down(&g_pads[6], &motion, folder, 6);
 	lay_down(&g_pads[5], &g_right, folder, 7);

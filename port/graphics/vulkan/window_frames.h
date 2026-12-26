@@ -163,6 +163,7 @@ int port_vulkan_present(struct port_target const *target, int window, unsigned l
 		if (settled)
 			port_vk_pipelines_give_back();
 	}
+	port_vk_corners_frame();
 	pthread_mutex_unlock(&port_vulkan_lock);
 	return settled;
 }

@@ -11,6 +11,10 @@ from .objects import text_symbols
 # where a Windows program's thread was, in the place of a system call
 WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE = "in the image's code", "outside the image"
 
+# How well a return address fits as the caller of the function inside it (callers_among): its call goes there; nobody can tell
+# where its call goes; the same, while another one's goes there; its call goes elsewhere.
+LINK_SURE, LINK_UNKNOWN, LINK_UNLIKELY, LINK_BROKEN = 8, 1, -8, -16
+
 SAMPLE_CHAIN_LINKS = 128
 SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
 
@@ -118,6 +122,44 @@ class ImageCode:
                 continue
             inner = caller
         return found, inner
+
+    def callers_among(self, words, pc):
+        """The callers of the place pc, innermost first, by a stack's words alone, as a report from a player has them: [(return
+        address, sure)]. Return addresses of calls that were over lie between them. So of all the ways outwards the one that
+        fits best is taken. A call by displacement names the function it goes to: when that is the function inside it, the link
+        is sure. When it is another, the way is broken, unless that one jumped on to the function inside. Of a call through a
+        register or memory nobody can tell."""
+        calls = []                      # (the return address, the start of the function it goes to or None, the caller's start)
+        for word in words:
+            call, caller = self.call_before(word), self.function(word - 1)
+            if call and caller:
+                target = self.function(call[1]) if call[1] is not None else None
+                calls.append((word, target and target[0], caller[0]))
+        here = self.function(pc) if pc is not None else None
+        last = dict((target, n) for n, (_, target, _) in enumerate(calls))      # {a function: the outermost call that goes to it}
+
+        def fits(n, first, inside, before):
+            word, target, _ = calls[n]
+            if target is not None:
+                return LINK_SURE if target == inside else LINK_BROKEN
+            if word == before:                                  # the same call twice: one of them is over
+                return LINK_BROKEN
+            return LINK_UNLIKELY if last.get(inside, -1) >= first and inside is not None else LINK_UNKNOWN
+        ways = {}                       # {a call: (how well the best way outwards from it fits, the next call or None)}
+
+        def outwards(first, inside, before):
+            return max(((ways[n][0] + fits(n, first, inside, before), n) for n in range(first, len(calls))),
+                       key=lambda way: (way[0], -way[1]), default=(0, None))
+        for n in reversed(range(len(calls))):
+            fit, following = outwards(n + 1, calls[n][2], calls[n][0])
+            ways[n] = (fit, following) if fit > 0 else (0, None)
+        found, inside = [], here and here[0]
+        fit, n = outwards(0, inside, None)
+        while fit > 0 and n is not None:
+            word, target, caller = calls[n]
+            found.append((word, target is not None and target == inside))
+            inside, (fit, n) = caller, ways[n]
+        return found
 
     def call_chain(self, sp, pc, data, read_mem):
         """The calls that led to pc, innermost first: [(return address, how it was found)]. The game's code keeps a frame

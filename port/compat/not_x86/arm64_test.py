@@ -3,14 +3,15 @@
 
     python3 port/compat/not_x86/arm64_test.py
 
-One side is the game's kind, with pointers of 4 bytes (arm64.py): arm64_test_game.cpp and a file of the game's source,
-src/array_sort.cpp. The other is ordinary 64-bit C: arm64_test.c, the port's C runtime (port/compat/msvc_runtime.c) and
-low_memory.c, which puts below 4 GB whatever the first side can point to. The program checks values of each kind in
-registers and on the stack, narrow ones with other bits above them, records, functions through pointers, any number of
-values, an object made before main, threads, and the answers a PC gives where C++ has none.
+arm64.py builds arm64_test_game.cpp and src/array_sort.cpp with four-byte pointers. They call native 64-bit C
+and receive calls from it. The C side comprises arm64_test.c, port/compat/msvc_runtime.c and low_memory.c.
+The last supplies the heap and stacks below 4 GB.
 
-It runs at the optimiser's levels 0 and 2, in qemu-aarch64 where the processor is another. It needs what README.md beside
-this file names, and no game data. The exit status is 0 when every check passes."""
+The tests cover arguments in registers and on the stack, narrow values with extra bits set, records, function
+pointers, variadic calls, constructors, threads and x86 results for shifts and float-to-integer conversions.
+
+Build the game code at -O0 and -O2. Run each program directly on AArch64 or under qemu-aarch64 elsewhere.
+No game data is needed. Exit with zero when all checks pass."""
 
 import argparse
 import importlib.util
@@ -42,7 +43,7 @@ def run(cmd):
 
 
 def cache_flags(probe, settings):
-    """Each cache reads the worker's flag directly as well as through the common wait."""
+    """Check that completion flags are volatile. The caches also read them outside the common wait."""
     for source, flag in (("cache_copy_requests", "s_cache_copy_globals::done"),
                          ("geometry_cache_blocks", "s_cache_block::done"),
                          ("animation_cache", "s_animation_cache_load::done"),
@@ -65,21 +66,22 @@ def main():
     cache_flags(probe, settings)
 
     def linkable(obj):
-        """a copy with ~ for @ in the names, which a linker takes for a version, and the functions that run before main
-        where low_memory.c finds them"""
+        """Return a copy of the object with @ replaced by ~ in symbol names to avoid linker version syntax.
+        Rename .init_array to game_starts so low_memory.c can run the constructors on a low stack."""
         names, pairs, new = run([tool("llvm-nm"), "-P", obj]), obj.with_suffix(".names"), obj.with_suffix(".linkable.o")
         pairs.write_text("".join("%s %s\n" % (name, name.replace("@", "~")) for name in
                                  sorted({line.split()[0] for line in names.splitlines()}) if "@" in name))
         run([tool("llvm-objcopy"), "--redefine-syms=%s" % pairs, "--rename-section=.init_array=game_starts", obj, new])
         return new
 
-    c = ["clang"] + cc + ["-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-c"]
-    own = []
+    c_command = ["clang"] + cc + ["-std=gnu11", "-O2", "-ffp-contract=off", "-w", "-c"]
+    host_objects = []
     for source, more in ((HERE + "/arm64_test.c", ["-Dmain=port_low_main"]), (HERE + "/low_memory.c", []),
                          ("port/compat/msvc_runtime.c", [])):
         obj = OUT / (Path(source).stem + ".o")
-        run(c + more + [source, "-o", obj])
-        own.append(linkable(obj))
+        run(c_command + more + [source, "-o", obj])
+        host_objects.append(linkable(obj))
+
     status = 0
     for level in ("0", "2"):
         game = []
@@ -91,12 +93,19 @@ def main():
                 sys.exit("%s:\n%s" % (source, done.stderr[-3000:]))
             game.append(linkable(obj))
         program = OUT / ("arm64-test-O" + level)
-        run(["clang", cc[0]] + link + ["-no-pie", "-pthread", "-Wl,--wrap=pthread_create"] + own + game + ["-lm", "-o", program])
-        done = subprocess.run(([] if platform.machine() == "aarch64" else start) + [str(program)], capture_output=True, text=True,
-                              timeout=120)
+        run(["clang", cc[0]] + link + ["-no-pie", "-pthread", "-Wl,--wrap=pthread_create"]
+            + host_objects + game + ["-lm", "-o", program])
+
+        done = subprocess.run(([] if platform.machine() == "aarch64" else start) + [str(program)],
+                              capture_output=True, text=True, timeout=120)
         lines = done.stdout.splitlines()
-        print("the game's side at -O%s: %s" % (level, lines[-1] if lines and not done.returncode else "FAILS, status %d\n%s%s" % (
-            done.returncode, "\n".join(line for line in lines if not line.startswith("ok")), done.stderr[-1500:])))
+        print("the game's side at -O%s: %s" % (
+            level,
+            lines[-1] if lines and not done.returncode else
+            "FAILS, status %d\n%s%s" % (
+                done.returncode,
+                "\n".join(line for line in lines if not line.startswith("ok")),
+                done.stderr[-1500:])))
         status = status or done.returncode
     return 1 if status else 0
 

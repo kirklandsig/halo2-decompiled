@@ -29,9 +29,10 @@ def drive_folders(proot):
 
 
 def traced_files(trace, proot):
-    """(rows, how many other files of the PC the run opened), from strace's record of every open by name: a row a file of a
-    console drive, in the order the run first opened them: (drive, path in it, opens, failed opens, opens for writing, the
-    first failure, bytes now, file, folder or missing). Names, flags and results are read, nothing that a file holds."""
+    """Return (console drive rows, number of distinct other host paths) from the strace log.
+    Each drive path gets one row in order of first appearance, including paths that never opened successfully.
+    The columns are drive, relative path, attempts, failures, write attempts, first error, current size and kind."""
+    # When drive folders overlap, the longest matching path identifies the drive.
     folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))
     rows, order, other = {}, [], set()
     pending = {}
@@ -40,6 +41,7 @@ def traced_files(trace, proot):
     except OSError:
         return [], 0
     for line in lines:
+        # strace can split a call across two lines with other threads' calls in between. Match the halves by ID.
         u = TRACE_UNFINISHED_RE.match(line)
         if u:
             pending[u.group(1)] = u.group(1) + " " + u.group(2)
@@ -85,8 +87,8 @@ def traced_files(trace, proot):
 
 
 def files_summary(rows):
-    """run.txt's line on traced_files' rows, by drive. A drive that is the user's own folder gets no bytes: no report quotes
-    the sizes of the game's files."""
+    """Summarize traced paths by drive for run.txt. Omit byte totals for drives set by HALO2_PORT_DRIVE_<LETTER>.
+    The individual sizes still appear in files.tsv."""
     by = collections.OrderedDict()
     for drive, rel, opens, failed, writes, why, size, kind in rows:
         b = by.setdefault(drive, [0, 0, 0, 0, 0])
@@ -164,7 +166,8 @@ RUN_LOG_KEEP = 20000              # characters of each stream run.log keeps (the
 
 
 def log_tail(text):
-    """The part of a stream that run.log keeps, its last RUN_LOG_KEEP characters (a byte each), begun at a whole character."""
+    """Keep at most RUN_LOG_KEEP bytes of the stream, represented one byte per character.
+    At the cut, skip up to three UTF-8 continuation bytes to avoid starting inside a character."""
     if len(text) <= RUN_LOG_KEEP:
         return text
     at = len(text) - RUN_LOG_KEEP
@@ -188,9 +191,9 @@ def write_run_log(out, head, outs, errs):
 
 
 def keep_streams(out, streams):
-    """([(heading, the part run.log keeps)], the summary's words) of a run's streams, [(label, the name of its whole file,
-    text)]. A long one is written whole beside run.log, and its heading says so in the words the test programs look for;
-    the file an earlier run left goes where a stream is short."""
+    """Take (label, filename, text) triples and return (log sections, summary note).
+    Each section pairs a heading with the text kept in run.log. Save long streams in full beside it.
+    Remove an earlier copy when the stream fits. Other programs use the heading to find the full file."""
     whole, parts = [], []
     for label, name, text in streams:
         path = out / name

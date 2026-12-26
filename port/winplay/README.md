@@ -118,9 +118,10 @@ the next run with them.
 
 `port/play/drive.py` knows its own ways and waits through the campaign and plays them on the Linux program from inside
 `port/link.py`. `driven.py` hands it the same readings of the Windows program, so what it finds on one holds on the other. Its
-options (`--opt`, port/play's README) and its log are the same. The last of the three is the campaign for two on one split screen: the driver makes the presses of both gamepads through the
-split screen lobby, plays the first player as in the campaign for one, and walks the second one after it. `--opt players=3` or
-`4` adds the others, which the program allows as an experiment; `--opt resume=GOAL` begins with the level that has the goal.
+options (`--opt`, port/play's README) and its log are the same. The last of the three is the campaign for two on one split
+screen: the driver makes the presses of both gamepads through the split screen lobby, plays the first player as in the
+campaign for one, and walks the second one after it. `--opt players=3` or `4` adds the others, which the program allows as an
+experiment; `--opt resume=GOAL` begins with the level that has the goal.
 
 **What it adds to the driver.** The files of `driver_rules/` have rules for the later levels, each a class whose methods stand
 before the driver's own. One is left out where the driver lacks what it goes by; the driver's log names those that play.
@@ -143,11 +144,14 @@ before the driver's own. One is left out where the driver lacks what it goes by;
   there is a fall. And the way out of the spaces under the walkway of the hall before, which the planner does not know.
 - `boarding.py`: the ninth level's last fight, which is won on the opponent's car. The level's script looks for 150 ticks
   after a player has boarded it; if the opponent has any strength left by then, the player is thrown off and the next one comes
-  whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but strike. The file also has
-  the places before which the unit beats everybody near it, and the stretches that it runs.
+  whole. So the car goes before its guards while it is in reach, and on it the unit does nothing but strike.
+- `stretches.py`: **hard stretches**, by what the level's own script does there. Where it sends in new enemies until the
+  player has reached the next volume, the unit runs, armed first where a weapon lies near. At other places it beats
+  everybody near it first, or waits a step back for those who come. The twelfth level's last fight it waits out.
 - `checkpoint.py`: a script asks for a checkpoint once, and the game then has eight seconds to find the player safe three times
-  in a row. While it waits the unit stands still, or goes back by the places it came by, out of the sight of whoever is in the
-  way. A unit that walks on begins each of its lives before that room. On a lift or a car it stops for nothing.
+  in a row. While it waits the unit stands still, or goes back once by the places it came by, out of the sight of whoever is
+  in the way; for a request without an end it stops no longer than for another. A unit that walks on begins each of its lives
+  before that room. On a lift or a car it stops for nothing, and what it was carried away from is no way back.
 
 `held.tsv` gets a row every ten minutes (`--record`): the program's memory, resident and its own; the addresses taken below
 4 GB and the largest free piece; the host's open files, threads and mapped pieces; and the open files of Wine's server, which
@@ -508,13 +512,11 @@ The harness reads three settings from the environment: `HALO2_PORT_DRIVE_D`, `HA
 ## What the player reaches
 
 With the software renderer, one frame in 11 drawn, on easy, on a machine of 32 to 56 processors that other work kept at a
-load of 25 to 220. The player is `run.py`'s own, with its rules and way files, but where the table says "the driver": that is
-port/play's, by `driven.py`. For most of the levels from the seventh on it was a copy a little ahead of the `port/play` beside
-this folder, given with `--driver`; the one here knows the way through all of them too, and won the last level. Those levels
-were played on an image linked for trials that can start at a chosen level, and is otherwise the same. "With help" is a trial in which nothing harms
-the unit and its enemies fall at once: it shows what the program does, not that the level can be won. Seconds are a run's
-own. **Both C libraries play alike:** no difference between the two images has been seen in any run, and none of these runs
-ended in a crash or a hang.
+load of 25 to 290. The player is `run.py`'s own, with its rules and way files, but where the table says "the driver": that
+is port/play's, by `driven.py`. The levels from the eighth on were played on an image linked for trials, which can start at
+a chosen level and is otherwise the same. "With help" is a trial in which nothing harms the unit and its enemies fall at
+once: it shows what the program does, not that the level can be won. Seconds are a run's own. **Both C libraries play
+alike:** no difference between the two images has been seen in any run, and none of these runs ended in a crash or a hang.
 
 | Part of the game | `msvcrt` | `ucrtbase` |
 | --- | --- | --- |
@@ -527,11 +529,11 @@ ended in a crash or a hang.
 | Seventh level (130) | by saved games: its start to the core's top; by the driver: its start to volume 21, in one piece | by the driver, from a save at volume 21: the core's fight, the machine at its top cut down, the flight, the last building and the last fight, to its end |
 | Eighth level (121) | whole, by the driver, from the level's own start in 51 minutes, seven lives lost; the ninth began by itself | by the driver, after the seventh's end: its start to volume 53 |
 | Ninth level (112) | by the driver: from the level's own start to its last hall, 42 lives lost; the last hall and the last fight, by a unit helped to the ramp before them; the tenth began by itself | whole, by the driver, from the level's own start in 72 minutes, eight lives lost; the tenth began by itself |
-| Tenth level (107) | by the driver, from the level's own start to the far end of its long ride on a car, in 14 minutes; the fight there not won in three lives | whole, by the driver, from the level's own start in 77 minutes, twelve lives lost; the eleventh began by itself |
+| Tenth level (107) | whole, by the driver, from the level's own start in five saved games one after the other, 88 minutes together, eleven lives lost; the eleventh began by itself | whole, by the driver, from the level's own start in 77 minutes, twelve lives lost; the eleventh began by itself |
 | Eleventh level (79) | whole, by the driver, from the level's own start in 64 minutes, thirteen lives lost; the twelfth began by itself | by the driver, after the tenth's end: its start to volume 6, on the way to 29 |
-| Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all; from saves before its last hall, once into its last fight, not won | by the driver, helped to volume 14: from there into its last fight without help, one life lost on the way, the fight not won; with help through its last hall, to its end; the thirteenth began by itself |
-| Thirteenth level (75) | by the driver, from the level's own start: to volume 33 in 22 minutes with no life lost; 23 lives lost on the slope behind it; helped up that slope, from volume 34 to its end without help, one life lost; the fourteenth began by itself | whole, with help; the fourteenth began by itself. By the driver, from the level's own start: into the yard before volume 33, seventeen lives lost |
-| Fourteenth level (74) | by the driver, from the level's own start: through its first door and to the second control on the ring behind it, after ten minutes; six lives lost there | whole, by the driver, from the level's own start in 43 minutes, eight lives lost; the last level began by itself |
+| Twelfth level (143) | by the driver, from the level's own start: to volume 14, reached after 112 minutes; fifteen lives lost in all; from saves before its last hall, once into its last fight, not won | by the driver, helped to volume 14: from there into its last fight without help, one life lost on the way, the fight not won; helped through its last hall, and from there without help through the last fight to the level's end; the thirteenth began by itself |
+| Thirteenth level (75) | by the driver, from the level's own start: to volume 33 in 22 minutes with no life lost; 23 lives lost on the slope behind it; helped up that slope, from volume 34 to its end without help, one life lost; the fourteenth began by itself | whole, by the driver, from the level's own start in two saved games, 28 minutes together, one life lost; the fourteenth began by itself |
+| Fourteenth level (74) | by the driver, from the level's own start: past the first control on the ring behind its first door in four minutes of play with no life lost; six lives lost between that and the second | whole, by the driver, from the level's own start in 43 minutes, eight lives lost; the last level began by itself |
 | Last level (81) | whole, by the driver, from the level's own start in 66 minutes, nine lives lost; its last scenes and then the title came by themselves in a run from its last checkpoint | whole, by the driver, from the level's own start in 64 minutes, eight lives lost; its last scenes and then the title came by themselves, and in another run the film between them too |
 
 **One sitting from start-up**, one harness from beginning to end. With `msvcrt`'s image, 9,000 s: the third level's end at
@@ -560,15 +562,16 @@ minutes to the last, and between 373 and 492 MB of memory, up and down with the 
 same: 200 files, 40 threads, 1,777 MB and 361 to 401 MB.
 
 **Where lives go.** In the third level's last fight and before volume 26, on the fourth level's open ground past volume 53,
-on the fifth level's walk in the open from 70 to 0 and in its last fight, which was won in three of the eight lives fought to
-an end there. On the sixth level more go over edges than in fights: under the roof, down the two shafts of the lowest floor,
-and off the two platforms a vehicle lands on. The `edges` and `hole` lines are there for that. On the seventh the lift of
-volume 17 has no rail, and squads board it; most lives go over the gaps at the core's top. On the ninth, volume 82 and the
-first ship; on the tenth volume 35's checkpoint, 7 of 12; on the eleventh volume 42, 7 of 13; on the twelfth its round room,
-6 of 15, and its last hall one after the other; on the thirteenth volume 20 and the slope behind volume 33; on the fourteenth
-the ring behind its first door and the rooms after it. On the last level the room at volume 53, whose squads are to be met one
-after the other on the way through and not waited for; the ledge behind it; the hall with seven guards, where rounds run out;
-and the last fight.
+on the fifth level's walk in the open from 70 to 0 and in its last fight, which was won in three of the eight lives fought
+to an end there. On the sixth level more go over edges than in fights: under the roof, down the two shafts of the lowest
+floor, and off the two platforms a vehicle lands on. The `edges` and `hole` lines are there for that. On the seventh the
+lift of volume 17 has no rail, and squads board it; most lives go over the gaps at the core's top. On the ninth, volume 82
+and the first ship; on the tenth volume 35's checkpoint, 7 of 12, and volumes 39 and 40; on the eleventh volume 42, 7 of 13;
+on the twelfth its round room, 6 of 15, and its last hall one after the other; on the thirteenth volume 20, and the slope
+behind volume 33 for a unit that fights there; on the fourteenth the bridge to its first room, whose sides a unit steps off
+in a fight, the ring behind its first door and the rooms after it. On the last level the room at volume 53, whose squads are
+to be met one after the other on the way through and not waited for; the ledge behind it; the hall with seven guards, where
+rounds run out; and the last fight.
 
 **Games of two people.** With one screen split for two and with two programs over the network, host and guest: a game ended
 by its score, one by its time limit and one from the pause screen, in one sitting. Each time the results screen came up
@@ -634,20 +637,17 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
    needed some twenty lives for the last stretch.
 11. **The eleventh level's volume 42**, where guns far out of reach took seven of thirteen lives before the unit ran in and back
    and waited in cover, and the ride over the gap, which took two, one of them with both weapons dry just before the landing.
-12. **The twelfth level's last hall.** The groups before volume 18 stop most units. The first two are beaten by a unit
-   that waits for them a step back; the seven that come with volume 75 after them end most lives. Then the last fight:
-   ten enemies in two groups; the best try of an ordinary unit had four of them left when its time ran out. The weapons
-   it comes with are mostly spent, and what lies there is on two floors. Before that two bridges of the level are
-   narrow, without a rail and over a great depth; the unit walks them, not safely.
-13. **The thirteenth level's slope behind volume 33.** Six enemies of three squads hold it, and the checkpoint before them is
-   made with next to nothing in hand, for the unit has run the yard. It took 23 lives of an ordinary unit, one after the
-   other. A unit helped up it won the rest of the level without help. Before that, volume 20 can take many lives
-   too.
-14. **The fourteenth level's ring**, behind its first door: two controls with a dozen enemies round them and no checkpoint
-   between.
-15. **A few places of the driver's ways** were ahead of `port/play` in these runs: where a drop lies beside the way on the
-   twelfth and the fourteenth level, a jump onto a block, and a step of a fight that is stopped in time. Without them more
-   units fall there.
+12. **The twelfth level's last hall**, a bridge five wide with nothing beside it. Its volume 74 brings two groups and volume
+   75 two more, however many of the first are left; two of the last lose nothing to shots from the front and end most lives.
+   The last fight behind it need not be won: a unit with nobody left behind it stood on the bridge, untouched, for the ten
+   minutes its script waits, and ran to the level's end. Two bridges before that are narrow and have no rail.
+13. **The thirteenth level's slope behind volume 33.** New enemies come down it until the unit is at its top. It ran up the
+   whole of it once, with rounds in hand, and lost no life; units that fought there, or came with nothing left to fire, lost
+   one after the other. Before that, volume 20 can take many lives too.
+14. **The fourteenth level's ring**, behind its first door: two controls, a dozen enemies and no checkpoint between, on
+   floors with open sides. A unit steps off them in a fight, as off the bridge to the level's first room.
+15. **Two of the driver's ways** were ahead of `port/play` in these runs: a jump onto a block, and a step of a fight that is
+   stopped in time. Without them more units fall there.
 
 ## Never tried
 
@@ -664,7 +664,7 @@ changes. The music is silent under Wine, which has no decoder for it; Windows ha
 
 One check, or a few, by a part of the name: `test.py -k level_door`. No game data, no Windows image, no Wine and no network is
 needed; every `HALO2_PORT_` setting of the caller's is cleared first, and a check whose file of another folder is not there is
-skipped with a word about it. There are 290 checks. They keep real time, since the harness does, so one after the other they
+skipped with a word about it. There are 320 checks. They keep real time, since the harness does, so one after the other they
 take about eight minutes; each is a function of its own, and twenty processes that share them out are through in one.
 
 `tests/` has a file for each part of the harness: whole runs, the image, Wine, faults, memory, script threads, the gamepad,

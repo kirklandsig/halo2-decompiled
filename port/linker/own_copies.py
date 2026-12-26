@@ -1,9 +1,10 @@
-"""A game file's own copy of a function that another game file defines for every file.
+"""Keep a game file's private copy of a function when another game file defines it for everyone.
 
-A header may declare a function for every file, and one file still write a copy of it with `static` before it. The console's
-compiler kept such a copy to its file. clang lets the other files see it, as it does with every inline function, and then Linux's
-linkers drop the copy for the full definition, while Windows' linker stops at the two. So in the objects' copies that the
-linkers take, it is its file's own again: that file's calls come to it, and every other file's to the full definition."""
+A header can declare a shared function that one file also defines with `static`. The console compiler
+keeps that copy private. clang can expose it as a weak definition. Linux linkers then discard it in
+favor of the strong definition, and the Windows linker rejects the pair.
+
+Make the weak copy local so calls from its own file reach it. Other files use the strong definition."""
 
 from pathlib import Path
 
@@ -15,8 +16,9 @@ from .windows_objects import windows_coff_name
 
 
 def keep_own_copies(link):
-    """Finds the copies among the Linux objects, and has the linkers' copies of those objects changed. Each gets a name of its
-    own besides: a linker keeps one of all the inline functions of a name."""
+    """Find weak game functions that also have a strong game definition.
+    Schedule each weak copy for localization and give it a distinct name so the linker keeps it.
+    Record the original name for reports."""
     full = dict((name, r["object"]) for r in link.built for name, kind, _ in link.tables[r["object"]] if kind == "T")
     found = [(r["object"], name) for r in link.built for name, kind, _ in link.tables[r["object"]]
              if kind == "W" and name in full]
@@ -33,8 +35,9 @@ def keep_own_copies(link):
 
 
 def keep_windows_copies(program, games, keys, paths, folder):
-    """The same for a Windows program: (paths, with a changed object in folder for each that has such a copy; the summary's
-    words, "" without one). program: the whole.Program of the objects, which is changed alike; games: the keys of the game's."""
+    """Make private functions local in both the Windows objects and the whole.Program used to follow calls.
+    games contains the game object keys. keys and paths share the same order.
+    Write changed objects to folder and return (paths, summary). The summary is empty if nothing changes."""
     objects, changed = dict(zip(keys, paths)), {}
     for name in sorted(program.weak):
         if not any(key in games for key, _ in program.strong.get(name, ())):

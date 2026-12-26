@@ -40,9 +40,9 @@ def dynamic_symbol_index(path, rel):
 
 
 def host_place(maps, addr, image=None):
-    """What holds an address outside the program, by the run's memory map: a library, with the offset and the nearest exported
-    function, the kernel's system call entry, code made at run time, a stack, the heap; None where nothing does. image: the
-    program's own path."""
+    """Describe the mapping that contains addr, or return None if none does.
+    image identifies the program's own mapping. For executable library mappings, include a nearby exported
+    function at or below addr when one is available."""
     for lo, hi, perms, off, path in maps:
         if lo <= addr < hi:
             break
@@ -55,7 +55,8 @@ def host_place(maps, addr, image=None):
     if path == "[heap]":
         return "the heap"
     if path.startswith("/") and (image is None or os.path.realpath(path) != os.path.realpath(str(image))):
-        base = min((l for l, h, pr, o, pa in maps if pa == path and o == 0), default=lo - off)
+        base = min((start for start, end, access, file_offset, mapped_path in maps
+                    if mapped_path == path and file_offset == 0), default=lo - off)
         rel = addr - base
         what = "the host library %s+0x%x" % (os.path.basename(path), rel)
         if "x" in perms:
@@ -86,6 +87,7 @@ class RunNames:
         self.dsyms = None
 
     def in_code(self, addr):
+        """Estimate whether addr is in the program's code by its distance from the preceding text symbol."""
         name, off = symbol_at(self.syms, addr)
         return name is not None and off < 0x100000
 
@@ -111,7 +113,8 @@ class RunNames:
             addr, host or "no mapping in the run's last memory map holds it")
 
     def host_frames(self, words, most=4):
-        """The libraries' frames among a stack's return addresses, up to the first in the program's code; some may be stale."""
+        """Return up to most distinct library frames before the first return address in the program's code.
+        Look up the byte before each possible return address to find the caller. Some stack words may be stale."""
         got = []
         for a in words:
             if self.in_code(a - 1) and any(lo < a <= hi for lo, hi in self.ranges):

@@ -5,7 +5,9 @@
 
 static long house_turns_twice;		/* a talker near by that the headset played too */
 
-static unsigned int now_off(long talker)
+/* how many of a talker's frames came so far while the game had it off this
+   copy's headset */
+static unsigned int house_frames_off(long talker)
 {
 	port_voice_heard now;
 	memset(&now, 0, sizeof(now));
@@ -13,7 +15,9 @@ static unsigned int now_off(long talker)
 	return now.off[0];
 }
 
-/* a turn in the map is over: what came of its talkers */
+/* a turn in the map is over: what came of its talkers. Of the time a talker
+   was surely in reach nine tenths must have come, less 200 ms and what the
+   network loses, and no more than 400 ms beyond the time it may have been */
 static void house_turn_ends(void)
 {
 	for (int t = 0; house_turn_on && t < 2; t++)
@@ -35,7 +39,7 @@ static void house_turn_ends(void)
 		if (maybe == 0)
 			house_ms_far_heard += heard;
 		/* a map's talk without the radio is for the speakers: the headset is not to play it a second time */
-		house_turns_twice += !house_turn.radio && now_off(talker) - house_turn.mark[t].off[0] != frames_heard;
+		house_turns_twice += !house_turn.radio && house_frames_off(talker) - house_turn.mark[t].off[0] != frames_heard;
 		if (!right)
 			printf("%svoice turn %ld: player %ld: %u ms of its talk came, %u of them spoiled; surely in reach for %u ms, perhaps for %u\n", who,
 				house_turn.turn, talker, heard, spoiled, sure, maybe);
@@ -50,6 +54,7 @@ static void house_voice_frame(void)
 	house_radio_down = false;
 	if (!house_talks || !house_clock)
 		return;
+	/* where in the turns it is; and a new one begins */
 	unsigned int now = port_link_test_milliseconds(), clock = port_link_test_shared_milliseconds() - house_clock;
 	long turn = (long)(clock / HOUSE_MAP_TURN);
 	unsigned int into = clock % HOUSE_MAP_TURN;
@@ -59,7 +64,7 @@ static void house_voice_frame(void)
 		memset(&house_turn, 0, sizeof(house_turn));
 		house_turn_known = true;
 		/* one that this copy did not see begin is not judged */
-		house_turn_on = into <= 400 && now - house_play_from >= HOUSE_MAP_FROM;
+		house_turn_on = into <= HOUSE_MAP_LATE && now - house_play_from >= HOUSE_MAP_FROM;
 		house_turn.turn = turn;
 		if (!house_find_talkers())
 		{
@@ -75,11 +80,14 @@ static void house_voice_frame(void)
 			if (house_turn.talker[t] != NONE)
 				house_mark(house_turn.talker[t], &house_turn.mark[t]);
 	}
-	bool talking = into >= 500 && into < 500 + HOUSE_MAP_TALK;
+	/* this copy's own talk: from before its first word to after its last it
+	   holds the button, less than the ten seconds the game lets it be held */
+	bool talking = into >= HOUSE_MAP_QUIET && into < HOUSE_MAP_QUIET + HOUSE_MAP_TALK;
 	bool own_turn = house_turn.talker[0] == house_own_talker || house_turn.talker[1] == house_own_talker;
 	port_voice_talk(0, talking && own_turn);
-	/* from before its first word to after its last: less than the ten seconds the game lets it be held */
-	house_radio_down = house_turn.radio && own_turn && into >= 200 && into < 500 + HOUSE_MAP_TALK + 200;
+	house_radio_down = house_turn.radio && own_turn && into >= HOUSE_MAP_QUIET - HOUSE_RADIO_EARLY &&
+		into < HOUSE_MAP_QUIET + HOUSE_MAP_TALK + HOUSE_RADIO_LATE;
+	/* the others': whether each is in reach of one of this copy's players */
 	unsigned int passed = now - house_turn.last;
 	house_turn.last = now;
 	for (int t = 0; t < 2; t++)
@@ -116,6 +124,7 @@ static void house_voice_frame(void)
 				house_turn.mate[t] = maybe = true;
 				sure = sure || (!house_turn.cut[t] && voice_player_is_alive(i));
 			}
+		/* and the time since the last frame counts by that */
 		if (!sure)
 			house_turn.sure_since[t] = 0;
 		else if (!house_turn.sure_since[t])
@@ -129,6 +138,7 @@ static void house_voice_frame(void)
 	}
 }
 
+/* the play is over: the checks of all its turns, which are counted anew after it */
 static void house_voice_report(void)
 {
 	if (!house_talks)

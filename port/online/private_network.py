@@ -1,18 +1,17 @@
-"""port/online/private_network.py: networks of a test's own, for the tests that
-give each copy a PC of its own. A script starts itself again in a network with
-nothing of this machine's in it (start_again), makes one more for each PC
-(start), and joins them by cards and switches with the host's own ip command.
-Linux with user namespaces, and the ip and nsenter commands. Nothing sent there
-can leave the machine."""
+"""port/online/private_network.py: isolate network tests on one Linux machine.
+start_again runs the test in a private network namespace. A test can call
+start for each simulated PC and use ip to connect their virtual interfaces.
+Requires user namespaces and the unshare, ip and nsenter commands."""
 import os
 import subprocess
 import sys
 
 
 def start_again(script, more, mounts=False):
-    """Runs SCRIPT once more, with its options and MORE after them, in a network
-    of its own; with MOUNTS it can also mount folders. Its exit status."""
-    return subprocess.run(["unshare", "-Urnm" if mounts else "-Urn", sys.executable, os.path.abspath(script)] + sys.argv[1:] + more).returncode
+    """Rerun script in a private network namespace and return its exit status.
+    Append more to the current arguments. Set mounts for a private mount namespace too."""
+    return subprocess.run(["unshare", "-Urnm" if mounts else "-Urn", sys.executable, os.path.abspath(script)]
+                          + sys.argv[1:] + more).returncode
 
 
 def sh(command, inside=None):
@@ -23,10 +22,11 @@ def sh(command, inside=None):
 
 
 def start():
-    """A network for one PC. It lives as long as a process is in it: this one,
-    its holder, which ends with its standard input."""
-    holder = subprocess.Popen(["unshare", "-n", "sh", "-c", "echo; exec cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    holder.stdout.readline()
+    """Create a network namespace for one PC and return its holder process.
+    Closing the holder's stdin lets cat exit."""
+    holder = subprocess.Popen(["unshare", "-n", "sh", "-c", "echo; exec cat"],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    holder.stdout.readline()  # Wait for echo to confirm that the process has entered the namespace.
     sh("ip link set lo up", holder)
     return holder
 
@@ -38,6 +38,7 @@ def enter(holder):
 
 
 def end(holders):
+    """Stop each holder once. Copies on the same simulated PC share a holder."""
     for holder in set(holders):
         holder.stdin.close()
         holder.wait()

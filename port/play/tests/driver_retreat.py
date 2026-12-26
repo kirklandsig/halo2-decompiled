@@ -55,6 +55,18 @@ def low_on_shield(goal, foes, trail, **more):
 
 
 @check
+def retreat_after_a_lift():
+    """A lift or a fall ends the trail, for its places are out of reach from there; a stair does not."""
+    drive = load_drive()
+    for name, pos, kept in (("a lift", (3.0, 0.0, 4.4), 1), ("a fall", (3.0, 0.0, -2.0), 1), ("a stair", (5.0, 0.0, 1.9), 5)):
+        d = drive.Driver(list().extend, lambda: "", lambda t: None, [], drive.parse_opts([]))
+        for x in range(4):
+            d.record_trail((float(x), 0.0, 0.0), 1.0)
+        d.record_trail(pos, 1.0)
+        assert len(d.s["trail"]) == len(d.s["trail_full"]) == kept and d.s["trail"][-1] == pos, (name, d.s["trail"])
+
+
+@check
 def retreat_away_from_enemies():
     """A retreat goes to the latest place of the trail that is farther from the enemies, not merely back; none where the
     way back leads to the only enemy near: the fight goes on."""

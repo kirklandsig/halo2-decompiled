@@ -35,7 +35,7 @@ FAMILIES = {
 ENDS = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
 # --app's small programs, each by app_NAME_test.c with these files of the runtime, built as the app has them
 APP_PARTS = {
-    "files": ("files", "game_waits", "handles", "saves", "errors"),
+    "files": ("files", "map_copies", "game_waits", "handles", "saves", "errors"),
     "protect": ("memory", "errors"),
     "evdev": (),
     "faults": ("arm_faults",),

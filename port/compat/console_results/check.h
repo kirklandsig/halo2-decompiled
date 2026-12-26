@@ -1,5 +1,5 @@
-/* port/compat/console_results/check.h: what each test here shares. A test includes the game's own source files
-   first and then this, says in port_test() what must hold, and passes when every port_check() does. */
+/* Include this after the game's source files. Define port_test() and call port_check() for each condition.
+   main returns zero if every check passes. */
 
 extern "C" int __cdecl printf(char const *, ...);
 

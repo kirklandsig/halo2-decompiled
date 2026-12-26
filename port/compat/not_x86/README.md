@@ -446,7 +446,7 @@ picture and no sound. The scene looks as on a PC; no frame was compared yet.
    part of the PC suites. They omit generated x86 instructions and real device
    output. On 32-bit ARM two checks of `arm_test.py memory` fail, since the emulator
    gives memory just freed to somebody else.
-2. The standalone programs still keep finished stacks. Check the app's limits
+2. Check low stack reuse under sustained load and the app's limits
    and the availability of its fixed graphics ranges on real devices.
 3. Exercise a window, audio, graphics hardware and memory ordering on a real
    processor. Try the library with a player's data and compare with the programs.

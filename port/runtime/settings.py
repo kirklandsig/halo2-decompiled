@@ -1,11 +1,9 @@
-"""port/runtime/settings.py: the port's settings for its Python programs: the
-table of all of them (settings_table.h) and the player's settings file, read
-by the same rules as the game reads it (settings.c has them in words).
+"""Read the port's settings table and the player's settings file from Python.
+settings.c describes the file format and which values take precedence.
 
     import settings
-    settings.get("HALO2_PORT_DRIVE_D")          the environment's value, else the file's, else None
-    settings.get(name, env, root)               for a program that starts the game with an environment ENV, or
-                                                with its saves in ROOT where ENV names no folder for them
+    settings.get("HALO2_PORT_DRIVE_D")          the effective value, or None for the built-in default
+    settings.get(name, env, root)               use the game's environment and its fallback saves folder
 
     python3 port/runtime/settings.py [FILE]     says what a file sets, and what of it cannot be used
 """
@@ -29,8 +27,10 @@ class Setting:
 
 
 def table(text=None):
-    """[(a group's title, the folders that read it, whether its settings may stand in the file,
-    [(a row's words, [Setting ...]) ...]) ...]"""
+    """Read settings_table.h or the supplied text. Return a list of groups.
+    Each group is (title, folders, allowed_in_file, rows).
+    Each row is (description, list of Setting objects).
+    """
     groups = []
     for kind, words in CALL.findall(TABLE.read_text(encoding="ascii") if text is None else text):
         words = ast.literal_eval("(%s,)" % words)
@@ -45,17 +45,25 @@ def table(text=None):
 
 def known(groups=None):
     """{name: Setting}"""
-    return {setting.name: setting for group in (table() if groups is None else groups) for _, row in group[3] for setting in row}
+    return {setting.name: setting
+            for group in (table() if groups is None else groups)
+            for _, row in group[3]
+            for setting in row}
 
 
 def lookup(name, names):
-    """a name's Setting, or None; any drive's letter is one, by the row of another"""
+    """Return the named Setting or None. An unlisted drive letter uses
+    the first drive setting in the table.
+    """
     if name not in names and DRIVE.fullmatch(name):
         return next((setting for key, setting in names.items() if DRIVE.fullmatch(key)), None)
     return names.get(name)
 
 
 def in_range(form, value):
+    """Check an inclusive low..high range. A point in the lower bound
+    allows a decimal value. Missing bounds default to 0 and 4294967295.
+    """
     low, high = form.split("..")
     if not re.fullmatch(r"(?=.*[0-9])[0-9]*\.?[0-9]*" if "." in low else r"[0-9]+", value, re.A):
         return False
@@ -63,9 +71,11 @@ def in_range(form, value):
 
 
 def is_address(value):
-    """a network address of four numbers, none with a zero in front, and not the one that stands for none"""
+    """Accept an IPv4 address without leading zeros. Reject 0.0.0.0."""
     parts = value.split(".")
-    return len(parts) == 4 and all(re.fullmatch(r"0|[1-9][0-9]{0,2}", part, re.A) and int(part) < 256 for part in parts) and any(
+    return len(parts) == 4 and all(
+        re.fullmatch(r"0|[1-9][0-9]{0,2}", part, re.A) and int(part) < 256
+        for part in parts) and any(
         part != "0" for part in parts)
 
 
@@ -84,6 +94,7 @@ def takes(forms, value):
         elif ".." not in form:
             good = form == value
         else:
+            # A form with two ranges allows an optional second number after a comma.
             first, comma, second = value.partition(",")
             ranges = [re.match(r"[0-9.]*?\.\.[0-9.]*", part).group() for part in form.split(",")]
             good = in_range(ranges[0], first if len(ranges) > 1 else value) and (
@@ -102,7 +113,13 @@ def text_of(data):
 
 
 def parse(data, path, names=None, home=None):
-    """({name: value} for the lines that count, [(line's number, what is wrong) ...])"""
+    """Parse the bytes of the settings file at path. Resolve relative paths
+    beside that file and use home for ~ when supplied.
+
+    Return (values, errors), where values maps names to strings and errors
+    contains (line number, message) pairs. An empty or invalid assignment
+    clears any earlier value for that name.
+    """
     names = known() if names is None else names
     values, wrong = {}, []
     for number, line in enumerate(re.split("\r\n|\r|\n", text_of(data)), 1):
@@ -145,7 +162,8 @@ def file_name(env=None, root=None):
     """the settings file of a game started with this environment, or None where it is told to read none"""
     env = os.environ if env is None else env
     named = env.get(FILE_SETTING)
-    return None if named == "0" else named or os.path.join(env.get("HALO2_PORT_ROOT") or root or own_root(env), FILE_NAME)
+    return None if named == "0" else named or os.path.join(
+        env.get("HALO2_PORT_ROOT") or root or own_root(env), FILE_NAME)
 
 
 def read(env=None, root=None):
@@ -162,11 +180,14 @@ def read(env=None, root=None):
 
 
 def get(name, env=None, root=None):
-    """a setting's value: the environment's, else the file's, else None. The file goes first for a name that a start
-    file chose (HALO2_PORT_FILE_FIRST), and before the bare word ask for the folder of the player's copy"""
+    """Return the environment value, then the file value, or None if neither is set.
+    The file takes precedence for names in HALO2_PORT_FILE_FIRST and for
+    HALO2_PORT_DRIVE_D=ask.
+    """
     env = os.environ if env is None else env
     given = env.get(name)
-    if given and name not in re.split("[ ,]+", env.get(FIRST_SETTING, "")) and (name, given) != ("HALO2_PORT_DRIVE_D", "ask"):
+    if given and name not in re.split("[ ,]+", env.get(FIRST_SETTING, "")) and (name, given) != (
+            "HALO2_PORT_DRIVE_D", "ask"):
         return given
     return read(env, root).get(name) or given or None
 

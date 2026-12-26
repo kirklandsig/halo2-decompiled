@@ -45,8 +45,7 @@ executable). The exit status is 0 when every finding is in the list of known one
 | `--build-only`, `--sort LOG...`, `--dry-run` | build and run nothing; sort reports and do nothing else; say the commands only |
 | `HALO2_PORT_CHECKS_POOLS` | read by a checked game. Unset: every pool whose memory can be followed is marked. `state`: only the pools in the game state. `0`: none, as with `--no-pools`, without a new link |
 | `HALO2_PORT_CHECKS_CACHES` | read by a checked game. Unset: a page cache's free pages are closed, and a new entry is opened in the bytes asked for, to the end of their last 512 (8 in the two small caches). `pages`: an entry's pages are opened whole. `0`: the caches stay unmarked |
-| `HALO2_PORT_CHECKS_HEAPS` | read by a checked game. `0`: the game's heaps of blocks stay unmarked |
-| `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: a level's own data stays unmarked |
+| `HALO2_PORT_CHECKS_HEAPS`, `HALO2_PORT_CHECKS_LEVEL` | read by a checked game. `0`: the game's heaps of blocks, or a level's own data, stay unmarked |
 | `HALO2_PORT_CHECKS_REPORTS` | read by a checked Windows program: the file its findings go to (unset: the standard error) |
 | `HALO2_PORT_CHECKS_STATES`, `HALO2_PORT_CHECKS_STATES_DUMP` | read by a game that `states.py` built ("Two builds compared"): the file a line of the game's state goes to after every tick, and the tick after which the whole state is written once, to that name with `.state` behind it. Unset: neither is written |
 | `HALO2_PORT_CHECKS_STATES_PLAY` | read by the same game, set by `states.py --play PADS`: how many gamepads play in a level by the tick, 1 to 4 (unset: none) |
@@ -291,9 +290,9 @@ set is cleared: what differs then was made from whatever the stack held.
 No two runs agree in the tables of what is only seen and heard (lights, decals, particles, effects, trails, cloth,
 looping sounds, lines of speech): the summary names them in one line, and they never count as a difference between the
 builds. An object is summed without what only a picture makes of it: some of a biped's bones are worked out when it is
-drawn and not before. The actors' table and the firing points' hold copied places, whose last two bytes nobody sets
-and nothing reads. Two runs of one build can also agree by chance where the clock decides, and a difference that comes
-late is the clock's more often than the compiler's: play the pair again before believing it.
+drawn and not before. The tables of the actors, of what they follow and know (`tracking`, `prop`) and of the firing
+points hold copied places, whose last two bytes nobody sets and nothing reads. Two runs of one build can also agree by
+chance where the clock decides, and a late difference is the clock's more often than the compiler's: play the pair again.
 
 ## The Windows program checked
 
@@ -319,6 +318,8 @@ before; Wine's line in `run.log` names the block. The function is not known, and
 `port/menus/suite.py` plays a script for each way through the game's menus. `menus.py` is that command, with the same
 words behind it, on a game with both checkers and the software renderer. The exit status is 1 for a new finding and the
 set's own otherwise. `build/checks/menus/` has the reports, sorted after Ctrl+C too, and `--resume` goes on from there.
+`--windows` plays the Windows program with the small checker under Wine, on the renderer a player has, with its reports in
+`build/checks/menus-windows/`. It has no decoder for films, so the path that waits for one (`idle-film`) is called wrong.
 
 ## The port's own tests
 
@@ -332,14 +333,15 @@ The exit status says whether a finding is new. The test's own answer counts with
 checker takes half a gigabyte of a 32-bit program's addresses, which a test may count, and changes the instructions that
 a test may look for. Three kinds are left out: `float` and `bool`, for which `port/compat/msvc_runtime.c` has functions
 of its own, and the `promises`. The test of `graphics/` runs out of addresses with the address checker; with the other
-it takes 24 minutes and has no finding. The parts of `library/` and `sound/` made from a game file do not link.
+it takes 24 minutes and has no finding. A test's parts for Windows do not link and count as failed, and
+`port/compat/two_forms_test.py` has a finding on purpose, in the form without the port's part.
 
 ## Tests
 
     python3 port/checks/test.py
 
-takes some ten seconds and needs no game data. It holds the names too: each row of the list must name a function that is
-in its file, and so must each name this folder stands in front of, since the linker says nothing after a renaming.
+takes some ten seconds and needs no game data. The names in the list, those this folder stands in front of and the fields
+that `host/states.cpp` reads must all be in the game's source.
 
 ## What has been played under the checkers
 
@@ -347,11 +349,11 @@ Under both, unless a row says otherwise. Every finding is in the list.
 
 | Played | How far |
 | --- | --- |
-| The menus and the films | 36 of `port/menus`' 38 paths of one copy with no game (profiles, every kind of variant, a player's and a gamepad's pages, the lobbies), four of the campaign's five and three that start a game; the three films, each to its end |
+| The menus and the films | 37 of `port/menus`' 38 paths of one copy with no game (profiles, every kind of variant, a player's and a gamepad's pages, the lobbies), four of the campaign's five and eight that start a game (the ball, the bomb, rounds, extra time, gamepads pulled out at the end, the statistics); the three films, each to its end |
 | The campaign alone, each level | its start, a checkpoint and the change to the next, with the unit put from trigger volume to trigger volume by a test's hand; a saved game loaded and saved again |
 | The campaign alone, from the third level on | stretches of each level along its own way, driven by `play/`'s driver with a unit that nothing harms, so that scripts, fights, lifts, doors and checkpoints run as in play; five of the levels with one that can be killed, four of them on the hardest difficulty |
 | The campaign for two on one screen | the third level, the first that two can choose, to its end by its own way, on the hardest difficulty too, where one death sends both back; stretches of the twelve behind it, by the tick on the hardest difficulty too. The players are killed one at a time and together, come back beside each other or at the last checkpoint, and go on in a later sitting from the level they had come to |
-| The campaign for four on one screen, an experiment of the port's | the third level to its end by its own way, into the fourth; stretches of all 13 levels, by the tick; each player's pause screen, and the way back to the last save |
+| The campaign for four on one screen, an experiment of the port's | the third level to its end by its own way, into the fourth; the seventh's first hall; stretches of all 13 levels, by the tick, and each level's trigger volumes with the first player put into them by a test's hand; each player's pause screen, and the way back to the last save |
 | Games of four on one screen | one of each of the seven types, each on another map; on the Vulkan renderer with the wide picture under the undefined-behaviour checker alone |
 | System link, two and three copies | twelve maps, the seven types: both weapons, grenades and blows on foot; a player who joins a game in progress; a host that vanishes, and one that leaves by its pause list; games that end by score, by time and by the host, the results and a second game |
 | Vehicles, on one screen and over system link | a driver with a gunner, with a passenger and with both: driven, fired from, blown up with all aboard, and taken over by another player, who may be thrown out in turn |
@@ -365,12 +367,11 @@ Under both, unless a row says otherwise. Every finding is in the list.
   the end of its last 16 bytes.
 - The voices' two heaps were made in no run, so their marks, the menus' under other names, are untried in play.
 - The values at odd addresses are counted and sorted and nothing is changed for them.
-- The address checker keeps 25 places a run and ends the program at the next one: list or mend what a run finds,
-  and run again.
+- The address checker ends the program at a run's 26th place: list or mend what it found, and run again.
 - The Windows program under the address checker. Under the other it has played the campaign for two and for four and the
-  games of four, by the tick, and nothing was found that Linux had not found.
+  games of four, by the tick, and 15 menu paths, and nothing was found that Linux had not found.
 - The menus draw 5 to 8 frames a second in a run: a script for these runs makes each move a tap.
 - Never played: the parts of the levels between the stretches in the table above, but for the places a test's hand put
-  the unit; `port/menus`' paths of two and three copies and most that start a game.
+  the unit; `port/menus`' paths of two and three copies, most that start a game, and half of the variants' options.
 - On a loaded machine one check of the online part's test, that a client has the players where the host has them, fails
   in some checked runs and passes in the next. The checkers found nothing in either.

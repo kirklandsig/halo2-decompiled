@@ -1,6 +1,5 @@
-// port/compat/console_results/names_for_the_browser.cpp: the reply to anybody on the network who looks for games has
-// 32 bytes for each player's name (src/network_session_description.cpp). The console's code sends behind the end of a
-// name what lay there.
+// Capture the player name sent in a reply to the game browser. The rest of the 32-byte field must be zero after
+// the UTF-8 name.
 
 #include "../../../src/network_session_description.cpp"
 #include "../../../src/utf8_string.cpp"
@@ -13,6 +12,7 @@ void bitstream_write_number(s_bitstream *, dword, long) {}
 void player_appearance_encode(s_bitstream *, const s_player_appearance *) {}
 void bitstream_write_buffer(s_bitstream *, const void *data, long bits)
 {
+	/* Both names occupy 256 bits. The player's name follows the session name and replaces it here. */
 	if (bits == 256)
 		memcpy(sent, data, sizeof(sent));
 }
@@ -24,6 +24,7 @@ static void port_test(void)
 	char const expected[32] = "abcd";
 
 	description.player_count = 1;
+	/* Leave nonzero bytes after the UTF-16 terminator so a copy of the unused space is visible. */
 	memset(description.player_names[0], 0x55, sizeof(description.player_names[0]));
 	memcpy(description.player_names[0], L"abcd", 10);
 	session_description_encode(&stream, &description);

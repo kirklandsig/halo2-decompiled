@@ -8,6 +8,9 @@ They are for the driver's later levels. s is the driver's own state there: "goal
 sight, strength)], and "rounds" what is left in the weapon in hand and in the other one."""
 
 import functools
+import math
+
+ARM = 1.6                       # an enemy so near is struck at before the way goes on
 
 
 class Rule:
@@ -54,3 +57,22 @@ def goal_now(driver):
 def stand_still(driver, *more):
     """What waits in the script dropped, both sticks let go, and then the lines MORE."""
     driver.send(["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", *more])
+
+
+def at_arm(driver, pos, but=()):
+    """Whether an enemy stands at arm's length, but for those of the squads BUT."""
+    return any(driver.enemy(a[2]) and a[1] not in but and math.dist(a[3], pos) <= ARM for a in driver.s.get("actors") or ())
+
+
+def leave_fight(driver, tick, why):
+    """The driver's fight ended, if there is one, for the unit has something else to do: False, as its fight() says that."""
+    if (driver.s.get("fight") or {}).get("on"):
+        driver.fight_end(tick, why)
+    return False
+
+
+def no_way_back(driver):
+    """The driver's way back for its shield dropped, and that forward again: False, as its shield() says that."""
+    for k in ("retreat", "return"):
+        driver.s.pop(k, None)
+    return False

@@ -39,13 +39,14 @@ def port_c_compilers(args):
 
 
 class Tools:
-    """The tools a link uses, each once, in rows: (its name, its path or None, what it does here, whether the link needs it).
-    LLVM's own are found by their versioned names too; the compilers and GNU's by their plain names, by which they are run."""
+    """One row per tool, in order of first use, as (name, path, purpose, required).
+    A missing tool has an empty path or None. By default only llvm-* and lld-link get a versioned lookup."""
 
     def __init__(self):
         self.rows = []
 
     def add(self, name, what, needed=True, path=None):
+        """Keep the first row for each name. Pass None to search for the tool or "" if a lookup already failed."""
         if any(row[0] == name for row in self.rows):
             return
         if path is None:
@@ -114,15 +115,15 @@ def link_tools(args, probe):
     if getattr(args, "trace_files", False):
         tools.add("strace", "records the files a run opens (--trace-files; without it the run goes untraced)", needed=False)
     if microsoft_names(args):
-        # not for the lists alone: the inline functions that other files call are found by their demangled names, and a run
-        # without them stops at the first
+        # inline_units uses demangled names to find inline functions that need out-of-line copies for other callers.
         tools.add("llvm-undname", "reads the Microsoft names: the keep units of inline-only functions are found by "
                   "them, and the lists write them readably")
     return tools.rows
 
 
 def tool_report(args, probe):
-    """(--check-tools' lines, those of what is missing): a line a tool, then the PC's 32-bit files."""
+    """Return the full --check-tools report and a separate list of missing requirements.
+    Optional tools appear only in the full report. The last check covers the host's 32-bit libraries."""
     rows = link_tools(args, probe)
     width = max(len(r[0]) for r in rows + [("32-bit libraries",)])
     lines, missing = [], []
@@ -169,8 +170,7 @@ def list_tools(args):
 
 
 def stop_without_tools(args, probe):
-    """Ends link.py with a line for each tool this link needs and the system lacks, which would otherwise end it later in a
-    long error."""
+    """Stop before compiling and list all missing requirements, if any."""
     missing = tool_report(args, probe)[1]
     if missing:
         sys.exit("port/link.py: stopped before building anything: this link (%s) needs what is not installed:\n%s\n"

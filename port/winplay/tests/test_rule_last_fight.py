@@ -17,13 +17,14 @@ class Floor:
         self.s, self.at, self.dropped, self.lines = {"later": last_fight.LEVEL, "goal": 1}, list(start), False, []
 
     def step(self, to, far, near):
+        """Move at most far towards to, stopping near units short of it. Only the horizontal position changes."""
         d = math.hypot(to[0] - self.at[0], to[1] - self.at[1])
         k = min(1.0, max(0.0, d - near) / d, far / d) if d > 1e-6 else 0.0
         for i in (0, 1):
             self.at[i] += k * (to[i] - self.at[i])
 
     def push(self, pos, fw, to, ticks, tick, why, **more):
-        if self.dropped:                        # (a sample's length of it, but for a jump)
+        if self.dropped:                        # Walk for at most one sample (12 ticks). Jumps use all their ticks.
             self.step(to, 0.066 * (ticks if more.get("jump") else min(ticks, 12)), 0.05)
 
     def send(self, lines):
@@ -64,8 +65,9 @@ class Floor:
 
 
 def floor(start):
-    """A unit at START with the rule."""
-    parts = SimpleNamespace(levels=SimpleNamespace(later=SimpleNamespace(LEVELS={last_fight.LEVEL: {"goals": Floor.goals}})))
+    """Check that LastFight applies exactly once and only on a driver with this level. Return the unit at start."""
+    parts = SimpleNamespace(levels=SimpleNamespace(later=SimpleNamespace(
+        LEVELS={last_fight.LEVEL: {"goals": Floor.goals}})))
     kind = with_rules(Floor, parts, (LastFight,))
     assert issubclass(kind, LastFight) and with_rules(kind, parts, (LastFight,)) is kind, "left out, or added twice"
     parts.levels.later.LEVELS = {}
@@ -79,7 +81,8 @@ def driven_crawl():
     the driver walks as it does."""
     d = floor((-4.4, 173.0, 22.5))
     pushes, tick = [], 0
-    d.push = lambda pos, fw, to, ticks, tick, why, jump=False, pace=1.0: pushes.append((jump, to)) or d.step(to, 0.046 * ticks, 0.05)
+    d.push = lambda pos, fw, to, ticks, tick, why, jump=False, pace=1.0: pushes.append((jump, to)) or \
+        d.step(to, 0.046 * ticks, 0.05)
     while tick < 400 and not (pushes and pushes[-1][0]):
         d.later_walk(0.0, tick, {}, tuple(d.at), (0.0, 1.0, 0.0), last_fight.GUARDS)
         tick += 12
@@ -120,6 +123,7 @@ def driven_last_fight():
     d, foe = floor((-19.5, 196.5, 21.0)), [-25.5, 197.0, 21.0]
     near, out, fired, should = [], [], [], []
     for tick in range(0, 3000, 12):
+        # The second firing window closes early when the script signals enough damage.
         d.s["ex"] = globals_of(40 if 1500 <= tick < 1560 or 2400 <= tick < 2460 else 0, int(tick >= 2436))
         if last_fight.window(d.s) and math.dist(foe[:2], d.at[:2]) >= last_fight.TOUCH:
             should.append(tick)
@@ -140,9 +144,9 @@ def driven_last_fight():
 
 @check
 def ring_way_round():
-    """The way round the ring leads all the way, either way, with a jump at each of the four blocks before the unit is at it and
-    only there. It is kept with the opponent on the unit's own radius, and turned with the opponent ahead. At the wall's foot
-    it leads out from the wall first."""
+    """Walk the ring in both directions, jumping just before each block.
+    Keep moving in the same direction when the opponent crosses the unit's radial line. Reverse when
+    the opponent is ahead. At the wall, move outwards first."""
     ring, round_to = last_fight.ring_place, last_fight.round_to
     for side in (1.0, -1.0):
         at, jumps = 0.0, []
@@ -165,8 +169,8 @@ def ring_way_round():
 
 @check
 def ring_shots():
-    """A shot goes through an opening, not over the wall, past a pillar or through a block on the ring; the unit waits for a
-    window at the nearest opening that is not near the opponent, but at one farther off when only that has a clear shot."""
+    """Check which shots reach the opponent through the openings and which hit a wall, pillar or block.
+    Among openings far enough from the opponent, prefer a clear shot in range, then the shortest walk."""
     ring, gate, shut = last_fight.ring_place, last_fight.ring_place(31.0), last_fight.ring_place(0.0)
     for start, to, reaches in ((gate, (-25.5, 199.5, 21.0), True), (shut, (-24.0, 198.0, 21.0), False), (ring(50.0), gate, False),
                                (ring(60.0), ring(80.0), True)):
@@ -177,7 +181,7 @@ def ring_shots():
 
 
 def walker(at):
-    """A unit on the ring AT so many degrees that notes its pushes and is not moved by them: (it, [(whether it jumps, to)])."""
+    """Return a stationary unit at angle at (degrees) and its log of (jump, destination) pushes."""
     d, pushes = floor(last_fight.ring_place(at)), []
     d.push = lambda pos, fw, to, ticks, tick, why, **more: pushes.append((bool(more.get("jump")), to))
     d.s["ex"] = globals_of()
@@ -186,8 +190,7 @@ def walker(at):
 
 @check
 def driven_last_fight_far():
-    """Far from the opponent a block before the opening where the unit waits is jumped over. One that stands still far off is
-    drawn out: the unit waits first, then goes nearer."""
+    """Jump the block on the way to the opening. If the distant opponent stays still, wait there, then approach it."""
     ring, foe = last_fight.ring_place, (-35.0, 206.0, 21.0)
     d, pushes = walker(-46.0)
     look_on_floor(d, 5000, foe)
@@ -213,8 +216,9 @@ def driven_last_fight_held():
 
 @check
 def driven_last_fight_left():
-    """All else is left to the driver: the floor once the opponent is gone or the scripts say that it is beaten, the ledge
-    above, and another goal. On the ledge where a set back puts the unit it neither fights nor stands by the guards."""
+    """Resume normal walking when the opponent disappears or the script ends the fight.
+    On the checkpoint ledge at the door goal, skip the usual wait, fight and retreat near the guards.
+    Check that the driver still handles other goals and positions."""
     d, foe, ahead = floor((-19.5, 196.5, 21.0)), (-14.0, 197.0, 22.7), (0.0, 1.0)
     for actors, over in (([], 0), (opponent(foe), 1)):
         d.s["actors"], d.s["ex"], d.lines[:] = actors, globals_of(over=over), []

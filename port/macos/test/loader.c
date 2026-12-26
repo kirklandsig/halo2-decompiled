@@ -12,10 +12,13 @@
 
 #define WINDOW 0x100000000ULL
 #define PAGE 0x4000ULL
-#define THUNKS 0x30000000u /* stubs that lead out to the host, then the table of their addresses */
+#define THUNKS 0x30000000u /* stubs that lead out to the host, */
+#define STUB_SIZE 16
+#define TABLE (THUNKS + 0x100) /* and the table of their addresses: guest_test.cpp's struct host */
 #define STACK 0x40000000u
 #define STACK_SIZE 0x800000u
 
+/* the head of an ELF file, and of one of its segments */
 typedef struct {
     unsigned char ident[16];
     uint16_t type, machine;
@@ -28,7 +31,10 @@ typedef struct {
     uint32_t type, flags;
     uint64_t offset, vaddr, paddr, filesz, memsz, align;
 } segment;
+enum { LOADED = 1 };                            /* a segment's type */
+enum { RUNS = 1, IS_WRITTEN = 2, IS_READ = 4 }; /* and its flags */
 
+/* where an address of the image lies in the window */
 static void *at(uint32_t address) { return (void *)(GUEST_BIAS | address); }
 
 static void fail(const char *why)
@@ -52,10 +58,11 @@ static void *run(void *unused)
 {
     (void)unused;
     int (*entry)(uint64_t) = (int (*)(uint64_t))at(entry_address);
-    result = entry(THUNKS + 0x100);
+    result = entry(TABLE);
     return NULL;
 }
 
+/* puts the image's segments at their addresses, each with the rights it asks for */
 static void load(const char *path)
 {
     FILE *file = fopen(path, "rb");
@@ -73,14 +80,14 @@ static void load(const char *path)
     segment *segments = (segment *)(image + h->phoff);
     for (int i = 0; i < h->phnum; ++i) {
         segment *s = &segments[i];
-        if (s->type != 1 || !s->memsz)
+        if (s->type != LOADED || !s->memsz)
             continue;
         uint64_t first = s->vaddr & ~(PAGE - 1), end = (s->vaddr + s->memsz + PAGE - 1) & ~(PAGE - 1);
         if (mprotect(at(first), end - first, PROT_READ | PROT_WRITE))
             fail("mprotect for loading");
         memcpy(at(s->vaddr), image + s->offset, s->filesz);
-        int protection = (s->flags & 4 ? PROT_READ : 0) | (s->flags & 2 ? PROT_WRITE : 0) |
-                         (s->flags & 1 ? PROT_EXEC : 0);
+        int protection = (s->flags & IS_READ ? PROT_READ : 0) | (s->flags & IS_WRITTEN ? PROT_WRITE : 0) |
+                         (s->flags & RUNS ? PROT_EXEC : 0);
         if (mprotect(at(first), end - first, protection))
             fail("mprotect");
         if (protection & PROT_EXEC)
@@ -90,19 +97,19 @@ static void load(const char *path)
     free(image);
 }
 
-/* a 4-byte address cannot name a host function, so each gets a stub in the window: ldr x16, #8; br x16; address */
+/* a 4-byte address cannot name a host function, so each gets a stub in the window */
 static void make_thunks(void)
 {
     void *const functions[] = {(void *)host_print, (void *)host_apply};
     if (mprotect(at(THUNKS), PAGE, PROT_READ | PROT_WRITE))
         fail("mprotect for thunks");
-    uint32_t *table = at(THUNKS + 0x100);
+    uint32_t *table = at(TABLE);
     for (int i = 0; i < 2; ++i) {
-        uint32_t *code = at(THUNKS + i * 16);
-        code[0] = 0x58000050;
-        code[1] = 0xd61f0200;
+        uint32_t *code = at(THUNKS + i * STUB_SIZE);
+        code[0] = 0x58000050; /* ldr x16, #8: the address behind the two instructions */
+        code[1] = 0xd61f0200; /* br x16 */
         memcpy(code + 2, &functions[i], 8);
-        table[i] = THUNKS + i * 16;
+        table[i] = THUNKS + i * STUB_SIZE;
     }
     if (mprotect(at(THUNKS), PAGE, PROT_READ | PROT_EXEC))
         fail("mprotect thunks");
@@ -130,6 +137,7 @@ int main(int argc, char **argv)
         fail("thread");
     pthread_join(thread, NULL);
 
+    /* guest_test.cpp's ten checks, a bit each */
     printf("passed %#x of 0x3ff\n", result);
     return result == 0x3ff ? 0 : 1;
 }

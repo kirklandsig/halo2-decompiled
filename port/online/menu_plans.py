@@ -10,10 +10,11 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       change, pressing again after CHANGE_WAIT seconds (at most PRESSES
 #       presses: the profile screen takes no button for up to 90 s while
 #       three copies start together)
-#   ("move", SCREEN, BUTTON, HOLD): the same without a change (a move in a list)
-#   HOLD None is a tap (menu_pad.c): the button is down for one of the game's
-#       reads of the gamepad. A held dpad direction moves again once it has
-#       been down 250 ms, so moves in a list are taps.
+#   ("move", SCREEN, BUTTON, HOLD): press once, then wait MOVE_WAIT seconds
+#       without waiting for the screens to change.
+#   HOLD is in seconds. None means a tap (menu_pad.c), normally one gamepad
+#       read for a digital button and two for an analog button. A held dpad
+#       direction repeats after 250 ms, so use taps for single moves.
 #   ("after", COPY, SCREEN, SECONDS): wait until copy COPY has shown SCREEN
 #       for SECONDS ("=joined": since COPY's "join" step found it joined)
 #   ("menu", ITEM): choose the main menu's item ITEM (0 campaign, 1 Xbox
@@ -28,61 +29,46 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       the same sign-in screen as system link, and then to a lobby without
 #       the browser), B goes back until the main menu is alone and the plan
 #       makes its main menu choice again, from item ITEM
-#   ("join", SCREEN): in the system link browser (SCREEN), the found game
-#       under the first item ("Create New Game"): one tap of dpad-down and
-#       A, A at the read after the move's, as the browser takes focus back to the first item
-#       each time the number of games found changes (network_squad_browser_rebuild_items), and
-#       a slow copy's search drops a found game for an update now and then
-#       (system_link_search_update: an entry with no reply for 2 s goes). When the
-#       copy then reports a key made (XNetCreateKey in the trace: a game of
-#       its own), B goes back to the browser and the join is made again, at
-#       most JOIN_TRIES times. When the join fails (the main menu comes back
-#       with a message), A answers the message and the plan makes its main
-#       menu choice and the steps after it again, then joins again; the
-#       plan stops at the JOIN_FAILURES-th failed join (--join-failures; 1
-#       leaves the first failed join as it is, so the failure
-#       shows).
+#   ("join", SCREEN): choose the game below "Create New Game" in the
+#       system link browser. Tap dpad-down and A on consecutive reads.
+#       A change in the number of games resets the focus to the first item
+#       (network_squad_browser_rebuild_items). A game can disappear after
+#       2 s without a reply (system_link_search_update).
+#       A key made in the trace means this copy created its own game.
+#       Press B and retry unless the attempt count has reached JOIN_TRIES.
+#       A message on the main menu means the join failed. Press A and
+#       repeat the plan from the main menu. Stop at the failure limit
+#       (--join-failures, default JOIN_FAILURES), leaving the message up.
 #   ("stay", SECONDS): wait
-#   ("after", "*", MARK, SECONDS): the same for every other copy whose plan
-#       has a join step (a host with several clients)
-#   ("in-game", SECONDS): the copy has been in the game for SECONDS (None:
-#       --game-seconds): its session's owner state 3 (Session) and no
-#       screen shown
-#   ("end-game",): the session's leader ends the game for everyone from the
-#       multiplayer pause screen (Planner.end_game_step): a tap
-#       of START, the pause list read from the copy's memory (PauseList)
-#       and the focus moved onto its end game item a checked tap at a
-#       time, A, then the choice dialog read the same way (ChoiceDialog):
-#       it must be dialog 0xaf, the end of the game's question, and A goes
-#       only with the focus on its first choice (whose callback is
-#       session_party_request_game_end). No press is made in a game on a list that could
-#       not be read: the pause list's first item quits the game.
-#   ("quit-game",): the copy quits the running game from its pause list
-#       (--quit COPY): the end-game step's way with the list's
-#       first item, quit, and the dialog mp_pause_game_list_choose_quit
-#       asks with (one of DIALOG_QUIT), whose first choice is
-#       mp_pause_game_quit_confirmed. The step ends when the copy's
-#       session is no longer in the game; the copy's history gets the
-#       mark "=left".
+#   ("after", "*", MARK, SECONDS): wait until every joining copy still
+#       present has had MARK in its history for SECONDS. Ignore copies
+#       marked "=left". At least one joining copy must remain.
+#   ("in-game", SECONDS): wait for SECONDS in owner state 3 with no screen
+#       shown. None uses --game-seconds. If the results appear first,
+#       skip an immediately following "end-game" step.
+#   ("end-game",): the leader ends the game for everyone. Tap START,
+#       choose End Game and confirm the first choice in dialog 0xaf
+#       (session_party_request_game_end). Planner.end_game_step checks
+#       the focus in memory after each move (PauseList, ChoiceDialog).
+#       Stop if the list cannot be read. Its first item quits the game.
+#   ("quit-game",): --quit COPY chooses Quit from the same list and
+#       confirms the first choice in one of DIALOG_QUIT
+#       (mp_pause_game_quit_confirmed). Mark the copy "=left" when it
+#       leaves the in-game state and shows a screen without the pause
+#       menu, or when the wait reaches twice CHANGE_WAIT.
 #   ("results", SECONDS): the post-game statistics screen
 #       (c_postgame_statistics_screen) shown for SECONDS, then a tap of B:
 #       for the session's leader that is the way back to the lobby
 #       (handle_back: session_party_return_to_lobby); the step ends with the lobby shown
 #       and the session's owner state 1
-#   ("end-if-leader",): the end-game step on a copy that may or may not
-#       lead the session (a copy that stays when the host quits a running
-#       game: with two or more left the game goes on and one
-#       of them leads). START and the pause list read as there; with the
-#       end game item in the list the copy leads and ends the game; with
-#       none, B closes the pause screen and the step ends. When the game
-#       has ended meanwhile (the post-game state), the step has nothing
-#       to do.
-#   ("results-any", SECONDS): the same on a machine that may or may not
-#       lead the session (the copies that stay when the host quits a
-#       running game): B after SECONDS; the lobby follows for
-#       the session's leader; any other machine is asked whether to leave
-#       (dialog 0x98), which the step reads and answers with B, the
-#       dialog's second choice, and then waits for the leader's way back
+#   ("end-if-leader",): after the host quits, each remaining copy checks
+#       its pause list. The new leader has End Game and chooses it.
+#       The others close the list with B. Skip this step if the game
+#       has already ended.
+#   ("results-any", SECONDS): after SECONDS on the results, press B.
+#       The leader returns everyone to the lobby. If another copy gets
+#       the leave dialog (0x98), it presses B to stay and waits for the
+#       leader. The step also ends if the lobby returns before the press.
 #   ("fight",): once in the map, the copy's player walks to the others and
 #       fights them (menu_fight.py's Fighter) until the game ends by its own
 #       rules; the step ends with the results shown and the session's owner
@@ -118,45 +104,30 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       in, one after another, each with a new profile: A, the list's "create
 #       new profile", START on the name screen, and B on the new profile's edit
 #       menu (Planner.guests_step)
-#   ("guests",): in the lobby, --guests more gamepads press START, one after
-#       another; each takes the item in focus of the list of profiles that
-#       opens for it, and the next one's turn comes when the copy's memory has
-#       its player in the session (Session.house). A list with no profile in it,
-#       which should not come since "Default" is always there, is noted and
-#       closed with B, and that guest stays out. The step ends with the mark
-#       "=guests" in the copy's history, which a host waits for
-#   ("lobby", MAP, TYPE): the leader's lobby: right and A open the squad
-#       settings; A on the first item, MAP taps down the list of maps, and A;
-#       then A again, one down and A, TYPE taps down the list of game types, A,
-#       and A on the type's first variant; left goes back to the start item.
-#       It is written out as presses and moves (lobby_steps)
-#   ("accounts", WANT, BUTTON, HOLD): the list of accounts
-#       (c_gamertag_select_screen): "Don't sign in" (WANT None)
-#       or the machine's WANTth account, the focus moved onto it a checked
-#       tap at a time (AccountList), then BUTTON as a press (Planner.accounts_step)
-#   ("profile",): the title's list of profiles (c_profile_mode_screen), on a
-#       new drive or on one a run kept. The game puts "create
-#       new profile" first and the drive's saved profiles after it, with
-#       its own cached "Default" profile among them (profile_list_rebuild,
-#       saved_game_list_by_type's sorted list), and the focus on the profile the
-#       global preferences name as the gamepad's last (profile_list_focus_preferred; on
-#       the first item when there is none). The step reads the
-#       list from the copy's memory (ProfileList) and moves the focus onto
-#       the item it wants first (--profile-name, --profile new and kept),
-#       a dpad tap at a time, each checked in memory. The step presses A
-#       on the item in focus and reads what follows: the name screen
-#       (c_virtual_keyboard_screen) for a new profile, where START takes
-#       the name the game offers, or no name screen and the list gone for
-#       a saved profile, which the game loads and signs in as it is
-#       (profile_list_on_selection). Either way the plan goes on with the screen
-#       after it. With --profile new a saved profile taken stops the plan
-#       (Planner.profile_want). With --profile kept and the name screen (the
-#       preferences name no profile of the drive, so the focus was on the
-#       first item), the step presses B, which goes back to the title with
-#       no name taken, START, and then one move down and A: the first
-#       saved profile is the item under "create new profile". It does so
-#       once, and only when the drive had a saved profile at the start;
-#       otherwise the plan stops at the name screen.
+#   ("guests",): in the lobby, each guest presses START and takes the
+#       profile in focus. Wait for Session.house to show that player
+#       before starting the next guest. If no profile is available,
+#       close the list with B and skip that guest. Mark the copy
+#       "=guests" when every guest has had a turn. The host waits for this mark.
+#   lobby_steps(MAP, TYPE) builds "press" and "move" steps for the leader.
+#       MAP and TYPE count moves down each list. Zero leaves that setting
+#       alone. For a new game type, choose its first variant.
+#   ("accounts", WANT, BUTTON, HOLD): choose "Don't sign in" for None
+#       or account number WANT, counting from 1. Planner.accounts_step
+#       checks each move in AccountList and presses A on the chosen item.
+#   ("profile",): choose a profile at the title screen. The focus starts
+#       on the gamepad's last profile or the first item.
+#       Planner.profile_target prefers --profile-name. Otherwise --profile
+#       selects a new profile, a saved one on the drive (kept), or the
+#       item in focus (any). The cached "Default" does not count as kept.
+#       Check each move in ProfileList. If the list cannot be read,
+#       press A on the item in focus.
+#       For a new profile, START accepts the suggested name. Stop if
+#       --profile new selects a saved profile instead.
+#       If --profile kept opens the name screen and the drive had a saved
+#       profile at the start, retry once. B returns to the title, START
+#       reopens the list, and down then A selects the first saved profile
+#       below "create new profile". Otherwise stop at the name screen.
 SETTLE = 8.0
 CHANGE_WAIT = 30.0
 PRESSES = 8
@@ -167,12 +138,12 @@ JOIN_TRIES = 5
 JOIN_FAILURES = 5                 # --join-failures, unless it says otherwise
 END_WAIT = 12.0                   # the end-game step: seconds before START is tapped again
 END_SETTLE = 3.0                  # and the seconds a pause screen or dialog is shown before its list is read
-GAME_SECONDS = 60                 # --game-seconds, unless it says otherwise: the "in-game" step's seconds before the pause screen
-RESULTS_SECONDS = 20              # the "results" step: the seconds the results are shown before B
-QUIT_SECONDS = 20                 # --quit: the seconds in the map before the copy quits from its pause list
-QUIT_AFTER = 25                   # when the host quits: the seconds after it before a staying copy opens its pause list
-LEADER_SECONDS = 15               # "start-if-leader": the seconds the lobby is back before its leader starts the next game
-QUIT_STAGGER = 8                  # and the seconds between the staying copies, there and at their B on the results
+GAME_SECONDS = 60                 # default seconds in the map for --game-seconds
+RESULTS_SECONDS = 20              # seconds on the results before B
+QUIT_SECONDS = 20                 # seconds in the map before --quit opens the pause menu
+QUIT_AFTER = 25                   # seconds after the host leaves before the first remaining copy pauses
+LEADER_SECONDS = 15               # seconds back in the lobby before the leader starts the next game
+QUIT_STAGGER = 8                  # seconds between copies opening the pause menu and between their presses of B
 PROFILE_NAME = "c_virtual_keyboard_screen"
 PROFILE_DIALOGS = ("c_dialog_choice_screen", "c_dialog_ok_screen")
 PROFILE_TASK = "c_online_task_screen"    # the sign-in's wait (online_task_screen_open), after A on a profile that remembers an account
@@ -368,9 +339,11 @@ def game_plan(name, args, guests):
         return head + game[:-1] + [("leave-results", 5)] + tail
     if name in args.quit:
         return head + (HOST_GAME[:2] if leads else []) + [("in-game", QUIT_SECONDS), ("quit-game",)] + tail
-    quitters = [n for n, script in scripts.items() if n in args.quit and script in GAME_PLANS and GAME_PLANS[script][1] is HOST_GAME]
+    quitters = [n for n, script in scripts.items()
+                if n in args.quit and script in GAME_PLANS and GAME_PLANS[script][1] is HOST_GAME]
     if quitters and not leads:
-        stayers = [n for n, script in scripts.items() if n not in args.quit and n not in args.leave and script in GAME_PLANS]
+        stayers = [n for n, script in scripts.items()
+                   if n not in args.quit and n not in args.leave and script in GAME_PLANS]
         return head + games_without_the_host(name, args, quitters[0], stayers) + review + tail
     plan = list(head)
     for k in range(args.games):

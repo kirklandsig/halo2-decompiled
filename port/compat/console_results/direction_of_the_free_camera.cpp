@@ -1,5 +1,4 @@
-// port/compat/console_results/direction_of_the_free_camera.cpp: the direction of the free camera from two angles
-// (src/camera_free_and_orbit.cpp).
+// Set the free camera's yaw and pitch. Check its forward vector against the console.
 
 #include "../../../src/camera_free_and_orbit.cpp"
 #include "check.h"

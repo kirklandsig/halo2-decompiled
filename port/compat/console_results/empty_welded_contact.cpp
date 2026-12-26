@@ -1,6 +1,5 @@
-// port/compat/console_results/empty_welded_contact.cpp: a contact that missed becomes an entry of which only the
-// flags are set, and then every field of it is read (src/havok_weld_entry_append.cpp). What the stack held must not
-// count.
+// Check the contact record appended when a collision test misses. Later code reads the whole record,
+// so none of its fields should depend on the previous contents of the stack.
 // @flags -ftrivial-auto-var-init=pattern
 
 #include "../../../src/havok_weld_entry_append.cpp"

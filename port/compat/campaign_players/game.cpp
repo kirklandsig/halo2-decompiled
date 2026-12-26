@@ -1,5 +1,5 @@
-/* port/compat/campaign_players/game.cpp: the made-up game of game.h. The functions here stand in for those of the game
-   that would need a level, a world of bodies or a screen. */
+/* Set up the game shared by the campaign tests. Stand in for functions that need a level,
+   a physics world or a screen, and record what the game's own functions do. */
 
 #include "game.h"
 #include "game_loop.h"
@@ -34,7 +34,7 @@ bool scene, enemy_near, legendary;
 
 static byte headers[(MOST_PLAYERS + 1) * sizeof(s_object_header_datum)], records[MOST_PLAYERS * sizeof(s_player_datum)];
 static dword records_used[1];
-static byte player_globals[0x130];
+static byte player_globals[sizeof(s_players_globals)];
 s_index_table *g_local_player_assignments = (s_index_table *)player_globals;
 s_record_pool *g_player_records, *g_object_headers;
 s_current_game *g_current_game;
@@ -43,7 +43,7 @@ short g_scenario_loaded_structure;
 
 static s_object_common_datum *unit_at(long number) { return (s_object_common_datum *)&units[number]; }
 
-/* (inline in src/data_iterator.cpp, so no object of the game's has it to link with) */
+/* The tests do not link src/data_iterator.cpp. Supply the iterator that the game functions call. */
 __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	iterator->index = record_pool_get_next_used_index(iterator->data, iterator->index + 1);
@@ -89,7 +89,8 @@ void player_set_unit(long player_index, long index)
 		units[index & 0xffff].controlling_player = player_index;
 }
 
-/* The level knows no kind of body and has no free starting place, so nobody gets a new unit. */
+/* Record each attempt to spawn a new unit. The test level has no unit types or starting places,
+   so only a player with a kept unit can get one back. */
 static s_tag_header_globals no_bodies;
 s_tag_header_globals *g_globals_tag = &no_bodies;
 long player_choose_spawn_location(long player_index, long, bool, bool)
@@ -117,13 +118,13 @@ bool __stdcall object_move_to_clear_spot(long index, long, point3f const *positi
 
 bool object_get_platform_velocity(long, vector3f *, bool) { return false; }
 
-/* a place beside a machine: its middle, as nothing here has a size */
+/* The biped radius and vehicle bounds are zero, so every offset leads to the vehicle centre. */
 static byte machine_definition[0x300];
 static s_tag_instance machine_tag;
 s_tag_instance *g_tag_instances = &machine_tag;
 static s_random_globals random_globals;
 s_random_globals *g_random_seeds = &random_globals;
-vector3f g_random_unit_vector_table[1026];
+vector3f g_random_unit_vector_table[k_random_unit_vector_count];
 real vector3f_normalize_get_length(vector3f *) { return 1.0f; }
 
 void matrix4x3_from_position_and_axes(transform4x3f *frame, point3f const *position, vector3f const *, vector3f const *)
@@ -144,20 +145,22 @@ bool game_allows_cooperative_respawn() { return !legendary; }
 bool simulation_machine_is_ready(s_machine_address const *) { return true; }
 bool biped_is_airborne(long index) { return airborne >> (index & 0xffff) & 1; }
 
-/* ---- the lists of objects that scripts work with: the game's own, of the sizes it gives them ---- */
+/* ---- script object lists, with the pool sizes from src/object_list_storage.cpp ---- */
 
 static s_record_pool list_heads, list_references;
 s_record_pool *g_object_list_headers = &list_heads, *g_object_list_references = &list_references;
-static byte head_records[48 * 12], reference_records[128 * 12];
-static dword heads_used[2], references_used[4];
+enum { k_lists = 48, k_references = 128, k_record_bytes = 12, k_bits_per_word = 32 };
+static byte head_records[k_lists * k_record_bytes], reference_records[k_references * k_record_bytes];
+static dword heads_used[(k_lists + k_bits_per_word - 1) / k_bits_per_word];
+static dword references_used[(k_references + k_bits_per_word - 1) / k_bits_per_word];
 
 static void object_pool_begin(s_record_pool *pool, byte *data, dword *bitmap, long count)
 {
 	memset(pool, 0, sizeof(*pool));
-	memset(data, 0, count * 12);
-	memset(bitmap, 0, (count + 31) / 32 * 4);
+	memset(data, 0, count * k_record_bytes);
+	memset(bitmap, 0, (count + k_bits_per_word - 1) / k_bits_per_word * sizeof(*bitmap));
 	pool->maximum_count = count;
-	pool->size = 12;
+	pool->size = k_record_bytes;
 	pool->valid = true;
 	pool->next_salt = 1;
 	pool->data = data;
@@ -180,7 +183,7 @@ void script_calls(s_hs_builtin_signature const &function)
 
 void __stdcall hs_object_apply_cutscene_flag(long unit, short flag, bool move, bool turn)
 {
-	if (unit == NONE)
+	if (unit == NONE || flag == NONE)
 		return;
 	point3f position = { (real)flag, 0.0f, 0.0f };
 	if (turn)
@@ -230,7 +233,7 @@ static void game_begin(long state, long players, long without_unit)
 	game.game_type = state;
 	g_current_game = &game;
 	g_scenario = &scenario;
-	game_time.ticks_per_second = 30;
+	game_time.ticks_per_second = TEST_TICKS_PER_SECOND;
 
 	pool.maximum_count = MOST_PLAYERS;
 	pool.size = sizeof(s_player_datum);
@@ -241,6 +244,8 @@ static void game_begin(long state, long players, long without_unit)
 	g_player_records = &pool;
 	objects.data = headers;
 	g_object_headers = &objects;
+
+	/* Give each player a biped at x = the player's number. The last slot holds the vehicle. */
 	for (long i = 0; i <= MOST_PLAYERS; i++)
 	{
 		s_object_header_datum *header = (s_object_header_datum *)headers + i;
@@ -264,8 +269,8 @@ static void game_begin(long state, long players, long without_unit)
 		player->kept_unit_index = NONE;
 	}
 
-	object_pool_begin(&list_heads, head_records, heads_used, 48);
-	object_pool_begin(&list_references, reference_records, references_used, 128);
+	object_pool_begin(&list_heads, head_records, heads_used, k_lists);
+	object_pool_begin(&list_references, reference_records, references_used, k_references);
 	machine_tag.bytes = machine_definition;
 }
 
@@ -325,7 +330,7 @@ void object_detach_by_type(long unit) { ride(unit & 0xffff, false); }
 
 void wait_seconds(long seconds)
 {
-	for (long i = 0; i < seconds * 30; ++i)
+	for (long i = 0; i < seconds * TEST_TICKS_PER_SECOND; ++i)
 		tick();
 }
 

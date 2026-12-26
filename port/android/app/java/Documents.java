@@ -1,3 +1,5 @@
+// Read a folder selected in Android's picker for the copy worker.
+// The provider supplies document IDs to open and names to use on disk.
 package io.github.kirklandsig.halo2port;
 
 import android.content.ContentResolver;
@@ -35,12 +37,14 @@ final class Documents implements GameFiles.Tree {
             if (cursor == null)
                 throw new IOException();
             Bundle extras = cursor.getExtras();
-            if (extras != null && extras.getBoolean(DocumentsContract.EXTRA_LOADING))
+            if (extras != null && (extras.getBoolean(DocumentsContract.EXTRA_LOADING)
+                    || extras.getString(DocumentsContract.EXTRA_ERROR) != null))
                 throw new IOException();
             while (cursor.moveToNext()) {
                 boolean directory = Document.MIME_TYPE_DIR.equals(cursor.getString(2));
+                // GameFiles rejects files of unknown size. A missing timestamp is allowed.
                 entries.add(new GameFiles.Entry(cursor.getString(0), cursor.getString(1), directory,
-                        cursor.isNull(3) ? -1 : cursor.getLong(3), cursor.getLong(4)));
+                        cursor.isNull(3) ? -1 : cursor.getLong(3), cursor.isNull(4) ? 0 : cursor.getLong(4)));
             }
         }
         return entries;

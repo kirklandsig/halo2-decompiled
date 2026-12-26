@@ -1,5 +1,5 @@
-// port/compat/console_results/triangle_against_an_edge.cpp: the corner that a triangle loses to an edge as two bodies
-// touch (src/havok_convex_triangle_tests.cpp).
+// Check which corner the collision test drops when an edge meets a triangle.
+// The last corner takes the place of the one that drops out.
 
 #include "../../../src/havok_convex_triangle_tests.cpp"
 #include <string.h>
@@ -7,8 +7,8 @@
 
 static void port_test(void)
 {
-	/* a triangle's corners, an edge's two ends, the three numbers kept from
-	   the end before, and the corner the console drops */
+	/* Each row holds three corners, two endpoints, the saved dot
+	   products and the index of the corner the console drops. */
 	static struct { unsigned long given[15], kept[3]; int dropped; } const facets[] =
 	{
 		{ { 0x3e86d584, 0xbf1b724e, 0xbf015f22, 0xbe791608, 0x3cf096c0, 0xbec7c8dc,
@@ -36,11 +36,12 @@ static void port_test(void)
 		  0xbc205200, 0xbf015d3a, 0xbfb4ad83 },
 		  { 0x3ece8824, 0xbe07dbf9, 0xbdbc56c6 }, 2 }
 	};
+	enum { count = sizeof(facets) / sizeof(facets[0]) };
 	int wrong = 0;
 
-	for (int i = 0; i < 6; i++)
+	for (int i = 0; i < count; i++)
 	{
-		static __m128 port_search[sizeof(c_havok_convex_feature_reducer) / 16 + 1];
+		static __m128 port_search[sizeof(c_havok_convex_feature_reducer) / sizeof(__m128) + 1];
 		c_havok_convex_feature_reducer *search = (c_havok_convex_feature_reducer *)port_search;
 		s_havok_search_segment segment;
 		s_havok_triangle_with_sources triangle, before;
@@ -54,7 +55,10 @@ static void port_test(void)
 			memcpy(&segment.ends[j], &facets[i].given[9 + 3 * j], 12);
 		memcpy(&search->edge_dots, facets[i].kept, 12);
 		before = triangle;
-		search->havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners, s_havok_triangle_plane_priority(false), 1);
+		search->havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners,
+			s_havok_triangle_plane_priority(false), 1);
+
+		/* If neither remaining slot holds the old last corner, that corner itself was dropped. */
 		for (int j = 1; j >= 0; j--)
 			if (memcmp(&triangle.corners[j], &before.corners[2], 12) == 0)
 				dropped = j;

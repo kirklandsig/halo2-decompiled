@@ -1,6 +1,6 @@
 /* port: threads, mutexes, semaphores, waits, the tick count and the clock
    of the console's system services, as the game calls them.
-   Part of the platform layer's xtl.h; declarations only.
+   Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Calls whose result the game never reads are declared void. The game
    declares the performance counter calls itself (with __int64 counts), so
@@ -18,7 +18,8 @@ extern "C" {
 typedef DWORD (__stdcall *port_thread_routine)(void *parameter);
 
 /* threads (async.cpp starts its worker with a 0x4000-byte stack, priority 1) */
-HANDLE WINAPI CreateThread(void *security, DWORD stack_size, port_thread_routine routine, void *parameter, DWORD flags, DWORD *thread_id);
+HANDLE WINAPI CreateThread(void *security, DWORD stack_size, port_thread_routine routine, void *parameter,
+	DWORD flags, DWORD *thread_id);
 void WINAPI SetThreadPriority(HANDLE thread, int priority);
 DWORD WINAPI GetCurrentThreadId(void);
 void WINAPI SwitchToThread(void);

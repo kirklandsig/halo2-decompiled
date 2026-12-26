@@ -1,6 +1,6 @@
-"""port/winplay/frame_compare.py: two pictures against each other, and two runs' kept frames side by side.
+"""Compare two pictures pixel by pixel, or compare the frames saved by two runs.
 
-Counts and checksums only: compare_text() reads no picture, it goes by the frames' rows in the two reports."""
+compare_text() uses the counts and checksums in the reports without opening the pictures."""
 
 FAR_STEP = 16       # two colour values this far apart or more always count as far apart
 FAR_TABLES = (bytes(v // FAR_STEP for v in range(256)), bytes((v + FAR_STEP // 2) // FAR_STEP for v in range(256)))
@@ -12,8 +12,8 @@ def same_size(rows, other):
 
 
 def pixels_changed(rows, other):
-    """How many pixels differ between two pictures (rows of four bytes a pixel; the fourth is no colour), or None for two
-    sizes."""
+    """Count pixels whose first three bytes differ. Ignore the fourth byte of each pixel.
+    Return None if the pictures differ in size."""
     if not same_size(rows, other):
         return None
     changed = 0
@@ -25,16 +25,18 @@ def pixels_changed(rows, other):
 
 
 def values_far(rows, other):
-    """How many colour values (three a pixel) are far apart between two pictures, or None for two sizes. Noise in a dark
-    picture changes every pixel by a level or two; this count tells that from a view that turns. A value counts when two
-    coarse scales, one half a step off the other, both tell the two apart: a difference of FAR_STEP or more always does, one
-    of half a step or less never."""
+    """Count large changes in individual colour channels, or return None if the pictures differ in size.
+
+    To discount small changes from noise, compare each channel on two scales half a step apart.
+    Both scales must detect the change. Differences of FAR_STEP or more always count.
+    Differences of half a step or less never count."""
     if not same_size(rows, other):
         return None
     far = 0
     for a, b in zip(rows, other):
         if a == b:
             continue
+        # Start with the three colour bytes of each pixel. Each scale clears the bytes it finds equal.
         both = int.from_bytes(b"\xff\xff\xff\0" * (len(a) // 4), "little")
         for scale in FAR_TABLES:
             apart = int.from_bytes(a.translate(scale), "little") ^ int.from_bytes(b.translate(scale), "little")
@@ -60,8 +62,8 @@ def same_numbers(fa, fb):
 
 
 def same_screens(fa, fb, name_a, name_b):
-    """The same screens, whatever their frames' numbers: a screen's panels light the same pixels each time it is drawn, so
-    frames are put together by their count of pixels not black."""
+    """Group non-black frames by picture size and count of lit pixels, regardless of frame number.
+    Look for matching checksums within each group shared by the runs."""
     def by_lit(frames):
         got = {}
         for n in sorted(frames):
@@ -86,6 +88,8 @@ def compare_text(a, b, name_a, name_b, reached_line):
     fa, fb = (dict((f["number"], f) for f in report.get("frames", [])) for report in (a, b))
     lines = ["port/winplay: %s against %s" % (name_a, name_b), "", "%s: %s" % (name_a, reached_line(a)),
              "%s: %s" % (name_b, reached_line(b)), ""] + same_numbers(fa, fb)
+
+    # Match each picture in A to its first occurrence in B, regardless of frame number.
     seen = {}
     for n in sorted(fb):
         seen.setdefault(picture(fb[n]), n)

@@ -32,7 +32,7 @@
 #define TEST_DRAWS 400
 #define TEST_LARGE 40
 #define TEST_COPIES 8
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_pixel.c) */
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_samplers.c) */
 
 /* all the memory of a scene: two targets, the depth, two textures, copies */
 struct test_memory

@@ -1,9 +1,9 @@
 /* port: the networking part of the console's system services header, as
    the game uses it: sockets, the secure network layer (addresses, key
-   exchange, connections) and quality-of-service probes. Declarations only;
-   the offline stand-ins are in port/online/online_offline.cpp, and the
-   native families in the files port/online/online_native.h names. xtl.h
-   includes this file at its end when it is present.
+   exchange, connections) and quality-of-service probes. The calls are made
+   in the files that port/online/online_native.h names; a build without the
+   native network has the stand-ins of port/online/online_offline.cpp.
+   xtl.h includes this file at its end.
 
    Every layout and constant here was read from the game's own code: field
    offsets and widths from the matched functions named beside them (in our
@@ -23,20 +23,6 @@
 #define PORT_XTL_NET_H
 
 #include "xtl.h"
-
-/* the base types, in case the system services header has not supplied
-   them yet; the same definitions as its own, so either may come first */
-#ifndef PORT_SYSTEM_TYPES_H
-typedef int BOOL;
-typedef unsigned char BYTE;
-typedef unsigned short WORD;
-typedef unsigned long DWORD;
-typedef long LONG;
-typedef unsigned long long ULONGLONG;
-typedef void *HANDLE;
-typedef unsigned short WCHAR;
-typedef long HRESULT;
-#endif
 
 /* ---- sockets ---------------------------------------------------------- */
 
@@ -153,26 +139,11 @@ WORD __stdcall htons(WORD value);
    FD_SET appends a socket that is not already there while the count is
    below 64), its time limit is two zero longs, and it passes 0 for the
    first argument of select, which the console ignores.
-   Which form a build gets depends on the compiler layer's C library
-   headers, so this file includes <stdlib.h> (the layer's own when it has
-   one) and then looks for FD_SET. A layer whose <stdlib.h> is the host's
-   (the first port layer, and the earlier seed) brings the host's fd_set,
-   timeval, FD_SET and select along with it, through <sys/select.h>; those
-   are kept, since a second fd_set or timeval would collide with them. A
-   layer with its own C library headers declares none of these, and then
-   the console forms below are declared, with PORT_CONSOLE_SELECT defined
-   so that the port's implementation knows to define select and the set
-   test.
-   With the host's sets, the game's call must not reach the host's select:
-   its first argument, 0, would tell the host to look at no socket, and the
-   host's error set reports urgent data, not the failed connection the
-   game looks for there. So the call is routed to port_select, which takes
-   the host's sets and answers as the console does (PORT_HOST_SELECT). The
-   game calls select in no other place (and names nothing else select with
-   an opening parenthesis after it). */
+   A C file of the port's that reads this header (layout_test.c) has the
+   host's own C library, whose <stdlib.h> brings sets of the same names. It
+   waits on no socket, so it keeps those. */
 #include <stdlib.h>
 #ifndef FD_SET
-#define PORT_CONSOLE_SELECT 1
 typedef struct port_fd_set
 {
 	DWORD port_count;
@@ -195,11 +166,6 @@ int __stdcall port_fd_isset(long s, fd_set *set);
 	} while (0)
 #define FD_ISSET(s, set) port_fd_isset((long)(s), (set))
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
-#else
-#define PORT_HOST_SELECT 1
-int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout);
-#define select(ignored, read_set, write_set, error_set, timeout) \
-	port_select(ignored, read_set, write_set, error_set, timeout)
 #endif
 
 /* ---- the secure network layer ----------------------------------------- */

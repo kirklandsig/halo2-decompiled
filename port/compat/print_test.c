@@ -1,11 +1,8 @@
-/* port/compat/print_test.c: numbers printed through the compiler layer's runtime, for msvc_runtime_test.py.
-
-   Each line it reads has a kind, a format and the number's bits in hex, such as "f %5.2f 3ff0000000000000". An
-   underscore in the format stands for a space. For a double (f) or an integer (i) it writes the text that the
-   runtime's _vsnprintf makes. On Linux a tab follows an integer's text and then what the PC's own C library makes of
-   it: the two have the same rules there, and Windows's older library does not know C99's sizes.
-
-   It reads and writes without stdin and stdout, which each Windows C library gives in its own way. */
+/* Print one number per line for msvc_runtime_test.py. Each input gives
+   the kind (f or i), format and hexadecimal bits, as in "f %5.2f 3ff0000000000000".
+   An underscore in the format stands for a space. On Linux each integer
+   is followed by a tab and the host library's answer. Use file descriptors
+   because the two Windows libraries expose their standard streams differently. */
 #include <stdarg.h>
 #include <stddef.h>
 #ifdef _WIN32
@@ -33,8 +30,8 @@ static int print(char *text, const char *format, ...)
 	return result;
 }
 
-/* The next line without its end, or 0 at the end of the input. */
-static char *next_line(char *line)
+/* Return 1 for a line, 0 at EOF and -1 for a read error or a long line. */
+static int next_line(char *line)
 {
 	static char input[1 << 16];
 	static int input_length, input_next;
@@ -44,28 +41,43 @@ static char *next_line(char *line)
 		if (input_next == input_length) {
 			input_length = (int)_read(0, input, sizeof(input));
 			input_next = 0;
-			if (input_length <= 0)
-				return length ? (line[length] = 0, line) : 0;
+			if (input_length < 0)
+				return -1;
+			if (!input_length) {
+				line[length] = 0;
+				return length != 0;
+			}
 		}
 		c = input[input_next++];
 		if (c == '\n') {
 			line[length] = 0;
-			return line;
+			return 1;
 		}
-		if (c != '\r' && length < LINE_SIZE - 1)
-			line[length++] = c;
+		if (c == '\r')
+			continue;
+		if (length == LINE_SIZE - 1)
+			return -1;
+		line[length++] = c;
 	}
 }
 
-static void write_text(const char *text)
+/* _vsnprintf can fill the buffer without terminating it. */
+static int write_text(const char *text, int length)
 {
-	int length = 0;
-	while (text[length])
-		length++;
-	(void)!_write(1, text, (unsigned int)length);
+	if (length < 0 || length >= TEXT_SIZE)
+		return 0;
+	while (length) {
+		int sent = (int)_write(1, text, (unsigned int)length);
+		if (sent <= 0)
+			return 0;
+		text += sent;
+		length -= sent;
+	}
+	return 1;
 }
 
-/* Cuts the line behind its format, puts the spaces back and gives the number's bits. */
+/* Terminate the format in place, restore its spaces and return the
+   hexadecimal value that follows it. */
 static unsigned long long read_number(char *format)
 {
 	unsigned long long bits = 0;
@@ -84,29 +96,29 @@ static unsigned long long read_number(char *format)
 static int is_wide(const char *format)
 {
 	for (; *format; format++)
-		if ((format[0] == 'I' && format[1] == '6' && format[2] == '4') || (format[0] == 'l' && format[1] == 'l'))
+		if ((format[0] == 'I' && format[1] == '6' && format[2] == '4') ||
+			(format[0] == 'l' && format[1] == 'l'))
 			return 1;
 	return 0;
 }
 
-static void print_double(char *text, const char *format, unsigned long long bits)
+static int print_double(char *text, const char *format, unsigned long long bits)
 {
 	union { unsigned long long bits; double value; } number;
 	number.bits = bits;
-	print(text, format, number.value);
+	return print(text, format, number.value);
 }
 
-static void print_integer(char *text, const char *format, unsigned long long bits)
+static int print_integer(char *text, const char *format, unsigned long long bits)
 {
 	if (is_wide(format))
-		print(text, format, (long long)bits);
-	else
-		print(text, format, (int)(unsigned int)bits);
+		return print(text, format, (long long)bits);
+	return print(text, format, (int)(unsigned int)bits);
 }
 
 #ifndef _WIN32
-/* Microsoft's sizes in C99's spelling: I64 is ll, I32 and I are none, %p is %X with 8 digits unless the format says
-   how many. */
+/* Translate the format for the host's snprintf. Replace I64 with ll
+   and drop I32 and I. Print pointers with %X and a default precision of 8. */
 static void host_format(const char *format, char *host)
 {
 	int precision = 0;
@@ -132,35 +144,37 @@ static void host_format(const char *format, char *host)
 	*host = 0;
 }
 
-static void write_host_integer(const char *format, unsigned long long bits)
+static int write_host_integer(const char *format, unsigned long long bits)
 {
-	char host[LINE_SIZE], text[TEXT_SIZE];
+	char host[3 * LINE_SIZE], text[TEXT_SIZE]; /* p expands to .8X */
+	int length;
 	host_format(format, host);
 	if (is_wide(format))
-		snprintf(text, sizeof(text), host, (long long)bits);
+		length = snprintf(text, sizeof(text), host, (long long)bits);
 	else
-		snprintf(text, sizeof(text), host, (int)(unsigned int)bits);
-	write_text("\t");
-	write_text(text);
+		length = snprintf(text, sizeof(text), host, (int)(unsigned int)bits);
+	return write_text("\t", 1) && write_text(text, length);
 }
 #endif
 
 int __cdecl main(void)
 {
 	static char line[LINE_SIZE], text[TEXT_SIZE];
-	while (next_line(line)) {
+	int read_status;
+	while ((read_status = next_line(line)) > 0) {
 		char *format = line + 2;
+		if ((line[0] != 'i' && line[0] != 'f') || line[1] != ' ')
+			return 1;
 		unsigned long long bits = read_number(format);
-		if (line[0] == 'f')
-			print_double(text, format, bits);
-		else
-			print_integer(text, format, bits);
-		write_text(text);
+		int length = line[0] == 'f' ? print_double(text, format, bits) : print_integer(text, format, bits);
+		if (!write_text(text, length))
+			return 1;
 #ifndef _WIN32
-		if (line[0] == 'i')
-			write_host_integer(format, bits);
+		if (line[0] == 'i' && !write_host_integer(format, bits))
+			return 1;
 #endif
-		write_text("\n");
+		if (!write_text("\n", 1))
+			return 1;
 	}
-	return 0;
+	return read_status < 0;
 }

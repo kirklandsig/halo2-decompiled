@@ -1,8 +1,10 @@
-/* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before it, and the states a draw leaves out */
+/* port/graphics/vulkan/like_draws.h: whether a draw goes on in the command before
+   it, what a draw that writes no colour may leave out, and a draw's states as a
+   pipeline's key */
 
-/* whether a draw can go into the held command (commands.h): its state is the last recorded, its
-   pass the open one, its corners come right after, and its textures and constants
-   (port_vk_uniforms_now's) are the same */
+/* Can this draw extend the pending command (commands.h)? Its vertices
+   must immediately follow the pending ones in the buffer. The render pass,
+   recorded state, texture views, samplers and uniform data must all match. */
 static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, float const blend[4],
 	uint32_t const stencil[3], struct port_vulkan_image const *image, struct port_vulkan_image const *depth,
 	struct port_vulkan_texture *const textures[], VkSampler const samplers[], uint32_t first_vertex)
@@ -23,8 +25,9 @@ static int port_vk_held_takes(VkPipeline pipeline, VkRect2D const *scissor, floa
 	return memcmp(port_vk_uniforms[0], port_vk_uniforms[1], sizeof(port_vk_uniforms[0])) == 0;
 }
 
-/* a draw that writes no colour and tests the depth or the stencil, for the
-   depth buffer's pass alone (struct port_vk_draw says why) */
+/* Copy the pixel state for a depth-only pass. Blending has no effect.
+   Keep the pixel program and texture reads when an alpha test or alpha
+   kill can discard a pixel before it updates depth or stencil. */
 static void port_vk_reduce(struct port_pixel_state const *pixel, struct port_pixel_state *reduced)
 {
 	int stage;
@@ -47,12 +50,13 @@ static int port_vk_mode_reads(DWORD mode)
 
 /* the pipeline's states of a draw, but for its shader. pass: 0 the colour
    image's, 1 with the depth buffer, 2 the depth buffer's alone; write: the
-   colour channels written; over_w: the depth buffer holds one over the word,
-   where the nearer is the larger and less is greater */
+   colour channels written; over_w: the depth buffer holds one over the word
+   (the lighter way), so the nearer is the larger there, and each compare of less
+   becomes one of greater */
 static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, VkFlags write, int over_w,
 	struct port_vulkan_pipeline_key *key)
 {
-	static uint32_t const turned[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
+	static uint32_t const reversed_compare[8] = { 0, 4, 2, 6, 1, 5, 3, 7 };
 	memset(key, 0, sizeof(*key));
 	key->pass = pass;
 	key->write = write;
@@ -71,7 +75,7 @@ static void port_vk_states_of(struct port_pixel_state const *pixel, int pass, Vk
 		key->depth_write = pixel->writes_depth != 0;
 		key->depth_compare = port_vk_compare(pixel->depth_function);
 		if (over_w)
-			key->depth_compare = turned[key->depth_compare];
+			key->depth_compare = reversed_compare[key->depth_compare];
 	}
 	if (pixel->stencil)
 	{

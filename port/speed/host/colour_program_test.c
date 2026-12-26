@@ -1,8 +1,8 @@
 /* port/speed/host/colour_program_test.c: the colour program for eight pixels
-   (graphics_combiners.c's port_mix_make), as code in whichever processor's
+   (graphics_combiners_eight.c's port_mix_make), as code in whichever processor's
    steps HALO2_PORT_PIXEL_WIDE asks for or, with HALO2_PORT_PIXEL_CODE=0, as a
    list of steps, against the plan's own steps one after another
-   (port_span_combine). It takes graphics_combiners.c in whole. The programs
+   (port_span_combine). It takes graphics_combiners_eight.c in whole. The programs
    are those of test_random_draws.h, but most also choose between two sums, by
    the highest or the lowest bit of R0's alpha, which the drawn tests have
    seldom. The registers get random numbers, now and then 0, 1 or a half, and
@@ -13,7 +13,7 @@
    second number adds to where the random ones begin. */
 
 #include "test_random_draws.h"
-#include "../../graphics/graphics_combiners.c"
+#include "../../graphics/graphics_combiners_eight.c"
 
 static float test_number(void)
 {

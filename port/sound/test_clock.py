@@ -8,11 +8,11 @@ from test_outputs import ENDED, OPENED
 from test_queue import reported
 from test_runs import LONGEST_HOLD_UP_US, hold_up_problems, hold_up_text
 
-# clock_test.c plays three known sounds and calls the device only after each of these pauses, each longer than the default
-# queue's lead, as a game does whose frames are slow. With the clock every output still gets a whole stream, and the
-# completions come at the game's work call only.
+# clock_test.c plays three known sounds. Each pause between work calls exceeds the default queue's lead.
+# The clock thread must keep the sound playing. Only the game's work call may deliver packet completions.
 PAUSES_MS = "1500,3000,2500,1500,500"
 PAUSES = 5
+# Completion counts before and after the third work call following a pause, then the packet numbers in order.
 CALLBACKS = ["0", "4", "1", "2", "3", "4"]
 CLOCK_MOST_CPU = 0.02       # of one CPU: it renders what the game's next call would have, and adds only its wakes
 WHOLE_QUEUE_MS = "8000"     # a queue that keeps everything without the clock
@@ -34,14 +34,16 @@ def part(i, step, count):
 
 def clock_sounds():
     """The three sounds of clock_test.c"""
-    return {"the 2 s buffer": stereo_sound(96000, lambda i: 1000 + part(i, 7919, 20000), lambda i: -(1000 + part(i, 104729, 16000))),
+    return {"the 2 s buffer": stereo_sound(96000, lambda i: 1000 + part(i, 7919, 20000),
+                                          lambda i: -(1000 + part(i, 104729, 16000))),
             "the stream's four packets": stereo_sound(96000, lambda i: -(2000 + part(i, 3571, 15000)),
                                                       lambda i: 2000 + part(i, 65537, 12000)),
-            "the 1 s buffer": stereo_sound(48000, lambda i: 3000 + part(i, 48611, 9000), lambda i: 3000 + part(i, 86243, 10000))}
+            "the 1 s buffer": stereo_sound(48000, lambda i: 3000 + part(i, 48611, 9000),
+                                          lambda i: 3000 + part(i, 86243, 10000))}
 
 
-def frame_of(data, sound, start=0):
-    """The byte at which SOUND begins on a frame of DATA, or -1"""
+def sound_offset(data, sound, start=0):
+    """Find SOUND at a four-byte frame boundary. START and the result are byte offsets. Return -1 if absent."""
     at = data.find(sound, start)
     while at >= 0 and at % 4:
         at = data.find(sound, at + 1)
@@ -52,12 +54,12 @@ def cut_sounds(data):
     """What is wrong with the three sounds in the frames an output took: each has to be there once, whole and in order"""
     problems, places = [], []
     for name, sound in clock_sounds().items():
-        places.append(frame_of(data, sound))
+        places.append(sound_offset(data, sound))
         if places[-1] < 0:
             start = data.find(sound[:40])
             whole = len(os.path.commonprefix([data[start:], sound])) // 4 if start >= 0 else 0
             problems.append(f"{name} not whole ({whole} of {len(sound) // 4} frames)")
-        elif frame_of(data, sound, places[-1] + 1) >= 0:
+        elif sound_offset(data, sound, places[-1] + 1) >= 0:
             problems.append(f"{name} twice")
     if not problems and places != sorted(places):
         problems.append("the sounds out of order")
@@ -148,7 +150,8 @@ def clock_edges_part(bench, check):
 # the first and stay, and each device's frames are silence until its sound starts, then the sound sample for sample.
 DEVICES = 3
 LEAST_CUT_S = {1: 0.45, 3: 0.35}    # how much of a sound that is cut must have played
-LEAST_SHARE, SLACK_US = 0.95, 100000        # the frames a device gives for the time from its creation's return to its release
+# A live output must cover at least 95% of the session and may exceed it by up to 100 ms.
+LEAST_SHARE, SLACK_US = 0.95, 100000
 
 
 def order_sounds():
@@ -176,8 +179,9 @@ def device_problems(data, number, sound):
 
 
 def split_devices(data):
-    """A wave file's frames as those of the three devices: the first ends with its sound, the second's silence behind its
-    sound runs into the third's before its own"""
+    """Split the wave data at the end of the first sound and the start of the third.
+    Assign all silence between the second and third sounds to the second device.
+    """
     sounds = order_sounds()
     start = silence_end(data)
     first = start + len(os.path.commonprefix([data[start:], sounds[1]])) // 4 * 4
@@ -217,7 +221,7 @@ def order_problems(run, devices, live):
 
 
 def order_part(bench, check):
-    """The start and the end of three devices, through auto and, where another output comes behind its first, through that"""
+    """Check three device lifetimes with auto, then with each output that auto does not select."""
     bench.program("order_test")
     auto = "pulse" if bench.system == "linux" else "windows"
     going = [("auto", auto)] + [(kind, kind) for kind in bench.outputs if kind != auto]

@@ -44,11 +44,11 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
 # The Windows program's: the host layer, which gives it and the port's other host code C's and POSIX's calls, and every file
 # but the gamepads' and the places' Linux ones.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
-WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "saves.c", "paths.c", "drives.c",
-                   "times.c", "memory.c", "code_memory.c", "console.c", "map_packs.c", "save_folders.c", "save_signatures.c", "input.c",
-                   "gamepad_script.c", "gamepad_windows.c",
-                   "gamepad_windows_maps.c", "gamepad_reports.c", "gamepad_playstation.c", "gamepad_nintendo.c",
-                   "places_windows.c",
+WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "map_copies.c",
+                   "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c", "map_packs.c",
+                   "saves.c", "save_folders.c", "save_contents.c", "save_renames.c", "save_search.c", "save_signatures.c",
+                   "input.c", "gamepad_script.c", "gamepad_windows.c", "gamepad_windows_maps.c", "gamepad_reports.c",
+                   "gamepad_playstation.c", "gamepad_nintendo.c", "places_windows.c",
                    "player.c", "log_limit.c", "sse_fixup.c", "settings.c", "launch_windows.c"] + WINDOWS_HOST_LAYER
 WINDOWS_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]

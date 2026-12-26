@@ -1,18 +1,17 @@
-"""port/winplay/player/plans.py: the ways asked of the planner (planner.py), for the wait gone for and for an enemy.
+"""Request and follow planned ways to trigger volumes and enemies.
 
-An answer comes some seconds after its question. It is walked as a way of the file is, and asked for again when it fails,
-with the places the unit was held at. It is no use to a unit that has left the place it was asked from: that one would cut
-across to the way's first place, over whatever lies between."""
+The planner answers asynchronously. If the unit has moved too far, joining the first waypoint could
+take it across an obstacle. A new request includes places where earlier walks got stuck."""
 
 from winplay.geometry import flat, frame_to_world
 from winplay.player.common import PLAN_HUNTS, PLAN_WAIT, STAND_FAR, STAND_FARTHER
 from winplay.player.way_files import way_name
 
-PLAN_LEFT, PLAN_STALES = 1.0, 3     # how far a unit may have gone from there; an answer is dropped so often in a row at most
-PLAN_TRIES = 4                  # the ways asked for to one wait's box
-PLAN_GAINS = 2.0                # a way that ends short is walked when its end is this much nearer
-PLAN_HUNT_SHORT = 4.5           # a way to an enemy may end this far from it, in the fight's reach,
-PLAN_HUNT_LONG = 70.0           # and is no longer than this
+PLAN_LEFT, PLAN_STALES = 1.0, 3     # distance from the requested start, and consecutive answers we may discard
+PLAN_TRIES = 4                  # request limit per wait
+PLAN_GAINS = 2.0                # minimum gain toward the box's centre for a partial way
+PLAN_HUNT_SHORT = 4.5           # maximum remaining distance to an enemy for a partial way
+PLAN_HUNT_LONG = 70.0           # initial length limit for a way to an enemy
 PLAN_NOTES = 60                 # the plans the report keeps
 HELD_TOLD = 40                  # the places that held the unit that a question names
 
@@ -33,7 +32,9 @@ class Plans:
         self.plan_tries = {}                        # how often a wait's way, or an enemy's, was asked for
 
     def stale(self, key, place, r):
-        """Whether the unit has left the PLACE its question KEY was asked from. On board of an object, which moves, never."""
+        """Discard this answer for KEY if the unit has moved too far from PLACE.
+        Halve the tolerance near edges. Accept the answer on a moving deck or after PLAN_STALES
+        consecutive discards for this key."""
         u, n = r.get("unit centre"), self.plan_stale.get(key, 0)
         if u is None or place is None or self.deck is not None or n >= PLAN_STALES or \
                 flat(u, place) <= (PLAN_LEFT / 2.0 if self.by_edges() else PLAN_LEFT):
@@ -87,8 +88,8 @@ class Plans:
         return way
 
     def take_plan(self, second, r):
-        """The planner's answer to the question asked last: True when it is the way walked now, False when there is none, and
-        None while it is waited for."""
+        """Return True after installing a way, False if there is no usable way, or None if the caller
+        should wait or retry. Discarding a stale answer refunds the attempt."""
         q = self.planned
         a, note = self.planner.answer(q["id"]), q["note"]
         if a is None:
@@ -115,8 +116,8 @@ class Plans:
         return True
 
     def walk_plan(self, way, a, note, second, r):
-        """The WAY of the planner's answer A becomes the one walked. One that leads to a place of the file's way goes on by
-        that from there."""
+        """Start walking WAY. If answer A names a joining point in the file's way, append the places
+        after that point and record where the planned part ends."""
         volume, onto, planned = note["volume"], a.get("via"), len(way)
         joins = onto is not None and volume is not None and onto < len(self.plan_via)
         if joins:
@@ -132,7 +133,8 @@ class Plans:
             way_name(volume), len(way), a["length"], ends, a.get("seconds") or 0.0), r)
 
     def plan_step(self, second, r):
-        """For the wait gone for, with no way walked: whether a planned way is asked for or waited for."""
+        """Handle planning for the current wait. Return True to end this step.
+        A newly accepted plan returns False so the caller can start walking it immediately."""
         if self.planner is None or self.kept is not None or self.search is not None or not self.box:
             return False
         if self.detour is not None and self.detour_step(second, r):
@@ -144,7 +146,7 @@ class Plans:
             return False
         b = self.box
         ways = self.ways_here(b.get("volume count"))
-        # (where no way leads all the way to the box: one to the furthest place of the file's own way that can be come to)
+        # If the box is unreachable, the planner can aim for the furthest reachable point on the file's way.
         self.plan_via = [frame_to_world(self.frame, q) for q in ways["ways"].get(self.index) or ()] \
             if ways and self.frame is not None else []
         return self.ask_plan(self.target, {

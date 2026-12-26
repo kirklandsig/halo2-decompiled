@@ -1,14 +1,12 @@
-/* The game's music decoder on its own, for test.py's "music" part: the
-   decoder object made and asked as the game's music codec does it, over a
-   container in a file, its sound written to another.
+/* Exercise the game's music decoder for test_music.py.
 
      music_test FILE OUT REQUEST [OFFSET]
 
-   FILE is mapped and read through the callback from OFFSET on, no more
-   than 7,000 bytes a call (so a packet comes in pieces, as it may where
-   the game's cache ends one); REQUEST is the bytes asked for at a time
-   (the game: 65,536). Prints the bytes, the calls and the longest call.
-   MUSIC_TEST_NO_OUTPUT=1 says that no output plays.
+   Read up to 4 MiB from FILE starting at OFFSET (default 0). The input
+   callback supplies at most 7,000 bytes per call to exercise short reads.
+   Ask the decoder for REQUEST bytes at a time (65,536 in the game) and
+   write the decoded samples to OUT. Report bytes, calls and timings.
+   MUSIC_TEST_NO_OUTPUT=1 simulates an inactive output.
    MUSIC_TEST_OTHER_THREAD=1 prepares the decoder on a separate thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "music.h"
@@ -89,6 +87,8 @@ int main(int argc, char **argv)
     const struct methods *methods = *(const struct methods *const *)decoder;
     unsigned long bytes = 0, calls = 0;
     DWORD done;
+
+    /* Like the game, stop at the first short output packet. */
     do {
         XMEDIAPACKET packet = {buffer, request, &done, NULL, NULL, NULL};
         double start = now_ms();
@@ -103,6 +103,7 @@ int main(int argc, char **argv)
     } while (done == request);
     methods->release(decoder);
     fclose(out);
-    printf("bytes %lu calls %lu longest %.2f ms all %.1f ms load %.1f ms\nDONE\n", bytes, calls, longest, whole, loaded);
+    printf("bytes %lu calls %lu longest %.2f ms all %.1f ms load %.1f ms\nDONE\n",
+           bytes, calls, longest, whole, loaded);
     return 0;
 }

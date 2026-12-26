@@ -1,5 +1,5 @@
-// port/compat/console_results/block_of_an_empty_array.cpp: the physics library's object with an empty array keeps its
-// block's size (src/havok_array_service_create.cpp).
+// Check the allocation of a physics service with an empty array. The constructor must preserve the block size
+// and leave the array empty.
 
 #include "../../../src/havok_array_service_create.cpp"
 #include "check.h"

@@ -1,0 +1,233 @@
+/* Compare console and port functions on identical generated inputs. Count differences
+   in their return values and the memory they change.
+   console_code_test.py generates functions.h and loads this library into the port.
+   Its constructor runs the comparisons and exits before the game starts. */
+
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <link.h>
+#include <math.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/resource.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "call.h"
+#include "input.h"
+#include "learn.h"
+#include "ways.h"
+#include "truths.h"
+struct part { unsigned address, offset, size, writable; };
+#include "functions.h"
+
+enum { AT_ONCE = 6, SECONDS = 3, SHOWN = 3, NUMBERS_SHOWN = 12, MOST_LOOKS = 60 };
+/* what a line says instead of a count of differences (console_code_test.py, WHY_NOT) */
+enum { NO_WAY = -1, SEVERAL_WAYS = -2, NOT_LEARNT = -3 };
+
+static void tell_shape(struct function const *f)
+{
+	static char const *const places[] = {"eax", "ecx", "edx", "ebx", "esi", "edi"};
+	int i;
+	printf("# %s: ", f->name);
+	for (i = 0; f->arguments[i]; i++)
+		if (best.way.where[i] >= 'X')
+			printf("xmm%d ", best.way.where[i] - 'X');
+		else
+			printf("%s ", best.way.where[i] == 'S' ? "stack" : places[best.way.where[i]]);
+	printf("(%d of %d tries far off)%s\n", best.far, TRIES, best.way.from_unit ? ", back on the float unit" : "");
+	for (i = 0; i < shape.blocks * NUMBERS; i++)
+		if (shape.kind[i] != NUMBER || shape.truths[i])
+		{
+			printf("# block %d, +0x%x: ", i / NUMBERS + 1, i % NUMBERS * 4);
+			printf(shape.kind[i] == POINTER ? "points to block %d\n" : shape.kind[i] == WHOLE ? "a small number\n" :
+				"has truths\n", shape.to[i] + 1);
+		}
+}
+
+/* Report each input word whose replacement makes the two results agree. */
+static void tell_causes(struct function const *f, struct trial *input)
+{
+	int i;
+	show = 0;
+	for (i = 0; i < shape.blocks * NUMBERS; i++)
+	{
+		const unsigned word = input->words[i];
+		if (shape.kind[i] == POINTER)
+			continue;
+		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ 0x80400040;
+		if (apart_with(f, input) == SAME)
+			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
+				i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);
+		input->words[i] = word;
+	}
+}
+
+/* Retry this input as we identify bool bytes. Return 1 for a remaining difference.
+   The function shares a budget of MOST_LOOKS searches across all its inputs. */
+static int difference_of(struct function const *f, unsigned number, struct trial *input)
+{
+	static int looked;
+	int apart;
+	do
+	{
+		make_input(f, number, input);
+		apart = apart_with(f, input);
+	} while ((apart == NEAR || apart == OTHERWISE) && looked++ < MOST_LOOKS && learn_truth(f, input));
+	return apart == NEAR || apart == OTHERWISE;
+}
+
+/* Compare many fresh inputs after learning the layout and calling convention.
+   Return the difference count or a negative reason code. Set told to print details. */
+static int differences(struct function const *f, unsigned many, int told)
+{
+	static struct trial input;
+	unsigned i;
+	int differ = 0;
+	find_port_way(f);
+	if (!learn(f))
+		return NOT_LEARNT;
+
+	/* If no calling convention scores above zero, try again with possible bool bytes limited to 0 and 1. */
+	for (only_truths = 0; best.score <= 0 && only_truths < 2; only_truths++)
+		find_way(f);
+	only_truths = 0;
+	if (best.score <= 0)
+		return NO_WAY;
+	for (i = 0; i < many; i++)
+		if (difference_of(f, TRIES + i, &input) && ++differ <= SHOWN && told)
+		{
+			show = NUMBERS_SHOWN;
+			apart_with(f, &input);
+			tell_causes(f, &input);
+		}
+	if (told)
+		tell_shape(f);
+	return differ && best.ways > 1 ? SEVERAL_WAYS : differ;
+}
+
+/* ---- a process for each function: called the wrong way, it may write anywhere ---- */
+
+/* the test itself cannot go on */
+static void __attribute__((noreturn)) give_up(char const *what)
+{
+	perror(what);
+	_exit(2);
+}
+
+static void __attribute__((noreturn)) test_one(struct function const *f, unsigned many, int told)
+{
+	const struct rlimit limit = {SECONDS, SECONDS};
+	const struct itimerval clock = {{0, 10000}, {0, 10000}};
+	if (setrlimit(RLIMIT_CPU, &limit) || setitimer(ITIMER_VIRTUAL, &clock, NULL))
+		give_up("the time limits of a comparison");
+	const int differ = differences(f, many, told);
+	printf("%s\t%d\t%d\n", f->name, best.variety, differ);
+	if (fflush(stdout) || ferror(stdout))
+		give_up("the results of a comparison");
+	_exit(0);
+}
+
+/* Reap one child. A signal or WRITTEN_OVER leaves the function untested.
+   Return 0 for any other nonzero exit status so the parent stops launching tests. */
+static int wait_for_one(void)
+{
+	int status;
+	while (wait(&status) < 0)
+		if (errno != EINTR)
+			give_up("waiting for a comparison");
+	return !WIFEXITED(status) || WEXITSTATUS(status) == 0 || WEXITSTATUS(status) == WRITTEN_OVER;
+}
+
+/* Run up to AT_ONCE children. On a test harness failure, stop starting children,
+   wait for the rest and return 0. */
+static int test_all(unsigned many, int told)
+{
+	const unsigned count = sizeof(functions) / sizeof(functions[0]);
+	unsigned i, running = 0;
+	int good = 1;
+	for (i = 0; i < count && good; i++)
+	{
+		if (running == AT_ONCE)
+		{
+			running--;
+			good = wait_for_one();
+			if (!good)
+				break;
+		}
+		const pid_t child = fork();
+		if (!child)
+			test_one(&functions[i], many, told);
+		if (child < 0)
+			perror("the start of a comparison");
+		good = child > 0;
+		running += good;
+	}
+	for (; running; running--)
+		good = wait_for_one() && good;
+	return good;
+}
+
+/* Load the console image at its link address without running its startup code. */
+static void load_console(char const *path)
+{
+	const int file = open(path, O_RDONLY);
+	unsigned i;
+	if (file < 0)
+		give_up(path);
+	if (mmap((void *)CONSOLE_BASE, CONSOLE_SIZE, PROT_READ | PROT_WRITE | PROT_EXEC,
+			MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) != (void *)CONSOLE_BASE)
+		give_up("the place of the console's program");
+	for (i = 0; i < sizeof(parts) / sizeof(parts[0]); i++)
+	{
+		const ssize_t size = pread(file, (void *)parts[i].address, parts[i].size, parts[i].offset);
+		if (size >= 0 && size != (ssize_t)parts[i].size)
+			errno = EIO;
+		if (size != (ssize_t)parts[i].size)
+			give_up("the console's program");
+		if (!parts[i].writable)
+			mprotect((void *)parts[i].address, parts[i].size, PROT_READ | PROT_EXEC);
+	}
+	close(file);
+}
+
+/* Some console globals are constants in the port. Make the port's data writable
+   so copy_globals can supply the same input to both programs. */
+static int open_constants(struct dl_phdr_info *program, size_t size, void *state)
+{
+	int i;
+	(void)size, (void)state;
+	for (i = 0; i < program->dlpi_phnum; i++)
+	{
+		const ElfW(Phdr) *part = &program->dlpi_phdr[i];
+		const unsigned start = (program->dlpi_addr + part->p_vaddr) & ~4095u;
+		if (part->p_type == PT_LOAD && !(part->p_flags & PF_X))
+			mprotect((void *)start, program->dlpi_addr + part->p_vaddr + part->p_memsz - start, PROT_READ | PROT_WRITE);
+	}
+	return 1;        /* the program is the first, and no library is wanted */
+}
+
+static void __attribute__((constructor)) start(int count, char **words)
+{
+	char *end = "";
+	errno = 0;
+	const long many = count < 3 ? 0 : strtol(words[2], &end, 10);
+	if (errno || *end || many <= 0 || many > INT_MAX - TRIES)
+	{
+		fprintf(stderr, "expected the console's program and how many inputs, from 1 to %d\n", INT_MAX - TRIES);
+		_exit(2);
+	}
+	load_console(words[1]);
+	if (!make_room() || !catch_faults())
+		give_up("the room and the signals of the test");
+	dl_iterate_phdr(open_constants, NULL);
+	_exit(test_all((unsigned)many, count > 3) ? 0 : 2);
+}

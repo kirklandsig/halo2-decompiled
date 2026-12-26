@@ -1,3 +1,3 @@
-/* port/compat/not_x86/xmmintrin.h: the older name of the vector header;
-   emmintrin.h beside it has everything. */
+/* Expose the SSE calls to files that include xmmintrin.h.
+   The portable SSE and SSE2 implementations share one header. */
 #include "emmintrin.h"

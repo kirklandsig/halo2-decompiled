@@ -1,5 +1,4 @@
-// port/compat/console_results/body_step_keyframed.cpp: the angle that a rigid body turned in a physics step, for a
-// body moved by key frames (src/havok_motion_accessors.cpp).
+// Check the sweep distance of a keyframed body after one tick at each of six angular velocities.
 
 #include "../../../src/havok_motion_accessors.cpp"
 #include "check.h"

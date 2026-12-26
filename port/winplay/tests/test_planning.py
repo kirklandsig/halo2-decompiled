@@ -107,63 +107,89 @@ def plan_process():
     return "a way of %.1f into the box, %.1f round the place that held the unit" % (a["length"], d["length"])
 
 
+class CarrierMemory:
+    """What the planner reads of an object THING (definition 5) whose model has a floor on node 0 and a wall on node 1, which is
+    turned a quarter to the left; both nodes are AT one place. BARE is an object with no collision model."""
+    TAGS, THING, DEFINITION, MODEL, SHAPE = 0x100000, 0x200000, 0x300000, 0x400000, 0x500000
+    REGIONS, LOOKS, MESHES, BARE, NO_MODEL = 0x600000, 0x610000, 0x620000, 0x700000, 0x710000
+
+    def __init__(self, at):
+        self.at, self.reads = at, 0
+        self.known = {self.THING: ("<I", 0xe0000005), self.BARE: ("<I", 0xe0000008),
+                      self.THING + carriers.CARRIER_MATRICES: ("<h", 0x200), self.BARE + carriers.CARRIER_MATRICES: ("<h", 0x200),
+                      self.DEFINITION + carriers.CARRIER_MODEL: ("<I", 0xe0000006),
+                      self.NO_MODEL + carriers.CARRIER_MODEL: ("<I", 0xffffffff),
+                      self.SHAPE + surfaces.SHAPE_REGIONS: ("<iI", 1, self.REGIONS),
+                      self.REGIONS + surfaces.SHAPE_LOOKS: ("<iI", 2, self.LOOKS),
+                      self.LOOKS + surfaces.SHAPE_MESHES: ("<iI", 2, self.MESHES),
+                      self.MESHES: ("<h", 0), self.MESHES + surfaces.SHAPE_MESH: ("<h", 1)}
+        for kind, where in ((5, self.DEFINITION), (6, self.MODEL), (7, self.SHAPE), (8, self.NO_MODEL)):
+            self.known[self.TAGS + 16 * kind + 8] = ("<I", where)
+
+    def bytes(self, address, size):
+        if address == self.MODEL:
+            self.reads += 1
+            return struct.pack("<64I", *([0] * 10 + [surfaces.SHAPE_GROUP, 0xffffffff, 0, surfaces.SHAPE_GROUP, 0xe0000007] +
+                                         [0] * 49))
+        words = self.known.get(address)
+        for node, turned in ((0, (1, 0, 0, 0, 1, 0)), (1, (0, 1, 0, -1, 0, 0))):
+            if address == self.THING + 0x200 + carriers.CARRIER_MATRIX * node:
+                words = ("<13f", 1.0) + turned + (0, 0, 1) + tuple(self.at)
+        raw = struct.pack(*words) if words else None
+        return raw if raw is not None and len(raw) == size else None
+
+    def get(self, address, form):
+        raw = self.bytes(address, struct.calcsize(form))
+        return None if raw is None else struct.unpack(form, raw)
+
+    def word(self, address):
+        got = self.get(address, "<I")
+        return got[0] if got else 0
+
+
+class CarrierMesh:
+    """Mesh 0 a floor 4 by 4, mesh 1 a wall across its node's x, 1 ahead."""
+    @staticmethod
+    def polygons(held_memory, mesh):
+        if mesh == CarrierMemory.MESHES + surfaces.SHAPE_POLYGONS:
+            return [([[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0]], [0, 0, 1])]
+        return [([[1, -2, 0], [1, 2, 0], [1, 2, 3], [1, -2, 3]], [1, 0, 0])]
+
+
+def carrier_planner(at):
+    """A planner over that memory: (itself, the memory, the object and its tags as a question names them, the bare one)."""
+    memory = CarrierMemory(at)
+    p = Planner(type("Source", (), {"Mesh": CarrierMesh}), memory)
+    p.level, p.round_eye = lambda: None, lambda eye: []
+    return p, memory, [memory.THING, memory.TAGS], [memory.BARE, memory.TAGS]
+
+
+CARRIER_ASK = {"id": 1, "eye": [10.0, -1.0, 1.0], "at": [[10.0, 3.0, 1.0], [10.0, 0.5, 1.0], [10.0, -1.0, -2.0]]}
+
+
 @check
 def plan_carried():
     """The surfaces of an object that moves, in plan.py: read once from its model's collision meshes, each placed where its
     node's matrix is at the moment of the question. A wall of the object is between two places while it stands there and not
-    once the object has gone on, nor for a question that does not name it; its floor is laid out for a way where it stands,
-    and again once it has moved; an object with no collision model has none."""
-    tags, thing, definition, model, shape = 0x100000, 0x200000, 0x300000, 0x400000, 0x500000
-    regions, looks, meshes, bare = 0x600000, 0x610000, 0x620000, 0x700000
+    once the object has gone on, nor for a question that does not name it; an object with no collision model has none."""
     at = [10.0, 0.0, 0.0]
+    p, memory, on, bare = carrier_planner(at)
 
-    class Memory:
-        reads = 0
-
-        def words(self):
-            got = {thing: ("<I", 0xe0000005), thing + carriers.CARRIER_MATRICES: ("<h", 0x200), bare: ("<I", 0xe0000008),
-                   bare + carriers.CARRIER_MATRICES: ("<h", 0x200),
-                   tags + 16 * 5 + 8: ("<I", definition), definition + carriers.CARRIER_MODEL: ("<I", 0xe0000006),
-                   tags + 16 * 6 + 8: ("<I", model), tags + 16 * 7 + 8: ("<I", shape), tags + 16 * 8 + 8: ("<I", 0x710000),
-                   0x710000 + carriers.CARRIER_MODEL: ("<I", 0xffffffff),
-                   shape + surfaces.SHAPE_REGIONS: ("<iI", 1, regions), regions + surfaces.SHAPE_LOOKS: ("<iI", 2, looks),
-                   looks + surfaces.SHAPE_MESHES: ("<iI", 2, meshes), meshes: ("<h", 0), meshes + surfaces.SHAPE_MESH: ("<h", 1)}
-            for node, turned in ((0, (1, 0, 0, 0, 1, 0)), (1, (0, 1, 0, -1, 0, 0))):
-                got[thing + 0x200 + carriers.CARRIER_MATRIX * node] = ("<13f", 1.0) + turned + (0, 0, 1) + tuple(at)
-            return got
-
-        def bytes(self, address, size):
-            if address == model:
-                Memory.reads += 1
-                return struct.pack("<64I", *([0] * 10 + [surfaces.SHAPE_GROUP, 0xffffffff, 0, surfaces.SHAPE_GROUP, 0xe0000007] + [0] * 49))
-            raw = struct.pack(*self.words()[address]) if address in self.words() else None
-            return raw if raw is not None and len(raw) == size else None
-
-        def get(self, address, form):
-            raw = self.bytes(address, struct.calcsize(form))
-            return None if raw is None else struct.unpack(form, raw)
-
-        def word(self, address):
-            got = self.get(address, "<I")
-            return got[0] if got else 0
-
-    class Mesh:
-        """Mesh 0 a floor 4 by 4, mesh 1 a wall across its node's x, 1 ahead."""
-        @staticmethod
-        def polygons(held_memory, mesh):
-            if mesh == meshes + surfaces.SHAPE_POLYGONS:
-                return [([[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0]], [0, 0, 1])]
-            return [([[1, -2, 0], [1, 2, 0], [1, 2, 3], [1, -2, 3]], [1, 0, 0])]
-    p = Planner(type("Source", (), {"Mesh": Mesh}), Memory())
-    p.level, p.round_eye = lambda: None, lambda eye: []
-    on, ask = [thing, tags], {"id": 1, "eye": [10.0, -1.0, 1.0], "at": [[10.0, 3.0, 1.0], [10.0, 0.5, 1.0], [10.0, -1.0, -2.0]]}
+    def sees(**more):
+        return p.answer(dict(CARRIER_ASK, **more))["sees"]
     # (node 1 is turned a quarter to the left: its wall lies across the world's y, at 1; the floor hides what is under it)
-    first = p.answer(dict(ask, on=on))["sees"]
-    assert first == [False, True, False] and p.answer(dict(ask))["sees"] == [True] * 3 and \
-        p.answer(dict(ask, on=[bare, tags]))["sees"] == [True] * 3, first
+    assert sees(on=on) == [False, True, False] == sees(on=[bare, on]) and sees() == sees(on=bare) == [True] * 3, sees(on=on)
     at[0] = 30.0
-    assert p.answer(dict(ask, on=on))["sees"] == [True] * 3 and Memory.reads == 1, Memory.reads
-    # what a way is laid out over
+    assert sees(on=on) == [True] * 3 and memory.reads == 1, memory.reads
+    return "a wall of it between two places where it stands, gone with it; its 2 meshes read once"
+
+
+@check
+def plan_carried_floor():
+    """The floor of an object that moves is laid out for a way where it stands, and again once it has moved; also with several
+    objects named at once, one of them with no collision model."""
+    at = [30.0, 0.0, 0.0]
+    p, _, on, bare = carrier_planner(at)
     p.lots, p.ways = [], "laid out"
     p.ride(None)
     assert p.ways == "laid out" and p.riding == []
@@ -174,13 +200,12 @@ def plan_carried():
         p.ways, at[0] = "laid out", at[0] + step
         p.ride(on)
         assert (p.ways is None) == anew, (step, p.ways)
-    # (several objects named at once, one of them with no collision model)
-    p.ride([[bare, tags], on])
-    assert len(p.riding) == 2 and p.answer(dict(ask, on=[[bare, tags], on]))["sees"] == p.answer(dict(ask, on=on))["sees"], p.riding
+    p.ride([bare, on])
+    assert len(p.riding) == 2, p.riding
     p.ways = "laid out"
     p.ride(None)
     assert p.ways is None and not p.riding
-    return "a wall of it between two places where it stands, gone with it; its 2 meshes read once"
+    return "laid out where it stands, and anew 0.5 further on"
 
 
 @check

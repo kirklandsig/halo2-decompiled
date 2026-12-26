@@ -1,14 +1,8 @@
-/* port/compat/reciprocal_test.c: the two table functions of reciprocal.h, and
-   the place in xmmintrin.h where the game's approximate reciprocal root takes
-   the table's word. reciprocal_test.py builds and runs it.
-
-   Four things: what the instructions promise (an error below 1.5 in 4096)
-   holds for the table's words; the special arguments give what the
-   instruction's rules say; the flag in xmmintrin.h chooses between the
-   instruction and the table and leaves the other three elements alone; and,
-   where the processor is of the maker the tables were measured on, the
-   functions give the instruction's own word: for every 256th of the 2^32
-   arguments, or for all of them with the argument "all". */
+/* Check the reciprocal and reciprocal square root tables against the
+   error bound and the rules for special inputs. Verify that the scalar
+   intrinsic selects the requested implementation and preserves the
+   other lanes. On Intel processors compare every 256th input with the
+   instructions, or every input with "all". */
 
 #include <cpuid.h>
 #include <math.h>
@@ -27,15 +21,40 @@ static void check(int good, const char *what)
 	failed += !good;
 }
 
-static unsigned int bits(float x) { unsigned int u; memcpy(&u, &x, 4); return u; }
-static float real_of(unsigned int u) { float x; memcpy(&x, &u, 4); return x; }
-static float volatile hidden; /* keeps the compiler from working a result out itself */
-static float instruction_root(float x) { __m128 a = _mm_set_ss(x); hidden = x; a.m128_f32[0] = hidden; return port_m128(__builtin_ia32_rsqrtss(a.v)).m128_f32[0]; }
-static float instruction_reciprocal(float x) { __m128 a = _mm_set_ss(x); hidden = x; a.m128_f32[0] = hidden; return port_m128(__builtin_ia32_rcpss(a.v)).m128_f32[0]; }
+static unsigned int bits(float x)
+{
+	unsigned int u;
+	memcpy(&u, &x, 4);
+	return u;
+}
+static float real_of(unsigned int u)
+{
+	float x;
+	memcpy(&x, &u, 4);
+	return x;
+}
 
-/* the promise, over every table entry at five places inside it and three
-   sizes */
-static void test_promise(void)
+/* Read the input through volatile so the compiler must run the instruction. */
+static float volatile hidden;
+
+static float instruction_rsqrt(float x)
+{
+	__m128 a = _mm_set_ss(x);
+	hidden = x;
+	a.m128_f32[0] = hidden;
+	return port_m128(__builtin_ia32_rsqrtss(a.v)).m128_f32[0];
+}
+static float instruction_reciprocal(float x)
+{
+	__m128 a = _mm_set_ss(x);
+	hidden = x;
+	a.m128_f32[0] = hidden;
+	return port_m128(__builtin_ia32_rcpss(a.v)).m128_f32[0];
+}
+
+/* Check the relative error at five points in each reciprocal table
+   interval for three exponents. This also covers both root tables. */
+static void test_error_bound(void)
 {
 	double worst_root = 0, worst_reciprocal = 0;
 	for (unsigned int exponent = 126; exponent <= 128; exponent++)
@@ -50,8 +69,10 @@ static void test_promise(void)
 			if (reciprocal > worst_reciprocal)
 				worst_reciprocal = reciprocal;
 		}
-	printf("the largest error: reciprocal root %.3f in 4096, reciprocal %.3f in 4096\n", worst_root * 4096, worst_reciprocal * 4096);
-	check(worst_root < 1.5 / 4096 && worst_reciprocal < 1.5 / 4096, "the table's words keep the instructions' promise");
+	printf("the largest error: reciprocal root %.3f in 4096, reciprocal %.3f in 4096\n",
+		worst_root * 4096, worst_reciprocal * 4096);
+	check(worst_root < 1.5 / 4096 && worst_reciprocal < 1.5 / 4096,
+		"the table's words keep the instructions' promise");
 }
 
 static void test_special_arguments(void)
@@ -91,19 +112,19 @@ static void test_flag(void)
 			r.m128_f32[2] != 2.0f || r.m128_f32[3] != 3.0f;
 		port_reciprocal_by_table = 0;
 		r = _mm_rsqrt_ss(x);
-		wrong += bits(r.m128_f32[0]) != bits(instruction_root(x.m128_f32[0])) || r.m128_f32[1] != 1.0f;
+		wrong += bits(r.m128_f32[0]) != bits(instruction_rsqrt(x.m128_f32[0])) || r.m128_f32[1] != 1.0f;
 	}
 	check(!wrong, "the game's reciprocal root takes the table's word with the flag and the instruction's without");
 }
 
-/* the instruction itself, for every STEP-th argument, on the processors of
-   the maker whose words the table has */
+/* On Intel CPUs, compare both tables bit for bit with the instructions.
+   Advance by step through the 32-bit input patterns. */
 static void test_instruction(unsigned int step)
 {
 	unsigned long long roots = 0, reciprocals = 0, tried = 0;
 	unsigned int a, b, c, d;
 	__get_cpuid(0, &a, &b, &c, &d);
-	if (b != 0x756e6547 || d != 0x49656e69 || c != 0x6c65746e) /* the maker's name in three words */
+	if (b != 0x756e6547 || d != 0x49656e69 || c != 0x6c65746e) /* "GenuineIntel" in EBX, EDX, ECX */
 	{
 		printf("another maker's processor: the table is not held against its instruction\n");
 		return;
@@ -112,16 +133,17 @@ static void test_instruction(unsigned int step)
 	{
 		float x = real_of((unsigned int)word);
 
-		roots += bits(port_reciprocal_root(x)) != bits(instruction_root(x));
+		roots += bits(port_reciprocal_root(x)) != bits(instruction_rsqrt(x));
 		reciprocals += bits(port_reciprocal(x)) != bits(instruction_reciprocal(x));
 	}
-	printf("of %llu arguments the table differs from this processor's instruction in %llu roots and %llu reciprocals\n", tried, roots, reciprocals);
+	printf("of %llu arguments the table differs from this processor's instruction in %llu roots and %llu reciprocals\n",
+		tried, roots, reciprocals);
 	check(!roots && !reciprocals, "the table's word is this processor's");
 }
 
 int main(int argc, char **argv)
 {
-	test_promise();
+	test_error_bound();
 	test_special_arguments();
 	test_flag();
 	test_instruction(argc > 1 && !strcmp(argv[1], "all") ? 1 : 256);

@@ -1,12 +1,15 @@
-/* port/graphics/vulkan/texture_memory.h: how many textures are kept, when one may go, and the blocks of memory they lie in */
+/* port/graphics/vulkan/texture_memory.h: how many textures are kept, when one may go, and the blocks of memory they lie in.
 
-/* ---- the pixel stage's textures ---- */
+   With the table or the memory full the texture unread for longest goes, never one that the draw at hand reads, and only
+   once the card is done with it. Its age is counted in draws (used_at: the last draw that read it). */
 
-/* Whether a submission that is finished holds every command of the last draw
-   that read it: nothing given since then reads it, so a submission still at
-   work is no reason to wait. HALO2_PORT_VULKAN_TEXTURE_UNREAD=0: a
-   texture unread for long is let go after the submission at work too, which
-   on a card with a full frame to draw is most of that frame */
+/* ---- when a texture may go ---- */
+
+/* Whether the card has finished every draw that read the texture, though it may
+   still work on a later submission: one that is finished was given when the
+   last of those draws was over. HALO2_PORT_VULKAN_TEXTURE_UNREAD=0: this is
+   never said, and the texture waits for the submission at work too, which on a
+   card with a full frame to draw is most of that frame */
 static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 {
 	static int asks = -1;
@@ -22,16 +25,13 @@ static int port_vk_texture_unread(struct port_vulkan_texture const *texture)
 	return 0;
 }
 
-/* a texture is let go once the draws that read it are finished,
-   where before the host device finished everything given (port_vk_flush).
-   The one let go is the one unread for longest, most often for many
-   frames: then there is nothing to wait for. used_at is the last draw
-   that read it. A draw's commands may go into two submissions (a ring's
-   turn between them), so the submission's count of draws begun is
-   compared, not its number when the texture was looked up: a draw before
-   that count was over when the submission was given. A draw that is not
-   (the current one, or one of the commands being recorded) still needs
-   everything given and finished. */
+/* The wait before a texture goes, for the draws that read it. Mostly there is
+   nothing to wait for, as no draw has read it for many frames. A draw's
+   commands may go into two submissions (a ring's turn between them), so what
+   tells is how many draws had begun when a submission was given
+   (port_vk_draws_given): a draw before that count was over by then. The draw at
+   hand, or one that is still being recorded, needs everything given and
+   finished */
 static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 {
 	int k, last = -1;
@@ -40,7 +40,7 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 		port_vk_finished_look();
 		if (port_vk_texture_unread(texture))
 		{
-			port_vk_texture_lets[0]++;
+			port_vk_texture_lets[PORT_VK_WAITED_NONE]++;
 			return;
 		}
 		for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
@@ -49,18 +49,17 @@ static void port_vk_texture_settle(struct port_vulkan_texture const *texture)
 				last = k;
 		if (last < 0 || port_vk_wait_number(port_vk_numbers[last]))
 		{
-			port_vk_texture_lets[last < 0 ? 0 : 1]++;
+			port_vk_texture_lets[last < 0 ? PORT_VK_WAITED_NONE : PORT_VK_WAITED_ONE]++;
 			return;
 		}
 	}
-	port_vk_texture_lets[2]++;
+	port_vk_texture_lets[PORT_VK_WAITED_ALL]++;
 	port_vk_flush(PORT_DRAIN_TEXTURE);
 }
 
-/* whether a draw not finished yet may still read the texture, asked of the
-   fences anew: a software host device reads an image it let go without a
-   complaint, so a wait left out shows in no picture (the last of the
-   notes' counts, never above 0) */
+/* Whether a draw not finished yet may still read the texture, after that wait:
+   never, and the notes count it. A software driver reads an image that was let
+   go without a complaint, so a wait left out would show in no picture */
 static int port_vk_texture_read_yet(struct port_vulkan_texture const *texture)
 {
 	int k;
@@ -83,16 +82,15 @@ static int port_vk_texture_read_yet(struct port_vulkan_texture const *texture)
 
 /* ---- the textures' memory ----
 
-   A card's driver takes its time over a piece of memory, whatever the size
-   (the system has a part in it), and a view with ninety new textures asked
-   for ninety of them in a frame. So on a card the textures' images lie in
-   blocks, each asked of the driver once, and a texture takes the first run
-   of free units that is long enough. A block with nothing left in it goes
-   back, but for one, so that a texture made and let go by turns asks for
-   nothing. An image of more than a quarter of a block has a piece of its
-   own, as everything has where the driver gives no block (the card's memory
-   nearly full), and where the processor draws: there a piece costs little,
-   and what is let go has to give the program its addresses back at once.
+   A card's driver takes its time over each piece of memory, whatever the size,
+   and a view may bring ninety new textures at once. So on a card the textures'
+   images lie in blocks, each asked of the driver once, and a texture takes the
+   first run of free units that is long enough. A block with nothing left in it
+   goes back, but for one, so that a texture made and let go by turns asks for
+   nothing. An image of more than a quarter of a block has a piece of its own.
+   So has every image where the driver gives no block (the card's memory is
+   nearly full), and where the processor draws: there a piece costs little, and
+   what is let go has to give the program its addresses back at once.
    HALO2_PORT_VULKAN_TEXTURE_BLOCKS: a block's megabytes, 1 to 64; 0, no
    blocks; unset, 32 on a card and 0 where the processor draws */
 #define PORT_VK_BLOCKS 64
@@ -105,7 +103,7 @@ static struct port_vk_block
 	unsigned char *busy;                 /* a byte a unit */
 } port_vk_blocks[PORT_VK_BLOCKS];
 static int port_vk_block_megabytes = -1;         /* not read yet */
-static uint64_t port_vk_block_refused;           /* the second the driver gave none (none is asked for in the next) */
+static uint64_t port_vk_block_refused;           /* failed request's second plus 1, to skip retries in that same second */
 static unsigned long port_vk_block_counts[3];    /* blocks asked for, given back, images put into them */
 static uint64_t port_vk_second;
 
@@ -129,15 +127,21 @@ static void port_vk_block_free(struct port_vk_block *block)
 	port_vk_block_counts[1]++;
 }
 
-/* the blocks with nothing in them go, but for so many */
-static void port_vk_blocks_empty(int but)
+/* frees the blocks with nothing in them, but for the first `keep` of them; says how many went */
+static int port_vk_blocks_empty(int keep)
 {
-	int i;
+	int i, gone = 0;
 	for (i = 0; i < PORT_VK_BLOCKS; i++)
-		if (port_vk_blocks[i].memory && !port_vk_blocks[i].taken && --but < 0)
+		if (port_vk_blocks[i].memory && !port_vk_blocks[i].taken && --keep < 0)
+		{
 			port_vk_block_free(&port_vk_blocks[i]);
+			gone++;
+		}
+	return gone;
 }
 
+/* one block more, of one of these kinds of memory; NULL where there is no place
+   for it or the driver gives none */
 static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 {
 	struct port_vk_block *block = NULL;
@@ -156,7 +160,8 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 	block->units = (unsigned)(info.allocationSize / PORT_VK_BLOCK_UNIT);
 	block->busy = calloc(block->units, 1);
 	for (i = 0; block->busy && i < port_vk_memory.memoryTypeCount && i < 32; i++)
-		if ((kinds & (1u << i)) && (port_vk_memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+		if ((kinds & port_vk_kinds_usable & (1u << i)) &&
+			(port_vk_memory.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
 		{
 			info.memoryTypeIndex = block->kind = i;
 			if (port_vk_piece(&info, &block->memory))
@@ -171,8 +176,9 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 	return NULL;
 }
 
-/* a place for a texture's image in a block: its units taken, the image put
-   there; 0 where it has to have a piece of its own */
+/* Reserve units in a block and bind the image. Return 1 on success.
+   On failure, a zero texture->block lets the caller try a separate
+   allocation. A nonzero block means the bind failed after reservation. */
 static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequirements const *wanted)
 {
 	VkDeviceSize const most = (VkDeviceSize)port_vk_block_size() << 18;
@@ -192,6 +198,7 @@ static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequi
 			continue;
 		while (at + units <= block->units && block->units - block->taken >= units)
 		{
+			/* the first unit there that is taken: on behind it */
 			unsigned char const *in_way = memchr(block->busy + at, 1, units);
 			if (!in_way)
 			{
@@ -269,18 +276,20 @@ static void port_vk_textures_forget(struct port_vulkan_image const *image)
 			port_vk_texture_destroy(&port_vk_textures[i]);
 }
 
-/* the draws up to the last present, and up to the one before it (of the presents that had any: in a run that leaves frames
-   out, HALO2_PORT_DRAW_FRAMES, most have none, and every texture of the view counted as unread at the start of each drawn
-   frame) */
+/* ---- which one goes ---- */
+
+/* The count of draws at the present before the last ([0]) and at the last ([1]), of the presents that had any. In a run
+   that leaves frames out (HALO2_PORT_DRAW_FRAMES) most have none: with those too, every texture of the view would look
+   unread at the start of each drawn frame */
 static uint64_t port_vk_draws_shown[2];
-/* and up to each of the last seconds with a present, the newest
-   first (port_vk_texture_over) */
+/* and at the end of each of the last seconds that had a present, the newest first */
 #define PORT_VK_TEXTURE_SECONDS 10
 static uint64_t port_vk_draws_second[PORT_VK_TEXTURE_SECONDS + 1];
 
-/* every texture the draw at hand does not read (ALL), or that no draw has
-   read since the present before the last, let go: 0 when there was none
-   (port_vk_allocate; one that is being made has no memory yet) */
+/* memory made free for port_vk_allocate: every texture that the draw at hand
+   does not read (all), or that no draw has read since the present before the
+   last, and every block that is empty then; 0 when there was neither. (A
+   texture that is being made has no memory yet) */
 static int port_vk_textures_release(int all)
 {
 	int i, any = 0;
@@ -291,12 +300,13 @@ static int port_vk_textures_release(int all)
 			port_vk_texture_destroy(&port_vk_textures[i]);
 			any = 1;
 		}
-	port_vk_blocks_empty(0);
+	any += port_vk_blocks_empty(0);
 	return any;
 }
 
-/* whether so many bytes of images are too many, with this one read
-   longest ago */
+/* Whether so many bytes of images are too many. oldest: the texture that would
+   go. Past the lower bound, which is the setting's or the processor's, only one
+   that no draw has read for ten seconds is too many */
 static int port_vk_texture_over(size_t bytes, struct port_vulkan_texture const *oldest)
 {
 	size_t const unread = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :
@@ -305,8 +315,9 @@ static int port_vk_texture_over(size_t bytes, struct port_vulkan_texture const *
 		oldest->used_at <= port_vk_draws_second[PORT_VK_TEXTURE_SECONDS]);
 }
 
-/* a room in the texture table for a texture of need bytes: the textures
-   unread for longest go first (not one this draw reads) */
+/* a place in the texture table for a texture of need bytes: those unread for
+   longest go for it, but none that this draw reads. NULL when that is not
+   enough */
 static struct port_vulkan_texture *port_vk_texture_room(size_t need, uint64_t draw)
 {
 	struct port_vulkan_texture *slot = NULL;
@@ -335,5 +346,6 @@ static struct port_vulkan_texture *port_vk_texture_room(size_t need, uint64_t dr
 		if (!slot)
 			slot = oldest;
 	}
-	return slot;
+	/* (what went was waited for, and a card may be found to hang in that wait: nothing more is asked of it) */
+	return port_vk_hung ? NULL : slot;
 }

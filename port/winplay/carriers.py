@@ -1,17 +1,17 @@
-"""port/winplay/carriers.py: where a trigger volume's box is that an object carries.
+"""port/winplay/carriers.py: find the world coordinates of a trigger volume attached to a moving object.
 
-A volume can be placed on an object, by the object's number among those the level's scripts name and by a node of its model.
-The box's place, forward and up are in that node's frame then. The object keeps its nodes' matrices, each a scale, forward,
-left, up and position."""
+The volume identifies the object by its index in the level's list of named objects and a model node by name.
+The box's position, forward and up are relative to that node. Its matrix holds the scale, forward, left, up
+and position, in that order."""
 
 import struct
 
 from winplay.image import IMAGE_BASE
 from winplay.memory import NAMED_MOST, NAMED_OBJECTS
 
-VOLUMES, VOLUME_SIZE, VOLUME_NODE = 0x10c, 0x44, 8      # the level's volumes: their table, the bytes of one, its node's name
-CARRIER_MODEL, CARRIER_MATRICES = 0x38, 0x116   # an object's definition: its model; an object: where its matrices are,
-CARRIER_MATRIX = 0x34                           # so many bytes each
+VOLUMES, VOLUME_SIZE, VOLUME_NODE = 0x10c, 0x44, 8      # volume table offset, bytes per volume, node name offset
+CARRIER_MODEL, CARRIER_MATRICES = 0x38, 0x116   # model field in the definition, matrix offset field in the object
+CARRIER_MATRIX = 0x34                           # bytes per node matrix
 NODE_COUNT, NODES, NODE_SIZE = 0x78, 0x7c, 0x5c     # a model: how many nodes it has, their table, the bytes of one
 NODES_MOST = 256
 
@@ -51,18 +51,18 @@ def node_matrix(watcher, tags, obj, name):
 
 
 def carried_box(watcher, index, box):
-    """The BOX of volume INDEX (its fields by role) with the place, forward and up it has in the world now, "carried by" (the
-    object's index) and "carrier" (the object, the definitions' table, the node's matrix); None when no object that is in the
-    level now carries it."""
-    addresses, name = getattr(watcher, "addresses", None) or {}, box.get("volume object")
+    """Copy BOX for volume INDEX with its position, forward and up in world coordinates.
+    "carried by" is the live object's index. "carrier" holds the object and tag table addresses and the node matrix.
+    Return None if the object or the data needed to place the box is unavailable."""
+    addresses, name_index = getattr(watcher, "addresses", None) or {}, box.get("volume object")
     globals_ = [addresses.get(n) for n in (NAMED_OBJECTS, "g_tag_instances", "g_scenario")]
-    if name is None or name >= NAMED_MOST or None in globals_ or \
+    if name_index is None or name_index >= NAMED_MOST or None in globals_ or \
             any(box.get(r) is None for r in ("volume position", "volume forward", "volume up")):
         return None
     r = Reader(watcher)
     names, tags, scenario = (r.pointer(at + (watcher.base or 0) - IMAGE_BASE) for at in globals_)
     volumes = r.pointer(scenario + VOLUMES) if scenario else None
-    handle = r.value(names + 4 * name) if names else None
+    handle = r.value(names + 4 * name_index) if names else None
     if not tags or not volumes or handle in (None, -1):
         return None
     obj = watcher.object_address(handle)
@@ -70,6 +70,7 @@ def carried_box(watcher, index, box):
     if m is None:
         return None
 
+    # Rotate all three vectors. Only the position also takes the node's scale and translation.
     def turned(v):
         return [m[1 + i] * v[0] + m[4 + i] * v[1] + m[7 + i] * v[2] for i in range(3)]
     return dict(box, **{"volume position": [m[10 + i] + m[0] * c for i, c in enumerate(turned(box["volume position"]))],

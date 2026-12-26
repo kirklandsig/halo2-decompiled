@@ -55,10 +55,8 @@ class Aim:
         if steps:
             view._step(pad, now, steps, "the level: %s, the trigger and the stick let go" % why)
 
-    def look_rule(self, second, pad):
+    def look_rule(self, second):
         """The game's look rule by its settings as read now, or None."""
-        if not getattr(pad, "drops", False):
-            return None
         if self.rule_at is None or second - self.rule_at >= LOOK_RULE_KEPT:
             self.rule_at, self.rule = second, read_look(self.watch_value)
         return self.rule
@@ -160,7 +158,7 @@ class Aim:
     def still_turning(self, last, pad, now, seen, view, frame, held):
         """The degrees the push LAST still turns the view after the read of it, SEEN. The lag of the steps, and what the aim
         help takes off a turn near the enemy, are learnt from what that push did."""
-        made, slow, more = getattr(pad, "made_lines", {}), self.fight["slow"], [0.0, 0.0]
+        made, slow, more = pad.made_lines, self.fight["slow"], [0.0, 0.0]
         begun, ended = (made.get(n) for n in last["lines"])
         if begun is not None and not last.get("told"):
             last["told"] = True

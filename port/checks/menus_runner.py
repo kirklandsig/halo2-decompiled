@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""port/checks/menus_runner.py: port/menus/run.py for one group of menu paths, with both checkers in the game's build and a
-folder for their reports. menus.py names it to port/menus/suite.py, which calls it in that file's place; what follows it is
-port/menus/run.py's own."""
+"""port/checks/menus_runner.py: port/menus/run.py for one group of menu paths, with checkers in the game's build and a folder
+for their reports. menus.py names it to port/menus/suite.py, which calls it in the place of port/menus/run.py; what follows
+it is that file's own.
 
+On Linux the game has both checkers. On Windows it has the one that undefined.c is for, in a program that is laid where
+port/menus looks for its own; the suite asks for it by --relink before the first path."""
+
+import argparse
+import json
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -15,20 +22,64 @@ import run as checks  # noqa: E402
 
 RUNNER = checks.ROOT / "port" / "menus" / "run.py"
 FOLDER = checks.OUT / "menus"           # the reports of a group: in the folder with its first path's name
+WINDOWS = checks.OUT / "menus-windows"  # those of a path: in what its program wrote to the standard error
+WINDOWS_PROGRAMS = WINDOWS / "programs"
+WINDOWS_TAG = "checks-menus-windows"
+
+sys.path.append(str(RUNNER.parent))
+from runner import PLAYERS_GAME, windows_program as menus_windows  # noqa: E402
+from winplay import image  # noqa: E402
+
+
+def build_windows():
+    """Links the checked Windows program and lays it out for port/menus; the exit status."""
+    options, env = checks.minimal_link()
+    status = subprocess.run([sys.executable, str(checks.LINK), *image.AS_PLAYERS_GET_IT, "--tag", WINDOWS_TAG, "--jobs", "6",
+                             "--port-opt", image.DEFAULT_PORT_OPT, *options, "--windows"], cwd=checks.ROOT, env=env).returncode
+    if not status:
+        lay_windows(image.image_files(str(checks.ROOT / "build" / "port"), WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY))
+    return status
+
+
+def lay_windows(made):
+    """Copies a linked image and its map to where port/menus looks for its Windows image, with the note by which it knows
+    one that will do."""
+    laid = image.image_files(str(WINDOWS_PROGRAMS), menus_windows.WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY)
+    Path(laid[0]).parent.mkdir(parents=True, exist_ok=True)
+    for source, target in zip(made[:2], laid):
+        shutil.copy(source, target)
+    asked = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, define=[], link_arg=list(PLAYERS_GAME))
+    Path(laid[2]).write_text(json.dumps(image.build_settings(asked)))
+
+
+def windows_map():
+    """The map of the checked Windows program, by which its reports are read."""
+    return image.image_files(str(WINDOWS_PROGRAMS), menus_windows.WINDOWS_TAG, menus_windows.WINDOWS_LIBRARY)[1]
+
+
+def linux_words(group):
+    """port/menus/run.py's options for a group on a game with both checkers."""
+    found = checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
+    folder = FOLDER / group
+    folder.mkdir(parents=True, exist_ok=True)
+    os.environ[checks.OVERRIDE_SETTING] = found["override"]
+    # (a Vulkan driver that draws on the processor needs a second a frame with the checkers, and the addresses they need)
+    more = ["--graphics", "software"] + ["--link-arg=" + word for word in found["link_args"]]
+    more += ["--env=%s=%s:log_path=%s" % (name, value, folder / "log") for name, value in sorted(found["run"].items())]
+    return ["--play-arg=" + word for word in more]
 
 
 def main():
     words = sys.argv[1:]
-    found = checks.settings(address=True, undefined=checks.UNDEFINED_DEFAULT)
-    folder = FOLDER / words[0]
-    folder.mkdir(parents=True, exist_ok=True)
-    # (a Vulkan driver that draws on the processor needs a second a frame with the checkers, and the addresses they need)
-    more = ["--graphics", "software"] + ["--link-arg=" + word for word in found["link_args"]]
-    more += ["--env=%s=%s:log_path=%s" % (name, value, folder / "log") for name, value in sorted(found["run"].items())]
-    os.environ[checks.OVERRIDE_SETTING] = found["override"]
-    # (this process becomes the runner, so that the set's signals reach it)
-    os.execv(sys.executable, [sys.executable, str(RUNNER)] + words + ["--play-arg=" + word for word in more])
+    if "--windows" not in words:
+        words += linux_words(words[0])
+    elif "--relink" in words:
+        return build_windows()
+    else:
+        words += ["--port-out", str(WINDOWS_PROGRAMS), "--winplay-out", str(WINDOWS)]
+    # (this process becomes the runner, so that the suite's signals reach it)
+    os.execv(sys.executable, [sys.executable, str(RUNNER)] + words)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

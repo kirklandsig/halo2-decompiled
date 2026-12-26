@@ -28,10 +28,10 @@ static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height
    The game's programs end with the same steps (g_vertex_shader_builtin_code), so these do: the
    corner's place times constant 10 over its w, plus constant 11. An instruction is four words. */
 
-/* the last three instructions: the place */
+/* the last three instructions, the place: 12 words */
 static inline void own_program_end(DWORD *words)
 {
-	/* v0 to temporary 12, the position */
+	/* v0, the corner's place, to temporary 12, the position */
 	words[0] = 0;
 	words[1] = (1u << 21) | (0u << 9) | 0x1bu;
 	words[2] = 2u << 26;
@@ -50,40 +50,43 @@ static inline void own_program_end(DWORD *words)
 	words[11] = (3u << 28) | (0xeu << 12) | (1u << 11) | (0u << 3) | 1u;
 }
 
-/* the last four: the corner's colour passed on too (v9 to output 3) */
-static inline void own_program_tail(DWORD *words)
+/* one instruction: a vertex register passed on whole to an output */
+static inline void own_program_move(DWORD *words, DWORD from, DWORD to)
 {
 	words[0] = 0;
-	words[1] = (1u << 21) | (9u << 9) | 0x1bu;
+	words[1] = (1u << 21) | (from << 9) | 0x1bu;
 	words[2] = 2u << 26;
-	words[3] = (0xfu << 12) | (1u << 11) | (3u << 3);
+	words[3] = (0xfu << 12) | (1u << 11) | (to << 3);
+}
+
+/* the last four, 16 words: the corner's colour (v9 to output 3), then the place */
+static inline void own_program_tail(DWORD *words)
+{
+	own_program_move(words, 9, 3);
 	own_program_end(words + 4);
 }
 
-/* a vertex register passed on whole to an output: 9 to 12 are the four
-   texture coordinates, 7 the back's colour */
+/* `from` is a vertex input register. `to` is an output register.
+   Outputs 9 to 12 hold texture coordinates, 7 the back colour, 5 fog and 6 point size. */
 struct own_move { DWORD from, to; };
 
-/* takes up a program that makes these moves (8 at most), then the tail */
+/* Load and select a vertex program with up to eight moves followed by the four
+   colour and position instructions. The header holds the instruction count in bits 16 and up. */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {
 	static DWORD own[1 + 4 * (8 + 4)];
 	DWORD *words = own + 1;
 	own[0] = (count + 4) << 16;
 	for (DWORD i = 0; i < count; i++, words += 4)
-	{
-		words[0] = 0;
-		words[1] = (1u << 21) | (moves[i].from << 9) | 0x1bu;
-		words[2] = 2u << 26;
-		words[3] = (0xfu << 12) | (1u << 11) | (moves[i].to << 3);
-	}
+		own_program_move(words, moves[i].from, moves[i].to);
 	own_program_tail(words);
 	D3DDevice_LoadVertexShaderProgram(own, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 }
 
-/* the program's two constants: a place from -1 to 1 becomes one in a window
-   of this size, a depth from 0 to 1 so many steps */
+/* Register -96 is constant 0. Clear constants 0 to 9 and set 10 (scale)
+   and 11 (centre) to map x and y from [-1, 1] into the window, with y
+   increasing downwards, and z from [0, 1] into [0, depth_steps]. */
 static inline void set_window_constants(float width, float height, float depth_steps)
 {
 	float constants[48];
@@ -95,7 +98,7 @@ static inline void set_window_constants(float width, float height, float depth_s
 	constants[45] = height * 0.5f + 0.5f;
 	D3DDevice_SetVertexShaderConstant(-96, constants, 12);
 }
-#define DEPTH_STEPS 16777215.0f
+#define DEPTH_STEPS 16777215.0f      /* the largest depth in 24 bits */
 
 /* v2 to the first texture coordinate; v2 and v3 to the first two; and v8,
    v10, v11 and v12 to all four */
@@ -105,7 +108,7 @@ static own_move const textures_program[4] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, 
 
 /* ---- random numbers, the same in every run ---- */
 
-static DWORD seed;
+static DWORD seed;                   /* a test sets it first: from 0 come zeros alone */
 
 static inline DWORD next(void)
 {
@@ -122,8 +125,8 @@ static inline float between(float low, float high)
 
 /* ---- textures and pixels ---- */
 
-/* a texel's place in the swizzled order of a level: the bits of its column, row and slice in
-   turns, as far as each side goes */
+/* Return the texel index in a swizzled level. Interleave the low bits of x, y and z first.
+   Skip each coordinate once its dimension runs out of bits. */
 static inline DWORD swizzled(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
 {
 	DWORD offset = 0;
@@ -153,7 +156,8 @@ static inline DWORD checksum(unsigned char const *bytes, DWORD size)
 	return sum;
 }
 
-/* the same sum over a surface's pixels, a word at a time */
+/* Apply the checksum step once per 32-bit pixel, skipping row padding.
+   The byte overload applies it four times to the same pixel. */
 static inline DWORD checksum(D3DSurface *surface, int width, int height)
 {
 	D3DLOCKED_RECT locked;
@@ -166,7 +170,7 @@ static inline DWORD checksum(D3DSurface *surface, int width, int height)
 	return sum;
 }
 
-/* a surface's words, row after row */
+/* Copy width * height words into `to`, omitting the surface's row padding. */
 static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 {
 	D3DLOCKED_RECT locked;
@@ -182,8 +186,8 @@ static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 	D3DDevice_SetViewport(&viewport);
 }
 
-/* a stage read with one filter (1 the nearest texel, 2 weighed) and one
-   address mode, its other states at their least */
+/* stage 0 read with one filter (D3DTEXF_) and one address mode
+   (D3DTADDRESS_), its other states at their least */
 static inline void stage_states(DWORD filter, DWORD address)
 {
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);
@@ -198,8 +202,8 @@ static inline void stage_states(DWORD filter, DWORD address)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 }
 
-/* a pixel program of one combiner that shows a register as it is: 8 to 11
-   the stages' textures, 4 the corner's colour */
+/* Set the texture modes and use only the final combiner to show register `reg`.
+   Registers 8 to 11 hold texture samples and 4 holds the vertex colour. */
 static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg)
 {
 	memset(program, 0, sizeof(*program));

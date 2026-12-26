@@ -1,10 +1,6 @@
-/* port/compat/float.h: the compiler's own <float.h> (FLT_MAX and the other
-   limits; it declares no functions), plus the two floating-point control
-   calls the game makes through the console's <float.h>, __cdecl (see
-   port_crt.h). The game masks the x87 unit's exceptions with
-   _control87(0x9001f, 0x8001f), clears pending ones with _clearfp(), and
-   sets the whole control word with _control87(0x9001f, 0xfffff); neither
-   result is used. The port's runtime defines both. */
+/* Use the compiler's floating-point limits and the port's control calls.
+   The game masks and clears x87 exceptions and sets the precision with
+   _control87 and _clearfp. Both calls use the C calling convention. */
 
 #ifndef PORT_FLOAT_H
 #define PORT_FLOAT_H

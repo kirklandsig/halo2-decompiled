@@ -143,10 +143,7 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 		host_type = SOCK_STREAM;
 	else
 		return port_net_fail(PORT_NET_ERROR_OTHER);
-#ifdef SOCK_CLOEXEC
-	host_type |= SOCK_CLOEXEC;
-#endif
-	s = socket(host_family, host_type, 0);
+	s = socket(host_family, host_type | SOCK_CLOEXEC, 0);
 	return s < 0 ? port_net_failed() : s;
 }
 
@@ -378,7 +375,7 @@ int port_net_host_way_to(const unsigned char *to, unsigned char *from)
 		return -1;
 	memset(&host, 0, sizeof(host));
 	host.sin_family = AF_INET;
-	host.sin_port = htons(9);
+	host.sin_port = htons(9);             /* any port does */
 	memcpy(&host.sin_addr, to, 4);
 	if (!connect(s, (const struct sockaddr *)&host, sizeof(host)) &&
 		!getsockname(s, (struct sockaddr *)&host, &length) && host.sin_family == AF_INET)

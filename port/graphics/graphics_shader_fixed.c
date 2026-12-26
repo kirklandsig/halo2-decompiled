@@ -1,14 +1,15 @@
-/* port/graphics/graphics_shader_fixed.c: the backend's shaders that no draw's shape changes: the pair
-   that fills with one colour, and two compute shaders that work on a target's words in a buffer. */
+/* port/graphics/graphics_shader_fixed.c builds four Vulkan shaders shared by all draws.
+   Two fill a rectangle with one colour. The compute shaders pack depth and stencil
+   values and convert pixels between rows and swizzled order. */
 
 #define _GNU_SOURCE
-#include <string.h>
 
 #include "graphics_shader_internal.h"
 #include "graphics_target.h"
 
 /* ---- one colour ---- */
 
+/* a variable of the interface at a location */
 static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_t storage, uint32_t location)
 {
 	uint32_t id = port_declare(s, type, storage);
@@ -16,6 +17,7 @@ static uint32_t port_fixed_variable(struct port_spirv *s, uint32_t type, uint32_
 	return id;
 }
 
+/* the function's first words, and its last with the whole module */
 static void port_fixed_begin(struct port_spirv *s, uint32_t function)
 {
 	PORT_OP(s, &s->code, OP_FUNCTION, s->t_void, function, 0, s->t_function);
@@ -29,8 +31,9 @@ static uint32_t *port_fixed_end(struct port_spirv *s, size_t *count)
 	return port_spirv_finish(s, count);
 }
 
-/* input 0, the place, already where the device puts the window (port_vk_clear_corners), to the
-   position; input 1, the colour, to output 0, not weighed by depth */
+/* port_vk_clear_corners scales the rectangle's coordinates for the viewport.
+   Copy input 0 straight to the vertex position. Pass the colour from input 1
+   to output 0 without perspective correction. */
 uint32_t *port_shader_fill_vertex(size_t *count)
 {
 	struct port_spirv s;
@@ -50,7 +53,8 @@ uint32_t *port_shader_fill_vertex(size_t *count)
 	return port_fixed_end(&s, count);
 }
 
-/* the colour, each part less PORT_RASTER_NUDGE as every shader's is */
+/* Subtract PORT_RASTER_NUDGE from each channel so a value halfway between
+   two bytes rounds down, as in the software rasteriser. */
 uint32_t *port_shader_fill_fragment(size_t *count)
 {
 	struct port_spirv s;
@@ -83,6 +87,8 @@ struct port_compute
 	uint32_t pushed[3];
 };
 
+/* Declare the storage buffer and start the compute shader. Each invocation
+   uses its x index as the word number and loads all three push constants. */
 static void port_compute_begin(struct port_compute *c)
 {
 	struct port_spirv *s = &c->s;
@@ -141,11 +147,13 @@ static uint32_t port_compute_bits(struct port_spirv *s, uint32_t word, uint32_t 
 	return port_binary_int(s, OP_BITWISE_AND, port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, word, by), mask);
 }
 
-/* a depth buffer's float (its 32 bits) as the 24-bit depth port_vulkan_depth_word gives: the float is
-   the depth times 2 to the power -24 (PORT_DEPTH_STEP). 0 for no more than zero and for no number, the
-   largest for 1 and above, else (m + h) >> n, with m the float's 24-bit mantissa, n 126 less its
-   exponent (0 where that is more than 24) and h the rounding's half, 2 to the power n - 1 (nothing
-   where n is 0: a depth's own float has no bit below its step, so it comes back whole) */
+/* Recover the 24-bit depth from a float's bits, as port_vulkan_depth_word does.
+   The stored fraction is depth * 2^-24. Nonpositive values and NaNs give zero.
+   Values at least 1 give PORT_DEPTH_MAX.
+
+   For a fraction between 0 and 1, shift the 24-bit mantissa right by
+   126 minus the stored exponent. Add half a step before shifting to round
+   to the nearest depth. A shift above 24 gives zero. */
 static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
 {
 	uint32_t const zero = port_const_index(s, 0), one = port_const_index(s, 1);
@@ -168,13 +176,16 @@ static uint32_t port_compute_depth_of_float(struct port_spirv *s, uint32_t bits)
 	return port_select_int(s, nothing, zero, depth);
 }
 
-/* A depth buffer's words from its image's two parts. The buffer holds the depths first, a word a pixel,
-   then the stencils, a byte a pixel; push constant 0: the word the result starts at, 1: the PORT_WORDS_
-   bits, 2: the number of pixels, where the stencils start. Pixel i's word goes to the start's word + i:
-   the depth in the upper 24 bits, the stencil in the low 8; with PORT_WORDS_RAW the depth alone, as a
-   float's bits (a shadow map's image); with PORT_WORDS_OVER a float held is one over the word, and the step
-   over it is the word's fraction. The group's last steps past the last pixel read and write the
-   buffer's padding */
+/* Combine separate depth and stencil arrays into the game's pixel words.
+   The buffer starts with one depth word per pixel, then one stencil byte per pixel.
+   Push constants 0, 1 and 2 give the output word offset, PORT_WORDS_ flags and pixel count.
+   The pixel count is also the word offset of the stencil array.
+
+   PORT_WORDS_FLOAT selects floating-point depths. With PORT_WORDS_OVER, divide
+   PORT_DEPTH_STEP by the stored reciprocal to recover the depth fraction.
+   Normally the high 24 bits hold depth and the low 8 hold stencil. PORT_WORDS_RAW
+   writes the depth alone as a float for a shadow map. Extra invocations in the
+   last group use the buffer's padding. */
 uint32_t *port_shader_depth_words(size_t *count)
 {
 	struct port_compute c;
@@ -208,24 +219,26 @@ uint32_t *port_shader_depth_words(size_t *count)
 	return port_fixed_end(s, count);
 }
 
-/* A swizzled target's words put in the other order. Push constant 0: the word the result starts at, 1: the
-   word the input starts at, 2: the width's bits, the shorter side's bits (from bit 8), and from bit 16
-   1 for the way from the memory's order to rows. Bit b of a column goes to bit 2 b of the place while
-   both sides have such a bit, and a row's to the one above it; the longer side's further bits follow in
-   turn (port_swizzle's order) */
+/* Convert between rows and swizzled order. Push constants 0 and 1 give the output
+   and input offsets in words. Constant 2 packs log2(width) at bit 0 and
+   log2(shorter side) at bit 8. Bit 16 selects swizzled to rows when set,
+   rows to swizzled when clear.
+
+   As in port_swizzle, interleave column and row bits, column first.
+   Append the remaining bits of the longer side. */
 uint32_t *port_shader_pixel_order(size_t *count)
 {
 	struct port_compute c;
 	struct port_spirv *s = &c.s;
-	uint32_t zero, one, all, wide, shared, back, column, row, place, from, to;
+	uint32_t zero, one, field_mask, wide, shared, back, column, row, place, from, to;
 	int b;
 	port_spirv_start(s);
 	port_compute_begin(&c);
 	zero = port_const_index(s, 0);
 	one = port_const_index(s, 1);
-	all = port_const_index(s, 31);
-	wide = port_binary_int(s, OP_BITWISE_AND, c.pushed[2], all);
-	shared = port_compute_bits(s, c.pushed[2], port_const_index(s, 8), all);
+	field_mask = port_const_index(s, 31);
+	wide = port_binary_int(s, OP_BITWISE_AND, c.pushed[2], field_mask);
+	shared = port_compute_bits(s, c.pushed[2], port_const_index(s, 8), field_mask);
 	back = port_relation(s, OP_INOTEQUAL,
 		port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, c.pushed[2], port_const_index(s, 16)), zero);
 	column = port_binary_int(s, OP_BITWISE_AND, c.word,

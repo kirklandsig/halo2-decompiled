@@ -1,13 +1,13 @@
 """port/link/version_resource.py: what Windows shows under Properties, Details.
 
-    version_info(build, program) -> the bytes of the details' resource
+    version_info(build, program) -> version resource bytes
 
-A Windows program without this has no name but its file's, and to a virus
-scanner's guess it is one more unknown. The bytes are written here, so that
-the link needs no resource compiler; port/runtime/windows/start.c puts them
-into the program beside its manifest. The layout is the system's own: nested
-blocks, each with its length, its value's length, its kind, its key and what
-it holds, on 4-byte places.
+build is the build name and program is the executable's file name.
+port/runtime/windows/start.c embeds the resource beside the manifest.
+Writing the bytes here lets the link run without a resource compiler.
+
+The resource consists of nested blocks aligned to four bytes. Each block
+holds its length, value length, type, key, value and any child blocks.
 """
 import re
 import struct
@@ -21,7 +21,8 @@ def padded(data):
 
 
 def block(key, value=b"", children=(), text=False):
-    """one block; the value's length of a text is in letters, its end's too"""
+    """Build one resource block. Count binary values in bytes and text in UTF-16 code units,
+    including the terminating zero supplied by the caller."""
     head = padded(struct.pack("<HHH", 0, len(value) // 2 if text else len(value), int(text)) +
                   key.encode("utf-16-le") + b"\0\0")
     body = padded(head + value) if children else head + value

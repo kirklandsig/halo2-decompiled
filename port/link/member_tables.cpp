@@ -1,55 +1,38 @@
-/* port/link/member_tables.cpp: the game objects whose tables of virtual
-   functions the game source builds by hand, for a link whose member call
-   is not Microsoft's.
+/* port/link/member_tables.cpp: two of the game's allocators, made anew for a link
+   whose compiler calls a member function otherwise than Microsoft's does.
 
-   The game source builds a few objects by hand: a global holds a pointer
-   to a table of plain functions, and the game calls through it as through
-   a class object's table of virtual functions. With Microsoft's member
-   call (the console's compiler, and the port's) that works: the caller
-   passes the object in ECX and the function takes its arguments off the
-   stack itself, so a standard-call function with the member's parameters
-   can fill a slot. A compiler that follows the host's rules (GCC, clang's
-   linux target) passes the object as the first argument on the stack, and
-   the caller takes the arguments off: the standard-call function then
-   reads the object where it expects its first argument and takes off 4
-   bytes that the caller takes off again.
+   The game makes the two by hand: a global that points at a table of plain
+   standard calls, which the game then uses as an object of c_data_allocator. That
+   works with Microsoft's member call, where the object goes in a register and the
+   function takes its arguments off the stack. GCC and clang's linux target pass
+   the object as the first argument on the stack, and the caller takes all of them
+   off. There a standard call would read the object as its first argument and take
+   off 4 bytes too many.
 
-   For such a link each object below takes the place of the game's: the
-   same name and the same type, pointing at a table of this file's whose
-   entries take a member call as the host's compiler makes it (a C call
-   with the object first) and pass it on through the game's own table,
-   with the convention that table declares. Nothing here names one of the
-   game's functions: an entry calls whatever the game's table holds.
+   So for such a link this file has the two globals again, with the same names and
+   types. Each points at a table of functions that take the member call as that
+   compiler makes it and pass it on through the game's own table.
 
-   port/link.py compiles this file with PORT_LINK_MEMBER_TABLES defined in
-   a Linux-named link only (GCC's, or that of clang's linux target);
-   otherwise the file is empty, and the port's compiler
-   never needs it. PORT_LINK_REPLACES(name) marks each object that takes a
-   game object's place: link.py reads the marks from this file's object
-   and makes the game file's own definition of that name a weak one in the
-   link's copy of its object, so the linker keeps the definition here for
-   every reference, the game file's own too (replaced.tsv lists each one
-   and what the image kept). The game source is not changed.
-
-   Built as a game file is (port/link.py builds port/link/*.cpp with the
-   game's own command), so the declarations below are read as the game's
-   files read them. Each table and object is a constant the compiler lays
-   out, with no start-up code. */
+   port/link.py defines PORT_LINK_MEMBER_TABLES in such a link; otherwise the file
+   is empty. It builds the file as a game file, and lists what was replaced in
+   replaced.tsv. */
 
 #ifdef PORT_LINK_MEMBER_TABLES
 
 #include "data_array.h"
 
-/* The mark: a one-byte constant named after the object replaced. */
+/* The mark of an object that takes the place of the game's: a constant with this
+   name. port/link.py reads the marks and makes the game's definition a weak one in
+   the link's copy of its object, so every use, the game file's own too, comes to
+   the object here. */
 #define PORT_LINK_REPLACES(name) \
 	extern "C" { extern const char port_link_replaces_##name; const char port_link_replaces_##name = 1; }
 
-/* The memory callbacks, retail 0x453300 (src/string_format_and_virtual_memory.cpp:62-76,
-   whose declaration this repeats): four standard calls. The game's two
-   allocator objects point into it, and the game calls each as a
-   c_data_allocator (include/data_array.h: allocate, then deallocate):
-   g_virtual_memory_allocator (behind g_memory_virtual_allocator) at the third entry, g_null_memory_allocator (behind
-   g_memory_noop_allocator) at the first. */
+/* The game's table, declared as src/string_format_and_virtual_memory.cpp declares
+   it: two pairs of functions, each in the order of c_data_allocator's (allocate,
+   deallocate, include/data_array.h). The first pair, function0 and function1, gives
+   no memory and is g_null_memory_allocator's; the second gives whole pages and is
+   g_virtual_memory_allocator's. */
 struct s_memory_callbacks
 {
 	long (__stdcall *function0)(long);
@@ -60,57 +43,55 @@ struct s_memory_callbacks
 
 extern const s_memory_callbacks g_virtual_memory_callback_table;
 
-/* the two members the entries stand for, with these parameters (a change
-   of the class in the game source stops this file from compiling) */
+/* the two members the functions below stand for: with other parameters in the
+   game's class this file does not compile */
 typedef char port_link_check_allocate[
 	sizeof(static_cast<void *(c_data_allocator::*)(long)>(&c_data_allocator::allocate)) ? 1 : -1];
 typedef char port_link_check_deallocate[
 	sizeof(static_cast<void (c_data_allocator::*)(void *)>(&c_data_allocator::deallocate)) ? 1 : -1];
 
-/* g_virtual_memory_allocator: allocate and deallocate are the table's third and fourth
-   entries */
-static void * __cdecl port_link_479860_allocate(c_data_allocator *object, long size)
+/* the allocator of whole pages */
+static void * __cdecl port_link_pages_allocate(c_data_allocator *object, long size)
 {
 	(void)object;
 	return g_virtual_memory_callback_table.allocate((void *)size);
 }
 
-static void __cdecl port_link_479860_deallocate(c_data_allocator *object, void *block)
+static void __cdecl port_link_pages_deallocate(c_data_allocator *object, void *block)
 {
 	(void)object;
 	g_virtual_memory_callback_table.free(block);
 }
 
-static const void *const port_link_table_479860[2] =
+static const void *const port_link_pages_table[2] =
 {
-	(const void *)port_link_479860_allocate,
-	(const void *)port_link_479860_deallocate,
+	(const void *)port_link_pages_allocate,
+	(const void *)port_link_pages_deallocate,
 };
 
 PORT_LINK_REPLACES(g_virtual_memory_allocator)
-const void *g_virtual_memory_allocator = (const void *)port_link_table_479860;
+const void *g_virtual_memory_allocator = (const void *)port_link_pages_table;
 
-/* g_null_memory_allocator: allocate and deallocate are the table's first and second
-   entries */
-static void * __cdecl port_link_479864_allocate(c_data_allocator *object, long size)
+/* the allocator that gives no memory */
+static void * __cdecl port_link_null_allocate(c_data_allocator *object, long size)
 {
 	(void)object;
 	return (void *)g_virtual_memory_callback_table.function0(size);
 }
 
-static void __cdecl port_link_479864_deallocate(c_data_allocator *object, void *block)
+static void __cdecl port_link_null_deallocate(c_data_allocator *object, void *block)
 {
 	(void)object;
 	g_virtual_memory_callback_table.function1((dword)block);
 }
 
-static const void *const port_link_table_479864[2] =
+static const void *const port_link_null_table[2] =
 {
-	(const void *)port_link_479864_allocate,
-	(const void *)port_link_479864_deallocate,
+	(const void *)port_link_null_allocate,
+	(const void *)port_link_null_deallocate,
 };
 
 PORT_LINK_REPLACES(g_null_memory_allocator)
-const void *g_null_memory_allocator = (const void *)port_link_table_479864;
+const void *g_null_memory_allocator = (const void *)port_link_null_table;
 
 #endif

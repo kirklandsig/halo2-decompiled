@@ -113,9 +113,17 @@ CHECKED_GAME_FLAGS = ["-fno-inline"]
 # one of two class tables would be kept wrong by the linker without it
 ADDRESS_DRIVER_WORDS = ["-fno-sanitize-address-globals-dead-stripping"]
 OVERRIDE_SETTING = "CCC_OVERRIDE_OPTIONS"
-# --command. The checker makes frames larger, and not every test has the function that a frame of more than 4 KB calls;
-# and the runtime brings functions of its own for three kinds of finding, whose reports would not be the checker's
-COMMAND_WORDS = ["-mstack-probe-size=8000000", "-Wl,--allow-multiple-definition", "-Wno-unused-command-line-argument"]
+# --command: what a test needs beside the checkers
+COMMAND_WORDS = [
+    # the checkers make frames larger, and not every test has the function that a frame of more than 4 KB calls
+    "-mstack-probe-size=8000000",
+    # the port's runtime and the checkers' library have some functions of the same name
+    "-Wl,--allow-multiple-definition",
+    # the driver exports every function of a checked program, and the linker would keep a game file's unused ones for it,
+    # with all that they ask for; only what a library loaded by the program takes from it is exported
+    "-Wl,--no-export-dynamic", *("-Wl,--export-dynamic-symbol=__%s_*" % name for name in ("asan", "ubsan", "sanitizer")),
+    "-Wno-unused-command-line-argument"]
+# the runtime answers these three kinds itself, and its reports would not be the checker's
 COMMAND_LEAVES_OUT = ("float", "bool", "promises")
 # (some tests have a program stopped by a signal, and look at what the port makes of it)
 COMMAND_RUN = ":handle_segv=0:handle_sigbus=0:handle_sigfpe=0:handle_sigill=0"
@@ -152,6 +160,14 @@ def minimal_words():
     """The compiler's words for the checker's smallest form, whose functions undefined.c has."""
     return ["-fsanitize=" + ",".join(UNDEFINED[kind][0] for kind in MINIMAL), "-fsanitize-minimal-runtime",
             "-fsanitize-recover=all", "-fno-sanitize-link-runtime"]
+
+
+def minimal_link():
+    """port/link.py's words for a Windows program with that form, and the environment that goes with them."""
+    words = minimal_words() + ["-Wno-unused-command-line-argument"]
+    options = ["--game-opt", CHECKED_GAME_OPT, "--define", MINIMAL_DEFINE]
+    options += ["--flag=" + flag for flag in CHECKED_GAME_FLAGS + ["-fno-wrapv"]]
+    return options, dict(os.environ, **{OVERRIDE_SETTING: "# " + " ".join("+" + w for w in words)})
 
 
 def settings(address=False, undefined=None, pools=True, game_opt=None):
@@ -283,7 +299,8 @@ def main(argv=None):
     new = reports.report(folder, sorted(folder.glob("log.*")), args.known)
     if args.command and status:
         # (it takes address space, and moves what a test may look for: a test's own answer counts without it only)
-        print("checks: the command ended with status %d, which may be the checker's doing" % status)
+        print("checks: the command ended with status %d, which may be the checker's doing; read above how far it came: what did "
+              "not run has no findings either" % status)
         status = 0
     return status or (1 if new else 0)
 

@@ -2,16 +2,19 @@
 """port/compat/narrow_parameters.py: where the game's source puts more into a parameter than its type holds.
 
     python3 port/compat/narrow_parameters.py            # the source's text alone
-    python3 port/compat/narrow_parameters.py --casts    # and every cast between function types, by clang; a minute
+    python3 port/compat/narrow_parameters.py --casts    # also check clang's warnings about function pointer casts
     python3 port/compat/narrow_parameters.py --files src/FILE.cpp
 
-On the console a parameter has 4 bytes on the stack whatever its type, and Microsoft's compiler uses that place for it:
-a bool's address, or a call that hands the bool on, has all four bytes the caller pushed. clang and GCC keep a copy of
-the one byte, and what lies beside it is anybody's (port/README.md, "Parameters that carry more than their type").
+On the console a narrow parameter occupies a four-byte stack slot. Microsoft's compiler
+uses that slot when code takes the parameter's address. Clang and GCC can copy just
+the declared bytes, so a wider read can pick up unrelated data.
 
-This lists the bool, char and short parameters that are read through their address as 4 bytes, and the other way round.
-A function is read where the line of its opening brace holds nothing else. --casts adds the casts after which a call
-hands over fewer bytes than the function reads, or more. The exit status is 1 when a file does not compile."""
+Scan for narrow parameters read as four bytes through their address, and four-byte
+parameters read as narrower types. The scan looks for function braces alone in column one.
+
+--casts also compares parameter and result widths in function pointer casts that clang
+warns about. It counts casts with different parameter counts separately.
+The exit status is 1 if a file fails to compile."""
 
 import argparse
 import concurrent.futures
@@ -39,7 +42,8 @@ CAST = re.compile(r"^(\S+?):(\d+):\d+: warning: cast from '([^']*)'(?: \(aka '([
 
 
 def functions_of(lines):
-    """(the line of its opening brace, the signature, the line of its closing brace) of each function."""
+    """Yield (opening brace index, signature, closing brace index) for each function.
+    Indices start at zero. Use len(lines) if no closing brace is found."""
     end = 0
     for begin, line in enumerate(lines):
         if begin < end or line.rstrip() != "{":
@@ -73,7 +77,7 @@ def reads_of(path):
 
 
 def split_parameters(text):
-    """a list of parameters at its commas, but for those inside brackets"""
+    """Split at commas outside parentheses and angle brackets. Treat an empty list or void as no parameters."""
     parameters, depth, begin = [], 0, 0
     for i, c in enumerate(text):
         depth += (c in "(<") - (c in ")>")
@@ -93,19 +97,20 @@ def function_type(text):
 
 
 def width(kind):
-    """the bytes of a type that is passed in a place of 4: 1 or 2, or all; 0 for void"""
+    """Return the width in bytes for this comparison. Count void as zero and unlisted types as four."""
     kind = re.sub(r"\b(?:const|volatile)\b", "", kind).strip()
     return 0 if kind == "void" else WIDTHS.get(kind, 4)
 
 
 def width_differences(old, new):
-    """What two function types have in another width, or None where they take another number of parameters: such a
-    pointer is only kept as another type and cast back before the call."""
+    """Compare the original function type with the type used to call it.
+    Return descriptions of width differences, an empty list for a match,
+    or None if the parameter counts differ."""
     if len(old[1]) != len(new[1]):
         return None
     differences = ["parameter %d %s as %s" % (i, a, b) for i, (a, b) in enumerate(zip(old[1], new[1]), 1)
                    if width(a) != width(b)]
-    # (a result nobody reads does no harm)
+    # A caller expecting void discards the result.
     if width(new[0]) and width(old[0]) != width(new[0]):
         differences.append("result %s as %s" % (old[0], new[0]))
     return differences
@@ -139,17 +144,18 @@ def report_casts(files, jobs):
         results = list(pool.map(lambda path: casts_of(probe, args, path), files))
     casts = sorted({(where, int(line), was_full or was, now_full or now)
                     for _, found in results for where, line, was, was_full, now, now_full in found})
-    rows, other_number, unread = [], 0, 0
+    rows, different_counts, unparsed_casts = [], 0, 0
     for where, line, was, now in casts:
         types = function_type(was), function_type(now)
         differences = width_differences(*types) if all(types) else ()
-        unread += not all(types)
-        other_number += differences is None
+        unparsed_casts += not all(types)
+        different_counts += differences is None
         if differences:
             rows.append("  %s:%d %s" % (where, line, "; ".join(differences)))
     failed = sum(not compiles for compiles, _ in results)
     return ["casts between function types: %d (%d to or from a type with another number of parameters, %d not read); a "
-            "parameter or the result narrow on one side only: %d" % (len(casts), other_number, unread, len(rows)), *rows] + \
+            "parameter or the result narrow on one side only: %d" %
+            (len(casts), different_counts, unparsed_casts, len(rows)), *rows] + \
         ["%d of %d files do not compile: their casts are not listed" % (failed, len(files))] * bool(failed), failed
 
 

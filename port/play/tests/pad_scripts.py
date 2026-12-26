@@ -32,8 +32,8 @@ def scripts_read():
 
 
 def waiting_steps(name):
-    """A script whose lines wait for their screens, as [(screen, row, action, words)], a line for players as ("players",
-    N, ...): none of them has a second, and what a line does to a row it waited for or moved to."""
+    """Check a script of untimed waits and return (wait kind, screen number or player count, row, action, words)
+    for each step. A missing row is None. Each focus must be followed by a tap on the chosen row."""
     steps, problems = pad_script.read_script(os.path.join(pad_script.SCRIPTS, name + ".txt"))
     assert not problems, (name, problems)
     out = []
@@ -50,8 +50,7 @@ def waiting_steps(name):
     return out
 
 
-# start-up to the main menu: start on the title, A on the new profile, start on its name, A on the offer of a build with
-# the network
+# Create a profile and decline the online sign-in offer if it appears.
 TO_MAIN_MENU = [("screen", 0x9, None, "tap", ["start-button"]), ("screen", 0xa, None, "focus", ["1"]),
                 ("screen", 0xa, 1, "tap", ["a-button"]), ("screen", 0xa7, None, "tap", ["start-button"]),
                 ("maybe", 0x14, None, "tap", ["a-button"])]
@@ -59,9 +58,9 @@ TO_MAIN_MENU = [("screen", 0x9, None, "tap", ["start-button"]), ("screen", 0xa, 
 
 @check
 def scripts_that_wait():
-    """The campaign script and the system link pair wait for their screens: the same way to the main menu; then the
-    campaign's screens to the level's load, or both copies to the list of games. The host makes a new game and starts it
-    when a second player is there, the other copy joins the second game of its list."""
+    """All three scripts take the same route to the main menu. The campaign script then selects a level and difficulty.
+    In system link, the host creates a game and waits for a second player. The other copy joins the host's game
+    on the second row of the list. The first row creates a game."""
     def row(screen, n):
         return [("screen", screen, None, "focus", [str(n)]), ("screen", screen, n, "tap", ["a-button"])]
     a = ("screen", 0xb, None, "tap", ["a-button"])
@@ -93,9 +92,8 @@ def campaign_order(path):
     for a, b in zip(presses, presses[1:]):
         assert b["time"] - a["time"] >= 20, "presses at %g and %g s are too close" % (a["time"], b["time"])
         assert a["time"] + float(a["words"][1] if len(a["words"]) > 1 else 0.5) < b["time"]
-    # every press held long enough for a read of a slow frame to see it, at least 12 s up between two, and the first
-    # press after the title screen has drawn (by 31 s on a busy machine; by about 50 s under the file trace, the slow
-    # script's case)
+    # A slow frame can miss a short press. Leave at least 12 s between release and the next press.
+    # The slow script allows extra time for the title screen under the file trace.
     for p in presses:
         hold = float(p["words"][1] if len(p["words"]) > 1 else 0.5)
         assert hold >= 6, "line %d: a press held %g s can fall between two reads of a slow frame" % (p["line"], hold)
@@ -112,11 +110,11 @@ def campaign_order(path):
 def scripts_resume():
     """The script for a run from a kept save: start on the title screen, one step down the profile
     list (its first entry makes a new profile), then A on the profile, the main menu and the campaign screen's
-    first entry, each held and apart as the campaign script's presses are, and nothing after them (the driver
-    plays on)."""
+    first entry, each held and apart as the campaign script's presses are, and one A more, for the online sign-in
+    that a build with the network offers after the profile (the driver plays on)."""
     steps, _ = pad_script.read_script(os.path.join(HERE, "scripts", "resume.txt"))
     assert [(s["action"], s["words"][0]) for s in steps] == \
-        [("press", "start-button"), ("tap", "dpad-down")] + [("press", "a-button")] * 3, steps
+        [("press", "start-button"), ("tap", "dpad-down")] + [("press", "a-button")] * 4, steps
     held = [s for s in steps if s["action"] == "press"]
     assert all(float(s["words"][1]) >= 6 for s in held) and steps[0]["time"] >= 28
     for a, b in zip(held, held[1:]):
@@ -149,11 +147,9 @@ def scripts_level_list():
 
 @check
 def scripts_end_the_film():
-    """With the player's film files the game begins with a film of 18.6 s, which takes a button only once its map is
-    read, and a start pressed in it ends it without reaching the title. So the run's copy of a kept script played at
-    its own seconds taps X three times, 5 s apart or more, the last 8 s before the title's start, which comes at 30 s
-    or later; every line after it is as far from it as in the kept script. The kept scripts have no such taps: the
-    driver ends the film itself."""
+    """The opening film can consume the Start press meant for the title. A timed script's run copy taps X
+    20, 14 and 8 seconds before Start. If Start moves to 30 seconds, later steps timed in seconds move with it.
+    Scripts that wait for the title stay unchanged."""
     data = os.path.join(scratch(), "film-data")
     os.makedirs(os.path.join(data, "maps"), exist_ok=True)
     assert not script_copy.film_files(data) and not script_copy.film_files(None)
@@ -238,15 +234,10 @@ def scripts_lobbies():
 
 @check
 def scripts_two_copies_slow():
-    """The timed two-copy scripts (for menu frames of 1 to 4 s with two copies at once): start, A, start, A on the
-    native build's sign-in offer, then the main menu's move, two presses up, since its list wraps round from the first
-    entry to the last, then A on system link and A on its profile choice, at the same times in both; the first press at
-    55 s or later (after the title on that device), presses 40 s apart or more, start and A held 6 s or more, each of
-    the main menu's two moves up a d-pad press of 2 to 4 s (one or two of the game's reads at that pace), the joining
-    copy's list move one d-pad press down of 0.5 to 1.5 s (a stick push can fall between two reads there) at least 45 s
-    after the host's new game, its A 0.5 to 2 s after the move is let go (a later read than the move's, and before the
-    host's game can drop out of the list, which puts the focus back on the first entry), and the host's start at least
-    90 s after the joining copy's A."""
+    """With slow menu frames, both copies use the same timing up to the game list. Two presses up wrap around
+    the main menu to system link. The joining copy gives the host's game time to appear, then moves down once.
+    A must follow on a later read, before a list refresh can return the focus to the first row.
+    The host waits at least 90 seconds after that A press before starting the game."""
     host = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-host-slow.txt"))
     join = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-join-slow.txt"))
     for steps, problems in (host, join):
@@ -291,8 +282,8 @@ def runtime_steps(steps):
 
 @check
 def scripts_runtime_reader():
-    """The runtime's own reader makes as many steps of each script as run.py counts (a press is two), and
-    refuses what run.py refuses."""
+    """Build the runtime's C reader and compare its step count with the Python reader's for each script.
+    Include files that mix valid and invalid lines. A press counts as two runtime steps."""
     clang = shutil.which("clang")
     src = os.path.join(ROOT, "port", "runtime", "gamepad_script.c")
     if not clang or not os.path.exists(src):
@@ -331,7 +322,7 @@ def scripts_runtime_reader():
             f.write(READ_FORMS_GOOD)
         paths = scripts() + [bad, reads]
         if '"mark"' in open(src).read():
-            # the forms counted in reads, once the runtime reads them
+            # Use support for mark as the test for scripts with multiple pads, ticks and levels.
             pads = os.path.join(work, "pads.txt")
             with open(pads, "w") as f:
                 f.write(PAD_FORMS_GOOD)
@@ -410,9 +401,8 @@ READ_FORMS_BAD = textwrap.dedent("""\
 
 @check
 def reader_reads():
-    """The script forms counted in reads, in run.py's reader: times and holds in the game's reads (600r, +3r, press X
-    4r) and tap; a +TIME on the other clock than the line before has no time before the run (None), nor has a +TIME
-    after it on its clock; plug in reads, a hold of 0r or 2.5r, a tap with a hold and an unknown button are refused."""
+    """Check times and holds measured in gamepad reads. A relative time that switches between reads and seconds
+    is unknown until the run. It and subsequent relative times stay None until an absolute time sets the clock."""
     work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
     try:
         path = os.path.join(work, "s.txt")
@@ -432,8 +422,8 @@ def reader_reads():
         shutil.rmtree(work)
 
 
-# the forms for more pads, ticks and levels:
-# the lines run.py's reader takes, and the ones the runtime refuses
+# Valid and invalid examples for gamepad numbers, ticks and level starts.
+# The C reader comparison uses only PAD_FORMS_GOOD.
 PAD_FORMS_GOOD = textwrap.dedent("""\
     300 pad 2 tap a-button     # the second pad
     level mark                 # the next level's start
@@ -502,11 +492,8 @@ def reader_waits():
 
 @check
 def reader_pads_and_ticks():
-    """run.py's reader takes the forms for more pads, ticks and levels as the runtime does: 'pad N' (1 to 4) before
-    the action (the step keeps its pad), times and holds on the game's ticks (525t, +30t, press X 90t), level and
-    levelN, and mark (an action with nothing after it); and refuses pad 5, pad with no number, level0, +level, 2.5t,
-    a mark with more words, the first pad's plug in reads and a pad with no action. A level line's +Nt after it has
-    no time before the run."""
+    """Check the Python reader's pad numbers, tick counts, level starts and mark actions.
+    A tick offset from a level start has no absolute time until the game runs."""
     work = tempfile.mkdtemp(prefix="reader-", dir=scratch())
     try:
         path = os.path.join(work, "s.txt")
@@ -538,6 +525,6 @@ def reader_pads_and_ticks():
         assert [s["time"] for s in steps] == [5, None, None, None, None, None, 7, 8], steps
         assert [s["clock"] for s in steps] == ["seconds"] * 3 + ["ticks"] * 2 + ["reads"] + ["seconds"] * 2
         assert [n for n, _ in problems] == [9, 10, 11], problems
-        # scripts_runtime_reader counts these lines with the runtime too once its reader knows them
+
     finally:
         shutil.rmtree(work)

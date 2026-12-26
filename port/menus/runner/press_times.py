@@ -121,7 +121,7 @@ class FrameWatcher(threading.Thread):
                     if got is None:
                         if not os.path.exists(folder):
                             break
-                    # one sample for each frame, and one more for each change in it
+                    # Keep the first sample of each frame and any change in file jobs or screen state within it.
                     elif not self.samples or got[1] != self.samples[-1][1] or got[7:] != self.samples[-1][7:]:
                         self.samples.append(got)
         except OSError:
@@ -146,8 +146,8 @@ def read_samples(path):
 
 
 def read_parts(path):
-    """The graphics device's own times of each frame ({frame: {part: seconds}}, its HALO2_PORT_GRAPHICS_TIMES file), or
-    none."""
+    """Read HALO2_PORT_GRAPHICS_TIMES into a dictionary of column values per frame.
+    Divide every value by a million to convert timings to seconds. frame_rows skips the scaled counts."""
     got = {}
     try:
         with open(path) as f:
@@ -164,14 +164,14 @@ def read_parts(path):
 # the device's parts that are not its own work: the time in the game's code (its waits for a file too), and the wait for
 # the console's next picture
 GAME, PACE = "game", "pace"
-# its counts, which stand in the same rows
-COUNTS = ("us", "waits", "draws", "triangles", "passes", "switches", "barriers", "copies")
+# Exclude the whole frame's duration (us) and the event counts when summing individual parts.
+NON_PART_COLUMNS = ("us", "waits", "draws", "triangles", "passes", "switches", "barriers", "copies")
 
 
 def frame_rows(samples, first, last, parts):
-    """[{...}] for each frame made between samples FIRST and LAST: its number, seconds, the program's processor time,
-    the game's thread's own and its wait for a processor, the bytes read, whether a screen moved in it, and the device's
-    parts of it."""
+    """Summarise intervals between frame counter changes from sample index FIRST to LAST.
+    A row covers several frames if the counter jumps. It gives elapsed and CPU time,
+    the game thread's run and queue times, bytes read, screen movement and graphics timings."""
     got = []
     i = first
     while i < last:
@@ -184,7 +184,7 @@ def frame_rows(samples, first, last, parts):
                "queue": b[5] - a[5], "read": b[6] - a[6], "moves": any(s[9] for s in samples[i:j]), "parts": {}}
         for n in range(a[1] + 1, a[1] + frames + 1):
             for name, x in (parts.get(n) or {}).items():
-                if name not in COUNTS:
+                if name not in NON_PART_COLUMNS:
                     row["parts"][name] = row["parts"].get(name, 0.0) + x
         got.append(row)
         i = j
@@ -192,17 +192,17 @@ def frame_rows(samples, first, last, parts):
 
 
 def press_frames(samples, parts, press, read, turn, target, until):
-    """What went by between a press and its finished screen: PRESS, READ and TURN are the seconds of the press, of the
-    game's read of it and of the first change seen after it; TARGET the topmost screen that the next press (at UNTIL)
-    finds. The screen is finished with the frame that shows it topmost and at rest. None when the samples do not hold
-    it."""
+    """Return frame counts and timings from a press to its finished screen, or None if samples are missing.
+    PRESS, READ and TURN are run seconds when the button goes down, the game reads it and the watch sees a change.
+    TARGET must be on top with no screen moving before UNTIL. Count through the next frame presentation."""
     seconds = [s[0] for s in samples]
     first = bisect.bisect_right(seconds, press) - 1
     begun = bisect.bisect_right(seconds, read) - 1
     if first < 0 or begun < first:
         return None
-    # the screens' own record is finer than the runner's looks: the change is the first screen that moves after the
-    # read, or else the runner's TURN
+
+    # The frame watcher samples more often. Look for motion or a new top screen near the watch's first change.
+    # Fall back to TURN if the frame samples miss it, as when only the focus moves.
     change = next((i for i in range(begun, len(samples)) if samples[i][0] < until and
                    (samples[i][9] or samples[i][8] != samples[begun][8])), None)
     late = bisect.bisect_right(seconds, turn) - 1
@@ -222,9 +222,10 @@ def press_frames(samples, parts, press, read, turn, target, until):
     for f in frames:
         for name, x in f["parts"].items():
             total[name] = total.get(name, 0.0) + x
-    seconds = whole[0] - press
+
+    elapsed = whole[0] - press
     drawing = dict((n, round(x, 4)) for n, x in total.items() if n not in (GAME, PACE))
-    return {"seconds": round(seconds, 3), "frames": whole[1] - samples[first][1],
+    return {"seconds": round(elapsed, 3), "frames": whole[1] - samples[first][1],
             "to read": samples[begun][1] - samples[first][1],
             "moves": sum(f["frames"] for f in frames if f["moves"]),
             "opens": max([s[10] for s in lengths] or [0]), "goes": max([s[11] for s in lengths] or [0]),
@@ -262,7 +263,7 @@ def share(part, whole):
 
 
 def frame_lines(rows, most=10):
-    """The presses' frames in words: all of them, then the MOST slowest."""
+    """Summarise all timed presses, then list up to MOST in descending order of elapsed time."""
     timed = sorted((r for r in rows if r.get("frames")), key=lambda r: -r["frames"]["seconds"])
     if not timed:
         return []

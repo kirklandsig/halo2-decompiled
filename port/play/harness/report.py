@@ -1,4 +1,4 @@
-"""The report's text."""
+"""Format a run's settings, outcome and kept frames for report.txt."""
 from harness.frame_time import frame_time_text
 from harness.launch import XBE_SETTING
 from harness.script_copy import DIFFICULTIES, DIFFICULTY_DEFAULT
@@ -10,7 +10,7 @@ def game_path(f):
 
 
 def file_result(f):
-    """How its opens went."""
+    """Summarise one file's open attempts. The opens count includes failures."""
     try:
         opens, failed, writes = int(f["opens"] or 0), int(f["failed"] or 0), int(f["writes"] or 0)
     except ValueError:
@@ -54,7 +54,7 @@ def report_text(settings, summary, frames):
 
 
 def settings_words(settings):
-    """The run's settings, those that are not a run's usual ones among them."""
+    """Yield the settings for the report, including optional settings that affect this run."""
     def some(words):
         return ", ".join(words or []) or "none"
     yield "settings: script %s" % (settings["script"] or "none")
@@ -96,16 +96,18 @@ def preferences_words(how):
 
 def reached_lines(summary):
     """The frames and seconds reached, and the time the sampler held the game still."""
-    lines, r, h = [], summary.get("reached"), summary.get("sampler")
-    if r:
+    lines, reached, sampler = [], summary.get("reached"), summary.get("sampler")
+    if reached:
         lines.append(
             "reached: %s frames presented (the last at %.1f s of the run), %s draw calls, run read until %.1f s" % (
-            r.get("frames", "?"), r.get("frames_last_changed") or 0, r.get("draw calls", "?"), r.get("seconds", 0)))
-    if h:
+            reached.get("frames", "?"), reached.get("frames_last_changed") or 0,
+            reached.get("draw calls", "?"), reached.get("seconds", 0)))
+    if sampler:
         lines.append("held still by the sampler: %d stops, %.1f s in all%s, half of them under %.0f ms, the longest "
                      "%.2f s (time the game did not run: no slowness of its own)" % (
-                         h["stops"], h["seconds"], ", %.1f%% of the run" % h["share"] if h.get("share") else "",
-                         1000 * h["middle"], h["longest"]))
+                         sampler["stops"], sampler["seconds"],
+                         ", %.1f%% of the run" % sampler["share"] if sampler.get("share") else "",
+                         1000 * sampler["middle"], sampler["longest"]))
     return lines
 
 

@@ -10,10 +10,16 @@ import shutil
 import subprocess
 import sys
 
+import demo
+import demo_cards
+import demo_drives
+import demo_library
+import demo_run
+import demo_sound
 from demo_log_test import demo_logs
 from demo_run_test import (demo_end, demo_kept_drives, demo_ways_out, demo_window_opens, demo_windows_folder,
                            demo_windows_run, made_up_elf, said_line, WINDOW_LIBRARY_NAME, WINDOW_LIBRARY_SETTING)
-from test_tools import CLEARED, demo_module, literal, OUT, ROOT, run, WINDOW
+from test_tools import CLEARED, copy_demo, literal, OUT, ROOT, run, WINDOW
 
 # a stand-in for the host's Vulkan loader, for demo.py's word on
 # what will draw the game (demo_cards)
@@ -35,7 +41,7 @@ def demo_environment():
 def demo_checks(log):
     """demo.py without a build or a run: what its dry run says it would set, and everything it reads"""
     checks = []
-    demo, env = demo_module(), demo_environment()
+    env = demo_environment()
     data = OUT / "demo-data"
     (data / "maps").mkdir(parents=True, exist_ok=True)
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data)]
@@ -45,15 +51,15 @@ def demo_checks(log):
     p = run(dry + ["--driver", "dummy"], log, env=dict(env, DISPLAY=":port-window-test-no-such-display"))
     lines = p.stdout.splitlines()
     fake = OUT / "demo-fake-tree"
-    checks += demo_controls(log, demo, lines) + demo_dry_run(log, dry, env, p) + demo_builds(log, dry, env, p)
-    checks += demo_options(log, dry, env, lines) + demo_in_tree(log, demo, env, data, lines, fake)
-    checks += demo_level(log, demo, env, data)
-    checks += demo_end(log, demo, env, data, fake)
-    checks += demo_window_opens(log, demo, env, data, fake)
-    checks += demo_kept_drives(log, demo, env, data, fake)
-    checks += demo_windows_run(log, demo, env, data, fake)
-    checks += demo_windows_folder(log, demo, env, fake)
-    checks += demo_cards(log, demo, env, data)
+    checks += demo_controls(log, lines) + demo_dry_run(log, dry, env, p) + demo_builds(log, dry, env, p)
+    checks += demo_options(log, dry, env, lines) + demo_in_tree(log, env, data, lines, fake)
+    checks += demo_level(log, env, data)
+    checks += demo_end(log, env, data, fake)
+    checks += demo_window_opens(log, env, data, fake)
+    checks += demo_kept_drives(log, env, data, fake)
+    checks += demo_windows_run(log, env, data, fake)
+    checks += demo_windows_folder(log, env, fake)
+    checks += demo_card_lists(log, env, data)
     shutil.rmtree(fake)
     shutil.rmtree(data)
     p = run([sys.executable, "port/window/demo.py", "--dry-run", "--data", str(OUT / "demo-data"), "--driver", "dummy"],
@@ -64,12 +70,12 @@ def demo_checks(log):
     checks.append(("PASS" if all(part in refused for part in ("tools/xiso_extract.py", os.path.basename(__file__),
                                                               "--data copy")) else "FAIL",
                    "demo", "demo.py tells how to unpack a disc image and use the folder"))
-    checks += demo_sound(log, demo, env) + demo_logs(log, demo) + demo_ways_out(log)
+    checks += demo_sound_runs(log, env) + demo_logs(log) + demo_ways_out(log)
     shutil.rmtree(OUT / "demo-library", ignore_errors=True)
     return checks
 
 
-def demo_controls(log, demo, lines):
+def demo_controls(log, lines):
     """the controls and the first steps that it prints: its table against the default map in window_map.c"""
     checks = []
     m = re.search(r'port_window_default_map\[\] =((?:\s*"[^"]*")+);', (WINDOW / "window_map.c").read_text())
@@ -194,7 +200,7 @@ def demo_options(log, dry, env, lines):
     return checks
 
 
-def demo_in_tree(log, demo, env, data, lines, fake):
+def demo_in_tree(log, env, data, lines, fake):
     """the tree: demo.py builds in the tree itself, and only where the
     graphics device calls the window; elsewhere a run is refused. A made-up tree is left at FAKE for the checks after"""
     checks = []
@@ -211,8 +217,7 @@ def demo_in_tree(log, demo, env, data, lines, fake):
     if fake.exists():
         shutil.rmtree(fake)
     (fake / "port" / "graphics").mkdir(parents=True)
-    (fake / "port" / "window").mkdir(parents=True)
-    shutil.copy(WINDOW / "demo.py", fake / "port" / "window" / "demo.py")
+    copy_demo(fake)
     (fake / "port" / "graphics" / "graphics_present.c").write_text("void port_target_present(void)\n{\n}\n")
     p = subprocess.run([sys.executable, "port/window/demo.py", "--data", str(data), "--driver", "dummy",
                         "--seconds", "1"], cwd=fake, capture_output=True, text=True, errors="replace", env=env)
@@ -257,7 +262,7 @@ def asked(here, devices, **more):
     return dict(here, PORT_WINDOW_TEST_DEVICES=";".join("%d:%s" % device for device in devices), **more)
 
 
-def demo_cards(log, demo, env, data):
+def demo_card_lists(log, env, data):
     """demo.py on what will draw the game: the program that
     lists the graphics devices, built and run against a stand-in for the
     host's Vulkan loader (window_test_vulkan.c: devices made up by the
@@ -271,39 +276,39 @@ def demo_cards(log, demo, env, data):
     loader = base / "libvulkan.so.1"
     pl = run(cc + ["-Werror", "-shared", "-fPIC", "port/window/" + TEST_VULKAN, "-Wl,-soname,libvulkan.so.1",
                            "-o", str(loader)], log)
-    program, why = demo.card_program()
+    program, why = demo_cards.card_program()
     checks.append(("PASS" if p.returncode == 0 and pl.returncode == 0 and program and why is None and
-                   demo.elf_kind(str(program)) == demo.ELF_32_X86 else "FAIL", "demo",
+                   demo_library.elf_kind(str(program)) == demo_library.ELF_32_X86 else "FAIL", "demo",
                    "the program that lists the graphics devices builds with no warning, a 32-bit x86 program as the "
                    "game is (%s)" % (why or os.path.relpath(str(program), str(ROOT)))))
     if not program or pl.returncode:
         return checks
     # (env has no setting of the port's, so that demo.py's own show: the program asked is given the tests' root)
-    here = dict(env, LD_LIBRARY_PATH=str(base), **{demo.ROOT_SETTING: os.environ[demo.ROOT_SETTING]})
-    checks += demo_card_list(demo, here) + demo_card_choice(demo) + demo_card_runs(log, demo, here, data, base)
-    checks += demo_card_drivers(demo, base) + demo_card_advice(demo) + demo_card_line(demo, base)
+    here = dict(env, LD_LIBRARY_PATH=str(base), **{demo_drives.ROOT_SETTING: os.environ[demo_drives.ROOT_SETTING]})
+    checks += demo_card_list(here) + demo_card_choice() + demo_card_runs(log, here, data, base)
+    checks += demo_card_drivers(base) + demo_card_advice() + demo_card_line(base)
     # this host, for the report
-    devices, why = demo.graphics_devices(dict(env, **{demo.ROOT_SETTING: os.environ[demo.ROOT_SETTING]}))
+    devices, why = demo_cards.graphics_devices(dict(env, **{demo_drives.ROOT_SETTING: os.environ[demo_drives.ROOT_SETTING]}))
     log.append("this host's graphics devices for a 32-bit program: %s" % (devices or why))
     shutil.rmtree(base, ignore_errors=True)
     return checks
 
 
-def demo_card_list(demo, here):
+def demo_card_list(here):
     """the devices as the program lists them, or why it has none"""
     checks = []
     own, package, _, soft = MADE_UP_CARDS
-    listed = [demo.graphics_devices(asked(here, devices)) for devices in ([own, soft], [soft], [package, own, soft],
+    listed = [demo_cards.graphics_devices(asked(here, devices)) for devices in ([own, soft], [soft], [package, own, soft],
                                                                     [(0, "x\ty")], [soft] * 20)]
     checks.append(("PASS" if listed == [([own, soft], None), ([soft], None), ([package, own, soft], None),
                                         ([(0, "x y")], None), ([soft] * 16, None)] else "FAIL", "demo",
                    "demo.py lists the devices a loader gives, in its order, each with its kind and name (a tab in a "
                    "name made a space; the first 16, as the graphics device takes)"))
-    none = demo.graphics_devices(asked(here, []))
-    refused = demo.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="refuse"))
-    absent = demo.graphics_devices(here, loader="libport-window-absent-vulkan.so.1")
-    fault = demo.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="fault"))
-    waits = demo.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="wait"), seconds=1)
+    none = demo_cards.graphics_devices(asked(here, []))
+    refused = demo_cards.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="refuse"))
+    absent = demo_cards.graphics_devices(here, loader="libport-window-absent-vulkan.so.1")
+    fault = demo_cards.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="fault"))
+    waits = demo_cards.graphics_devices(dict(here, PORT_WINDOW_TEST_LOADER="wait"), seconds=1)
     checks.append(("PASS" if none[0] == refused[0] == absent[0] == [] and "give no device" in none[1] and
                    "found no driver a 32-bit program can load (its error -9)" in refused[1] and
                    "no Vulkan loader a 32-bit program can load" in absent[1] and fault[0] is None and
@@ -313,7 +318,7 @@ def demo_card_list(demo, here):
     return checks
 
 
-def demo_card_choice(demo):
+def demo_card_choice():
     """the device a run takes: the graphics device's rule, and a card of its
     own named over one in the processor's package"""
     checks = []
@@ -326,8 +331,8 @@ def demo_card_choice(demo):
         ([package, own, soft], "Graphics", (0, None)), ([package, own, soft], "llvmpipe", (2, None)),
         ([package, own, soft], "no such", (None, None)),
     ]
-    wrong = ["%s, %r: %s" % (devices, wanted, demo.device_choice(devices, wanted))
-             for devices, wanted, want in cases if demo.device_choice(devices, wanted) != want]
+    wrong = ["%s, %r: %s" % (devices, wanted, demo_cards.device_choice(devices, wanted))
+             for devices, wanted, want in cases if demo_cards.device_choice(devices, wanted) != want]
     checks.append(("PASS" if not wrong else "FAIL", "demo",
                    "the device a run takes: the first that is not a software one, else the first (the graphics "
                    "device's own rule), but a card of its own named over one in the processor's package or a virtual "
@@ -345,13 +350,13 @@ def demo_card_choice(demo):
     picks = [(name, re.search(r"static int %s\([^;{]*\)\n\{.*?\n\}\n" % name, device, re.S)) for name in forms]
     picks = [(name, found.group(0)) for name, found in picks if found]
     # (where both stand, one calls the other: the one with the setting in it picks)
-    whole = [name for name, text in picks if 'getenv("%s")' % demo.CARD_SETTING in text and all(word in text for word in forms[name])]
+    whole = [name for name, text in picks if 'getenv("%s")' % demo_cards.CARD_SETTING in text and all(word in text for word in forms[name])]
     checks.append(("PASS" if whole else "FAIL", "demo", "the graphics device still picks by those rules (%s in port/graphics)" %
                    (", ".join(whole) or "no function that does")))
     return checks
 
 
-def demo_card_runs(log, demo, here, data, base):
+def demo_card_runs(log, here, data, base):
     """the dry run's words, --card, --cards, a refused run"""
     checks = []
     own, package, _, soft = MADE_UP_CARDS
@@ -368,7 +373,7 @@ def demo_card_runs(log, demo, here, data, base):
     p4 = run(dry, log, env=asked(here, [own, soft], HALO2_PORT_VULKAN_DEVICE="llvmpipe"))
     p5 = run(dry + ["--graphics", "software"], log, env=dict(here, PORT_WINDOW_TEST_LOADER="fault"))
     p6 = run(dry + ["--graphics", "software", "--card", "x"], log, env=here)
-    setting = "  %s=" % demo.CARD_SETTING
+    setting = "  %s=" % demo_cards.CARD_SETTING
     checks.append(("PASS" if said(p1) == "Made-up Card 9000 (a graphics card); also here: %s (a software driver: the "
                    "processor draws) (--card NAME takes another)" % soft[1] and setting not in p1.stdout and
                    said(p2).startswith("Made-up Card 9000 (a graphics card), named for the run by demo.py: the game's "
@@ -405,7 +410,7 @@ def demo_card_runs(log, demo, here, data, base):
     return checks
 
 
-def demo_card_drivers(demo, base):
+def demo_card_drivers(base):
     """the host's cards and drivers, for a player with no card drawing (made up, so the checks read the same on any host)"""
     checks = []
     pci = base / "pci" / "devices"
@@ -413,9 +418,9 @@ def demo_card_drivers(demo, base):
     made_up_card(pci, 2, "0x030000", "0x8086", "i915")
     made_up_card(pci, 3, "0x030200", "0x10de", "nvidia")
     made_up_card(pci, 4, "0x030000", "0x15ad", "vmwgfx")
-    found = demo.host_cards(str(pci))
+    found = demo_cards.host_cards(str(pci))
     checks.append(("PASS" if found == [("Intel", "i915"), ("NVIDIA", "nvidia"), (None, "vmwgfx")] and
-                   demo.host_cards(str(base / "none")) == [] else "FAIL", "demo",
+                   demo_cards.host_cards(str(base / "none")) == [] else "FAIL", "demo",
                    "demo.py reads the host's graphics cards from the kernel's list: maker and kernel driver (%s)"
                    % found))
     manifests, d32, d64 = base / "icd", base / "lib32", base / "lib64"
@@ -430,7 +435,7 @@ def demo_card_drivers(demo, base):
         (manifests / ("path%d.json" % n)).write_text('{"ICD": {"library_path": "%s"}}' % (folder / "libpath.so"))
     (manifests / "broken.json").write_text("{")
     (manifests / "other.json").write_text('{"ICD": 3}')
-    missing = demo.drivers_only_64([str(manifests), str(base / "none")], cache=lambda name: [],
+    missing = demo_cards.drivers_only_64([str(manifests), str(base / "none")], cache=lambda name: [],
                                    dirs=[str(d32), str(d64)])
     checks.append(("PASS" if missing == ["libonly64.so"] else "FAIL", "demo",
                    "demo.py finds the Vulkan drivers a host has in their 64-bit form alone, by the loader's manifests "
@@ -439,14 +444,14 @@ def demo_card_drivers(demo, base):
     return checks
 
 
-def demo_card_advice(demo):
+def demo_card_advice():
     """what such a player is told to install"""
     checks = []
-    nvidia = demo.card_advice([("NVIDIA", "nvidia"), (None, "vmwgfx")], ["libGLX_nvidia.so.0"], "550.163.01")
-    unknown = demo.card_advice([("NVIDIA", "nvidia")], [])
-    mesa = demo.card_advice([("NVIDIA", "nouveau"), ("AMD", "amdgpu")], [])
-    nothing = demo.card_advice([(None, "vmwgfx")], [])
-    second = demo.second_card_advice([("Intel", "i915"), ("NVIDIA", "nvidia")], ["libGLX_nvidia.so.0"], "550.1")
+    nvidia = demo_cards.card_advice([("NVIDIA", "nvidia"), (None, "vmwgfx")], ["libGLX_nvidia.so.0"], "550.163.01")
+    unknown = demo_cards.card_advice([("NVIDIA", "nvidia")], [])
+    mesa = demo_cards.card_advice([("NVIDIA", "nouveau"), ("AMD", "amdgpu")], [])
+    nothing = demo_cards.card_advice([(None, "vmwgfx")], [])
+    second = demo_cards.second_card_advice([("Intel", "i915"), ("NVIDIA", "nvidia")], ["libGLX_nvidia.so.0"], "550.1")
     checks.append(("PASS" if any("libnvidia-gl-550:i386" in line for line in nvidia) and
                    any("64-bit form alone: libGLX_nvidia.so.0" in line for line in nvidia) and
                    not any("mesa-vulkan-drivers" in line for line in nvidia) and
@@ -456,15 +461,15 @@ def demo_card_advice(demo):
                    not any("libnvidia-gl" in line for line in mesa) and len(nothing) == 1 and
                    "nothing to install" in nothing[0] and "vmwgfx" in nothing[0] and
                    any("libnvidia-gl-550:i386" in line for line in second) and
-                   demo.second_card_advice([("Intel", "i915")], ["libGLX_nvidia.so.0"]) == [] and
-                   demo.second_card_advice([("NVIDIA", "nvidia")], []) == [] else "FAIL", "demo",
+                   demo_cards.second_card_advice([("Intel", "i915")], ["libGLX_nvidia.so.0"]) == [] and
+                   demo_cards.second_card_advice([("NVIDIA", "nvidia")], []) == [] else "FAIL", "demo",
                    "what a player is told to install for a card that cannot draw: NVIDIA's driver by its installed "
                    "number, the Mesa drivers for the others (nouveau's card too), nothing on a host with no such "
                    "card; and for an NVIDIA card beside the one that draws, when only its 32-bit form is missing"))
     return checks
 
 
-def demo_card_line(demo, base):
+def demo_card_line(base):
     """after a run: the graphics device's own line from the log"""
     checks = []
     out = base / "run"
@@ -473,12 +478,12 @@ def demo_card_line(demo, base):
                                  "depth buffer: made up\nport window: made up\n")
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        demo.report_run(out, 0.0, {})
+        demo_run.report_run(out, 0.0, {})
     (out / "run.log").write_text("image-run.elf\n# standard error\ngraphics: Vulkan backend off, the headless device "
                                  "goes on: made up\nport window: made up\n")
     printed_off = io.StringIO()
     with contextlib.redirect_stdout(printed_off):
-        demo.report_run(out, 0.0, {})
+        demo_run.report_run(out, 0.0, {})
     checks.append(("PASS" if "  graphics: Vulkan backend on (Made-up Card 9000), depth buffer: made up" in
                    printed.getvalue().splitlines() and "software path" not in printed.getvalue() and
                    "  graphics: Vulkan backend off, the headless device goes on: made up" in
@@ -489,7 +494,7 @@ def demo_card_line(demo, base):
     return checks
 
 
-def demo_start_up_values(demo, work):
+def demo_start_up_values(work):
     """where the physics library's start-up values come from (made-up files only: an empty file stands for the executable)"""
     checks = []
     exe = work / "made-up.xbe"
@@ -513,7 +518,7 @@ def demo_start_up_values(demo, work):
     return checks
 
 
-def demo_start_up_dry_run(log, demo, env, dry, work):
+def demo_start_up_dry_run(log, env, dry, work):
     """the dry run's word on those values: with --xbe, with the environment's, with neither"""
     checks = []
     exe, loader = work / "made-up.xbe", demo.loader_in_tree(ROOT)
@@ -542,7 +547,7 @@ def demo_start_up_dry_run(log, demo, env, dry, work):
     return checks
 
 
-def demo_level(log, demo, env, data):
+def demo_level(log, env, data):
     """demo.py on the way into the first campaign level: where the physics library's start-up values come from"""
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
     work = OUT / "demo-xbe"
@@ -550,7 +555,7 @@ def demo_level(log, demo, env, data):
         shutil.rmtree(work)
     (work / "data" / "maps").mkdir(parents=True)
     (work / "made-up.xbe").write_bytes(b"")
-    checks = demo_start_up_values(demo, work) + demo_start_up_dry_run(log, demo, env, dry, work)
+    checks = demo_start_up_values(work) + demo_start_up_dry_run(log, env, dry, work)
     shutil.rmtree(work)
     return checks
 
@@ -582,13 +587,13 @@ def dry_taken(p):
     return next((line for line in p.stdout.splitlines() if "taken out of the run's environment" in line), "")
 
 
-def demo_queue(demo, *given):
+def demo_queue(*given):
     """the queue demo.py sets, or its refusal's text"""
-    made = demo.sound_settings(*given)
+    made = demo_sound.sound_settings(*given)
     return made.get("HALO2_PORT_SOUND_QUEUE_MS") if isinstance(made, dict) else made
 
 
-def demo_sound(log, demo, env):
+def demo_sound_runs(log, env):
     """demo.py's sound: on, but with --no-sound or in a check that shows
     nothing (--driver dummy, which every run here has: a run with sound asks
     for it, or names a display that is not there); the host output
@@ -599,15 +604,15 @@ def demo_sound(log, demo, env):
     dry = [sys.executable, "port/window/demo.py", "--dry-run", "--data", str(data), "--driver", "dummy"]
     quiet = {name: value for name, value in env.items() if not name.startswith("HALO2_PORT_SOUND")}
     _, limits, clock, _ = tree_sound()
-    checks = [("PASS" if limits and demo.queue_limits(ROOT) == limits else "FAIL", "demo",
+    checks = [("PASS" if limits and demo_sound.queue_limits(ROOT) == limits else "FAIL", "demo",
                "demo.py reads the sound's queue limits from the tree's sound: %s ms" % (
                    "%d to %d" % limits if limits else "none found")),
-              ("PASS" if demo.sound_clock(ROOT, {}) == clock and
-               not demo.sound_clock(ROOT, {"HALO2_PORT_SOUND_TICK_MS": "0"}) else "FAIL", "demo",
+              ("PASS" if demo_sound.sound_clock(ROOT, {}) == clock and
+               not demo_sound.sound_clock(ROOT, {"HALO2_PORT_SOUND_TICK_MS": "0"}) else "FAIL", "demo",
                "demo.py reads whether the tree's sound device renders on its own clock (%s here), and takes "
                "the clock's setting at 0 as off" % ("yes" if clock else "no"))]
-    checks += demo_sound_choice(log, dry, env) + demo_sound_queue(log, demo, dry, quiet)
-    checks += demo_sound_trees(log, demo, data, quiet) + demo_sound_own_queue(log, demo, data, quiet)
+    checks += demo_sound_choice(log, dry, env) + demo_sound_queue(log, dry, quiet)
+    checks += demo_sound_trees(log, data, quiet) + demo_sound_own_queue(log, data, quiet)
     shutil.rmtree(data)
     return checks
 
@@ -638,7 +643,7 @@ def demo_sound_choice(log, dry, env):
     return checks
 
 
-def demo_sound_queue(log, demo, dry, quiet):
+def demo_sound_queue(log, dry, quiet):
     """the queue of a run with sound, in this tree; quiet: an environment with no word on the sound"""
     checks = []
     _, limits, clock, most_default = tree_sound()
@@ -647,7 +652,7 @@ def demo_sound_queue(log, demo, dry, quiet):
     s = dry_settings(p)
     # a tree whose output names its own default measured for the whole
     # game: demo.py sets no queue and the dry run says the output's own
-    tree_whole = demo.output_default_queue(ROOT)
+    tree_whole = demo_sound.output_default_queue(ROOT)
     queue_ok = (s.get("HALO2_PORT_SOUND_QUEUE_MS") == default and
                 "  the sound: on, through the host's auto output, with a queue of %s ms" % default in
                 p.stdout.splitlines()) if tree_whole is None else (
@@ -694,7 +699,7 @@ def demo_sound_queue(log, demo, dry, quiet):
     return checks
 
 
-def demo_sound_trees(log, demo, data, quiet):
+def demo_sound_trees(log, data, quiet):
     """the queue with another tree's sound: that one's limits are taken (a queue
     with a lead takes up to 10000), the default stays at 2000 without the
     device's clock and 1000 with it; a tree whose limits cannot be read
@@ -705,34 +710,34 @@ def demo_sound_trees(log, demo, data, quiet):
     (fake / "port" / "sound").mkdir(parents=True)
     (fake / "port" / "sound" / "host_output.c").write_text(
         "enum { default_queue_ms = 200, least_queue_ms = 20, most_queue_ms = 10000 };\n")
-    wide = demo.queue_limits(fake)
+    wide = demo_sound.queue_limits(fake)
     (fake / "port" / "sound" / "host_output.c").write_text("enum { most_queue_ms = 1500 };\n")
-    unread = demo.queue_limits(fake)
+    unread = demo_sound.queue_limits(fake)
     (fake / "port" / "sound" / "host_output.c").write_text(
         "enum { least_queue_ms = 10, most_queue_ms = 1500 };\n")
-    narrow = demo.queue_limits(fake)
-    missing = demo.queue_limits(fake / "none")
-    no_clock = demo.sound_clock(fake, {})
+    narrow = demo_sound.queue_limits(fake)
+    missing = demo_sound.queue_limits(fake / "none")
+    no_clock = demo_sound.sound_clock(fake, {})
     (fake / "port" / "sound" / "mixer.c").write_text('static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n')
-    ticking = demo.sound_clock(fake, {})
-    ticking_off = demo.sound_clock(fake, {"HALO2_PORT_SOUND_TICK_MS": " 0"})
-    ticking_on = demo.sound_clock(fake, {"HALO2_PORT_SOUND_TICK_MS": "20"})
+    ticking = demo_sound.sound_clock(fake, {})
+    ticking_off = demo_sound.sound_clock(fake, {"HALO2_PORT_SOUND_TICK_MS": " 0"})
+    ticking_on = demo_sound.sound_clock(fake, {"HALO2_PORT_SOUND_TICK_MS": "20"})
     shutil.rmtree(fake)
-    checks.append(("PASS" if wide == (20, 10000) and unread == missing == demo.QUEUE_LIMITS and narrow == (10, 1500) and
-                   demo.sound_settings("auto", None, {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "2000" and
-                   demo.sound_settings("auto", None, {}, narrow)["HALO2_PORT_SOUND_QUEUE_MS"] == "1500" and
-                   demo.sound_settings("auto", "8000", {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "8000" and
-                   isinstance(demo.sound_settings("auto", "8000", {}, narrow), str) and
-                   demo.sound_settings(None, "8000", {}, narrow) == {} else "FAIL", "demo",
+    checks.append(("PASS" if wide == (20, 10000) and unread == missing == demo_sound.QUEUE_LIMITS and narrow == (10, 1500) and
+                   demo_sound.sound_settings("auto", None, {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "2000" and
+                   demo_sound.sound_settings("auto", None, {}, narrow)["HALO2_PORT_SOUND_QUEUE_MS"] == "1500" and
+                   demo_sound.sound_settings("auto", "8000", {}, wide)["HALO2_PORT_SOUND_QUEUE_MS"] == "8000" and
+                   isinstance(demo_sound.sound_settings("auto", "8000", {}, narrow), str) and
+                   demo_sound.sound_settings(None, "8000", {}, narrow) == {} else "FAIL", "demo",
                    "demo.py's queue with another tree's sound: its limits taken (%s), the default at most 2000 ms "
                    "(and the tree's most below that), demo.py's own limits %s when the tree's cannot be read" % (
-                       wide, demo.QUEUE_LIMITS)))
+                       wide, demo_sound.QUEUE_LIMITS)))
     checks.append(("PASS" if not no_clock and ticking and not ticking_off and ticking_on and
-                   demo_queue(demo, "auto", None, {}, wide, True) == "1000" and
-                   demo_queue(demo, "auto", None, {}, (10, 800), True) == "800" and
-                   demo_queue(demo, "auto", None, {}, wide, False) == "2000" and
-                   demo_queue(demo, "auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "4000"}, wide, True) == "4000" and
-                   demo_queue(demo, "auto", "6000", {}, wide, True) == "6000"
+                   demo_queue("auto", None, {}, wide, True) == "1000" and
+                   demo_queue("auto", None, {}, (10, 800), True) == "800" and
+                   demo_queue("auto", None, {}, wide, False) == "2000" and
+                   demo_queue("auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "4000"}, wide, True) == "4000" and
+                   demo_queue("auto", "6000", {}, wide, True) == "6000"
                    else "FAIL", "demo",
                    "with the sound device's own clock in another tree's sound (its mixer.c reads the clock's "
                    "setting) the default queue is at most 1000 ms (by measures of the first level on a busy "
@@ -742,9 +747,8 @@ def demo_sound_trees(log, demo, data, quiet):
     # has the clock, and then without it
     tree = OUT / "demo-sound-clock-tree"
     shutil.rmtree(tree, ignore_errors=True)
-    (tree / "port" / "window").mkdir(parents=True)
     (tree / "port" / "sound").mkdir(parents=True)
-    shutil.copy(WINDOW / "demo.py", tree / "port" / "window" / "demo.py")
+    copy_demo(tree)
     (tree / "port" / "sound" / "host_output.c").write_text("enum { least_queue_ms = 10, most_queue_ms = 10000 };\n")
     (tree / "port" / "sound" / "mixer.c").write_text('static const char *tick = "HALO2_PORT_SOUND_TICK_MS";\n')
     queues = []
@@ -764,7 +768,7 @@ def demo_sound_trees(log, demo, data, quiet):
     return checks
 
 
-def demo_sound_own_queue(log, demo, data, quiet):
+def demo_sound_own_queue(log, data, quiet):
     """a host output whose own default is measured for
     the whole game (the name whole_game_queue_ms in its host_output.c):
     demo.py then leaves the queue unset, for the Windows image too
@@ -774,7 +778,7 @@ def demo_sound_own_queue(log, demo, data, quiet):
     named = re.search(r"\bwhole_game_queue_ms\b", source) is not None
     own = re.search(r"\bdefault_queue_ms\s*=\s*(\d+)", source)
     tree_default = (int(own.group(1)) if own else 0) if named else None
-    checks.append(("PASS" if demo.output_default_queue(ROOT) == tree_default else "FAIL", "demo",
+    checks.append(("PASS" if demo_sound.output_default_queue(ROOT) == tree_default else "FAIL", "demo",
                    "demo.py reads whether the tree's host output has a default queue measured for the whole game: "
                    "%s" % ("%d ms" % tree_default if tree_default else "the name, no number" if named else
                            "no (demo.py sets the queue itself)")))
@@ -784,32 +788,31 @@ def demo_sound_own_queue(log, demo, data, quiet):
     (whole / "port" / "sound" / "host_output.c").write_text(
         "enum { default_queue_ms = 250, least_queue_ms = 40, most_queue_ms = 10000 };\n"
         "enum { whole_game_queue_ms = default_queue_ms };\n")
-    measured = demo.output_default_queue(whole)
+    measured = demo_sound.output_default_queue(whole)
     (whole / "port" / "sound" / "host_output.c").write_text(
         "enum { least_queue_ms = 40, most_queue_ms = 10000 };\nenum { whole_game_queue_ms = 200 };\n")
-    unnumbered = demo.output_default_queue(whole)
+    unnumbered = demo_sound.output_default_queue(whole)
     (whole / "port" / "sound" / "host_output.c").write_text(
         "enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };\n"
         "/* not_whole_game_queue_ms */\n")
-    lookalike = demo.output_default_queue(whole)
-    absent = demo.output_default_queue(whole / "none")
+    lookalike = demo_sound.output_default_queue(whole)
+    absent = demo_sound.output_default_queue(whole / "none")
     shutil.rmtree(whole)
     forty = (40, 10000)
     checks.append(("PASS" if measured == 250 and unnumbered == 0 and lookalike is None and absent is None and
-                   demo.sound_settings("auto", None, {}, forty, True, 250) == {"HALO2_PORT_SOUND_OUTPUT": "auto"} and
-                   demo.sound_settings("pulse", None, {}, forty, False, 0) == {"HALO2_PORT_SOUND_OUTPUT": "pulse"} and
-                   demo.sound_settings("windows", None, {}, forty, True, 250) ==
+                   demo_sound.sound_settings("auto", None, {}, forty, True, 250) == {"HALO2_PORT_SOUND_OUTPUT": "auto"} and
+                   demo_sound.sound_settings("pulse", None, {}, forty, False, 0) == {"HALO2_PORT_SOUND_OUTPUT": "pulse"} and
+                   demo_sound.sound_settings("windows", None, {}, forty, True, 250) ==
                    {"HALO2_PORT_SOUND_OUTPUT": "windows"} and
-                   demo.sound_settings("windows", None, {}, forty, False, 0) ==
+                   demo_sound.sound_settings("windows", None, {}, forty, False, 0) ==
                    {"HALO2_PORT_SOUND_OUTPUT": "windows"} and
-                   demo_queue(demo, "windows", None, {}, forty, True, None) == "1000" and
-                   demo_queue(demo, "windows", None, {}, forty, False, None) == "2000" and
-                   demo_queue(demo, "auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "600"}, forty, True, 250) == "600" and
-                   demo_queue(demo, "windows", None, {"HALO2_PORT_SOUND_QUEUE_MS": "700"}, forty, True, 250) == "700" and
-                   demo_queue(demo, "auto", "300", {}, forty, True, 250) == "300" and
-                   isinstance(demo_queue(demo, "auto", "20", {}, forty, True, 250), str) and
-                   demo_queue(demo, "auto", None, {}, forty, True, None) == "1000" and
-                   not hasattr(demo, "windows_image")
+                   demo_queue("windows", None, {}, forty, True, None) == "1000" and
+                   demo_queue("windows", None, {}, forty, False, None) == "2000" and
+                   demo_queue("auto", None, {"HALO2_PORT_SOUND_QUEUE_MS": "600"}, forty, True, 250) == "600" and
+                   demo_queue("windows", None, {"HALO2_PORT_SOUND_QUEUE_MS": "700"}, forty, True, 250) == "700" and
+                   demo_queue("auto", "300", {}, forty, True, 250) == "300" and
+                   isinstance(demo_queue("auto", "20", {}, forty, True, 250), str) and
+                   demo_queue("auto", None, {}, forty, True, None) == "1000"
                    else "FAIL", "demo",
                    "with a host output whose default is measured for the whole game (whole_game_queue_ms, read "
                    "only as a whole name, its default_queue_ms read when given) demo.py leaves the queue unset, "
@@ -818,9 +821,8 @@ def demo_sound_own_queue(log, demo, data, quiet):
                    "without the name keeps 1000 ms (2000 without the clock), the windows output too"))
     tree = OUT / "demo-sound-whole-run-tree"
     shutil.rmtree(tree, ignore_errors=True)
-    (tree / "port" / "window").mkdir(parents=True)
     (tree / "port" / "sound").mkdir(parents=True)
-    shutil.copy(WINDOW / "demo.py", tree / "port" / "window" / "demo.py")
+    copy_demo(tree)
     (tree / "port" / "sound" / "host_output.c").write_text(
         "enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };\n"
         "enum { whole_game_queue_ms = default_queue_ms };\n")

@@ -1,6 +1,6 @@
 /* port: memory allocation, protection and status of the console's system
    services, as the game calls them.
-   Part of the platform layer's xtl.h; declarations only.
+   Part of the platform layer's xtl.h; port/runtime has the calls.
 
    Values were read from the game's own compiled calls: VirtualAlloc in
    program_initialize (0x1000 alone) and transport_endpoint_allocate (0x101000

@@ -416,18 +416,21 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 /* graphics_shader_weigh.c */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord);
 
+/* graphics_shader_lod.c (RHO: the square of the longer change across a pixel, in texels) */
+uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho);
+void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid);
+uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode,
+	uint32_t const vectors[PORT_TEXTURE_STAGES][3]);
+void port_fragment_lods(struct port_fragment *f, uint32_t entry);
+
 /* graphics_shader_texture.c */
 uint32_t port_shader_shadow_passes(struct port_fragment *f, uint32_t depth, int *always);
-void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid);
 void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint32_t u, uint32_t v, uint32_t face,
 	uint32_t out[4]);
 void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, uint32_t v, uint32_t out[4]);
 void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
 	uint32_t out[4]);
 void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4]);
-uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode,
-	uint32_t const vectors[PORT_TEXTURE_STAGES][3]);
-void port_fragment_lods(struct port_fragment *f, uint32_t entry);
 
 /* graphics_shader_combine.c */
 void port_shader_blend(struct port_fragment *f, uint32_t out[4]);

@@ -1,5 +1,6 @@
 /* port/macos/guest/strings.c: the plain C string functions the game calls, inside the image. Built with the window's
-   pass as game code is. The C locale's rules: ASCII letters only fold. */
+   pass as game code is. The rules are those of port/compat/runtime/text.h: only ASCII letters have two cases, and the
+   order of two texts is that of their first different characters. */
 typedef unsigned int size_t;
 typedef unsigned short wide;
 

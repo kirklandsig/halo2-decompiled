@@ -25,9 +25,9 @@ WINDOWS_GRACE_SECONDS = 60
 
 
 def windows_chain(names, text, moved):
-    """The callers a line of the Windows start-up lists ("; stack: 0x...
-    0x..."), named. The start-up finds them by reading the stack for
-    words that follow a call, so one may be left from an earlier call."""
+    """Return caller names from a Windows stack report, folding consecutive
+    duplicates. Subtract the image's load offset (moved) and look up the
+    byte before each return address. Some addresses may be stale."""
     chain = []
     for a in re.findall(r"0x([0-9a-f]{8})", text.partition("; stack:")[2]):
         w = names.where(int(a, 16) - 1 - moved)
@@ -122,9 +122,9 @@ def summarise_end(copy, names, seconds):
 
 
 def games_of(states):
-    """The games in the log of a session's owner states: for each, when it began,
-    when it went to its results, and when it was back in the lobby, None for what this
-    run did not come to. In place of the second (when, state) for a game that was left with no results."""
+    """Return (start, end, lobby) for each game in the owner-state log.
+    All three are times, except that end is (time, state) if the game
+    goes straight to a state other than post-game. Missing times are None."""
     games = []
     for k, (began, state) in enumerate(states):
         if state != SESSION_IN_GAME:
@@ -144,8 +144,9 @@ def summarise_session(copy):
     out = rows("  the session's owner state (%s, each change): %d" % (SESSION_MANAGER, len(copy.state_log)),
                [(t, Session.describe(state)) for t, state in copy.state_log])
     if copy.lead_log:
-        out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s" % "; ".join(
-            "%s from %.1f s" % ("yes" if leads else "no", t) for t, leads in copy.lead_log))
+        out.append("  leads its session (network_session_manager_is_leader's test on the copy's memory, each change): %s"
+                   % "; ".join("%s from %.1f s" % ("yes" if leads else "no", t)
+                               for t, leads in copy.lead_log))
     out += rows("  the session as the copy has it (each change): %d" % len(copy.house_log), copy.house_log)
     for number, (began, ended, lobby) in enumerate(games_of(copy.state_log), 1):
         if isinstance(ended, tuple):
@@ -155,7 +156,8 @@ def summarise_session(copy):
             how = "not ended in this run"
         else:
             how = "post-game (the results) from %.1f s, %.1f s in the game; %s" % (
-                ended, ended - began, "not back in the lobby in this run" if lobby is None else "the lobby again from %.1f s" % lobby)
+                ended, ended - began,
+                "not back in the lobby in this run" if lobby is None else "the lobby again from %.1f s" % lobby)
         out.append("  game %d: in the game from %.1f s; %s" % (number, began, how))
     return out
 
@@ -222,7 +224,10 @@ def summarise_profile_files(copy):
 
 
 def summarise_calls(copy, names):
-    """The online service calls that the trace showed, by the calls that led to each."""
+    """Group trace entries by service function and caller chain. Keep the
+    first time and highest call number seen for each group. The number
+    counts calls to the function across all callers. After 16 calls the
+    trace records only powers of two (online_host_trace.c)."""
     calls = {}
     for t, l in copy.lines:
         m = TRACE_RE.search(l)
@@ -233,7 +238,8 @@ def summarise_calls(copy, names):
     title = "  online service calls (first call, name, calls the trace showed, the calls that led to it): %d" % len(calls)
     return [title] + ["    %7.1f s  %-38s %-12s from %s" % (
         t, name, "%d" % count if count <= 16 else "at least %d" % count,
-        " <- ".join(names.where(a - 1 - copy.moved()) for a in caller) or "?") for (name, caller), (t, count) in calls.items()]
+        " <- ".join(names.where(a - 1 - copy.moved()) for a in caller) or "?")
+        for (name, caller), (t, count) in calls.items()]
 
 
 def summarise(copy, names, seconds):

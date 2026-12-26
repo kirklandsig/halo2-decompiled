@@ -1,10 +1,11 @@
-/* port/compat/two_forms/numbers.h: what each test here shares. A test includes the game's own source file first and
-   then this, and calls the game's function on made-up input in port_test(). Every number that comes out goes to the
-   standard output, where two_forms_test.py reads it. */
+/* Each test includes a game file and defines port_test below this header.
+   port_put sends results to two_forms_test.py in batches of four-word records.
+   Each record holds the part letter, whether the console result is known,
+   the console result and the result of this build. */
 
 extern "C" int __cdecl write(int, void const *, unsigned int);
+extern "C" void __cdecl exit(int);
 
-/* a number, the part it belongs to ('a' or 'b') and, if it is known, the console's */
 struct s_port_number
 {
 	long part, known, console, value;
@@ -14,7 +15,16 @@ static int port_count;
 
 static void port_flush(void)
 {
-	write(1, port_numbers, port_count * sizeof(s_port_number));
+	const char *next = (const char *)port_numbers;
+	unsigned int left = port_count * sizeof(s_port_number);
+	while (left)
+	{
+		int written = write(1, next, left);
+		if (written <= 0)
+			exit(1);
+		next += written;
+		left -= written;
+	}
 	port_count = 0;
 }
 
@@ -51,11 +61,11 @@ static real port_between(real low, real high)
 	return low + (high - low) * port_draw();
 }
 
-/* what a function leaves unset holds whatever was on the stack: other words before each call */
+/* Vary the stack contents so an unset result is less likely to pass by chance. */
 static void __attribute__((noinline)) port_dirty(long word)
 {
 	long volatile room[0x300];
-	for (int i = 0; i < 0x300; i++)
+	for (int i = 0; i < (int)(sizeof(room) / sizeof(*room)); i++)
 		room[i] = word;
 }
 

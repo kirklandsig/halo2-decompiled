@@ -148,85 +148,102 @@ def level_trigger_kind():
     return "held for one kind of three, pulled for two, and by the magazine where it is not told"
 
 
+class ChargeWatcher(ArmsWatcher):
+    """ArmsWatcher whose lying weapon (12) has a charge: its loaded rounds stand for it. MAGAZINES: how many its definition
+    has; SAME: the held weapon of its kind; LIKE: the kind its definition names; FLAGS: its definition's."""
+    HANDLE, HELD = 0x000c0012, {10: 0x000e0014, 11: 0x000d0010}     # its kind, and those of the held ones
+    ITS, OTHER = 0x7000000, 0x7001000                               # where its definition is, and that of any other kind
+    magazines, same, like, flags = 0, None, -1, 0
+
+    def record(self, step, handle):
+        assert step == "!" and handle in (self.HANDLE, *self.HELD.values()), (step, handle)
+        return self.ITS if handle == self.HANDLE else self.OTHER
+
+    def definition(self, address):
+        """What a definition holds at an address, or None."""
+        its = address < self.OTHER
+        return {weapons.DEFINITION_MAGAZINES: struct.pack("<i", self.magazines if its else 1),
+                weapons.DEFINITION_TRIGGERS: struct.pack("<iI", 0, 0),
+                weapons.DEFINITION_FLAGS: struct.pack("<I", self.flags if its else 1),
+                weapons.DEFINITION_LIKE: struct.pack("<i", self.like if its else -1)}.get(
+                    address - (self.ITS if its else self.OTHER))
+
+    def read_at(self, address, size):
+        w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
+        known = self.definition(address) if self.ITS <= address < self.OTHER + 0x1000 else None
+        if known is not None:
+            return known
+        left = next((x[1] for x in w.held_weapons if x[0] == 12), w.lying[1] if w.lying else None)
+        if idx == 12 and left is not None and at in (arms.WEAPON_ROUNDS, weapons.WEAPON_USED, 0):
+            return {arms.WEAPON_ROUNDS: struct.pack("<2h", 0, 0), 0: struct.pack("<i", self.HANDLE)}.get(
+                at, struct.pack("<f", 1.0 - sum(left) / float(weapons.CHARGE_ROUNDS)))
+        if idx in self.HELD and at == 0:
+            return struct.pack("<i", self.HANDLE if idx == self.same else self.HELD[idx])
+        return struct.pack("<f", 0.0) if idx in self.HELD and at == weapons.WEAPON_USED else ArmsWatcher.read_at(self, address, size)
+
+
+def charge_run(left=60, foe=(30.0, 30.0, 1.0), **weapon):
+    """A unit with next to nothing in hand passes a weapon with LEFT of its charge. WEAPON: ChargeWatcher's words for it:
+    (the world, the answer, the weapons gone to)."""
+    watcher = type("OneCharge", (ChargeWatcher,), dict({"flags": 2}, **weapon))
+    w, lv = fire_world_run(watcher=watcher, kind=ArmsWorld, foe_until=1e9, fight=True, lying=[[2.0, 4.5, 1.0], [left, 0]],
+                           rounds=((2, 0), (1, 0)), foe=foe)
+    return w, lv, lv.summary()["vitality"]["arms"]["weapons gone to"]
+
+
 @check
 def level_charge():
     """A weapon with a charge has no rounds and no magazine: what is left of its charge counts as rounds, so it is taken up
     when it lies near and the unit has next to nothing, fires, and is empty once the charge is gone. One with a magazine and
-    no round, or with nothing left, is not gone to, nor is one of a kind held already or one that no player may take."""
-    class ChargeWatcher(ArmsWatcher):
-        """ArmsWatcher whose lying weapon (12) has a charge: its loaded rounds stand for it. MAGAZINES: how many its
-        definition has."""
-        magazines, same, like, flags = 0, None, -1, 0
-
-        def record(self, step, handle):
-            assert step == "!" and handle in (0x000c0012, 0x000d0010, 0x000e0014), (step, handle)
-            return 0x7000000 if handle == 0x000c0012 else 0x7001000
-
-        def read_at(self, address, size):
-            w, idx, at = self.world, address // 0x10000 - 1, address & 0xffff
-            if address == 0x7000000 + weapons.DEFINITION_MAGAZINES:
-                return struct.pack("<i", self.magazines)
-            if address == 0x7001000 + weapons.DEFINITION_MAGAZINES:
-                return struct.pack("<i", 1)
-            if address in (0x7000000 + weapons.DEFINITION_TRIGGERS, 0x7001000 + weapons.DEFINITION_TRIGGERS):
-                return struct.pack("<iI", 0, 0)
-            if address in (0x7000000 + weapons.DEFINITION_FLAGS, 0x7001000 + weapons.DEFINITION_FLAGS):
-                return struct.pack("<I", self.flags if address < 0x7001000 else 1)
-            if address in (0x7000000 + weapons.DEFINITION_LIKE, 0x7001000 + weapons.DEFINITION_LIKE):
-                return struct.pack("<i", self.like if address < 0x7001000 else -1)
-            held = next((x[1] for x in w.held_weapons if x[0] == 12), w.lying[1] if w.lying else None)
-            if idx == 12 and held is not None and at in (arms.WEAPON_ROUNDS, weapons.WEAPON_USED, 0):
-                return struct.pack("<2h", 0, 0) if at == arms.WEAPON_ROUNDS else struct.pack("<i", 0x000c0012) if at == 0 \
-                    else struct.pack("<f", 1.0 - sum(held) / float(weapons.CHARGE_ROUNDS))
-            if at in (weapons.WEAPON_USED, 0) and 10 <= idx <= 11:
-                return struct.pack("<i", 0x000c0012 if idx == self.same else 0x000e0014 if idx == 10 else 0x000d0010) \
-                    if at == 0 else struct.pack("<f", 0.0)
-            return ArmsWatcher.read_at(self, address, size)
-
-    def go(left=60, magazines=0, same=None, like=-1, flags=2, **world):
-        ChargeWatcher.magazines, ChargeWatcher.same, ChargeWatcher.like, ChargeWatcher.flags = magazines, same, like, flags
-        w, lv = fire_world_run(watcher=ChargeWatcher, kind=ArmsWorld, foe_until=1e9, fight=True,
-                               lying=[[2.0, 4.5, 1.0], [left, 0]], **dict({"rounds": ((2, 0), (1, 0))}, **world))
-        return w, lv, lv.summary()["vitality"]["arms"]["weapons gone to"]
-    w, lv, t = go(foe=(30.0, 30.0, 1.0), magazines=1)
-    assert not t and w.lying is not None, t         # (an empty weapon with a magazine, and the held ones empty too)
-    w2, lv2, t2 = go(foe=(30.0, 30.0, 1.0), left=0)
-    assert not t2 and w2.lying is not None, t2
-    w3, lv3, t3 = go(foe=(30.0, 30.0, 1.0))
-    assert t3 and t3[0]["taken"] and t3[0]["rounds"] == 60 and w3.lying is None and \
-        [p[0] for p in w3.passed] == [9, 12] and any(x["index"] == 12 and x["loaded"] == 60 for x in lv3.arms["held"]), (
-            t3, w3.passed, lv3.arms)
-    # one of a kind the unit has beside the weapon it would give up: the game gives no second one, so it is left; one of
-    # the kind it would give up is changed for it
-    w4, lv4, t4 = go(foe=(30.0, 30.0, 1.0), same=10)
-    w5, lv5, t5 = go(foe=(30.0, 30.0, 1.0), same=11)
-    assert not t4 and w4.lying is not None and [p[0] for p in w4.passed] == [9, 12] and t5 and t5[0]["taken"], (t4, t5, w4.passed)
-    # the same for one whose definition names the held one's as its kind
-    w6, _, t6 = go(foe=(30.0, 30.0, 1.0), like=0x000e0014)
-    _, _, t7 = go(foe=(30.0, 30.0, 1.0), like=0x000d0010)
-    assert not t6 and w6.lying is not None and t7 and t7[0]["taken"], (t6, t7)
-    # one that no player may take is left, and counted
-    w8, lv8, t8 = go(foe=(30.0, 30.0, 1.0), flags=weapons.BARRED | 2)
-    left = [x.summary()["vitality"]["arms"]["weapons no player may take"] for x in (lv8, lv3)]
-    assert not t8 and w8.lying is not None and left == [[60], []] and [p[0] for p in w8.passed] == [9, 12], (t8, left, w8.passed)
+    no round, or with nothing left, is not gone to."""
+    for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine: the held ones are empty too)
+        w, _, gone = charge_run(**weapon)
+        assert not gone and w.lying is not None, (weapon, gone)
+    w, lv, gone = charge_run()
+    assert gone and gone[0]["taken"] and gone[0]["rounds"] == 60 and w.lying is None and \
+        [p[0] for p in w.passed] == [9, 12] and any(x["index"] == 12 and x["loaded"] == 60 for x in lv.arms["held"]), (
+            gone, w.passed, lv.arms)
     weapon = {"index": 12, "loaded": 0, "spare": 0, "slot": 0}
-    assert lv3.empty(weapon) and not lv3.empty(dict(weapon, loaded=1))
-    # one that fires nothing (a blade): its charge the same after a while of the trigger. Without rounds from then on, and
-    # none of its kind is gone to
-    told, lv3.hot = [], lambda: False
-    for each, count in ((6, 40), (0, 0), (0, 40)):      # it falls; the trigger is not held; the blade
-        lv3.mute, lv3.tried, lv3.fight = set(), None, {"note": {"aim": [0, 0, 0]}}
+    assert lv.empty(weapon) and not lv.empty(dict(weapon, loaded=1))
+    return "3 quarters of a charge counted as %d rounds and taken at %.0f s; one with a magazine and no round and one used up " \
+        "left" % (gone[0]["rounds"], gone[0]["taken"])
+
+
+@check
+def level_charge_kinds():
+    """One of a kind the unit has beside the weapon it would give up is left, for the game gives no second one; one of the kind
+    it would give up is changed for it. The same for one whose definition names the held one's as its kind. One that no player
+    may take is left, and counted."""
+    for beside, given_up in (({"same": 10}, {"same": 11}),
+                             ({"like": ChargeWatcher.HELD[10]}, {"like": ChargeWatcher.HELD[11]})):
+        w, _, gone = charge_run(**beside)
+        assert not gone and w.lying is not None and [p[0] for p in w.passed] == [9, 12], (beside, gone, w.passed)
+        _, _, gone = charge_run(**given_up)
+        assert gone and gone[0]["taken"], (given_up, gone)
+    barred, may = charge_run(flags=weapons.BARRED | 2), charge_run()
+    left = [run[1].summary()["vitality"]["arms"]["weapons no player may take"] for run in (barred, may)]
+    assert not barred[2] and barred[0].lying is not None and left == [[60], []] and \
+        [p[0] for p in barred[0].passed] == [9, 12], (barred[2], left, barred[0].passed)
+    return "one of a kind held already, by its own or its definition's word, and one no player may take left"
+
+
+@check
+def level_charge_blade():
+    """A weapon with a charge that fires nothing, a blade: its charge is the same after a while of the trigger. It counts as
+    without rounds from then on, and none of its kind is gone to."""
+    _, lv, _ = charge_run()
+    told, lv.hot = [], lambda: False
+    for each, count in ((6, 40), (0, 0), (0, 40)):      # its charge falls; the trigger is not held; the blade
+        lv.mute, lv.tried, lv.fight = set(), None, {"note": {"aim": [0, 0, 0]}}
         for k in range(8):
-            lv3.fight["note"]["aim"][2] += count // 4
-            told.append(lv3.fires_not(12, 60 - k * each, 700.0 + k))
-        lv3.fight = None
+            lv.fight["note"]["aim"][2] += count // 4
+            told.append(lv.fires_not(12, 60 - k * each, 700.0 + k))
+        lv.fight = None
     assert told == [False] * 20 + [True] * 4, told
-    kind = weapons.weapon_kind(lv3.watcher, 0x10000 * 13)
-    lv3.mute = {kind}
-    assert kind == 0x000c0012 and lv3.barred(12, 0x10000 * 13, 60)
-    return "one with 3 quarters of its charge counted as %d rounds and taken at %.0f s; one with a magazine and no round, " \
-        "one used up, one of a kind held already (its own, or one its definition names) and one no player may take, left" % (
-            t3[0]["rounds"], t3[0]["taken"])
+    kind = weapons.weapon_kind(lv.watcher, 0x10000 * 13)
+    lv.mute = {kind}
+    assert kind == ChargeWatcher.HANDLE and lv.barred(12, 0x10000 * 13, 60)
+    return "known by its charge after 4 looks with the trigger held"
 
 
 class PlannerStub:

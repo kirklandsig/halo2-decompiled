@@ -146,6 +146,7 @@ EXPECTED = {
     "tangent_added_in_arm": ("e4b14fd0", "e4b14fd0"),
     "root_and_sine_of_arms": ("36fdff65", "36fdff65"),
     "root_set_in_arm": ("82181c9c", "7d9fca62"),
+    "step_in_one_arm": ("0179ff33", "ab26826b"),
     "root_with_a_limit": ("43041a32", "d8fbce81"),
     "two_returns": ("6c22798f", "6c22798f"),
     "sums_in_two_returns": ("1365a07d", "1365a07d"),

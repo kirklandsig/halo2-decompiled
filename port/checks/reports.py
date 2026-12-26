@@ -17,7 +17,8 @@ MINIMAL_LINE = re.compile(r"^(\w+) at 0x([0-9a-f]+)$")
 MAP_LINE = re.compile(r"^\s*0001:[0-9a-f]+\s+(\S+)\s+([0-9a-f]+)\s.*?(\S+)$")
 UB_LINE = re.compile(r"^(\S+?):(\d+):(\d+): runtime error: (.*)$")
 ASAN_LINE = re.compile(r"^==\d+==ERROR: AddressSanitizer: (.+?)(?: on (?:unknown )?address (0x[0-9a-f]+).*| \(.*)?$")
-FRAME_LINE = re.compile(r"^\s+#(\d+) 0x[0-9a-f]+ (?:in (\S.*?) )?\((.*?)\+0x([0-9a-f]+)\)")
+# a frame ends with the program and the place in it, or with the source file where the object names one
+FRAME_LINE = re.compile(r"^\s+#(\d+) 0x[0-9a-f]+ (?:in (\S.*?) )?(?:\(.*?\+0x[0-9a-f]+\)|\S+$)")
 ACCESS_LINE = re.compile(r"^(READ|WRITE) of size (\d+)")
 # the checkers' own entries, which stand above the place that is meant
 OWN_FRAMES = re.compile(r"^(__asan_|__interceptor_|___interceptor_|__sanitizer_|__ubsan_|mem(cpy|set|move|cmp)$|"
@@ -100,7 +101,7 @@ def float_differs(message):
 
 
 def stack_of(lines, start, address):
-    """What follows a report's first line: the frames of its stack [(number, function, program, place)], the address
+    """What follows a report's first line: the frames of its stack [(number, function)], the address
     checker's line on the access, and where the next report can begin. (That checker writes a second stack behind the
     first: where the memory was made or freed.)"""
     frames, access, end = [], "", start
@@ -108,7 +109,7 @@ def stack_of(lines, start, address):
         line, f = lines[end], FRAME_LINE.match(lines[end])
         if f:
             if not frames or int(f.group(1)) > frames[-1][0]:
-                frames.append((int(f.group(1)), plain_function(f.group(2)), f.group(3), f.group(4)))
+                frames.append((int(f.group(1)), plain_function(f.group(2))))
             elif address:
                 break
         elif address and ACCESS_LINE.match(line):

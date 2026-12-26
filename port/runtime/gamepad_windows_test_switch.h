@@ -25,10 +25,17 @@ static const int switch_common[4][3] = {{500, 2000, 3500}, {500, 2000, 3500}, {5
 
 static void put_measures(volatile unsigned char *left, volatile unsigned char *right, const int ends[4][3])
 {
-	/* (the left stick: the way up, the middle, the way down; the right one:
-	   the middle, the way down, the way up) */
-	put_measure(left, ends[0][2] - ends[0][1], ends[1][2] - ends[1][1], ends[0][1], ends[1][1], ends[0][1] - ends[0][0], ends[1][1] - ends[1][0]);
-	put_measure(right, ends[2][1], ends[3][1], ends[2][1] - ends[2][0], ends[3][1] - ends[3][0], ends[2][2] - ends[2][1], ends[3][2] - ends[3][1]);
+	/* Each pair gives X and Y. The left stick stores the distance to
+	   maximum, the centre and the distance to minimum. The right stick
+	   stores the same pairs starting with the centre. */
+	put_measure(left,
+		ends[0][2] - ends[0][1], ends[1][2] - ends[1][1],
+		ends[0][1], ends[1][1],
+		ends[0][1] - ends[0][0], ends[1][1] - ends[1][0]);
+	put_measure(right,
+		ends[2][1], ends[3][1],
+		ends[2][1] - ends[2][0], ends[3][1] - ends[3][0],
+		ends[2][2] - ends[2][1], ends[3][2] - ends[3][1]);
 }
 
 /* a pad's bit in the stand-in's list */
@@ -55,6 +62,9 @@ static void switch_pad_out(int pad)
 	g_switch_pads[pad].here = 0;
 }
 
+/* Set the three button bytes and wait up to three seconds for the reader.
+   Full reports arrive continuously, so allow three reads. Short reports
+   arrive only on a change, so allow one read and time to process it. */
 static void switch_keys(int pad, unsigned keys)
 {
 	const long from = g_switch_pads[pad].reads;
@@ -87,13 +97,15 @@ static bool switch_lamps_reach(int pad, long lamps)
 /* a stick's place as the kernel of a Linux PC gives it */
 static int switch_place(int value, const int ends[3])
 {
-	const double far = value > ends[1] ? (double)(value - ends[1]) / (ends[2] - ends[1]) : -(double)(ends[1] - value) / (ends[1] - ends[0]);
+	const double far = value > ends[1] ?
+		(double)(value - ends[1]) / (ends[2] - ends[1]) :
+		-(double)(ends[1] - value) / (ends[1] - ends[0]);
 	return far >= 1 ? 32767 : far <= -1 ? -32767 : (int)(far * 32767 + (far < 0 ? -1e-7 : 1e-7));
 }
 
-/* keys by the bits of a full report's three bytes, and what the game reads: its
-   digital bits and its analog button. The last six are directions that face
-   each other, or none */
+/* Each row gives the full report's key bits, the game's digital bits
+   and its analog button index (-1 for none). The last six rows test
+   the two pairs of edge buttons and four combinations of opposing directions. */
 static const struct { unsigned key; unsigned short digital; int analog; } switch_game_keys[] = {
 	{0x000001, 0, 2}, {0x000002, 0, 3}, {0x000004, 0, 0}, {0x000008, 0, 1}, {0x000040, 0, 4}, {0x000080, 0, 7},
 	{0x000100, 0x20, -1}, {0x000200, 0x10, -1}, {0x000400, 0x80, -1}, {0x000800, 0x40, -1}, {0x001000, 0, -1}, {0x002000, 0, -1},
@@ -103,8 +115,9 @@ static const struct { unsigned key; unsigned short digital; int analog; } switch
 };
 enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
 
-/* every key and direction of a pad as the game reads it. SHORTER: the short
-   reports, which know no two directions that face each other */
+/* Check each key and direction, then release them all. Short reports
+   omit the edge buttons and encode the direction as a single number,
+   so skip the last six rows for those reports. */
 static bool switch_buttons(HANDLE pad, int number, bool shorter)
 {
 	bool good = true;
@@ -130,8 +143,9 @@ static bool switch_sticks(HANDLE pad, int number, const int ends[4][3])
 		for (int i = 0; i < 4; i++)
 			one.place[i] = (unsigned short)places[i];
 		switch_keys(number, 0);
-		if (read_state(pad) && sticks_are(switch_place(places[0], ends[0]), switch_place(places[1], ends[1]), switch_place(places[2], ends[2]),
-			switch_place(places[3], ends[3])))
+		if (read_state(pad) && sticks_are(
+			switch_place(places[0], ends[0]), switch_place(places[1], ends[1]),
+			switch_place(places[2], ends[2]), switch_place(places[3], ends[3])))
 			continue;
 		if (good)
 			printf("NOTE wrong for the places %d %d %d %d: %d %d %d %d\n", places[0], places[1], places[2], places[3], g_state.Gamepad.sThumbLX,
@@ -231,6 +245,8 @@ static void check_switch_wireless()
 	static XINPUT_FEEDBACK feedback;
 	fake_switch_pad &one = g_switch_pads[0], &two = g_switch_pads[1];
 	two.wireless = 1;
+	/* Each stick has a two-byte validity mark followed by nine calibration
+	   bytes. Fill both records but mark only the right stick as valid. */
 	put_measures(two.players + 2, two.players + 13, switch_player);
 	two.players[11] = 0xb2;
 	two.players[12] = 0xa1;
@@ -282,9 +298,8 @@ static void check_switch_swapped(HANDLE pad)
 		buttons_are(0, 3, 0xff) && one.wrong == 0);
 }
 
-/* "switch": a pad on a cable, which says nothing until it is greeted, and one
-   without: what each is told before it plays, every button, direction and
-   stick place, the measures the pads tell of, and the motors */
+/* "switch" checks wired and wireless start-up, buttons, directions,
+   stick positions across the calibrated range, lamps and motors. */
 static int run_switch(const char *, void *library)
 {
 	if (!switch_pads_there(library))
@@ -348,7 +363,11 @@ static int run_switch_silent(const char *, void *library)
 		for (int i = 0; i < 4; i++)
 			two.place[i] = (unsigned short)places[i];
 		switch_keys(1, 0);
-		good = read_state(pad) && sticks_are(places[0] * 16 - 32768, places[1] * 16 - 32768, places[2] * 16 - 32768, places[3] * 16 - 32768) && good;
+		/* Short reports put each 12-bit position in the high bits of a
+		   16-bit value. No stick calibration applies. */
+		good = read_state(pad) && sticks_are(
+			places[0] * 16 - 32768, places[1] * 16 - 32768,
+			places[2] * 16 - 32768, places[3] * 16 - 32768) && good;
 	}
 	TEST_CHECK("XInputGetState", "and its sticks, up and right positive", good);
 	XInputClose(pad);
@@ -443,7 +462,8 @@ static void switch_end_checks()
 
 static void __cdecl switch_heard(int pad)
 {
-	/* (the last report of the two pads' is the second one's order) */
+	/* The final command returns the wireless pad to short reports.
+	   By then both pads have received their motor stops. */
 	if (pad == 1 && g_switch_pads[1].shortened && !g_switch_over)
 	{
 		g_switch_over = 1;

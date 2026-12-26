@@ -1,5 +1,5 @@
-/* What the computer's soldiers keep about each player: the seat that a player has just left, for one, and the last shot.
-   The game has room for two players in its saved memory, and the port for a third and a fourth behind it. */
+/* Check that the AI keeps a separate record and seat reservation for each campaign player.
+   The first two records occupy the original block. The extra two sit at the end of saved memory. */
 
 #include "game.h"
 #include "ai.h"
@@ -25,7 +25,7 @@ static void level_begins(long players)
 	soldiers.active = true;
 }
 
-static bool is_known_by_the_own_record(long number)
+static bool has_own_ai_record(long number)
 {
 	s_ai_player *record = ai_player_get(HANDLE(number));
 	return record == &g_ai_player_records[number] && record->player_index == HANDLE(number);
@@ -37,9 +37,10 @@ static void each_player_is_known()
 	{
 		level_begins(players);
 		for (long i = 0; i < players; ++i)
-			check(is_known_by_the_own_record(i), "each player has a record", 4, players);
+			check(has_own_ai_record(i), "each player has a record", 4, players);
 	}
-	/* the records are cleared before anybody is there, and the players come one by one */
+
+	/* Clear the AI records before anyone joins. The extra slots must be free when players join later. */
 	campaign_begin(4);
 	memset(others, 0, sizeof(others));
 	players_state()->player_count = 0;
@@ -49,7 +50,7 @@ static void each_player_is_known()
 		players_state()->player_count++;
 		ai_player_add(HANDLE(i));
 	}
-	check(is_known_by_the_own_record(2) && is_known_by_the_own_record(3), "also where they come one by one");
+	check(has_own_ai_record(2) && has_own_ai_record(3), "also where they come one by one");
 }
 
 static void a_seat_is_held_for_ten_seconds()
@@ -61,8 +62,8 @@ static void a_seat_is_held_for_ten_seconds()
 		s_ai_player *player = ai_player_get(HANDLE(i));
 		check(player && player->unit_index == HANDLE(MACHINE) && player->reserved_seat_index == 1,
 			"a seat is held for each player");
-		units[MACHINE].bounds_center.x = 50.0f;      /* the player walks away, which lets the time run */
-		for (long t = 0; t < 299; ++t)
+		units[MACHINE].bounds_center.x = 50.0f;      /* Put the vehicle far enough away for the timer to run. */
+		for (long t = 0; t < 10 * TEST_TICKS_PER_SECOND - 1; ++t)
 			ai_players_update_vehicles();
 		check(player && player->unit_index == HANDLE(MACHINE), "for ten seconds");
 		ai_players_update_vehicles();
@@ -70,12 +71,13 @@ static void a_seat_is_held_for_ten_seconds()
 	}
 }
 
-/* A game that was saved before the port had this holds zeros where the others are kept. */
+/* A two-player save can leave both extra records full of zeros. Searching them would
+   make ai_player_get(0) find a player who is absent. */
 static void with_two_players_the_others_do_not_exist()
 {
 	level_begins(2);
 	memset(others, 0, sizeof(others));
-	for (long t = 0; t < 30; ++t)
+	for (long t = 0; t < TEST_TICKS_PER_SECOND; ++t)
 		ai_players_update_vehicles();
 	ai_players_unit_deleted(0);
 	static s_ai_player zeros[2];

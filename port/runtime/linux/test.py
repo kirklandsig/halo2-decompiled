@@ -3,12 +3,11 @@
 
     python3 port/runtime/linux/test.py [CASE ...]
 
-check-pc.sh, the check of the PC, runs on made-up PCs (check_pc_checks.py;
-CASE: only the ones with these names, and nothing else of this test). play.sh,
-the game's start file, runs in every situation a player can start it in
-(play_checks.py), and make-report.sh with a made-up person's names in all it
-reads (report_checks.py). Every shell on this system out of SHELLS runs all of
-it. older_linux_checks.py is about the program itself on an older Linux.
+Run check-pc.sh on made-up PCs, play.sh with a stand-in game and make-report.sh
+with a made-up player's details. Repeat for each installed shell in SHELLS.
+Check the program's glibc requirements once (older_linux_checks.py).
+
+With CASE arguments, run only the named PC cases and the text checks.
 """
 
 import pathlib

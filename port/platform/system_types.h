@@ -1,6 +1,6 @@
 /* port: the base integer, handle, string and time types, status codes and
    error codes of the console's system services, as the game's code uses them.
-   Part of the platform layer's xtl.h; declarations only.
+   Part of the platform layer's xtl.h.
 
    Every value here was read from the game's own compiled code (the matched
    functions named beside it) or follows from how the game uses the name. */

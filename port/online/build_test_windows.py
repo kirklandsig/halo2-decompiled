@@ -1,17 +1,20 @@
-"""port/online/build_test_windows.py: build_test.py --windows: the native
-families and their tests as Windows programs.
+"""port/online/build_test_windows.py: build the offline, native networking
+and Windows host tests for build_test.py --windows.
 
-The game-side files are built for the probe's msvc target, the host files as
-port/link.py's Windows image builds them (the probe's WINDOWS_PORT_CC, and
-over the runtime's stand-in headers when a C or POSIX header is missing),
-with the runtime's host layer and the port's Windows start-up, linked by
-lld-link against import libraries made from the export lists of a folder of
-32-bit Windows DLLs (--windows-dlls, by default a Wine installation's). The
-test's stand-in for the sound library is built as a DLL beside the programs.
-The link map must show every name the game side shares with a system DLL
-defined by the port's own object, and none imported. With --wine the tests
-then run under Wine, in a prefix that needs no update (the probe's
-wine_ready(); nothing here starts or stops a Wine service).
+Compile the game files for the probe's msvc target. Compile the host files
+as port/link.py does, retrying with the runtime's stand-in headers if a
+C or POSIX header is missing.
+
+lld-link links the tests with the runtime's host layer and Windows start-up.
+The import libraries come from the exports of 32-bit Windows DLLs
+(--windows-dlls, by default Wine's). The stand-in sound DLL goes beside
+the tests.
+
+Check each link map. Where the game and a system DLL share a name, the
+port's own object must supply it and the program must not import it.
+
+With --wine, run the tests if the Wine prefix needs no update (wine_ready).
+This script neither starts nor stops Wine services.
 """
 import argparse
 import os
@@ -20,7 +23,7 @@ import subprocess
 
 from build_test import HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, name_rule, without_settings
 
-# what a real Windows PC does and Wine does not show, a program of its own over the host's parts
+# A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
 WINDOWS_TEST_SOURCE = "online_windows_test.c"
 # the test's stand-in for the system's multimedia library, a DLL
 # beside the test, and the system's name for each call it exports
@@ -40,7 +43,7 @@ WINDOWS_WAVE_EXPORTS = {
 # how long a test may run under Wine before the port's start-up ends it
 WINDOWS_SECONDS = 600
 
-# what this file takes from port/probe.py
+# Names that missing() checks for in port/probe.py before the build starts.
 FROM_THE_PROBE = ("windows_tools", "windows_dll_dir", "WINDOWS_PORT_CC", "WINDOWS_HOST_HEADERS", "WINDOWS_START",
                   "WINDOWS_START_LIBRARY", "WINDOWS_START_CC", "WINDOWS_ENTRY", "WINDOWS_LINK_FLAGS",
                   "WINDOWS_DECORATED_LIBRARIES", "wine_ready")
@@ -83,7 +86,8 @@ class WindowsBuild:
         rest = ["-c", os.path.join(HERE, src), "-o", obj]
         p, how = self.build.quiet(cc + rest), "the compiler's own headers"
         if p.returncode and re.search(r"'[\w./]+' file not found", p.stderr):
-            p, how = self.build.quiet(cc + ["-I" + self.probe.WINDOWS_HOST_HEADERS] + rest), "over " + self.probe.WINDOWS_HOST_HEADERS
+            p, how = self.build.quiet(
+                cc + ["-I" + self.probe.WINDOWS_HOST_HEADERS] + rest), "over " + self.probe.WINDOWS_HOST_HEADERS
         print("compile %s (Windows host, %s): exit %d" % (src, how, p.returncode))
         if (p.stdout + p.stderr).strip():
             print((p.stdout + p.stderr).strip()[-4000:])
@@ -91,8 +95,9 @@ class WindowsBuild:
         return p.returncode == 0
 
     def compile_runtime(self):
-        """The runtime's host layer, which gives the host files C's and POSIX's names, and the port's Windows start-up."""
-        layer = [("host layer, " + name, "port/runtime/" + name) for name in self.probe.load_runtime_test().WINDOWS_HOST_LAYER]
+        """Compile the C and POSIX host layer and the port's Windows start-up."""
+        layer = [("host layer, " + name, "port/runtime/" + name)
+                 for name in self.probe.load_runtime_test().WINDOWS_HOST_LAYER]
         for key, src in layer + [("start", self.probe.WINDOWS_START),
                                  ("start, " + self.library, self.probe.WINDOWS_START_LIBRARY[self.library])]:
             self.built[key] = os.path.join(self.folder, "runtime_" + os.path.basename(src)[:-2] + ".obj")
@@ -102,8 +107,8 @@ class WindowsBuild:
         self.host_layer = [self.built[key] for key, _ in layer]
         self.start = [self.built["start"], self.built["start, " + self.library]]
         if self.library == "ucrtbase":
-            # the host layer's print is made over a call this DLL lacks, which
-            # the compiler layer's runtime defines (port/runtime/test.py)
+            # The host layer calls _vsnprintf. ucrtbase.dll lacks it, so
+            # link the compiler runtime that supplies it (port/runtime/windows_tests.py).
             obj = os.path.join(self.folder, "compat_msvc_runtime.obj")
             cmd = self.probe.windows_runtime_command(argparse.Namespace(compat="port/compat"), obj)
             if not self.build.step("compile the compiler layer's runtime", [str(c) for c in cmd]):
@@ -133,8 +138,8 @@ class WindowsBuild:
         return [parts[1] for parts in lines if len(parts) == 2 and parts[0] == "U"]
 
     def check_names(self):
-        """The name rule on the objects. Keeps the game side's C names with their
-        argument bytes, and which object defines each."""
+        """Check that no host object refers to a C name defined by the game.
+        Save each name's argument byte count and defining object for the link checks."""
         self.own, self.owner = {}, {}
         for obj in self.game_side:
             for name in self.names(obj, True):
@@ -149,7 +154,9 @@ class WindowsBuild:
     # ---- the import libraries
 
     def import_library(self, name, decorated):
-        """(an import library made from a DLL's export list or None, the exports)."""
+        """Build an import library from the DLL's exports. decorated maps
+        names to argument byte counts for the @N suffix in the library.
+        Return (library path or None, set of original export names)."""
         dll = os.path.join(self.dll_dir, name + ".dll")
         if not os.path.exists(dll):
             return None, set()
@@ -163,9 +170,9 @@ class WindowsBuild:
         return (lib if p.returncode == 0 else None), set(exports)
 
     def make_libraries(self):
-        """The import libraries. In the system ones the standard calls the objects
-        define or import carry their argument bytes, as a Windows SDK's import library
-        has them. Keeps the names the game side shares with a system DLL."""
+        """Build the import libraries. For system DLLs, take argument byte
+        counts from game definitions and host imports. Save the names shared
+        by the game and system DLLs for check_map()."""
         decorated = dict(self.own)
         for obj in self.host_side + self.host_layer + [self.built[SERVER_SOURCE]] + self.start:
             for name in self.names(obj, False):
@@ -219,6 +226,7 @@ class WindowsBuild:
         # the test's sound library: its own copy of the host layer, no entry point
         exports = ["/EXPORT:%s=%s" % pair for pair in sorted(WINDOWS_WAVE_EXPORTS.items())]
         good = self.link(WINDOWS_WAVE_LIBRARY, [built[SERVER_SOURCE]] + self.host_layer, ["/DLL", "/NOENTRY"] + exports)
+        # The last host object is online_native_test_host.c. Only the native test needs it.
         port = self.host_side[:-1] + self.host_layer + self.game_side
         linked = []
         for name, objects in (("online_offline_test.exe", [built["online_offline_test.cpp"]]),

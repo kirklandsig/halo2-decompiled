@@ -1,6 +1,5 @@
-// port/compat/console_results/body_without_component.cpp: a body that lost its component in the step in which it came
-// to rest (src/havok_world.cpp). The console's code has this fault too: it reads the record 65,535 places into the
-// table, and what lies there decides whether the game goes on.
+// Check that a body requests a late update only while it has a component. A body can lose its component
+// as it comes to rest. The console masks the missing index to 0xffff and reads beyond the component pool.
 
 #include "../../../src/havok_world.cpp"
 #include "check.h"
@@ -16,7 +15,7 @@ void object_request_late_update(long object_index)
 
 static void port_test(void)
 {
-	/* room for the record that the index NONE stands for, as other data of the game lies there in play */
+	/* Put a live component at slot 0xffff so an unchecked lookup of NONE would request another update. */
 	static byte records[0x10000 * sizeof(s_havok_component)], place[sizeof(hkEntity)];
 	static s_havok_entity_property index;
 	static s_record_pool pool;
@@ -36,6 +35,7 @@ static void port_test(void)
 	havok_entity_request_late_update(body);
 	printf("a body with a component: %ld updates, of object %#lx\n", port_updates, port_updated);
 	port_check(port_updates == 1 && port_updated == 0x12340005, "its object is updated");
+
 	index.m_value.m_data = NONE;
 	havok_entity_request_late_update(body);
 	printf("a body without one: %ld updates more, of object %#lx\n", port_updates - 1, port_updated);

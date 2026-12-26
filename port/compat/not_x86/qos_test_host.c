@@ -1,5 +1,6 @@
-/* Let the real host code build and read both iovecs of each packet.
-   Only packets addressed to the bound port come back. */
+/* Simulate a socket and a clock for qos_test.cpp. The real host code
+   sends and receives the frame and body in separate buffers.
+   Queue only packets addressed to the bound port. */
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,15 +9,17 @@
 #include <netinet/in.h>
 #include "../../online/online_host.h"
 
+enum { packet_slots = 128, body_bytes = 1040, probe_port = 1002 };
+/* first and end count packets read and queued. Only the array indices wrap. */
 static unsigned now, first, end, bound;
 static int refuse;
 static struct packet
 {
 	struct sockaddr_in address;
 	struct port_net_frame frame;
-	unsigned char body[1040];
+	unsigned char body[body_bytes];
 	size_t length;
-} packets[128];
+} packets[packet_slots];
 
 void refuse_low_port(void) { refuse = 1; }
 void port_test_sleep(int milliseconds) { now += milliseconds; }
@@ -33,7 +36,7 @@ int __wrap_port_net_set_option(int s, int option, int value) { return 0; }
 int __wrap_port_net_bind(int s, const struct port_net_address *address)
 {
 	unsigned port = address->port[0] * 256u + address->port[1];
-	if (port == 1002 && refuse)
+	if (port == probe_port && refuse)
 	{
 		port_net_set_last(PORT_NET_ERROR_OTHER, EACCES);
 		return -1;
@@ -57,9 +60,9 @@ int __wrap_port_net_random(void *bytes, unsigned count)
 
 ssize_t __wrap_sendmsg(int s, const struct msghdr *message, int flags)
 {
-	struct packet *p = &packets[end % 128];
+	struct packet *p = &packets[end % packet_slots];
 	struct iovec *part = message->msg_iov;
-	if (end - first >= 128 || message->msg_iovlen != 2 || part[0].iov_len != sizeof(p->frame) ||
+	if (end - first >= packet_slots || message->msg_iovlen != 2 || part[0].iov_len != sizeof(p->frame) ||
 		part[1].iov_len > sizeof(p->body) || message->msg_namelen != sizeof(p->address))
 		abort();
 	memcpy(&p->address, message->msg_name, sizeof(p->address));
@@ -80,7 +83,7 @@ ssize_t __wrap_recvmsg(int s, struct msghdr *message, int flags)
 		errno = EAGAIN;
 		return -1;
 	}
-	p = &packets[first++ % 128];
+	p = &packets[first++ % packet_slots];
 	if (message->msg_iovlen != 2 || part[0].iov_len != sizeof(p->frame) ||
 		part[1].iov_len < p->length || message->msg_namelen < sizeof(p->address))
 		abort();

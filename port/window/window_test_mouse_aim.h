@@ -1,0 +1,224 @@
+/* port/window/window_test_mouse_aim.h: window_test.cpp checks how mouse
+   motion turns the view with direct mouse aiming on or off.
+   window_test_aim.cpp supplies one simulated player for mouse_look.cpp.
+   Each test frame reads the gamepad before applying the player's turn. */
+
+bool port_mouse_aims(long player_index);
+void port_mouse_look(long player_index, float *yaw_delta, float *pitch_delta);
+void aim_test_player(long port);
+void aim_test_far_player();
+void aim_test_update();
+void aim_test_zoom(float magnification);
+void aim_test_stun(float amount, float most);
+void aim_test_pause(bool paused);
+void aim_test_invert(long port, bool always, bool in_flight, bool flies);
+void aim_test_script(bool holds_view, unsigned long locks);
+unsigned long aim_test_locks();
+/* Return the actions recorded for scripts and clear them for the next check. */
+unsigned long aim_test_seen();
+
+/* Scripts record the view direction and the hand's vertical motion before
+   inversion. The four view bits also select directions a script can block. */
+enum
+{
+	SEEN_UP = 1 << 10, SEEN_DOWN = 1 << 11, SEEN_LEFT = 1 << 12, SEEN_RIGHT = 1 << 13,
+	SEEN_HAND_UP = 1 << 23, SEEN_HAND_DOWN = 1 << 24, WAITS_FOR_CONFIRM = 1 << 2
+};
+
+/* one pixel of motion at sensitivity 1, in radians */
+static const double AIM_PIXEL = 0.05 * 3.14159265358979 / 180;
+
+static double g_left, g_up; /* the turn so far */
+
+static void aim_picture()
+{
+	float yaw = 0, pitch = 0;
+	aim_test_update();
+	read_pad(g_pad);
+	port_mouse_look(0, &yaw, &pitch);
+	g_left += yaw;
+	g_up += pitch;
+}
+
+/* Compare the accumulated turn with the expected pixels right and down,
+   allowing for rounding. The game counts left and up as positive.
+   Clear both totals whether the comparison passes or fails. */
+static bool aim_turned(double right, double down)
+{
+	double x = g_left / AIM_PIXEL + right, y = g_up / AIM_PIXEL + down;
+	double room = 1e-5 * (1 + (right < 0 ? -right : right) + (down < 0 ? -down : down));
+	bool same = x < room && x > -room && y < room && y > -room;
+	if (!same)
+		printf("NOTE aim: %.5f right and %.5f down in place of %.5f and %.5f\n", -g_left / AIM_PIXEL,
+			-g_up / AIM_PIXEL, right, down);
+	g_left = g_up = 0;
+	return same;
+}
+
+/* Model one second of motion by spreading the total pixels right and down
+   over the given number of frames, with reports mouse events per frame. */
+static void aim_second(int right, int down, int pictures, int reports)
+{
+	int steps = pictures * reports, x = 0, y = 0;
+	for (int i = 1; i <= steps; i++)
+	{
+		int to_x = right * i / steps, to_y = down * i / steps;
+		push_motion(to_x - x, to_y - y);
+		x = to_x;
+		y = to_y;
+		if (i % reports == 0)
+			aim_picture();
+	}
+}
+
+static void mode_aim(bool on)
+{
+	struct port_window_status status;
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_window(LIBRARY_FOCUS_GAINED);
+	port_window_read_status(&status);
+	aim_test_player(status.port);
+	aim_picture();
+	if (!on)
+	{
+		TEST_CHECK("aim", "not asked for: nobody aims with the mouse", !port_mouse_aims(0));
+		present_test_frame();
+		host_usleep(30000);
+		push_motion(30, 15);
+		aim_picture();
+		TEST_CHECK("aim", "not asked for: the mouse is the right stick and turns nothing beside it",
+			aim_turned(0, 0) && g_state.Gamepad.sThumbRX > 9000 && g_state.Gamepad.sThumbRY < -9000);
+		TEST_CHECK("aim", "not asked for: the scripts have seen no look of the mouse's own", aim_test_seen() == 0);
+		return;
+	}
+	TEST_CHECK("aim", "the player of the window's port aims with the mouse", port_mouse_aims(0));
+
+	/* The same total motion gives the same turn at either frame rate.
+	   Fivefold zoom reduces the turn to one fifth. */
+	static const int paces[2] = { 30, 60 };
+	for (int i = 0; i < 2; i++)
+	{
+		int pictures = paces[i];
+		char what[160];
+		aim_second(37, -11, pictures, 1);
+		host_snprintf(what, sizeof(what), "%d pictures a second: a slow hand's 37 right and 11 up turn just that", pictures);
+		TEST_CHECK("aim", what, aim_turned(37, -11));
+		aim_second(-12007, 3001, pictures, 8);
+		host_snprintf(what, sizeof(what),
+			"%d pictures a second: a quick hand's 12,007 left and 3,001 down too, in 8 reports a picture",
+			pictures);
+		TEST_CHECK("aim", what, aim_turned(-12007, 3001));
+		aim_test_zoom(5);
+		aim_second(1000, 500, pictures, 2);
+		host_snprintf(what, sizeof(what), "%d pictures a second: zoomed five times, a fifth of the angle", pictures);
+		TEST_CHECK("aim", what, aim_turned(200, 100));
+		aim_test_player(status.port);
+	}
+	aim_test_stun(0.5f, 0.8f);
+	aim_second(1000, 500, 30, 2);
+	TEST_CHECK("aim", "half stunned, where that takes four fifths at most: three fifths of the angle, as with the stick",
+		aim_turned(600, 300));
+	aim_test_player(status.port);
+	TEST_CHECK("aim", "and the right stick stands still all the while", sticks_are(0, 0, 0, 0));
+
+	/* A turn consumes the motion from one gamepad read. The next read
+	   discards any unused motion, as does losing focus. */
+	push_motion(40, 0);
+	aim_picture();
+	float yaw = 0, pitch = 0;
+	port_mouse_look(0, &yaw, &pitch);
+	TEST_CHECK("aim", "a picture's motion is given once", yaw == 0 && pitch == 0 && aim_turned(40, 0));
+	push_motion(900, 0);
+	read_pad(g_pad);
+	push_motion(7, 0);
+	aim_picture();
+	TEST_CHECK("aim", "the motion of a read that turned no view (a menu, a loading) is gone at the next",
+		aim_turned(7, 0));
+	push_motion(300, 0);
+	push_window(LIBRARY_FOCUS_LOST);
+	push_motion(300, 0);
+	push_window(LIBRARY_FOCUS_GAINED);
+	aim_picture();
+	TEST_CHECK("aim", "motion before the focus was lost, and at another program's window, turns nothing",
+		aim_turned(0, 0));
+
+	/* when the game lets nobody turn */
+	aim_test_pause(true);
+	push_motion(50, 50);
+	aim_picture();
+	aim_test_pause(false);
+	aim_picture();
+	TEST_CHECK("aim", "a pause: no turn, and none of it afterwards", aim_turned(0, 0));
+	aim_test_script(true, 0);
+	aim_test_seen();
+	push_motion(50, 50);
+	aim_picture();
+	aim_test_script(false, 0);
+	TEST_CHECK("aim", "a script that holds the view still: no turn", aim_turned(0, 0) && aim_test_seen() == 0);
+	aim_test_script(false, SEEN_LEFT | SEEN_DOWN | WAITS_FOR_CONFIRM);
+	push_motion(-20, 20);
+	aim_picture();
+	bool blocked = aim_turned(0, 0);
+	push_motion(20, -20);
+	aim_picture();
+	TEST_CHECK("aim", "a script that blocks left and down: neither, but right and up", blocked && aim_turned(20, -20));
+	TEST_CHECK("aim", "and the button it waits to be let go of is still waited for",
+		aim_test_locks() == (SEEN_LEFT | SEEN_DOWN | WAITS_FOR_CONFIRM));
+	aim_test_script(false, 0);
+	aim_test_seen();
+	push_motion(5, -5);
+	aim_picture();
+	TEST_CHECK("aim", "a lesson that waits for a look sees one up and right", aim_turned(5, -5) &&
+		aim_test_seen() == (SEEN_UP | SEEN_RIGHT | SEEN_HAND_UP));
+
+	/* Check vertical inversion for all movement and for flight alone.
+	   Scripts still see which way the hand moved. */
+	aim_test_invert(status.port, true, false, false);
+	push_motion(0, 30);
+	aim_picture();
+	TEST_CHECK("aim", "the game's own setting turns up and down round, and a lesson still sees the hand's way",
+		aim_turned(0, -30) && aim_test_seen() == (SEEN_UP | SEEN_HAND_DOWN));
+	aim_test_invert(status.port, false, true, false);
+	push_motion(0, 30);
+	aim_picture();
+	bool on_foot = aim_turned(0, 30);
+	aim_test_invert(status.port, false, true, true);
+	push_motion(0, 30);
+	aim_picture();
+	TEST_CHECK("aim", "turned round for flight alone: on foot not, in flight yes", on_foot && aim_turned(0, -30));
+
+	/* the keys of the right stick, and a player at another gamepad */
+	push_key(KEY_L, true);
+	push_motion(10, 0);
+	aim_picture();
+	TEST_CHECK("aim", "a key of the right stick still pushes it, beside the mouse's turn", aim_turned(10, 0) &&
+		sticks_are(0, 0, 32767, 0));
+	push_key(KEY_L, false);
+	aim_test_player(status.port + 1);
+	push_motion(10, 0);
+	aim_picture();
+	TEST_CHECK("aim", "a player at another gamepad is not turned by the mouse", !port_mouse_aims(0) &&
+		aim_turned(0, 0));
+	aim_test_player(status.port);
+	aim_test_far_player();
+	TEST_CHECK("aim", "nor is a player of another PC, or none", !port_mouse_aims(0) && !port_mouse_aims(-1));
+}
+
+/* sensitivity 2.5, and the mouse's y turned round by the player's own map */
+static void mode_aim_map()
+{
+	struct port_window_status status;
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	push_window(LIBRARY_FOCUS_GAINED);
+	port_window_read_status(&status);
+	aim_test_player(status.port);
+	aim_picture();
+	push_motion(100, 40);
+	aim_picture();
+	TEST_CHECK("aim", "the mouse's speed is the measure, and mousey~ in a map turns up and down round",
+		aim_turned(250, -100));
+}

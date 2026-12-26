@@ -1,18 +1,17 @@
-/* port/graphics/vulkan/device.h: the chosen card opened: what the backend asks
-   of its driver, what it does without where the driver has it not, and the
-   command buffers, fences and render passes every frame needs.
+/* port/graphics/vulkan/device.h: open a Vulkan device, choose its features and formats,
+   and create the command buffers, fences and render passes shared by all frames.
 
-   Vulkan 1.0 is enough, with nothing the specification does not promise every
-   card. README.md, "What it asks of the card", lists what is used beyond that. */
+   Vulkan 1.0 is enough. See "What it asks of the card" in ../README.md for optional
+   features and their fallbacks. */
 
 #define PORT_VK_COLOUR_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
 #define PORT_VK_DEPTH_USES (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | \
 	VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)
 
-/* whether the card makes an image of this format and kind, all of these uses in
-   one, this size and so many levels and layers. A driver asked for one it does
-   not make need not refuse it */
+/* Check the format, type and all requested uses together, then check the size,
+   mip levels and array layers against the reported limits. Assume support
+   if the query is unavailable. */
 static int port_vk_image_kind_fits(uint32_t format, uint32_t type, VkFlags flags, VkFlags usage, VkExtent3D const *size,
 	uint32_t levels, uint32_t layers)
 {
@@ -29,21 +28,20 @@ static int port_vk_image_fits(uint32_t format, VkFlags usage, VkExtent3D const *
 	return port_vk_image_kind_fits(format, VK_IMAGE_TYPE_2D, 0, usage, size, levels, layers);
 }
 
-/* an image, where the card makes such a one; 1 when it did */
+static int port_vk_hung;                 /* (commands.h) */
+
+/* an image, where the card makes such a one; 1 when it did. A device that hangs
+   is not asked: the wait for what was let go to make room may have shown it */
 static int port_vk_image_make(VkImageCreateInfo const *info, VkImage *image)
 {
-	return port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent, info->mipLevels,
-		info->arrayLayers) &&
+	return !port_vk_hung && port_vk_image_kind_fits(info->format, info->imageType, info->flags, info->usage, &info->extent,
+		info->mipLevels, info->arrayLayers) &&
 		vkCreateImage(port_vk_device, info, NULL, image) == VK_SUCCESS;
 }
 
-/* Layers: libraries that the loader puts between the game and the card's
-   driver, most of them another program's: an overlay, a recorder, a change of
-   the picture. One that fails takes the game with it, at the first calls
-   below, and the fault says nothing of where it came from. So the log names
-   those the loader lists, before the first of these calls. The drivers' own
-   and the interface's makers' are left out: they come with a PC, not by its
-   owner's hand */
+/* An overlay or recorder can fail between the game and the driver during startup.
+   Before creating the instance, log the layers the loader lists, skipping known
+   vendor and Khronos prefixes. The list includes layers that may be inactive. */
 static void port_vk_layers_say(void)
 {
 	static char const *const makers[] = { "VK_LAYER_MESA_", "VK_LAYER_NV_", "VK_LAYER_AMD_", "VK_LAYER_INTEL_",
@@ -97,14 +95,10 @@ static VkResult port_vk_instance_make(VkInstance *instance, int *version_11)
 	return vkCreateInstance(&info, NULL, instance);
 }
 
-/* Whether the card shades the lighter way (README.md, "The lighter way").
-   HALO2_PORT_VULKAN_LIGHT: 1 so, 0 the exact way. Unset: so on a small chip of
-   a phone, by three things the card says of itself. It has memory that lies in
-   its tiles alone: a chip that draws tile by tile. Its shaders have no 64-bit
-   integers, and they work on fewer than 64 pixels at once (or its driver is too
-   old to say): a fast phone's chip may lack the first too, but works on more.
-   The game was seen to wait 390 ms for a level's picture on such a small one,
-   and 1 ms on a fast one */
+/* HALO2_PORT_VULKAN_LIGHT selects lighter shading with 1 and exact shading with 0.
+   Otherwise choose lighter shading for a small phone chip by three signs together:
+   lazily allocated memory, no 64-bit shader integers and a subgroup size below 64
+   or unavailable. See "The lighter way" in ../README.md. */
 static void port_vk_light_choose(void)
 {
 	char const *asked = getenv("HALO2_PORT_VULKAN_LIGHT");
@@ -128,12 +122,10 @@ static void port_vk_light_choose(void)
 			"graphics: the lighter way of shading, for a phone's small chip (HALO2_PORT_VULKAN_LIGHT=0: the exact one)");
 }
 
-/* The depth buffer's format: a 24-bit depth and an 8-bit stencil as the
-   device's word has them, or else a floating-point depth (the word's depth as
-   a fraction). Every card has one of the two; with neither the depth buffer
-   stays in memory. HALO2_PORT_VULKAN_DEPTH_FLOAT=1: the second where the card
-   has both, to draw as one without the first does. The lighter way takes the
-   second first, as its depths need a float (port_vulkan_depth_over) */
+/* Prefer 24-bit depth with an 8-bit stencil. Try floating-point depth first
+   for HALO2_PORT_VULKAN_DEPTH_FLOAT=1 or lighter shading, which can store
+   reciprocal depth in a float (port_vulkan_depth_over). Try the other format
+   if the first fails. Leave port_vk_depth_format zero if neither fits. */
 static void port_vk_depth_choose(void)
 {
 	static uint32_t const formats[2] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT };
@@ -151,12 +143,11 @@ static void port_vk_depth_choose(void)
 	port_shader_depth_float(port_vk_depth_float);
 }
 
-/* Whether the shaders may read the target in the order pixels are drawn: its
-   colour (they then blend themselves, in the software path's steps) and its
-   depth (they then test it early). It is an extension, under one of two names,
-   and each of the two reads is a feature of its own. HALO2_PORT_VULKAN_HOST_BLEND
-   leaves both off, HALO2_PORT_VULKAN_DEPTH_READ=0 the second. Returns the
-   extension's name; NULL: neither, and the card's own unit blends */
+/* Request ordered colour reads for shader blending. Only then request ordered
+   depth reads for early depth tests. Lighter shading and HALO2_PORT_VULKAN_HOST_BLEND
+   disable both. HALO2_PORT_VULKAN_DEPTH_READ=0 disables depth reads alone.
+   Return the supported extension name and fill reads with the features to enable,
+   or return NULL to use the card's blend unit. */
 static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT *reads)
 {
 	static char const *const names[2] = { "VK_EXT_rasterization_order_attachment_access",
@@ -186,7 +177,8 @@ static char const *port_vk_ordered_ask(VkPhysicalDeviceRasterizationOrderAttachm
 	reads->sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT;
 	features_of(port_vk_physical, &features);
 	port_vk_blend_reads = reads->rasterizationOrderColorAttachmentAccess &&
-		port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, &largest, 1, 1);
+		port_vk_image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_VK_COLOUR_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
+			&largest, 1, 1);
 	port_vk_depth_reads = port_vk_blend_reads && reads->rasterizationOrderDepthAttachmentAccess &&
 		!(depth && !strcmp(depth, "0")) && port_vk_depth_format &&
 		port_vk_image_fits(port_vk_depth_format, PORT_VK_DEPTH_USES | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, &largest, 1, 1);
@@ -216,9 +208,8 @@ static int port_vk_device_open(void)
 	wanted.words[PORT_VK_FEATURE_SAMPLER_ANISOTROPY] = (VkBool32)port_vk_slants;
 	wanted.words[PORT_VK_FEATURE_DEPTH_CLAMP] = (VkBool32)port_vk_clamps;
 #ifdef __ANDROID__
-	/* Every card has it, and it costs time. No read passes a buffer's end
-	   (each range handed to a card is bounded first), so a PC's card is not
-	   asked for it; a phone is, until some have shown that they need it not */
+	/* Request robust buffer access on Android as an extra check.
+	   Other builds rely on the range checks before submission to avoid its cost. */
 	wanted.words[PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS] = 1;
 #endif
 	memset(&queue, 0, sizeof(queue));
@@ -242,8 +233,7 @@ static int port_vk_device_open(void)
 		return port_vulkan_fail(port_vk_refused("the Vulkan device could not be opened", opened));
 	vkGetDeviceQueue(port_vk_device, port_vk_queue_family, 0, &port_vk_queue);
 	vkGetPhysicalDeviceMemoryProperties(port_vk_physical, &port_vk_memory);
-	/* two kinds of memory phones have are for nothing here: one that only a
-	   target that is never kept may lie in, and one for protected films */
+	/* The images outlive their render passes. Exclude transient tile memory and protected memory. */
 	port_vk_kinds_usable = 0;
 	for (k = 0; k < port_vk_memory.memoryTypeCount && k < 32; k++)
 		if (!(port_vk_memory.memoryTypes[k].propertyFlags &
@@ -284,19 +274,13 @@ static int port_vk_submits_make(void)
 	return vkCreateFence(port_vk_device, &fence, NULL, &port_vk_idle_fence) == VK_SUCCESS || port_vulkan_fail("no fence");
 }
 
-/* A render pass on the target's colour image, on the depth buffer's, or on
-   both, by what it does with each when it starts (PORT_VK_ABSENT and the
-   others, state.h). With port_vk_blend_reads the colour is an input attachment
-   too (in the general layout, which both uses need), and with
-   port_vk_depth_reads the depth beside it.
+/* Create one render pass. colour and depth each specify whether the attachment
+   is absent, loaded or cleared at the start (state.h). Attachments that the
+   shader also reads use the general layout during the subpass.
 
-   The order with the commands before and after it: without it the card may
-   start a pass, with the change of layout the pass itself makes, while an
-   earlier pass still draws into the same images or the barrier before the pass
-   is still at work, and a tile of the last draws may be missing or an earlier
-   depth be tested. Everything before that writes the attachments comes first (a
-   barrier's change of layout ends at these stages too, port_vk_layout), and the
-   pass's writes before whatever follows */
+   The two external dependencies order the pass against earlier and later uses
+   of its attachments. Earlier writes and layout changes must finish before the
+   pass uses the images, and later accesses must see the pass's writes. */
 static int port_vk_pass_make(int colour, int depth)
 {
 	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
@@ -389,6 +373,11 @@ static int port_vk_passes_make(void)
 	return 1;
 }
 
+/* the backend's start on one card: the loader, an instance, the card, the device
+   on it and what every frame needs. 0, and the reason in port_vk_why, where that
+   card cannot be used */
+/* Try one card. Return 1 when ready to draw, or 0 so port_vulkan_start can
+   release partial resources and try another card if one remains. */
 static int port_vulkan_start_one(void)
 {
 	VkExtent3D const largest = { PORT_HOST_VIEWPORT_HALF, PORT_HOST_VIEWPORT_HALF, 1 };
@@ -412,8 +401,9 @@ static int port_vulkan_start_one(void)
 	if (!port_vk_passes_make())
 		return port_vulkan_fail("no render pass");
 #ifdef PORT_VK_ROOM_WATCH
-	/* the window's watch asks the driver (port_vulkan_room), and has it hold
-	   a piece back at once where it already watches */
+	/* where the processor draws, the window's watch over the addresses asks
+	   the driver too, and has it hold a piece back at once where it already
+	   watches (memory.h) */
 	port_window_room_driver(port_vk_processor ? port_vulkan_room : NULL);
 #endif
 	return 1;

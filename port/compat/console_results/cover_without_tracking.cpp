@@ -1,5 +1,5 @@
-// port/compat/console_results/cover_without_tracking.cpp: an actor in cover whose target is there and has no tracking
-// record (src/actor_behavior_cover_regroup.cpp). The console's code reads past the record.
+// Check that an actor in cover keeps its weapon lowered and uses the aim-while-moving mode
+// when its target has no tracking record.
 
 #include "../../../src/actor_behavior_cover_regroup.cpp"
 #include "check.h"

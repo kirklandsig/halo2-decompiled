@@ -140,7 +140,7 @@ static struct port_checks_heap_noted *port_checks_heap_of(struct port_checks_hea
 	uintptr_t base, end;
 	int i, name;
 	port_checks_settings();
-	if (!port_checks_heap_mode || !heap || heap->signature != PORT_CHECKS_HEAP_SIGNATURE || heap->debug_headers)
+	if (!port_checks_heaps_on || !heap || heap->signature != PORT_CHECKS_HEAP_SIGNATURE || heap->debug_headers)
 		return NULL;
 	for (i = 0; i < port_checks_heap_count; i++)
 		if (port_checks_heaps[i].heap == heap)

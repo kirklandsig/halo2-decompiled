@@ -1,11 +1,9 @@
-/* port/runtime/game_waits.c: the time the game's thread spends in its waiting
-   loops, by what the thread that does the file work had in hand.
+/* port/runtime/game_waits.c: measure how long the game thread waits in
+   polling loops. Group the elapsed time by the kind of work the file
+   thread is doing. Also count the CPU time these loops consume.
 
-   Every such loop gives up the processor once a turn (SwitchToThread). A wait
-   is a row of these calls from one place, each soon after the one before. It
-   counts from its first call to its last: what lies outside is the look at a
-   flag. A turn costs four looks at a clock, and only a thread that has nothing
-   to do pays them. */
+   A wait starts at the first SwitchToThread call. Further calls from the
+   same site belong to that wait while the gaps stay short. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -18,15 +16,13 @@
 #include "game_waits.h"
 #include "monotonic.h"
 
-/* Two calls from one place further apart than this are two waits: what lies
-   between them is work, such as an update of the sounds, or a pause. */
+/* A longer gap between the end of one call and the start of the next
+   begins a new wait. The gap itself may include work such as a sound update. */
 #define PORT_WAIT_GAP_NS 1000000u
-/* The file thread has nothing in hand for a moment between two pieces of one
-   file. For so long the wait keeps the name it has. */
+/* Keep the last kind of file work across short gaps between pieces of a file. */
 #define PORT_WORK_GAP_NS 5000000u
-/* A wait of two turns that has lasted so long is one that a player may see. The
-   loading screen gives up the processor once and then sleeps or draws: that is
-   a wait of one turn, for the copy of its map. */
+/* A long wait needs at least two turns and this much elapsed time.
+   The loading screen can yield once before sleeping or drawing a frame. */
 #define PORT_WAIT_LONG_US 2000u
 
 static __thread int port_waits_mine; /* set on the game's thread */
@@ -43,8 +39,8 @@ static struct
 	uint64_t unnamed;   /* the wait's time before the file thread came to anything */
 } port_wait;
 
-/* the same for the file thread to look at (port_game_waits_long). The stamps
-   are microseconds of which only the difference counts */
+/* The file thread reads this summary in port_game_waits_long.
+   Timestamps are in microseconds. Only differences between them matter. */
 static struct
 {
 	uint32_t begun, last;
@@ -88,12 +84,15 @@ void port_wait_turn(const void *place)
 		__atomic_store_n(&port_wait_shown.turns, 0, __ATOMIC_RELAXED);
 		port_show(&port_wait_shown.begun, now);
 	}
+
+	/* The file thread only needs to distinguish one turn from two or more. */
 	if (port_wait_shown.turns < 2)
 		__atomic_store_n(&port_wait_shown.turns, port_wait_shown.turns + 1, __ATOMIC_RELAXED);
 	__atomic_store_n(&port_wait_shown.in_turn, 1, __ATOMIC_RELEASE);
 	sched_yield();
 	work = __atomic_load_n(&port_work_now, __ATOMIC_RELAXED);
-	/* (first, as Windows may take long to say it, and the next turn is near) */
+	/* Read CPU time before the elapsed-time clock. A slow CPU-time query
+	   on Windows would otherwise count towards the gap before the next turn. */
 	own = port_own_ns();
 	port_waits.own_ns += own - port_wait.last_own;
 	port_wait.last_own = own;
@@ -104,8 +103,9 @@ void port_wait_turn(const void *place)
 		port_wait.work_seen = now;
 	}
 	port_waits.ns[port_wait.work] += now - port_wait.last;
-	/* A wait for a file begins before the file thread does. That time is the
-	   file's too */
+
+	/* The game may start waiting before the file thread starts work.
+	   Once we see the work, move the unassigned time into its category. */
 	if (port_wait.work == PORT_WORK_NONE)
 		port_wait.unnamed += now - port_wait.last;
 	else
@@ -122,7 +122,8 @@ void port_wait_turn(const void *place)
 int port_game_waits_long(void)
 {
 	const int in_turn = __atomic_load_n(&port_wait_shown.in_turn, __ATOMIC_ACQUIRE);
-	const uint32_t begun = __atomic_load_n(&port_wait_shown.begun, __ATOMIC_RELAXED), now = (uint32_t)(port_monotonic_ns() / 1000u);
+	const uint32_t begun = __atomic_load_n(&port_wait_shown.begun, __ATOMIC_RELAXED),
+		now = (uint32_t)(port_monotonic_ns() / 1000u);
 	if (__atomic_load_n(&port_wait_shown.turns, __ATOMIC_RELAXED) < 2 || now - begun < PORT_WAIT_LONG_US)
 		return 0;
 	/* (between two turns it looks at its flag, for a moment) */
@@ -144,6 +145,6 @@ void port_work_end(void)
 void PORT_HOST_CALL port_host_game_waits(struct port_game_waits *out)
 {
 	port_waits_mine = 1;
-	port_wait.unnamed = 0; /* what was told does not change its name */
+	port_wait.unnamed = 0; /* Keep time already reported in its original category. */
 	*out = port_waits;
 }

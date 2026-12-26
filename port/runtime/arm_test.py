@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """port/runtime/arm_test.py: the runtime's tests (port/runtime/test.py) as programs for ARM Linux.
 
-    python3 port/runtime/arm_test.py [--arm64] [FAMILY...]      # clock_threads files ...: a test's file without _test.cpp
+    python3 port/runtime/arm_test.py [--arm64] [FAMILY...]
 
-Each family is a game object, made as the whole game's are for ARM (port/probe.py's arm target), that calls the runtime's
-C code: so they show that the two agree on how numbers, structures, text and functions go from one to the other. test.py
-does the work; its compile and link commands are turned to ARM here, and each program is started through the emulator.
-The family msvc_runtime is port/compat's own test of the console's C runtime.
+A family is a test filename without _test.cpp, for example clock_threads or files.
+msvc_runtime selects port/compat's tests of the console's C runtime.
 
-Left out, with the reason: LEFT_OUT. Needs what port/compat/not_x86/README.md names. The exit status is 0 when every
-family passes."""
+This script adapts test.py's build commands for ARM Linux. It compiles each test as game code
+to check that the game and the runtime agree on how to pass data and call functions.
+The default target is 32-bit ARM. --arm64 keeps four-byte game addresses on 64-bit ARM.
+The tests run under an emulator unless the host runs the 32-bit programs directly.
+
+LEFT_OUT lists the skipped tests and the reasons. See port/compat/not_x86/README.md for prerequisites.
+The exit status is 0 if every family run passes."""
 
 import argparse
 import concurrent.futures
@@ -53,7 +56,8 @@ class ArmTools:
         self.link_arm = load("link_arm", "port/compat/not_x86/link_arm.py")
         self.probe, self.plain_run = tools.load_probe(), tools.run
         if arm64:
-            target, self.cc, self.link_words, self.start = load("answers", "port/compat/not_x86/same_answers.py").KINDS["arm64-32"]
+            target, self.cc, self.link_words, self.start = load(
+                "answers", "port/compat/not_x86/same_answers.py").KINDS["arm64-32"]
         else:
             target, self.cc, self.link_words, self.start = "arm", x86.ARM_CC, [], x86.arm_run()
         self.settings = self.probe.settings(target=target, cc="cdecl")
@@ -84,18 +88,19 @@ class ArmTools:
 
     def host_command(self, cmd, flags, log, more):
         words = [word for word in cmd[1:] if not word.startswith("--target") and word not in PC_FLAGS]
-        return self.plain_run([cmd[0], *flags, "-ffp-contract=off", "-Wno-ignored-attributes", "-Iport/compat/not_x86", *words],
-                              log, **more)
+        return self.plain_run([cmd[0], *flags, "-ffp-contract=off", "-Wno-ignored-attributes",
+                               "-Iport/compat/not_x86", *words], log, **more)
 
     def link(self, cmd, log, more):
-        """A program: its objects by names a linker takes, and a script in its place that starts it in the emulator."""
+        """Link the ARM program, rename it with a .arm suffix and leave a launcher at the path test.py runs."""
         program = os.path.abspath(cmd[cmd.index("-o") + 1])
         if self.arm64:
             if not any("msvc_runtime.o" in word for word in cmd):
                 cmd.append(str(self.out / "msvc_runtime.o"))
             if Path(program).name == "gamepad_test":
                 cmd += ["-Wl,--wrap=stat64", "port/compat/not_x86/gamepad_test_host.c"]
-            cmd += [str(self.out / "low_memory.o"), str(self.out / "host_test.o"), "-Wl,--wrap=pthread_create", "-lgcc_s",
+            cmd += [str(self.out / "low_memory.o"), str(self.out / "host_test.o"),
+                    "-Wl,--wrap=pthread_create", "-lgcc_s",
                     *self.link_words]
         cmd = [self.renamed(word) if word.endswith(".o") else word for word in cmd]
         done = self.host_command(cmd, self.cc, log, more)
@@ -109,8 +114,9 @@ class ArmTools:
         return done
 
     def renamed(self, obj):
-        """a copy of the object with ~ for @ in its names: a linker takes what follows @@ for a version, and two
-        functions of one name and other parameters would become one"""
+        """Return the original object path or the path to a modified copy.
+        Replace @ with ~ in symbols so the linker cannot read part of an overloaded function's name
+        as a version. ARM64 game objects also need the constructor changes in GAME_COPY."""
         text = subprocess.run([self.link_arm.tool("llvm-nm"), "-P", obj], capture_output=True, text=True).stdout
         names = sorted({line.split()[0] for line in text.splitlines() if "@" in line.split()[0]})
         # (a game object's list of constructors has entries of 4 bytes, the C library's its own)
@@ -125,15 +131,17 @@ class ArmTools:
 
     def common_objects(self, log):
         """what every 64-bit program is linked with"""
-        for source in ("compat/msvc_runtime", "compat/not_x86/low_memory", "compat/not_x86/host_test") if self.arm64 else ():
-            done = self.run(["clang", "-O2", "-c", "port/" + source + ".c", "-o", self.out / (Path(source).name + ".o")], log)
+        for source in ("compat/msvc_runtime", "compat/not_x86/low_memory",
+                       "compat/not_x86/host_test") if self.arm64 else ():
+            done = self.run(["clang", "-O2", "-c", "port/" + source + ".c",
+                             "-o", self.out / (Path(source).name + ".o")], log)
             if done.returncode:
                 sys.exit(done.stderr)
 
     def console_runtime(self, level, log):
-        """port/compat's own test of the console's C runtime: casts, moves of vectors at any address, the text and the
-        number calls. At -O0 every cast is made at run time; at -O2 the compiler joins moves. (the checks that pass, what
-        went wrong)"""
+        """Build and run the C runtime tests at the requested optimization level.
+        -O0 exercises casts at run time. -O2 lets the compiler combine vector moves.
+        Return (checks passed, error message), with an empty message on success."""
         stem = str(self.out / ("msvc_runtime_test" + level))
         library = stem + ".msvc_runtime.o"
         done = self.game_object(RUNTIME_TEST, stem + ".o", level, log)
@@ -155,7 +163,8 @@ def report(name, outcome):
     """a family's lines: how many of its checks pass"""
     results = outcome.results
     print("%s: %s, %d checks%s" % (name, "passes" if outcome.fine() else "FAILS", results.count,
-                                   "" if outcome.fine() or results.bad else " (built %s, status %s)" % (outcome.built, outcome.status)))
+                                   "" if outcome.fine() or results.bad else
+                                   " (built %s, status %s)" % (outcome.built, outcome.status)))
     for line in ["  " + note for note in outcome.notes] + results.failures():
         print(line)
     return results.passed
@@ -197,12 +206,14 @@ def main():
         sys.exit("runtime: %s" % failed)
     passed, wrong = 0, []
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        families = {name: pool.submit(tests.run_family, name, test, runtime, log) for name, test in chosen if test not in LEFT_OUT}
+        families = {name: pool.submit(tests.run_family, name, test, runtime, log)
+                    for name, test in chosen if test not in LEFT_OUT}
         for level, going in [(level, pool.submit(arm.console_runtime, level, log)) for level in levels]:
             count, problem = going.result()
             passed += count
             wrong += [level] if problem else []
-            print("the console's C runtime at %s: %s" % (level, "FAILS, " + problem if problem else "passes, %d checks" % count))
+            print("the console's C runtime at %s: %s" % (
+                level, "FAILS, " + problem if problem else "passes, %d checks" % count))
         for name, test in chosen:
             if test in LEFT_OUT:
                 print("%s: left out: %s" % (name, LEFT_OUT[test]))

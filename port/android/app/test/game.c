@@ -1,3 +1,5 @@
+/* Stand in for the game while Test.java exercises the JNI bridge.
+   Check incoming settings and pad state, and supply a fixed run and log. */
 #include "app.h"
 #include <assert.h>
 #include <stdio.h>
@@ -24,7 +26,8 @@ int port_start(const struct port_setting_pair *files, size_t count)
 struct port_progress port_status(void) { return status; }
 int port_film(int tap)
 {
-	/* The first tap crosses the delay. The next starts a film. */
+	/* The first tap reaches the two-second wait for the preparation
+	   message. The next starts a film, which hides the message. */
 	if (tap)
 	{
 		film = status.nanoseconds == 3000000000;
@@ -32,8 +35,21 @@ int port_film(int tap)
 	}
 	return status.state == PORT_RUNNING && film;
 }
-int port_pause(void) { assert(status.state == PORT_RUNNING); status.state = PORT_PAUSED; return 0; }
-int port_resume(void) { assert(status.state == PORT_PAUSED); status.state = PORT_RUNNING; return 0; }
+
+int port_pause(void)
+{
+	assert(status.state == PORT_RUNNING);
+	status.state = PORT_PAUSED;
+	return 0;
+}
+
+int port_resume(void)
+{
+	assert(status.state == PORT_PAUSED);
+	status.state = PORT_RUNNING;
+	return 0;
+}
+
 int port_stop(void)
 {
 	assert(status.state == PORT_RUNNING);
@@ -61,6 +77,7 @@ struct port_motors port_rumble(unsigned slot)
 	return (struct port_motors){0, connected ? 65535 : 0};
 }
 
+/* Mix private paths and an email address with diagnostics the report should keep. */
 void port_last(char *text, size_t size)
 {
 	snprintf(text, size, "Private user\nport link: game data: /Private user/maps\ngraphics: /Private/file\n"

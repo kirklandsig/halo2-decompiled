@@ -1,13 +1,12 @@
-// port/compat/console_results/angles_of_a_direction.cpp: a direction's two angles
-// (src/quaternion_and_segment_math.cpp).
+// Check the pitch returned for six directions. The square root must reach the arc tangent without rounding to a
+// float.
 
 #include "../../../src/quaternion_and_segment_math.cpp"
 #include "check.h"
 
 static void port_test(void)
 {
-	/* a direction, and its angle above the horizon: the root under the angle
-	   reaches the arc tangent without being rounded to a real */
+	/* Each row holds x, y, z and the expected pitch. */
 	static unsigned long const directions[][4] =
 	{
 		{ 0x3f6288d8, 0x3ef5a7f9, 0x3f583afb, 0x3f32b90f },

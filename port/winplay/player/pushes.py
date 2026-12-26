@@ -61,7 +61,7 @@ class Pushes:
         is taken to be over after DEVICE_LOST seconds."""
         p = self.push
         if p["ended"] is None:
-            made = getattr(pad, "made_lines", {}).get(p["line"])
+            made = pad.made_lines.get(p["line"])
             if made and made[1] >= p["notes"]:
                 p["ended"] = second - max(0.0, now - made[0])
             elif second - p["began"] > DEVICE_LOST:

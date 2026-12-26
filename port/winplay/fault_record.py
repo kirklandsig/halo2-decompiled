@@ -1,10 +1,11 @@
-"""port/winplay/fault_record.py: the host's own record of a fault that ends the program (--fault-record).
+"""port/winplay/fault_record.py: report a fatal signal from the host's core file (--fault-record).
 
-The program's start-up writes a crash line for most faults (faults.py); for one that ends the process by a signal of the
-host's none comes. The host can write a core file then. It is let write one with none of the process's memory in it:
-FaultRecord first tells the host to leave every kind of memory out, and reads that back, and lets the file be written only
-while the process's own folder is inside the run's. So the file holds each thread's registers, the mapped ranges and the
-mapped files' names, and nothing the program read. It is read after the run and deleted."""
+A fatal signal can leave no crash line for faults.py. FaultRecord enables core files after verifying that the
+memory filter is zero and the process's working directory is inside the run's folder. It checks the directory
+again during the run.
+
+After the run, read the registers and mappings and delete the core file. Reject records that contain any
+process memory beyond the host's own pages."""
 
 import collections
 import os
@@ -24,8 +25,8 @@ NOTE_STATUS, NOTE_TABLE, NOTE_SIGNAL, NOTE_FILES = 1, 6, 0x53494749, 0x46494c45
 # the host always keeps its own pages: the page its calls go through, by the process's start-up table, and a few under it; in a
 # 64-bit process also its one old call page
 TABLE_CALL_PAGE, HOST_PAGES, HOST_OLD_PAGE = 33, 0x10000, 0xffffffffff600000
-# each thread's registers in the host's order, by the machine: (the status note's bytes before them, where the thread's id is,
-# their form, their names)
+# Register names follow the host's order in each thread's status note.
+# MACHINES maps a machine number to (register offset, thread ID offset, format, names, IP register, SP register).
 REGS_32 = "ebx ecx edx esi edi ebp eax ds es fs gs orig_eax eip cs eflags esp ss".split()
 REGS_64 = ("r15 r14 r13 r12 rbp rbx r11 r10 r9 r8 rax rcx rdx rsi rdi orig_rax rip cs eflags rsp ss fs_base gs_base ds es fs "
            "gs").split()
@@ -41,10 +42,10 @@ NAMES_EVERY, NAMES_MOST = 10.0, 4096    # seconds between two reads of the threa
 # ---- the record's file
 
 def read_fault_file(path):
-    """The host's record as a dictionary: the signal, its code and the address at fault, each thread's registers (the
-    faulting thread first), the mapped ranges (start, end, flags), the mapped files (start, end, offset, name), and the bytes
-    of memory in the file: the host's own pages, and the process's, of which there are to be none. None for a file that is no
-    such record."""
+    """Read the signal, code, fault address and thread registers (faulting thread first) from a core file.
+    The result also lists mapped ranges (start, end, flags) and mapped files (start, end, byte offset, name).
+    "host pages kept" and "memory kept" count bytes of host and process memory separately.
+    Return None if the file cannot be read as a core file."""
     try:
         with open(path, "rb") as f:
             elf = ElfFile(f)
@@ -75,7 +76,7 @@ def read_fault_file(path):
 
 
 def thread_note(machine, data):
-    """The thread of a status note: [{"id", "ip", "sp", "regs"}], or none for another machine's."""
+    """Return a one-item list with the thread's id, ip, sp and regs, or [] for an unknown machine or short note."""
     at, id_at, form, names, ip, sp = MACHINES.get(machine) or (0, 0, "", (), None, None)
     if not names or len(data) < at + struct.calcsize(form):
         return []
@@ -96,11 +97,11 @@ def file_note(elf, data):
     """The mapped files: [(start, end, offset, name)]."""
     if len(data) < 2 * elf.step:
         return []
-    count, page = (struct.unpack_from(elf.word, data, k * elf.step)[0] for k in (0, 1))
+    count, page_size = (struct.unpack_from(elf.word, data, k * elf.step)[0] for k in (0, 1))
     names, got = data[(2 + 3 * count) * elf.step:].split(b"\0"), []
     for k in range(min(count, len(names), (len(data) // elf.step - 2) // 3)):
         start, end, pages = (struct.unpack_from(elf.word, data, (2 + 3 * k + j) * elf.step)[0] for j in range(3))
-        got.append((start, end, pages * page, names[k].decode("utf-8", "replace")))
+        got.append((start, end, pages * page_size, names[k].decode("utf-8", "replace")))
     return got
 
 
@@ -110,7 +111,7 @@ def fault_words(record, image, places, base=None, hide=(), names=None):
     """A record as the report's dictionary: its numbers, and the lines that say where the faulting thread was. NAMES: {a
     thread's id: (the host's name of it, the signals it blocks)}, as read while the process ran."""
     at, threads, signal = FaultPlaces(record, image, places, base, hide), record["threads"], record["signal"]
-    own = (record["code"] or 0) > 0             # (the host's own signals have a code over 0, one sent by a process has none)
+    own = (record["code"] or 0) > 0             # Treat a positive code as a signal raised by the host.
     out = {"signal": signal, "code": record["code"], "threads": len(threads), "ranges": len(record["ranges"]),
            "files": len(set(f[3] for f in record["files"])), "memory kept": record["memory kept"],
            "host pages kept": record["host pages kept"], "image base": "0x%x" % at.base}
@@ -232,7 +233,8 @@ class FaultRecord:
 
     @staticmethod
     def set_limit(pid, on):
-        """Whether the host may write a record of the process; False when its own limit forbids it."""
+        """Set the process's core file limit to its hard limit if ON, or zero otherwise.
+        Return False if the hard limit prevents enabling core files."""
         _, hard = resource.prlimit(pid, resource.RLIMIT_CORE)
         if on and hard == 0:
             return False
@@ -240,7 +242,8 @@ class FaultRecord:
         return True
 
     def begin(self, pid, now):
-        """The record let on, with no memory in it; why it could not be, or None."""
+        """Verify the memory filter and working directory, then enable core files for PID.
+        Return an error message on failure, or None on success or if the working directory cannot be read."""
         try:
             with open("/proc/%d/coredump_filter" % pid, "w") as f:
                 f.write("0")
@@ -300,7 +303,8 @@ class FaultRecord:
                 self.names[int(thread)] = (name, blocked)
 
     def read(self, image, places, base=None, hide=()):
-        """After the run: the record, if the host wrote one, as the report's dictionary. The file is deleted."""
+        """Delete each recognised core file from this run. Skip records that contain process memory.
+        Return the report for the last accepted file in name order, or None."""
         if not self.folder or not os.path.isdir(self.folder):
             return None
         found = None

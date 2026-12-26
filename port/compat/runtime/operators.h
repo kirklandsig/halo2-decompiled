@@ -1,7 +1,7 @@
-/* Microsoft C++ new and delete for clang. Track live allocations so a
-   deleting destructor cannot pass a pool address to free. A failure
-   to allocate or record a block returns null. The game checks for
-   null before running a constructor. */
+/* Microsoft C++ new and delete for clang. Record addresses returned by
+   new so delete can reject pool addresses. A direct call to free leaves
+   the address in the table. If allocation or recording fails, new returns
+   null. The game checks for null before running a constructor. */
 #if defined(__clang__)
 void *port_operator_new(size_t size) __asm__("??2@YAPAXI@Z");
 void *port_operator_new_array(size_t size) __asm__("??_U@YAPAXI@Z");
@@ -34,8 +34,8 @@ static int port_heap_put(void **table, unsigned int bits, void *block)
 	return 1;
 }
 
-/* Grow before the next insertion would fill more than half the table.
-   The caller holds the lock throughout the rehash. */
+/* Record block under the caller's lock. Grow before the table exceeds
+   half capacity. Return zero if the new table cannot be allocated. */
 static int port_heap_note(void *block)
 {
 	if (!port_heap_bits || (port_heap_blocks + 1) * 2 > ((size_t)1 << port_heap_bits)) {
@@ -97,7 +97,8 @@ static int port_heap_forget(const void *block)
 }
 
 #ifdef __APPLE__
-/* the game hands back 4 bytes of an address in the window; the table has the whole (port/macos) */
+/* On the Mac, restore the window base to a four-byte game address
+   before looking up the full pointer in the table. */
 #include "../../macos/pass/guest_bias.h"
 #define PORT_HEAP_WHOLE(block) \
 	((block) && !((unsigned long long)(size_t)(block) >> 32) \
@@ -116,7 +117,7 @@ int port_operator_new_owns(const void *block)
 	return owns;
 }
 
-/* The runtime fixture checks the live count after each operation. */
+/* The runtime test counts distinct addresses retained after direct frees. */
 size_t port_operator_new_blocks(void)
 {
 	size_t blocks;
@@ -142,6 +143,8 @@ static void *port_heap_allocate(size_t size)
 	return block;
 }
 
+/* Write the low 32 bits as eight hex digits. Return the next position
+   so the caller can continue the message without a terminator here. */
 static char *port_stop_hex(char *p, unsigned long value)
 {
 	int shift;

@@ -1,15 +1,11 @@
-/* port/compat/not_x86/same_answers.c: calls the game's functions one after another with made-up values and writes down
-   what each answers. same_answers.py builds it once for a PC and once for each kind of ARM, with the game's own objects
-   and a table of calls, and holds the answers against each other.
-
-   Everything that an answer can depend on is the same in each program: the values, a piece of memory at a fixed address
-   that the pointers point into, a stack at a fixed address that is cleared before each call, and the program's own place.
-   Each function has a process of its own, so what it leaves in the game's variables does not reach the next. A call that
-   crashes (most pointers in the made-up memory lead nowhere) or does not end is written down as that.
-
-   Arguments: OUT FIRST STEP TRIALS [NUMBER TRIAL]: every STEP-th function from FIRST on. */
+/* Call game functions with the same inputs on a PC and on ARM.
+   same_answers.py supplies the table of calls and compares the results
+   and memory changes. A child runs successive trials of one function.
+   The parent records crashes and starts a fresh child for the next trial. */
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fenv.h>
+#include <limits.h>
 #include <pthread.h>
 #include <setjmp.h>
 #include <signal.h>
@@ -25,7 +21,7 @@
 
 struct row {
 	void (*call)(const uint32_t *in, uint32_t *out);
-	const char *kinds; /* of the values, a letter each */
+	const char *kinds; /* One type code per argument, from SPELLED in same_answers.py. */
 };
 extern const struct row rows[];
 extern const int row_count;
@@ -38,13 +34,19 @@ extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_s
 #define MEMORY 0x60000000u
 #define MEMORY_WORDS 0x1000u
 #define KEPT 200 /* changed words written down one by one */
-enum { VALUES = 16, LIMIT_MS = 150, MOST_STARTS = 4096 };
+enum { VALUES = 16, LIMIT_MS = 150, MAX_TRIALS = 250, CHILD_SECONDS = 60, SIGNAL_STACK_SIZE = 65536 };
 
 struct answer {
 	uint32_t row, trial, status, result[2], changed, sum, words[KEPT][3];
 };
 
-static struct answer *shared;
+/* The parent reads only complete records after waitpid. A child can
+   die at any point, including while it is filling in the next one. */
+static struct batch {
+	volatile sig_atomic_t completed;
+	int timer_error;
+	struct answer answers[MAX_TRIALS];
+} *shared;
 static uint32_t *before;
 static sigjmp_buf back;
 static volatile sig_atomic_t stopped, calling, showing;
@@ -57,7 +59,7 @@ static uint32_t next(uint64_t *state)
 	return (uint32_t)(z ^ (z >> 31));
 }
 
-/* a float below 1.9 in size: its bits, taken for an address, lie where no program has memory */
+/* Mix zero and both signs of one with floats from -1.9 to 1.9. */
 static uint32_t float_bits(uint64_t *state)
 {
 	union { float f; uint32_t u; } v;
@@ -77,7 +79,9 @@ static uint32_t place(uint64_t *state)
 	return MEMORY + (next(state) % (MEMORY_WORDS / 2) & ~3u) * 4;
 }
 
-/* the memory by the kind of the trial: floats, whole numbers, all three mixed, addresses, or zeros with some floats */
+/* Cycle through five memory patterns in order of trial number.
+   Use floats, integers, a mix of floats, integers and pointers,
+   pointers alone, then mostly zeros with a few floats. */
 static void fill(uint32_t *memory, int kind, uint64_t *state)
 {
 	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
@@ -88,7 +92,8 @@ static void fill(uint32_t *memory, int kind, uint64_t *state)
 	}
 }
 
-/* an address in the program or on the stack is another one in each program */
+/* Addresses can differ between builds. Replace words in the program
+   and stack address ranges with a distinct marker for each range. */
 static uint32_t plain(uint32_t word)
 {
 	return word - PROGRAM < STACK - PROGRAM ? 0xc0de0000u : word - STACK < 2 * STACK_SIZE ? 0x57ac0000u : word;
@@ -110,7 +115,8 @@ static void on_signal(int number, siginfo_t *info, void *context)
 	stop_place = at->pc;
 	stop_caller = at->regs[30];
 #endif
-	/* outside a call it is this program's own variables that a function has spoilt: no answer from this process */
+	/* A signal outside a guarded call may mean the test program's
+	   own data is damaged. Stop without recording another answer. */
 	if (!calling)
 	{
 		static const char line[] = "the function has written over this program's own variables\n";
@@ -124,8 +130,9 @@ static void on_signal(int number, siginfo_t *info, void *context)
 }
 
 #if defined(__aarch64__)
-/* The C library's own clear and copy whole lines with instructions (dc zva, and moves of 32 bytes) that crash the
-   emulator (qemu-user 8.2) instead of the program where nobody has memory; the program then goes on somewhere else. */
+/* On unmapped memory, libc's dc zva and 32-byte moves can crash
+   qemu-user 8.2. Use smaller accesses so the test program can catch
+   the fault. */
 #define PLAIN(result, name) __attribute__((no_builtin)) result name
 PLAIN(void *, memset)(void *to, int byte, size_t size)
 {
@@ -183,7 +190,10 @@ static void __attribute__((noinline)) clear_stack(void)
 static void limit(int ms)
 {
 	struct itimerval t = { { 0, 0 }, { ms / 1000, ms % 1000 * 1000 } };
-	setitimer(ITIMER_VIRTUAL, &t, NULL);
+	if (setitimer(ITIMER_VIRTUAL, &t, NULL)) {
+		shared->timer_error = errno;
+		_exit(2);
+	}
 }
 
 static void processor_state(void)
@@ -196,7 +206,7 @@ static void processor_state(void)
 #endif
 }
 
-/* the made-up values for a call, in words; how many words */
+/* Pack each argument into one word, or two for doubles and 64-bit integers. */
 static int make_values(const char *kinds, uint64_t *state, uint32_t *in)
 {
 	int k = 0;
@@ -204,12 +214,30 @@ static int make_values(const char *kinds, uint64_t *state, uint32_t *in)
 		union { double d; uint32_t u[2]; } wide;
 		union { float f; uint32_t u; } v;
 		switch (*kinds) {
-		case 'p': in[k] = MEMORY + (uint32_t)(k + 1) * 0x400u; k++; break;
-		case 'f': in[k++] = float_bits(state); break;
-		case 'd': v.u = float_bits(state); wide.d = v.f; in[k++] = wide.u[0]; in[k++] = wide.u[1]; break;
-		case 'l': in[k++] = small_number(state); in[k] = (int32_t)in[k - 1] < 0 ? 0xffffffffu : 0; k++; break;
-		case '1': in[k++] = next(state) & 1; break;
-		default: in[k++] = small_number(state); break;
+		case 'p':
+			in[k] = MEMORY + (uint32_t)(k + 1) * 0x400u;
+			k++;
+			break;
+		case 'f':
+			in[k++] = float_bits(state);
+			break;
+		case 'd':
+			v.u = float_bits(state);
+			wide.d = v.f;
+			in[k++] = wide.u[0];
+			in[k++] = wide.u[1];
+			break;
+		case 'l':
+			in[k++] = small_number(state);
+			in[k] = (int32_t)in[k - 1] < 0 ? 0xffffffffu : 0;
+			k++;
+			break;
+		case '1':
+			in[k++] = next(state) & 1;
+			break;
+		default:
+			in[k++] = small_number(state);
+			break;
 		}
 	}
 	return k;
@@ -232,7 +260,8 @@ static void print_values(const char *kinds, const uint32_t *in, int count, const
 	fflush(stdout);
 }
 
-/* the words of the memory that the call has changed */
+/* Hash every changed word and its index. Save the first KEPT changes
+   individually so same_answers.py can compare their values. */
 static void note_changes(struct answer *a, const uint32_t *memory)
 {
 	a->sum = 2166136261u;
@@ -252,7 +281,9 @@ static void note_changes(struct answer *a, const uint32_t *memory)
 	}
 }
 
-/* one call and its answer */
+/* Seed the inputs from the row and trial so a single replay gets
+   the same values. A caught signal ends the trial with its signal
+   number in status and no result or memory changes recorded. */
 static void one(int number, int trial, struct answer *a, int print)
 {
 	uint32_t *memory = (uint32_t *)(uintptr_t)MEMORY, in[2 * VALUES], out[2] = { 0, 0 };
@@ -285,13 +316,14 @@ static void one(int number, int trial, struct answer *a, int print)
 	note_changes(a, memory);
 }
 
-/* what the game does before main: its variables' starting values. One that needs the missing side is left */
+/* Count the game constructors that return normally. Continue with
+   the next constructor after a caught signal or timeout. */
 static int starts(void)
 {
 	int count = 0;
 	for (const uint32_t *f = __start_game_starts; f && f < __stop_game_starts; f++) {
 		if (!*f)
-			continue; /* the linker's room between two objects' */
+			continue; /* Skip zero padding between object files. */
 		stopped = 0;
 		if (sigsetjmp(back, 1) == 0) {
 			processor_state();
@@ -309,98 +341,143 @@ static int starts(void)
 /* one call, with everything that is known of it */
 static void show(int number, int trial)
 {
+	struct answer *a = &shared->answers[0];
 	showing = 1;
-	alarm(60);
-	one(number, trial, shared, 1);
-	printf("status %u, result %08x %08x, %u words changed, sum %08x\n", shared->status, shared->result[0], shared->result[1],
-		shared->changed, shared->sum);
-	if (shared->status)
-		printf("stopped at %08lx, called from %08lx, on the address %lx\n", (unsigned long)stop_place, (unsigned long)stop_caller,
-			(unsigned long)stop_address);
-	for (uint32_t i = 0; i < shared->changed && i < KEPT; i++)
-		printf("  %04x: %08x -> %08x\n", shared->words[i][0], before[shared->words[i][0] / 4], shared->words[i][1]);
+	alarm(CHILD_SECONDS);
+	one(number, trial, a, 1);
+	printf("status %u, result %08x %08x, %u words changed, sum %08x\n", a->status, a->result[0], a->result[1],
+		a->changed, a->sum);
+	if (a->status)
+		printf("stopped at %08lx, called from %08lx, on the address %lx\n",
+			(unsigned long)stop_place, (unsigned long)stop_caller, (unsigned long)stop_address);
+	for (uint32_t i = 0; i < a->changed && i < KEPT; i++)
+		printf("  %04x: %08x -> %08x\n", a->words[i][0], before[a->words[i][0] / 4], a->words[i][1]);
 }
 
-/* the calls of a function from one trial on, in a process of its own, until one stops; how that process ended, or -1 */
+/* Start at the first unfinished trial. Return the child's wait status. */
 static int call_in_a_process(int number, int trial, int trials)
 {
-	int how = 0;
-	for (int i = trial; i < trials; i++)
-		shared[i].status = 0xffffffffu;
+	int how;
+	shared->completed = trial;
 	pid_t child = fork();
-	if (child == 0) {
-		alarm(60); /* whatever a function has done to this process, it ends */
+	if (child < 0)
+		return -1;
+	if (!child) {
+		alarm(CHILD_SECONDS);
 		for (int i = trial; i < trials; i++) {
-			one(number, i, &shared[i], 0);
-			if (shared[i].status)
-				_exit(1);
+			struct answer *a = &shared->answers[i];
+			one(number, i, a, 0);
+			shared->completed = i + 1;
+			if (a->status)
+				break;
 		}
 		_exit(0);
 	}
-	return child < 0 || waitpid(child, &how, 0) != child ? -1 : how;
+	while (waitpid(child, &how, 0) < 0)
+		if (errno != EINTR)
+			return -1;
+	if (shared->timer_error) {
+		errno = shared->timer_error;
+		return -1;
+	}
+	return how;
 }
 
-/* a function's answers to all trials into the file; 0 when no process could be made */
+/* The reader in same_answers.py expects seven words followed by
+   triples of offset, new value and original value. */
+static int write_answer(FILE *out, const struct answer *a)
+{
+	size_t count = 7 + 3 * (a->changed < KEPT ? a->changed : KEPT);
+	return fwrite(a, sizeof(uint32_t), count, out) == count;
+}
+
 static int write_answers(int number, int trials, FILE *out)
 {
 	int crashes = 0, slow = 0;
 	for (int trial = 0; trial < trials;) {
 		int how = call_in_a_process(number, trial, trials);
-		if (how == -1)
+		if (how < 0)
 			return 0;
-		while (trial < trials && shared[trial].status != 0xffffffffu) {
-			struct answer *a = &shared[trial++];
-			crashes = a->status ? crashes + 1 : 0;
+		int caught = 0;
+		while (trial < shared->completed) {
+			const struct answer *a = &shared->answers[trial++];
+			caught = a->status != 0;
+			crashes = caught ? crashes + 1 : 0;
 			slow += a->status == SIGVTALRM;
-			fwrite(a, 4, 7 + 3 * (a->changed < KEPT ? a->changed : KEPT), out);
+			if (!write_answer(out, a))
+				return 0;
 		}
-		if (how && WIFSIGNALED(how)) {
-			/* it ended without a word: this trial has no answer */
-			struct answer a = { .row = (uint32_t)number, .trial = (uint32_t)trial++, .status = (uint32_t)WTERMSIG(how) };
-			fwrite(&a, 4, 7, out);
-			crashes++;
-		} else if (how && WEXITSTATUS(how) != 1)
-			trial++; /* the function ended the program, or spoilt this one's variables */
-		/* one call with each kind of memory, and none came back: no other will */
+		/* A caught signal already has a record. An uncaught one
+		   interrupts the next call. A direct exit gives no answer. */
+		if (!caught && trial < trials) {
+			if (WIFSIGNALED(how)) {
+				struct answer a = { .row = number, .trial = trial, .status = WTERMSIG(how) };
+				if (!write_answer(out, &a))
+					return 0;
+				crashes++;
+			}
+			trial++;
+		}
+		/* Stop after two trial timeouts or if all five initial trials crash. */
 		if (slow > 1 || (crashes >= 5 && crashes == trial))
 			break;
 	}
 	return 1;
 }
 
-static void catch_signals(void)
+static int catch_signals(void)
 {
 	static const int caught[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT, SIGVTALRM, SIGSYS };
-	stack_t other = { .ss_sp = malloc(65536), .ss_size = 65536 };
+	stack_t other = { .ss_sp = malloc(SIGNAL_STACK_SIZE), .ss_size = SIGNAL_STACK_SIZE };
 	struct sigaction action = { .sa_sigaction = on_signal, .sa_flags = SA_ONSTACK | SA_NODEFER | SA_SIGINFO };
-	sigaltstack(&other, NULL);
+	if (!other.ss_sp || sigaltstack(&other, NULL))
+		return 0;
 	for (unsigned i = 0; i < sizeof caught / sizeof *caught; i++)
-		sigaction(caught[i], &action, NULL);
+		if (sigaction(caught[i], &action, NULL))
+			return 0;
+	return 1;
 }
 
-static char **words; /* the program's arguments */
-static int word_count, status;
+static const char *output;
+static int first, step, trials, show_row = -1, show_trial, status;
 
 static void *work(void *unused)
 {
 	(void)unused;
-	catch_signals();
-	int made = starts();
-	if (word_count > 6) {
-		show(atoi(words[5]), atoi(words[6]));
+	if (!catch_signals()) {
+		status = 2;
 		return NULL;
 	}
-	int first = atoi(words[2]), step = atoi(words[3]), trials = atoi(words[4]);
-	FILE *out = fopen(words[1], "wb");
+	int made = starts();
+	if (show_row >= 0) {
+		show(show_row, show_trial);
+		return NULL;
+	}
+	FILE *out = fopen(output, "wb");
 	if (!out) {
+		perror(output);
 		status = 1;
 		return NULL;
 	}
 	fprintf(stderr, "%d functions, %d starting values\n", row_count, made);
-	for (int number = first; number < row_count && !status; number += step)
-		status = !write_answers(number, trials, out);
-	fclose(out);
+	for (long long number = first; number < row_count && !status; number += step)
+		status = !write_answers((int)number, trials, out);
+	if (fclose(out))
+		status = 1;
+	if (status)
+		perror(output);
 	return NULL;
+}
+
+static int argument(const char *text, int minimum, int maximum, int *out)
+{
+	char *end;
+	errno = 0;
+	long value = strtol(text, &end, 10);
+	if (errno || end == text || *end || value < minimum || value > maximum)
+		return 0;
+	*out = (int)value;
+	return 1;
 }
 
 int main(int argc, char **argv)
@@ -408,24 +485,38 @@ int main(int argc, char **argv)
 	int flags = MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE;
 	pthread_attr_t attributes;
 	pthread_t thread;
-	if (argc < 5)
-		return 2;
-	words = argv;
-	word_count = argc;
-	/* above the stack zeros: with made-up counts a function reads past its frame, whose size is another in each program */
-	mmap((void *)(uintptr_t)(STACK + STACK_SIZE), STACK_SIZE, PROT_READ | PROT_WRITE, flags, -1, 0);
-	void *stack = mmap((void *)(uintptr_t)STACK, STACK_SIZE, PROT_READ | PROT_WRITE, flags, -1, 0);
-	void *memory = mmap((void *)(uintptr_t)MEMORY, MEMORY_WORDS * 4, PROT_READ | PROT_WRITE, flags, -1, 0);
-	before = malloc(MEMORY_WORDS * 4);
-	shared = mmap(NULL, 256 * sizeof *shared, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-	if (stack != (void *)(uintptr_t)STACK || memory != (void *)(uintptr_t)MEMORY || shared == MAP_FAILED) {
-		perror("the fixed memory");
+	if ((argc != 5 && argc != 7) || !argument(argv[2], 0, INT_MAX, &first) ||
+		!argument(argv[3], 1, INT_MAX, &step) || !argument(argv[4], 1, MAX_TRIALS, &trials) ||
+		(argc == 7 && (!argument(argv[5], 0, row_count - 1, &show_row) || !argument(argv[6], 0, INT_MAX, &show_trial)))) {
+		fprintf(stderr, "usage: %s OUT FIRST STEP TRIALS [ROW TRIAL] (1 to %d trials)\n", argv[0], MAX_TRIALS);
 		return 2;
 	}
-	/* the game's code keeps addresses in 4 bytes, those on the stack too */
-	pthread_attr_init(&attributes);
-	pthread_attr_setstack(&attributes, stack, STACK_SIZE);
-	if (pthread_create(&thread, &attributes, work, NULL) || pthread_join(thread, NULL))
+	output = argv[1];
+
+	/* Leave zeros above the stack for calls that read past their frame.
+	   Every build must see the same addresses and initial bytes. */
+	void *stack = mmap((void *)(uintptr_t)STACK, 2 * STACK_SIZE, PROT_READ | PROT_WRITE, flags, -1, 0);
+	void *memory = mmap((void *)(uintptr_t)MEMORY, MEMORY_WORDS * 4, PROT_READ | PROT_WRITE, flags, -1, 0);
+	before = malloc(MEMORY_WORDS * 4);
+	shared = mmap(NULL, sizeof *shared, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+	if (!before || stack != (void *)(uintptr_t)STACK || memory != (void *)(uintptr_t)MEMORY || shared == MAP_FAILED) {
+		fprintf(stderr, "cannot allocate the fixed stack, trial memory or answers\n");
 		return 2;
+	}
+
+	/* A system stack could put game pointers above 4 GB. */
+	int error = pthread_attr_init(&attributes);
+	if (!error) {
+		error = pthread_attr_setstack(&attributes, stack, STACK_SIZE);
+		if (!error)
+			error = pthread_create(&thread, &attributes, work, NULL);
+		pthread_attr_destroy(&attributes);
+	}
+	if (!error)
+		error = pthread_join(thread, NULL);
+	if (error) {
+		fprintf(stderr, "trial thread: %s\n", strerror(error));
+		return 2;
+	}
 	return status;
 }

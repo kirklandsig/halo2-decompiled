@@ -6,8 +6,8 @@ from harness import ROOT
 from harness.script_copy import DIFFICULTIES
 
 PLACE_RE = re.compile(r"^(?P<function>.+?)\+0x(?P<offset>[0-9a-f]+)(?: \((?P<source>[^()]*)\))?$")
-# a gamepad's step as the runtime logs it: a step timed in the game's reads gives the read that first sees it, one timed
-# on its ticks or levels its tick and level, and one of another pad than the first names it
+# The runtime logs the script time and line, sometimes the read number or the tick and level.
+# Pads other than the first carry a number. link.py adds the run time when it has one.
 PAD_RE = re.compile(r"^(?P<script_time>[\d.]+) s \(line (?P<line>\d+)"
                     r"(?:, read (?P<read>\d+)(?:, [^)]*)?|, tick (?P<tick>-?\d+) of level (?P<level>\d+)"
                     r"|, level (?P<level_at>\d+), its tick (?P<tick_at>-?\d+))?\): "
@@ -95,8 +95,8 @@ def reached(progress):
 
 
 def stop_of(note, rows):
-    """Where and how the run ended: a signal, a missing function, the time limit with what the main thread did then, or
-    the words there are for it."""
+    """Return the stop recorded in run.txt. At the time limit include the main thread's activity and stack.
+    Fall back to the ended row or the summary line if there is no detailed stop."""
     stop, chain, threads, ended = {}, [], [], None
     for kind, *r in rows:
         if kind == "ended" and r:
@@ -128,7 +128,7 @@ def stop_of(note, rows):
 
 
 def gamepad_steps(rows, script_steps):
-    """The gamepad's steps that the runtime made, each with the comment of its script line."""
+    """Match runtime log entries to script comments by line number. Keep unrecognised entries as text."""
     notes, pad = {s["line"]: s["note"] for s in script_steps}, []
     for r in rows:
         if r[0] != "pad" or len(r) < 3:
@@ -149,7 +149,7 @@ def gamepad_steps(rows, script_steps):
 
 
 def files_opened(tag_dir, letters):
-    """The files the game opened, by drive, map files by letter."""
+    """Return the file trace by drive, including failed opens. Replace map names on d: with letters."""
     names = {"opens": "opens", "failed": "failed opens", "writes": "opens for writing",
              "first failure": "first failure", "kind": "kind"}
     return [dict({k: r.get(column, "") for k, column in names.items()}, drive=r.get("drive", ""),
@@ -161,8 +161,8 @@ def files_opened(tag_dir, letters):
 
 
 def frame_instants(progress):
-    """The run seconds at which the frames presented went up, one entry a frame; several between two of the table's rows
-    come at the later one's second."""
+    """Estimate presentation times in seconds from the first frame count onwards.
+    Give every frame between two progress rows the time of the later row."""
     column, out, last = frames_column(progress), [], None
     for r in progress if column else ():
         try:
@@ -176,8 +176,8 @@ def frame_instants(progress):
 
 
 def sampler_stops(note, seconds):
-    """What link.py's sampler cost the run, from run.txt's summary line: how often it held the game still, for how long
-    in all, the middle one and the longest, and their share of the run. None for a run that was never stopped."""
+    """Read the sampler's stops from the summary line. Durations are in seconds and share is a percentage
+    of the run. Return None if the line gives no stop durations."""
     m = SAMPLER_RE.search(note)
     if not m or m.group(4) is None:
         return None
@@ -187,8 +187,8 @@ def sampler_stops(note, seconds):
 
 
 def pressed(what):
-    """What a step of the gamepad holds from its time on, as (its name, whether another step's
-    words let it go), or None."""
+    """Return (press name, function that recognises its release), or None.
+    A button comes up on its own up step. A stick returns to centre when both coordinates are zero."""
     if what.endswith(" down"):
         return what[:-5], lambda later: later == what[:-5] + " up"
     m = STICK_RE.match(what)
@@ -202,10 +202,9 @@ def pressed(what):
 
 
 def held_frames(pad, progress, around=20.0):
-    """For each press of the gamepad's steps: the frames presented while it was held, about as many as the game's reads
-    that saw it; and the pace so many seconds round it: the middle and the longest time between two frames, and the
-    shortest of two frames in a row. A direction pad's press moves a menu's focus once when one or two reads see it, and
-    again on each read from the third."""
+    """Count frames between each timed press and its release. This estimates how many reads saw the press.
+    Include around seconds on either side when measuring the median and longest gaps between frames
+    and the shortest sum of two consecutive gaps."""
     instants, out = frame_instants(progress), []
     for i, p in enumerate(pad):
         press = pressed(p["what"]) if p.get("run second") is not None and "line" in p else None
@@ -217,8 +216,9 @@ def held_frames(pad, progress, around=20.0):
         near = [t for t in instants if since - around <= t <= until + around]
         gaps = [b - a for a, b in zip(near, near[1:])]
         out.append({"line": p["line"], "press": press[0], "from": since, "to": until,
-                    "frames": sum(1 for t in instants if since < t <= until), "median gap": sorted(gaps)[len(gaps) // 2]
-                    if gaps else None, "longest gap": max(gaps, default=None),
+                    "frames": sum(1 for t in instants if since < t <= until),
+                    "median gap": sorted(gaps)[len(gaps) // 2] if gaps else None,
+                    "longest gap": max(gaps, default=None),
                     "shortest two": min((a + b for a, b in zip(gaps, gaps[1:])), default=None),
                     "note": p.get("note", "")})
     return out

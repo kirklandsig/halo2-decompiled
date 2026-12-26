@@ -8,6 +8,7 @@
 #include <time.h>
 
 static int polls, offset_ok, refused, retry;
+static int free_port;                 /* what a claim gives: -1, none is free */
 
 /* On Windows a text stream turns each CRLF into a single byte.
    Reopening it seeks by bytes of the original file. */
@@ -54,7 +55,7 @@ static int calls, done;
 static unsigned char sequence[3];
 int PORT_HOST_CALL port_host_fault_stack(void) { return 0; }
 void PORT_HOST_CALL port_host_interrupt(void) { abort(); }
-int PORT_HOST_CALL port_gamepad_claim(void) { return 0; }
+int PORT_HOST_CALL port_gamepad_claim(void) { return free_port; }
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *read)(int), void (PORT_HOST_CALL *send)(void))
 {
 	(void)read;
@@ -81,6 +82,24 @@ static void *read_pad(void *unused)
 	return NULL;
 }
 
+/* a gamepad that finds every port taken is not in, and the line says so */
+static int no_port_is_told(void)
+{
+	FILE *errors = stderr;
+	char *told = NULL;
+	size_t length;
+	int plugged, good;
+	free_port = -1;
+	stderr = open_memstream(&told, &length);
+	plugged = menu_pad_plug(1);
+	fclose(stderr);
+	stderr = errors;
+	free_port = 0;
+	good = !plugged && menu_pads[1].port < 0 && strstr(told, "pad 2: no port is free") && !strstr(told, "plugged into");
+	free(told);
+	return good;
+}
+
 int main(void)
 {
 	pthread_t thread;
@@ -102,5 +121,7 @@ int main(void)
 	pthread_join(thread, NULL);
 	int tapped = calls == 3 && sequence[0] == 1 && sequence[1] == 2 && sequence[2] == 0;
 	printf("%s first button, next button, release\n", tapped ? "PASS" : "FAIL");
-	return !tapped || !offset_ok || retry != 1;
+	int told = no_port_is_told();
+	printf("%s no port free for a second gamepad\n", told ? "PASS" : "FAIL");
+	return !tapped || !offset_ok || retry != 1 || !told;
 }

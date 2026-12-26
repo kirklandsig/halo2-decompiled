@@ -26,11 +26,13 @@ have: what else it uses it opens by name as it runs, and check-pc.sh says
 which package brings it. Two builds of one state of the tree are the same,
 byte for byte, wherever the tree lies: the files' dates are the commit's.
 
-On Windows a player starts the program itself, which chooses the settings and
-says what went wrong (port/runtime/launch_windows.c); play.cmd beside it calls
-it and keeps the text window open. On Linux the program and play.sh are one start
-too (port/runtime/start_beside.c). play.sh gets a last step here that keeps what
-the game says in a log beside it (LOGGED).
+On Windows the program chooses the settings and reports errors
+(port/runtime/launch_windows.c). play.cmd starts it and keeps the text
+window open.
+
+On Linux a double click on the program runs the neighbouring play.sh
+(port/runtime/start_beside.c). This script adds LOGGED to play.sh to keep
+the log in the saves folder and link to it beside play.sh.
 
     --set NAME=VALUE   a setting (port/README.md, "Settings") that a player's
                        start gives the game where the player has set none
@@ -101,7 +103,7 @@ def demo_module():
 
 
 def windows_start(build=None):
-    """play.cmd, which only starts the program. With the build's name in it it starts no other build's"""
+    """Return play.cmd with the build name that the Windows program checks at startup."""
     text = (ROOT / "port" / "runtime" / "windows" / "play.cmd").read_text(encoding="ascii")
     if text.count('=port build: "\n') != 1:
         raise Refused("port/runtime/windows/play.cmd has changed: --build-name does not know where to put the name in it.")
@@ -486,8 +488,12 @@ This folder has no decoder for the game's films, so the game passes them over.""
 
 def page(words, demo):
     text = PAGE_TEXT
-    for name, value in dict(words, SOURCE=SOURCE, LINE="=" * len(text.split("\n")[0].replace("@SYSTEM@", words["SYSTEM"])), OPENING="\n".join(demo.OPENING_SCENE), CONTROLS="\n".join(
-            "    " + line for line in demo.controls_table()).replace("(--walk for", "(HALO2_PORT_WINDOW_WALK for")).items():
+    for name, value in dict(
+            words, SOURCE=SOURCE,
+            LINE="=" * len(text.split("\n")[0].replace("@SYSTEM@", words["SYSTEM"])),
+            OPENING="\n".join(demo.OPENING_SCENE),
+            CONTROLS="\n".join("    " + line for line in demo.controls_table()).replace(
+                "(--walk for", "(HALO2_PORT_WINDOW_WALK for")).items():
         text = text.replace("@%s@" % name, value)
     left = re.search(r"@[A-Z_]+@", text)
     if left:
@@ -519,8 +525,8 @@ class Commit:
 
 
 def changed_since(program):
-    """a file the programs are made of that is newer than this one, or None: the folder names the commit the tree is at, so a
-    program that was linked before the source changed is no part of it"""
+    """Return the relative path of the first build input newer than program, or None.
+    With --built this prevents the folder from claiming a newer source than the program."""
     linked = program.stat().st_mtime_ns
     for top in BUILT_OF:
         for folder, _, names in os.walk(ROOT / top):
@@ -563,10 +569,9 @@ def stamped(image, when):
 
 
 def settled(image):
-    """a Linux program without what follows from the place it was built in:
-    its build number, which the linker works out from the debugger's part too,
-    is one of the program alone, and the sum of the file for a debugger,
-    which a player does not get, is 0"""
+    """Remove the build directory's influence on the Linux program's bytes.
+    Clear the checksum of the separate debug file, which the player does
+    not receive. Recompute the build ID from the program with both fields zeroed."""
     if image[:5] != b"\x7fELF\x01" or image[18:20] != b"\x03\x00" or len(image) < 52:
         raise Refused("The link's program for Linux is no 32-bit program.")
     at, size, count, names = struct.unpack_from("<I", image, 0x20)[0], *struct.unpack_from("<3H", image, 0x2e)
@@ -598,7 +603,7 @@ def with_settings(image, settings):
 
 
 def linux_needs(image):
-    """(the libraries a Linux program is linked with, the newest version 2.N of the C library it asks for)"""
+    """Return (linked library names, highest N in GLIBC_2.N), with N defaulting to zero."""
     at, size, count = struct.unpack_from("<I", image, 0x20)[0], *struct.unpack_from("<2H", image, 0x2e)
     sections = [struct.unpack_from("<10I", image, at + i * size) for i in range(count)]
     libraries, versions = set(), {0}
@@ -621,9 +626,10 @@ def folder_of_a_user(kind):
 
 
 def as_word(name, kind):
-    """a name with no letter or digit at either side of it, in letters of any case"""
+    """Match a name regardless of case, with no adjacent ASCII letter, digit or underscore."""
     wide = rb"\0" if kind == "utf-16-le" else b""
-    return re.compile(rb"(?<![A-Za-z0-9_]" + wide + rb")" + re.escape(name.encode(kind)) + rb"(?![A-Za-z0-9_]" + wide + rb")", re.I)
+    return re.compile(rb"(?<![A-Za-z0-9_]" + wide + rb")" + re.escape(name.encode(kind)) +
+                      rb"(?![A-Za-z0-9_]" + wide + rb")", re.I)
 
 
 def in_the_source(name):
@@ -634,7 +640,8 @@ def in_the_source(name):
 
 
 def machine_names():
-    """({what a place of this machine is: its name}, {what a name is: the name})"""
+    """Return two dictionaries keyed by descriptions for error messages.
+    The first holds full paths, the second user, home folder and host names."""
     home = pathlib.Path.home()
     places = {"the source's folder": str(ROOT), "the home folder": str(home), "the home folder's own place": os.path.realpath(home),
               "the folder the command was given in": os.getcwd()}
@@ -647,9 +654,12 @@ def machine_names():
 
 
 def machine_in(files, places, names, known=in_the_source):
-    """What names this machine or its user in a folder's files: [(the file, what it is)]. files: {name: (bytes, ...)};
-    the files' own names count too. A name that is a word of the source (a user can be called port, or root) counts
-    only as a folder's name, between two of the marks that part folders."""
+    """Search file names and contents for paths and names from machine_names().
+    files maps each file name to a tuple starting with its bytes.
+    Return a sorted list of (file name, description) pairs.
+
+    A name such as "port" or "root" may also occur in the source. If known(name)
+    is true, report that name only between two path separators."""
     found = set()
     for file, (data, *_) in files.items():
         data = file.encode("utf-8") + b"\n" + data
@@ -658,7 +668,8 @@ def machine_in(files, places, names, known=in_the_source):
                 re.escape(place.encode(kind)) + rb"(?![A-Za-z0-9_])", data, re.I)}
             for what, name in names.items():
                 if as_word(name, kind).search(data):
-                    in_a_path = re.search(rb"[/\\]" + (b"\0" if kind == "utf-16-le" else b"") + re.escape(name.encode(kind)) + rb"[/\\]", data, re.I)
+                    in_a_path = re.search(rb"[/\\]" + (b"\0" if kind == "utf-16-le" else b"") +
+                                          re.escape(name.encode(kind)) + rb"[/\\]", data, re.I)
                     if in_a_path or not known(name):
                         found.add((file, what))
             if folder_of_a_user(kind).search(data):

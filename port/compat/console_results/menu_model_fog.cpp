@@ -1,5 +1,5 @@
-// port/compat/console_results/menu_model_fog.cpp: a model of the menus is drawn with no fog, whatever the stack held
-// (src/render_single_views.cpp). A record on the stack has fields that nobody sets and that are read.
+// Draw a menu model after filling the stack with different patterns. Check that its view supplies empty fog and
+// clears only its own rectangle.
 // @with port/compat/msvc_runtime.c
 
 #include "../../../src/render_single_views.cpp"

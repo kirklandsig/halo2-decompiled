@@ -1,5 +1,5 @@
-// port/compat/console_results/player_movement.cpp: a player's movement held to full speed
-// (src/player_interaction.cpp).
+// Check how the game limits diagonal movement to full speed. Compare both horizontal components with the console
+// after scaling.
 
 #include "../../../src/player_interaction.cpp"
 #include "check.h"
@@ -9,12 +9,16 @@ static vector3f port_ahead = { 1.0f, 0.0f, 0.0f };
 vector3f *g_real_math_forward3d = &port_ahead;
 byte player_is_walking(long) { return 1; }
 real vector3f_normalize_get_length(vector3f *) { return 1.0f; }
-void unit_snap_facing_to_axis(vector3f const *, vector3f const *direction, vector3f const *, bool, vector3f *result, short *) { *result = *direction; }
+void unit_snap_facing_to_axis(vector3f const *, vector3f const *direction, vector3f const *, bool,
+	vector3f *result, short *)
+{
+	*result = *direction;
+}
 
 static void port_test(void)
 {
-	/* the stick's two numbers, and the same held to length 1: the root and its
-	   inverse are not rounded on the way */
+	/* Each row holds the two stick components before and after scaling to unit length.
+	   The console keeps the square root and its reciprocal unrounded. */
 	static unsigned long const sticks[][4] =
 	{
 		{ 0xbf43e5b2, 0x3fa5afc1, 0xbf0246ec, 0x3f5c5f47 },
@@ -32,10 +36,10 @@ static void port_test(void)
 	((s_player_datum *)port_player)->unit_index = 0;
 	for (int i = 0; i < 6; i++)
 	{
-		vector3f movement = { 0.0f, 0.0f, 0.0f }, facing, held;
+		vector3f movement = { 0.0f, 0.0f, 0.0f }, facing, scaled_movement;
 		memcpy(&movement, sticks[i], 8);
-		player_align_facing_to_movement(0, &port_ahead, &movement, &facing, &held);
-		wrong += memcmp(&held, &sticks[i][2], 8) != 0;
+		player_align_facing_to_movement(0, &port_ahead, &movement, &facing, &scaled_movement);
+		wrong += memcmp(&scaled_movement, &sticks[i][2], 8) != 0;
 	}
 	printf("%d of 6 movements otherwise than the console's\n", wrong);
 	port_check(!wrong, "a player's movement held to full speed");

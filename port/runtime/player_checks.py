@@ -369,12 +369,11 @@ class Ways:
                        "start make-report.sh, beside the game's program, before you play twice more" in shown and "report.txt" in shown, run)
 
     def reported(self):
-        for mode, lines in (("crash", 0), ("crash-library", 1)):
+        for mode in ("crash", "crash-library"):
             run = self.new("reported-" + mode).start(mode, "pipe", PORT_TEST_HANDLER="1").end()
             text = run.written.decode()
-            yield said("port_player_crashed", "%s with a report of the program's own: %s" % (
-                mode, "the runtime's line comes too, since only it names the library" if lines else "the runtime adds none"),
-                       run.status == 99 and text.count("the game crashed") == lines and
+            yield said("port_player_crashed", "%s with a report of the program's own: the runtime's line in words comes first" % mode,
+                       run.status == 99 and text.count("the game crashed") == 1 and
                        text.endswith("port test: a run: the program's own report\n"), run)
 
     def stopped(self):

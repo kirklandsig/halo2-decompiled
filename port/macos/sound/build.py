@@ -3,9 +3,9 @@
 
     python3 -B port/macos/sound/build.py [build] [outputs] [coreaudio] [device] [music]
 
-With no names, all of them. Everything goes to build/port/macos-sound. No game image or game data.
-NO TEST OPENS A REAL AUDIO DEVICE: every program is checked (silent_program) before it can run, and they
-run one at a time."""
+With no arguments, run all five steps. Output goes to build/port/macos-sound.
+The tests need no game image or game data. They run one at a time with stand-in audio devices.
+silent_program checks each test executable before it runs."""
 from concurrent.futures import ThreadPoolExecutor
 import functools
 import os
@@ -23,7 +23,7 @@ OUT = ROOT / "build" / "port" / "macos-sound"
 LLVM = Path("/opt/homebrew/opt/llvm@22/bin")
 FFMPEG = Path("/opt/homebrew/opt/ffmpeg")
 JOBS = 1
-# waits.c calls the game's waits_game.cpp, which no program here holds
+# Allow the optional callback from waits_game.cpp to remain undefined in builds without the game.
 NO_GAME = "-Wl,-U,_sound_game_update_waiting"
 SDK = subprocess.check_output(["xcrun", "--show-sdk-path"], text=True).strip()
 BASE = [str(LLVM / "clang"), "-isysroot", SDK]
@@ -74,7 +74,7 @@ def silent_program(path, stand_in=None):
 
 
 class Finished:
-    """A run that has ended: here no program starts before the one before it is over"""
+    """Wait for the process here and save its result for the test bench's later call to finish()."""
     def __init__(self, started):
         limit = threading.Timer(120, started.process.kill)
         limit.start()
@@ -113,6 +113,8 @@ class MacBench(Bench):
 
 
 def compile_device(folder, extra=(), per_file=None, linux_outputs=False):
+    """Return the device object paths. Apply EXTRA flags to all sources and PER_FILE flags by source stem.
+    Select ALSA and PulseAudio for the Linux test fixtures, or CoreAudio for the Mac build."""
     folder.mkdir(parents=True, exist_ok=True)
     sources = {name: SOUND / (name + ".c") for name in DEVICE}
     if linux_outputs:  # the fixtures' stand-ins are ALSA and PulseAudio
@@ -142,7 +144,7 @@ def build():
     library = OUT / "libport_sound.a"
     library.unlink(missing_ok=True)
     run([LLVM / "llvm-ar", "rcs", library] + objects)
-    # everything resolves: force every member into an image of its own
+    # Link every archive member into one test library to expose unresolved references.
     run(BASE + ["-dynamiclib", "-Wl,-force_load," + str(library), NO_GAME, "-o", OUT / "libport_sound_check.dylib"])
     names = run([LLVM / "llvm-nm", "--defined-only", "--extern-only", "--format=posix", library])
     entries = sorted({line.split()[0] for line in names.splitlines()
@@ -178,11 +180,13 @@ def outputs():
             p = subprocess.run([driver, *arguments], env=env, capture_output=True, text=True, timeout=30)
             data = record.read_bytes() if record.exists() else b""
             samples = struct.unpack(f"<{len(data) // 2}h", data)
+            # outputs_test.c stores each frame number's low 15 bits on the left and the rest on the right.
             got = [(samples[i] & 0x7fff) | (samples[i + 1] << 15) for i in range(0, len(samples), 2)]
             good = not p.returncode and got == list(range(9600))
             failed += not good
             print(f"  {'PASS' if good else 'FAIL'} {kind} stand-in, {label}: {len(got)} of 9600 frames in order")
-    # judged as the sound test does; the last cases change to a device further away for a while
+
+    # Use the sound suite's clock tests for drift, sleep and changes in device latency.
     for case in FOLLOW_CASES:
         arguments = [str(x) for x in case[:3]] + ([case[3]] if case[3] else [])
         p = subprocess.run([follow, *arguments], env=clean, capture_output=True, text=True, timeout=240)
@@ -217,6 +221,7 @@ def coreaudio():
     failed = []
 
     def attempt(label, args, expect, **env):
+        """Run one case. EXPECT gets the process result and recorded samples and returns an error message or None."""
         record = out / "record.pcm"
         record.unlink(missing_ok=True)
         p = subprocess.run([program, *args], env=dict(base, CA_STAND_IN_RECORD=str(record), **env),
@@ -298,7 +303,9 @@ def hostwidth_objects():
 def device():
     """The sound test's parts on the device, built TEST-ONLY with host-width game pointers."""
     out, objects = hostwidth_objects()
-    observe = out / "observe_test.o"  # its calls stand in front of others by name, for want of GNU ld's --wrap
+    # Give the test clock the name sound_now. hostwidth_objects renames the device clock to __real_sound_now.
+    # The free and dlopen wrappers stay unused.
+    observe = out / "observe_test.o"
     run(HOST + HOSTWIDTH + ["-D__wrap_sound_now=sound_now", "-D__real_free=free", "-D__real_dlopen=dlopen",
                             "-D__wrap_free=port_unused_free", "-D__wrap_dlopen=port_unused_dlopen",
                             "-Wno-incompatible-library-redeclaration", "-c", SOUND / "observe_test.c", "-o", observe])
@@ -345,6 +352,9 @@ _Static_assert(format_s16 == AV_SAMPLE_FMT_S16 && format_float == AV_SAMPLE_FMT_
                   "-c:a", "wmav2", "-b:a", "128k", wma])
     run(ffmpeg + ["-i", wma, "-f", "s16le", "-c:a", "pcm_s16le", out / "reference.pcm"])
     run(ffmpeg + ["-i", wma, "-map", "0", "-c", "copy", "-f", "data", out / "blocks.bin"])
+
+    # Compare both paths with FFmpeg's PCM. Decoding extracted blocks needs no stored game pointer.
+    # Reading the whole WMA file exercises the container reader with host-width pointers.
     reference = (out / "reference.pcm").read_bytes()
     for title, extra, mode in (("shipping build, decoder only", [], "blocks"),
                                ("TEST-ONLY host-width build, container and decoder", HOSTWIDTH, "file")):

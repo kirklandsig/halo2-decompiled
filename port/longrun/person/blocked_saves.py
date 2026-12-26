@@ -1,0 +1,124 @@
+"""Test campaign saves when a folder restricts writes, the disk fills or the program dies during a save."""
+
+import time
+
+from person import screens
+from person.hands import GaveUp
+from person.reading import CAMPAIGN
+from rules.saves import judge_left, left_too_young, saves
+from rules.troubles import drives_said, judge_folder, judge_found
+
+BLOCKED = {"folder-full": "full", "folder-no-new": "taking no new file", "folder-closed": "closed"}
+
+
+class BlockedSaves:
+    def folder(self, kept):
+        """A level left with a save, gone on with, and left again with the saves' folder as the case blocks it."""
+        yield from self.begin(kept)
+        yield from self.some_level(kept)
+        yield from self.quit_campaign()                 # a whole save, with room for it
+        kept.place = self.progress.out and (self.level, self.progress.out[1])
+        self.note("KEPT with room: %s" % (kept.place,))
+        yield from self.some_level(kept)
+        self.run.block(True)
+        self.note("the folder takes nothing from here")
+        yield from self.quit_blocked()
+        if self.run.case == "folder-no-new" and self.progress.out:
+            # The folder forbids new files but permits overwriting the existing save.
+            kept.place = self.level, self.progress.out[1]
+        self.run.told.append("left with the folder %s: the game shows %s" % (BLOCKED[self.run.case], self.game.seen()))
+        self.stop("after the save that could not be")
+        yield from self.settings_blocked()
+        self.run.block(False)
+        self.note("the folder takes files again")
+        yield from self.to_menu()
+        yield from self.after_blocked(kept)
+        yield from self.close_the_window()
+
+    def some_level(self, kept):
+        """A level, played for some seconds."""
+        yield from self.to_level(kept)
+        yield from self.in_level()
+        yield from self.played()
+        yield from self.walk(12, [1], fire=False)
+
+    def settings_blocked(self):
+        """Change the look speed while the folder restrictions apply and record what the game shows."""
+        yield from self.to_menu()
+        yield from self.to_controller()
+        yield from self.new_look_speed()
+        yield from self.press("b-button", screens.EDIT)
+        self.tap("b-button")
+        yield from self.wait(6)
+        self.run.told.append("settings saved there: the game shows %s" % self.game.seen())
+        self.stop("settings that could not be saved")
+
+    def after_blocked(self, kept):
+        """The campaign gone on with once the folder is as before, and saved again."""
+        found = yield from self.goes_on()
+        self.run.told.append("gone on with after it at tick %s, the whole save's %s" % (found and found[1], kept.place and kept.place[1]))
+        self.run.told.append("the port told the player %s" % (
+            "why" if drives_said(self.run.lines()) else "nothing: every write had its room in the file that was there"))
+        for fault in judge_folder(self.run.case, kept.place, found, self.run.lines()):
+            self.fault(fault)
+        if found:
+            yield from self.wait(5)
+            yield from self.quit_campaign()
+            for fault in judge_left(saves(self.run.inside(self.run.drives))[1]):
+                self.fault(fault)
+
+    def goes_on(self):
+        """The campaign gone on with: (map, tick) it begins at, or None."""
+        # Let judge_folder or judge_found check the resumed position against the last complete save.
+        self.progress.out = None
+        yield from self.main_row(0, screens.CAMPAIGN_MENU)
+        yield from self.row(0)
+        self.tap("a-button")
+        if (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):
+            return self.game.map_key, self.game.tick
+        return None
+
+    def killed(self, kept, moment):
+        """Start or resume the campaign and save on exit. Ask the stand-in to end the program moment
+        milliseconds after a new save file appears. With moment=None, save normally and close the window."""
+        yield from self.begin(kept)
+        if kept.place:
+            yield from self.goes_on_at(kept.place)
+            yield from self.in_level()
+            yield from self.played()
+            yield from self.walk(12, [1], fire=False)
+        else:
+            yield from self.some_level(kept)
+        if moment is None:
+            yield from self.wait(left_too_young(self.run.drives, time.time()))
+            yield from self.quit_campaign()
+            kept.place = self.level, self.progress.out[1]
+            return (yield from self.close_the_window())
+        kept.before, _ = saves(self.run.drives)
+        kept.newer = self.place_of()
+        self.run.ask("end %d %s\n" % (moment, self.run.seen_as(self.save_folder())))
+        yield from self.wait(1)
+        yield from self.quit_blocked()
+        yield from self.wait(20)
+        self.fault("no save's new file was seen as the level was left")
+
+    def goes_on_at(self, place):
+        """Check that the campaign resumes on the map in place, at its saved tick or later."""
+        found = yield from self.goes_on()
+        for fault in judge_found(place, found):
+            self.fault(fault)
+        if not found:
+            raise GaveUp("the campaign does not go on")
+        self.run.told.append("goes on at tick %d, the save's %d" % (found[1], place[1]))
+
+    def save_folder(self):
+        """The folder of the player's saves (one player: one folder; else the one written last)."""
+        return max((p for p in (self.run.drives / "u").iterdir() if p.is_dir()), key=lambda p: max(
+            [f.stat().st_mtime for f in p.iterdir()] or [0]))
+
+    def quit_blocked(self):
+        """The pause screen's quit, whatever comes after it."""
+        yield from self.press("start-button", screens.PAUSE)
+        yield from self.wait(1)
+        yield from self.leave_by_pause(screens.PAUSE, 40)
+        yield from self.wait(8)

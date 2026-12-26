@@ -313,7 +313,7 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 long network_session_interface_get_members_status(long *progress);
 long map_location_get(char const *map_name);
 extern s_page_cache_allocator *g_texture_cache_physical_memory;
-long network_session_interface_get_map_load_status(long *value94);
+long network_session_interface_get_map_load_status(long *percent);
 /* the pause menu's way to end a game for everyone (mp_pause_game.cpp's
    quit, when the player leads the session): it asks the session for the
    end, the host's in-game state then finishes the game (0x6ea20,

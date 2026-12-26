@@ -1,5 +1,5 @@
-"""Map files named by letter: map A, map B and so on, in the order runs first opened them. The key, name to letter,
-stays under build/play."""
+"""Replace map names in reports with map A, map B and so on. Runs share a key under build/play.
+Each new name gets the next letter when a report first needs it."""
 import os
 import re
 import time
@@ -10,8 +10,8 @@ LETTERS_FILE = os.path.join(PLAY_OUT, "map-letters.tsv")
 # the copies of the maps that the game's start-up makes on its cache drives: their name is the game's own
 # (src/cache_file_cleanup.cpp)
 CACHE_RE = re.compile(r"^cache\d+\.map$", re.IGNORECASE)
-# how long a run waits for the key's lock, and the age at which a lock is taken to be left by a run that was killed: it
-# is held for one short write
+# Seconds to wait for the lock and seconds after which to assume its owner has died.
+# A run holds the lock only while it checks the key and adds one entry.
 LETTERS_LOCK_WAIT, LETTERS_LOCK_STALE = 60.0, 30.0
 
 
@@ -34,8 +34,7 @@ def label_index(label):
 
 
 class LettersLock:
-    """Two runs started together letter the same maps at the same moment: a new letter is given under this lock, a
-    folder beside the key, which os.mkdir makes for one process only."""
+    """Only one run can create the lock folder beside the key. That run can assign a new letter."""
 
     def __init__(self, path):
         self.path = path + ".lock"
@@ -68,8 +67,7 @@ class LettersLock:
 
 
 class MapLetters:
-    """The key as it is in its file, which runs side by side share. A name not in it yet is looked for there again under
-    the lock, and gets the letter after the last one in use."""
+    """A local copy of the shared key. Check the file again under the lock in case another run added the name."""
 
     def __init__(self, path=LETTERS_FILE):
         self.path, self.key = path, {}
@@ -77,7 +75,7 @@ class MapLetters:
         self.read()
 
     def read(self):
-        """The key's file as it is now. A name given twice keeps its first letter, and no later map gets either."""
+        """Merge the file into the key. Keep each name's first letter but reserve every letter in the file."""
         if not os.path.exists(self.path):
             return
         with open(self.path) as f:
@@ -88,7 +86,7 @@ class MapLetters:
                     self.last = max(self.last, label_index(label))
 
     def letter(self, name):
-        """A map file's words, "map A"."""
+        """Return a label such as "map A". Ignore the directory and the case of the file name."""
         base = os.path.basename(name).lower()
         if base not in self.key:
             with LettersLock(self.path):
@@ -107,6 +105,6 @@ class MapLetters:
         return path
 
     def text(self, text):
-        """Free text with every map file's name in it replaced, but for the game's own cache copies'."""
+        """Replace map names in log text with labels such as [map A]. Leave cache names such as cache001.map alone."""
         return re.sub(r"[\w.-]+\.map\b", lambda m: m.group(0) if CACHE_RE.match(m.group(0)) else "[%s]" %
                       self.letter(m.group(0)), text, flags=re.IGNORECASE)

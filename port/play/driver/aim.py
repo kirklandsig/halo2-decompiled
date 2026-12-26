@@ -4,14 +4,13 @@ import math
 
 from driver.geometry import bearing, flat, half_turn
 
-# seconds from a sample to the stick's move, until the runtime's notes tell: the sample's own stop, and the script's
-# reading
+# Initial delay in seconds from a sample to a stick movement. Runtime timestamps refine the estimate.
 LAG = 0.15
 # the game's ticks from a step of the script to the first turn of the view that a sample shows
 FRAMES = 1.0
 LEAST = 3.0                 # the ticks a push lasts at the least
 CONE = 8.0                  # degrees from a target within which the game's aim help slows the view
-MIDDLE = 0.25               # a target's middle over its place, against the eye's height
+MIDDLE = 0.25               # how far below eye level to aim when both units stand at the same height
 
 
 class Aim:
@@ -24,8 +23,8 @@ class Aim:
         return self.s.get("lag", LAG) + max(0.0, FRAMES) / pace
 
     def aim(self, f, a, pos, yaw, pitch):
-        """The look stick for this sample, as (its x and y, the push's seconds, the degrees the view
-        is off the target now)."""
+        """Aim at actor a using the previous samples in f.
+        Return (stick x, stick y, seconds, (current yaw error, current pitch error)) in degrees for both errors."""
         now, pace = self.now, self.running_pace()
 
         def off(target, eye):
@@ -34,7 +33,9 @@ class Aim:
         err, speed = off(a[3], pos), self.speeds(f, now, a, pos)
         lag, more, held, slow = self.push_before(f, now, yaw, pitch, err, pace)
         v, long, near = (0.0, 0.0), LEAST / pace, False
-        for _ in range(2):                  # (how far ahead to aim depends on how long the push takes)
+
+        # The first estimate of the push duration tells the second pass how far ahead to aim.
+        for _ in range(2):
             ahead = min(0.5, lag + long) * min(1.0, flat(a[3], pos) / 1.5)
             there = [x + ahead * u for x, u in zip(tuple(a[3]) + tuple(pos), speed)]
             if f.get("moves"):
@@ -50,9 +51,8 @@ class Aim:
 
     @staticmethod
     def speeds(f, now, a, pos):
-        """How the target and the unit move, three numbers a second each, smoothed over the samples at this target. The
-        unit's own are left out in a fight: its side steps turn round before the push is over, and are taken from the
-        steps themselves (drift)."""
+        """Return six smoothed velocities per second, x, y and z for the target followed by x, y and z for the unit.
+        In a fight, drift predicts the unit's side steps because they can reverse during a push."""
         last, f["seen"] = f.get("seen"), (now, a[0], a[3], pos)
         if not last or last[1] != a[0]:
             f["speed"] = (0.0,) * 6
@@ -67,8 +67,8 @@ class Aim:
 
     @staticmethod
     def drift(moves, since, to):
-        """Where the feet go between two times by the steps told (each from its time on until the
-        next one's), as (x, y)."""
+        """Return the displacement (dx, dy) from since to to, in seconds.
+        Each move is (start time, vx, vy) and lasts until the next move."""
         x = y = 0.0
         for k, (at, vx, vy) in enumerate(moves):
             long = min(to, moves[k + 1][0] if k + 1 < len(moves) else to) - max(since, at)
@@ -77,9 +77,9 @@ class Aim:
         return x, y
 
     def push_before(self, f, now, yaw, pitch, err, pace):
-        """What there is to know of the push before this one: (seconds until this one is felt, degrees that
-        one still turns the view until then, how long each axis will have been held, what the aim help
-        leaves of the view's speed)."""
+        """Predict what the previous push will do before the new one takes effect.
+        Return the delay in seconds, remaining turn in degrees, hold times and speed fractions under aim help.
+        The last three are pairs, horizontal first."""
         was, made = f.get("aim"), self.s.get("made", {})
         more, held, slow = (0.0, 0.0), tuple(self.look_held), f.get("slow") or (self.look.near,) * 2
         first, last = (made.get(n) for n in was["lines"]) if was and "lines" in was else (None, None)
@@ -100,8 +100,8 @@ class Aim:
         return lag, more, held, slow
 
     def slowed(self, f, was, ran, side, up, slow):
-        """What the aim help leaves of the view's speed on each axis, from what the push before turned in the time it
-        ran. One push tells little: a frame more or less of it is a quarter."""
+        """Estimate the fraction of normal turn speed on each axis near a target.
+        Smooth the measured turn divided by the expected turn to reduce the effect of a frame's timing error."""
         slow = list(slow)
         for k, turned in enumerate((side, up)):
             v = was["v"][k]
@@ -136,8 +136,8 @@ class Aim:
         return same
 
     def send_timed(self, lines, pace, f):
-        """Lines given with the ticks from now they are due at, sent in seconds after a drop of what still waits. The
-        numbers of the look push's line and of its end's are kept with the aim, for when the runtime made them."""
+        """Replace pending commands with (ticks from now, command) pairs, converting tick offsets to delays in seconds.
+        Save the look stick's start and stop line numbers so push_before can find their runtime timestamps."""
         at, out = 0.0, ["+0 drop"]
         for k, line in sorted(lines, key=lambda l: l[0]):
             out.append("+0 " + line if k <= at else "+%.3f %s" % ((k - at) / pace, line))
@@ -148,7 +148,7 @@ class Aim:
 
     @staticmethod
     def aim_held(f):
-        """For the log: how much of what the rule says the pushes turned the view, the middle one of each axis."""
+        """Report the middle observed-to-expected turn ratio on each axis and the number of samples on target."""
         turned, words = f.pop("turned", None) or [], []
         for k, name in enumerate(("to the side", "up")):
             got = sorted(did / due for axis, due, did in turned if axis == k)

@@ -14,8 +14,8 @@ from .run_threads import (
 from .runtime_calls import WORK_COUNTER, WORK_LABEL
 
 
-# What a run is read for while it goes: (label, folder, header, struct, field, the object that holds it). Each field's place
-# comes from a helper built with the folder's own C command.
+# Device counters, each given as (label, folder, header, struct, field, global variable).
+# A C helper compiled with the folder's flags gives each field's offset and size.
 PROGRESS_FIELDS = (
     ("frames presented", "port/graphics", "graphics.h", "struct port_graphics_state", "swaps", "port_graphics"),
     ("clears", "port/graphics", "graphics.h", "struct port_graphics_state", "clears", "port_graphics"),
@@ -28,7 +28,8 @@ PROGRESS_INTERVAL = 0.1
 
 
 def progress_fields(image, out):
-    """[(label, address, struct format)] for the PROGRESS_FIELDS the run image has, and a note on any it cannot read."""
+    """Return (fields, note). Each field is a (label, address, struct format) tuple.
+    Include sound work and thread counters when present. The note lists unreadable device counters."""
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     objects = dict((l.split()[2], int(l.split()[0], 16)) for l in p.stdout.splitlines()
                    if len(l.split()) == 3 and l.split()[1] in "BbDdGgSs")
@@ -74,9 +75,9 @@ def progress_fields(image, out):
 
 
 class ProgressReader(threading.Thread):
-    """Reads a running program's counters every PROGRESS_INTERVAL seconds until stopped: rows of (seconds since t0, values) when
-    they changed. Its memory map goes into maps, a list, every MAPS_INTERVAL, and a Sampler takes its samples when they are
-    due. Under strace (traced) the program is strace's child."""
+    """Poll the program every PROGRESS_INTERVAL seconds. Under strace the program is the tracer's child.
+    Append (seconds since t0, values) to rows on the first reading and whenever a counter changes.
+    Refresh maps every MAPS_INTERVAL seconds and take samples when the sampler is due."""
 
     def __init__(self, proc, fields, traced, maps, sampler, t0):
         threading.Thread.__init__(self, daemon=True)
@@ -119,8 +120,9 @@ class ProgressReader(threading.Thread):
 
 
 def progress_summary(fields, rows):
-    """(one line, [(label, when it first left zero or None, its last value)]) for run.txt. The game's sound update is the
-    first of its sound work calls, where the link counts them; the mixer runs on the device's own clock before that."""
+    """Return the summary line and a list of (label, first time or None, last value).
+    Most counters count from their first nonzero reading. The mixer must change from its first nonzero reading.
+    The device can run the mixer on its own clock, so the work counter identifies the game's sound update."""
     parts, firsts = [], []
     counted = any(f[0] == WORK_LABEL for f in fields)
     for i, (label, addr, fmt) in enumerate(fields):

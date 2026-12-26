@@ -70,7 +70,7 @@ class Device:
                        "methods")
 
     def build(self, args):
-        """Compiles the device, the runtime and the programs of the calls"""
+        """Build the device and runtime, check the device's exports and link the C++ test programs."""
         def files(folder, prefix):
             return [compile_one(self.host, path, prefix, self.log) for path in sorted(folder.glob("*.c"))
                     if "_test" not in path.stem]
@@ -89,8 +89,10 @@ class Device:
                 [game_support(self.game, name, self.log) for name in ("sound_random_parameters", "sound_gain_curves",
                                                                       "sound_level_constants")] +
                 [startup_constants(self.game, self.log)]}
-        linked = link_objects(list(dict.fromkeys([*everything, *tests.values(), *more["game"], *more["processing"]])), self.nm,
-                              self.log)
+        # Rename symbols once per object, including objects shared by the game and processing tests.
+        linked = link_objects(
+            list(dict.fromkeys([*everything, *tests.values(), *more["game"], *more["processing"]])),
+            self.nm, self.log)
         self.objects = {obj.stem: linked[obj] for obj in everything}
         self.programs = {}
         for family, test in tests.items():
@@ -100,7 +102,7 @@ class Device:
                 [linked[obj] for obj in more.get(family, [])] + ["-lpthread", "-lm", "-ldl"], self.log)
 
     def check_exports(self):
-        """The device gives the game's calls and the counter, and beside them only names of its own"""
+        """Require exactly the game's named calls and the reset counter. Other exports must start with sound_."""
         defined = set().union(*(symbols(self.nm, obj, "--defined-only", self.log) for obj in self.native))
         exports = {name for name in defined if re.fullmatch(r"[_@]\w+@\d+", name)}
         unexpected = {name for name in defined - exports - {RESET_COUNTER} if not name.startswith("sound_")}
@@ -112,7 +114,7 @@ class Device:
 
 
 def call_checks(device, bench):
-    """Runs the programs of the calls: the Checks of each, and the calls that passed in all of them"""
+    """Return each program's Checks and the expected calls that pass at least once and never fail."""
     checks, passed, failed = [], set(), set()
     for family in FAMILIES:
         check = Checks(family)
@@ -134,7 +136,7 @@ def call_checks(device, bench):
 
 
 def guarded(check, function, *arguments):
-    """Runs a part, or the end of one. What stops it is a failure of its own, and the other parts go on"""
+    """Run one part or its final checks. Record a skip or failure here so the remaining parts can run."""
     try:
         return function(*arguments)
     except NotRun as why:
@@ -144,8 +146,9 @@ def guarded(check, function, *arguments):
 
 
 def part_checks(parts, bench, windows):
-    """Runs the parts in turn. One that has started long runs gives back what checks them: that comes last, so they go on
-    beside the others"""
+    """Run the parts in order. A part can return a function to check its long runs.
+    Call these functions last so the long runs overlap the other tests.
+    """
     checks, rest = [], []
     for name, part, system in parts:
         check = Checks(name + system)

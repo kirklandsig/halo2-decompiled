@@ -132,14 +132,16 @@ static int port_vk_draw_depth(struct port_vk_draw *draw)
 	return 0;
 }
 
+/* the pipeline of the draw's shape and states */
 static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 {
 	struct port_vulkan_pipeline_key key;
 	int shader;
 	port_vk_states_of(draw->pixel, draw->depth_only ? 2 : draw->depth != NULL, draw->write,
 		draw->depth && draw->depth->over_w, &key);
-	/* The last place may have changed hands. Compare both keys there
-	   before hashing either. Only a finished pipeline owns its shader. */
+	/* most draws have the pipeline of the draw before: both its keys are
+	   compared before either is hashed (its place in the table may have
+	   changed hands, and only a finished pipeline owns its shader) */
 	if (port_vk_merging && port_vk_pipeline_last < port_vk_pipeline_count)
 	{
 		struct port_vulkan_pipeline const *last = &port_vk_pipeline_table[port_vk_pipeline_last];

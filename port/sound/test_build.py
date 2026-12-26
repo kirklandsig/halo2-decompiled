@@ -9,10 +9,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "sound"
 
-# port/link.py reads this literal for a whole-game build. Its double arithmetic
-# is SSE2's, as the link builds every port C object, so the tests check what
-# the game runs. The first include directory holds a C view only while the
-# platform header needs one.
+# port/link.py reads this list as a literal. Both builds use SSE2 for double
+# arithmetic. The first include directory holds prepare_header's C version
+# of sound_device.h when the selected header does not compile as C.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-mstackrealign",
               "-fms-extensions", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
               "-Ibuild/port/sound/include", "-Iport/platform"]
@@ -54,6 +53,7 @@ def run(cmd, log, **kwargs):
 
 
 def fresh_folder(path):
+    """Delete any existing directory and its contents, then return the empty directory's path."""
     if path.exists():
         shutil.rmtree(path)
     path.mkdir(parents=True)
@@ -83,7 +83,9 @@ def strip_comments(source):
 
 
 def prepare_header(platform):
-    """Expose the same records and declarations to C until the four object bodies are guarded."""
+    """Return the original header without comments for inventory().
+    If C cannot read it, write a separate header with the four C++ structs declared by name only.
+    """
     original = (platform / "sound_device.h").read_text()
     directory = OUT / "include"
     directory.mkdir(parents=True, exist_ok=True)
@@ -105,8 +107,9 @@ def prepare_header(platform):
 
 
 def inventory(header, nm, callers, log):
-    """The calls the platform's header declares, held against those the game's objects make: ({name: symbol}, the methods
-    called through a table)."""
+    """Check named calls against the game objects and virtual calls against the game source.
+    Return a map from call names to imported symbols and a set of virtual method names.
+    """
     declared = set(re.findall(r"\bWINAPI\s+(\w+)\s*\(", header))
     virtual = set()
     for tag, kind in (("IDirectSoundStream", "stream"), ("XMediaObject", "decoder")):
@@ -130,7 +133,7 @@ def inventory(header, nm, callers, log):
 
 
 def check_source_calls(declared, virtual):
-    """Every declared call and method is called in the game's source (its member forms compile to the named calls)."""
+    """Look for each call by its full or member name. Also check the receiver of each virtual call."""
     called = set()
     for folder in (ROOT / "src", ROOT / "include"):
         for path in folder.rglob("*"):
@@ -150,7 +153,7 @@ def check_source_calls(declared, virtual):
 
 
 def link_objects(objects, nm, log):
-    """Give each complete Microsoft name a distinct ELF name, as the whole-game link does."""
+    """Replace @ with ~ in symbol definitions and references. Map each object to its renamed copy."""
     names = set()
     for obj in objects:
         names.update(symbols(nm, obj, "--defined-only", log))

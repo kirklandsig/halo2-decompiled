@@ -1,11 +1,11 @@
 /* port/graphics/graphics_formats.c: what the device knows of a texture's format, and where the faces
    and levels of a texture lie.
 
-   Sizes come from the game's own tables: g_texture_hardware_format_table maps the game's bitmap
-   formats to the device's (row 0 swizzled, row 1 linear) and g_bitmap_bits_per_pixel_table gives each
-   bitmap format's bits a pixel; bitmap_format_from_surface_format lists the linear formats; the
-   compressed ones are those whose bitmaps round their sizes up to 4 (bitmap_from_surface flags bitmap
-   formats 14 to 16, bitmap_level_count_pixels rounds when that flag is set).
+   The two tables below map bitmap formats to device formats and bits per pixel.
+   bitmap_format_from_surface_format lists the linear formats.
+   bitmap_from_surface marks bitmap formats 14 to 16 as compressed.
+   For these, bitmap_level_count_pixels rounds both width and height up
+   to multiples of four.
 
    A linear header's size word holds the width - 1, the height - 1 and the pitch / 64 - 1
    (texture_cache_level_build_texture; frame_buffers_create's 0x271df27f is 640 x 480 at 2560 bytes a
@@ -24,7 +24,10 @@ static long const port_format_table[2][24] = {
 	{0x1f, 0x13, 0x1b, 0x20, -1, -1, 0x11, -1, 0x10, 0x1d, 0x1e, 0x12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x17, 0x17}
 };
 /* g_bitmap_bits_per_pixel_table (bitmap_pixels.cpp): bits per pixel of each bitmap format */
-static short const port_bitmap_bits[24] = {8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32, 0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16};
+static short const port_bitmap_bits[24] = {
+	8, 8, 8, 16, 0, 0, 16, 0, 16, 16, 32, 32,
+	0, 0, 4, 8, 8, 8, 8, 128, 96, 48, 16, 16
+};
 
 int port_format_of_bitmap(int bitmap_format, int linear)
 {
@@ -38,11 +41,11 @@ int port_format_bits(DWORD format)
 		for (b = 0; b < 24; b++)
 			if (port_format_table[row][b] == (long)format && port_bitmap_bits[b])
 				return port_bitmap_bits[b];
-	/* formats no table lists: the game's 32-bit ones (texture_cache_bitmap_build_texture
-	   and texture_cache_level_build_texture use 0x33 and 0x36 for 32-bit bitmaps, frame_buffers_create
-	   0x3f for its view of the 32-bit depth buffer, render_device_create_basic 0x2a for the
-	   depth buffer itself, which back_buffer_swap reads at 4 bytes a pixel); any
-	   other is taken as 32 bits, the widest the tables give a device format */
+	/* Assume 32 bits for unlisted formats, the widest mapped device format.
+	   texture_cache_bitmap_build_texture and texture_cache_level_build_texture
+	   use 0x33 and 0x36 for 32-bit bitmaps. render_device_create_basic uses
+	   0x2a for the depth buffer, which back_buffer_swap reads at four bytes
+	   per pixel. frame_buffers_create uses 0x3f to view the same buffer. */
 	return 32;
 }
 
@@ -65,6 +68,7 @@ int port_format_linear(DWORD format)
 	return 0;
 }
 
+/* Return the matching linear format, or the input format if there is no match. */
 DWORD port_format_linear_of(DWORD format)
 {
 	int b;
@@ -91,9 +95,8 @@ static DWORD port_align(DWORD value, DWORD alignment)
 	return (value + alignment - 1) & ~(alignment - 1);
 }
 
-/* the format's bits and whether it is compressed taken once by
-   the caller (port_format_bits searches its tables), not again at each
-   level */
+/* Fill in one level's dimensions, row pitch, slice size and total bytes.
+   The caller looks up bits per pixel and compression once for all levels. */
 static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD height, DWORD depth, struct port_level *out)
 {
 	out->width = width;
@@ -114,6 +117,9 @@ static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD heig
 	out->size = out->slice * depth;
 }
 
+/* Find a face's level in the device's layout. The byte offset is relative
+   to the start of the container's data. Return 0 for a missing container,
+   face or level. */
 int port_container_level(struct D3DPixelContainer const *container, DWORD face, UINT level, struct port_level *out)
 {
 	DWORD format, levels, width, height, depth, offset = 0, face_bytes = 0, bits;
@@ -144,11 +150,8 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 		levels = 1;
 	if (level >= levels || face >= ((container->Format & PORT_FORMAT_CUBEMAP) ? 6u : 1u))
 		return 0;
-	/* on the first face the levels after the one asked for change nothing (only
-	   a later face's place needs the whole face's bytes), so the walk stops at
-	   it; the pixel stage asks for each level of each stage's texture in turn
-	   at every draw, where a walk over all of them shows in the game's own
-	   thread */
+	/* For face 0, stop at the requested level. For later faces, visit
+	   every level to find the byte distance between faces. */
 	if (face == 0)
 		levels = level + 1;
 	bits = (DWORD)port_format_bits(format);
@@ -170,6 +173,8 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	return 1;
 }
 
+/* Return the storage for all faces and levels, including the final
+   alignment padding for a container without a linear size word. */
 DWORD port_container_bytes(struct D3DPixelContainer const *container)
 {
 	struct port_level level;

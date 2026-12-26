@@ -26,8 +26,8 @@ TYPE_FLAG_FIELDS = dict((i, ("bit", 0xf0, bit)) for bit, those in enumerate((
     (0x2a, 0x35, 0x3e, 0x44, 0x67), (0x39, 0x42, 0x45, 0x65), (0x46, 0x61), (0x6a, 0x6c, 0x6d), (0x6b, 0x6e)))
     for i in those)
 FIELDS = {**NUMBER_FIELDS, **FLAG_FIELDS, **TYPE_FLAG_FIELDS}
-# the settings every type offers (SHARED: on three pages that are the same for each, the players, the vehicles, and the
-# weapons and equipment), and each type's (by its engine) own: its score, its team settings and its own page
+# SHARED covers the player, vehicle, and weapons and equipment pages. EVERY adds the other common settings.
+# OFFERED adds the settings specific to each engine, including its score limit and team options.
 SHARED = (0x5a, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x68, 0x69, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x51, 0x52, 0x59, 0x5e,
           0x58, 0x53, 0x57, 0x56, 0x54, 0x55)
 EVERY = SHARED + (0x0, 0xa, 0xb, 0xc, 0x18, 0x19, 0x1a)
@@ -51,4 +51,5 @@ def variant_values(raw):
 
 
 def values_of(text):
+    """Decode a saved hex reading. It starts at the engine field, so pad the omitted header before reading offsets."""
     return variant_values(bytes(VARIANT_ENGINE) + bytes.fromhex(text))

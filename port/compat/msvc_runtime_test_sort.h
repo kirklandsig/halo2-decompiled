@@ -1,5 +1,5 @@
-/* port/compat/msvc_runtime_test_sort.h: the part of msvc_runtime_test.cpp for qsort, which is the runtime's own on every
-   host. */
+/* Compare the port's qsort with the game's own quicksort, including ties.
+   Check that every entry survives and the bytes on either side stay intact. */
 
 #include "../../src/array_sort.cpp" /* the game's own sort, against which the port's is held */
 
@@ -18,8 +18,8 @@ struct sort_wide
 	long payload[8];
 };
 
-/* the test's own generator, so every host sorts the same arrays (and the
-   rand check below still starts from rand's first value) */
+/* Give every host the same arrays. Leave rand at its initial seed
+   for the runtime's separate sequence test. */
 static unsigned long sort_seed = 261;
 
 static unsigned long sort_random(void)
@@ -37,9 +37,9 @@ static int __cdecl sort_by_key(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
-/* compare functions that never answer 0, as two of the game's: -1 for
-   equal keys (the AI's tracking candidates), 1 for equal keys (its prop
-   candidates) */
+/* Model two ways the AI breaks ties without returning 0. Tracking
+   candidates compare as -1 on equal priority. Clump props compare
+   as 1 when both priority and existing-prop status match. */
 static int __cdecl sort_equal_as_less(const void *a, const void *b)
 {
 	long x = ((const sort_item *)a)->key, y = ((const sort_item *)b)->key;
@@ -76,9 +76,8 @@ static int __cdecl sort_by_first_byte(const void *a, const void *b)
 	return x < y ? -1 : x > y;
 }
 
-/* the game's own sort (src/array_sort.cpp): the port's leaves the same
-   order. Its compare function says whether one goes after another, so the
-   test's function goes along as the sort's context */
+/* Adapt a qsort comparator to array_quicksort. The context holds
+   the comparator. A positive result means a goes after b. */
 typedef int (__cdecl *sort_compare)(const void *, const void *);
 static bool __stdcall sort_goes_after(const void *a, const void *b, const void *context)
 {
@@ -130,8 +129,8 @@ static int sort_elements_whole(long count)
 	return 1;
 }
 
-/* a count for one random array: mostly short, as the game's lists are, and
-   one in ten up to the longest (the network priority list's 2,000) */
+/* Choose 2 to 39 elements, or every tenth round 2 to SORT_MOST.
+   The network priority list holds up to 2,000 entries. */
 static long sort_count(long round)
 {
 	return 2 + (long)(sort_random() % (round % 10 == 9 ? SORT_MOST - 1 : 38));
@@ -150,8 +149,8 @@ static void test_sort_longs(void)
 	CHECK(values[0] == -3 && values[1] == 0 && values[2] == 2 && values[3] == 5 && values[4] == 9);
 }
 
-/* the lobby's case: players 0 to 7 in join order on teams 1 0 1 0 0 1
-   1 0, sorted by team; and the first four of them, two on each side */
+/* The lobby collects players in slot order, then sorts by team.
+   Check the exact order within each team for eight players and for four. */
 static void test_sort_teams(void)
 {
 	long players[8] = {0, 1, 2, 3, 4, 5, 6, 7}, four[4] = {0, 1, 2, 3};
@@ -162,12 +161,14 @@ static void test_sort_teams(void)
 	CHECK(!memcmp(four, sorted_four, sizeof(sorted_four)));
 }
 
-/* the order the game's own sort leaves, in short lists and in long ones,
-   with every kind of compare function the game has, one without any order
-   among them */
-static void test_sort_few(void)
+/* Compare the complete output of both sorts for each comparator.
+   Alternate random lengths with lengths 2 to 8, which exercise
+   the game's selection sort. */
+static void test_sort_against_game(void)
 {
-	static const sort_compare compares[4] = {sort_by_key, sort_equal_as_less, sort_equal_as_greater, sort_at_random};
+	static const sort_compare compares[4] = {
+		sort_by_key, sort_equal_as_less, sort_equal_as_greater, sort_at_random
+	};
 	for (int kind = 0; kind < 4; kind++) {
 		long same = 0, rounds = 14000;
 		for (long round = 0; round < rounds; round++) {
@@ -176,7 +177,9 @@ static void test_sort_few(void)
 			sort_fill(count, 4);
 			memcpy(sort_theirs, sort_array, count * sizeof(sort_item));
 			seed = sort_seed;
-			array_quicksort(sort_theirs, count, sizeof(sort_item), sort_goes_after, (const void *)compares[kind]);
+			/* Restore the seed between sorts so sort_at_random gives both the same sequence. */
+			array_quicksort(sort_theirs, count, sizeof(sort_item),
+			                sort_goes_after, (const void *)compares[kind]);
 			sort_seed = seed;
 			qsort(sort_array, count, sizeof(sort_item), compares[kind]);
 			same += !memcmp(sort_theirs, sort_array, count * sizeof(sort_item)) && sort_guards_whole(count);
@@ -288,7 +291,7 @@ static void test_sort(void)
 {
 	test_sort_longs();
 	test_sort_teams();
-	test_sort_few();
+	test_sort_against_game();
 	test_sort_by_key();
 	test_sort_at_random();
 	test_sort_nothing();

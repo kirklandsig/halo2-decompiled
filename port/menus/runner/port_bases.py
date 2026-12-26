@@ -1,12 +1,12 @@
-"""Free network ports for the copies of a call: two people's runs on one PC must not meet on the same ones."""
+"""Choose free network ports for all game copies in one invocation of the menu runner."""
 import contextlib
 import fcntl
 import os
 import tempfile
 
 LOOPBACK = "--online-loopback"      # a script's own port base first, then the other copies'
-# The scripts' bases lie 100 apart and a copy uses seven ports from its base on (port/play/harness/network.py), so all
-# bases of a call can move up together by one of these and meet none of another call's.
+# Script bases are at least 100 apart. Each copy uses ports base + 1000 through base + 1006
+# (port/play/harness/network.py). Shifts of 10 leave room for all seven ports.
 SHIFTS = range(0, 100, 10)
 
 
@@ -23,8 +23,8 @@ def moved(own, shift):
 
 @contextlib.contextmanager
 def free_shift(play, bases):
-    """While the block runs, one of SHIFTS that no other runner on this PC takes and that moves BASES to ports nobody
-    uses; None where there is none. (A runner that is gone has given its own back.)"""
+    """Yield the first shift for which all copies' ports are free, or None.
+    Hold a lock on the shift for the block so other runners under this user skip it."""
     for shift in SHIFTS:
         with open(os.path.join(tempfile.gettempdir(), "halo2-port-menus-%d-ports-%d" % (os.getuid(), shift)), "w") as f:
             try:

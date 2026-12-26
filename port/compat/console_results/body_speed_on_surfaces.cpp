@@ -1,13 +1,12 @@
-// port/compat/console_results/body_speed_on_surfaces.cpp: a body's speed from the moving surfaces under it
-// (src/havok_components.cpp). Each surface's root goes into the sum unrounded, and two roots are held against 0.0001
-// before they are rounded.
+// Check the velocity a body gets from moving surfaces. The console adds each unrounded speed to the running
+// sum, then rounds the sum. It compares the lengths of the summed normals and velocities with 0.0001
+// before rounding either length.
 
 #include "../../../src/havok_components.cpp"
 #include <string.h>
 #include "check.h"
 
-/* what the function calls: two default vectors, the table of surfaces, a
-   surface's speed by its material, an entity's properties */
+/* Supply the default vectors, surfaces and material velocities. Record changes to the body's properties. */
 static float port_zero[4], port_up[4] = { 0.0f, 0.0f, 1.0f, 0.0f };
 vector3f *g_real_math_zero_vector3d = (vector3f *)port_zero;
 vector3f *g_real_math_up3d = (vector3f *)port_up;
@@ -37,11 +36,9 @@ void hkEntity::entity_property_put(dword key, s_havok_property_word value)
 	port_put = value.m_data != 0;
 }
 
-/* sixteen reals and what the console's own code makes of them in four calls:
-   a body on one to three surfaces by the last real's bits, on three, on two
-   and on one. Of each call the three reals of the speed and a word of the
-   state it leaves. The console adds each surface's root to the sum on its
-   float unit and rounds the sum once. */
+/* Each row has 16 input floats and four console results. Each result has three velocity components
+   and one word for the velocity mode and property changes. The last input selects the first case.
+   The other three cases use three, two and one moving materials respectively. */
 static unsigned long const port_bodies[][32] =
 {
 	{ 0x3f8f9001, 0x3ee5d82e, 0x3ef7893d, 0x3e881e1e, 0xbfee2d95, 0x3f7ddd5c, 0x3fae623f, 0x3ee7153e,
@@ -70,17 +67,18 @@ static unsigned long const port_bodies[][32] =
 	  0x3f480f9c, 0xc03de27a, 0x4011796a, 0x00010001, 0x4086d73b, 0xc0946383, 0x3ecb4538, 0x00010002 }
 };
 
-/* one call: COUNT of the first three contacts are a surface's, each of a
-   material of its own; the others, and one more of the first material, are
-   held against the surfaces' direction */
+/* Mark the first count contacts among 0, 2 and 4 as moving. Contact 6 repeats the first material.
+   The other contacts can provide support. A set flag disables pushes. Bit m of have says whether
+   material m supplies a velocity. Write the velocity and packed state to out. */
 static void port_body(float const *in, float *out, unsigned count, unsigned flag, unsigned have)
 {
 	static __attribute__((aligned(16))) char component_room[0x400];
 	static __attribute__((aligned(16))) char body_room[0x100];
 	static char entity[0x100];
 	static s_havok_component_contact contacts[8];
-	static const unsigned char from[8][3] =
-		{ { 0, 1, 2 }, { 9, 10, 11 }, { 3, 4, 5 }, { 12, 13, 14 }, { 6, 7, 8 }, { 15, 0, 3 }, { 1, 4, 7 }, { 2, 5, 8 } };
+	static const unsigned char normal_indices[8][3] =
+		{ { 0, 1, 2 }, { 9, 10, 11 }, { 3, 4, 5 }, { 12, 13, 14 },
+		  { 6, 7, 8 }, { 15, 0, 3 }, { 1, 4, 7 }, { 2, 5, 8 } };
 	s_havok_component *component = (s_havok_component *)component_room;
 	s_havok_component_rigid_body *body = (s_havok_component_rigid_body *)body_room;
 	unsigned word;
@@ -94,10 +92,11 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 	{
 		port_surfaces[i][3] = (short)(i == 3 ? 1 : i + 1);
 		contacts[i].rigid_body_index_a = 0;
-		*(long *)((char *)&contacts[i] + 0xc) = i < 6 ? i / 2 : 3;
+		contacts[i].surface_index = i < 6 ? i / 2 : 3;
 		for (int j = 0; j < 3; j++)
-			memcpy((float *)&contacts[i].normal + j, &in[from[i][j]], 4);
-		contacts[i].surface_flags = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count)) ? 0x20 : 0;
+			memcpy((float *)&contacts[i].normal + j, &in[normal_indices[i][j]], 4);
+		contacts[i].surface_flags = (i == 6 || (!(i & 1) && (unsigned)(i / 2) < count))
+			? k_havok_contact_moving_surface_flag : 0;
 	}
 	for (int m = 1; m < 4; m++)
 	{
@@ -110,19 +109,18 @@ static void port_body(float const *in, float *out, unsigned count, unsigned flag
 	component->contacts.size = 8;
 	body->rigid_body = (hkRigidBody *)entity;
 	port_put = port_puts = port_erases = 0;
+
 	havok_body_update_surface_velocity(body, 0, component);
+
+	/* From low byte to high byte, record the mode, whether the property is nonzero, writes and erases. */
 	memcpy(out, &body->conveyor_motion, 12);
 	word = body->surface_velocity_mode | (port_put << 8) | (port_puts << 16) | (port_erases << 24);
 	memcpy(out + 3, &word, 4);
 }
 
-/* Six rows made for the function's two limits. A length is less than 0.0001
-   by under half a last digit, so it rounds to 0.0001: in the first two rows
-   the length of the surfaces' direction, in the others that of the speed's
-   direction. The console holds the root against the limit before it rounds
-   it: the first two bodies get the default direction, which the contact that
-   points upwards then counts against, and the others' speed is not made unit
-   length. */
+/* Each length under test falls just below 0.0001 but rounds to 0.0001 as a float.
+   In the first two rows the summed normal is short enough to default to up, so the upward contact
+   counts as support. In the other four the summed velocity is too short to normalize. */
 static unsigned long const port_limit_bodies[][32] =
 {
 	{ 0xb8ab2da6, 0x38724f2c, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
@@ -151,7 +149,7 @@ static unsigned long const port_limit_bodies[][32] =
 	  0x320f19c1, 0xb185e5a6, 0x30097b1a, 0x00010002, 0x32c01fcc, 0x323e7ea3, 0x30b8944a, 0x00010002 }
 };
 
-/* the four calls of each row; returns how many rows differ from the console's words */
+/* Run all four cases per row and return the number of rows that differ from the console. */
 static int port_rows(unsigned long const (*bodies)[32], int rows)
 {
 	int wrong = 0;
@@ -164,6 +162,7 @@ static int port_rows(unsigned long const (*bodies)[32], int rows)
 		memcpy(in, bodies[n], sizeof(in));
 		memcpy(&bits, &in[15], 4);
 		bits >>= 3;
+		/* The first case varies the material count, disables pushes or omits material 1's velocity. */
 		port_body(in, out, 1 + bits % 3, (bits >> 4) & 1, 14 ^ (((bits >> 5) & 7) == 7 ? 2 : 0));
 		port_body(in, out + 4, 3, 0, 14);
 		port_body(in, out + 8, 2, 1, 14);

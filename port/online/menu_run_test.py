@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""port/online/menu_run_test.py: checks menu_run.py's Windows copies on a desktop of
-Wine's own (--windows-desktop) with no Wine and no game data: a small program
-stands in for Wine's explorer. It reads the desktop's name and size and the
-batch file from its command line, as Wine does, and runs the "image" as a
-process of its own that outlives the command, as Wine's are.
+"""port/online/menu_run_test.py: test --windows-desktop without Wine or game data.
+A stand-in for Wine's explorer reads the desktop name, size and batch file
+from its command line. It starts a program that outlives the launcher.
+The runner must find that program and collect its output and exit status.
 
     python3 port/online/menu_run_test.py
 
-Python 3, standard library only; scratch files go to a temporary folder.
+Needs Linux with /proc, Python 3 and a C compiler (clang or cc).
+The test keeps its scratch files in a temporary folder.
 """
 
 import os
@@ -44,15 +44,17 @@ if os.fork() == 0:
     os._exit(0)
 '''
 
-# maps its own file from the first byte, as every Linux program does, and says so
+# Keep the program alive long enough to find its ELF header in memory.
+# Its stderr and exit status identify what the runner must collect.
 IMAGE = "#include <stdio.h>\n#include <unistd.h>\nint main(void)\n{\n\tfprintf(stderr, \"it runs\\n\");\n" \
         "\tusleep(1500000);\n\treturn 7;\n}\n"
 
 
-def wait(what, seconds=30.0):
+def wait(poll, seconds=30.0):
+    """Return the first truthy result of poll(), or fail after seconds."""
     until = time.time() + seconds
     while time.time() < until:
-        got = what()
+        got = poll()
         if got:
             return got
         time.sleep(0.02)
@@ -76,7 +78,8 @@ def a_copy_runs_on_its_own_desktop(link, d):
         env = dict(os.environ, HALO2_PORT_ROOT="Z:" + os.path.join(folder, "root").replace("/", "\\"), DISPLAY=":77")
         c = menu_copies.Copy("copy%d" % i, None, folder)
         c.windows = (image, 0)
-        c.proc = menu_copies.DesktopCopy(link, wine, image, os.path.join(folder, "windows-desktop"), "800x600", "desk-%d" % i, env)
+        c.proc = menu_copies.DesktopCopy(link, wine, image, os.path.join(folder, "windows-desktop"),
+                                         "800x600", "desk-%d" % i, env)
         copies.append(c)
     pids = [wait(lambda c=c: c.memory() and c.proc.pid) for c in copies]
     assert len(set(pids)) == 2 and all(p != c.proc.starter.pid for p, c in zip(pids, copies)), pids
@@ -104,8 +107,9 @@ def a_program_that_never_starts_ends_the_copy(link, d):
         with open(wine, "w") as f:
             f.write("#!/bin/sh\nexit 3\n")
         os.chmod(wine, 0o755)
-        copy = menu_copies.DesktopCopy(link, wine, os.path.join(d, "image"), os.path.join(folder, "windows-desktop"), "800x600",
-                              "desk", dict(os.environ, HALO2_PORT_ROOT="Z:\\never"))
+        copy = menu_copies.DesktopCopy(link, wine, os.path.join(d, "image"),
+                                       os.path.join(folder, "windows-desktop"), "800x600",
+                                       "desk", dict(os.environ, HALO2_PORT_ROOT="Z:\\never"))
         assert wait(copy.poll) == 3
     finally:
         menu_copies.DESKTOP_STATUS_WAIT = was

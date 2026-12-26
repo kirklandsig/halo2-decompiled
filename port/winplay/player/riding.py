@@ -182,7 +182,7 @@ class Riding:
             if self.flight is not None:
                 self.got_out(view, pad, now, second, r)
             return False
-        raw, look, rule = self.watcher.read_at(seat["address"] + UNIT_CENTRE, 12), self.look_now(), self.look_rule(second, pad)
+        raw, look, rule = self.watcher.read_at(seat["address"] + UNIT_CENTRE, 12), self.look_now(), self.look_rule(second)
         if raw is None or look is None:
             return True
         at = list(struct.unpack("<3f", raw))

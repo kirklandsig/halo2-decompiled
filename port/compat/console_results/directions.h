@@ -1,8 +1,7 @@
-/* port/compat/console_results/directions.h: a direction made from two angles. The game writes these few lines out
-   in nine places; each has a test, and the sines and cosines of all of them have to stay unrounded until the
-   source line stores the product. */
+/* Compare nine ways the game converts yaw and pitch to a direction. The console keeps the sines and
+   cosines unrounded until it stores the horizontal components. */
 
-/* the two angles, and the direction the console gives */
+/* Each row holds yaw, pitch and the console's x, y and z components as float bits. */
 static unsigned long const port_aims[][5] =
 {
 	{ 0xbf42ec2e, 0xbf8566ae, 0x3ebae939, 0xbeb22787, 0xbf5d0f3e },
@@ -13,7 +12,7 @@ static unsigned long const port_aims[][5] =
 	{ 0xbf28fbfe, 0x3e25811d, 0x3f479668, 0xbf1aee68, 0x3e24c8e3 }
 };
 
-/* direct: the place's own function, from the two angles at given */
+/* direct reads yaw and pitch from given and writes all three direction components to out. */
 static void port_check_directions(void (*direct)(vector3f *out, real const *given))
 {
 	int wrong = 0;

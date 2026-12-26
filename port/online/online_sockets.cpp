@@ -677,9 +677,6 @@ static int port_milliseconds(long seconds, long microseconds)
 	return (int)(seconds * 1000 + (microseconds + 999) / 1000);
 }
 
-const BYTE port_set_bits[3] = { PORT_NET_READ, PORT_NET_WRITE, PORT_NET_ERROR };
-
-#ifdef PORT_CONSOLE_SELECT
 /* the console's sets (xtl_net.h) */
 int __stdcall port_fd_isset(long s, fd_set *set)
 {
@@ -695,7 +692,7 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 {
 	(void)ignored;
 	fd_set *sets[3] = { read_set, write_set, error_set };
-	const BYTE *bits = port_set_bits;
+	static const BYTE bits[3] = { PORT_NET_READ, PORT_NET_WRITE, PORT_NET_ERROR };
 	int sockets[3 * 64];
 	BYTE wanted[3 * 64];
 	BYTE ready[3 * 64];
@@ -745,58 +742,5 @@ int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *e
 	}
 	return total;
 }
-#endif
-
-#ifdef PORT_HOST_SELECT
-/* The host's sets (a compiler layer whose C headers are the host's): the
-   game's call comes here (xtl_net.h). The sockets are found by testing
-   every number a set can hold, since the game's first argument is 0; at
-   most as many as the console's three sets hold (3 x 64). Each set then
-   keeps only its ready sockets, and the result is how many are left in
-   all three, or -1. */
-int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
-{
-	(void)ignored;
-	fd_set *sets[3] = { read_set, write_set, error_set };
-	int sockets[3 * 64];
-	BYTE wanted[3 * 64];
-	BYTE ready[3 * 64];
-	int count = 0;
-	for (int s = 0; s < FD_SETSIZE; s++)
-	{
-		BYTE want = 0;
-		for (int k = 0; k < 3; k++)
-			if (sets[k] && FD_ISSET(s, sets[k]))
-				want |= port_set_bits[k];
-		if (!want)
-			continue;
-		if (count == 3 * 64)
-			return port_net_fail(PORT_NET_ERROR_OTHER);
-		sockets[count] = s;
-		wanted[count++] = want;
-	}
-	int milliseconds = timeout ? port_milliseconds(timeout->tv_sec, timeout->tv_usec) : -1;
-	if (milliseconds == -2)
-		return port_net_fail(PORT_NET_ERROR_OTHER);
-	if (port_net_wait(count, sockets, wanted, ready, milliseconds) < 0)
-		return -1;
-	int total = 0;
-	for (int k = 0; k < 3; k++)
-		if (sets[k])
-			FD_ZERO(sets[k]);
-	for (int j = 0; j < count; j++)
-	{
-		for (int k = 0; k < 3; k++)
-		{
-			if (sets[k] && (ready[j] & port_set_bits[k]))
-			{
-				FD_SET(sockets[j], sets[k]);
-				total++;
-			}
-		}
-	}
-	return total;
-}
-#endif
 
 #endif

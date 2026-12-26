@@ -1,9 +1,8 @@
-"""The program behind port/link.py: it compiles the game and the port, links them into one program for Linux and for
-Windows, runs it, and lists what it lacks. port/link.py has the steps in their order; each step has its module here, and
-port/link/README.md ("How the link program is laid out") has the table of them.
+"""The build, link, run and reporting steps of port/link.py, which calls them in order.
+The Linux build is the default. The Windows build and test runs are optional.
 
-The programs in port/link/ that a link asks (inside.py, whole.py, past.py, loops.py, reach.py) and port/probe.py are
-imported by their own names."""
+Add port/ and port/link/ to the module search path so these modules can import helpers such as
+inside, whole and past by name."""
 
 import sys
 from pathlib import Path

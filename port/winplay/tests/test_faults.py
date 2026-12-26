@@ -14,73 +14,74 @@ from winplay.tests.support import Skip, capture, check, scratch_folder
 from winplay.tests.stage import Stage
 
 
+def opened(thread, path, how="GENERIC_READ  creation 3"):
+    """A line of Wine's file channel: THREAD asks for the file with the Windows name PATH."""
+    return '%04x:trace:file:OpenFile L"%s" %s attributes 0x80' % (thread, path.replace("\\", "\\\\"), how)
+
+
+def answered(thread, handle):
+    """And the answer to it, a handle, all bits set where there is none."""
+    return "%04x:trace:file:OpenFile returning %08X" % (thread, handle & 0xffffffff)
+
+
 @check
 def files_trace():
     """The file trace's reader on lines of Wine's file channel (the channel names the system's open call where these lines
     say OpenFile; the reader takes any name): opens by drive (Z: the host's root, another drive by the prefix's link), an
     open and its answer with another thread's lines between, failed opens and opens for writing; the system's own files only
     counted."""
+    write = "GENERIC_READ GENERIC_WRITE  creation 4"
     with scratch_folder() as d:
         root, data, prefix = os.path.join(d, "root"), os.path.join(d, "data"), os.path.join(d, "prefix")
-        os.makedirs(os.path.join(root, "z"))
-        os.makedirs(os.path.join(data, "maps"))
-        os.makedirs(os.path.join(prefix, "dosdevices"))
-        os.makedirs(os.path.join(prefix, "drive_c", "windows"))
+        for folder in (os.path.join(root, "z"), os.path.join(data, "maps"), os.path.join(prefix, "dosdevices"),
+                       os.path.join(prefix, "drive_c", "windows")):
+            os.makedirs(folder)
         os.symlink("../drive_c", os.path.join(prefix, "dosdevices", "c:"))
         for path in (os.path.join(data, "maps", "example_level.map"), os.path.join(root, "z", "cache000.map"),
                      os.path.join(data, "maps", "CAPITALS-1")):
             open(path, "wb").close()
 
-        def name(path):
-            return 'L"Z:%s"' % path.replace("/", "\\\\")
+        def z(path):
+            return "Z:" + path.replace("/", "\\")
+        level, cache, missing = z(data + "/maps/example_level.map"), z(root + "/z/cache000.map"), z(root + "/z/missing.bin")
         lines = [
-            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
-            % name(data + "/maps/example_level.map"),
-            "0030:trace:file:OpenFile %s GENERIC_READ GENERIC_WRITE  creation 4 attributes 0x80"
-            % name(root + "/z/cache000.map"),
-            "0024:trace:file:OtherCall handle=0x1234",
-            "0024:trace:file:OpenFile returning 00000058",
-            "0030:trace:file:OpenFile returning 0000005C",
-            'port runtime: a line of the game\'s own between them',
-            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
-            % name(root + "/z/missing.bin"),
-            "0024:warn:file:OpenFile Unable to create file %s (status c0000034)" % name(root + "/z/missing.bin"),
-            "0024:trace:file:OpenFile returning FFFFFFFF",
-            # the same file in other letters: Windows names are not held to their case
-            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
-            % name(data + "/MAPS/EXAMPLE_LEVEL.MAP"),
-            "0024:trace:file:OpenFile returning 00000060",
-            # a file the host holds in capital letters, asked for in small ones
-            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
-            % name(data + "/maps/capitals-1"),
-            "0024:trace:file:OpenFile returning 00000070",
-            '0024:trace:file:OpenFile L"C:\\\\windows\\\\system.ini" GENERIC_READ  creation 3 attributes 0x80',
-            "0024:trace:file:OpenFile returning 00000064",
-            '0024:trace:file:OpenFile L"\\\\\\\\.\\\\pipe\\\\example" GENERIC_READ  creation 3 attributes 0x0',
-            "0024:trace:file:OpenFile returning 00000068",
-            "0024:trace:file:OpenFile %s GENERIC_READ  creation 3 attributes 0x80"
-            % name(root + "/z/cache000.map"),
-            "0024:trace:file:OpenFile returning 0000006C",
-        ]
+            opened(0x24, level), opened(0x30, cache, write), "0024:trace:file:OtherCall handle=0x1234", answered(0x24, 0x58),
+            answered(0x30, 0x5c), "port runtime: a line of the game's own between them",
+            opened(0x24, missing), "0024:warn:file:OpenFile Unable to create file L\"%s\" (status c0000034)" % missing.replace(
+                "\\", "\\\\"), answered(0x24, -1),
+            # the same file in other letters, since Windows names are not held to their case; one that the host holds in capitals
+            opened(0x24, z(data + "/MAPS/EXAMPLE_LEVEL.MAP")), answered(0x24, 0x60),
+            opened(0x24, z(data + "/maps/capitals-1")), answered(0x24, 0x70),
+            opened(0x24, "C:\\windows\\system.ini"), answered(0x24, 0x64), opened(0x24, "\\\\.\\pipe\\example"), answered(0x24, 0x68),
+            opened(0x24, cache), answered(0x24, 0x6c)]
         drives = dict((chr(ord("a") + i), os.path.join(root, chr(ord("a") + i))) for i in range(26))
         drives["d"] = data
         rows, other = files_opened.traced_files(lines, drives, prefix)
-        got = dict(((r["drive"], r["path"].lower()), r) for r in rows)
-        level = got[("d", "maps/example_level.map")]
-        assert level["opens"] == 2 and level["failed"] == 0 and level["writes"] == 0 and level["kind"] == "file", level
-        cache = got[("z", "cache000.map")]
-        assert cache["opens"] == 2 and cache["writes"] == 1, cache
-        capitals = got[("d", "maps/capitals-1")]
-        assert capitals["opens"] == 1 and capitals["failed"] == 0 and capitals["kind"] == "file", capitals
+    got = {(r["drive"], r["path"].lower()): (r["opens"], r["failed"], r["writes"], r["kind"]) for r in rows}
+    assert got[("d", "maps/example_level.map")] == (2, 0, 0, "file") and got[("z", "cache000.map")][::2] == (2, 1), got
+    assert got[("d", "maps/capitals-1")] == (1, 0, 0, "file"), got
+    gone = next(r for r in rows if r["path"] == "missing.bin")
+    assert (gone["failed"], gone["first failure"], gone["kind"]) == (1, "no such file", "missing"), gone
+    assert other == 2 and rows[0]["path"] == "maps/example_level.map", (other, rows[0])
+    return "4 paths in 2 drives, 2 others"
+
+
+@check
+def files_host_paths():
+    """Where a file of the program's lies on the host: by the prefix's link for its drive, none for what is no file; and in
+    whatever letters the host holds its name, for Windows names are not held to their case."""
+    with scratch_folder() as d:
+        data, prefix = os.path.join(d, "data"), os.path.join(d, "prefix")
+        for folder in (os.path.join(data, "maps"), os.path.join(prefix, "dosdevices"), os.path.join(prefix, "drive_c")):
+            os.makedirs(folder)
+        os.symlink("../drive_c", os.path.join(prefix, "dosdevices", "c:"))
+        open(os.path.join(data, "maps", "CAPITALS-1"), "wb").close()
         assert files_opened.any_case(data, "MAPS/Capitals-1") == os.path.join(data, "maps", "CAPITALS-1")
         assert files_opened.any_case(data, "maps/none") is None and files_opened.any_case(data, ".") == data
-        gone = got[("z", "missing.bin")]
-        assert gone["failed"] == 1 and gone["first failure"] == "no such file" and gone["kind"] == "missing", gone
-        assert other == 2 and rows[0]["path"] == "maps/example_level.map", (other, rows[0])
         assert files_opened.host_path("C:\\\\windows\\\\system.ini", prefix) == os.path.join(
             os.path.realpath(prefix), "drive_c", "windows", "system.ini")
         assert files_opened.host_path("\\\\\\\\.\\\\pipe\\\\example", prefix) is None
-    return "4 paths in 2 drives, 2 others"
+    return "a drive by its link, a name in other letters, and a pipe"
 
 
 @check

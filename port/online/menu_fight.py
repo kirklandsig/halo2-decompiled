@@ -1,24 +1,17 @@
-"""port/online/menu_fight.py: a player that walks to the others and fights
-them, for menu_run.py's system link games that end by their score.
+"""port/online/menu_fight.py: steer a player through a system link game
+until the round ends by score or time.
 
-A copy's player is steered from outside, as a hand on the gamepad would:
-everything known comes from the copy's own memory (the players' units,
-their places and vitality, the view's angles, the scores, the map's
-collision mesh), and everything done is a line of the pad file
-(menu_pad.c's "steer": sticks, triggers and buttons for a few of the
-game's reads). Nothing is written to a copy's memory.
+Read the game state from the copy's memory. Send all controls through
+menu_pad.c's "steer" lines in the pad file. Nothing writes to game memory.
 
-- Mesh: the structure's collision mesh and its placed instances, as the
-  game's own code reads them, laid out on a grid of columns: where a player
-  can stand, and what is solid at each height.
-- Ways: the cheapest way over that grid from one place to another (steps,
-  drops, jumps), and whether a line between two points is clear.
-- Fighter: one copy's player. Each frame: the nearest living enemy; with a
-  clear line and in range, the view turned onto it and the trigger held
-  (a melee blow when close); otherwise along the way to it.
+- Mesh builds a grid from the loaded map's collision surfaces and placed
+  instances. It records floors and solid layers and checks lines of sight.
+- Ways finds routes over that grid by walking, dropping and jumping.
+- Fighter prefers the nearest visible enemy, falling back to the nearest
+  living enemy. It steers, aims and attacks through the gamepad. A player
+  low on ammunition can instead head for the last enemy's fallen weapon.
 
-No name, number or place of a map is kept here: a way is worked out from
-the map the copy has loaded.
+All routes come from the loaded map. No map-specific locations are stored.
 """
 import heapq
 import math
@@ -32,11 +25,13 @@ import time
 
 # the game's globals this file reads (menu_run.py finds them in the image's
 # symbols by these names)
-SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records", "g_local_player_assignments", "g_object_headers", "g_player_control_globals", "g_multiplayer_match_state", "g_current_game",
+SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records",
+           "g_local_player_assignments", "g_object_headers", "g_player_control_globals",
+           "g_multiplayer_match_state", "g_current_game",
            "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_loaded_level_section): its instances' definitions and the instances
-# (src/collision_queries.cpp's s_structure_instance_sections_view and s_collision_geometry_instance)
+# (src/collision_queries.cpp's s_structure_bsp_tag and s_structure_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 # a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8
@@ -60,10 +55,9 @@ CONTROL_ENTRY, CONTROL_FACING = 0x14, 0x10
 # src/game_engine_authority_transfer.cpp)
 SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
 OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
-# the round's state: the first is 1 while it is played (src/game_engine_shared_rules.cpp's
-# game_engine_add_player_score gives no point in any other), and the second becomes 2 when a
-# player or the time ends the game (game_engine_win_round); nothing is pressed after
-# either
+# Steer only while ROUND_STATE is ROUND_PLAYED and FINISH_STATE is not FINISHED.
+# The first state governs scoring (game_engine_add_player_score). The second
+# marks the end of the round (game_engine_win_round).
 ROUND_STATE, ROUND_PLAYED = 0x6c, 1
 FINISH_STATE, FINISHED = 0xc04, 2
 
@@ -80,10 +74,9 @@ FAR = 14.0              # one in sight this near is fired at on the way to it
 MELEE = 1.0             # and this near is struck
 EYE = 0.62              # the view's point above the feet, when the camera is not read
 AIM_UP = 0.05           # aimed this far above the target's centre
-# two players that each walk to where the other is can change places for ever
-# (over one another on two floors, say), so of two that have not fought for
-# WALK_FIRST ticks one waits for HOLD ticks, then walks again, and so on; with
-# the other in sight it waits at once
+# Two players chasing each other can keep swapping places. Fighter.waits
+# lets one pause for HOLD ticks in each cycle of WALK_FIRST + HOLD ticks.
+# The pause comes first if the enemy is visible and last otherwise.
 WALK_FIRST, HOLD = 300, 600
 FEW_ROUNDS = 30         # with no more than these left, the player walks over the place its last enemy fell at
                         # (the game takes a weapon's rounds when a player with the same one walks over it)
@@ -198,7 +191,7 @@ class Mesh:
 
     @staticmethod
     def polygons(memory, mesh):
-        """[(points, the way up of its plane)] of one mesh."""
+        """Return (ordered corners, outward-facing plane normal) for each mesh face."""
         blocks = {}
         for name, at, size in (("planes", MESH_PLANES, 16), ("faces", MESH_FACES, 8), ("edges", MESH_EDGES, 12),
                                ("vertices", MESH_VERTICES, 16)):
@@ -360,8 +353,9 @@ class Ways:
         return ((place[0] + 0.5) * CELL, (place[1] + 0.5) * CELL, self.height(place))
 
     def place(self, point, reach=4):
-        """The place a player at POINT stands on: the nearest floor under
-        it, in its column or one near."""
+        """Find a floor within reach columns of point, from 0.5 above it
+        to 3.0 below it. Return the place with the lowest distance cost,
+        or None if no floor qualifies."""
         x, y = int(math.floor(point[0] / CELL)), int(math.floor(point[1] / CELL))
         best = None
         for dx in range(-reach, reach + 1):
@@ -375,7 +369,8 @@ class Ways:
         return best[1] if best else None
 
     def edge(self, place):
-        """1 for a place beside a column with no floor at its height."""
+        """Count the eight neighbouring columns that lack a floor within
+        STEP of this place's height."""
         got = self.tight.get(place)
         if got is None:
             z, got = self.height(place), 0
@@ -518,10 +513,10 @@ class Fighter:
         self.players = {}
         self.scores = {}            # player -> score
         self.limits = None          # (the score to win, the time limit in seconds)
-        self.way = None             # the way under way: [places], and the place it leads to
-        self.way_at = 0
-        self.way_made = -1e9
-        self.track = []             # (tick, place) of the last ticks walked
+        self.way = None             # current route as [(place, how reached)], ending at the goal
+        self.way_at = 0             # index of the last route point reached or approached
+        self.way_made = -1e9        # tick when the route was last computed
+        self.track = []             # recent (tick, world position) samples for detecting stalls
         self.jump_until = self.side_until = self.strike_after = -1
         self.side = 1
         self.shots = self.strikes = self.deaths = self.stuck = self.lines = 0
@@ -682,10 +677,9 @@ class Fighter:
         self.lines += 1
 
     def look(self, yaw, pitch, hold=0.6):
-        """The right stick for the view to come HOLD of the way to YAW and
-        PITCH by the time the next line takes this one's place: so many of
-        the game's reads as the lines have lasted (self.reads_a_line). A
-        stick set for one frame and held for three swings past the aim."""
+        """Return the right-stick deflection that covers a fraction hold
+        of the turn towards yaw and pitch. Estimate how many ticks the
+        command lasts from recent pad reads to avoid overshooting."""
         want_x, want_y = turn(yaw - self.yaw) * hold, (pitch - self.pitch) * hold
         ticks = max(1.0, self.ticks_a_read * self.reads_a_line)
 
@@ -831,7 +825,8 @@ class Fighter:
         return self.ways.mesh.clear(self.eye, head)
 
     def aim(self, foe):
-        """(yaw, pitch, whether the view is on it) for the enemy FOE."""
+        """Return (yaw, pitch, whether to fire). Firing requires permission,
+        close enough aim, a clear line of sight and a target within FAR."""
         at = (foe.centre[0], foe.centre[1], foe.centre[2] + AIM_UP)
         d = max(0.05, flat(at, self.eye))
         yaw = math.atan2(at[1] - self.eye[1], at[0] - self.eye[0])

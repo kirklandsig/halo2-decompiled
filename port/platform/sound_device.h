@@ -2,7 +2,7 @@
    its buffers and streams, mix bins, filters, envelopes, low-frequency
    oscillators, 3d and reverb parameters, the effects image, wave formats,
    media packets and the in-memory WMA decoder. Part of the platform
-   layer's xtl.h; declarations only (the native audio backend comes later).
+   layer's xtl.h; the calls are made in port/sound.
 
    Every field offset, size and value below was read from the game's own
    compiled code (the matched function named beside it). Fields the game

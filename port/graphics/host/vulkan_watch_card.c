@@ -1,20 +1,37 @@
-/* port/graphics/host/vulkan_watch_card.c: the cards the stand-in plays (README.md, WATCH_CARDS and WATCH_CARD):
-   their limits, features, formats, kinds of memory and queue families, and the calls that ask for them;
-   the instance and the device. */
+/* port/graphics/host/vulkan_watch_card.c: simulate Vulkan cards for tests.
+   WATCH_CARDS sets the list of devices the backend sees. WATCH_CARD sets
+   a card's limits, features, formats, memory kinds and queue families.
+   This file also handles instance and device creation and destruction. */
 
 #include "vulkan_watch.h"
 
-static void cards_forget(VkInstance i);
+/* a kind of memory's properties: the card's own; the processor sees it; what it writes there is the card's at once; it
+   reads it quickly; it is for targets that are never kept, which alone may lie there; it is for protected films, and a
+   driver may list it for every image all the same */
+enum { OWN = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+	COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
+	NEVER_KEPT = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, PROTECTED = VK_MEMORY_PROPERTY_PROTECTED_BIT };
+/* what vulkan_api.h has no names for: answers of the loader's and the drivers', kinds of device, formats */
+enum { NOT_STARTED = -3, NO_EXTENSION = -7, NO_FEATURE = -8, NO_DRIVER = -9, NO_FORMAT = -11 };
+enum { DEVICE_OTHER = 0, DEVICE_VIRTUAL = 3 };
+enum { FORMAT_DEPTH_24_ALONE = 125, FORMAT_DEPTH_16_STENCIL = 128 };
+
+/* ---- the made-up cards and their memory ---- */
+
+/* WATCH_CARD: the made-up cards. What each says is what public lists of the makers' drivers show for their usual cards
+   (limits, features, formats, kinds of memory, queue families); nothing here was read off a card. Their vendor numbers
+   are the makers' own, so that whatever tells cards apart by them does so here */
 struct made_card const made_cards[MALI + 1] = {
 	{ NULL, NULL, 0, 0, 0, NULL },
-	{ "green", "watch green", 0x10de, 0x2484, 2, "both,copies,computes" },
-	{ "red", "watch red", 0x1002, 0x73bf, 2, "both,computes,copies" },
-	{ "blue", "watch blue", 0x8086, 0x9a49, 1, "both" },
-	{ "power", "watch power", 0x1010, 0x71061212, 1, "both" },
-	{ "adreno", "watch adreno", 0x5143, 0x43050a01, 1, "both" },
-	{ "mali", "watch mali", 0x13b5, 0xa8670000u, 1, "both" },
+	{ "green", "watch green", 0x10de, 0x2484, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,copies,computes" },
+	{ "red", "watch red", 0x1002, 0x73bf, VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, "both,computes,copies" },
+	{ "blue", "watch blue", 0x8086, 0x9a49, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
+	{ "power", "watch power", 0x1010, 0x71061212, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
+	{ "adreno", "watch adreno", 0x5143, 0x43050a01, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
+	{ "mali", "watch mali", 0x13b5, 0xa8670000u, VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, "both" },
 };
 
+/* the made-up card of this name; NO_CARD without one, and, with a word on the standard error, for one that is not here */
 int card_named(char const *v)
 {
 	int k;
@@ -34,8 +51,7 @@ static void kind_add(VkFlags flags, uint32_t heap)
 		heap_count = heap + 1;
 }
 
-/* the kinds played. 1: the card's own; 2: the processor sees it; 4: what it
-   writes is there for the card at once (coherent); 8: read quickly (cached) */
+/* the kinds of memory played, each in the order its card lists them */
 void kinds_set(void)
 {
 	uint32_t k, stale = 0;
@@ -44,63 +60,96 @@ void kinds_set(void)
 	{
 		/* a kind with no property comes first; a window of 256 MB of the
 		   card's memory that the processor writes */
-		kind_add(0, 1), kind_add(1, 0), kind_add(6, 1), kind_add(0xe, 1), kind_add(7, 2);
+		kind_add(0, 1);
+		kind_add(OWN, 0);
+		kind_add(SEEN | COHERENT, 1);
+		kind_add(SEEN | COHERENT | CACHED, 1);
+		kind_add(OWN | SEEN | COHERENT, 2);
 		heap_mb[2] = 256;
 	}
 	else if (card_played == RED)
 	{
-		kind_add(1, 0), kind_add(6, 1), kind_add(7, 2), kind_add(0xe, 1);
+		kind_add(OWN, 0);
+		kind_add(SEEN | COHERENT, 1);
+		kind_add(OWN | SEEN | COHERENT, 2);
+		kind_add(SEEN | COHERENT | CACHED, 1);
 		heap_mb[2] = 256;
 	}
 	else if (card_played == BLUE)
-		kind_add(1, 0), kind_add(7, 0), kind_add(0xf, 0);
-	/* (0x10: for targets that are never kept, which alone may lie there) */
+	{
+		kind_add(OWN, 0);
+		kind_add(OWN | SEEN | COHERENT, 0);
+		kind_add(OWN | SEEN | COHERENT | CACHED, 0);
+	}
 	else if (card_played == POWER)
-		kind_add(0x11, 0), kind_add(7, 0), kind_add(0xf, 0);
+	{
+		kind_add(OWN | NEVER_KEPT, 0);
+		kind_add(OWN | SEEN | COHERENT, 0);
+		kind_add(OWN | SEEN | COHERENT | CACHED, 0);
+	}
 	else if (card_played == ADRENO)
-		kind_add(1, 0), kind_add(7, 0), kind_add(0xb, 0), kind_add(0x11, 0);
+	{
+		kind_add(OWN | PROTECTED, 0);
+		kind_add(OWN, 0);
+		kind_add(OWN | SEEN | COHERENT, 0);
+		kind_add(OWN | SEEN | CACHED, 0);
+		kind_add(OWN | NEVER_KEPT, 0);
+	}
 	else if (card_played == MALI)
-		kind_add(7, 0), kind_add(0xb, 0), kind_add(0x11, 0);
+	{
+		kind_add(OWN | SEEN | COHERENT, 0);
+		kind_add(OWN | SEEN | CACHED, 0);
+		kind_add(OWN | NEVER_KEPT, 0);
+	}
 	else if (option_kinds || option_not_coherent)
 	{
-		kind_add(1, 0), kind_add(6, 1), kind_add(0xe, 1);
+		kind_add(OWN, 0);
+		kind_add(SEEN | COHERENT, 1);
+		kind_add(SEEN | COHERENT | CACHED, 1);
 		if (option_seen_mb)
 		{
-			kind_add(7, 2);
+			kind_add(OWN | SEEN | COHERENT, 2);
 			heap_mb[2] = option_seen_mb;
 		}
 	}
 	if (option_not_coherent)
 	{
-		/* before the first kind the processor sees */
-		while (stale < memory_kind_count && !(memory_kinds[stale].flags & 2))
+		/* one more, before the first kind the processor sees */
+		while (stale < memory_kind_count && !(memory_kinds[stale].flags & SEEN))
 			stale++;
 		memmove(&memory_kinds[stale + 1], &memory_kinds[stale], (memory_kind_count - stale) * sizeof(memory_kinds[0]));
-		memory_kinds[stale].flags = 0xa;
+		memory_kinds[stale].flags = SEEN | CACHED;
 		memory_kinds[stale].heap = heap_count > 1 ? 1 : 0;
 		memory_kind_count++;
 	}
 	image_kinds = buffer_kinds = 0;
 	for (k = 0; k < memory_kind_count; k++)
 	{
-		int const own = memory_kinds[k].flags == 1;
-		if (memory_kinds[k].flags & 0x10)
+		int const own = memory_kinds[k].flags == OWN;
+		if (memory_kinds[k].flags & NEVER_KEPT)
 			continue;
 		buffer_kinds |= 1u << k;
-		/* an image: in the card's own memory; on the red and the blue card,
-		   and with WATCH_IMAGES_ANY, in any that is coherent too */
+		/* an image lies in the card's own memory; on a phone in any; on the red
+		   and the blue card in any that is coherent too; and with WATCH_IMAGES_ANY
+		   and no made-up card in the processor's uncached memory too */
 		if (own || PHONE || ((card_played == RED || card_played == BLUE ||
-			(!card_played && getenv("WATCH_IMAGES_ANY") && memory_kinds[k].flags == 6)) &&
-			(memory_kinds[k].flags & 4)))
+			(!card_played && getenv("WATCH_IMAGES_ANY") && memory_kinds[k].flags == (SEEN | COHERENT))) &&
+			(memory_kinds[k].flags & COHERENT)))
 			image_kinds |= 1u << k;
 	}
 }
 
-VkFlags kind_flags(uint32_t k) { return memory_kind_count && k < memory_kind_count ? memory_kinds[k].flags : 0xf; }
+/* the properties of a kind of memory; all of them but NEVER_KEPT where the host's own kinds are played */
+VkFlags kind_flags(uint32_t k)
+{
+	return memory_kind_count && k < memory_kind_count ? memory_kinds[k].flags : OWN | SEEN | COHERENT | CACHED;
+}
+
+/* ---- the instance ---- */
 
 EXPORT VkResult vkEnumerateInstanceVersion(uint32_t *v)
 {
-	return real_version ? real_version(v) : -3;
+	return real_version ? real_version(v) : NOT_STARTED;
 }
 
 /* the loader's layers: the host's own, or those named by WATCH_ADDED */
@@ -109,12 +158,12 @@ EXPORT VkResult vkEnumerateInstanceLayerProperties(uint32_t *n, VkLayerPropertie
 	char const *name = getenv("WATCH_ADDED");
 	uint32_t const room = *n;
 	if (!name)
-		return real_layers ? real_layers(n, p) : -3;
+		return real_layers ? real_layers(n, p) : NOT_STARTED;
 	for (*n = 0; *name; (*n)++)
 	{
 		size_t const length = strcspn(name, ",");
 		if (p && *n == room)
-			return 5;   /* VK_INCOMPLETE */
+			return VK_INCOMPLETE;
 		if (p)
 			snprintf(p[*n].layerName, sizeof(p[*n].layerName), "%.*s", (int)length, name);
 		name += length + (name[length] == ',');
@@ -122,53 +171,69 @@ EXPORT VkResult vkEnumerateInstanceLayerProperties(uint32_t *n, VkLayerPropertie
 	return VK_SUCCESS;
 }
 
-EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, VkInstance *o)
+/* the instance made by the host's own loader, or refused as a setting asks */
+static VkResult instance_make(const VkInstanceCreateInfo *i, const void *a, VkInstance *o)
 {
-	check_driver_data("vkCreateInstance");
-	if (__atomic_load_n(&backend_ended, __ATOMIC_SEQ_CST))
-		report("vkCreateInstance after the backend's end");
-	__atomic_add_fetch(&instances_making, 1, __ATOMIC_SEQ_CST);
 	call_slow("vkCreateInstance");
-	__atomic_sub_fetch(&instances_making, 1, __ATOMIC_SEQ_CST);
 	FAIL_IF_ASKED(vkCreateInstance);
 	if (no_loader)
-		return -9;
+		return NO_DRIVER;
 	asked_version = i->pApplicationInfo && i->pApplicationInfo->apiVersion ? i->pApplicationInfo->apiVersion :
 		VK_API_VERSION_1_0;
 	if (openings_to_refuse)
 	{
 		openings_to_refuse--;
 		calls_failed++;
-		return -9;
+		return NO_DRIVER;
 	}
 	return real_vkCreateInstance(i, a, o);
 }
 
-EXPORT void vkDestroyInstance(VkInstance i, const void *a)
+EXPORT VkResult vkCreateInstance(const VkInstanceCreateInfo *i, const void *a, VkInstance *o)
 {
-	check_driver_data("vkDestroyInstance");
-	cards_forget(i);
-	real_vkDestroyInstance(i, a);
-	write_log();
+	VkResult r;
+	check_driver_data("vkCreateInstance");
+	/* (counted first, then the end asked for: where the two meet, this call or watch_ended sees the other) */
+	__atomic_add_fetch(&instances_making, 1, __ATOMIC_SEQ_CST);
+	if (__atomic_load_n(&backend_ended, __ATOMIC_SEQ_CST))
+		report("vkCreateInstance after the backend's end");
+	r = instance_make(i, a, o);
+	__atomic_sub_fetch(&instances_making, 1, __ATOMIC_SEQ_CST);
+	return r;
 }
 
-/* WATCH_CARDS' devices: each a place of its own here, the host's first device
-   behind them all; an instance's own (two may be there at once) */
-struct card { char name[24]; uint32_t type, device; struct cards *of; };
-static struct cards { VkInstance instance; VkPhysicalDevice behind; int count; struct card cards[8]; } card_lists[4];
+/* ---- which cards there are ---- */
 
+/* WATCH_CARDS: the devices an instance lists. The handle of each is its place here, and the host's first device is
+   behind them all. Two instances may be there at once: the backend's, and the one that asks for a lost card */
+enum { CARDS_MOST = 8, CARD_LISTS = 4 };
+struct card { char name[24]; uint32_t type, device; struct cards *of; };
+static struct cards
+{
+	VkInstance instance;
+	VkPhysicalDevice behind;
+	int count;
+	struct card cards[CARDS_MOST];
+} card_lists[CARD_LISTS];
+
+/* the devices that the settings name now: at the start, once one was lost, or some time after that */
 static void cards_read(struct cards *l)
 {
-	static struct { char const *name; uint32_t type, device; } const types[] = { { "other", 0, 1 },
-		{ "integrated", 1, 2 },
-		{ "discrete", 2, 3 }, { "virtual", 3, 4 }, { "software", 4, 5 }, { "renamed", 2, 3 }, { "second", 2, 6 } };
+	static struct { char const *name; uint32_t type, device; } const types[] = {
+		{ "other", DEVICE_OTHER, 1 },
+		{ "integrated", VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, 2 },
+		{ "discrete", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 3 },
+		{ "virtual", DEVICE_VIRTUAL, 4 },
+		{ "software", VK_PHYSICAL_DEVICE_TYPE_CPU, 5 },
+		{ "renamed", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 3 },
+		{ "second", VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, 6 } };
 	char const *v = getenv(first_loss_at && getenv("WATCH_CARDS_LOST") ? "WATCH_CARDS_LOST" : "WATCH_CARDS");
 	char const *back = getenv("WATCH_CARDS_BACK");
 	unsigned k;
 	if (first_loss_at && back && milliseconds() - first_loss_at >= atof(back) && strchr(back, ':'))
 		v = strchr(back, ':') + 1;
 	l->count = 0;
-	while (v && *v && l->count < 8)
+	while (v && *v && l->count < CARDS_MOST)
 	{
 		size_t n = strcspn(v, ",");
 		for (k = 0; k < sizeof(types) / sizeof(types[0]); k++)
@@ -184,23 +249,34 @@ static void cards_read(struct cards *l)
 	}
 }
 
+/* the device of WATCH_CARDS with this handle; NULL for the host's own */
 static struct card *card_of(VkPhysicalDevice d)
 {
-	return (char *)d >= (char *)card_lists && (char *)d < (char *)(card_lists + 4) ? (struct card *)d : NULL;
+	return (char *)d >= (char *)card_lists && (char *)d < (char *)(card_lists + CARD_LISTS) ? (struct card *)d : NULL;
 }
+
+/* the host's own device behind a handle */
+#define REAL_CARD(d) (card_of(d) ? card_of(d)->of->behind : (d))
 
 static void cards_forget(VkInstance i)
 {
 	int k;
 	pthread_mutex_lock(&watch_lock);
-	for (k = 0; k < 4; k++)
+	for (k = 0; k < CARD_LISTS; k++)
 		if (card_lists[k].instance == i)
 			memset(&card_lists[k], 0, sizeof(card_lists[k]));
 	pthread_mutex_unlock(&watch_lock);
 }
 
-#define REAL_CARD(d) (card_of(d) ? card_of(d)->of->behind : (d))
+EXPORT void vkDestroyInstance(VkInstance i, const void *a)
+{
+	check_driver_data("vkDestroyInstance");
+	cards_forget(i);
+	real_vkDestroyInstance(i, a);
+	write_log();
+}
 
+/* what a device calls itself and says it is: as WATCH_CARDS or WATCH_CARD has it, else as the host's own does */
 static void card_shown(VkPhysicalDevice d, port_vk_physical_device_properties *p)
 {
 	struct card *c = card_of(d);
@@ -226,16 +302,19 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 	uint32_t one = 1, k;
 	FAIL_IF_ASKED(vkEnumeratePhysicalDevices);
 	pthread_mutex_lock(&watch_lock);
-	for (k = 0; k < 4 && !l; k++)
+	for (k = 0; k < CARD_LISTS && !l; k++)
 		if (card_lists[k].instance == i)
 			l = &card_lists[k];
-	for (k = 0; k < 4 && !l; k++)
+	for (k = 0; k < CARD_LISTS && !l; k++)
 		if (!card_lists[k].instance)
 		{
 			l = &card_lists[k];
 			l->instance = i;
 			l->count = -1;
 		}
+	/* (read anew each time the count is asked for: cards come and go) */
+	/* Refresh the list on the first call or a count request. Keep it
+	   for the following call that fills the array of device handles. */
 	if (l && (l->count < 0 || !d))
 		cards_read(l);
 	pthread_mutex_unlock(&watch_lock);
@@ -247,7 +326,7 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 	for (k = 0; d && k < *n && k < (uint32_t)l->count; k++)
 		d[k] = (VkPhysicalDevice)&l->cards[k];
 	*n = d ? k : (uint32_t)l->count;
-	return 0;
+	return VK_SUCCESS;
 }
 
 EXPORT void vkGetPhysicalDeviceProperties2(VkPhysicalDevice p, port_vk_physical_device_properties2 *q)
@@ -264,6 +343,7 @@ EXPORT VkResult vkEnumerateInstanceExtensionProperties(const char *l, uint32_t *
 	return real_vkEnumerateInstanceExtensionProperties(l, n, p);
 }
 
+/* the ordered read of the target under its older name, which alone the mali has */
 #define ORDER_OLDER "VK_ARM_rasterization_order_attachment_access"
 
 EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const char *l, uint32_t *n,
@@ -278,14 +358,18 @@ EXPORT VkResult vkEnumerateDeviceExtensionProperties(VkPhysicalDevice d, const c
 	return r;
 }
 
+/* ---- what a card has: its limits, queue families, memory, formats and features ---- */
+
 port_vk_limits_start own_limits;
+
+/* a limit L of the host's own device, brought down (or, for a least alignment, up) to the card's */
+#define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
+#define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
 
 /* WATCH_LEAST: the limits the specification's table promises, for those the
    backend could come near */
 static void least_limits(port_vk_limits_start *l)
 {
-#define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
-#define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
 	int k;
 	AT_MOST(maxImageDimension2D, 4096);
 	AT_MOST(maxImageDimension3D, 256);
@@ -327,16 +411,12 @@ static void least_limits(port_vk_limits_start *l)
 	AT_LEAST(minStorageBufferOffsetAlignment, 256);
 	AT_MOST(maxFramebufferWidth, 4096);
 	AT_MOST(maxFramebufferHeight, 4096);
-#undef AT_MOST
-#undef AT_LEAST
 }
 
-/* WATCH_CARD: the limits a made-up card says, where the host's own device
-   says more (or, for an alignment, less) */
+/* WATCH_CARD: the limits of the made-up card */
 static void card_limits(port_vk_limits_start *l)
 {
-#define AT_MOST(name, n) if (l->name > (n)) l->name = (n)
-#define AT_LEAST(name, n) if (l->name < (n)) l->name = (n)
+	/* what they have in common */
 	AT_MOST(maxImageArrayLayers, 2048);
 	AT_MOST(maxMemoryAllocationCount, 4096);
 	AT_MOST(maxVertexOutputComponents, 128);
@@ -403,9 +483,9 @@ static void card_limits(port_vk_limits_start *l)
 		AT_LEAST(minUniformBufferOffsetAlignment, 64);
 		AT_LEAST(minStorageBufferOffsetAlignment, 64);
 	}
+}
 #undef AT_MOST
 #undef AT_LEAST
-}
 
 EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_device_properties *p)
 {
@@ -416,15 +496,15 @@ EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_d
 	if (option_least)
 		least_limits(&p->rest.limits);
 	own_limits = p->rest.limits;
+	/* (vkCreateImage holds images to WATCH_LAYERS by itself) */
 	if (option_layers)
 		p->rest.limits.maxImageArrayLayers = option_layers;
 }
 
+/* The queue families: the host's own, or those of WATCH_FAMILIES or the made-up card, each of them the host's first
+   underneath. A word says what a family's queues run: both (draws and compute shaders), draws, computes, copies */
 EXPORT void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice d, uint32_t *n, VkQueueFamilyProperties *p)
 {
-	/* (WATCH_FAMILIES, or a made-up card's own: so many, each of them the
-	   host's own first. A word says what a family's queues run: both (draws
-	   and compute shaders), draws, computes, copies) */
 	char const *v = families_played;
 	VkQueueFamilyProperties own[16];
 	uint32_t room = *n, k = 0;
@@ -443,9 +523,9 @@ EXPORT void vkGetPhysicalDeviceQueueFamilyProperties(VkPhysicalDevice d, uint32_
 		{
 			p[k] = own[0];
 			if (!family_computes[k])
-				p[k].queueFlags &= ~(VkFlags)2;                /* COMPUTE */
+				p[k].queueFlags &= ~(VkFlags)VK_QUEUE_COMPUTE_BIT;
 			if (computes || copies)
-				p[k].queueFlags &= ~(VkFlags)1;                /* GRAPHICS */
+				p[k].queueFlags &= ~(VkFlags)VK_QUEUE_GRAPHICS_BIT;
 		}
 	}
 	*n = k;
@@ -460,6 +540,7 @@ EXPORT void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice d, VkPhysicalDe
 		uint32_t k;
 		if (option_no_draw)
 		{
+			/* (the driver has none without its card: 8 GB of the card's own) */
 			heap.size = (VkDeviceSize)8 << 30;
 			heap.flags = 1;
 		}
@@ -484,20 +565,21 @@ EXPORT void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice d, uint32_t f, 
 	real_vkGetPhysicalDeviceFormatProperties(REAL_CARD(d), f, p);
 	if (option_float_depth && f == VK_FORMAT_D24_UNORM_S8_UINT)
 		memset(p, 0, sizeof(*p));
-	/* (a depth format's uses: that it can be drawn to, no more: sampled,
-	   filtered and copied from are not promised with a stencil) */
+	/* what the specification promises of a depth format with a stencil: that it can be drawn to, and no more */
 	if (option_least && (f == VK_FORMAT_D24_UNORM_S8_UINT || f == VK_FORMAT_D32_SFLOAT_S8_UINT))
 		p->optimalTilingFeatures &= VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT;
-	/* (floats and whole numbers of 32 bits: read, never filtered) */
+	/* and of floats and whole numbers of 32 bits: that they are read, not that they are filtered */
 	if (option_least && (f == VK_FORMAT_R32G32B32A32_SFLOAT || f == VK_FORMAT_R32G32B32A32_SINT))
 		p->optimalTilingFeatures &= ~(VkFlags)VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
-	/* WATCH_CARD: no 24-bit depth on the red card, with a stencil (129) or
-	   without (125); no 16-bit depth with a stencil (128) on the green one */
-	if (((card_played == RED || card_played == POWER) && (f == 125 || f == VK_FORMAT_D24_UNORM_S8_UINT)) ||
-		(card_played == GREEN && f == 128))
+	/* WATCH_CARD: no 24-bit depth on the red card and the power, with a stencil or without; no 16-bit depth with a
+	   stencil on the green one */
+	if (((card_played == RED || card_played == POWER) && (f == FORMAT_DEPTH_24_ALONE || f == VK_FORMAT_D24_UNORM_S8_UINT)) ||
+		(card_played == GREEN && f == FORMAT_DEPTH_16_STENCIL))
 		memset(p, 0, sizeof(*p));
 }
 
+/* what the open device's card can use a format for, in an image laid out in rows (linear) or in its own order; all of
+   it before the first device */
 VkFlags format_uses(uint32_t format, int linear)
 {
 	VkFormatProperties p;
@@ -513,14 +595,14 @@ EXPORT void vkGetPhysicalDeviceFeatures(VkPhysicalDevice d, port_vk_physical_dev
 	real_vkGetPhysicalDeviceFeatures(REAL_CARD(d), f);
 	if (option_least)
 		memset((char *)f + sizeof(f->words[0]), 0, sizeof(*f) - sizeof(f->words[0]));   /* (the first is promised) */
-	/* WATCH_CARD: no textures in the phones' two compressed forms on the
-	   green and the red card; no 64-bit floats in shaders on the blue one */
+	/* WATCH_CARD: the green and the red card read no textures in the phones' two compressed forms; the blue one and the
+	   phones have no 64-bit floats in shaders; one phone counts no exact pixels, one has no 64-bit integers */
 	if (card_played == GREEN || card_played == RED)
-		f->words[20] = f->words[21] = 0;
+		f->words[F_ETC2_TEXTURES] = f->words[F_ASTC_TEXTURES] = 0;
 	if (card_played == BLUE || PHONE)
 		f->words[F_FLOAT64] = 0;
 	if (card_played == POWER)
-		f->words[PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE] = 0;
+		f->words[F_PRECISE] = 0;
 	if (card_played == ADRENO)
 		f->words[F_INT64] = 0;
 }
@@ -544,7 +626,7 @@ EXPORT VkResult vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice d, uin
 		return r;
 	vkGetPhysicalDeviceFormatProperties(d, f, &uses);
 	if (!uses.optimalTilingFeatures)
-		return -11;                                  /* VK_ERROR_FORMAT_NOT_SUPPORTED */
+		return NO_FORMAT;
 	vkGetPhysicalDeviceProperties(d, &p);
 	if (most->maxExtent.width > p.rest.limits.maxImageDimension2D)
 		most->maxExtent.width = p.rest.limits.maxImageDimension2D;
@@ -555,15 +637,17 @@ EXPORT VkResult vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice d, uin
 	return r;
 }
 
+/* ---- the device ---- */
+
 EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, const void *a, VkDevice *d)
 {
 	static char const *const order_name = "VK_EXT_rasterization_order_attachment_access";
 	VkResult r;
 	FAIL_IF_ASKED(vkCreateDevice);
 	if (card_of(p) && getenv("WATCH_BROKEN") && strstr(card_of(p)->name, getenv("WATCH_BROKEN")))
-		return -3;
+		return NOT_STARTED;
 	{
-		/* (the families given are the host's first) */
+		/* (every family played is the host's first underneath) */
 		VkDeviceCreateInfo info = *i;
 		VkDeviceQueueCreateInfo queue = i->pQueueCreateInfos[0];
 		if (families_played)
@@ -572,6 +656,7 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 			queue.queueFamilyIndex = 0;
 			info.pQueueCreateInfos = &queue;
 		}
+		/* the least card has the first feature alone, which every card has, and no extension */
 		if (option_least && i->pEnabledFeatures)
 		{
 			VkBool32 const *asked = i->pEnabledFeatures;
@@ -583,8 +668,8 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 		if (option_least && i->enabledExtensionCount)
 			report("an extension this card does not have");
 		{
-			/* what the device is opened with (needs, above). A made-up card
-			   says no to what it has not, as a card's driver does */
+			/* what the device is opened with, for check_feature once it is the open one. A
+			   made-up card says no to what it has not, as a card's driver does */
 			port_vk_physical_device_features has;
 			uint32_t k;
 			memset(last_features_on, 0, sizeof(last_features_on));
@@ -598,11 +683,12 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 				vkGetPhysicalDeviceFeatures(p, &has);
 				for (k = 0; k < PORT_VK_FEATURE_WORDS; k++)
 					if (last_features_on[k] && !has.words[k])
-						return -8;               /* VK_ERROR_FEATURE_NOT_PRESENT */
+						return NO_FEATURE;
 				if (last_order_on && (card_played != MALI || strcmp(i->ppEnabledExtensionNames[0], ORDER_OLDER)))
-					return -7;                   /* VK_ERROR_EXTENSION_NOT_PRESENT */
+					return NO_EXTENSION;
+				/* (the host's own device has it under its newer name) */
 				if (last_order_on)
-					info.ppEnabledExtensionNames = &order_name;    /* (the host's own device has it under its newer name) */
+					info.ppEnabledExtensionNames = &order_name;
 			}
 		}
 		r = real_vkCreateDevice(REAL_CARD(p), &info, a, d);
@@ -611,13 +697,17 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 	return r;
 }
 
+/* nothing is left of the open device: another one's objects may have the same names, and all of its room is its own */
+/* Clear the watch's records for a destroyed or abandoned device.
+   The next device may reuse the same handles. */
 static void objects_forget(void)
 {
 	struct object *o;
 	int i;
-	device_hangs = held_back_count = 0;
-	allocations_live = 0;
+	device_hangs = device_given_up = held_back_count = 0;
+	allocations_live = samplers_live = 0;
 	megabytes_live = 0;
+	memset(heap_live, 0, sizeof(heap_live));
 	for (i = 0; i < 65536; i++)
 		while ((o = object_table[i]) != NULL)
 		{
@@ -634,6 +724,7 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 	struct object *o;
 	unsigned long left[LAYOUT + 1] = { 0 };
 	check_driver_data("vkDestroyDevice");
+	/* (one that was opened only to see whether it opens) */
 	if (d != open_device)
 	{
 		real_vkDestroyDevice(d, a);
@@ -641,6 +732,8 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 	}
 	if (device_hangs)
 		report("a device that hangs is destroyed");
+	if (__atomic_load_n(&threads_allocating, __ATOMIC_SEQ_CST))
+		report("the device goes while a thread asks it for memory");
 	open_device = NULL;
 	for (i = 0; i < 65536; i++)
 		for (o = object_table[i]; o; o = o->next)
@@ -648,20 +741,25 @@ EXPORT void vkDestroyDevice(VkDevice d, const void *a)
 	/* (the sets go with their pool, the command buffers with theirs) */
 	for (kind = 1; kind <= LAYOUT; kind++)
 		if (left[kind] && kind != SET && kind != COMMANDS)
-			report("left when the device goes: %lu %ss", left[kind], kind_names[kind]);
-	/* another device's may have the same names */
+			report("left when the device goes: %s (%lu)", kind_names[kind], left[kind]);
 	objects_forget();
 	real_vkDestroyDevice(d, a);
 }
 
+/* the first queue asked of a device makes it the open one */
 EXPORT void vkGetDeviceQueue(VkDevice d, uint32_t f, uint32_t i, VkQueue *q)
 {
 	real_vkGetDeviceQueue(d, families_played ? 0 : f, i, q);
 	if (d != open_device)
 	{
-		if (device_hangs)
-			objects_forget();                    /* (left where it was: another device's may have the same names) */
-		device_hangs = 0;
+		/* The one before may still be there: the backend leaves a device that does not answer as it is. One that
+		   hangs because a setting asks for it is meant to be left; else the host's own driver was late, or the
+		   device was forgotten */
+		if (open_device && !device_hangs)
+			report("a device opened while the one before is still there");
+		if (open_device)
+			objects_forget();
+		device_hangs = device_given_up = 0;
 		open_device = d;
 		open_card = last_card;
 		memcpy(features_on, last_features_on, sizeof(features_on));

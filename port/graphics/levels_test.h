@@ -173,19 +173,12 @@ static DWORD handle_of(DWORD i) { return 0xe1740000u | i; }
 enum { TAG_BITMAP, TAG_LEVELS, TAG_MATERIALS };         /* (three tags a material from the second on) */
 enum { ROOM = 256 * 1024 };
 
-/* level LEVEL's tables; returns the tag table */
-static DWORD build(int level)
+/* the two bitmaps: 32 by 32, eight bits a channel, the second with five smaller levels */
+static void build_bitmaps(DWORD tags)
 {
-	DWORD bitmap, one, tags;
-	memset(place(base), 0, ROOM);
-	at = base;
-	tags = take((TAG_MATERIALS + 3 * MATERIALS + 1) * 16);
-	/* the bitmaps: 32 by 32, eight bits a channel, the second with five
-	   smaller levels */
 	for (int i = 0; i < 2; i++)
 	{
-		bitmap = take(0x4c);
-		one = take(0x74);
+		DWORD const bitmap = take(0x4c), one = take(0x74);
 		table_at(bitmap + 0x44, 1, one);
 		word_at(one + 4, 32);
 		word_at(one + 6, 32);
@@ -194,100 +187,110 @@ static DWORD build(int level)
 		word_at(one + 0x14, i * 5);
 		tag_at(tags, TAG_BITMAP + i, 0x6269746d, bitmap);
 	}
-	for (int m = 0; m < MATERIALS; m++)
+}
+
+/* a pass's program in parts, in its record and tables: two blocks of two steps. The first block's are the material's two
+   ways, and the one it does not name reads as another's would; the second is named by nobody */
+static void build_parts(int level, int m, DWORD record, DWORD tables)
+{
+	DWORD const parts = take(8), blocks = take(4 * 6), steps = take(4 * 32);
+	dword_at(record + 0xde, 1);     /* the stages' modes */
+	word_at(record + 0xf6, range_of(0, 2));
+	table_at(tables + 0x20, 2, parts);
+	word_at(parts, 4);              /* named by the material */
+	word_at(parts + 2, range_of(0, 2));
+	word_at(parts + 4, 1);
+	word_at(parts + 6, range_of(2, 2));
+	table_at(tables + 0x28, 4, blocks);
+	table_at(tables + 0x30, 4, steps);
+	for (int k = 0; k < 4; k++)
 	{
-		DWORD const mine = TAG_MATERIALS + 3 * m;
-		DWORD const material = take(0x4c), parameters = take(0x40), bitmaps = take(12), shape = take(0x60), t = take(0x28),
-			lods = take(10), layers = take(4), passes = take(10), layouts = take(6), places = take(4), pass = take(0x24),
-			tables = take(0x38), record = take(RECORD), reads = take(4), states = take(5 * 5), stages = take(0x18);
-		own_state own[5];
-		D3DPIXELSHADERDEF program;
-		int const count = material_states(m, own);
-		stage_kind const &kind = kinds[m % 4];
-		/* the material: its parameters, and which of the first part's ways it is */
-		dword_at(material + 0x24, parameters);
-		word_at(material + 0x3e, m & 1);
-		word_at(material + 0x40, 0);
-		tag_at(tags, mine, 0x73686164, material);
-		dword_at(parameters, handle_of(mine + 1));
-		table_at(parameters + 4, 1, bitmaps);
-		dword_at(bitmaps, handle_of(TAG_BITMAP + kind.bitmap));
-		/* its template: one level of detail; the second layer has the pass
-		   (the first and the third are drawn with the stencil) */
-		dword_at(shape + 0x5c, t);
-		tag_at(tags, mine + 1, 0x7374656d, shape);
-		table_at(t, 1, lods);
-		word_at(lods, range_of(0, m % 8 ? 1 : 2));
-		table_at(t + 8, 2, layers);
-		word_at(layers + (m % 8 ? 0 : 2), range_of(0, 1));
-		table_at(t + 0x10, 1, passes);
-		dword_at(passes + 4, handle_of(mine + 2));
-		word_at(passes + 8, range_of(0, 1));
-		table_at(t + 0x18, 1, layouts);
-		word_at(layouts, range_of(0, 1));
-		table_at(t + 0x20, 1, places);
-		place(places)[0] = 7;               /* (the place's number: the record's stage names it) */
-		/* the pass and its one implementation */
-		dword_at(pass + 0x20, tables);
-		tag_at(tags, mine + 2, 0x73706173, pass);
-		table_at(tables, 1, record);
-		table_at(tables + 8, 1, reads);
-		place(reads)[0] = 7;
-		table_at(tables + 0x10, count, states);
-		for (int i = 0; i < count; i++)
-		{
-			place(states + i * 5)[0] = (BYTE)own[i].state;
-			dword_at(states + i * 5 + 1, own[i].value);
-		}
-		table_at(tables + 0x18, 1, stages);
-		place(stages)[0] = (BYTE)(kind.smaller << 4);
-		place(stages)[1] = (BYTE)(kind.larger | kind.between << 4);
-		place(stages)[3] = (BYTE)kind.most;
-		place(stages)[4] = place(stages)[5] = place(stages)[6] = (BYTE)kind.address;
-		word_at(record, range_of(0, 1));
-		word_at(record + 2, range_of(0, count));
-		word_at(record + 4, range_of(0, 1));
-		material_program(level, m, 0, &program);
-		if (!of_parts(m))
-			memcpy(place(record + 6), &program, sizeof(program));
-		else
-		{
-			DWORD const parts = take(8), blocks = take(4 * 6), steps = take(4 * 32);
-			DWORD v[4];
-			dword_at(record + 0xde, 1);     /* the stages' modes */
-			word_at(record + 0xf6, range_of(0, 2));
-			table_at(tables + 0x20, 2, parts);
-			word_at(parts, 4);              /* named by the material */
-			word_at(parts + 2, range_of(0, 2));
-			word_at(parts + 4, 1);          /* named by nobody */
-			word_at(parts + 6, range_of(2, 2));
-			table_at(tables + 0x28, 4, blocks);
-			table_at(tables + 0x30, 4, steps);
-			/* the way the material does not name reads as another's would */
-			for (int k = 0; k < 2; k++)
-			{
-				material_step(level, m, 0, v);
-				if (k != (m & 1))
-					v[0] ^= 0x20;
-				memcpy(place(steps + k * 32), v, 4);
-				memcpy(place(steps + k * 32 + 4), v + 1, 4);
-				memcpy(place(steps + k * 32 + 8), v + 2, 4);
-				memcpy(place(steps + k * 32 + 12), v + 3, 4);
-				word_at(blocks + k * 6 + 4, range_of(k, 1));
-			}
-			for (int k = 0; k < 2; k++)
-			{
-				DWORD const here = steps + (2 + k) * 32;
-				material_step(level, m, 1 + k, v);
-				dword_at(here, v[0]);
-				dword_at(here + 4, v[1]);
-				dword_at(here + 8, v[2]);
-				dword_at(here + 12, v[3]);
-				word_at(blocks + (2 + k) * 6 + 4, range_of(2 + k, 1));
-			}
-		}
+		DWORD v[4];
+		material_step(level, m, k < 2 ? 0 : k - 1, v);
+		if (k < 2 && k != (m & 1))
+			v[0] ^= 0x20;
+		for (int i = 0; i < 4; i++)
+			dword_at(steps + k * 32 + i * 4, v[i]);
+		word_at(blocks + k * 6 + 4, range_of(k, 1));
 	}
-	/* (past the table's end no entry has its own number) */
+}
+
+/* material M's pass and its one implementation */
+static void build_pass(int level, int m, DWORD pass, DWORD tables, DWORD record, DWORD reads, DWORD states, DWORD stages)
+{
+	own_state own[5];
+	int const count = material_states(m, own);
+	stage_kind const &kind = kinds[m % 4];
+	D3DPIXELSHADERDEF program;
+	dword_at(pass + 0x20, tables);
+	table_at(tables, 1, record);
+	table_at(tables + 8, 1, reads);
+	place(reads)[0] = 7;
+	table_at(tables + 0x10, count, states);
+	for (int i = 0; i < count; i++)
+	{
+		place(states + i * 5)[0] = (BYTE)own[i].state;
+		dword_at(states + i * 5 + 1, own[i].value);
+	}
+	table_at(tables + 0x18, 1, stages);
+	place(stages)[0] = (BYTE)(kind.smaller << 4);
+	place(stages)[1] = (BYTE)(kind.larger | kind.between << 4);
+	place(stages)[3] = (BYTE)kind.most;
+	place(stages)[4] = place(stages)[5] = place(stages)[6] = (BYTE)kind.address;
+	word_at(record, range_of(0, 1));
+	word_at(record + 2, range_of(0, count));
+	word_at(record + 4, range_of(0, 1));
+	material_program(level, m, 0, &program);
+	if (of_parts(m))
+		build_parts(level, m, record, tables);
+	else
+		memcpy(place(record + 6), &program, sizeof(program));
+}
+
+/* material M: the material, its template and its pass, a tag each */
+static void build_material(int level, int m, DWORD tags)
+{
+	DWORD const mine = TAG_MATERIALS + 3 * m;
+	DWORD const material = take(0x4c), parameters = take(0x40), bitmaps = take(12), shape = take(0x60), t = take(0x28),
+		lods = take(10), layers = take(4), passes = take(10), layouts = take(6), places = take(4), pass = take(0x24),
+		tables = take(0x38), record = take(RECORD), reads = take(4), states = take(5 * 5), stages = take(0x18);
+	/* its parameters, and which of the first part's ways it is */
+	dword_at(material + 0x24, parameters);
+	word_at(material + 0x3e, m & 1);
+	word_at(material + 0x40, 0);
+	tag_at(tags, mine, 0x73686164, material);
+	dword_at(parameters, handle_of(mine + 1));
+	table_at(parameters + 4, 1, bitmaps);
+	dword_at(bitmaps, handle_of(TAG_BITMAP + kinds[m % 4].bitmap));
+	/* its template: one level of detail; the second layer has the pass
+	   (the first and the third are drawn with the stencil) */
+	dword_at(shape + 0x5c, t);
+	tag_at(tags, mine + 1, 0x7374656d, shape);
+	table_at(t, 1, lods);
+	word_at(lods, range_of(0, m % 8 ? 1 : 2));
+	table_at(t + 8, 2, layers);
+	word_at(layers + (m % 8 ? 0 : 2), range_of(0, 1));
+	table_at(t + 0x10, 1, passes);
+	dword_at(passes + 4, handle_of(mine + 2));
+	word_at(passes + 8, range_of(0, 1));
+	table_at(t + 0x18, 1, layouts);
+	word_at(layouts, range_of(0, 1));
+	table_at(t + 0x20, 1, places);
+	place(places)[0] = 7;               /* (the place's number: the record's stage names it) */
+	tag_at(tags, mine + 2, 0x73706173, pass);
+	build_pass(level, m, pass, tables, record, reads, states, stages);
+}
+
+/* level LEVEL's tables; returns the tag table (past its end no entry has its own number) */
+static DWORD build(int level)
+{
+	DWORD tags;
+	memset(place(base), 0, ROOM);
+	at = base;
+	tags = take((TAG_MATERIALS + 3 * MATERIALS + 1) * 16);
+	build_bitmaps(tags);
+	for (int m = 0; m < MATERIALS; m++)
+		build_material(level, m, tags);
 	return tags;
 }
 

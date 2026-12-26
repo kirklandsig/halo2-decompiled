@@ -8,12 +8,14 @@ such a room, or fights at its door, gets none, and each of its lives begins befo
 
 So the unit goes no further as long as the request is there: it stands where it is while nobody is in the way, and else goes
 back along the places it came by, to the one farthest from everybody that it can reach in time. Then it goes forward again.
+Some requests have no end. One of those is no reason to stand for longer, or to go back a second time: whoever is still in the
+way by then has to be beaten.
 On a car that carries it the places it came by are in the air behind the car: they are forgotten, and it stops for nothing.
 """
 
 import math
 
-from winplay.driver_rules import Rule, goal_now, stand_still, step_at
+from winplay.driver_rules import Rule, at_arm, goal_now, stand_still, step_at
 from winplay.geometry import flat
 
 STAGE = "g_checkpoint_sequence_globals"     # the watches: whether the game waits (1; 2 for one that waits as long as it takes),
@@ -21,7 +23,7 @@ SINCE = "g_checkpoint_sequence_globals+0x8"     # the tick the request was made 
 HOLDS = "g_checkpoint_sequence_globals+0x10"    # and the object that held it back at the game's last look, all bits set for none
 ASKED, NOBODY = (STAGE, SINCE, HOLDS), 0xffffffff
 WAITS = (1, 2)
-LASTS, COOL = 240, 300          # the ticks a request lasts, and those after a checkpoint in which none is made
+LASTS, COOL = 240, 300          # the ticks a request lasts, or a stop for one without an end; and after a checkpoint none for so many
 CLOSE, NEAR, AFTER = 4.3, 12.3, 15.3    # an enemy so near is in the way: whatever it does; that saw the unit lately; that sees it now
 SAW = 95                        # ticks since it saw the unit, and that is lately
 LOOK, LOOKS = 12, 35            # the ticks to the game's next look, and those its three looks take
@@ -31,11 +33,12 @@ GAIN = 1.0                      # a place back there is worth the way if it is s
 LOW = 0.35                      # with less of its shield it does what it does at any other time: the game wants it whole, too
 STEPS = (None, "stand", "wait")     # the steps of a level's list during which the unit can stop: not on a ship, in a tube or at a car
 BUSY = ("seat", "ride", "restored", "retreat")  # what of the driver's state says that it is at something else
-ARM = 1.6                       # one so near is fought first
 RISES, SINCE_LIFT = 0.05, 30    # a unit that rises or falls so much a tick is carried, by a lift or a fall, and for so many ticks after it
 RIDES, STRETCH = 0.085, 30      # and so is one that comes on so much a tick, over so many ticks: no unit walks as fast
+# so far over or under the newest place of its trail, and steeper than any stair, the unit was lifted or fell
+OFF_TRAIL = 1.5
 PATIENT = 40                    # so many ticks with somebody in the way at the end of the way back, and it goes on
-AGAIN = 300                     # ticks before the next request after one that came to nothing
+AGAIN = 300                     # ticks before the next stop after one that came to nothing
 
 
 def may_stop(driver, tick):
@@ -82,7 +85,8 @@ def way_back(trail, pos, foes, most):
 
 class Checkpoint(Rule):
     """The stop. s["keeping"]: {"since": tick, "free": the last tick with nobody in the way, "back": the places forward
-    again, "went": whether the unit went back}; s["kept_at"]: when a request came to nothing."""
+    again, "went": whether the unit has had its way back}; s["kept_at"]: when a request came to nothing;
+    s["went_for"]: (the request it went back for, when)."""
 
     USES = ("enemy", "fight", "fight_end", "later_level", "later_sample", "log", "retreat_step", "sees", "send", "shield", "where")
     WATCHES = ASKED
@@ -93,9 +97,17 @@ class Checkpoint(Rule):
             self.note_carried(tick, pos)
         return super().later_sample(seconds, tick, reads, scripts, pos, fw)
 
+    def forget_trail(self):
+        for k in ("trail", "trail_full"):
+            self.s.pop(k, None)
+
     def note_carried(self, tick, pos):
-        """When something last carried the unit: a lift, a fall, or a car, whose ride ends every way back."""
+        """When something last carried the unit: a lift, a fall, or a car, whose ride ends every way back. So does a lift or a
+        fall: the driver looks at its trail from above only, and would go on trying to reach a place under its feet."""
         s = self.s
+        newest = (s.get("trail") or [pos])[-1]
+        if not s.get("retreat") and abs(pos[2] - newest[2]) > max(OFF_TRAIL, flat(pos, newest)):
+            self.forget_trail()
         was, mark = s.get("height"), s.get("ride_mark")
         if was and 0 < tick - was[0] < 60 and abs(pos[2] - was[1]) >= RISES * (tick - was[0]):
             s["carried_at"] = tick
@@ -103,8 +115,7 @@ class Checkpoint(Rule):
         since = tick - mark[0] if mark else -1
         if STRETCH <= since < 2 * STRETCH and flat(pos, mark[1]) >= RIDES * since:
             s["carried_at"] = tick
-            for k in ("trail", "trail_full"):
-                s.pop(k, None)
+            self.forget_trail()
         if not 0 <= since < STRETCH:
             s["ride_mark"] = (tick, pos)
 
@@ -114,7 +125,8 @@ class Checkpoint(Rule):
         stage, since, _ = s.get("asked") or (None, None, None)
         if not s.get("later") or stage not in WAITS or not isinstance(since, int):
             return 0
-        over = tick + LASTS if stage == 2 else since + LASTS
+        begun = since if stage == 1 else (s.get("keeping") or {"since": tick})["since"]     # (without an end: from the stop on)
+        over = begun + LASTS
         first = max(tick, (s.get("checkpoint") or -COOL) + COOL)
         return max(0, over - tick) if since <= tick and over - first >= LOOKS else 0
 
@@ -150,14 +162,14 @@ class Checkpoint(Rule):
             return False
         if 0 <= tick - s.get("kept_at", -AGAIN) < AGAIN:
             return False
-        if not may_stop(self, tick) or any(math.dist(a[3], pos) <= ARM for a in foes):
+        if not may_stop(self, tick) or at_arm(self, pos):
             if k:
                 self.end_keeping(tick, pos, True)
             return False
         # (what the game itself has found counts more than what is read of the enemies here)
         held = foes or bool(k) and tick - k["since"] >= LOOK and s["asked"][2] not in (None, NOBODY)
         if k is None:
-            k = s["keeping"] = {"since": tick, "free": tick, "back": [], "went": False}
+            k = s["keeping"] = {"since": tick, "free": tick, "back": [], "went": self.went_back(tick)}
             stand_still(self)
             s.pop("pending", None)
             self.log("%.1f s t%d: the game waits to make a checkpoint, %d ticks more: %d in the way at %s" % (
@@ -175,15 +187,19 @@ class Checkpoint(Rule):
             self.retreat_step(tick, pos, fw)
         return True
 
+    def went_back(self, tick):
+        """Whether the unit has gone back for this request already, in this life."""
+        request, at = self.s.get("went_for") or (None, 0)
+        return request == self.s["asked"][1] and at <= tick
+
     def go_back(self, k, tick, pos, left):
-        """The one way back for a request, for a second would be too late: away from everybody, not only from those in the
-        way."""
+        """The one way back for a request: away from everybody, not only from those in the way."""
         s = self.s
         path = way_back(s.get("trail") or [], pos, [a[3] for a in s.get("actors") or () if self.enemy(a[2])],
                         SPEED * max(0, left - LOOKS))
         k["went"] = True
         if path:
-            s["retreat_path"], k["back"] = list(path), path[::-1] + [pos]
+            s["retreat_path"], k["back"], s["went_for"] = list(path), path[::-1] + [pos], (s["asked"][1], tick)
             self.log("t%d back out of their sight, to %s by %d places" % (tick, self.where(path[-1]), len(path)))
 
     def shield(self, seconds, tick, pos, fw):

@@ -1,65 +1,40 @@
-/* port/runtime/settings.c: the settings file, a plain text a player opens
-   and changes. It has what a PC needs to be told and the console did not:
-   where the player's files are, the window or full screen, which card, sound
-   device, gamepad and network, the keys, the log; and the wide picture, which
-   was among the console's own settings, outside the game. How else the game
-   looks and plays is the console's and no setting of the file; what the tests
-   change of that is a variable of the environment alone.
+/* port/runtime/settings.c reads, checks and writes the player's settings.txt.
+   It covers files, display, sound, gamepads, keys, networking and the log.
+   Settings for tests and development belong in the environment alone.
 
-   Where it is. settings.txt lies in the folder of the saves
-   (port_root_folder), on both systems: a player may always write there,
-   which is not so of the folder the program is in; it stays when a newer
-   version of the program takes the old one's place; and two users of one PC
-   have a file each. HALO2_PORT_SETTINGS_FILE in
-   the environment names another file, and 0 none. A HALO2_PORT_ROOT inside
-   the file moves the saves and not the file.
+   The file lives beside the saves (port_root_folder), where each user can
+   edit it and keep it across upgrades. HALO2_PORT_SETTINGS_FILE names another
+   file in the environment. Set it to 0 to disable the file. HALO2_PORT_ROOT
+   inside the file moves the saves without moving the settings file.
 
-   What is in it. NAME = value lines, for the names that settings_table.h has
-   under GROUP:
+   Each line sets NAME = value for a name under GROUP in settings_table.h.
+   - Ignore surrounding spaces and tabs and one pair of matching quotes
+     around the value. Keep quotes inside the value.
+   - A leading # marks a comment. A # inside a value is part of it.
+   - The last assignment wins. An empty or invalid value clears an earlier
+     assignment to the same name.
+   - Read UTF-8 with or without a byte order mark, or UTF-16 with one.
+     Lines end in LF, CRLF or CR.
+   - Resolve relative paths beside the settings file. On Linux, ~ and ~/
+     refer to the home folder.
 
-   - spaces and tabs around the name and the value do not count, and neither
-     do quotation marks around the whole value (Windows copies a folder's
-     name with them); marks inside it do;
-   - a line that begins with # is not read. There is no other remark: a # in
-     the middle of a folder's name is a part of it;
-   - the last line of a name counts, and one with nothing behind the = is no
-     setting;
-   - the text is UTF-8, with or without the mark some editors of Windows put
-     at its start, or UTF-16 with its mark, which others write; a line ends
-     as on either system;
-   - a file or folder: "~/" at its start is the home folder on Linux, and a
-     name that is no whole path is looked for beside the settings file, since
-     nobody who starts a game with a double click knows its working folder.
+   A nonempty environment value takes precedence over the file, then the
+   built-in default applies. The file overrides choices the launcher lists
+   in HALO2_PORT_FILE_FIRST. It also overrides HALO2_PORT_DRIVE_D=ask,
+   which leaves the choice of folder open (port/link/first_start.c).
 
-   A line that cannot be read, a name nobody knows and a value the table does
-   not allow give one line each on the standard error (the log), and the
-   game's own value counts. Nothing in the file ends the program. linux/play.sh,
-   linux/check-pc.sh and settings.py read it by the same rules, and
-   settings_test.py holds all of them against each other.
+   At startup port_settings_load puts the chosen file values into the
+   environment. It adds their names to HALO2_PORT_FILE_FIRST so a restart
+   can still tell where they came from. port_settings_say reports errors
+   once logging is ready. It prints up to 20 errors and counts the rest.
+   settings_test.py compares the readers here, in settings.py and in
+   linux/play.sh and linux/check-pc.sh.
 
-   Who goes first. The environment, then the file, then the value built into
-   the code. The start files choose some settings themselves (a window, the
-   graphics card, the sound), which is no choice of the player's: they name
-   those in HALO2_PORT_FILE_FIRST, and the file goes before them. So it does
-   before the word ask for the folder of the player's copy, with no name behind
-   it (port/link/first_start.c): that says only that nobody has named one, and
-   the file has.
-
-   When. port_settings_load is the first thing the program does, on both
-   systems, before it has a log or a second thread. It puts the file's values
-   into the environment, so every library and every later start of the same
-   program sees them, and notes their names in HALO2_PORT_FILE_FIRST, so that
-   such a start still knows whose they are. port_settings_say tells what was
-   wrong once the lines have a place to go. port_settings_start, as the game
-   begins and has its folders for itself, writes the file where there is none.
-
-   What the game writes. The first start writes every setting of the file, each
-   behind a # with the value the game takes by itself. After that the file is
-   the player's: no line of it is ever changed. A version with settings the file
-   has never had adds those at its end. The file's last line has a mark for the
-   list of settings it was made from, so a line the player took out does not
-   come back at each start, and a file without a mark, one the player wrote,
-   is never added to. */
+   Once the game has its folders to itself, port_settings_start creates
+   a file of commented defaults if the file is missing, empty or all zeros.
+   The last mark in the file identifies the list of setting names. Only
+   when that list changes does the game append missing settings. It leaves
+   existing lines alone and never appends to an unmarked file. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -185,10 +160,8 @@ static int port_range(const char *part, size_t length, double *low, double *high
 	return *low >= 0 && *high >= *low;
 }
 
-/* the length of the network address of four numbers that a text begins with,
-   0 for none: with no zero in front of a number (the systems' own readers
-   take such a one for octal, or not at all), and not the address that stands
-   for none */
+/* Return the length of the IPv4 address at the start of text, or 0.
+   Reject 0.0.0.0 and leading zeros, which some readers treat as octal. */
 static size_t port_address(const char *text)
 {
 	const char *at = text;
@@ -221,7 +194,7 @@ static size_t port_blanks(const char *text)
 	return count;
 }
 
-/* whether a text is up to MOST of them, with commas between */
+/* Does text contain one to MOST IPv4 addresses separated by commas? */
 static int port_addresses(const char *text, int most)
 {
 	while (most-- > 0)
@@ -403,7 +376,7 @@ static void port_line_read(const char *at, const char *end, struct port_line *li
 
 enum port_letters { PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE, PORT_LETTERS_BIG };
 
-/* the file's whole path; empty with no file to read or write */
+/* Path chosen at load time. An empty path disables reading and writing. */
 static char port_settings_path[1024];
 
 /* a file's bytes, or NULL with errno's number in *e */
@@ -495,7 +468,7 @@ static enum port_letters port_letters_read(const char *bytes, size_t length, str
 
 #define PORT_COMPLAINTS 20
 static char *port_complaints[PORT_COMPLAINTS];
-static unsigned port_complaint_count, port_complaint_all; /* since the last said; ever */
+static unsigned port_complaint_count, port_complaint_all; /* since port_settings_say, and in total */
 
 static void port_complain(int number, const char *words)
 {
@@ -549,7 +522,8 @@ static const char *port_given(const char *name)
 
 #define PORT_FILE_FIRST "HALO2_PORT_FILE_FIRST"
 
-/* whether a list of names, with spaces or commas between them, has one */
+/* Match a whole name in a list, a table entry or the settings file.
+   Any character outside A-Z, 0-9 and underscore separates names. */
 static int port_names_have(const char *list, const char *name)
 {
 	const size_t length = strlen(name);
@@ -575,9 +549,8 @@ static void port_give(const char *name, const char *value)
 #endif
 }
 
-/* the word in that list for a start of this program after its first one, which
-   has the lines behind it: a program whose places in memory are taken starts
-   itself again (memory.c) */
+/* Mark HALO2_PORT_FILE_FIRST after printing the errors. If the program
+   restarts to reserve its memory (memory.c), it skips the same errors. */
 #define PORT_SAID "said"
 
 void port_settings_say(void)
@@ -734,9 +707,9 @@ static void port_complain_of(int number, const char *name, const char *words)
 	free(text.data);
 }
 
-/* the same for a value that the setting does not take: what it takes, and what
-   counts now */
-static void port_complain_of_value(int number, const char *name, const struct port_setting_row *row, const struct port_text *value)
+/* Report the allowed values and the default for an invalid setting. */
+static void port_complain_of_value(int number, const char *name, const struct port_setting_row *row,
+	const struct port_text *value)
 {
 	struct port_text words = {NULL, 0, 0, 0};
 	/* (an address with a slip in it is still the player's: a report would not
@@ -764,12 +737,16 @@ static void port_setting_take(const struct port_line *line, int number)
 	struct port_setting_value *entry;
 	char name[64], *letters = NULL;
 	int in_file = 0, good = 0;
-	snprintf(name, sizeof(name), "%.*s", (int)(line->name_length < sizeof(name) ? line->name_length : sizeof(name) - 1), line->name);
+
+	/* Shorten a long name for the error message only. */
+	snprintf(name, sizeof(name), "%.*s",
+		(int)(line->name_length < sizeof(name) ? line->name_length : sizeof(name) - 1), line->name);
 	if (line->name_length < sizeof(name))
 		row = port_setting_row(name, &in_file);
 	if (!row || !in_file)
 	{
-		port_complain_of(number, name, row ? " is for work on the port and counts in the environment alone, not in this file" :
+		port_complain_of(number, name, row ?
+			" is for work on the port and counts in the environment alone, not in this file" :
 			" is no setting of this version of the game: mend the name, or take the line out");
 		return;
 	}
@@ -783,14 +760,16 @@ static void port_setting_take(const struct port_line *line, int number)
 			port_complain_of_value(number, name, row, &value);
 	}
 #ifdef _WIN32
-	/* the program's own letters, which are UTF-8 on every Windows that
-	   can have it so (windows/start.c), as the settings file's folder has them */
+	/* Convert UTF-8 to the process's code page before joining paths
+	   or putting the value into the environment. */
 	if (good && !(letters = port_host_from_utf8(value.data)))
 	{
 		good = 0;
 		port_complain_of(number, name, " has letters that cannot be read: the file has to be saved as UTF-8");
 	}
 #endif
+
+	/* port_part_takes returns 2 for a file or folder that needs path expansion. */
 	if (good == 2)
 		port_path_put(&whole, letters ? letters : value.data);
 	else if (good)
@@ -871,7 +850,8 @@ void PORT_HOST_CALL port_settings_load(void)
 	else
 	{
 		length = strlen(port_settings_path);
-		length += (size_t)snprintf(port_settings_path + length, sizeof(port_settings_path) - length, "/%s", PORT_SETTINGS_NAME);
+		length += (size_t)snprintf(port_settings_path + length, sizeof(port_settings_path) - length,
+			"/%s", PORT_SETTINGS_NAME);
 	}
 	if (length >= sizeof(port_settings_path))
 	{
@@ -1117,7 +1097,8 @@ static unsigned port_mark_in(const char *text)
 	return number;
 }
 
-/* a text of plain letters in the form the file has */
+/* Encode the ASCII text to append in the file's original encoding.
+   The file already has its byte order mark, if any. */
 static void port_letters_put(struct port_text *text, const char *data, size_t length, enum port_letters letters)
 {
 	size_t i;
@@ -1136,9 +1117,8 @@ static void port_letters_put(struct port_text *text, const char *data, size_t le
 	}
 }
 
-/* a file of another version's: this one's settings that it has not, added
-   at its end. All of them or none: a file cut off at a full disk is made as
-   long as it was */
+/* Append missing settings when the list of names changes. On a write
+   or flush error, port_settings_write tries to restore the original length. */
 static void port_settings_add(const char *bytes, size_t length)
 {
 	struct port_text text = {NULL, 0, 0, 0}, more = {NULL, 0, 0, 0}, ready = {NULL, 0, 0, 0};
@@ -1146,8 +1126,8 @@ static void port_settings_add(const char *bytes, size_t length)
 	const char *line_end;
 	unsigned mark;
 	int file, e;
-	/* (16-bit letters with half a one at the end: whatever stands behind that
-	   half could not be read, and would be added anew at each start) */
+	/* An odd byte count in UTF-16 leaves an incomplete code unit.
+	   Appending would misalign the new text and hide its mark on the next read. */
 	if (text.failed || !text.data || !(mark = port_mark_in(text.data)) || mark == port_settings_list() ||
 		((letters == PORT_LETTERS_LITTLE || letters == PORT_LETTERS_BIG) && (length & 1)))
 	{

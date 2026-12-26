@@ -6,10 +6,10 @@
      graphics_planes.c      a triangle's numbers before any of its pixels
      graphics_queue.c       draws wait here for the threads that draw them;
                             graphics_queue.h names the queue's other files
-     graphics_raster.c      which pixels of a band the triangles cover
+     graphics_raster.c      which pixels of a band the triangles cover;
+                            graphics_raster_internal.h names its other files
      graphics_pixel.c       a pixel's textures, colour program, tests, blend;
-                            graphics_plan.h names the files that do the same
-                            for a whole draw
+                            graphics_plan.h names the pixel stage's other files
 
    The last two stages work on several pixels side by side. Those parts are
    written once, in graphics_raster_lanes.h and graphics_pixel_lanes.h, and
@@ -232,7 +232,7 @@ int port_raster_own_texel(struct port_target const *target, struct port_pixel_st
 void port_raster_plan_own(struct port_pixel_plan *plan, struct port_target const *target,
 	struct port_pixel_state const *pixel, struct port_triangle const *triangles, unsigned count);
 
-/* ---- what the raster stage asks of the pixel stage (graphics_plan.c) ---- */
+/* ---- what the raster stage asks of the pixel stage (graphics_plan.c, graphics_wide.c) ---- */
 
 /* the inputs a draw's spans read, as port_pixel_plan_wide answers them after its
    first bit: the first colour, the second, and each stage's third coordinate (a

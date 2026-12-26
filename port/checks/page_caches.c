@@ -220,7 +220,7 @@ static void port_checks_cache_mark(struct port_checks_cache *cache, struct port_
 		return;
 	fprintf(stderr, "port checks: the %s is at %p, %ld pages of %ld bytes: the pages no block has are closed%s\n",
 		cache->name, (void *)base, (long)cache->pages, 1L << cache->shift,
-		port_checks_cache_mode != 2 ? "" : cache->step == PORT_CHECKS_SECTOR ?
+		port_checks_cache_mode != PORT_CHECKS_ENTRY_ENDS ? "" : cache->step == PORT_CHECKS_SECTOR ?
 		", and the bytes behind each new entry's last 512" : ", and the bytes behind each new entry");
 }
 
@@ -285,7 +285,7 @@ static void port_checks_cache_open_new(struct port_checks_cache *cache, int32_t 
 		if (offset < 0 || pages <= 0 || offset + pages > cache->pages)
 			continue;
 		bytes = port_checks_cache_bytes(cache, pages);
-		if (port_checks_cache_mode == 2 && handle != -1 && index == (handle & 0xffff) && size > 0 &&
+		if (port_checks_cache_mode == PORT_CHECKS_ENTRY_ENDS && handle != -1 && index == (handle & 0xffff) && size > 0 &&
 			(((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1)) < bytes)
 			bytes = ((uintptr_t)size + cache->step - 1) & ~(uintptr_t)(cache->step - 1);
 		__asan_unpoison_memory_region((void *)(cache->base + port_checks_cache_bytes(cache, offset)), bytes);

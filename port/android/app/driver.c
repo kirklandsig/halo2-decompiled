@@ -1,5 +1,6 @@
-/* The renderer's instance goes away with the game. Ask again only when
-   sharing, so a failed start can be reported too. */
+/* Collect Vulkan device limits and formats for the shared report.
+   The launcher asks the driver directly so it can report a failed start
+   even after the game process exits. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,8 +8,13 @@
 #include <vulkan/vulkan.h>
 #include "../host/requirements.h"
 
-struct report { char *text; size_t left; };
+struct report
+{
+	char *text;
+	size_t left;
+};
 
+/* Append to the report. Stop writing if a fragment fails or does not fit. */
 static void line(struct report *out, const char *format, ...)
 {
 	va_list args;
@@ -24,10 +30,12 @@ static void line(struct report *out, const char *format, ...)
 		out->left = 0;
 }
 
+/* List instance extensions when gpu is NULL. For a device, also query
+   the driver and attachment features its Vulkan version and extensions expose. */
 static void extensions(struct report *out, VkPhysicalDevice gpu, uint32_t version)
 {
 	VkExtensionProperties list[512];
-	uint32_t n = 512;
+	uint32_t n = sizeof(list) / sizeof(list[0]);
 	VkResult result = gpu ? vkEnumerateDeviceExtensionProperties(gpu, NULL, &n, list) :
 		vkEnumerateInstanceExtensionProperties(NULL, &n, list);
 	if (result < 0)
@@ -77,37 +85,46 @@ static void format(struct report *out, VkPhysicalDevice gpu, const char *name, V
 
 static void describe(struct report *out, VkPhysicalDevice gpu)
 {
-	VkPhysicalDeviceProperties p;
-	VkPhysicalDeviceFeatures f;
-	VkPhysicalDeviceMemoryProperties m;
-	vkGetPhysicalDeviceProperties(gpu, &p);
-	vkGetPhysicalDeviceFeatures(gpu, &f);
-	vkGetPhysicalDeviceMemoryProperties(gpu, &m);
-	line(out, "%s %04x:%04x driver=%x Vulkan %u.%u.%u\n", p.deviceName, p.vendorID, p.deviceID, p.driverVersion,
-		VK_VERSION_MAJOR(p.apiVersion), VK_VERSION_MINOR(p.apiVersion), VK_VERSION_PATCH(p.apiVersion));
+	VkPhysicalDeviceProperties properties;
+	VkPhysicalDeviceFeatures features;
+	VkPhysicalDeviceMemoryProperties memory;
+	vkGetPhysicalDeviceProperties(gpu, &properties);
+	vkGetPhysicalDeviceFeatures(gpu, &features);
+	vkGetPhysicalDeviceMemoryProperties(gpu, &memory);
+
+	line(out, "%s %04x:%04x driver=%x Vulkan %u.%u.%u\n",
+		properties.deviceName, properties.vendorID, properties.deviceID, properties.driverVersion,
+		VK_VERSION_MAJOR(properties.apiVersion), VK_VERSION_MINOR(properties.apiVersion),
+		VK_VERSION_PATCH(properties.apiVersion));
 	line(out, "robustBufferAccess=%u shaderInt64=%u occlusionQueryPrecise=%u\n",
-		f.robustBufferAccess, f.shaderInt64, f.occlusionQueryPrecise);
-	VkPhysicalDeviceLimits l = p.limits;
-#define SHOW(field, op, value) line(out, #field " %.12g " #op " " #value "%s\n", (double)l.field, l.field op value ? "" : " MISSING");
+		features.robustBufferAccess, features.shaderInt64, features.occlusionQueryPrecise);
+
+	VkPhysicalDeviceLimits limits = properties.limits;
+#define SHOW(field, op, value) \
+	line(out, #field " %.12g " #op " " #value "%s\n", (double)limits.field, \
+		limits.field op value ? "" : " MISSING");
 	PORT_DRAW_LIMITS(SHOW)
 #undef SHOW
 	line(out, "maxImageArrayLayers=%u compute X=%u groups=%u invocations=%u push=%u\n",
-		l.maxImageArrayLayers, l.maxComputeWorkGroupSize[0], l.maxComputeWorkGroupCount[0],
-		l.maxComputeWorkGroupInvocations, l.maxPushConstantsSize);
+		limits.maxImageArrayLayers, limits.maxComputeWorkGroupSize[0], limits.maxComputeWorkGroupCount[0],
+		limits.maxComputeWorkGroupInvocations, limits.maxPushConstantsSize);
+
 	VkQueueFamilyProperties queues[16];
-	uint32_t n = 16;
+	uint32_t n = sizeof(queues) / sizeof(queues[0]);
 	vkGetPhysicalDeviceQueueFamilyProperties(gpu, &n, queues);
 	for (unsigned i = 0; i < n; i++)
 		line(out, "queue %u flags=%x count=%u\n", i, queues[i].queueFlags, queues[i].queueCount);
 	line(out, "Memory flags (hex) 1=local 2=visible 4=coherent 8=cached 10=lazy 20=protected\n");
-	for (unsigned i = 0; i < m.memoryTypeCount; i++)
+	for (unsigned i = 0; i < memory.memoryTypeCount; i++)
 	{
-		VkMemoryType type = m.memoryTypes[i];
+		VkMemoryType type = memory.memoryTypes[i];
 		line(out, "memory %u flags=%x heap=%u bytes=%llu\n", i, type.propertyFlags, type.heapIndex,
-			(unsigned long long)m.memoryHeaps[type.heapIndex].size);
+			(unsigned long long)memory.memoryHeaps[type.heapIndex].size);
 	}
 	line(out, "Drawing needs coherent host memory, sampled blendable BGRA and float4 vertices and textures.\n"
 		"Presentation needs VK_KHR_swapchain, a BGRA8 blit to RGBA8 or BGRA8 and host-visible memory.\n");
+
+	/* Check each target both with and without input attachment reads. */
 	for (int input = 0; input <= 1; input++)
 	{
 		VkFlags extra = input ? VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT : 0;
@@ -119,7 +136,8 @@ static void describe(struct report *out, VkPhysicalDevice gpu)
 	format(out, gpu, "float4", VK_FORMAT_R32G32B32A32_SFLOAT, PORT_TEXTURE_USAGE);
 	format(out, gpu, "int4", VK_FORMAT_R32G32B32A32_SINT, PORT_TEXTURE_USAGE);
 	format(out, gpu, "float", VK_FORMAT_R32_SFLOAT, PORT_TEXTURE_USAGE);
-	extensions(out, gpu, p.apiVersion);
+
+	extensions(out, gpu, properties.apiVersion);
 }
 
 void driver_report(char *text, size_t size)
@@ -137,7 +155,7 @@ void driver_report(char *text, size_t size)
 		return;
 	}
 	VkPhysicalDevice devices[16];
-	uint32_t n = 16;
+	uint32_t n = sizeof(devices) / sizeof(devices[0]);
 	if (vkEnumeratePhysicalDevices(instance, &n, devices) < 0 || !n)
 		line(&out, "No Vulkan device\n");
 	else

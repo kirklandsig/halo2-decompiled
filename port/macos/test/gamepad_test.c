@@ -28,6 +28,8 @@ int port_video_fifty(void) { return 0; }
 void port_set_error(DWORD error) { (void)error; }
 int port_gamepad_script_start(void) { return 0; }
 unsigned port_gamepad_script_ports(void) { return 0; }
+/* and gamepad_mac.c's wait for a save at a signal */
+void port_files_finish(void) {}
 
 static int failures;
 static void expect(int ok, const char *what)

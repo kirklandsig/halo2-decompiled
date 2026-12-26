@@ -1,11 +1,11 @@
-/* port/graphics/combine_test.cpp: the colour programs' arithmetic, bit for
-   bit. Random programs of one to four combiner stages and the final one, over
-   random colours and textures drawn large, so that nearly every pixel has
-   numbers of its own; every other draw blends with what is there, some with
-   an alpha test. Both paths have to come to the same byte for each pixel. The
-   steps of the card's shader are marked to be done as they are written: a
-   driver that puts two of them together, or in another order, changes a
-   number's last bit, and about one pixel in a million with it. */
+/* port/graphics/combine_test.cpp: check that random colour programs produce
+   identical pixels on the software path and Vulkan. picture_tests.py compares
+   frame checksums and runs the backend's pixel-by-pixel check.
+
+   Each draw uses one to four combiner stages and a final combiner. Random
+   colours and enlarged textures give nearly every pixel different inputs.
+   About half the draws blend and a quarter test alpha. Combining or reordering
+   shader operations can change a last bit and, rarely, a pixel. */
 
 #include "test_drawing.h"
 
@@ -20,7 +20,9 @@ static void corner(corner_of const &c)
 	for (int i = 0; i < 4; i++)
 		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
 	D3DDevice_SetVertexDataColor(9, c.color);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
+	/* Undo the vertex program's window transform so the corner lands at (c.x, c.y). */
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f,
+		(c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
 }
 
 static void quad(corner_of const corners[4])
@@ -39,18 +41,18 @@ static void fill_textures(void)
 	seed = 0x2545f491u;
 	for (int stage = 0; stage < 4; stage++)
 	{
-		colors[stage] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)6, D3DRTYPE_TEXTURE);
+		colors[stage] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 		D3DTexture_LockRect(colors[stage], 0, &locked, NULL, 0);
 		for (DWORD y = 0; y < SIDE; y++)
 			for (DWORD x = 0; x < SIDE; x++)
 				((DWORD *)locked.pBits)[swizzled(x, y, SIDE, SIDE)] = next();
 		D3DTexture_UnlockRect(colors[stage], 0);
 		D3DDevice_SetTexture(stage, colors[stage]);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, 1);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, 1);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, 0);
+		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPFILTER, D3DTEXF_NONE);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, 1);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MIPMAPLODBIAS, 0);
 		D3DDevice_SetTextureStageState(stage, D3DTSS_MAXMIPLEVEL, 0);
@@ -67,8 +69,9 @@ static DWORD readable(void)
 	return registers[next() % 11];
 }
 
-/* four inputs of a stage: a register, its colour or its alpha, and one of the
-   eight ways to take it */
+/* Pack four inputs, one byte each. Bits 0 to 3 select a register, bit 4
+   selects alpha and bits 5 to 7 select the mapping. With bit 4 clear,
+   the colour stage reads RGB and the alpha stage reads blue. */
 static DWORD inputs(void)
 {
 	DWORD word = 0;
@@ -77,8 +80,11 @@ static DWORD inputs(void)
 	return word;
 }
 
-/* where a stage's two products and their sum go, how they are scaled, and now
-   and then a dot product or a choice in place of the sum */
+/* The low three groups of four bits name the destinations of C*D, A*B
+   and their sum, in that order. Zero discards a result.
+   0x4000 selects one product instead of adding them. For RGB, 0x2000
+   makes A*B a dot product and this test discards the sum.
+   Bits 15 to 17 select the scale and bias. */
 static DWORD outputs(bool color)
 {
 	static DWORD const kept[4] = { 12, 13, 12, 8 };
@@ -102,8 +108,12 @@ static void random_program(void)
 	DWORD const stages = 1 + next() % 4;
 	for (unsigned i = 0; i < sizeof(program); i++)
 		bytes[i] = 0;
+	/* All four texture stages read 2D textures, however many combiner stages follow. */
 	for (DWORD stage = 0; stage < 4; stage++)
 		program.PSTextureModes |= 1u << (5 * stage);
+
+	/* 0x11000 gives each stage its own two constants. With 0x100, the high bit
+	   of R0's alpha chooses between products. Otherwise the low bit chooses. */
 	program.PSCombinerCount = stages | 0x11000 | (next() % 2 ? 0x100 : 0);
 	for (DWORD k = 0; k < stages; k++)
 	{
@@ -116,7 +126,9 @@ static void random_program(void)
 	}
 	program.PSFinalCombinerConstant0 = next();
 	program.PSFinalCombinerConstant1 = next();
-	/* A x B + (1 - A) x C + D, of two of which the sum and the product */
+	/* The final combiner gets RGB from A*B + (1 - A)*C + D and alpha from G.
+	   A through D can also read V1 + R0 (14) or E*F (15). In the low byte of EFG,
+	   0x40 inverts V1, 0x20 inverts R0 and 0x80 clamps their sum to 1. */
 	for (int i = 0; i < 4; i++)
 		program.PSFinalCombinerInputsABCD = program.PSFinalCombinerInputsABCD << 8 | (next() % 4 == 0 ? 0x20 : 0) |
 			(next() % 5 == 0 ? 14 + next() % 2 : i == 3 && next() % 2 ? 0 : readable());
@@ -127,8 +139,11 @@ static void random_program(void)
 
 static void random_draw(void)
 {
-	static DWORD const factors[8] = { 0, 1, 0x300, 0x301, 0x302, 0x303, 0x306, 0x307 };
-	static DWORD const operations[5] = { 0x8006, 0x8006, 0x8006, 0x800a, 0x800b };
+	/* Zero, one, then each of source colour, source alpha and target colour followed by its complement. */
+	static DWORD const factors[8] = { 0, D3DBLEND_ONE, 0x300, 0x301,
+		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, 0x306, 0x307 };
+	/* the sum, more often than the two differences */
+	static DWORD const operations[5] = { D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD, 0x800a, 0x800b };
 	corner_of corners[4];
 	float const x0 = between(0.0f, 300.0f), y0 = between(0.0f, 200.0f), x1 = x0 + between(150.0f, 340.0f),
 		y1 = y0 + between(120.0f, 280.0f);
@@ -139,7 +154,7 @@ static void random_draw(void)
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, factors[next() % 8]);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, operations[next() % 5]);
 	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, next() % 4 == 0);
-	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, 0x204);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
 	D3DDevice_SetRenderState(D3DRS_ALPHAREF, next() % 128);
 	for (int i = 0; i < 4; i++)
 	{
@@ -203,9 +218,10 @@ int main()
 		unsigned long counts[8], drawn[PORT_VULKAN_PIXEL_COUNTS];
 		port_backend_counts(counts);
 		port_vulkan_pixel_counts(drawn);
-		printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu (%lu %lu %lu %lu)\n", counts[6],
-			counts[7], drawn[PORT_VKP_DRAWN], drawn[PORT_VKP_SHADER] + drawn[PORT_VKP_TEXTURE] + drawn[PORT_VKP_DEPTH] + drawn[PORT_VKP_OTHER], drawn[PORT_VKP_SHADER],
-			drawn[PORT_VKP_TEXTURE], drawn[PORT_VKP_DEPTH], drawn[PORT_VKP_OTHER]);
+		printf("frames checked %lu, different %lu, draws on the backend %lu, left to the software path %lu (%lu %lu %lu %lu)\n",
+			counts[6], counts[7], drawn[PORT_VKP_DRAWN],
+			drawn[PORT_VKP_SHADER] + drawn[PORT_VKP_TEXTURE] + drawn[PORT_VKP_DEPTH] + drawn[PORT_VKP_OTHER],
+			drawn[PORT_VKP_SHADER], drawn[PORT_VKP_TEXTURE], drawn[PORT_VKP_DEPTH], drawn[PORT_VKP_OTHER]);
 	}
 	D3DResource_Release(depth);
 	printf("done %d failures\n", test_failures);

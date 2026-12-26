@@ -23,7 +23,7 @@
 
 #define CALL __attribute__((cdecl))
 
-static volatile unsigned int *counts;   /* shared with the senders: datagrams sent by each */
+static volatile unsigned int *counts;   /* shared with the senders: the datagrams that went out, by each */
 
 unsigned int CALL cn_microseconds(void)
 {
@@ -42,13 +42,7 @@ unsigned int CALL cn_processor_microseconds(void)
 void CALL cn_flush(void) { fflush(NULL); }
 void CALL cn_sleep(int milliseconds) { usleep((useconds_t)milliseconds * 1000); }
 int CALL cn_system(const char *command) { return system(command); }
-void CALL cn_setenv(const char *name, const char *value)
-{
-	if (value)
-		setenv(name, value, 1);
-	else
-		unsetenv(name);
-}
+void CALL cn_setenv(const char *name, const char *value) { setenv(name, value, 1); }
 
 /* a tunnel's interface, as a private network's program opens one: it is up
    while the program has it, and it cannot broadcast. -1 where the system
@@ -73,7 +67,8 @@ int CALL cn_tunnel(const char *name)
 /* a process that sends length bytes of data to an address and port from
    another address, rate a second for milliseconds; with number_at of 0 or
    more a running number is written there (4 bytes, low first), and the
-   time in microseconds after it. place (0 to 7) is its count's. The pid */
+   time in microseconds after it. place (0 to 7) is where it counts those
+   that went out (cn_sent). The pid */
 int CALL cn_send(const char *from, const char *to, int port, const unsigned char *data, int length,
 	int number_at, int rate, int milliseconds, int place)
 {
@@ -87,7 +82,8 @@ int CALL cn_send(const char *from, const char *to, int port, const unsigned char
 	{
 		unsigned char bytes[2048];
 		struct sockaddr_in address;
-		unsigned int start, sent = 0;
+		const unsigned int time = (unsigned int)milliseconds * 1000u;
+		unsigned int start, gone, tried = 0;
 		int s = socket(AF_INET, SOCK_DGRAM, 0), room = 1 << 20;
 		prctl(PR_SET_PDEATHSIG, SIGKILL);
 		setsockopt(s, SOL_SOCKET, SO_SNDBUF, &room, sizeof(room));
@@ -100,23 +96,20 @@ int CALL cn_send(const char *from, const char *to, int port, const unsigned char
 		inet_pton(AF_INET, to, &address.sin_addr);
 		address.sin_port = htons((unsigned short)port);
 		start = cn_microseconds();
-		for (;;)
+		while ((gone = cn_microseconds() - start) < time)
 		{
-			unsigned int gone = cn_microseconds() - start;
-			unsigned int due;
-			if (gone >= (unsigned int)milliseconds * 1000u)
-				break;
-			due = (unsigned int)((double)gone * rate / 1000000.0) + 1;
-			for (; sent < due; sent++)
+			const unsigned int due = (unsigned int)((double)gone * rate / 1000000.0) + 1;
+			/* one that cannot keep up with its rate stops in time too */
+			for (; tried < due && cn_microseconds() - start < time; tried++)
 			{
 				if (number_at >= 0)
 				{
 					unsigned int now = cn_microseconds();
-					memcpy(bytes + number_at, &sent, 4);
+					memcpy(bytes + number_at, &tried, 4);
 					memcpy(bytes + number_at + 4, &now, 4);
 				}
-				sendto(s, bytes, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address));
-				counts[place] = sent + 1;
+				if (sendto(s, bytes, (size_t)length, 0, (struct sockaddr *)&address, sizeof(address)) == length)
+					counts[place]++;
 			}
 			usleep(500);
 		}

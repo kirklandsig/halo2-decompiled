@@ -133,7 +133,8 @@ def report_bools(log):
     yield "bools read that hold neither 0 nor 1: %d places" % len(reads)
     for where, line, value, false_here in reads:
         yield "  %s:%d holds 0x%s: %s" % (where, line, value,
-                                          "true on the console, false here" if false_here else "true in both")
+                                          "true on the console, false where clang tests the lowest bit alone" if false_here else
+                                          "true in both")
 
 
 def report_assumes(log):

@@ -4,19 +4,24 @@
 
 #define PORT_FLOAT_DIGITS 17
 #define PORT_MAX_PRECISION 512
+/* A finite double has at most 309 whole digits. Allow for a carry,
+   a sign, a decimal point and a terminator. Exponential notation is
+   shorter than this bound even with its five exponent characters. */
+#define PORT_FLOAT_ROOM (309 + PORT_MAX_PRECISION + 4)
 #define PORT_BIG_WORDS 84   /* 2^53 * 5^1074 needs 80 32-bit words */
 #define PORT_EXACT_DIGITS 800 /* and has at most 767 decimal digits */
 
-/* Point counts digits before the decimal point. The digit string
-   omits trailing zeros and can also hold an infinity or NaN. */
+/* point locates the decimal point relative to the first digit.
+   For 0.0012, digits is "12" and point is -2. The string omits trailing
+   zeros and can also hold an infinity or NaN. */
 struct port_float {
 	int negative;
 	int point;
 	char digits[PORT_FLOAT_DIGITS + 1];
 };
 
-/* BIG is a whole number of COUNT 32-bit words, the lowest first. Each of
-   these gives back how many words it has afterwards. */
+/* big holds count 32-bit words, least significant first.
+   Each operation updates big in place and returns the new word count. */
 static int port_big_shift(unsigned int *big, int count, int bits)
 {
 	const int whole = bits / 32, rest = bits % 32;
@@ -62,9 +67,9 @@ static int port_big_divide(unsigned int *big, int count, unsigned int divisor, u
 	return count;
 }
 
-/* Every decimal digit of SIGNIFICAND * 2^EXPONENT, and how many of them stand
-   before the decimal point. A division by two is a multiplication by five
-   with the point one place further left. */
+/* Write the exact decimal digits of significand * 2^exponent, set *point
+   and return the digit count. For each division by two, multiply by five
+   and move the decimal point one place left. */
 static int port_exact_digits(unsigned long long significand, int exponent, char *digits, int *point)
 {
 	unsigned int big[PORT_BIG_WORDS], nine;
@@ -126,11 +131,16 @@ static void port_float_digits(double value, struct port_float *number)
 	{
 		char exact[PORT_EXACT_DIGITS + 16];
 		int count, kept, i;
+		/* Normal numbers have an implicit leading 1. Subnormals use
+		   the smallest normal exponent without that leading bit. */
 		if (exponent)
 			significand |= 1ULL << 52;
 		else
 			exponent = 1;
 		count = port_exact_digits(significand, exponent - (1023 + 52), exact, &number->point);
+
+		/* First rounding pass. Carry through trailing nines before
+		   trimming the zeros, since a carry can move the decimal point. */
 		kept = count < PORT_FLOAT_DIGITS ? count : PORT_FLOAT_DIGITS;
 		memcpy(number->digits, exact, (size_t)kept);
 		number->digits[kept] = 0;
@@ -150,8 +160,9 @@ static void port_float_digits(double value, struct port_float *number)
 	}
 }
 
-/* Leave a leading zero for a carry. Keep it and move the decimal
-   point if rounding turns it into a one. */
+/* Round to count significant digits, padding with zeros as needed.
+   A negative count puts the rounding position before the first digit.
+   Reserve a leading zero for a carry that moves the decimal point. */
 static void port_round_digits(const struct port_float *number, int count, char *out, int *point)
 {
 	int length = (int)strlen(number->digits);
@@ -162,6 +173,8 @@ static void port_round_digits(const struct port_float *number, int count, char *
 		out[1 + i] = i < length ? number->digits[i] : '0';
 	out[1 + kept] = 0;
 	*point = number->point;
+	/* Compare letters by character code too. For example, %.2f rounds
+	   "1#INF" to "1.#J" because 'N' rounds 'I' up. */
 	if (count >= 0 && count < length && number->digits[count] >= '5') {
 		char *p = out + kept;
 		while (*p == '9')
@@ -233,28 +246,20 @@ static void port_crop_zeros(char *text)
 	memmove(last, end, strlen(end) + 1);
 }
 
-/* The caller frees the result after applying field padding. */
-static char *port_format_float(double value, const struct port_spec *spec)
+/* Keep these buffers off the stack for formats without floats. */
+static __attribute__((noinline)) void port_format_float(struct port_output *out, double value,
+                                                        const struct port_spec *spec)
 {
 	struct port_float number;
 	unsigned int conversion = spec->conversion;
 	int precision = spec->precision < 0 ? 6 : spec->precision;
 	int alternate = port_has_flag(spec, '#');
 	int point;
-	char *text, *p, *digits;
+	char text[PORT_FLOAT_ROOM], digits[PORT_FLOAT_ROOM];
+	char *p = text;
 	if (precision > PORT_MAX_PRECISION)
 		precision = PORT_MAX_PRECISION;
 	port_float_digits(value, &number);
-	/* sign, up to 309 digits before the point, the point, the precision,
-	   an exponent, and the rounding's extra digit */
-	text = (char *)malloc((size_t)precision * 2 + 340);
-	digits = (char *)malloc((size_t)precision + 330);
-	if (!text || !digits) {
-		free(text);
-		free(digits);
-		return NULL;
-	}
-	p = text;
 	if (number.negative)
 		*p++ = '-';
 	else if (port_has_flag(spec, '+'))
@@ -285,6 +290,5 @@ static char *port_format_float(double value, const struct port_spec *spec)
 		p = text + strlen(text);
 	}
 	*p = 0;
-	free(digits);
-	return text;
+	port_put_float(out, spec, text);
 }

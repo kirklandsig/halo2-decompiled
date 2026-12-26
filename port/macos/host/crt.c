@@ -1,5 +1,6 @@
-/* port/macos/host/crt.c: the C library's functions the game calls, under host_ names, built with the second pass so
-   that the game's addresses get the window's base. A FILE does not fit in 4 bytes: the game is given a number. */
+/* port/macos/host/crt.c: the C library's functions the game calls, under host_ names (build_host.py hands them to the
+   image). Built with the second pass (pass/host_bias.cpp), so that the game's addresses get the window's base. A FILE
+   does not fit in the game's 4 bytes, so the game is given a number for each. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -23,9 +24,12 @@ int host_time(int *out)
     return now;
 }
 
-#define FILES 64
-static FILE *files[FILES];
+/* ---- files ---- */
 
+#define FILES 64
+static FILE *files[FILES]; /* the open ones; the game's number is one more than the place */
+
+/* the number for a file just opened; 0, and the file is closed, when all are given */
 static int number(FILE *file)
 {
     for (int i = 0; file && i < FILES; ++i)
@@ -35,10 +39,12 @@ static int number(FILE *file)
         fclose(file);
     return 0;
 }
+/* NULL for a number that no open file has */
 static FILE *file_of(int n) { return n > 0 && n <= FILES && files[n - 1] ? files[n - 1] : NULL; }
 
+/* port/compat/msvc_runtime.c's */
 FILE *port_fopen(const char *name, const char *mode);
-int port_fseek(FILE *file, long offset, int from);
+int port_fseek(FILE *file, int offset, int from);
 int port_values_fscanf(FILE *file, const char *format, unsigned values);
 
 int host_port_fopen(const char *name, const char *mode) { return number(port_fopen(name, mode)); }

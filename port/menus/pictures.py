@@ -1,28 +1,29 @@
 #!/usr/bin/env python3
 """port/menus/pictures.py: compare the pictures two runs kept of each screen.
 
-run.py and suite.py keep one picture of each screen a path's presses found, in
-the folder --pictures names, as PATH-LINE-SCREEN.bmp. The same path played on
-the Linux and on the Windows program gives pictures of the same names, taken
-at the same step with the same row in the focus, so text, list rows and button
-lines have to be in the same places:
+run.py and suite.py save pictures before button presses in the folder
+--pictures names. Each file is PATH-LINE-SCREEN.bmp. Matching names in the
+Linux and Windows runs identify the same script step and screen. The same
+row should have the focus, and the text, list rows and buttons should line up.
 
-    python3 port/menus/pictures.py LINUX WINDOWS              # a table, one line a screen
+    python3 port/menus/pictures.py LINUX WINDOWS              # a table, one line per pair
     python3 port/menus/pictures.py LINUX WINDOWS --sheets DIR # and the pairs side by side, to look at
 
-The backdrop behind the menus moves, so two pictures are never the same. What
-is compared is the writing: the pixels that stand out as brighter than what
-is some pixels to either side of them, in strokes three rows high at least.
-'missing' is the part of the first
-picture's writing with nothing within REACH pixels of it in the second,
-'extra' the other way round, each in the line of the picture where it is
-worst (a band of BAND rows with LEAST pixels of writing at least). A line of
-text or a list row that is not drawn, is cut off or has moved shows as a high
-number; a low one still wants a look (--sheets). What is really missing is
-missing in every pair of a screen; a line that blinks, a picture the game
-turns, or a new player's name, which the game draws by lot, differs in some.
-Pictures show the player's own game: they are for build/ alone and are
-deleted once they have been looked at. Python 3, standard library only.
+The backdrop moves, so compare the writing alone. Look for bright strokes
+at least three rows high against darker pixels on either side.
+
+'missing' is the fraction of writing pixels in the first picture with no
+writing within REACH pixels in the second. 'extra' measures the reverse.
+Each score is the worst fraction in any band of BAND rows with at least
+LEAST writing pixels.
+
+High scores suggest missing, clipped or displaced text. Check the sheets
+even for low scores. A missing line should stand out in every pair for that
+screen. Blinking text, rotating pictures and randomly chosen player names
+can differ in just some pairs.
+
+The pictures show the player's own game. Keep them under build/ and delete
+them after inspection. Python 3, standard library only.
 """
 
 import argparse
@@ -34,8 +35,8 @@ import sys
 import zlib
 
 NAME_RE = re.compile(r"^(?P<path>.+)-(?P<line>\d+)-(?P<screen>0x[0-9a-f]+)\.bmp$")
-# a pixel is writing when it is this much brighter than the pixels SIDE to its
-# left and right, and this bright at least
+# A candidate pixel has brightness at least BRIGHT and exceeds both pixels
+# SIDE places to its left and right by at least STEP.
 SIDE, STEP, BRIGHT = 5, 40, 90
 REACH = 2
 BAND, LEAST = 12, 30
@@ -60,8 +61,7 @@ def read_grey(path):
 
 
 def writing(rows):
-    """The places of the pixels that are writing, as one whole number a row
-    (bit X set for the pixel X)."""
+    """Return one bit mask per row. Bit x marks a writing pixel at column x."""
     out = []
     for row in rows:
         bits = 0
@@ -75,8 +75,8 @@ def writing(rows):
 
 
 def tall(marks):
-    """MARKS without what is less than three rows high: letters have strokes
-    that go up, the thin rows of dashes that run across the backdrop do not."""
+    """Keep strokes that span three consecutive rows, allowing a pixel of
+    sideways movement. This filters out the backdrop's thin horizontal dashes."""
     wide = [0, 0] + [bits | bits << 1 | bits >> 1 for bits in marks] + [0, 0]
     return [bits & (wide[y] & wide[y + 1] | wide[y + 1] & wide[y + 3] | wide[y + 3] & wide[y + 4])
             for y, bits in enumerate(marks)]
@@ -113,8 +113,8 @@ def worst_band(marks, gone):
 
 
 def compare(pair):
-    """(the first picture's writing, the second's, the part of a line of the
-    first's missing in the second, of the second's not in the first)."""
+    """Compare two BMP files. Return their writing pixel counts, followed by
+    the worst missing and extra fractions."""
     marks = [writing(read_grey(path)[2]) for path in pair]
     wide = [spread(m) for m in marks]
     count = [ones(m) for m in marks]
@@ -134,9 +134,9 @@ def names_in(folder):
 
 
 def pairs_by_screen(first, second, most=PAIRS_A_SCREEN):
-    """{screen: [(name, first's file, second's file)]}, at most MOST a
-    screen, from as many paths as there are; and the screens only one of
-    the two has."""
+    """Return pairs by screen and two lists of screens unique to either run.
+    Each pair is (label, first file, second file). Pick up to MOST per screen,
+    taking one from each path before taking a second from any path."""
     a, b = names_in(first), names_in(second)
     out = {}
     for key in sorted(set(a) & set(b)):
@@ -176,8 +176,9 @@ def write_png(path, rows):
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
     with open(path, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]) // 3, len(rows), 8, 2, 0, 0,
-                                                                0)) + chunk(b"IDAT", zlib.compress(raw, 6)) +
+        f.write(b"\x89PNG\r\n\x1a\n" +
+                chunk(b"IHDR", struct.pack(">IIBBBBB", len(rows[0]) // 3, len(rows), 8, 2, 0, 0, 0)) +
+                chunk(b"IDAT", zlib.compress(raw, 6)) +
                 chunk(b"IEND", b""))
 
 

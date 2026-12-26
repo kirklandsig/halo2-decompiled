@@ -112,77 +112,98 @@ def level_hunt_first():
     return "the second script's squad gone at %.0f s; before a wait 60 away at %.0f s" % (w.foe_gone, w2.foe_gone)
 
 
+class HuntPlanner:
+    """The planner's process: a way of three places to every enemy asked for, that ends SHORT of it, and none to a box."""
+    problem = None
+
+    def __init__(self, short):
+        self.short, self.ways, self.answers = short, [], {}
+
+    def ask(self, request):
+        if "eye" in request:
+            return None                 # (it does not tell what can be seen)
+        n, hunt = len(self.answers) + 1, "box" not in request
+        if hunt:
+            self.ways.append(request)
+        self.answers[n] = {"id": n, "whole": False, "length": 11.0, "left": self.short, "seconds": 0.1,
+                           "way": [[-1.0, 1.0, 1.0, "walk"], [-3.0, 3.0, 1.0, "walk"], [-3.0, 9.0, 1.0, "walk"]]
+                           if hunt else None, "why": None if hunt else "no way"}
+        return n
+
+    def answer(self, number):
+        return self.answers.get(number)
+
+    take = answer
+
+
+class EarlyWorld(FightWorld):
+    """FightWorld whose second wait is too early all the time, by a script global."""
+    script_globals = {3: lambda t: 0}
+
+
+class LastWorld(EarlyWorld):
+    """EarlyWorld with no second wait asked for."""
+
+    def __init__(self, start, boxes, waits, **k):
+        EarlyWorld.__init__(self, start, boxes, waits[:1], **k)
+
+
+WALKED = "the way to an enemy ends at place 3 of 3: walked to its end"
+BACK = "back to the stand place after volume 9"
+
+
+def early_run(short, limit, kind=EarlyWorld, **lines):
+    """A unit with an enemy 26 away, and a planned way to it that ends SHORT of it. LINES: more of the way file. (the world,
+    the answer, the planner, what the report's rows say)."""
+    planner, begin = HuntPlanner(short), level.LevelAnswer.__init__
+
+    def noted(self, *a, **k):
+        begin(self, *a, **k)
+        self.planner = planner
+    with put_back():
+        level.LevelAnswer.__init__ = noted
+        w, lv = fire_world_run(watcher=FightWatcher, kind=kind, foe_until=1e9, fight=True, foe=(-3.0, 26.0, 1.0), shield=0.0,
+                               limit=limit, ways=dict({
+                                   "level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {}, "avoid": {},
+                                   "ways": {}, "goals": [[9], [12]], "afters": {12: {"tests": [(3, "not", 0)], "most": 900.0}}},
+                                   **lines))
+    assert [p[0] for p in w.passed] == [9], w.passed
+    return w, lv, planner, [r["what"] for r in lv.rows]
+
+
 @check
 def level_early_hunt():
     """While a wait is only too early and nothing else is asked for, an enemy that is out of reach of straight pushes is gone
     for by a planned way, walked to its end as in a squad's stand; one that two such ways did not come to is asked for again
     each PLAN_HUNT_AGAIN seconds. A way that ends in the fight's reach of the enemy will do, one that ends further off is not
     walked."""
-    class Planner:
-        problem, sights = None, False
-
-        def __init__(self, short):
-            self.short, self.ways, self.answers = short, [], {}
-
-        def ask(self, request):
-            n = len(self.answers) + 1
-            hunt = "box" not in request
-            if hunt:
-                self.ways.append(request)
-            self.answers[n] = {"id": n, "whole": False, "length": 11.0, "left": self.short, "seconds": 0.1,
-                               "way": [[-1.0, 1.0, 1.0, "walk"], [-3.0, 3.0, 1.0, "walk"], [-3.0, 9.0, 1.0, "walk"]]
-                               if hunt else None, "why": None if hunt else "no way"}
-            return n
-
-        def answer(self, number):
-            return self.answers.get(number)
-
-        take = answer
-    class EarlyWorld(FightWorld):
-        script_globals = {3: lambda t: 0}
-
-    class LastWorld(EarlyWorld):
-        def __init__(self, start, boxes, waits, **k):
-            EarlyWorld.__init__(self, start, boxes, waits[:1], **k)
-
-    def go(short, limit, more={}, kind=EarlyWorld):
-        planner, begin = Planner(short), level.LevelAnswer.__init__
-
-        def noted(self, *a, **k):
-            begin(self, *a, **k)
-            self.planner = planner
-        with put_back():
-            level.LevelAnswer.__init__ = noted
-            w, lv = fire_world_run(watcher=FightWatcher, kind=kind, foe_until=1e9, fight=True,
-                                   foe=(-3.0, 26.0, 1.0), shield=0.0, limit=limit,
-                                   ways={"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "stand-in", "holds": {},
-                                         "avoid": {}, "ways": {}, "goals": [[9], [12]],
-                                         "afters": {12: {"tests": [(3, "not", 0)], "most": 900.0}}, **more})
-        rows = [r["what"] for r in lv.rows]
-        return w, lv, planner, rows, any("the way to an enemy ends at place 3 of 3: walked to its end" in q for q in rows)
-    w, lv, planner, rows, walked = go(3.0, 260.0)
-    assert [p[0] for p in w.passed] == [9] and planner.ways and planner.ways[0]["to"][:2] == [-3.0, 26.0] and \
-        planner.ways[0]["near"] and walked, (
-        w.passed, planner.ways, rows[-8:])
-    far = go(17.0, 110.0)
-    assert far[2].ways and not far[4] and any("no planned way to an enemy" in q for q in far[3]), far[3][-8:]
+    _, lv, planner, rows = early_run(3.0, 260.0)
+    assert planner.ways and planner.ways[0]["to"][:2] == [-3.0, 26.0] and planner.ways[0]["near"] and \
+        any(WALKED in q for q in rows), (planner.ways, rows[-8:])
     when = [q["run second"] for q in lv.plans if q["enemy"] is not None]
     assert common.PLAN_HUNTS < len(when) <= common.PLAN_HUNTS + 4 and all(
         b - a >= hunts.PLAN_HUNT_AGAIN for a, b in zip(when[1:], when[2:])), when
-    # after a wait with a stand place and edges beside it the unit goes back to that place and stays there
-    edge = {"stands": {9: [4.5, 0.5, 0.0]}, "edges": {9}}
-    for more, near in ((edge, True), (dict(edge, edges=set()), False)):
-        w5, lv5, planner, rows, walked = go(3.0, 160.0, more)
-        assert [p[0] for p in w5.passed] == [9] and (geometry.flat(w5.unit(), [4.5, 0.5]) <= common.WAY_AT) == near and \
-            walked != near and any("back to the stand place after volume 9" in q for q in rows) == near, (more, w5.unit(), rows[-8:])
-    # and with no other wait asked for at all, unless its way on is walked at once
-    for more, near in ((edge, True), (dict(edge, onwards={9: (12, 0.0)}), False)):
-        w5, lv5, planner, rows, walked = go(3.0, 120.0, more, LastWorld)
-        assert [p[0] for p in w5.passed] == [9] and \
-            any("back to the stand place after volume 9" in q for q in rows) == near, (more, w5.unit(), rows[-8:])
-        assert not near or geometry.flat(w5.unit(), [4.5, 0.5]) <= common.WAY_AT, (w5.unit(), rows[-8:])
+    _, _, planner, rows = early_run(17.0, 110.0)
+    assert planner.ways and not any(WALKED in q for q in rows) and any("no planned way to an enemy" in q for q in rows), rows[-8:]
     return "an enemy 26 away: a planned way of 3 places walked to its end, asked for at %s s" % ", ".join(
         "%.0f" % q for q in when)
+
+
+@check
+def level_early_stand():
+    """After a wait with a stand place and edges beside it the unit goes back to that place and stays there, whoever is about;
+    without the edges it goes after the enemy. The same with no other wait asked for at all, unless its way on is walked at
+    once."""
+    stand = {"stands": {9: [4.5, 0.5, 0.0]}, "edges": {9}}
+    for more, stays in ((stand, True), (dict(stand, edges=set()), False)):
+        w, _, _, rows = early_run(3.0, 160.0, **more)
+        assert (geometry.flat(w.unit(), [4.5, 0.5]) <= common.WAY_AT) == stays and any(BACK in q for q in rows) == stays and \
+            any(WALKED in q for q in rows) != stays, (more, w.unit(), rows[-8:])
+    for more, stays in ((stand, True), (dict(stand, onwards={9: (12, 0.0)}), False)):
+        w, _, _, rows = early_run(3.0, 120.0, LastWorld, **more)
+        assert any(BACK in q for q in rows) == stays, (more, w.unit(), rows[-8:])
+        assert not stays or geometry.flat(w.unit(), [4.5, 0.5]) <= common.WAY_AT, (w.unit(), rows[-8:])
+    return "back at the place, and off after the enemy without the edges"
 
 
 # a wait for a count of the living, another one, and how a thread waits for either

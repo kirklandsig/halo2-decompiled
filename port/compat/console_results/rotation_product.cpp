@@ -1,5 +1,5 @@
-// port/compat/console_results/rotation_product.cpp: the product of two rotations, and a vector turned by one, as every
-// moving body's step uses them (src/havok_quaternion_product.cpp, src/havok_quaternion_rotation.cpp).
+// Check the product of two rotations and the effect of a unit rotation on a vector. Compare the four quaternion
+// components and the three spatial components with the console.
 
 #include "../../../include/base_definitions.h"
 #include "../../../src/havok_quaternion_product.cpp"
@@ -46,19 +46,21 @@ static void port_test(void)
 
 	for (int i = 0; i < rows; i++)
 	{
-		__attribute__((aligned(16))) c_havok_rotation_quaternion a, b, c;
-		__attribute__((aligned(16))) s_havok_quaternion r;
-		__attribute__((aligned(16))) s_havok_quaternion_rotated_vector v, w;
+		__attribute__((aligned(16))) c_havok_rotation_quaternion first, second, product;
+		__attribute__((aligned(16))) s_havok_quaternion rotation;
+		__attribute__((aligned(16))) s_havok_quaternion_rotated_vector vector, rotated;
 		float out[7];
 
-		memcpy(&a, &port_turns[i][4], 16);
-		memcpy(&b, &port_turns[i][8], 16);
-		c.havok_quaternion_multiply(a, b);
-		memcpy(out, &c, 16);
-		memcpy(&r, &port_turns[i][16], 16);
-		memcpy(&v, &port_turns[i][12], 16);
-		w.havok_quaternion_rotate_vector(r, v);
-		memcpy(out + 4, &w, 12);
+		memcpy(&first, &port_turns[i][4], 16);
+		memcpy(&second, &port_turns[i][8], 16);
+		product.havok_quaternion_multiply(first, second);
+		memcpy(out, &product, 16);
+
+		memcpy(&rotation, &port_turns[i][16], 16);
+		memcpy(&vector, &port_turns[i][12], 16);
+		rotated.havok_quaternion_rotate_vector(rotation, vector);
+		memcpy(out + 4, &rotated, 12);
+
 		wrong += memcmp(out, &port_turns[i][20], sizeof(out)) != 0;
 	}
 	printf("%d of %d rows of rotations otherwise than the console's\n", wrong, rows);

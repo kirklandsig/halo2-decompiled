@@ -10,22 +10,20 @@ from graphics_tools import (
     OUT, ROOM_256, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, picture_rows, run_built,
     run_test)
 
-# the triangles left out because they lie outside the draw's rectangle (outside_test.cpp): on the headless device, on
-# the backend, and there with the backend's check, whose memory's twin of each draw is made with every triangle (a
-# presented frame that differs is said so)
+# Draw each scene twice, with and without discarding triangles outside the draw's rectangle.
+# In vulkan-check mode the software path keeps every triangle for the frame comparison.
 OUTSIDE_TEST = "outside_test.cpp"
 OUTSIDE_MODES = ("headless", "vulkan", "vulkan-check")
 
 # the stipple pattern's holes (stipple_test.cpp), on the headless device, on the backend and there with its check.
 STIPPLE_TEST = "stipple_test.cpp"
 STIPPLE_MODES = ("headless", "vulkan", "vulkan-check")
-STIPPLE_CHECKS = {"headless": 5, "vulkan": 6, "vulkan-check": 5}   # a draw with no pixel stage: the backend's run alone
+STIPPLE_CHECKS = 6
 STIPPLE_FRAMES = 60     # presented in the run with the check, at least
 
-# passes that ask for an equal depth (depth_test.cpp): on the headless device; on the backend with the 24-bit depth and
-# with the floating-point one; and on each of those with the shaders' divisions made as a card with no divider makes
-# them, in every program or in one of two. Every run must leave no pixel undrawn by its equal pass, and the same depth
-# words as the headless run where the mode's divisions leave them the same (DEPTH_SAME)
+# An equal-depth pass must cover every pixel of the first pass. Every run must match the headless
+# pixel counts and depth checksums. Test both Vulkan depth formats with ordinary division and
+# with reciprocal multiplication in all shaders or only those with an alpha test.
 DEPTH_TEST = "depth_test.cpp"
 DEPTH_FLOAT = {"HALO2_PORT_VULKAN_DEPTH_FLOAT": "1"}
 DEPTH_MODES = (("headless", None), ("vulkan", {}), ("vulkan-float", DEPTH_FLOAT),
@@ -44,7 +42,7 @@ DEPTH_FRAMES = 10       # presented in the run with the check
 # reported and no failure
 WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
-WATER_CHECKS = 7
+WATER_CHECKS = 8
 WATER_FRAMES = 18       # the rule's, the six random ones, four with a texture that was drawn into, three with shared memory,
                         # four with pictures drawn a level at a time
 WATER_PICTURES = 10     # (each four have one picture, the three one sum and the shared memory's)
@@ -57,11 +55,12 @@ SPREAD_MODES = {"headless": {}, "one-read": {"HALO2_PORT_PIXEL_SPREAD": "0"}, "v
                 "vulkan-check-uniform": {"HALO2_PORT_VULKAN_FIXED_STATE": "0"},
                 "vulkan-check-card": {"HALO2_PORT_VULKAN_DIVISION": "card"},
                 "vulkan-check-one-read": {"HALO2_PORT_PIXEL_SPREAD": "0"}}
-# the test's part that holds each pixel to the mean of its reads worked out in the test (the word "mean"), and the frames
-# drawn after it
+# With the argument "mean", the test first checks individual pixels against the mean
+# of their texture reads, then draws SPREAD_MEAN_FRAMES random frames.
 SPREAD_MEAN = {"headless-mean": {}, "vulkan-check-mean": {}}
-SPREAD_FRAMES, SPREAD_FEW = 6, 2
-SPREAD_FEWER = {"vulkan-check-card": 2, "vulkan-check-uniform": 3}     # the driver takes longest for these shaders
+SPREAD_FRAMES, SPREAD_MEAN_FRAMES = 6, 2
+# Limit the runs whose shaders take longest on the driver.
+SPREAD_FRAME_LIMITS = {"vulkan-check-card": 2, "vulkan-check-uniform": 3}
 
 # random colour programs, blends and alpha tests (combine_test.cpp): the backend's bytes have to be the software path's
 # for every pixel
@@ -76,18 +75,21 @@ DIVISION_TEST = "division_test.cpp"
 DIVISION_KINDS = 14
 DIVISION_MODES = {"headless": None, "vulkan": {}, "vulkan-card": {"HALO2_PORT_VULKAN_DIVISION": "card"},
                   "vulkan-reciprocal": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal"},
-                  "vulkan-reciprocal-settled": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"},
-                  "vulkan-reciprocal-uniform": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_FIXED_STATE": "0"},
-                  "vulkan-reciprocal-check": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_GRAPHICS_CHECK": "1"}}
+                  "vulkan-reciprocal-settled": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal",
+                                                "HALO2_PORT_VULKAN_OPEN_SHAPES": "0"},
+                  "vulkan-reciprocal-uniform": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal",
+                                                "HALO2_PORT_VULKAN_FIXED_STATE": "0"},
+                  "vulkan-reciprocal-check": {"HALO2_PORT_VULKAN_DIVISION": "reciprocal",
+                                              "HALO2_PORT_GRAPHICS_CHECK": "1"}}
 
 # draws next to each other with the same state made as one (merge_test.cpp), on the backend and there with its check
 MERGE_TEST = "merge_test.cpp"
 MERGE_MODES = ("vulkan", "vulkan-check")
 
-# two a scene, four on the textures let go, one on the texel reads, one on small triangles, ten on clears, textures and
-# passes
+# Two checks per scene for three scenes, four for releasing textures, one for texel reads,
+# one for small triangles and ten for clears, textures and render passes.
 MERGE_CHECKS = 22
-# and with the check once more with the textures as images of four floats (the other runs have images of fours)
+# Repeat the checked run with packing four neighbouring texels into one disabled.
 MERGE_MODES += ("vulkan-check-floats",)
 
 
@@ -140,12 +142,13 @@ def run_outside_test(objs, log, report):
 # stage's ways and on the backend; and the gamma ramp the game sends, in the frame file and in the window's frame
 # (gamma_test.cpp)
 SIDES_TEST = "twosided_test.cpp"
-SIDES_CHECKS = 26
+SIDES_CHECKS = 27
 SIDES_MODES = {"headless": {}, "the program's words": {"HALO2_PORT_VERTEX_PLAN": "0"}, "one vertex at a time": {"HALO2_PORT_VERTEX_FOUR": "0"},
                "no made code": {"HALO2_PORT_VERTEX_CODE": "0"},
                "the made code's check": {"HALO2_PORT_VERTEX_CODE": "check"}, "the plan's check": {"HALO2_PORT_VERTEX_PLAN": "check"},
                "vulkan": {"HALO2_PORT_GRAPHICS": "vulkan"},
-               "vulkan-check": {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_GRAPHICS_CHECK": "1"}}
+               "vulkan-check": {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_GRAPHICS_CHECK": "1"},
+               "vulkan-places": {"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_PLACES": "check"}}
 GAMMA_TEST = "gamma_test.cpp"
 GAMMA_FRAMES = (1, 2, 3, 64)
 
@@ -242,12 +245,12 @@ def run_stipple_test(objs, log, report):
         for state, what in checks:
             if state != "PASS":
                 report.append("  FAIL stipple: %s" % what)
-        if not (good == len(checks) == STIPPLE_CHECKS[mode] and held and result["status"] == 0 and result["done"]):
+        if not (good == len(checks) == STIPPLE_CHECKS and held and result["status"] == 0 and result["done"]):
             status = 1
             if result["status"] != 0 or not result["done"]:
                 report.append("%s: stopped early or failed (exit %s)" % (STIPPLE_TEST, result["status"]))
-            elif len(checks) != STIPPLE_CHECKS[mode]:
-                report.append("%s: %d checks, not the %d it has" % (STIPPLE_TEST, len(checks), STIPPLE_CHECKS[mode]))
+            elif len(checks) != STIPPLE_CHECKS:
+                report.append("%s: %d checks, not the %d it has" % (STIPPLE_TEST, len(checks), STIPPLE_CHECKS))
     return status
 
 
@@ -285,8 +288,10 @@ def run_sides_test(objs, log, report):
         wrong = [] if result["status"] == 0 and wanted else ["ended with %s, %s" % (result["status"], wanted)]
         for name, path in files.items():
             got = picture_rows(path)
-            # (each of the four bands, 160 pixels wide, in the middle of its hundredth row)
-            seen = got and [bytes(reversed(got[2][(100 * got[0] + band * 160 + 80) * 4:][:3])).hex() for band in range(4)]
+            # Sample row 100 at the centre of each 160-pixel band.
+            # Reverse the bitmap's BGR bytes to match the RGB values printed by gamma_test.cpp.
+            seen = got and [bytes(reversed(got[2][(100 * got[0] + band * 160 + 80) * 4:][:3])).hex()
+                            for band in range(4)]
             if seen != wanted:
                 wrong.append("the %s has %s, not %s" % (name, seen, wanted))
             for made in (path, path.with_name(path.name + ".txt")):
@@ -336,7 +341,8 @@ def run_spread_test(objs, log, report):
         return run_built(exe, log, env=env, tag=mode, words=["mean" if mode in SPREAD_MEAN else frames_of(mode)])
 
     def frames_of(mode):
-        return SPREAD_FEW if mode in SPREAD_MEAN else SPREAD_FEWER.get(mode, SPREAD_FRAMES)
+        return SPREAD_MEAN_FRAMES if mode in SPREAD_MEAN else SPREAD_FRAME_LIMITS.get(mode, SPREAD_FRAMES)
+
     modes = dict(SPREAD_MODES, **SPREAD_MEAN)
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(one, modes))
@@ -353,15 +359,18 @@ def run_spread_test(objs, log, report):
             continue
         pictures[mode] = [line.split()[2] for line in lines if re.match(r"spread \d+ [0-9a-f]{8}$", line)]
         counts = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines if line.startswith("frames checked ")),
-                      [0, 0, 0])
+                      [0, 0, 0, 0])
         frames = frames_of(mode)
         if not (len(pictures[mode]) == frames and result["status"] == 0 and result["done"]):
             status = 1
             report.append("  FAIL spread (%s): %d pictures, exit %s" % (mode, len(pictures[mode]), result["status"]))
-        if mode.startswith("vulkan-check") and (counts[0] < frames or counts[1] or not counts[2]):
+        if mode.startswith("vulkan-check") and (counts[0] < frames or counts[1]):
             status = 1
-            report.append("  FAIL spread (%s): frames compared %d, different %d, draws on the backend %d" % (
-                mode, counts[0], counts[1], counts[2]))
+            report.append("  FAIL spread (%s): frames compared %d, different %d" % (mode, counts[0], counts[1]))
+        if mode.startswith("vulkan") and (not counts[2] or counts[3]):
+            status = 1
+            report.append("  FAIL spread (%s): draws on the backend %d, left to the software path %d" % (
+                mode, counts[2], counts[3]))
         if pictures[mode] != pictures["one-read" if "one-read" in mode else "headless"][:frames]:
             status = 1
             report.append("  FAIL spread (%s): not the software path's pictures" % mode)
@@ -369,7 +378,7 @@ def run_spread_test(objs, log, report):
             if state != "PASS":
                 status = 1
                 report.append("  FAIL spread (%s): %s" % (mode, what))
-    # (a tree whose graphics_pixel.c has no such reads draws the two alike)
+    # The default and single-read runs must differ on every frame or agree on every frame.
     several = sum(a != b for a, b in zip(pictures["headless"], pictures["one-read"]))
     report.append("reads along the slant (%s): %d runs, %d pictures, %s; %s" % (
         SPREAD_TEST, len(results), sum(len(made) for made in pictures.values()), "the same on both paths" if not status else "NOT the same on both paths",
@@ -504,7 +513,8 @@ def run_water_test(objs, log, report):
                          if line.startswith("frames checked ")), [0, 0])
         held = compared == [WATER_FRAMES, 0] if mode == "vulkan-check" else True
         same = len(set(pictures[mode])) == WATER_PICTURES and pictures[mode] == pictures.get("headless")
-        # (a picture brought back from the card is a wait for all its work: none for a texture that was drawn into)
+        # Reading a render target as a texture should require no copy back to the CPU.
+        # The Vulkan comparison run is exempt because it reads images back for the check.
         brought = next((int(line.split()[-1]) for line in lines if line.startswith("brought back ")), -1)
         held = held and (brought == 0 or mode == "vulkan-check")
         report.append("the water (%s, %s): %d checks pass, %d fail; %d pictures%s, %d brought back%s" % (

@@ -1,11 +1,8 @@
-/* port/runtime/host_windows.c: the host calls of host_windows.h that are
-   more than a rename, for a Windows build of the runtime, but for the two
-   large subjects with a file each: files and folders (host_windows_files.c),
-   and clocks and threads (host_windows_threads.c). Here: prints to a stream,
-   lines and messages for the player, virtual memory on the process itself,
-   the user's language and folders, libraries loaded at run time, gamepads
-   and sound asked of the system, C99's rounding to an integer. Built only
-   for Windows. */
+/* port/runtime/host_windows.c: Windows implementations of the host calls
+   in host_windows.h for text output, player messages, memory, language
+   and user folders, dynamic libraries, gamepads, sound and math.
+   File operations are in host_windows_files.c. Clocks and threads are
+   in host_windows_threads.c. */
 
 #ifdef _WIN32
 
@@ -23,8 +20,10 @@ PORT_IMPORT int __stdcall VirtualProtectEx(void *process, void *address, size_t 
 	unsigned long *old_protection);
 /* SYSTEM_INFO (36 bytes for x86): its processors' count is the word at 20 */
 PORT_IMPORT void __stdcall GetSystemInfo(void *information);
-PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const unsigned short *name, unsigned short *value, unsigned long size);
-PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const unsigned short *path, unsigned short *whole, unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetEnvironmentVariableW(const unsigned short *name, unsigned short *value,
+	unsigned long size);
+PORT_IMPORT unsigned long __stdcall GetLongPathNameW(const unsigned short *path, unsigned short *whole,
+	unsigned long size);
 PORT_IMPORT unsigned int __stdcall GetACP(void);
 
 /* MEMORYSTATUSEX */
@@ -70,11 +69,10 @@ int __cdecl port_c_fputc(int character, FILE *stream) __asm__("_fputc");
 
 /* ---- text ---- */
 
-/* a print's text, whole, in a new block (its length in *length), or NULL.
-   Microsoft's _vsnprintf says only -1 when the text does not fit, so the
-   block grows until it does. _vscprintf, which measures, is not used: the
-   newer C library DLL does not export it, and a link with that DLL then
-   took ntdll.dll's, which crashed under Wine. */
+/* Return the complete formatted text in a new block and its length in
+   *length, or NULL on failure. _vsnprintf returns -1 on overflow without
+   giving the required size, so retry with a larger block. The newer C
+   library DLL does not export _vscprintf to measure the text. */
 static char *port_print_whole(const char *format, va_list arguments, int *length)
 {
 	size_t size = 512;
@@ -137,7 +135,9 @@ static int port_errors_busy;
 
 int port_host_errors_hold(void)
 {
-	/* by the clock: a moment is 1 ms or, by the system's usual timer, 16 */
+	/* Lock stderr while log_limit.c trims the log. Return 1 on success
+	   or 0 after two seconds. Writers proceed even if the lock times out.
+	   Use elapsed time because a 1 ms sleep can take 16 ms. */
 	int64_t until = -1;
 	while (__atomic_exchange_n(&port_errors_busy, 1, __ATOMIC_ACQUIRE))
 	{
@@ -250,7 +250,7 @@ struct port_console_line
 {
 	void *window;
 	unsigned long length;
-	volatile int done; /* written; whoever comes second frees the line */
+	volatile int done; /* The writer and caller each set this. The second frees the line. */
 	unsigned short text[2 * PORT_HOST_WIDE_SIZE]; /* a folder's name and the words about it */
 };
 
@@ -302,14 +302,14 @@ void port_host_console_say(const char *line)
 		free(copy);
 }
 
-/* the game's window has the same (port/window/window_backend.h) */
+/* The game's window uses this title with an optional build name (port/window/window_backend.h). */
 #define PORT_MESSAGE_TITLE "Halo 2 (native port)"
 /* a program that ends this soon after its line shows no window */
 #define PORT_MESSAGE_MOMENT 500
 
 struct port_message
 {
-	volatile int done; /* closed; whoever comes second frees the text */
+	volatile int done; /* The window thread and caller each set this. The second frees the message. */
 	int moment;
 	unsigned short text[2 * PORT_HOST_WIDE_SIZE];
 };
@@ -444,9 +444,10 @@ const char *port_host_language(void)
 
 char *port_host_from_utf8(const char *text)
 {
-	const int count = MultiByteToWideChar(65001 /* UTF-8 */, 8 /* what is none fails */, text, -1, NULL, 0);
+	const int count = MultiByteToWideChar(65001 /* UTF-8 */, 8 /* reject invalid UTF-8 */, text, -1, NULL, 0);
 	unsigned short *wide = count > 0 ? (unsigned short *)malloc((size_t)count * 2) : NULL;
-	/* the way back shows a letter the code page has only something like */
+	/* Convert back and compare with the original wide text to catch
+	   characters the process's code page can only approximate. */
 	unsigned short *back = count > 0 ? (unsigned short *)malloc((size_t)count * 2) : NULL;
 	char *letters = NULL;
 	int size;
@@ -504,7 +505,7 @@ int port_host_program_folder(char *folder, size_t size)
 	return port_host_folder_given(name, folder, size);
 }
 
-static unsigned short port_small_letter(unsigned short letter)
+static unsigned short port_fold_path_char(unsigned short letter)
 {
 	return letter == '/' ? '\\' : letter >= 'A' && letter <= 'Z' ? (unsigned short)(letter + 32) : letter;
 }
@@ -526,12 +527,12 @@ int port_host_program_inside(const unsigned short *variable)
 	i = GetLongPathNameW(given, program, PORT_HOST_WIDE_SIZE);
 	if (!i || i >= PORT_HOST_WIDE_SIZE)
 		return 0;
-	while (length && port_small_letter(outer[length - 1]) == '\\')
+	while (length && port_fold_path_char(outer[length - 1]) == '\\')
 		length--;
 	for (i = 0; i < length; i++)
-		if (port_small_letter(outer[i]) != port_small_letter(program[i]))
+		if (port_fold_path_char(outer[i]) != port_fold_path_char(program[i]))
 			return 0;
-	return length && port_small_letter(program[length]) == '\\';
+	return length && port_fold_path_char(program[length]) == '\\';
 }
 
 /* ---- memory seen at more than one address ---- */
@@ -678,6 +679,9 @@ static struct port_input_device *port_input_devices(port_input_list_call list, u
 	return devices;
 }
 
+/* Count joysticks and gamepads outside the gamepad library. Store only
+   the first most entries in pads. The returned count can exceed most.
+   Look for the device queries in a test library first, then in user32.dll. */
 int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most)
 {
 	port_input_list_call list = NULL;
@@ -713,7 +717,8 @@ int port_host_other_gamepads(void *library, struct port_host_pad *pads, int most
 			continue;
 		memset(&told, 0, sizeof(told));
 		told.size = sizeof(told);
-		if ((int)tell(devices[i].device, PORT_INPUT_TOLD, &told, &size) <= 0 || told.page != 1 || (told.use != 4 && told.use != 5))
+		if ((int)tell(devices[i].device, PORT_INPUT_TOLD, &told, &size) <= 0 ||
+			told.page != 1 || (told.use != 4 && told.use != 5))
 			continue;
 		memset(name, 0, sizeof(name));
 		size = sizeof(name) - 1;

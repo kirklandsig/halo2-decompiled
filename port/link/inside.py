@@ -1,28 +1,24 @@
 #!/usr/bin/env python3
-"""Names that lie inside another object, for port/link.py.
+"""Help port/link.py make globals that name fields of a record share its storage.
 
-The game's source says where each global is in retail: config/globals.csv, or
-its name while it has no other (g_4e6950). Where one
-file defines a record at that address and another file defines a variable of
-its own at an address inside the record (g_4e6978, 0x28 bytes on), the game
-has one piece of memory and a link of the two objects has two: what is
-written through the record is never seen through the name. This module finds
-every such pair by the names' addresses and the objects' own sizes (plan),
-says which of them are one record, and makes the name a place in the record
-(join): in copies of the objects, the file that defined the name now refers
-to it, and the file that defines the record defines the name too, at the
-record's address plus the difference.
+Suppose one file defines a record at the original game's address 0x4e6950
+and another defines g_4e6978. In the game, a write 0x28 bytes into the
+record changes g_4e6978. Linking the two definitions separately gives
+them separate storage.
 
-It reads and writes 32-bit ELF and COFF objects itself (Elf, Coff), so the
-Linux and the Windows image are treated alike and no tool's options matter.
-A record named without an address (g_frame_storage) has one all the same
-where a file defines a name with an address as a field of it ("#define
-g_48574c (g_frame_storage.fog_mode.value)"): the compiler says how far into
-the record the field lies (field_text, field_places), so the record begins
-that much before the name's address (bases_of).
-port/link/README.md ("Names inside another object") says how a record is
-told from an array declared too long, and what is done with start values;
-port/link/inside_known.tsv is the list as it was last read through.
+plan finds overlaps from the original addresses and the sizes in the ELF
+objects. Planner.rule decides which names belong to the same record.
+port/link/inside_known.tsv holds reviewed decisions.
+
+join edits copies of the 32-bit ELF or COFF objects. It turns the separate
+definition into a reference and defines the name at the corresponding
+offset in the record. compare_starts checks the initial values.
+
+Addresses come from config/globals.csv or from names such as g_4e6978.
+A field can also reveal its record's address. For example, given
+#define g_48574c (g_frame_storage.fog_mode.value), field_text and
+field_places obtain the field offset from the compiler. bases_of subtracts
+that offset from 0x48574c to find the start of g_frame_storage.
 """
 
 import collections
@@ -70,6 +66,7 @@ class Elf:
         width, count, self.shstrndx = struct.unpack_from("<HHH", data, 46)
         if width != 40 or not count:
             raise ValueError("no section table this can read")
+        # Section fields in order: name, type, flags, address, file offset, size, link, info, alignment, entry size.
         self.heads = [list(struct.unpack_from("<10I", data, self.shoff + 40 * i)) for i in range(count)]
         tables = [i for i, h in enumerate(self.heads) if h[1] == 2]
         if len(tables) != 1 or any(h[1] == 18 for h in self.heads):
@@ -321,8 +318,7 @@ class Coff:
 
 # ------------------------------------------- code that needs an alignment
 
-# the instructions whose place in memory has to be a multiple of 16: the
-# aligned moves, and what takes all four numbers of a register from memory
+# Instructions whose memory operand may need 16-byte alignment.
 ALIGNED_RE = re.compile(
     r"v?movap[sd]|v?movdqa|v?movnt(?:p[sd]|dqa?)|(?:add|sub|mul|div|min|max|sqrt|rcp|rsqrt|and|andn|or|xor|shuf|unpck[lh]|"
     r"cmp\w*|hadd|hsub|addsub|blendv?|dp|round)p[sd]|cvt(?:t?p[sd]2dq|dq2ps|pd2ps)|movs[lh]dup|"
@@ -367,13 +363,13 @@ def field_names(text):
 
 
 def field_text(include, names, refused=()):
-    """A C++ file that asks the compiler where the names lie: each one's
-    address as a constant of its own, port_place_<n>, whose relocation says
-    the object and how far into it. A name the included file has not defined
-    here (it stands in a branch this build leaves out) is passed over.
-    refused: the numbers of those the compiler refused, once each time; after
-    the first the name itself is taken for the address (a pointer made from
-    one), after the second it is left out (a value, a bit field)."""
+    """Generate C++ that stores each defined macro's address in port_place_<n>.
+    Its relocation identifies the record and the offset of the field.
+
+    refused contains the index of a macro once for each compiler rejection.
+    Try &name first, then name itself in case it is already a pointer.
+    Skip the macro after two rejections.
+    """
     lines = ['#include "%s"' % include]
     for n, name in enumerate(names):
         times = list(refused).count(n)
@@ -410,10 +406,12 @@ def field_places(obj, names):
 
 
 def bases_of(places):
-    """Where the records begin that names are defined as fields of: places
-    [(file, name, object, offset)] -> ({object: address} for each object
-    whose own name gives no address and whose fields agree on one,
-    faults: a line for each name that lies elsewhere than its address says)."""
+    """Infer record addresses from (file, field name, record, offset) entries.
+    Each distinct field name votes for its address minus its offset.
+    If the record has no usable address of its own, accept a unique winner.
+    Return ({record: inferred address}, faults). Report conflicting field
+    addresses unless the field name's number could mean something else.
+    """
     starts = collections.defaultdict(lambda: collections.defaultdict(list))
     for file, name, record, off in places:
         starts[record][address_said(name)[1] - off].append((name, off, file))
@@ -473,10 +471,10 @@ def address_said(ident):
 
 
 def named_address(ident, alignment=None):
-    """The retail address a name gives, or None. A name with a word before
-    the number (g_camera_modes) may carry a number of another kind: it is
-    an address only where the object could lie there, at a multiple of four
-    when its object asks for four or more."""
+    """Return the original address given by ident, or None.
+    In a name of the form g_<word>_<six hex digits>, the number may mean
+    something else. Check it against the object's alignment, up to four bytes.
+    """
     word, a = address_said(ident) or ("", None)
     if word and a % min(alignment or 1, 4):
         return None
@@ -500,9 +498,12 @@ def words(size):
 
 
 def compare_starts(inner, record, off, size):
-    """A name's start value held to the record's bytes there; inner, record:
-    (bytes, references). Returns (what to write into the record [(offset in
-    it, bytes)], notes, faults)."""
+    """Compare size bytes of inner's initial value with the record at offset off.
+    Both values are (bytes, references). Compare up to four bytes at a time.
+    Keep the record's value where inner has only zeros and no references.
+    Copy nonzero data into empty words of the record.
+    Return (writes, notes, faults), with each write given as (offset in record, bytes).
+    """
     carry, notes, faults = [], [], []
     for i, n in words(size):
         a, b = inner[0][i:i + n], record[0][off + i:off + i + n]
@@ -608,7 +609,10 @@ def holders(t, taken):
 
 
 class Planner:
-    """What plan asks of the objects, pair by pair."""
+    """Decide whether each overlapping pair can share storage.
+    t is the inner variable, r the enclosing record and off the byte offset of t in r.
+    judge chooses a verdict. join checks whether the objects allow it and collects the changes.
+    """
 
     def __init__(self, load, is_array, known, aligned, reached, astride):
         self.load, self.is_array, self.known, self.aligned = load, is_array, known, aligned
@@ -722,20 +726,21 @@ class Planner:
 
 
 def plan(tables, load, offsets, is_array, known=None, bases=None, aligned=None):
-    """Every pair of a name and an object it lies inside: [Row].
+    """Return one Row for each name that starts inside another object.
 
-    tables: {object: [(name, nm letter, size)]}; load(object): its Elf, or
-    None; offsets(objects, names): {name: the farthest constant offset the
-    objects' code adds to it}; is_array(plain name): whether the source
-    declares it an array; known: read_known's list, whose verdict stands for
-    a pair it has (so an optimised build, whose code names other places,
-    joins the same names), or None; bases: bases_of's, or None; aligned(object,
-    name): what in the object's code needs the name's alignment, in words
-    (aligned_use), or None (then a name that has one is not joined).
+    tables maps each object to a list of (name, nm letter, size).
+    load(object) returns its Elf or None.
+    offsets(objects, names) gives the largest constant offset used for each name.
+    is_array(plain_name) checks the source declaration.
+    known holds reviewed verdicts from read_known. Matching entries keep the
+    joins consistent across builds whose code uses different offsets.
+    bases supplies the record addresses inferred by bases_of.
+    aligned(object, name) describes instructions that may require alignment.
+    Without it, assume a misaligned 16-byte requirement cannot be waived.
 
-    A row's verdict: joined; apart (the object is no record there, or its
-    declared length is wrong); constant (nothing may write one of the two,
-    so two copies serve as well as one); cannot be joined (with why)."""
+    The verdict is joined, apart, constant (one variable is read-only),
+    or cannot be joined. The row gives the reason.
+    """
     pairs, astride = pairs_inside(things_of(tables, load, bases))
     if not pairs:
         return []
@@ -761,10 +766,15 @@ def to_join(rows):
 
 
 def join(rows, copies, read, write, load=Elf, spell=lambda name: name):
-    """The joined rows' objects changed: copies {object: path of the copy the
-    link takes}; read(path) and write(object, path, bytes) -> the new path;
-    spell(name): the name as the copies have it. Returns {object: its new
-    path}. Raises ValueError (with the object) where one cannot be read."""
+    """Apply the planned joins to the object files named in copies.
+
+    copies maps object keys to paths. read(path) returns bytes.
+    load parses those bytes as Elf or Coff. spell(name) gives the symbol
+    spelling in these objects. write(key, path, bytes) returns the new path.
+
+    Return {object key: new path} for the changed objects. Raise ValueError
+    if an object cannot be read or a planned join cannot be applied.
+    """
     rows = to_join(rows)
     keys = sorted(set(k for r in rows for k in r.homes + (r.record_home,)))
     objs = {}

@@ -1,6 +1,6 @@
-/* Included by graphics_vulkan.c after the loader's declarations. Check the
-   combination of uses, including copies in both directions. The individual
-   format bits alone do not promise an image with all those uses. */
+/* Check whether a Vulkan device meets the phone report's drawing requirements.
+   Ask about all uses of an image together. A driver can support each
+   use separately and reject the combination. */
 #include "requirements.h"
 
 struct image_limits
@@ -22,8 +22,8 @@ static int image_fits(uint32_t format, VkFlags usage, unsigned width, unsigned h
 		levels <= limits.levels && layers <= limits.layers && (limits.samples & VK_SAMPLE_COUNT_1_BIT);
 }
 
-/* Colour and depth reads in raster order are independent optional
-   features. A driver advertising the extension may support only one. */
+/* Check reads in raster order. Return -1 if colour reads are unavailable,
+   0 for colour alone, or 1 if depth reads are also requested and supported. */
 static int ordered_attachments(int depth)
 {
 	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT order = {
@@ -40,7 +40,8 @@ static int ordered_attachments(int depth)
 		return -1;
 	get(port_vk_physical, &query);
 	if (!order.rasterizationOrderColorAttachmentAccess ||
-		!image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_COLOUR_USAGE | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT, 2048, 2048, 1, 1))
+		!image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_COLOUR_USAGE | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT,
+			2048, 2048, 1, 1))
 		return -1;
 	return depth && order.rasterizationOrderDepthAttachmentAccess;
 }
@@ -50,9 +51,13 @@ static int android_drawing(void)
 	port_vk_physical_device_properties properties;
 	vkGetPhysicalDeviceProperties(port_vk_physical, &properties);
 	draw_limits = properties.rest.limits;
-#define REQUIRE(field, op, value) if (!(draw_limits.field op value)) return port_vulkan_fail(#field " needs " #op " " #value);
+#define REQUIRE(field, op, value) \
+	if (!(draw_limits.field op value)) \
+		return port_vulkan_fail(#field " needs " #op " " #value);
 	PORT_DRAW_LIMITS(REQUIRE)
 #undef REQUIRE
+
+	/* Drawing can continue without the compute path. */
 	if (draw_limits.maxComputeWorkGroupInvocations < 64 || draw_limits.maxComputeWorkGroupSize[0] < 64 ||
 		draw_limits.maxPushConstantsSize < 12)
 		port_vk_queue_computes = 0;
@@ -75,18 +80,23 @@ static int android_drawing(void)
 		!image_fits(VK_FORMAT_B8G8R8A8_UNORM, PORT_COLOUR_USAGE, 2048, 2048, 1, 1))
 		return port_vulkan_fail("no sampled, blendable BGRA target with transfers");
 	vkGetPhysicalDeviceFormatProperties(port_vk_physical, VK_FORMAT_R32G32B32A32_SFLOAT, &format);
-	if (!(format.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) || !image_fits(VK_FORMAT_R32G32B32A32_SFLOAT, PORT_TEXTURE_USAGE, 1, 1, 1, 1))
+	if (!(format.bufferFeatures & VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT) ||
+		!image_fits(VK_FORMAT_R32G32B32A32_SFLOAT, PORT_TEXTURE_USAGE, 1, 1, 1, 1))
 		return port_vulkan_fail("no four-float vertex or texture format");
 	return 1;
 }
 
-/* Dimensions, levels and array lengths come from the particular map. */
-static VkResult port_vk_create_image(VkDevice device, const VkImageCreateInfo *info, const void *allocator, VkImage *out)
+/* Check each map's image sizes, mip levels and array layers before creation.
+   Return VK_ERROR_FORMAT_NOT_SUPPORTED if they exceed the device limits. */
+static VkResult port_vk_create_image(VkDevice device, const VkImageCreateInfo *info, const void *allocator,
+	VkImage *out)
 {
 	if ((info->usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT)) &&
-		(info->extent.width > draw_limits.maxFramebufferWidth || info->extent.height > draw_limits.maxFramebufferHeight))
+		(info->extent.width > draw_limits.maxFramebufferWidth ||
+		 info->extent.height > draw_limits.maxFramebufferHeight))
 		return VK_ERROR_FORMAT_NOT_SUPPORTED;
-	if (!image_fits(info->format, info->usage, info->extent.width, info->extent.height, info->mipLevels, info->arrayLayers))
+	if (!image_fits(info->format, info->usage, info->extent.width, info->extent.height,
+		info->mipLevels, info->arrayLayers))
 		return VK_ERROR_FORMAT_NOT_SUPPORTED;
 	return vkCreateImage(device, info, allocator, out);
 }

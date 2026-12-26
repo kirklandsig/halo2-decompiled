@@ -236,7 +236,7 @@ def wine_frames(r):
                    "over each 50 frames by the Windows clock (%s)" % (
                        ", ".join("%.2f" % rate for _, rate, _ in rates) or "no line")))
     # frames 50 and 100 are the test's 160 x 120 frame of seed 31
-    # (window_test_windows.c, make_frame): its numbers worked out here
+    # (window_test_windows_picture.h, make_frame): its numbers worked out here
     lit, total = frame_summary(160, 120, lambda x, y: ((x + 31) & 255, (y * 3 + 31) & 255, (x * 5 + y * 7) & 255))
     frames = frame_lines(r.lines)
     checks.append(("PASS" if [line[0] for line in frames] == [50, 100] and
@@ -379,7 +379,7 @@ def wine_events(r):
 
 def wine_keys(r):
     """the Windows program's reads of the key script
-    against the Linux program's (window_test.cpp's keys mode, there
+    against the Linux program's (window_test_input.h, mode_keys, there
     equal read for read to the runtime's scripted gamepad)"""
     checks = []
     mode, text = r.mode, r.text

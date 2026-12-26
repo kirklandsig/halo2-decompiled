@@ -1,57 +1,23 @@
-/* port/link/game_runtime.c: the C runtime functions the game's own objects
-   call and no game file defines, for the port's link: those a run with the
-   game's data reaches, those no run has reached yet (the file, print and
-   scan calls, atoi, calloc, free, strchr, strcpy, strncmp), and exp2, which
-   clang writes for pow(2.0, x) where nothing keeps it from that
-   (port/probe.py's flag does, for both systems); and,
-   in a link whose game objects carry the host's names (GCC, clang's linux
-   target), the 11 such a link's objects call besides (the last part).
+/* port/link/game_runtime.c: the C library functions the game's objects call by
+   their plain names, for the Linux program. Each is named port_game_NAME and
+   hands the call to the PC's own NAME; port/link.py points the game's objects at
+   it, and the port's own code calls the PC's library itself (port/link/README.md,
+   "The game's C runtime calls"). What means something else on a PC than on the
+   console (rand, fopen, qsort, the wide text) is not here but in port/compat.
 
-   The console linked its C library into the game. port/compat declares the
-   names the game uses (each a C call, __cdecl), and the port's compat
-   runtime defines those whose host behaviour differs in a way the game
-   relies on (rand, memcpy of overlapping blocks, fopen, qsort, the wide
-   text calls, under port_ names). Every other C runtime name the game's
-   objects call is left to the host's libraries. This file gives each of
-   those (port/link/README.md, "The game's C runtime calls"; a link lists
-   them in runtime-calls.tsv) a definition of its own, under
-   the name port_game_<name>; port/link.py
-   points the link's copies of the game's objects at it (the game's source
-   and objects are unchanged), and the port's own code keeps calling the
-   host's library by the plain name.
+   Why the calls come through here: the game's code keeps the stack aligned to 4
+   bytes, and the PC's library may count on 16. Each function aligns the stack
+   before it calls.
 
-   Each one here is the host C library's function: the game's calls of each
-   (their arguments and how the game uses the result) find the meaning the
-   host's function has. The notes say what the game relies on, and
-   port/link/link_test.py's runtime check calls each one as a game file
-   does and checks it (those no run reaches against the host's own
-   function too, edge cases included). A name whose host meaning differs
-   would get a body of the port's own here, written from the game's usage;
-   none of the 46 needs one.
+   Its arguments stay where the game put them, and the compiler does not know
+   that they are not aligned: 16 bytes of them or more (two doubles, four
+   pointers) it would hand on in one move that faults at such an address. A
+   function with so many reads them one by one (PORT_GAME_READ).
 
-   The definitions also give the host's library the stack it is built for:
-   the game's code keeps the stack 4-byte aligned, as Microsoft's ABI does,
-   and the host's 32-bit library may assume 16 bytes (the port's runtime is
-   built with -mstackrealign for the same reason). Each definition
-   realigns the stack on entry and calls the host's function (a compiler
-   barrier after the call keeps it a call, not a jump on the game's stack).
-
-   The arguments stay where the game put them, on its 4-byte-aligned stack,
-   and the compiler does not know that: in a function that realigns its
-   frame, clang still takes the incoming arguments for 16-byte aligned, and
-   when they make 16 bytes or more (two doubles, two 64-bit integers, four
-   4-byte arguments) it hands them on to the host's function in one aligned
-   16-byte move, which faults on the game's stack at every call (the port
-   runtime's fix-up then makes the move, a signal and two system calls each
-   time). Those functions read each argument into a volatile local first
-   (PORT_GAME_READ), one plain load of its own size an argument; a load of
-   8 bytes or less is never an aligned 16-byte move, and the volatile
-   copies cannot be joined into one. port/link/link_test.py's runtime
-   check calls each with a stack that is 4 bytes off 16.
-
-   Host code, built as port/link.py builds the port's C files (the host's
-   own 32-bit ABI). An ELF host only: a Windows build links the game with
-   a Microsoft C library, which has the console's meanings itself. */
+   The comments say what the game relies on. port/link/link_test.py calls each
+   function as a game file does, from a stack that is 4 bytes off 16 where that
+   matters. On Windows the program's C library has the console's meanings itself,
+   and this file is empty. */
 
 #if defined(__ELF__)
 
@@ -62,18 +28,22 @@
 #include <string.h>
 #include <time.h>
 
+/* a function that aligns the stack when it is entered */
 #define PORT_GAME __attribute__((force_align_arg_pointer, noinline, used))
+/* behind a call: it stays a call. As the last thing a function does it could
+   become a jump, which leaves the PC's function on the game's stack */
 #define PORT_GAME_CALLED() __asm__ __volatile__("" : : : "memory")
+/* NAME_read: the argument NAME, read by a load of its own, which the compiler
+   cannot join with the next one */
 #define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
 
-   memset and memcpy: the game's own calls, and the copies and clears its
-   compiler makes by itself (an aggregate assigned or zeroed); such a copy
-   never overlaps (port/compat/string.h). memmove: overlapping blocks (the
-   game's lists shifted in place). memcmp: the game tests the result for
-   zero only, directly or through its wrapper (src/cseries_memory.cpp, whose
-   one caller tests the difference against zero). */
+   memset: the game's own clears, and those the compiler writes for a structure
+   that is zeroed. memcpy: only the copies the compiler writes for a structure that
+   is assigned, which never overlap; the game's own calls go to port_memcpy
+   (port/compat/string.h). memmove: overlapping blocks, lists shifted in place.
+   memcmp: the game asks only whether the result is zero. */
 
 PORT_GAME void *port_game_memset(void *destination, int value, size_t count)
 {
@@ -103,12 +73,10 @@ PORT_GAME int port_game_memcmp(const void *a, const void *b, size_t count)
 	return result;
 }
 
-/* calloc and free: the default allocator and release of the game's zlib
-   copy (src/zlib_inflate_streams.cpp), for a stream that brings none: count
-   blocks of size bytes, all zero, or null when there is no room (the
-   product too large included); and the release of such a block (null
-   allowed). Only that pair calls them, so a block the game frees here is
-   always one this calloc handed out; both are the host's heap. */
+/* calloc and free: what the game's zlib takes its memory with where a stream
+   brings no allocator (src/zlib_inflate_streams.cpp). Zeroed, or null when there
+   is no room. Nothing else in the game calls the two, so what is freed here came
+   from this calloc. */
 
 PORT_GAME void *port_game_calloc(size_t count, size_t size)
 {
@@ -125,14 +93,11 @@ PORT_GAME void port_game_free(void *address)
 
 /* ------------------------------------------------------------------ text
 
-   strcmp: tested for zero only at every call site. strlen, strncpy (the
-   bound counts the zeros it pads with, and a text as long as the bound is
-   left without one: the game's fixed fields), strrchr (the last path
-   separator), strspn and strpbrk (the font list's and the text parser's
-   tokens, between delimiters), strstr (the first place a text holds
-   another, or null; the game tests it for null or reads from it): the C
-   standard's meanings, which the console's library and the host's
-   share. */
+   All have the C standard's meaning, in the console's library as in the PC's.
+   strcmp: the game asks only whether the result is zero. strncpy: the rest of the
+   field is filled with zeros, and a text as long as the field gets none, which is
+   how the game keeps its fixed fields. strrchr: a path's last separator. strspn
+   and strpbrk: the words of the font list and of the text parser. */
 
 PORT_GAME int port_game_strcmp(const char *a, const char *b)
 {
@@ -183,14 +148,11 @@ PORT_GAME char *port_game_strstr(const char *text, const char *pattern)
 	return result;
 }
 
-/* strchr: the first place of a character, the zero at the end included,
-   or null (whether a map name holds a path separator). strcpy: a text and
-   its zero into a block of its length + 1 (the physics library's string
-   copy). strncmp: at most count characters, up to the first zero, each
-   compared as an unsigned byte. The game tests it for zero (session and
-   map names), and one caller orders two gamertags by its sign
-   (src/friends_and_clan_lists.cpp); both libraries compare unsigned bytes, so a
-   letter past 127 sorts after every plain one on both. */
+/* strchr: whether a map's name holds a path separator. strcpy: the physics
+   library's copy of a text, into a block of the right size. strncmp: whether the
+   names of sessions and maps are equal; the friends list
+   (src/friends_and_clan_lists.cpp) sorts by its sign too. Both libraries compare
+   unsigned bytes, so a letter past 127 comes after the plain ones on both. */
 
 PORT_GAME char *port_game_strchr(const char *text, int character)
 {
@@ -213,10 +175,9 @@ PORT_GAME int port_game_strncmp(const char *a, const char *b, size_t count)
 	return result;
 }
 
-/* atoi: the decimal number at the start of a text (white space and a sign
-   before it), 0 when there is none: the length a received header gives
-   (src/http_connection.cpp). A number that does not fit an int has no
-   defined result; the host's library gives the nearest int. */
+/* atoi: the length that a received header gives (src/http_connection.cpp), 0
+   where there is no number. For one too large the PC's library gives the nearest
+   int; the C standard leaves that open. */
 
 PORT_GAME int port_game_atoi(const char *text)
 {
@@ -227,17 +188,12 @@ PORT_GAME int port_game_atoi(const char *text)
 
 /* ------------------------------------------------------------------ math
 
-   The double functions of the C standard, each a C call returning its
-   result on the x87 stack, as the game's objects call them (port/compat/
-   math.h; the float forms there compute in these). The game calls each
-   with the meaning the standard gives it: fmod's result takes the sign of
-   its first argument, floor and ceil round toward minus and plus infinity.
-   Sines, arc tangents and logarithms are not here: port/compat/math.h writes
-   the processor's instructions for them. The last bits of a result are the
-   host's (the console's library has its own algorithms; port/README.md,
-   "Host differences"). No game file calls exp2 itself:
-   clang would make it of pow(2.0, x) in optimised files, and the probe's
-   flag keeps it at pow, as on Windows. */
+   The C standard's functions of doubles; port/compat/math.h makes the game's float
+   forms of them. The last bits of a result are the PC's (port/README.md, "Host
+   differences"). Sines, arc tangents and logarithms are not here: math.h there
+   writes the processor's instructions for them. No game file calls exp2: clang
+   writes it for pow(2.0, x) unless a flag of port/probe.py stops it, and a link
+   without that flag finds it here. */
 
 #define PORT_GAME_MATH1(name) \
 	PORT_GAME double port_game_##name(double x) \
@@ -269,20 +225,16 @@ PORT_GAME_MATH2(fmod)
 
 /* ----------------------------------------------------------------- files
 
-   The game's files come from its fopen, the port's (port_fopen in
-   port/compat/msvc_runtime.c: the console's path mapped to the host's),
-   which hands back the host library's own FILE; these take it as it is.
-   Two readers use them: the launch file (src/game_loop.cpp: "r", fscanf
-   "%*s\n%*s\n" skips two words, tested for no field assigned, then fgets
-   of up to 254 characters, the line's end kept, which the game cuts at
-   its first CR, LF or tab itself; in a file that ends sooner fgets finds
-   no line, so no name is read whatever fscanf answers there), and the
-   debug file reader and writer (src/havok_stdio_reader.cpp,
-   src/havok_stdio_writer.cpp: "rb" and "wb"; fread and fwrite of single bytes,
-   a count of 0 or less taken as the end; fseek's origins 0, 1 and 2 and
-   its result tested for zero; ftell, -1 on failure; fflush; fclose). The
-   origins are the same numbers in both libraries. fscanf hands its
-   argument list to the host's vfscanf. */
+   The game's fopen is the port's (port_fopen, port/compat/msvc_runtime.c), which
+   maps the console's path and gives back a FILE of the PC's library.
+   Two parts of the game read and write with these:
+   - the launch file (src/game_loop.cpp): fscanf skips two words and assigns
+     nothing, then fgets reads the next line with its end. In a file that is
+     shorter fgets finds no line, so it does not matter what fscanf answers there;
+   - the physics library's debug files (src/havok_stdio_reader.cpp,
+     src/havok_stdio_writer.cpp): single bytes, where a count of 0 is the end, and
+     fseek from the start, the place and the end, whose numbers are the same in
+     both libraries. */
 
 PORT_GAME int port_game_fclose(FILE *file)
 {
@@ -354,15 +306,12 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
 
 /* ----------------------------------------------------------------- print
 
-   printf: the debug output's text ("%s", src/havok_debug_writer.cpp).
-   sprintf: the network address as text, two hex digits and a separator a
-   byte ("%02x%c", the last separator a zero; src/player_configuration_checks.cpp).
-   vsprintf: the game's own variadic wrapper (src/havok_string_format_and_compare.cpp),
-   called with "0x%x". None prints a floating-point number, the one place
-   the two libraries print differently (the compiler layer's _vsnprintf has
-   Microsoft's rules for those), so each is the host's own; the argument
-   list goes on to the host's v- form (on 32-bit x86 a va_list is a plain
-   pointer to the arguments in both ABIs). */
+   printf: the physics library's debug text (src/havok_debug_writer.cpp). sprintf: a
+   network address in hex digits (src/player_configuration_checks.cpp). vsprintf: a
+   number in hex digits (src/havok_string_format_and_compare.cpp). The two libraries
+   differ only in how they print floating-point numbers, and none of these does;
+   what does goes to the compiler layer's _vsnprintf. An argument list is a plain
+   pointer to the arguments on both sides. */
 
 PORT_GAME int port_game_printf(const char *format, ...)
 {
@@ -395,17 +344,12 @@ PORT_GAME int port_game_vsprintf(char *buffer, const char *format, va_list argum
 
 /* ------------------------------------------------------------ the system
 
-   time: the calendar time in seconds since 1970 as a 32-bit long, stored
-   through the pointer when it is not null; the game passes null and uses
-   the result as a random seed and as the network session's time stamps.
-   The console's time_t is a long (port/compat/time.h); the host's may be
-   wider, so the value is taken as the host gives it and narrowed.
+   time: seconds since 1970, a random seed and the time stamps of network sessions.
+   The console's time_t is a long; the PC's may be wider and is cut to one.
 
-   atexit: the game's static objects register their destructors with it
-   while the static constructors run, before main (clang's code for the
-   Microsoft targets calls it; the console's compiler did the same through
-   its library). The host's atexit keeps the order of registration, which
-   port/link/start.cpp relies on to leave them unrun. */
+   atexit: the compiler writes it for each static object of the game that has a
+   destructor, before main starts. port/link/start.cpp relies on that order to
+   leave them unrun. */
 
 PORT_GAME long port_game_time(long *now)
 {
@@ -428,21 +372,14 @@ PORT_GAME int port_game_atexit(void (*function)(void))
 
 /* ------------------------------------------- a Linux-named link's names
 
-   Only in a link whose game objects carry the host's names (GCC, clang's
-   linux target; port/link.py defines the macro for this file there). Those
-   objects name a few more functions no game file defines, which the
-   port's compiler gives Microsoft names and port/compat/msvc_runtime.c
-   defines (operator new and delete, the 64-bit division helpers, a pure
-   virtual slot), or makes no call for at all: the C++ library's start-up
-   and guard calls, and floorf where port/compat/math.h's inline float form
-   is not taken. Each is the host library's function, as above, and
-   port/link/link_test.py's runtime check holds each to the host's own.
+   Only in a link whose game objects carry Linux names: GCC's, or that of clang's
+   linux target. port/link.py defines the macro for this file there. Such objects
+   call a few functions more. For the port's own compiler those have Microsoft
+   names and are in port/compat/msvc_runtime.c, or no call is made at all.
 
-   floorf: the game's float floor (src/render_device.cpp's area corners).
-   clang's linux target calls the library's floorf for it where the port's
-   compiler and GCC expand port/compat/math.h's float form, floor in double
-   rounded to float; a floor is a whole number, so the two are the same for
-   every float. */
+   floorf: clang's linux target calls it where the others take the float form of
+   floor in port/compat/math.h. A floor is a whole number, so both give the same
+   float. */
 
 PORT_GAME float port_game_floorf(float x)
 {
@@ -451,16 +388,10 @@ PORT_GAME float port_game_floorf(float x)
 	return result;
 }
 
-/* operator new and new[]: a new-expression of the game's tests the result
-   for null before it constructs (the port builds the game with
-   -fcheck-new, as the console's code does: port/probe.py), so a failed
-   allocation is null, as on the console and as msvc_runtime.c's operator
-   new for the port's compiler. The host's plain operator new ends the
-   program there instead (it throws, and the game's code has no handler);
-   its nothrow form is the host library's function with the game's
-   meaning, the same block otherwise. operator delete and delete[] take a
-   block the new forms handed out (null allowed); the host's plain ones
-   pair with the nothrow forms. */
+/* operator new and new[]: null when there is no memory, which the game tests for
+   (-fcheck-new, port/probe.py). The PC's plain ones throw and so end the program;
+   its nothrow forms give null. operator delete and delete[]: the PC's plain ones,
+   which take the blocks of both. */
 
 extern const char port_game_host_nothrow __asm__("_ZSt7nothrow");
 void *port_game_host_new(size_t size, const void *nothrow) __asm__("_ZnwjRKSt9nothrow_t");
@@ -494,13 +425,11 @@ PORT_GAME void port_game__ZdaPv(void *block)
 	PORT_GAME_CALLED();
 }
 
-/* The C++ ABI's start-up calls: __cxa_atexit registers a static object's
-   destructor with its object and the image's handle (where the port's
-   compiler calls atexit, above; the order is kept the same way), and
-   __cxa_guard_acquire and __cxa_guard_release run a function's static
-   initialiser once (4 game files). __cxa_pure_virtual fills a pure virtual
-   function's slot: reached, it says so and ends the program, as
-   msvc_runtime.c's _purecall does for the port's compiler. */
+/* The calls that g++ and clang write by themselves. __cxa_atexit stands where the
+   port's compiler writes atexit (above). __cxa_guard_acquire and
+   __cxa_guard_release have a function's static variable set once.
+   __cxa_pure_virtual fills the slot of a function that a class only declares:
+   called, it says so and ends the program. */
 
 int __cxa_atexit(void (*function)(void *), void *object, void *image);
 int __cxa_guard_acquire(void *guard);
@@ -534,10 +463,8 @@ PORT_GAME void port_game___cxa_pure_virtual(void)
 }
 
 /* __divdi3 and __udivdi3: the quotient of two 64-bit integers, signed and
-   unsigned, rounded toward zero (where the port's compiler calls
-   msvc_runtime.c's _alldiv and _aulldiv; src/timing_counters_and_fixups.cpp,
-   src/recent_players_cache.cpp). The host's compiler calls its own helpers for
-   the division. */
+   unsigned. (The division below becomes a call of the PC's function of that
+   name.) */
 
 PORT_GAME long long port_game___divdi3(long long dividend, long long divisor)
 {

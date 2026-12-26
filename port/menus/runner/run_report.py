@@ -5,8 +5,7 @@ import re
 
 from runner.gamepads import PADS
 
-# The runtime counts the levels itself, also one whose end and next start both fall between two of its looks, as at
-# every game's start from a lobby (it goes by the tick count gone back, and says so in these words)
+# The runtime uses this phrase when a falling tick count reveals a level change between two readings.
 RUNTIME_LEVEL_COUNT = "the last level's end not seen"
 RUNTIME_LEVEL_RE = re.compile(r"^(?P<own>[\d.]+) s: level (?P<level>\d+) began \((?P<how>.*)\) "
                               r"\(at (?P<run>[\d.]+) s of the run\)$")
@@ -14,9 +13,8 @@ PAD_PREFIX_RE = re.compile(r"^pad (?P<n>[1-4]): (?P<what>.*)$")     # a step of 
 
 
 def runtime_levels(report):
-    """The runtime's own level starts in port/play's report: [[run second, level, how]], HOW "seen" when the runtime saw
-    the time globals set up after none ran, "tick back" when it counted the level by the tick count gone back (the last
-    level's end not seen)."""
+    """Return [run second, level number, how] for each level start in the report.
+    HOW is 'tick back' when the runtime missed the previous level's end, 'seen' otherwise."""
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
         m = RUNTIME_LEVEL_RE.match(p.get("what", "")) if "line" not in p else None
@@ -37,8 +35,8 @@ def mark_made(report):
 
 
 def level_mark_words(runtime, mark, after):
-    """The table's line on a game-start script's steps in the game: when the runtime made the level mark and how it
-    counted that level. AFTER is the count of steps after the mark."""
+    """Describe when the runtime made the level mark and how it counted that level.
+    AFTER counts the script's presses and taps after the mark."""
     if not mark:
         return "on the runtime's own level mark, which was not made (%d steps after it; the runtime's level " \
                "starts: %s)" % (after, ", ".join("%.1f s: level %d" % (at, n) for at, n, _ in runtime) or "none")
@@ -54,10 +52,9 @@ def level_mark_words(runtime, mark, after):
 
 
 def reads_of_presses(pad, reads):
-    """Each press's read: the first read of its button on its gamepad the game made at or after the press came and
-    before the next press of the same button there. The two clocks are not quite one, so a read may seem to come a while
-    before its press: half a second, but no more than a quarter of the time between two presses of the button (0.7 s at
-    a short pace, where half a second would take one press's read for the next one's)."""
+    """Match each press in PAD to its first unclaimed read on the same gamepad and button, or None.
+    The clocks can disagree. Start each press's window up to half a second early, capped at a quarter
+    of the gap since the previous press of that button. End it where the next such window starts."""
     claimed, out, starts, last = set(), [], [], {}
     for p in pad:
         at, key = p.get("run second"), (press_button(p), p.get("pad", 0))
@@ -91,8 +88,8 @@ TAP_WHAT_RE = re.compile(r"^(\S+) tap\b")
 
 
 def split_pad(what):
-    """A runtime step's text without its pad prefix ('pad 2: a-button down'), and the gamepad's index (0 to 3, as the
-    game's input states count them): the first's when there is no prefix."""
+    """Return (gamepad index, text without the prefix). 'pad 2: a-button down' gives (1, 'a-button down').
+    A step without a prefix belongs to gamepad index 0."""
     m = PAD_PREFIX_RE.match(what or "")
     if m:
         return int(m.group("n")) - 1, m.group("what")
@@ -100,10 +97,9 @@ def split_pad(what):
 
 
 def report_pad(p):
-    """A run report's gamepad step: its gamepad's index (0 to 3) and its text without the pad. The runtime's 'pad N: '
-    prefix stays in the text of a line the runner appended; a port/play reader that knows the pad word gives the step a
-    'pad' of its own (1 to 4) and takes the prefix off. A step taken for the first pad's would claim the first pad's
-    reads."""
+    """Return (gamepad index, step text) for either report format.
+    The pad number (1 to 4) can appear in a 'pad N: ' prefix or a separate 'pad' field.
+    Strip the prefix and use indices 0 to 3 to match the game's button reads."""
     pad, bare = split_pad(p.get("what", ""))
     n = p.get("pad")
     if not pad and isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= PADS:
@@ -112,20 +108,16 @@ def report_pad(p):
 
 
 def press_button(p):
-    """A press's button (its step's text without the pad prefix)."""
+    """Return the button name from the 'button' field or the first word after the pad prefix."""
     if p.get("button"):
         return p["button"]
     return (report_pad(p)[1].split() or [""])[0]
 
 
 def pad_presses(report, line_map=None):
-    """The run report's gamepad steps that put a button down (a press's
-    down, a tap), each with its script line, its gamepad (0 to 3) and its
-    button: an appended line's number in the followed copy is LINE_MAP's
-    ({copy line: script line}, or None for a move of the runner's own); a
-    tap's step reads 'BUTTON tap', a step of
-    another pad 'pad N: BUTTON ...' (or its own 'pad', report_pad), which
-    the table's step names either way."""
+    """Return button downs and taps with their script line, gamepad index (0 to 3) and button name.
+    LINE_MAP maps lines in the followed copy to original script lines, or None for the runner's own moves.
+    Keep the pad prefix in the displayed step for pads 2 to 4."""
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
     out = []
     for p in report.get("summary", {}).get("gamepad", []):
@@ -151,10 +143,9 @@ TAP_UP_RE = re.compile(r"^(\S+) up \(read by the game\)$")
 
 
 def tap_releases(report, line_map=None):
-    """{(script line, button): [run seconds]} of the runtime's releases of taps ('BUTTON up (read by the game)', 'pad N:
-    ...' for another pad; made once the game's read has seen the tap down): the evidence that the game read a tap the
-    runner's poll did not see counted (a count of 1 lasts one frame; two reads under 10 ms apart end it before the next
-    poll)."""
+    """Group tap release times in run seconds by (script line, button).
+    The runtime releases a tap once the game reads it. Its release confirms a tap
+    even when the entire press falls between two polls."""
     line_map = dict((int(k), v) for k, v in (line_map or {}).items())
     out = {}
     for p in report.get("summary", {}).get("gamepad", []):

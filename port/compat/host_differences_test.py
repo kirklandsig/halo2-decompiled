@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""port/compat/host_differences_test.py: what this PC's own C library and float unit do otherwise than another PC's
-could (port/README.md, "Host differences").
+"""Measure how the host C library orders ties and rounds math results.
 
     python3 port/compat/host_differences_test.py [COUNT]
 
-It builds host_differences_test.c for 32-bit Linux with clang and with GCC, where they are there, and prints what each
-program measured, with COUNT random numbers for each function (default: 200000). It measures and judges nothing: the
-exit status is 0 when the programs ran."""
+Build host_differences_test.c for 32-bit Linux with each available compiler, clang and GCC.
+Print the results for COUNT random inputs per math function (default 200000).
+Differences are for inspection. The exit status is 0 if all builds and runs succeed."""
 
 import shutil
 import subprocess

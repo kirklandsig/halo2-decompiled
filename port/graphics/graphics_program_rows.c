@@ -33,9 +33,8 @@ static int port_row_planned;
 static enum { PORT_ROWS_UNKNOWN, PORT_ROWS_LOOPS, PORT_ROWS_CODE, PORT_ROWS_BOTH } port_rows_way;
 static DWORD port_rows_start;
 
-/* the plans made; and the blocks' scalar steps done on all lanes at once (operations 1 to 4: the move, the reciprocals,
-   the reciprocal square root; and the exponents alone, port_row_exponent), and lane by lane (the others, which call the C
-   library), a count for each group */
+/* the plans made; and the blocks' scalar steps done on all lanes at once (up to PORT_SCALAR_OVER_ROOT, and the exponents
+   alone, port_row_exponent), and lane by lane (the others, which call the C library), a count for each group */
 static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
 
 /* the outputs that a vertex's result takes whole, and where each goes in it; the last two only for lighting on two sides.
@@ -121,7 +120,7 @@ static void port_row_plan_operand(struct port_row_step *row, struct port_program
 static void port_row_plan_writes(struct port_row_step *row, struct port_program_step const *step)
 {
 	int const output = (int)(step->output_address & 15);
-	if (step->vector_op && step->vector_op != 13)
+	if (step->vector_op && step->vector_op != PORT_VECTOR_ADDRESS)
 		row->vector_mask = step->vector_mask;
 	if (step->scalar_op)
 		row->scalar_mask = step->scalar_mask;
@@ -180,7 +179,7 @@ void port_program_plan_rows(void)
 		for (k = 0; k < 3; k++)
 			port_row_plan_operand(row, step, k);
 		port_row_plan_writes(row, step);
-		if (step->scalar_op > 4 && !port_row_exponent_only(step->scalar_op, row->scalar_parts))
+		if (step->scalar_op > PORT_SCALAR_OVER_ROOT && !port_row_exponent_only(step->scalar_op, row->scalar_parts))
 			port_row_shape.lane_steps++;
 		else if (step->scalar_op)
 			port_row_shape.wide_steps++;
@@ -280,7 +279,7 @@ static PORT_ROWS_INLINE void port_rows_constant(struct port_row_step const *s, p
 		}
 }
 
-/* the dot products (5 to 7). The NaN each sum keeps is the words' interpreter's: each product A's first, the first sum the
+/* the dot products. The NaN each sum keeps is the words' interpreter's: each product A's first, the first sum the
    first product's, then the next product's (and for the fourth part the fourth product's) over the sum so far, the sum
    so far over B's fourth part */
 static PORT_ROWS_INLINE void port_rows_dot(struct port_row_step const *s, port_row *rows, int groups, port_row vector[4])
@@ -291,9 +290,9 @@ static PORT_ROWS_INLINE void port_rows_dot(struct port_row_step const *s, port_r
 	{
 		__m128 sum = port_row_add(port_row_mul(PORT_A(0), PORT_B(0)), port_row_mul(PORT_A(1), PORT_B(1)));
 		sum = port_row_add(port_row_mul(PORT_A(2), PORT_B(2)), sum);
-		if (s->vector_op == 6)
+		if (s->vector_op == PORT_VECTOR_DOT_POINT)
 			sum = port_row_add(sum, PORT_B(3));
-		else if (s->vector_op == 7)
+		else if (s->vector_op == PORT_VECTOR_DOT4)
 			sum = port_row_add(port_row_mul(PORT_A(3), PORT_B(3)), sum);
 		vector[0][g] = vector[1][g] = vector[2][g] = vector[3][g] = sum;
 	}
@@ -307,17 +306,17 @@ static PORT_ROWS_INLINE void port_rows_vector(struct port_row_step const *s, por
 	int i, g;
 	switch (s->vector_op)
 	{
-	case 1: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = PORT_A(i); break;
-	case 2: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = port_row_mul(PORT_A(i), PORT_B(i)); break;
-	case 3: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = port_row_add(PORT_A(i), PORT_C(i)); break;
-	case 4:
+	case PORT_VECTOR_MOVE: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = PORT_A(i); break;
+	case PORT_VECTOR_MULTIPLY: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = port_row_mul(PORT_A(i), PORT_B(i)); break;
+	case PORT_VECTOR_ADD: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = port_row_add(PORT_A(i), PORT_C(i)); break;
+	case PORT_VECTOR_MULTIPLY_ADD:
 		PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = port_row_add(port_row_mul(PORT_A(i), PORT_B(i)), PORT_C(i));
 		break;
-	case 5: case 6: case 7:
+	case PORT_VECTOR_DOT3: case PORT_VECTOR_DOT_POINT: case PORT_VECTOR_DOT4:
 		if (parts)
 			port_rows_dot(s, rows, groups, vector);
 		break;
-	case 8:
+	case PORT_VECTOR_DISTANCE:
 		PORT_ROW_GROUPS
 		{
 			vector[0][g] = one;
@@ -326,21 +325,21 @@ static PORT_ROWS_INLINE void port_rows_vector(struct port_row_step const *s, por
 			vector[3][g] = PORT_B(3);
 		}
 		break;
-	case 9: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = _mm_min_ps(PORT_A(i), PORT_B(i)); break;
-	case 10:
+	case PORT_VECTOR_LEAST: PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = _mm_min_ps(PORT_A(i), PORT_B(i)); break;
+	case PORT_VECTOR_MOST:
 		PORT_ROW_PARTS(parts) PORT_ROW_GROUPS
 		{
 			__m128 const a = PORT_A(i), b = PORT_B(i), take_a = _mm_cmpge_ps(a, b);
 			vector[i][g] = _mm_or_ps(_mm_and_ps(take_a, a), _mm_andnot_ps(take_a, b));
 		}
 		break;
-	case 11:
+	case PORT_VECTOR_BELOW:
 		PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = _mm_and_ps(_mm_cmplt_ps(PORT_A(i), PORT_B(i)), one);
 		break;
-	case 12:
+	case PORT_VECTOR_NOT_BELOW:
 		PORT_ROW_PARTS(parts) PORT_ROW_GROUPS vector[i][g] = _mm_and_ps(_mm_cmpge_ps(PORT_A(i), PORT_B(i)), one);
 		break;
-	case 13:
+	case PORT_VECTOR_ADDRESS:
 		PORT_ROW_GROUPS
 		{
 			rows[PORT_ROW_ADDRESS][g] = PORT_A(0);
@@ -364,8 +363,8 @@ static __m128 port_row_rcc(__m128 x)
 	return _mm_xor_ps(size, _mm_and_ps(_mm_cmplt_ps(r, _mm_setzero_ps()), sign));
 }
 
-/* the scalar operation: 1 to 4 on all lanes at once, the others lane by lane through the C library, but for the
-   exponents alone (port_row_exponent) */
+/* the scalar operation: up to PORT_SCALAR_OVER_ROOT on all lanes at once, and so the exponents alone
+   (port_row_exponent); the others lane by lane */
 static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, port_row *rows, int groups, port_row scalar[4])
 {
 	__m128 const sc = s->sign[2], one = _mm_set1_ps(1.0f);
@@ -374,7 +373,7 @@ static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, por
 	{
 		__m128 const c = PORT_C(0);
 		__m128 value;
-		if (s->scalar_op == 1)
+		if (s->scalar_op == PORT_SCALAR_MOVE)
 		{
 			for (i = 0; i < 4; i++)
 				scalar[i][g] = PORT_C(i);
@@ -390,7 +389,7 @@ static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, por
 				continue;
 			}
 		}
-		if (s->scalar_op > 4)
+		if (s->scalar_op > PORT_SCALAR_OVER_ROOT)
 		{
 			float parts[4][4], lane[4], result[4][4];
 			for (i = 0; i < 4; i++)
@@ -405,7 +404,7 @@ static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, por
 				scalar[i][g] = _mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
 			continue;
 		}
-		value = s->scalar_op == 2 ? _mm_div_ps(one, c) : s->scalar_op == 3 ? port_row_rcc(c) :
+		value = s->scalar_op == PORT_SCALAR_OVER ? _mm_div_ps(one, c) : s->scalar_op == PORT_SCALAR_OVER_HELD ? port_row_rcc(c) :
 			_mm_div_ps(one, _mm_sqrt_ps(_mm_andnot_ps(_mm_set1_ps(-0.0f), c)));
 		for (i = 0; i < 4; i++)
 			scalar[i][g] = value;

@@ -1,85 +1,19 @@
-/* port/link/time_limit.c: the end of a run at port/link.py's time limit,
-   and at a signal from outside (Ctrl+C, a termination request, a hang-up).
+/* port/link/time_limit.c: how a run of the Linux program is ended from outside, by
+   port/link.py's time limit or by a signal (Ctrl+C, a termination request, the
+   terminal's hang-up), and the program's own exit.
 
-   At its time limit link.py reads the run's threads and then sends it a
-   signal (link.py's TIME_SIGNAL). The stand-ins' handler (link.py's
-   generated stand-ins.s) writes where the main thread was, as it does for
-   a fault, and then calls port_link_time_end below. If that returns
-   nonzero the handler returns and the run goes on until a thread of this
-   file's has ended it through exit, the way the port's start-up already
-   ends a run: the C library runs the exit-time functions registered after
-   main started, the port's own (the sound device's output, which drains
-   and closes; the runtime's stop of the gamepad's motors; the push buffer
-   recorder), and then port/link/start.cpp's end of a run, which writes
-   out the C library's streams and ends the process with the status
-   before the game's static destructors, registered earlier, can run. The
-   status is PORT_LINK_TIME_STATUS, the one the port's Windows start-up
-   gives its own time limit.
+   Such an end goes through exit like any other, so that what the port registered for
+   the end is done: a save that is being written gets finished, the sound's last samples
+   are played, the gamepads' motors stopped. A signal handler may not call exit: it
+   stops the main thread anywhere, maybe while that holds a lock which the end needs. So
+   a thread of this file waits on a pipe. The handler writes one byte into it and
+   returns, the main thread goes on, and the waiting thread calls exit.
 
-   exit is not a call a signal handler may make: the signal stops the main
-   thread wherever it is, maybe inside the C library's allocator or
-   holding a lock an exit-time function takes. So port/link/start.cpp's
-   main starts a thread here (port_link_time_ready, after it has
-   registered its end of a run) that waits on a pipe; the handler writes
-   one byte to the pipe (a write is safe in a handler) and returns, the
-   main thread goes on where it was, and the thread calls exit. The game's
-   threads keep running while the exit-time functions run, as they do when
-   a thread of the game's calls exit (the dashboard launch).
+   Whoever does not want to wait for that ends the program at once: by a second
+   signal. And no end takes longer than 15 seconds (port_host_end_limit).
 
-   The handler ends the process at once, with no exit-time function, when port_link_time_end returns 0: before main has
-   started the thread (a time limit during the static constructors), when
-   the thread could not be started, or for a second time signal. link.py
-   kills a run that has not ended a few seconds after its signal (an
-   exit-time function that does not finish) and says so.
-
-   The signals that end a run from outside: the terminal's interrupt (Ctrl+C), a termination request and the
-   terminal's hang-up end a process by the system's default action, at
-   once, with no exit-time function, which would skip the sound device's
-   close, the frame writer's last frame, the Vulkan backend's stop and the
-   recorder's file. Once main has started the thread,
-   port_link_time_ready gives each of the three whose action is still the
-   default this file's handler, which ends the run the same way: it
-   writes the signal's number to the pipe, and the thread calls exit. The
-   handler first sets the action of each of them back to the default, so
-   a second signal ends the process at once (as a second Ctrl+C does in
-   the port's Windows start-up), and so does a signal after the time
-   limit has asked the run's end, or one the thread cannot be told of.
-   Once the exit-time functions have run, port/link/start.cpp's end of a
-   run calls port_link_signal_end, which ends the process by the same
-   signal, its action the default, so whoever started the run sees what
-   a program without this file shows (a shell's 130 after Ctrl+C). A signal whose action is
-   not the default when main starts is left as it is: one a handler
-   already takes (in the run image the stand-ins' handler takes the
-   termination request, which is link.py's TIME_SIGNAL), and one ignored
-   (port/link.py starts its runs with the interrupt ignored and ends them
-   itself at Ctrl+C; a run started in the background without job
-   control, or under nohup, ignores the interrupt or the hang-up). The
-   port's own interrupt (port_host_interrupt, port/runtime/sse_fixup.c,
-   which the window's close calls) sends the interrupt signal to its own
-   process and runs a handler the program has set, so with this file the
-   close ends the run through exit too.
-
-   One thread ends the run. The threads that can call exit are
-   this file's, the game's (the dashboard launch) and the main thread (a
-   return from the game's main), and more than one may at once: a time
-   limit or a Ctrl+C while the run already ends by itself, or the game's
-   dashboard launch while this file's thread ends it. The C library hands
-   each such caller the next exit-time function of the one list: the second
-   caller would get start.cpp's end of a run while the first is still inside
-   the sound device's close, and end the process under it, with the second
-   one's status. So this file defines exit for the image: the first thread
-   that calls it goes on to the C library's own, and any other waits there
-   for the process to end, as the port's Windows start-up has it
-   (port/runtime/windows/start.c). A signal from outside that comes while
-   the run ends by itself is kept: the run ends by it once the exit-time
-   functions have run. An exit-time function that never finishes ends with
-   the process after 15 seconds (port_host_end_limit, port/runtime). port/link/start.cpp's
-   main calls exit instead of returning, so a return from the game's main
-   comes here too.
-
-   Only for a Linux host: the port's Windows start-up has its own time
-   limit and its own Ctrl+C (port/runtime/windows/start.c), so on Windows
-   this file is empty. */
+   On Windows the file is empty: the start-up there has all this itself
+   (port/runtime/windows/start.c). */
 
 #ifdef __linux__
 
@@ -97,42 +31,52 @@
 
 #include "../runtime/host_faults.h"
 
-/* weak: an image without the port runtime (port/link/link_test.py's small
-   links) starts the thread without one */
+/* weak: link_test.py's small programs have no runtime */
 #pragma weak port_host_fault_stack
 #pragma weak port_host_end_limit
 
-/* the graphics backend's end (port/graphics), where there is one */
+/* the graphics backend's end (port/graphics), where the program has one */
 void port_vulkan_end(void);
 #pragma weak port_vulkan_end
 
-/* the exit status of a run the time limit ended (link.py's TIME_STATUS) */
+/* the exit status of a run that the time limit ended, as on Windows (TIME_STATUS in
+   port/linker/run_endings.py) */
 #define PORT_LINK_TIME_STATUS 5
+/* and of one that a signal ended, as a shell gives it: this and the signal's number */
+#define PORT_LINK_SIGNAL_STATUS 128
 
-/* the byte the time limit writes to the pipe; a signal from outside
-   writes its own number */
+/* the stack of the thread that ends the run, in bytes */
+#define PORT_LINK_END_STACK 65536
+
+/* the byte that the time limit writes into the pipe; a signal from outside writes its
+   own number */
 #define PORT_LINK_TIME_BYTE 't'
 
+/* the end that the thread reads and the end that the handlers write; -1: no thread
+   waits */
 static int port_link_time_pipe[2] = { -1, -1 };
-/* 1 once the run's end is asked, by the time limit or a signal (set by
-   one atomic exchange: the two handlers can run at once on two threads) */
+/* 1 once somebody asked for the end, the time limit or a signal. Set by an atomic
+   exchange, since two handlers can run at once on two threads */
 static volatile sig_atomic_t port_link_time_asked;
-/* the signal from outside that asked the run's end, 0 for none */
+/* the signal from outside that asked for it, 0: none did */
 static volatile sig_atomic_t port_link_signal_asked;
 
-/* the signals from outside this file takes, and which of them it took */
+/* The signals from outside, and which of them this file has taken. It takes one only
+   where its action is still the default when main starts. The termination request is
+   port/link.py's time limit, and the handler for faults has it wherever that is in the
+   program. link.py starts its runs with the interrupt ignored, and so does a shell
+   without job control for a program in the background. */
 static const int port_link_end_signals[] = { SIGINT, SIGTERM, SIGHUP };
 #define PORT_LINK_END_SIGNALS ((int)(sizeof(port_link_end_signals) / sizeof(port_link_end_signals[0])))
 static volatile sig_atomic_t port_link_signal_taken[PORT_LINK_END_SIGNALS];
 
-/* the signals of a fault, which the thread lets in: the
-   exit-time functions run on it, and the kernel ends the process with no
-   handler at all (no line of the runtime's, no report of the run image's)
-   for a fault whose signal the faulting thread blocks */
+/* The signals of a fault. The thread that ends the run lets them in and blocks all
+   others: where a thread blocks the signal of its own fault, the system ends the
+   program with no handler run and nothing reported. */
 static const int port_link_fault_signals[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE };
 #define PORT_LINK_FAULT_SIGNALS ((int)(sizeof(port_link_fault_signals) / sizeof(port_link_fault_signals[0])))
 
-/* each signal's words in the thread's line */
+/* a signal in words, for the log */
 static const char *port_link_signal_words(int signal_number)
 {
 	switch (signal_number)
@@ -151,43 +95,45 @@ static const char *port_link_signal_words(int signal_number)
 /* the thread that ends the run: its kernel id, 0 while none does */
 static volatile int port_link_exit_thread;
 
-/* the image's exit (the head of this file). The C library's own is the
-   next definition of the name after the image's; should it not be found,
-   the streams are written out and the process ends without the exit-time
-   functions. */
+/* The program's exit, in front of the C library's. Several threads can come here: the
+   one below, a thread of the game's (it launches the dashboard so), and the main thread
+   when the game's main returns. The C library would hand each of them the next function
+   of its one list: the second would get start.cpp's end of the run while the first is
+   still closing the sound, and end the program under it with its own status. So the
+   first thread that comes goes on, and any other waits here for the process to end. */
 __attribute__((noreturn)) void exit(int status)
 {
 	void (*real)(int);
 	int self = (int)syscall(SYS_gettid);
 	int first = __sync_val_compare_and_swap(&port_link_exit_thread, 0, self);
-	/* an exit-time function that calls exit itself goes on */
+	/* (the first may come again: a function it runs for the end may call exit) */
 	if (first != 0 && first != self)
 		for (;;)
 			pause();
-	/* a library whose exit-time function never returns would keep the
-	   program, unseen, and with it its folders: an end has 15 seconds */
+	/* a library that never comes back from its end would keep the program, unseen,
+	   and with it the lock on its folders */
 	if (port_host_end_limit && first == 0)
 		port_host_end_limit(status);
-	/* the graphics backend first, before any exit-time function: a driver
-	   may have registered its own later than the backend did (its compiler
-	   does at the first shader of a kind), and what is registered later
-	   runs earlier. The driver's parts would be gone while the backend
-	   still has work for them: a crash there, or no end at all */
+	/* The graphics backend ends before all that was registered. A driver registers
+	   the end of its parts as it first uses them, and what is registered later ends
+	   earlier: the parts would be gone while the backend still needs them. */
 	if (port_vulkan_end)
 		port_vulkan_end();
 	real = (void (*)(int))dlsym(RTLD_NEXT, "exit");
 	if (real)
 		real(status);
+	/* not found: nothing that was registered runs, but what was written is kept */
 	fflush(NULL);
 	_exit(status);
 }
 
+/* the thread that waits for the byte and ends the run */
 static void *port_link_time_thread(void *data)
 {
 	char byte;
 	(void)data;
-	/* the runtime's alternate signal stack (the exit-time functions run
-	   here), so a stack overflow on this thread is reported too */
+	/* all that is registered for the end runs here, so a stack overflow is reported
+	   here too */
 	if (port_host_fault_stack)
 		port_host_fault_stack();
 	for (;;)
@@ -206,18 +152,18 @@ static void *port_link_time_thread(void *data)
 	}
 	fprintf(stderr, "port link: signal %d (%s): the run ends through exit, then by the same signal\n",
 		(int)(unsigned char)byte, port_link_signal_words((unsigned char)byte));
-	exit(128 + (unsigned char)byte);
+	exit(PORT_LINK_SIGNAL_STATUS + (unsigned char)byte);
 	return 0;
 }
 
-/* the handler of the signals from outside (port_link_end_signals): only
-   calls that are safe in a signal handler */
+/* The handler of the signals from outside. It makes only calls that a handler may
+   make. */
 static void port_link_signal_handler(int signal_number)
 {
 	int saved = errno, i;
 	unsigned char byte = (unsigned char)signal_number;
 	struct sigaction plain;
-	/* any later signal of these ends the process at once */
+	/* from here on another one of these signals ends the process at once */
 	memset(&plain, 0, sizeof(plain));
 	plain.sa_handler = SIG_DFL;
 	sigemptyset(&plain.sa_mask);
@@ -226,9 +172,8 @@ static void port_link_signal_handler(int signal_number)
 			sigaction(port_link_end_signals[i], &plain, 0);
 	if (__sync_lock_test_and_set(&port_link_time_asked, 1))
 	{
-		/* the end was asked already: this signal ends the process now, by
-		   its default action, as the handler returns (it is held until
-		   then) */
+		/* somebody asked for the end before: this signal ends the process now. It is
+		   held back until the handler returns, and has its default action then */
 		raise(signal_number);
 		errno = saved;
 		return;
@@ -239,14 +184,11 @@ static void port_link_signal_handler(int signal_number)
 	errno = saved;
 }
 
-/* called by port/link/start.cpp's main once its end of a run is
-   registered: the pipe and the thread that waits on it. The thread takes
-   no signal sent to the process (each is blocked), so the time limit's
-   signal and any other goes to the game's threads as before; only the
-   signals of its own faults are let in (port_link_fault_signals), so a
-   fault in an exit-time function is reported as any other. Then the
-   handler for each signal from outside whose action is still the
-   default. */
+/* Called by start.cpp's main once its end of the run is registered: makes the pipe,
+   starts the thread and then takes the signals from outside. Where the thread cannot be
+   started nothing is taken, and the time limit and the signals end the program at once.
+   The thread blocks what is sent to the process, so that goes to the game's threads as
+   before. */
 void port_link_time_ready(void)
 {
 	pthread_t thread;
@@ -261,7 +203,7 @@ void port_link_time_ready(void)
 	pthread_sigmask(SIG_SETMASK, &all, &before);
 	pthread_attr_init(&attributes);
 	pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
-	pthread_attr_setstacksize(&attributes, 65536);
+	pthread_attr_setstacksize(&attributes, PORT_LINK_END_STACK);
 	started = pthread_create(&thread, &attributes, port_link_time_thread, 0) == 0;
 	pthread_attr_destroy(&attributes);
 	pthread_sigmask(SIG_SETMASK, &before, 0);
@@ -291,10 +233,11 @@ void port_link_time_ready(void)
 	port_link_time_pipe[0] = port_link_time_pipe[1] = -1;
 }
 
-/* called by the stand-ins' handler on the main thread, after its report
-   of the time limit's signal: 1 when the thread will end the run through
-   exit (the handler then returns), 0 when the handler should end it at
-   once. Only calls that are safe in a signal handler. */
+/* Called on the main thread by the handler for faults (port/linker/missing_code.s),
+   which takes the time limit's signal too, once it has reported where the program was.
+   1: the thread will end the run, and the handler returns. 0: the handler is to end the
+   program at once, since no thread waits or the end was asked for before. It makes only
+   calls that a handler may make. */
 int port_link_time_end(void)
 {
 	int pipe_end = port_link_time_pipe[1];
@@ -304,11 +247,10 @@ int port_link_time_end(void)
 	return write(pipe_end, &byte, 1) == 1;
 }
 
-/* called by port/link/start.cpp's end of a run, after the exit-time
-   functions and the C library's streams: when a signal from outside asked
-   the run's end, the process ends by that signal, its action the default
-   (on the thread that called exit, where every signal is blocked: the
-   signal is let in here). Returns only when no signal asked the end. */
+/* The last step of start.cpp's end of the run. Where a signal from outside asked for the
+   end, also one that came while the run was ending by itself, the process ends by that
+   signal, so that whoever started it sees what any program shows (a shell's 130 after
+   Ctrl+C). Returns only where no signal did. */
 void port_link_signal_end(void)
 {
 	int signal_number = port_link_signal_asked;
@@ -323,10 +265,9 @@ void port_link_signal_end(void)
 	sigemptyset(&one);
 	sigaddset(&one, signal_number);
 	raise(signal_number);
+	/* the thread that ends the run blocks the signal: it comes now */
 	pthread_sigmask(SIG_UNBLOCK, &one, 0);
-	/* the signal has ended the process; should it not have, the status a
-	   shell gives a program that signal ended */
-	_exit(128 + signal_number);
+	_exit(PORT_LINK_SIGNAL_STATUS + signal_number);
 }
 
 #endif

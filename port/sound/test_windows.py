@@ -1,4 +1,4 @@
-"""Programs of the sound test for Windows, run under Wine. Wine's own sound drivers are off, so nothing can play here."""
+"""Build the Windows sound tests and run them under Wine with its sound drivers disabled."""
 import argparse
 import itertools
 import subprocess
@@ -14,8 +14,8 @@ LINUX_FILES = ("alsa", "pulse")
 
 
 class WindowsBench:
-    """The Bench of test_build.py for Windows: the device's files with the runtime's host layer and start-up, and beside
-    them the stand-in of the system's sound libraries and of its music decoder in one DLL"""
+    """What Bench in test_bench.py is for Linux, for Windows. Link the device with the runtime's host layer
+    and startup code. One DLL stands in for the system's sound libraries and music decoder."""
     system = "windows"
     outputs = ("windows",)
     drive = "Z:"
@@ -52,7 +52,7 @@ class WindowsBench:
         return p
 
     def build(self, command):
-        """Runs a compiler or a linker, of which any word is an error"""
+        """Run the compiler or linker. Treat a nonzero exit or any nonblank stderr output as an error."""
         p = self.tool(command)
         if p.returncode or p.stderr.strip():
             raise RuntimeError(" ".join(map(str, command[:1] + command[-3:])) + ": " + (p.stdout + p.stderr)[-3000:])
@@ -64,13 +64,15 @@ class WindowsBench:
         return made
 
     def program(self, name, files=None, wrap=()):
-        """Builds NAME.c with the whole device, or with FILES of it alone. WRAP: the calls that it stands in front of"""
+        """Link NAME.c with all device sources or just those named in FILES, excluding Linux outputs.
+        WRAP names the calls to intercept. Build even if Wine is unavailable, then report NotRun."""
         if name not in self.programs:
             if files is None:
                 files = [path.stem for path in sorted(SOUND.glob("*.c")) if "_test" not in path.stem]
             objects = [self.compile(f"port/sound/{file}.c") for file in [*files, name] if file not in LINUX_FILES]
             made = self.folder / (name + ".exe")
-            self.build([self.tools["lld"]] + probe.WINDOWS_LINK_FLAGS + [f"/ENTRY:{probe.WINDOWS_ENTRY}", f"/OUT:{made}"] +
+            self.build([self.tools["lld"]] + probe.WINDOWS_LINK_FLAGS +
+                       [f"/ENTRY:{probe.WINDOWS_ENTRY}", f"/OUT:{made}"] +
                        ["/WRAP:" + call for call in wrap] +
                        objects + self.host_layer + self.start_up + self.libraries)
             self.programs[name] = made
@@ -78,7 +80,7 @@ class WindowsBench:
             raise NotRun("built, but " + self.no_wine)
 
     def settings(self, **own):
-        """A run's settings: the stand-ins and the run's own, of which None takes one away"""
+        """Return the test environment with the stand-ins selected. OWN overrides settings or removes them with None."""
         every = {**test_settings.fresh(windows=True), **NO_DRIVER, "WINEDEBUG": "-all", "LC_ALL": "C",
                  "HALO2_PORT_GAMEPADS": "0", "HALO2_PORT_SOUND_OUTPUT": "windows",
                  "HALO2_PORT_SOUND_WINDOWS_LIBRARY": WINDOWS_STAND_IN,
@@ -88,5 +90,5 @@ class WindowsBench:
 
     def start(self, name, arguments, **settings):
         """Starts a program, which goes on while others are checked"""
-        return Started([self.wine, self.programs[name], *arguments], self.folder, f"{name}-{next(self.numbers)}", settings,
-                       self.settings, self.log, self.drive)
+        return Started([self.wine, self.programs[name], *arguments], self.folder,
+                       f"{name}-{next(self.numbers)}", settings, self.settings, self.log, self.drive)

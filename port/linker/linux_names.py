@@ -1,24 +1,21 @@
-"""The bridge of a link with Linux names (GCC's, or clang's linux target).
+"""Connect game objects built with GCC or clang's Linux target to the port's Microsoft-named definitions.
 
-Such a link's game objects name a library call plainly, or as Linux spells a C++ function, and the port's own code, written for
-the port's compiler, defines the call under its Microsoft name only (_GetTickCount@0, ?function@@YG...). The bridge is an
-object of jumps from the one name to the other. A jump changes nothing a call passes or returns, so it is right exactly when
-caller and definition agree on the calling convention and the bytes of arguments: each name is first checked with the link's
-own compiler, in a unit that includes a game file that calls it.
+The bridge object supplies jumps between names for the same function. A jump leaves arguments and
+results untouched. Where the names alone cannot establish a match, the compiler checks the declaration
+in a game file that uses it.
 
-Beside the functions the bridge gives
+The bridge also handles four special cases.
 
-- a constructor's or destructor's complete-object variant (C1, D1) where only its base-object one (C2, D2) is emitted, or the
-  other way round: the two are one function unless a class has a virtual base, and none of the game's has;
-- a class whose table of virtual functions the port writes under its Microsoft name the table the game's objects name: two
-  words the game never reads, then a jump a slot through the port's;
-- the port's name of a datum the Linux one, in every copy of the objects (Renames.data), checked by its size;
-- the other way round, a plain C++ function the port's code calls by its Microsoft name the function the game's objects call,
-  so that a block the game allocated is released by the same library; a definition of the port's under that name steps aside
-  (Renames.local).
+- A missing constructor or destructor variant can jump to the other variant if the source has no
+  virtual bases. C1 and D1 are the complete-object variants, C2 and D2 the base-object variants.
+- A Linux virtual function table starts with two unused words. Each slot jumps through the
+  corresponding slot in the port's table.
+- Data symbols take their Linux names in the object copies (Renames.data).
+- A Microsoft-named C++ call from the port can jump to the function the game uses. This lets both
+  use the same library to allocate and release memory. A competing port definition becomes local
+  to its object (Renames.local).
 
-A name the PC's library or the compiler's helpers define is left to them. linux-names.tsv lists every candidate and why it was
-bridged or was not."""
+Leave the game's runtime and compiler helper calls to the host. Record the decisions in linux-names.tsv."""
 
 import collections
 import concurrent.futures
@@ -40,9 +37,10 @@ MS_TABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)@@6B@$")     # a plain class's t
 
 
 def abi_check_templates():
-    """C++98, which GCC's command reads too, that classifies a function type: port_cc (CC_NAMES), port_bytes (its arguments,
-    each rounded up to 4, a member's object with them; a reference counts as a pointer) and port_aggregate (whether it
-    returns a class or union)."""
+    """Generate C++98 templates that classify function types for the compiler checks.
+    port_cc gives the calling convention (CC_NAMES). port_bytes counts argument bytes, rounding
+    each argument up to a multiple of four and counting references and the implicit object as pointers.
+    port_aggregate tells whether the result is a class or union."""
     out = ["namespace port_link_abi {",
            "template <class T> struct slot { enum { size = (sizeof(T) + 3) & ~3 }; };",
            "template <class T> struct slot<T &> { enum { size = 4 }; };",
@@ -143,9 +141,14 @@ class Candidate:
 
 
 class Bridge:
-    """One link's bridge: rows, linux-names.tsv's by name; jumps, [(name, where to)] in the object's order; tables, [(the Linux
-    name of a class's table, the port's, its slots)]; data, {Microsoft name of a datum: its Linux name}; aside, {port object:
-    the Microsoft names whose definitions step aside}; made, the object, once it is assembled."""
+    """Collect one link's decisions and generate its bridge object.
+
+    rows    Report rows keyed by symbol name.
+    jumps   (entry name, target name) pairs in assembly order.
+    tables  (Linux table name, Microsoft table name, slot count) triples.
+    data    Microsoft data names mapped to Linux names.
+    aside   Microsoft definitions to make local, grouped by port object.
+    made    The build record for the assembled object, or None."""
 
     def __init__(self, args, compile_cmd, out, built, port_built, tables, host, jobs):
         self.args, self.compile_cmd, self.out, self.jobs, self.host = args, compile_cmd, out, jobs, host
@@ -155,7 +158,8 @@ class Bridge:
         self.port_file = dict((r["object"], r["file"]) for r in port_built)
         self.rows, self.jumps, self.tables, self.refused_tables = {}, [], [], []
         self.data, self.aside, self.made, self.units = {}, collections.defaultdict(set), None, []
-        self.backed, self.backed_data = set(), set()    # the Microsoft names bridged to the game's
+        # Reverse-direction report rows. backed_data includes globals refused because their sizes differ.
+        self.backed, self.backed_data = set(), set()
         self.read_names()
 
     def read_names(self):
@@ -282,8 +286,9 @@ class Bridge:
         return units
 
     def check_unit(self, unit):
-        """{candidate: (the game file, [convention, bytes, returns a class or union]) or (the game file, why not)} of one unit.
-        A candidate whose line the compiler refuses is left out of the next try."""
+        """Check a batch of candidates against one game file.
+        Map each candidate to (file, four values from write_check) or (file, reason for failure).
+        Retry without candidates whose generated lines caused compiler errors."""
         file, wanted = unit
         source = self.folder / ("check-%s.cpp" % stem_of(file))
         listing, log = source.with_suffix(".s"), source.with_suffix(".log")
@@ -296,7 +301,9 @@ class Bridge:
             if p.returncode == 0:
                 answers.update(self.read_check(listing, file, left))
                 break
-            refused = dict((line_of[int(e.group("line"))], e.group("msg").strip()) for e in reversed(list(ERROR_RE.finditer(p.stderr)))
+            # Read errors backwards so each candidate keeps its first diagnostic.
+            refused = dict((line_of[int(e.group("line"))], e.group("msg").strip())
+                           for e in reversed(list(ERROR_RE.finditer(p.stderr)))
                            if os.path.basename(e.group("file")) == source.name and int(e.group("line")) in line_of)
             if not refused:
                 answers.update((c, (file, first_error(p.stderr)[2])) for c in left)
@@ -310,8 +317,9 @@ class Bridge:
         return answers
 
     def write_check(self, source, file, wanted):
-        """Writes a unit that has the compiler lay down, for each candidate, four numbers: its convention, its bytes, whether it
-        returns a class, and 1. Returns {line: candidate}."""
+        """Write one four-integer array per candidate. Return the map from source lines to candidates.
+        Functions give [calling convention, argument bytes, returns a class or union, 1].
+        Data gives [5, sizeof the variable, 0, 1]."""
         lines = ["/* generated by port/link.py: the calls this game file makes that the bridge",
                  "   would carry, classified as the file declares them */",
                  '#include "%s"' % os.path.relpath(ROOT / file, self.folder), abi_check_templates()]
@@ -350,6 +358,9 @@ class Bridge:
                 self.settle(c, *answers[c])
 
     def settle(self, c, file, answer):
+        """Compare the compiler's answer with the port definition and record the decision.
+        Match C calls by convention and argument bytes, data by size, and C++ calls by convention
+        after candidates() has matched their signatures."""
         if isinstance(answer, str):
             to = c.to or ", ".join(form[0] for form in self.c_forms.get(c.name, ()))
             self.rows[c.name] = Row(c.name, c.plain, to, checked_in=file, answer=answer,
@@ -407,9 +418,9 @@ class Bridge:
     # ---- the other way round: what only the port's own code names, by a Microsoft name
 
     def find_functions_back(self):
-        """A plain __cdecl C++ function that the port's code calls and nothing defines, or that a port object defines although
-        no game object names it, goes to the function the game's objects call for it: the port's own definition for the game
-        (GAME_RUNTIME_PREFIX) where there is one, else the PC's."""
+        """Match Microsoft __cdecl C++ names to the functions the game calls.
+        Consider unresolved port references and port definitions the game never names.
+        Prefer the game's runtime implementation (GAME_RUNTIME_PREFIX), then the host's."""
         twins = collections.defaultdict(list)
         for obj in sorted(self.port_objects):
             for name, kind, _ in self.symbols.get(obj, ()):
@@ -495,7 +506,8 @@ class Bridge:
         return "\n".join(lines + ['\t.section\t.note.GNU-stack,"",@progbits']) + "\n"
 
     def assemble(self):
-        """Makes the object. Where it does not assemble nothing is bridged, and no definition steps aside."""
+        """Assemble the bridge object. On failure, discard the jumps, keep port definitions visible
+        and mark successful rows as refused. The data rename map is separate and stays intact."""
         source, made = self.folder / "linux-names.s", self.folder / "linux-names.o"
         source.write_text(self.assembly())
         command = (["gcc", "-m32"] if self.args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + \

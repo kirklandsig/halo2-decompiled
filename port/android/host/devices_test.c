@@ -1,5 +1,5 @@
-/* The app, its window backend and the real input slots. The stand-ins
-   fit the frame and keep a presentation busy during removal. */
+/* Test the app's window and gamepad slots without Android devices.
+   A stand-in keeps a frame in flight while the app removes the window. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "../../runtime/runtime.h"
@@ -8,7 +8,6 @@
 #include <assert.h>
 #include <stdatomic.h>
 #include <stdlib.h>
-#include <string.h>
 #include <unistd.h>
 
 struct port_session *session;
@@ -42,12 +41,22 @@ void port_unload(void) {}
 
 struct ANativeWindow { int refs, width, height; };
 static struct port_window_picture place;
-static atomic_int drawing, removed;
+static atomic_int drawing, detaching, removed;
 static int closes;
 
 void ANativeWindow_acquire(struct ANativeWindow *window) { window->refs++; }
-void ANativeWindow_release(struct ANativeWindow *window) { assert(!drawing); window->refs--; }
-void port_surface_close(void) { assert(!drawing); closes++; }
+void ANativeWindow_release(struct ANativeWindow *window)
+{
+	assert(!drawing);
+	window->refs--;
+}
+
+void port_surface_close(void)
+{
+	assert(!drawing);
+	closes++;
+}
+
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame)
 {
 	assert(window->refs == 1);
@@ -56,6 +65,10 @@ int port_surface_present(struct ANativeWindow *window, const struct port_frame *
 	unsigned across, down;
 	assert(frame->fit(frame, window->width, window->height, &across, &down) == PORT_WINDOW_NEAREST);
 	drawing = 1;
+	/* Give the other thread time to call port_window(NULL).
+	   It must wait for this frame to finish. */
+	while (!detaching)
+		usleep(1000);
 	usleep(50000);
 	assert(!removed);
 	drawing = 0;
@@ -83,11 +96,14 @@ static void window_test(void)
 	assert(!pthread_create(&thread, NULL, draw, NULL));
 	while (!drawing)
 		usleep(1000);
+	detaching = 1;
 	port_window(NULL);
 	removed = 1;
 	assert(!pthread_join(thread, NULL));
 	assert(!wide.refs && closes == 1 && !picture());
 	assert(place.x == 1 && place.y == 0 && place.width == 4 && place.height == 4);
+
+	/* Replace the wide window with a tall one while both exist. */
 	removed = 0;
 	port_window(&wide);
 	port_window(&tall);
@@ -104,6 +120,9 @@ int main(void)
 	while (port_status().state != PORT_RUNNING)
 		usleep(1000);
 	window_test();
+
+	/* The app supplies four pads and an out-of-range slot.
+	   The game sees no pads until the setting allows them. */
 	DWORD added, gone;
 	setenv("HALO2_PORT_GAMEPADS", "0", 1);
 	struct port_pad_state state = {.buttons = 16, .analog = {0, 0, 255, 0, 0, 0, 1, 201}, .left_x = -1234};
@@ -129,6 +148,7 @@ int main(void)
 	assert(XGetDeviceChanges(XDEVICE_TYPE_GAMEPAD, &added, &gone) && !added && gone == 8);
 	assert(!port_rumble(3).left && XInputGetState(device, &got));
 	XInputClose(device);
+	/* A film tap lasts until the next state read on slot zero. */
 	device = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, 0, NULL);
 	assert(device && !port_film(1));
 	port_gamepad_film(1);
@@ -146,6 +166,9 @@ int main(void)
 	puts("PASS a tap presses A once during a film and never carries over");
 	assert(!port_stop());
 	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
+
+	/* With a failed worker, stop must time out and a new start
+	   must fail until the old game thread exits. */
 	stalled = 1;
 	assert(!port_start(NULL, 0));
 	while (port_status().state != PORT_RUNNING)

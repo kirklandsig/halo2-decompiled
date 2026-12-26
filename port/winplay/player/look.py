@@ -1,28 +1,27 @@
-"""port/winplay/player/look.py: how the game turns the look stick into a turn of the view.
+"""Read the game's look-stick settings for the turn calculations in port/play/driver/look.py.
 
-The rule is the game's own, and port/play's driver has it (port/play/driver/look.py): which push turns the view by so many
-degrees, by the settings of the going game. Here those settings are read the way this harness reads. Where they cannot be, a
-turn with the stick right over is known by its first reads (fast_weight())."""
+When the settings are unavailable, estimate turns at full deflection from the initial turn rate
+and the number of stick reads."""
 
 import os
 
 from winplay.paths import PLAY, load_script
 
 game_look = load_script("play_driver_look", os.path.join(PLAY, "driver", "look.py"))
-KINDS = {"2": "i16", "float2": "f32x2", "float3": "f32x3", "float4": "f32x4"}   # that file's word for a kind, and this harness's
+# Map the play driver's memory types to winplay's watch types.
+KINDS = {"2": "i16", "float2": "f32x2", "float3": "f32x3", "float4": "f32x4"}
 
 
 def our_spec(place):
-    """A place of the game's memory as that file writes it, as a watch's spec here."""
+    """Convert a play driver memory specification to a winplay watch specification."""
     at, kind = place.rsplit(":", 1)
     return "%s:%s" % (at, KINDS[kind])
 
 
-# where the first player looks (the turn and the up-down angle, in radians): the stick moves it at each of the game's steps,
-# while the camera follows with a frame that is drawn, and looks some degrees higher; and how long each axis has been held past
-# its threshold
+# LOOK_VIEW gives the player's yaw and pitch in radians. The camera can lag behind and look higher.
+# LOOK_HELD gives the time each stick axis has spent past its threshold.
 LOOK_VIEW, LOOK_HELD = our_spec(game_look.VIEW), our_spec(game_look.HELD)
-# A turn with the stick right over grows faster than its length: the reads after the FIRST count LATE times
+# At full deflection, each read after FAST_FIRST counts as FAST_LATE reads at the initial speed.
 FAST_FIRST, FAST_LATE = 5, 2.1
 
 
@@ -53,8 +52,9 @@ def fast_reads(want, rate):
 
 
 def fast_turned(got, want, reads, rate):
-    """How far such a turn went, by the angle GOT between the views before and after it: the long way round when it ends on
-    the side WANT is not and that is no more than twice what RATE says."""
+    """Estimate the unsigned turn in degrees. GOT is the signed shortest angle between the two views.
+    If it points opposite to WANT, use the longer arc when it is at most twice the turn predicted
+    from READS and the initial RATE in degrees per read."""
     if (got > 0) == (want > 0) or 360.0 - abs(got) > 2.0 * rate * fast_weight(reads):
         return abs(got)
     return 360.0 - abs(got)

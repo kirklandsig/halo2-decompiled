@@ -8,7 +8,7 @@ top of the tree, with Python 3 and clang:
     python3 port/window/test.py --only keys,screen   # these runs or parts alone, with what they need
     python3 port/window/test.py --frame-file FILE    # also show a frame file of the graphics device
 
-README.md ("Tests") has a table of the modes, and each one's function in window_test.cpp says what it does. No window ever
+README.md ("Tests") has a table of the modes, and each one's function in the parts of window_test.cpp says what it does. No window ever
 reaches a display: every run has the window library's off-screen or dummy driver, no display named in its environment and a
 fresh runtime folder. Without the 32-bit window library the modes that need it are reported as skipped and the rest must pass.
 Output: build/port/window/ (the objects, the programs, each mode's output, summary.txt)."""
@@ -47,7 +47,7 @@ LIBRARY = "libSDL2-2.0.so.0"
 # the library's names, none of which an object may import: window_library.c
 # loads the library where it is there
 LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+)(?:@\d+)?$")
-# the system's calls that window_system.c looks up while it runs, all of them
+# the system's calls that window_system_calls.c looks up while it runs, all of them
 # newer than the oldest Windows the program starts on: every other one is
 # imported (a name kept as text is what a virus scanner stops at)
 LOOKED_UP = {"SetProcessDpiAwarenessContext", "GetDpiForWindow", "GetDpiForSystem", "AdjustWindowRectExForDpi"}
@@ -169,7 +169,7 @@ def window_sources():
 
 
 def window_files(*without):
-    """the same for a compiler's command, but for these: a test that has them in a file of its own, or another system's"""
+    """the same for a compiler's command, but for these, which a test has in a file of its own"""
     return ["port/window/" + p.name for p in window_sources() if p.name not in without]
 
 
@@ -430,7 +430,7 @@ RATE_NOTE_RE = re.compile(r"^NOTE rate: frames (\d+) to (\d+) took (\d+) us by t
 RATE_SLACK = 0.25
 SUMMARY_NOTE_RE = re.compile(r"^NOTE summary: frame (\d+) rule (\d+) size (\d+) x (\d+) pause (\d+) us")
 SUMMARY_RULES = {
-    # each rule's blue, green and red at a pixel (window_test.cpp, summary_frame)
+    # each rule's blue, green and red at a pixel (window_test_counts.h, summary_frame)
     0: lambda x, y: (0, 0, 0),
     1: lambda x, y: (1 if (x, y) == (5, 7) else 0, 0, 0),
     2: lambda x, y: ((x * 3 + y) & 255, (x ^ y) & 255, (x * y) & 255),
@@ -517,7 +517,7 @@ def rate_checks(out, err):
 
 
 def lost_run(exe, driver, log):
-    """the renderer's device lost for a while (window_test.cpp's lost mode),
+    """the renderer's device lost for a while (window_test_picture.h, mode_lost),
     through the window library behind window_test_lost.c"""
     if not asked_for("lost"):
         return []
@@ -550,10 +550,10 @@ def made_up_runs(window_objs, log):
         "map": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_MAP, "port/window/window_map.c"],
         "room": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_ROOM, "port/window/window_room.c"],
         "walk": RUNTIME_CC + ["-std=gnu99", "-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_WALK] +
-        window_files("window.c", "window_library.c", "window_system.c"),
+        window_files("window.c", "window_library.c"),
         "library_walk": RUNTIME_CC + ["-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_LIBRARY_WALK] +
         window_objs + ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
-        "library_threads": detector + ["port/window/" + TEST_LIBRARY] + window_files("window_system.c") +
+        "library_threads": detector + ["port/window/" + TEST_LIBRARY] + window_files() +
         ["-D%s=__wrap_%s" % (name, name) for name in TEST_LIBRARY_WRAPPED],
         "system_threads": detector + ["port/window/" + TEST_SYSTEM]}
     runs = [("made-up-library", "library", []), ("made-up-map", "map", [str(OUT / "map.txt")])]
@@ -649,6 +649,11 @@ def screen_checks(window_objs, win_objs, checks):
                       for s in symbols(obj, False, weak=False) if not s.lstrip("_").startswith("port_window_")})
     checks.append(("PASS" if not foreign else "FAIL", "screen",
                    "every name the window defines begins with port_window_ (others: %s)" % (", ".join(foreign) or "none")))
+    # (a sign in a name is the compiler's: its texts, its numbers, its weak names)
+    foreign = sorted({s.lstrip("_") for obj in win_objs if os.path.exists(obj) for s in symbols(obj, False, weak=False)
+                      if not re.match(r"port_(window_|system(_|$))|.*[^\w]", s.lstrip("_"))})
+    checks.append(("PASS" if not foreign else "FAIL", "screen", "and in the Windows program with that or with port_system "
+                   "(others: %s)" % (", ".join(foreign) or "none")))
 
 
 def fallback_runs(exe, log, checks):
@@ -874,6 +879,9 @@ def aim_runs(exe, log, checks):
     checks += c
     c, out, err = run_mode(exe, "beside-first", ["beside-first"], dict(extra, HALO2_PORT_WINDOW_PLAYER="first"), log)
     checks += c
+    c, out, err = run_mode(exe, "beside-four", ["beside-four"], extra, log)
+    said = [line for line in window_lines(err) if "the last one and the keyboard are one player's" in line]
+    checks += c + [("PASS" if len(said) == 1 else "FAIL", "beside-four", "one line says whose the keyboard is (%d)" % len(said))]
 
 
 def cost_runs(exe, log, checks, notes):

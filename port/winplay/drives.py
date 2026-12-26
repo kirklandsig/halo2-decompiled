@@ -1,8 +1,7 @@
-"""port/winplay/drives.py: the folders a run's drives are, the saves kept from them, and what is left when a run is over.
+"""port/winplay/drives.py: manage a run's temporary drives and the saves kept between runs.
 
-The game writes to drives of its own under the run's folder: its cache of the maps, its saved games and the player's profile.
-They hold copies of the user's data, so they are deleted when a run ends. The user's own files are only read; their counts,
-sizes and times are taken before a run and after it to show that."""
+The run's writable drives hold copies of maps, saved games and the player's profile. The harness removes these
+drives after the run and compares file counts, sizes and modification times to check the user's original data."""
 
 import os
 import shutil
@@ -27,7 +26,7 @@ def saves_folder(out, name):
 # ---- what a run may not change, and what it left
 
 def file_state(path):
-    """A file's size and change time, or None. Nothing it holds is read."""
+    """Return (size in bytes, modification time in nanoseconds) without reading the contents, or None on error."""
     try:
         st = os.stat(path)
     except OSError:
@@ -55,8 +54,8 @@ def drive_counts(root):
 # ---- the drive with the player's executable beside the data
 
 def make_side(side, data, xbe):
-    """The d: folder of a run with --xbe-beside: two links, the data's maps folder and the player's executable under its own
-    name, so that no byte of either is copied and nothing is written to the data's folder."""
+    """Build drive d: for --xbe-beside with links to the maps folder and the player's executable.
+    This puts them side by side without copying either or writing to the data folder."""
     drop_side(side)
     os.makedirs(side)
     os.symlink(os.path.join(data, "maps"), os.path.join(side, "maps"))
@@ -64,7 +63,7 @@ def make_side(side, data, xbe):
 
 
 def drop_side(side):
-    """That folder taken away again: its links, never what they point at, and the empty folder. Whether it was."""
+    """Remove the links in SIDE without following them. Return True if the folder itself is then removed."""
     if os.path.islink(side) or not os.path.isdir(side):
         return False
     for name in os.listdir(side):
@@ -78,8 +77,8 @@ def drop_side(side):
 
 
 def clean(out_root=OUT):
-    """Every kept frame, scratch folder and kept save under build/winplay deleted; reports, tables and logs stay, and so does
-    the Wine prefix. How many folders."""
+    """Delete kept frames, scratch folders and saves under OUT_ROOT. Return the number of folders removed.
+    Keep reports, tables, logs and the Wine prefix."""
     folders, sides = [os.path.join(out_root, SAVES_FOLDER)], 0
     for name in sorted(os.listdir(out_root)) if os.path.isdir(out_root) else ():
         run = os.path.join(out_root, name)

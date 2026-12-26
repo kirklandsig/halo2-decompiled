@@ -1,10 +1,10 @@
 /* port/longrun/host/stand_in_pads.c: gamepads that can be pulled out and put back with nobody there.
 
-   The runtime's Linux backend (port/runtime/gamepad_evdev.c) reads the kernel's event devices. A test cannot make one
-   without the right to, but it can make a terminal pair, whose far end is a character device too and ends its stream
-   when the near end is closed, as a gamepad's does when its cable is pulled. What a terminal cannot do is answer the
-   backend's questions about buttons and axes. This library, loaded ahead of the C library's (LD_PRELOAD), answers them
-   for terminals alone; every other call goes on to the C library.
+   The runtime's Linux backend (port/runtime/gamepad_evdev.c) reads the kernel's event devices. A test may not make one,
+   but it can make a terminal pair, whose far end is a character device too and ends its stream when the near end is
+   closed, as a gamepad's does when its cable is pulled. What a terminal cannot do is answer the backend's questions
+   about buttons and axes. This library, loaded ahead of the C library (LD_PRELOAD), answers them for terminals alone;
+   every other call goes on to the C library.
 
    pads.py makes the terminals, links them into the folder the backend searches (HALO2_PORT_INPUT_DIR) and writes the
    events. A file there called "who-N" holds the address of the pad on terminal N, so that a pad put back is known, and
@@ -31,8 +31,9 @@ static int terminal(int fd, struct stat *status)
 	return fstat(fd, status) == 0 && S_ISCHR(status->st_mode) && major(status->st_rdev) >= 136 && major(status->st_rdev) <= 143;
 }
 
-/* the address of the pad on a terminal, from its file; 0 when there is none, or the terminal is not the one of the file */
-static int address(const struct stat *status, char *line, int size)
+/* reads the address of the pad on a terminal from its file, into line; 0 when there is no file, or when it was written
+   for a terminal made at another time */
+static int read_address(const struct stat *status, char *line, int size)
 {
 	char path[1024];
 	const char *folder = getenv("HALO2_PORT_INPUT_DIR");
@@ -57,6 +58,10 @@ static void set(unsigned char *bits, unsigned size, unsigned bit)
 		bits[bit / 8] |= (unsigned char)(1u << bit % 8);
 }
 
+/* the questions' numbers: what a device has, one for each kind of event; then an axis's range, one for each axis */
+#define FIRST_KIND_QUESTION _IOC_NR(EVIOCGBIT(0, 0))
+#define FIRST_AXIS_QUESTION _IOC_NR(EVIOCGABS(0))
+
 /* the answer to one of the backend's questions: a byte count or 0, or -1 for one a pad does not know */
 static int answer(const char *who, unsigned long request, void *out)
 {
@@ -65,15 +70,19 @@ static int answer(const char *who, unsigned long request, void *out)
 	unsigned kind = _IOC_NR(request), size = _IOC_SIZE(request), i;
 	if (_IOC_TYPE(request) != 'E' || _IOC_DIR(request) != _IOC_READ)
 		return -1;
-	if (kind >= 0x40 && kind < 0x80)
+
+	/* an axis's range: the directional pad's, a trigger's, a stick's */
+	if (kind >= FIRST_AXIS_QUESTION && kind < FIRST_AXIS_QUESTION + ABS_CNT)
 	{
 		struct input_absinfo *info = out;
-		unsigned axis = kind - 0x40;
+		unsigned axis = kind - FIRST_AXIS_QUESTION;
 		memset(info, 0, sizeof(*info));
 		info->minimum = axis == ABS_HAT0X || axis == ABS_HAT0Y ? -1 : axis == ABS_Z || axis == ABS_RZ ? 0 : -32768;
 		info->maximum = axis == ABS_HAT0X || axis == ABS_HAT0Y ? 1 : axis == ABS_Z || axis == ABS_RZ ? 255 : 32767;
 		return 0;
 	}
+
+	/* who it is */
 	memset(out, 0, size);
 	if (kind == _IOC_NR(EVIOCGID))
 	{
@@ -87,6 +96,8 @@ static int answer(const char *who, unsigned long request, void *out)
 		return snprintf(out, size, "stand-in pad");
 	if (kind == _IOC_NR(EVIOCGUNIQ(0)))
 		return snprintf(out, size, "%s", who);
+
+	/* what it has: a bit for each button and each axis */
 	if (kind == _IOC_NR(EVIOCGBIT(EV_KEY, 0)))
 	{
 		for (i = 0; i < sizeof(keys) / sizeof(keys[0]); i++)
@@ -99,8 +110,9 @@ static int answer(const char *who, unsigned long request, void *out)
 			set(out, size, axes[i]);
 		return (int)size;
 	}
-	/* nothing held, no motors */
-	return kind == _IOC_NR(EVIOCGKEY(0)) || (kind >= 0x20 && kind < 0x40) ? (int)size : -1;
+
+	/* nothing is held, and of the other kinds of events (motors among them) it has none */
+	return kind == _IOC_NR(EVIOCGKEY(0)) || (kind >= FIRST_KIND_QUESTION && kind < FIRST_AXIS_QUESTION) ? (int)size : -1;
 }
 
 typedef int (*ioctl_call)(int fd, unsigned long request, ...);
@@ -110,7 +122,7 @@ static int asked(const char *name, int fd, unsigned long request, void *argument
 	struct stat status;
 	char who[64] = "";
 	if (_IOC_TYPE(request) == 'E' && terminal(fd, &status))
-		return address(&status, who, sizeof(who)) ? answer(who, request, argument) : -1;
+		return read_address(&status, who, sizeof(who)) ? answer(who, request, argument) : -1;
 	return ((ioctl_call)dlsym(RTLD_NEXT, name))(fd, request, argument);
 }
 

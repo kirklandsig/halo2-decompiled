@@ -1,18 +1,9 @@
-/* port/graphics/host/program_test.c: the vertex stage (graphics_program.c) on random vertex programs, a host C
-   test of test.py's.
-
-   A program is random instruction words: every vector operation the stage knows (0 to 13), every scalar one
-   (0 to 7), random operands, swizzles, negations, temporaries and masks, constants indexed by the address
-   register. The constants and the inputs are random too, NaNs and zeros of both signs, infinities and tiny
-   values among them. With the vertex plan's check on (HALO2_PORT_VERTEX_PLAN=check, set here) the stage itself
-   holds every vertex against the words' interpreter, bit for bit (port_program_check_counts).
-
-   The programs run four vertices at once, one at a time, in blocks of 1 to 16, by the loops over the plan and
-   by their own code, and each way is held against the others too. As no comparison of the runners finds a rule
-   all of them have wrong, some programs are written out by hand, their results known from the public
-   descriptions of the vertex programs alone (test_known).
-
-   Each check prints "PASS program <what>" or "FAIL program <what>", each way a line of its counts. */
+/* port/graphics/host/program_test.c: the vertex stage (graphics_program.c) on random vertex programs: every way it can
+   run a program gives the same bits. The stage itself holds each vertex against the plain interpreter of the program's
+   words (HALO2_PORT_VERTEX_PLAN=check, set here). This test holds the ways against each other: a vertex alone, four at
+   once, and blocks of 1 to 16, by the loops over the plan and by the program's own code. A rule that all of them had
+   wrong would not show so: for that some programs are written by hand, with the results that the public descriptions of
+   vertex programs give (test_known). */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -25,16 +16,16 @@
 #define TEST_NAME "program"
 #include "host_test.h"
 
-/* the programs and their runs (fixed seeds: every run the same) */
-#define TEST_PROGRAMS 4000
-#define TEST_ROUNDS 4
-/* threes of programs loaded in turn */
-#define TEST_TURNS 500
+#define TEST_PROGRAMS 4000               /* random programs (the seeds are fixed: every run has the same) */
+#define TEST_ROUNDS 4                    /* the runs of each, on other vertices */
+#define TEST_TURNS 500                   /* threes of programs loaded in turn (test_turns) */
 
-/* 1 while the values are whole or broken numbers of
-   everyday size alone, which seldom come to one that is none */
+/* 1 while test_value gives everyday numbers alone, -10 to 10: with the others most results soon are no number, and one
+   that differs would not show */
 static int test_plain;
 
+/* a random value: an everyday number ten times in sixteen, else any bits at all, an infinity, no number, or one that a
+   rule turns on (a zero of either sign, 1, a tiny or a large one) */
 static float test_value(void)
 {
 	static float const special[] = { 0.0f, -0.0f, 1.0f, -1.0f, 0.5f, 2.0f, 1e-40f, -1e-40f, 1e30f, -1e30f,
@@ -44,7 +35,7 @@ static float test_value(void)
 	switch (test_plain ? 15 : test_next() % 16)
 	{
 	case 0:
-		/* any bits, NaNs of both signs among them */
+		/* any bits, NaNs of either sign among them */
 		w = test_next();
 		memcpy(&f, &w, sizeof(f));
 		return f;
@@ -56,28 +47,38 @@ static float test_value(void)
 	}
 }
 
-/* one instruction in the fields graphics_program.c decodes. An operand
-   is its kind (1 a temporary, 2 the input, 3 the constant), its number and
-   its swizzle (two bits a part, 0x1b as it is) */
+/* ---- programs written by hand ---- */
+
+/* the operations they use, by the numbers an instruction has for them: one of the vector ones and one of the scalar */
+enum { NO_OPERATION = 0, MOVE = 1, MULTIPLY = 2, MULTIPLY_ADD = 4, DOT_3 = 5, DOT_3_ADD = 6, DOT_4 = 7, LARGER = 10 };
+enum { SCALAR_MOVE = 1, RECIPROCAL = 2, INVERSE_ROOT = 4, POWER_OF_TWO = 5, LIGHTING = 7 };
+/* an operand: a temporary, the input or the constant, its number, and its swizzle (two bits a part) */
+enum { TEMPORARY = 1, INPUT = 2, CONSTANT = 3 };
+enum { AS_IT_IS = 0x1b, ALL_X = 0x00, ALL_Y = 0x55, ALL_W = 0xff, XZXZ = 0x22 };
 struct test_operand
 {
 	DWORD kind, number, swizzle;
 };
+/* one instruction in the fields graphics_program.c decodes. The vector operation takes A, B and C, the scalar one C.
+   The vector result goes to the temporary RESULT, the scalar one there too, or to temporary 1 beside a vector operation;
+   and one of the two (FROM_SCALAR) to an output. In a mask 8 is x and 1 is w */
 static void test_step(DWORD w[4], DWORD vector_op, DWORD scalar_op, DWORD constant, struct test_operand a,
 	struct test_operand b, struct test_operand c, DWORD result, DWORD vector_mask, DWORD scalar_mask, DWORD output,
 	DWORD output_mask, DWORD from_scalar, DWORD flags)
 {
-	DWORD const input = a.kind == 2 ? a.number : b.kind == 2 ? b.number : c.kind == 2 ? c.number : 0;
+	DWORD const input = a.kind == INPUT ? a.number : b.kind == INPUT ? b.number : c.kind == INPUT ? c.number : 0;
 	w[0] = 0;
 	w[1] = (scalar_op << 25) | (vector_op << 21) | (constant << 13) | (input << 9) | a.swizzle;
-	w[2] = ((a.kind == 1 ? a.number : 0) << 28) | (a.kind << 26) | (b.swizzle << 17) |
-		((b.kind == 1 ? b.number : 0) << 13) | (b.kind << 11) | (c.swizzle << 2) | ((c.kind == 1 ? c.number : 0) >> 2);
-	w[3] = ((c.kind == 1 ? c.number & 3 : 0) << 30) | (c.kind << 28) | (vector_mask << 24) | (result << 20) |
+	w[2] = ((a.kind == TEMPORARY ? a.number : 0) << 28) | (a.kind << 26) | (b.swizzle << 17) |
+		((b.kind == TEMPORARY ? b.number : 0) << 13) | (b.kind << 11) | (c.swizzle << 2) |
+		((c.kind == TEMPORARY ? c.number : 0) >> 2);
+	w[3] = ((c.kind == TEMPORARY ? c.number & 3 : 0) << 30) | (c.kind << 28) | (vector_mask << 24) | (result << 20) |
 		(scalar_mask << 16) | (output_mask << 12) | (1u << 11) | (output << 3) | (from_scalar << 2) | flags;
 }
 
-/* a program run in every way the stage has: alone, four at once, and in a
-   block of 16 by the rows' loops and by the program's own code; 1 where each vertex's position is the one given */
+/* A program of COUNT instructions run in every way the stage has, each vertex with the same two inputs. The ways: a
+   vertex alone (0), four at once (1), a block of 16 by the loops over the plan (2) and by the program's own code (3).
+   1 where each vertex's position is the one given */
 static int test_known(DWORD const *steps, DWORD count, float const input[2][4], float const expected[4])
 {
 	static DWORD words[1 + 4 * 32];
@@ -88,7 +89,7 @@ static int test_known(DWORD const *steps, DWORD count, float const input[2][4], 
 	int way, l, good = 1;
 	memcpy(words, steps, (1 + 4 * count) * sizeof(words[0]));
 	words[0] = count << 16;
-	words[4 * count] |= 1u;
+	words[4 * count] |= 1u;              /* (the last instruction) */
 	port_program_load(words, 0);
 	port_program_select(0);
 	for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
@@ -128,20 +129,21 @@ static void test_known_positions(void)
 {
 	static DWORD words[1 + 4 * 32];
 	static float const input[2][4] = { { 3.0f, 5.0f, 7.0f, 4.0f }, { 11.0f, 13.0f, 17.0f, 19.0f } };
-	struct test_operand const none = { 0, 0, 0x1b }, v0 = { 2, 0, 0x1b }, v1 = { 2, 1, 0x1b }, v0w = { 2, 0, 0xff },
-		r1w = { 1, 1, 0xff }, position = { 1, 12, 0x1b }, r2 = { 1, 2, 0x1b };
+	struct test_operand const none = { 0, 0, AS_IT_IS }, v0 = { INPUT, 0, AS_IT_IS }, v1 = { INPUT, 1, AS_IT_IS },
+		v0w = { INPUT, 0, ALL_W }, r1w = { TEMPORARY, 1, ALL_W }, position = { TEMPORARY, 12, AS_IT_IS },
+		r2 = { TEMPORARY, 2, AS_IT_IS };
 	/* a vector operation that writes output 0 alone, paired with a
 	   reciprocal (which goes to temporary 1 whatever temporary the
 	   instruction names, here 12): the position stands */
-	test_step(&words[1], 1, 0, 0, v1, none, none, 2, 0xf, 0, 0, 0, 0, 0);
-	test_step(&words[5], 1, 2, 0, v0, none, v0w, 12, 0, 0x1, 0, 0xf, 0, 0);
+	test_step(&words[1], MOVE, NO_OPERATION, 0, v1, none, none, 2, 0xf, 0, 0, 0, 0, 0);
+	test_step(&words[5], MOVE, RECIPROCAL, 0, v0, none, v0w, 12, 0, 0x1, 0, 0xf, 0, 0);
 	{
 		static float const expected[4] = { 3.0f, 5.0f, 7.0f, 4.0f };
 		test_check("an output 0 written by a vector operation stands where the reciprocal paired with it names "
 			"temporary 12 (it goes to temporary 1), in every way a vertex runs", test_known(words, 2, input, expected));
 	}
 	/* and the reciprocal is in temporary 1: the position times it */
-	test_step(&words[9], 2, 0, 0, position, r1w, none, 0, 0, 0, 0, 0xf, 0, 0);
+	test_step(&words[9], MULTIPLY, NO_OPERATION, 0, position, r1w, none, 0, 0, 0, 0, 0xf, 0, 0);
 	{
 		static float const expected[4] = { 0.75f, 1.25f, 1.75f, 1.0f };
 		test_check("the paired reciprocal is in temporary 1, and temporary 12 reads the position written to output 0",
@@ -149,22 +151,22 @@ static void test_known_positions(void)
 	}
 	/* one instruction writing the first three parts through temporary 12
 	   and the last through output 0 */
-	test_step(&words[5], 1, 0, 0, r2, none, none, 12, 0xe, 0, 0, 0x1, 0, 0);
+	test_step(&words[5], MOVE, NO_OPERATION, 0, r2, none, none, 12, 0xe, 0, 0, 0x1, 0, 0);
 	{
 		static float const expected[4] = { 11.0f, 13.0f, 17.0f, 19.0f };
 		test_check("an instruction that writes three parts of the position through temporary 12 and the fourth "
 			"through output 0 writes all four", test_known(words, 2, input, expected));
 	}
 	/* parts of it alone: the others keep what an earlier one wrote */
-	test_step(&words[5], 1, 0, 0, v0, none, none, 0, 0, 0, 0, 0xf, 0, 0);
-	test_step(&words[9], 1, 0, 0, r2, none, none, 12, 0x8, 0, 0, 0, 0, 0);
+	test_step(&words[5], MOVE, NO_OPERATION, 0, v0, none, none, 0, 0, 0, 0, 0xf, 0, 0);
+	test_step(&words[9], MOVE, NO_OPERATION, 0, r2, none, none, 12, 0x8, 0, 0, 0, 0, 0);
 	{
 		static float const expected[4] = { 11.0f, 5.0f, 7.0f, 4.0f };
 		test_check("a write to one part of temporary 12 keeps the others of the position",
 			test_known(words, 3, input, expected));
 	}
 	/* the scalar result to output 0's x, the vector one to temporary 12's */
-	test_step(&words[5], 1, 1, 0, r2, none, v0, 12, 0xc, 0, 0, 0x8, 1, 0);
+	test_step(&words[5], MOVE, SCALAR_MOVE, 0, r2, none, v0, 12, 0xc, 0, 0, 0x8, 1, 0);
 	{
 		static float const expected[4] = { 3.0f, 13.0f, 0.0f, 1.0f };
 		test_check("a scalar result written to output 0 stands beside a vector one written to temporary 12",
@@ -180,13 +182,12 @@ static void test_known_products(void)
 {
 	static DWORD words[1 + 4 * 32];
 	static float const input[2][4] = { { 0.0f, 2.0f, 0.0f, 3.0f }, { 5.0f, -7.0f, 11.0f, 13.0f } };
-	struct test_operand const none = { 0, 0, 0x1b }, v0 = { 2, 0, 0x1b }, k = { 3, 0, 0x1b },
-		r2 = { 1, 2, 0x1b }, r1 = { 1, 1, 0x1b }, v0xzxz = { 2, 0, 0x22 }, r2x = { 1, 2, 0 },
-		v0y = { 2, 0, 0x55 };
-	/* constant 20: no number, a number, an infinity, a number;
-	   21: numbers below 0 */
+	struct test_operand const none = { 0, 0, AS_IT_IS }, v0 = { INPUT, 0, AS_IT_IS }, k = { CONSTANT, 0, AS_IT_IS },
+		r2 = { TEMPORARY, 2, AS_IT_IS }, r1 = { TEMPORARY, 1, AS_IT_IS }, v0xzxz = { INPUT, 0, XZXZ },
+		r2x = { TEMPORARY, 2, ALL_X }, v0y = { INPUT, 0, ALL_Y };
+	/* constant 20: its x is set below to an infinity, then to no number; 21: numbers below 0 */
 	static float const twenty[4] = { 0.0f, 0.5f, INFINITY, 2.0f }, below[4] = { -3.0f, -3.0f, -3.0f, -3.0f };
-	int kind;
+	int kind;                                /* 0 the infinity, 1 the NaN */
 	for (kind = 0; kind < 2; kind++)
 	{
 		int good = 1;
@@ -194,30 +195,30 @@ static void test_known_products(void)
 		memcpy(port_graphics.vertex_constants[21], below, sizeof(below));
 		port_graphics.vertex_constants[20][0] = kind ? NAN : -INFINITY;
 		/* the product: (0 x ?, 2 x 0.5, 0 x infinity, 3 x 2) */
-		test_step(&words[1], 2, 0, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
+		test_step(&words[1], MULTIPLY, NO_OPERATION, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
 		{
 			static float const expected[4] = { 0.0f, 1.0f, 0.0f, 6.0f };
 			good = test_known(words, 1, input, expected) && good;
 		}
 		/* with v0 added (an instruction reads one input register) */
-		test_step(&words[1], 4, 0, 20, v0, k, v0, 0, 0, 0, 0, 0xf, 0, 0);
+		test_step(&words[1], MULTIPLY_ADD, NO_OPERATION, 20, v0, k, v0, 0, 0, 0, 0, 0xf, 0, 0);
 		{
 			static float const expected[4] = { 0.0f, 3.0f, 0.0f, 9.0f };
 			good = test_known(words, 1, input, expected) && good;
 		}
 		/* the dot products of three parts, of three and the fourth
 		   added, and of four */
-		test_step(&words[1], 5, 0, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
+		test_step(&words[1], DOT_3, NO_OPERATION, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
 		{
 			static float const expected[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 			good = test_known(words, 1, input, expected) && good;
 		}
-		test_step(&words[1], 6, 0, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
+		test_step(&words[1], DOT_3_ADD, NO_OPERATION, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
 		{
 			static float const expected[4] = { 3.0f, 3.0f, 3.0f, 3.0f };
 			good = test_known(words, 1, input, expected) && good;
 		}
-		test_step(&words[1], 7, 0, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
+		test_step(&words[1], DOT_4, NO_OPERATION, 20, v0, k, none, 0, 0, 0, 0, 0xf, 0, 0);
 		{
 			static float const expected[4] = { 7.0f, 7.0f, 7.0f, 7.0f };
 			good = test_known(words, 1, input, expected) && good;
@@ -226,13 +227,13 @@ static void test_known_products(void)
 			"0 times an infinity is 0, in the product, the product with a sum and the three dot products", good);
 		/* the larger of that product and -3: 0, where a NaN gives -3; and
 		   the product and the power of two of a NaN's 0: 1 */
-		test_step(&words[1], 2, 0, 20, v0, k, none, 2, 0xf, 0, 0, 0, 0, 0);
-		test_step(&words[5], 10, 0, 21, r2, k, none, 0, 0, 0, 0, 0xf, 0, 0);
+		test_step(&words[1], MULTIPLY, NO_OPERATION, 20, v0, k, none, 2, 0xf, 0, 0, 0, 0, 0);
+		test_step(&words[5], LARGER, NO_OPERATION, 21, r2, k, none, 0, 0, 0, 0, 0xf, 0, 0);
 		{
 			static float const expected[4] = { 0.0f, 1.0f, 0.0f, 6.0f };
 			good = test_known(words, 2, input, expected);
 		}
-		test_step(&words[5], 0, 5, 0, none, none, r2x, 0, 0, 0, 0, 0xf, 1, 0);
+		test_step(&words[5], NO_OPERATION, POWER_OF_TWO, 0, none, none, r2x, 0, 0, 0, 0, 0xf, 1, 0);
 		{
 			static float const expected[4] = { 1.0f, 0.0f, 1.0f, 1.0f };
 			good = test_known(words, 2, input, expected) && good;
@@ -242,8 +243,8 @@ static void test_known_products(void)
 		/* the product with 2 added, (2, 3, 2, 8), to the lighting
 		   operation, which answers a NaN with 0: (1, 2, 3 to the power
 		   8, 1) */
-		test_step(&words[1], 4, 0, 20, v0, k, v0y, 2, 0xf, 0, 0, 0, 0, 0);
-		test_step(&words[5], 0, 7, 0, none, none, r2, 0, 0, 0, 0, 0xf, 1, 0);
+		test_step(&words[1], MULTIPLY_ADD, NO_OPERATION, 20, v0, k, v0y, 2, 0xf, 0, 0, 0, 0, 0);
+		test_step(&words[5], NO_OPERATION, LIGHTING, 0, none, none, r2, 0, 0, 0, 0, 0xf, 1, 0);
 		port_graphics.vertex_constants[20][2] = port_graphics.vertex_constants[20][0];
 		{
 			static float const expected[4] = { 1.0f, 2.0f, 6561.0f, 1.0f };
@@ -255,9 +256,9 @@ static void test_known_products(void)
 	/* a length of nothing: the reciprocal square root of 0 is infinite,
 	   and the zeros times it are 0 (the game's programs make their unit
 	   vectors so) */
-	test_step(&words[1], 5, 0, 0, v0xzxz, v0xzxz, none, 2, 0xf, 0, 0, 0, 0, 0);
-	test_step(&words[5], 0, 4, 0, none, none, r2x, 1, 0, 0xf, 0, 0, 0, 0);
-	test_step(&words[9], 2, 0, 0, v0xzxz, r1, none, 0, 0, 0, 0, 0xf, 0, 0);
+	test_step(&words[1], DOT_3, NO_OPERATION, 0, v0xzxz, v0xzxz, none, 2, 0xf, 0, 0, 0, 0, 0);
+	test_step(&words[5], NO_OPERATION, INVERSE_ROOT, 0, none, none, r2x, 1, 0, 0xf, 0, 0, 0, 0);
+	test_step(&words[9], MULTIPLY, NO_OPERATION, 0, v0xzxz, r1, none, 0, 0, 0, 0, 0xf, 0, 0);
 	{
 		static float const expected[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
 		test_check("a vector of no length made a unit vector is no length, not a NaN", test_known(words, 3, input, expected));
@@ -285,8 +286,10 @@ static void test_random_inputs(float inputs[][PORT_VERTEX_REGISTERS][4], int ver
 				inputs[v][k][l] = test_value();
 }
 
-/* a program of 1 to MOST random instructions, each with an output register, never a constant: with
-   SOME_NONE now and then no output, with SOME_PLACES also the position (temporary 12) and output 0 */
+/* a program of 1 to MOST random instructions: every vector operation the stage knows (0 to 13), every scalar one (0 to
+   7), and random operands, swizzles, negations, temporaries, masks and constants, some of them by the address register.
+   Each writes an output register, never a constant. With SOME_NONE one in three writes no output; with SOME_PLACES some
+   write the position (temporary 12, output 0) */
 enum { SOME_NONE = 1, SOME_PLACES = 2 };
 static void test_random_words(DWORD *words, DWORD most, int kinds)
 {
@@ -312,6 +315,7 @@ static void test_random_words(DWORD *words, DWORD most, int kinds)
 	}
 }
 
+/* the same, loaded and selected */
 static void test_random_program(DWORD most, int kinds)
 {
 	static DWORD words[1 + 4 * 32];
@@ -320,9 +324,8 @@ static void test_random_program(DWORD most, int kinds)
 	port_program_select(0);
 }
 
-/* the vertices of a block of n and where each one's result goes. The runs
-   take whole groups of four: the lanes past n have lane 0's inputs, and
-   the last place of outs, which is then not looked at */
+/* the vertices of a block of n and where each one's result goes. The runs take whole groups of four: the lanes past n
+   have lane 0's inputs, and their results go to SPARE, which nobody looks at */
 struct test_block
 {
 	float const (*in[PORT_PROGRAM_BLOCK])[4];
@@ -471,15 +474,20 @@ static void test_change_constant(void)
 		*cell = *cell == 0.0f ? -*cell : 0.0f;
 }
 
+/* what port_program_code_counts counts: blocks run by the programs' own code; programs written, found again after another
+   had run, and refused; blocks compared with the loops, and those that differed */
+enum { CODE_RUN, CODE_WRITTEN, CODE_FOUND, CODE_REFUSED, CODE_COMPARED, CODE_DIFFERENT, CODE_COUNTS };
+
 /* blocks of 1 to 16 by the loops over the plan, by the program's own code
    and a vertex at a time, on the same inputs */
 static void test_rows(void)
 {
 	static float inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
-	static struct port_vertex_out row_outs[PORT_PROGRAM_BLOCK], alone_outs[PORT_PROGRAM_BLOCK], code_outs[PORT_PROGRAM_BLOCK], spare;
+	static struct port_vertex_out row_outs[PORT_PROGRAM_BLOCK], alone_outs[PORT_PROGRAM_BLOCK],
+		code_outs[PORT_PROGRAM_BLOCK], spare;
 	unsigned long const rows0 = port_program_block_count(), plans0 = port_program_row_plan_count();
 	unsigned long const again0 = port_program_code_again_count();
-	unsigned long checked, different, code0[6], code1[6], rows, plans, again, vertices = 0, blocks = 0;
+	unsigned long checked, different, code0[CODE_COUNTS], code1[CODE_COUNTS], rows, plans, again, vertices = 0, blocks = 0;
 	unsigned long row_different = 0, code_different = 0, constants_changed = 0;
 	int p, round, l;
 	test_state = 88172645463325252ull ^ 0x6a09e667u;
@@ -496,6 +504,7 @@ static void test_rows(void)
 			memset(row_outs, 0, sizeof(row_outs));
 			memset(alone_outs, 0, sizeof(alone_outs));
 			memset(code_outs, 0, sizeof(code_outs));
+			/* now and then another constant, then the block both ways */
 			if (round && test_next() % 3 == 0)
 			{
 				test_change_constant();
@@ -510,6 +519,7 @@ static void test_rows(void)
 			port_program_run_block(b.in, b.out, n);
 			blocks++;
 			vertices += (unsigned long)n;
+			/* and each of its vertices alone */
 			for (l = 0; l < n; l++)
 			{
 				port_program_run(b.in[l], &alone_outs[l]);
@@ -519,6 +529,7 @@ static void test_rows(void)
 		}
 	}
 	test_plain = 0;
+	/* what was counted, and the checks */
 	test_checked(&checked, &different);
 	port_program_code_counts(code1);
 	again = port_program_code_again_count() - again0;
@@ -527,17 +538,18 @@ static void test_rows(void)
 #if defined(__aarch64__)
 	/* a silent fallback to the loops would pass the comparisons */
 	test_check("ARM64 checked every initial block and used generated code for the random plans",
-		code0[4] == rows0 && rows0 && !code1[5] && code1[1] > code0[1] && again > 0);
+		code0[CODE_COMPARED] == rows0 && rows0 && !code1[CODE_DIFFERENT] && code1[CODE_WRITTEN] > code0[CODE_WRITTEN] &&
+		again > 0);
 #endif
 	/* where the host takes no code (another processor, no memory to run) no
 	   block runs so, and the test says it */
-	test_check(code1[1] ? "random programs run in blocks of 1 to 16 vertices by their own code and by the loops over "
+	test_check(code1[CODE_WRITTEN] ? "random programs run in blocks of 1 to 16 vertices by their own code and by the loops over "
 		"the plan: each vertex the same from both, bit for bit, no program refused, a program loaded again found, and "
 		"of many blocks the code's own result taken" :
 		"this host runs no code of the programs' own: every block by the loops over the plan",
-		code_different == 0 && code1[3] == code0[3] &&
-		(code1[1] ? code1[0] - code0[0] == blocks && code1[2] > code0[2] && code1[0] - code0[0] - again > blocks / 4 :
-			code1[0] == 0));
+		code_different == 0 && code1[CODE_REFUSED] == code0[CODE_REFUSED] &&
+		(code1[CODE_WRITTEN] ? code1[CODE_RUN] - code0[CODE_RUN] == blocks && code1[CODE_FOUND] > code0[CODE_FOUND] &&
+			code1[CODE_RUN] - code0[CODE_RUN] - again > blocks / 4 : code1[CODE_RUN] == 0));
 	test_check("random programs run in blocks of 1 to 16 vertices by the rows and one at a time "
 		"(some constants changed between blocks of one program): each vertex the same both ways, bit for bit, and "
 		"the words' interpreter's",
@@ -546,8 +558,8 @@ static void test_rows(void)
 	printf("random programs %d, by rows: %lu vertices in %lu blocks, %lu plans, different from each vertex alone %lu, "
 		"from the words' interpreter %lu; constants changed between blocks %lu; the programs' own code: %lu blocks, "
 		"%lu programs written, %lu found again, %lu refused, vertices different %lu, blocks the loops ran again %lu\n",
-		TEST_PROGRAMS / 2, vertices, rows, plans, row_different, different, constants_changed, code1[0], code1[1],
-		code1[2], code1[3], code_different, again);
+		TEST_PROGRAMS / 2, vertices, rows, plans, row_different, different, constants_changed, code1[CODE_RUN], code1[CODE_WRITTEN],
+		code1[CODE_FOUND], code1[CODE_REFUSED], code_different, again);
 }
 
 /* programs loaded in turn, each found again by its words after another has

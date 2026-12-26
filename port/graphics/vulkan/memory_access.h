@@ -1,5 +1,10 @@
-/* port/graphics/vulkan/memory_access.h: the game reads or writes memory that an image stands for */
+/* port/graphics/vulkan/memory_access.h: the game, or the software path, is about to
+   read or write memory that an image stands for. The image's pixels, and what is
+   carried for that memory, come there first. Beside it, for the log and the notes:
+   the depth buffer's format in words, and which reads and clears asked for such
+   copies; and for the check a target's image compared with the memory at a present. */
 
+/* the depth buffer's format, for the log */
 char const *port_vulkan_depth_format_name(void)
 {
 	if (port_vulkan_state <= 0 || !port_vk_depth_format)
@@ -7,6 +12,11 @@ char const *port_vulkan_depth_format_name(void)
 	return port_vk_depth_float ? "32-bit float depth and 8-bit stencil" : "24-bit depth and 8-bit stencil";
 }
 
+/* the memory at an address, where nobody knows how much of it: what the image
+   over it holds */
+/* The game is about to access memory of unknown size. Copy back any newer
+   pixels of the image covering physical, then assume the game may write.
+   why identifies the reason for the copy in the notes. */
 void port_vulkan_memory_access(DWORD physical, int why)
 {
 	struct port_vulkan_image *image;
@@ -23,17 +33,17 @@ void port_vulkan_memory_access(DWORD physical, int why)
 		}
 		image->memory_newer = 1;
 	}
-	/* what is carried there comes to the memory too: within the image's memory,
-	   or, with no image, within the 4 MB from the address on (the largest
-	   surface the game makes is smaller) */
+	/* Copy carried bytes back over the whole image. Without an image,
+	   allow 4 MB from physical, enough for the game's largest surface. */
 	if (port_vulkan_state > 0 && port_vk_carried.count)
 		port_vk_carry_access(image ? image->physical : physical,
 			image ? image->pitch * image->height : PORT_VULKAN_CARRY_REACH);
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the same for memory of a known size (graphics_vulkan.h): every image over any of it, and
-   what is carried there */
+/* Copy back newer pixels and carried bytes anywhere in the range.
+   Set written if the caller may change the memory. A texture read
+   leaves the images up to date. */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 {
 	pthread_mutex_lock(&port_vulkan_lock);
@@ -45,9 +55,9 @@ void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* a clear of some channels (mask: the colour word's bytes it
-   writes) is about to be done in the memory: counted by kind when the
-   image's pixels must come to the memory for it (port_vk_back_kinds) */
+/* a clear of some channels is about to be done in the memory (mask: the colour
+   word's bytes it writes): counted by kind where the image's pixels must come to
+   the memory for it (port_vk_back_kinds) */
 void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 {
 	struct port_vulkan_image *image;
@@ -58,8 +68,7 @@ void port_vulkan_clear_kind(DWORD physical, DWORD mask)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the kinds as the notes' text: one entry for each kind, "; "
-   between them */
+/* the kinds of such copies back as the notes' text, "; " between them */
 void port_vulkan_back_kinds_text(char *text, size_t room)
 {
 	size_t used = 0;
@@ -104,6 +113,7 @@ void port_vulkan_back_kinds_text(char *text, size_t room)
 		snprintf(text, room, "none");
 }
 
+/* How many partial colour clears the backend has drawn. */
 unsigned long port_vulkan_clear_some_done(void)
 {
 	unsigned long n;
@@ -113,6 +123,10 @@ unsigned long port_vulkan_clear_some_done(void)
 	return n;
 }
 
+/* a target's image at a present: up to date with the memory, its commands given,
+   and with the check compared with the memory; 1 when there is an image */
+/* Bring the target's image up to date and submit the recorded commands.
+   Return 0 if there is no image or either step fails. */
 int port_vulkan_settle(struct port_target const *target)
 {
 	struct port_vulkan_image *image;
@@ -121,9 +135,7 @@ int port_vulkan_settle(struct port_target const *target)
 	image = port_vulkan_state > 0 ? port_vk_image_of(target, 0) : NULL;
 	if (image)
 	{
-		/* without the check nothing reads the image here, so the frame's
-		   commands go to the host device without a wait (a frame file or the
-		   window reads it through port_vulkan_sync, which waits) */
+		/* Only the check needs to wait here to compare the image with memory. */
 		settled = port_vk_bring_memory(image) && (image->shadow ? port_vk_flush(PORT_DRAIN_PRESENT) : port_vk_give(1));
 		if (settled && image->shadow)
 		{

@@ -1,4 +1,6 @@
-/* Exercise the real network holder, derived constructor, heap and game virtual callers. */
+/* Test pages.c through the game's network allocator and page heap.
+   The first 4 KB of each arena hold the heap header and bitmap, leaving tiny
+   with one usable page. We also test placement construction and a zero-byte heap. */
 #include "replication_entity_channel.h"
 #include "ring_buffer_and_page_heap.h"
 #include <new>
@@ -11,11 +13,12 @@ extern "C" void __cdecl real_page_delete(void *);
 static void *expected_delete;
 static unsigned matching_deletes;
 
+/* The linker redirects scalar delete here. Count calls for the allocator and forward every call. */
 extern "C" void __cdecl observe_page_delete(void *block)
 {
-    if (block == expected_delete)
-        ++matching_deletes;
-    real_page_delete(block);
+	if (block == expected_delete)
+		++matching_deletes;
+	real_page_delete(block);
 }
 
 s_network_heap_globals g_network_heap;
@@ -25,144 +28,163 @@ static byte tiny[0x2000] __attribute__((aligned(4096)));
 
 static void query_and_release(s_allocator_globals *g, void *block, long expected)
 {
-    struct { long before, size, after; } info = {82, -7, 91};
-    CHECK("owned address and exact requested size", g->allocator->get_info(block, &info.size) && info.size == expected);
-    CHECK("one word of query output", info.before == 82 && info.after == 91);
-    allocator_globals_release(g, block);
+	struct
+	{
+		long before, size, after;
+	} info = {82, -7, 91};
+	CHECK("owned address and exact requested size", g->allocator->get_info(block, &info.size) && info.size == expected);
+	CHECK("one word of query output", info.before == 82 && info.after == 91);
+	allocator_globals_release(g, block);
 }
 
 static void normal_heap()
 {
-    long storage[4], *counter = 0;
-    s_allocator_globals *g = test_holder(storage, sizeof(storage), arena, sizeof(arena), &counter);
-    CHECK("game holder fits", g && counter);
-    if (!g || !counter)
-        return;
-    g_network_heap.allocator = g;
-    CHECK("holder starts empty", g->allocator && !g->count && !*counter);
-    byte *a = (byte *)network_heap_allocate(13);
-    byte *b = (byte *)network_heap_allocate(15);
-    CHECK("game allocation counts both", a && b && a != b && g->count == 2);
-    if (!a || !b)
-        return;
-    CHECK("both blocks belong to page heap", a >= arena + 4096 && a + 13 <= arena + sizeof(arena) &&
-          b >= arena + 4096 && b + 15 <= arena + sizeof(arena));
-    CHECK("one page serves both requests", *counter == 1);
-    memset(a, 0x35, 13);
-    memset(b, 0xa6, 15);
-    CHECK("independent payloads", a[0] == 0x35 && a[12] == 0x35 && b[0] == 0xa6 && b[14] == 0xa6);
-    long info = 0;
-    CHECK("query without output", g->allocator->get_info(a, 0));
-    CHECK("interior address", !g->allocator->get_info(a + 1, &info) && info == -1);
-    CHECK("foreign address", !g->allocator->get_info(&info, &info) && info == -1);
-    CHECK("empty address", !g->allocator->get_info(0, &info) && info == -1);
-    g->allocator->release(a + 1, -1);
-    allocator_globals_release(g, 0);
-    CHECK("interior and empty release preserve ownership", g->count == 2 && g->allocator->get_info(a, &info) && info == 13);
-    query_and_release(g, a, 13);
-    CHECK("released address", !g->allocator->get_info(a, &info) && info == -1);
-    g->allocator->release(a, -1);
-    g->allocator->compact(0);
-    CHECK("partial page survives compact", *counter == 1 && b[14] == 0xa6);
-    byte *again = (byte *)network_heap_allocate(16);
-    CHECK("released slot reused", again == a && g->count == 2);
-    query_and_release(g, again, 16);
-    query_and_release(g, b, 15);
-    g->allocator->compact(0);
-    CHECK("empty page returned", !*counter && !g->count);
-    byte *empty = (byte *)network_heap_allocate(0);
-    CHECK("empty state has a releasable address", empty && g->allocator->get_info(empty, &info) && info == 0);
-    query_and_release(g, empty, 0);
-    CHECK("invalid requests leave count intact", !network_heap_allocate(-1) && !network_heap_allocate(0x7fffffff) && !g->count);
+	long storage[4], *counter = 0;
+	s_allocator_globals *g = test_holder(storage, sizeof(storage), arena, sizeof(arena), &counter);
+	CHECK("game holder fits", g && counter);
+	if (!g || !counter)
+		return;
+	g_network_heap.allocator = g;
+	CHECK("holder starts empty", g->allocator && !g->count && !*counter);
 
-    byte *medium = (byte *)network_heap_allocate(1025);
-    byte *large = (byte *)network_heap_allocate(65537);
-    CHECK("two page classes", medium && large && medium != large && *counter >= 19);
-    if (medium && large) {
-        memset(medium, 0x6f, 1025);
-        memset(large, 0xb7, 65537);
-        CHECK("large span is contiguous", large[0] == 0xb7 && large[65536] == 0xb7 && medium[1024] == 0x6f);
-        query_and_release(g, medium, 1025);
-        CHECK("large exact size", g->allocator->get_info(large, &info) && info == 65537);
-    }
-    matching_deletes = 0;
-    expected_delete = g->allocator;
-    g->~s_allocator_globals();
-    CHECK("holder releases its allocator through scalar delete once", matching_deletes == 1);
-    expected_delete = 0;
-    CHECK("game teardown returns live and cached pages", !*counter && !storage[0]);
-    g_network_heap.allocator = 0;
+	/* two blocks in one page */
+	byte *a = (byte *)network_heap_allocate(13);
+	byte *b = (byte *)network_heap_allocate(15);
+	CHECK("game allocation counts both", a && b && a != b && g->count == 2);
+	if (!a || !b)
+		return;
+	CHECK("both blocks belong to page heap", a >= arena + 4096 && a + 13 <= arena + sizeof(arena) &&
+		b >= arena + 4096 && b + 15 <= arena + sizeof(arena));
+	CHECK("one page serves both requests", *counter == 1);
+	memset(a, 0x35, 13);
+	memset(b, 0xa6, 15);
+	CHECK("independent payloads", a[0] == 0x35 && a[12] == 0x35 && b[0] == 0xa6 && b[14] == 0xa6);
+
+	/* Query a live block without an output buffer, then try invalid addresses. */
+	long info = 0;
+	CHECK("query without output", g->allocator->get_info(a, 0));
+	CHECK("interior address", !g->allocator->get_info(a + 1, &info) && info == -1);
+	CHECK("foreign address", !g->allocator->get_info(&info, &info) && info == -1);
+	CHECK("empty address", !g->allocator->get_info(0, &info) && info == -1);
+	g->allocator->release(a + 1, -1);
+	allocator_globals_release(g, 0);
+	CHECK("interior and empty release preserve ownership", g->count == 2 && g->allocator->get_info(a, &info) && info == 13);
+
+	/* Requests for 13, 15 and 16 bytes share a slot size. Only an empty page can go back. */
+	query_and_release(g, a, 13);
+	CHECK("released address", !g->allocator->get_info(a, &info) && info == -1);
+	g->allocator->release(a, -1);
+	g->allocator->compact(0);
+	CHECK("partial page survives compact", *counter == 1 && b[14] == 0xa6);
+	byte *again = (byte *)network_heap_allocate(16);
+	CHECK("released slot reused", again == a && g->count == 2);
+	query_and_release(g, again, 16);
+	query_and_release(g, b, 15);
+	g->allocator->compact(0);
+	CHECK("empty page returned", !*counter && !g->count);
+
+	/* sizes at the edge */
+	byte *empty = (byte *)network_heap_allocate(0);
+	CHECK("empty state has a releasable address", empty && g->allocator->get_info(empty, &info) && info == 0);
+	query_and_release(g, empty, 0);
+	CHECK("invalid requests leave count intact", !network_heap_allocate(-1) && !network_heap_allocate(0x7fffffff) && !g->count);
+
+	/* two pages of slots of 2 KB, and 17 pages for one block */
+	byte *medium = (byte *)network_heap_allocate(1025);
+	byte *large = (byte *)network_heap_allocate(65537);
+	CHECK("two page classes", medium && large && medium != large && *counter >= 19);
+	if (medium && large) {
+		memset(medium, 0x6f, 1025);
+		memset(large, 0xb7, 65537);
+		CHECK("large span is contiguous", large[0] == 0xb7 && large[65536] == 0xb7 && medium[1024] == 0x6f);
+		query_and_release(g, medium, 1025);
+		CHECK("large exact size", g->allocator->get_info(large, &info) && info == 65537);
+	}
+
+	/* Leave the large block live. Destroying the holder must return both live and cached pages. */
+	matching_deletes = 0;
+	expected_delete = g->allocator;
+	g->~s_allocator_globals();
+	CHECK("holder releases its allocator through scalar delete once", matching_deletes == 1);
+	expected_delete = 0;
+	CHECK("game teardown returns live and cached pages", !*counter && !storage[0]);
+	g_network_heap.allocator = 0;
 }
 
 static void exhaustion()
 {
-    long storage[4], *counter = 0;
-    s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, sizeof(tiny), &counter);
-    CHECK("game holder fits", g && counter);
-    if (!g || !counter)
-        return;
-    g_network_heap.allocator = g;
-    void *blocks[128] = {};
-    bool all = true;
-    for (unsigned i = 0; i < 128; ++i) {
-        blocks[i] = network_heap_allocate(32);
-        all &= blocks[i] != 0;
-    }
-    CHECK("one hundred twenty eight slots on one page", all && *counter == 1 && g->count == 128);
-    CHECK("game compact and retry fails cleanly when full", !network_heap_allocate(32) && g->count == 128);
-    for (unsigned i = 0; i < 128; ++i)
-        allocator_globals_release(g, blocks[i]);
-    CHECK("empty span is cached for its class", !g->count && *counter == 1);
-    byte *whole = (byte *)network_heap_allocate(4096);
-    CHECK("game compact and retry lends the page to another class", whole == tiny + 4096 && g->count == 1 && *counter == 1);
-    CHECK("oversize fails without losing existing block", !network_heap_allocate(4097) && g->allocator->get_info(whole, 0));
-    query_and_release(g, whole, 4096);
-    g->~s_allocator_globals();
-    CHECK("small heap balanced at teardown", !*counter);
-    g_network_heap.allocator = 0;
+	long storage[4], *counter = 0;
+	s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, sizeof(tiny), &counter);
+	CHECK("game holder fits", g && counter);
+	if (!g || !counter)
+		return;
+	g_network_heap.allocator = g;
+	void *blocks[128] = {};
+	bool all = true;
+	for (unsigned i = 0; i < 128; ++i) {
+		blocks[i] = network_heap_allocate(32);
+		all &= blocks[i] != 0;
+	}
+	CHECK("one hundred twenty eight slots on one page", all && *counter == 1 && g->count == 128);
+	CHECK("game compact and retry fails cleanly when full", !network_heap_allocate(32) && g->count == 128);
+	for (unsigned i = 0; i < 128; ++i)
+		allocator_globals_release(g, blocks[i]);
+	CHECK("empty span is cached for its class", !g->count && *counter == 1);
+	byte *whole = (byte *)network_heap_allocate(4096);
+	CHECK("game compact and retry lends the page to another class", whole == tiny + 4096 && g->count == 1 && *counter == 1);
+	CHECK("oversize fails without losing existing block", !network_heap_allocate(4097) && g->allocator->get_info(whole, 0));
+	query_and_release(g, whole, 4096);
+	g->~s_allocator_globals();
+	CHECK("small heap balanced at teardown", !*counter);
+	g_network_heap.allocator = 0;
 }
 
 static void placement()
 {
-    struct { long before; byte bytes[0x34]; long after; } storage = {};
-    storage.before = 29;
-    storage.after = 31;
-    long pages;
-    c_page_heap *heap = new (tiny) c_page_heap(sizeof(tiny), &pages);
-    c_allocator *a = test_page_object(storage.bytes, sizeof(storage.bytes), heap);
-    CHECK("placement size", a);
-    if (!a)
-        return;
-    void *block = a->allocate(12, 0, 0);
-    CHECK("placement object and real page dispatch", (void *)a == storage.bytes && block && pages == 1);
-    a->dispose(0);
-    CHECK("nondeleting disposal returns pages", pages == 0 && !a->get_info(block, 0));
-    CHECK("constructor and members fit game storage", storage.before == 29 && storage.after == 31);
-    a = test_page_object(storage.bytes, sizeof(storage.bytes), 0);
-    CHECK("missing heap yields empty allocator", !a->allocate(12, 0, 0));
-    a->dispose(0);
+	struct
+	{
+		long before;
+		byte bytes[0x34];
+		long after;
+	} storage = {};
+	storage.before = 29;
+	storage.after = 31;
+	long pages;
+	c_page_heap *heap = new (tiny) c_page_heap(sizeof(tiny), &pages);
+	c_allocator *a = test_page_object(storage.bytes, sizeof(storage.bytes), heap);
+	CHECK("placement size", a);
+	if (!a)
+		return;
+	void *block = a->allocate(12, 0, 0);
+	CHECK("placement object and real page dispatch", (void *)a == storage.bytes && block && pages == 1);
+	a->dispose(0);
+	CHECK("nondeleting disposal returns pages", pages == 0 && !a->get_info(block, 0));
+	CHECK("constructor and members fit game storage", storage.before == 29 && storage.after == 31);
+	a = test_page_object(storage.bytes, sizeof(storage.bytes), 0);
+	CHECK("missing heap yields empty allocator", !a->allocate(12, 0, 0));
+	a->dispose(0);
 }
 
 static void startup_heap()
 {
-    long storage[4], *counter = 0;
-    /* The game supplies a placement address with a configured span of zero bytes. */
-    s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, 0, &counter);
-    CHECK("zero-byte startup heap constructs", g && g->allocator && counter);
-    if (!g || !g->allocator || !counter)
-        return;
-    g_network_heap.allocator = g;
-    CHECK("empty provider refuses the game retry", !network_heap_allocate(16) && !g->count && !*counter);
-    g->~s_allocator_globals();
-    CHECK("empty provider balances teardown", !storage[0] && !*counter);
-    g_network_heap.allocator = 0;
+	long storage[4], *counter = 0;
+	/* the game's first heap has an address and no bytes */
+	s_allocator_globals *g = test_holder(storage, sizeof(storage), tiny, 0, &counter);
+	CHECK("zero-byte startup heap constructs", g && g->allocator && counter);
+	if (!g || !g->allocator || !counter)
+		return;
+	g_network_heap.allocator = g;
+	CHECK("empty provider refuses the game retry", !network_heap_allocate(16) && !g->count && !*counter);
+	g->~s_allocator_globals();
+	CHECK("empty provider balances teardown", !storage[0] && !*counter);
+	g_network_heap.allocator = 0;
 }
 
 int main()
 {
-    normal_heap();
-    exhaustion();
-    placement();
-    startup_heap();
-    return finish();
+	normal_heap();
+	exhaustion();
+	placement();
+	startup_heap();
+	return finish();
 }

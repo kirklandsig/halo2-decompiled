@@ -165,7 +165,7 @@ class LookByCounts:
         """The push that is out judged, once its end can be seen."""
         t = self.tap
         if t["ended"] is None:
-            made = getattr(pad, "made_lines", {}).get(t["line"])
+            made = pad.made_lines.get(t["line"])
             if made and made[1] >= 1:
                 t["ended"] = second - max(0.0, now - made[0])
             elif second - t["began"] > DEVICE_LOST:

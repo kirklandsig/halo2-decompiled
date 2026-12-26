@@ -21,9 +21,9 @@ PR_SET_PDEATHSIG = 1            # prctl's option for the signal a process gets w
 
 
 class InterruptNotes(object):
-    """Ctrl+C noted, not raised, from here to close(): it only adds its time to .times. Raised just after a wait had
-    collected a program's end, KeyboardInterrupt loses the program's status; so a wait that must keep it looks at the notes
-    instead. Only Python's own handler is replaced, and only on the main thread."""
+    """Record Ctrl+C times until close() so a wait can collect the program's exit status first.
+    A KeyboardInterrupt just as the wait returns can lose that status.
+    Replace only Python's default interrupt handler, and only on the main thread."""
 
     def __init__(self):
         self.times = []
@@ -64,10 +64,9 @@ def release_interrupt(held):
 
 
 def ends_with_link(env, first):
-    """What a run's program does before it starts (Popen's preexec_fn): it asks the system for TIME_SIGNAL for the moment
-    link.py is gone, then calls first. A link.py that is killed would else leave a game behind that nobody sees. A game in a
-    window is left alone: there a closed terminal ends link.py and the game with one signal each, and a second one would stop
-    the game before its save is written."""
+    """Return a Popen preexec_fn that requests TIME_SIGNAL when link.py dies, then calls first if supplied.
+    Return first unchanged if prctl is unavailable or the game has a window. Closing the terminal already
+    signals a windowed game, and a second signal could interrupt its save."""
     if env.get("HALO2_PORT_WINDOW", "0") not in ("", "0"):
         return first
     try:
@@ -87,8 +86,8 @@ def ends_with_link(env, first):
 
 
 def started_image(cmd, cwd, env, first=None):
-    """The started process of a program, which ignores the terminal's interrupt, so that only link.py takes it, and ends when
-    link.py is gone. first: called in it before the program."""
+    """Start the child with terminal interrupts ignored and return its Popen object.
+    ends_with_link arranges what happens if link.py dies. first runs in the child before the program starts."""
     held = hold_interrupt()
     env = dict(environment(), **(env or {}))
     try:
@@ -117,18 +116,19 @@ def run_children(pid):
 
 
 class Run(object):
-    """One run of a program: what it is given, and after go() how it ended and what was read of it.
+    """Run a program in folder for up to seconds, or follow a program already started by early.
 
-    Given: words, its command line; env, variables added to its environment; trace, a file for the files it opens (it then
-    runs under strace, which writes their names there and nothing they hold); fields, progress_fields' counters; sampler, a
-    Sampler for --sample; stack_limit, in bytes; table, thread_table's, to know its threads by; notes, the caller's
-    InterruptNotes; early, the EarlyRun that has started it already.
+    words supplies arguments and env adds environment variables. trace names the strace log of file opens.
+    fields and sampler select counters and samples. stack_limit is in bytes. table identifies threads.
+    notes lets the caller collect interrupts that arrive as the program ends.
 
-    After go(): status, its exit status, None when the time limit or Ctrl+C ended it; out and err, its two streams; stamps,
-    [(seconds, line)] of the lines STAMPED_LINE_RE knows; progress, the counters' rows; maps, its memory map as last read;
-    threads and census, its threads as the time limit found them; ended, for a run ended from here, how: "status" (None when
-    it had to be killed), "seconds" after the signal, "killed", "again" (a second Ctrl+C) and, for Ctrl+C, "interrupted", the
-    seconds it had run."""
+    After go(), out and err hold the streams and stamps holds (seconds, line) pairs for selected stderr lines.
+    progress holds counter readings and maps holds the last memory map.
+
+    status holds the program's own exit status. If the time limit or Ctrl+C stops the run, status stays None.
+    threads and census describe the threads before the signal. ended records the subsequent status, seconds
+    after the signal and whether the program was killed. interrupted gives the time of Ctrl+C from the start.
+    again records whether another Ctrl+C cut short the wait for exit."""
 
     def __init__(self, program, folder, seconds, words=(), env=None, trace=None, fields=(), sampler=None,
                  stack_limit=None, table=None, notes=None, early=None):
@@ -199,8 +199,9 @@ class Run(object):
         self.out, self.err = (stream.text().decode("latin-1") for stream in self.streams)
 
     def wait(self, limit):
-        """Whether the program ended within limit seconds (None: no limit) and before a Ctrl+C, whose times self.pressed then
-        holds. Its end comes first: a step that collects it says so whatever came at that moment."""
+        """Return True if the program exits, False on timeout or Ctrl+C. None means no time limit.
+        Check for interrupts only after a wait times out, so a completed wait keeps the exit status.
+        self.pressed holds the times of interrupts that end this wait."""
         self.pressed = []
         until = None if limit is None else time.monotonic() + limit
         try:
@@ -225,7 +226,7 @@ class Run(object):
         """The end of a run at its time limit or at Ctrl+C: its threads are read, then it gets the signal."""
         if self.pressed:
             self.ended["interrupted"] = max(0.0, self.pressed[0] - self.began)
-        held = hold_interrupt()             # a second Ctrl+C waits while the run is read and signalled
+        held = hold_interrupt()             # Ignore Ctrl+C while reading the threads and sending the signal.
         try:
             self.stop_reader()
             pid = self.proc.pid
@@ -249,9 +250,9 @@ class Run(object):
         self.ended.update(status=None, seconds=time.monotonic() - signalled, killed=True, again=again)
 
     def read_threads(self, pid):
-        """The threads before the signal. A running thread gives no registers, so a main thread caught between two waits is
-        read again, up to SNAPSHOT_TRIES times, and at last with the run stopped (not under strace, which would take the stop
-        for its own)."""
+        """Record the threads before sending the signal. Retry up to SNAPSHOT_TRIES readings while the main
+        thread is running and its registers are unavailable. If any thread still lacks registers, stop the
+        process briefly to read it again, except under strace, which would intercept the stop."""
         for _ in range(SNAPSHOT_TRIES):
             threads = thread_snapshot(pid)
             if not any(is_main and call is None for _, is_main, call, *_ in threads):

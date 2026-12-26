@@ -8,7 +8,6 @@
 
 #include "test.h"
 #include "test_root.h"
-#include "file_search.h"
 #include "files.h"
 #include "file_search.h"
 
@@ -17,24 +16,24 @@ static s_file_location g_file;
 static s_file_location g_other;
 static s_file_location g_list[8];
 
-int main()
+/* a folder, then a file in it (file_ref_create_on_disk creates either) */
+static void makes_a_folder_and_a_file()
 {
-	test_own_root();
-	char data[100], back[100];
-	dword error = 99;
-	dword size = 0;
-	for (long i = 0; i < 100; i++)
-		data[i] = (char)(i * 3 + 1);
-
-	/* a folder, then a file in it (file_ref_create_on_disk creates either) */
 	file_ref_create(&g_directory, true, "z:\\saves");
 	TEST_CHECK("files.cpp", "file_ref_create_on_disk makes a folder", file_ref_create_on_disk(&g_directory));
 	TEST_CHECK("files.cpp", "file_ref_exists finds it", file_ref_exists(&g_directory));
 	file_ref_create(&g_file, false, "z:\\saves\\data.bin");
 	TEST_CHECK("files.cpp", "file_ref_exists: a missing file does not exist", !file_ref_exists(&g_file));
 	TEST_CHECK("files.cpp", "file_ref_create_on_disk makes an empty file", file_ref_create_on_disk(&g_file) && file_ref_exists(&g_file));
+}
 
-	/* open, write, read back */
+static void writes_and_reads_back()
+{
+	char data[100], back[100];
+	dword error = 99;
+	dword size = 0;
+	for (long i = 0; i < 100; i++)
+		data[i] = (char)(i * 3 + 1);
 	TEST_CHECK("files.cpp", "file_ref_open opens for reading and writing",
 		file_ref_open(&g_file, _file_open_flag_read | _file_open_flag_write, &error) && error == _file_open_error_none);
 	TEST_CHECK("files.cpp", "file_ref_write writes at the position", file_ref_write(&g_file, 100, data) && g_file.position == 100);
@@ -54,8 +53,12 @@ int main()
 	file_ref_clock_time(&now);
 	TEST_CHECK("files.cpp", "file_ref_modified_time gives a time at or before now",
 		file_ref_modified_time(&g_file, &written) && CompareFileTime(&written, &now) <= 0 && written.dwHighDateTime != 0);
+}
 
-	/* append, and the open errors file_ref_open tells apart */
+/* append, and the open errors file_ref_open tells apart */
+static void opens_and_says_why_not()
+{
+	dword error = 99;
 	TEST_CHECK("files.cpp", "file_ref_open with append starts at the end",
 		file_ref_open(&g_file, _file_open_flag_write | _file_open_flag_append, &error) && g_file.position == 50);
 	file_ref_close(&g_file);
@@ -65,8 +68,11 @@ int main()
 	file_ref_create(&g_other, false, "z:\\nowhere\\missing.bin");
 	TEST_CHECK("files.cpp", "file_ref_open: a missing folder is _file_open_error_path_not_found",
 		!file_ref_open(&g_other, _file_open_flag_read | _file_open_flag_silent, &error) && error == _file_open_error_path_not_found);
+}
 
-	/* the folder search (file_search_list_files lists the files, not the folders) */
+/* the folder search (file_search_list_files lists the files, not the folders) */
+static void lists_a_folder()
+{
 	file_ref_create(&g_other, false, "z:\\saves\\second.bin");
 	file_ref_create_on_disk(&g_other);
 	file_ref_create(&g_other, true, "z:\\saves\\inner");
@@ -78,15 +84,27 @@ int main()
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists the folder's two files", count == 2 && named);
 	count = file_search_list_files(4 | 2, &g_directory, 8, g_list);
 	TEST_CHECK("file_search.cpp", "file_search_list_files lists files and folders with flags 6", count == 3);
+}
 
-	/* delete (file_ref_delete sets the attributes, then deletes) */
+/* file_ref_delete sets the attributes, then deletes */
+static void deletes()
+{
 	TEST_CHECK("files.cpp", "file_ref_delete deletes a file", file_ref_delete(&g_file) && !file_ref_exists(&g_file));
 	file_ref_create(&g_other, false, "z:\\saves\\second.bin");
 	file_ref_delete(&g_other);
 	file_ref_create(&g_other, true, "z:\\saves\\inner");
 	file_ref_delete(&g_other);
 	TEST_CHECK("files.cpp", "file_ref_delete removes an empty folder", file_ref_delete(&g_directory) && !file_ref_exists(&g_directory));
+}
 
+int main()
+{
+	test_own_root();
+	makes_a_folder_and_a_file();
+	writes_and_reads_back();
+	opens_and_says_why_not();
+	lists_a_folder();
+	deletes();
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

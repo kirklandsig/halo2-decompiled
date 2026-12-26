@@ -4,11 +4,10 @@
    reads it and gives it its port. Built only for Windows; on Linux the kernel
    does this work (gamepad_evdev.c).
 
-   The start. On a cable the pad says nothing until a program has greeted it,
-   so a game that only listens never sees it. Without a cable it begins with
-   short reports, one for each change, whose sticks are not measured; the
-   full ones have the pad's own measure of its sticks to go with them. So
-   the pad is sent, one after another and each until it is answered:
+   Start-up. A wired pad waits for a greeting. A wireless pad starts with
+   a short report on each change. Full reports let us use the pad's stick
+   calibration. The backend sends the following commands in order, skipping
+   the cable commands if the pad is wireless or already reporting.
 
      on a cable   0x80 0x02   a greeting
                   0x80 0x03   the faster line inside the pad
@@ -20,12 +19,10 @@
                   0x48 1      the motors may run
                   0x03 0x30   full reports, 60 and more a second
 
-   The last five are orders in a report with the number 0x01: a count, eight
-   bytes for the motors, the order and what belongs to it. The answer is a
-   report with the number 0x21. One that is not answered is sent three times
-   and then passed over, since a copy of the pad may not know it; what the
-   pad cannot play without (port_switch_needs) is repeated for as long as it
-   takes. A pad that another program has started already needs no greeting.
+   The last five commands use report 0x01. A counter and eight motor bytes
+   precede the command and its arguments. The reply is report 0x21.
+   Skip an optional command after three unanswered attempts. Keep trying
+   required commands (port_switch_needs). Send 0x80 0x04 only once.
 
    The Joy-Con are a gamepad in two halves. Each half is a device of its own
    that sends the same reports with its own side filled in: the left one has
@@ -85,14 +82,14 @@ enum
 	PORT_SWITCH_WHICH, PORT_SWITCH_MAKERS, PORT_SWITCH_PLAYERS, PORT_SWITCH_MOTORS, PORT_SWITCH_FULL,
 	PORT_SWITCH_OVER
 };
-#define PORT_SWITCH_CABLE 64      /* a report's length on a cable; without one it is 49 */
-#define PORT_SWITCH_ORDER 16      /* and what an order takes at most */
-#define PORT_SWITCH_LISTEN_MS 100 /* a pad that reports by itself has done so by then */
-#define PORT_SWITCH_ANSWER_MS 300 /* so long an answer is waited for, */
-#define PORT_SWITCH_STAY_MS 100   /* so long after the one that has none, */
-#define PORT_SWITCH_GAP_MS 30     /* and so long at least lies between two reports */
-#define PORT_SWITCH_TRIES 3       /* a step is sent so often, */
-#define PORT_SWITCH_SILENT_MS 1000 /* and one that the pad cannot do without once a second from then on */
+#define PORT_SWITCH_CABLE 64      /* wired output report length in bytes, 49 for wireless */
+#define PORT_SWITCH_ORDER 16      /* bytes needed for the longest start-up command */
+#define PORT_SWITCH_LISTEN_MS 100 /* listen for reports before greeting a wired pad */
+#define PORT_SWITCH_ANSWER_MS 300 /* wait for a reply before retrying */
+#define PORT_SWITCH_STAY_MS 100   /* wait after 0x80 0x04, which has no reply */
+#define PORT_SWITCH_GAP_MS 30     /* minimum gap between start-up reports */
+#define PORT_SWITCH_TRIES 3       /* attempts before skipping a step or slowing down */
+#define PORT_SWITCH_SILENT_MS 1000 /* retry interval for a required step after those attempts */
 
 /* where the sticks' measures are in the pad, and how long each is */
 static const struct { unsigned short at; unsigned char size; } port_switch_measures[2] = {{0x603d, 18}, {0x8010, 22}};
@@ -126,14 +123,15 @@ static int port_switch_next(const struct port_report_pad *pad, int step)
 /* what the motors want for one side: STRENGTH from 0 to 255 */
 static void port_switch_side(unsigned strength, unsigned char *to)
 {
-	/* each step's strength in thousandths of the strongest that is safe: up to
-	   0.11 four steps double it, up to 0.23 sixteen, from there 32 */
-	double least = 0;
+	/* Find the first step strong enough. Each step gives a fraction of
+	   full strength. Strength doubles every 4, 16 or 32 steps by range. */
+	double fraction = 0;
 	int step = 0;
-	while (step < 100 && least * 255 < strength)
+	while (step < 100 && fraction * 255 < strength)
 	{
 		step++;
-		least = step < 16 ? 0.112 * exp2((step - 15) / 4.0) : step < 32 ? exp2(step / 16.0) / 17 : exp2(step / 32.0) / 8.7;
+		fraction = step < 16 ? 0.112 * exp2((step - 15) / 4.0) :
+			step < 32 ? exp2(step / 16.0) / 17 : exp2(step / 32.0) / 8.7;
 	}
 	to[0] = 0x00;
 	to[1] = (unsigned char)(0x01 + 2 * step);
@@ -184,7 +182,8 @@ static void port_switch_step(struct port_report_pad *pad, int step, unsigned cha
 	}
 }
 
-/* the lamps for PORT, or -1 when they show it, or the pad does not answer */
+/* Build the lamp report for PORT and return its length. Return -1 when
+   no lamp report is due, so motor reports can go ahead between retries. */
 static long port_switch_lamps(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
 	struct port_switch_pad *begun = &pad->begun;
@@ -305,9 +304,10 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
 	pair[1] = from[1] >> 4 | from[2] << 4;
 }
 
-/* each axis's least, middle and most from what the pad has told. The left
-   stick has them as: how far up, the middle, how far down; the right one the
-   middle first, then down and up */
+/* Find each axis's minimum, centre and maximum. For each stick, prefer
+   the player's marked calibration, then the maker's, then the defaults.
+   The left stick stores positive travel, centre and negative travel.
+   The right stores centre, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
 {
 	int stick, axis;
@@ -340,9 +340,12 @@ static void port_switch_measure(struct port_switch_pad *begun)
 	}
 }
 
+/* Scale each side of the calibrated centre separately to -32767 through 32767. */
 static short port_switch_stick(const int ends[3], int value)
 {
-	const int far = value > ends[1] ? (value - ends[1]) * 32767 / (ends[2] - ends[1]) : (value - ends[1]) * 32767 / (ends[1] - ends[0]);
+	const int far = value > ends[1] ?
+		(value - ends[1]) * 32767 / (ends[2] - ends[1]) :
+		(value - ends[1]) * 32767 / (ends[1] - ends[0]);
 	return (short)(far > 32767 ? 32767 : far < -32767 ? -32767 : far);
 }
 
@@ -404,8 +407,9 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 			__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE); /* an answer as good as the other */
 		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);
 	}
-	/* (the sticks are not known before the pad has told of them, unless
-	   nobody can ask it) */
+
+	/* Wait for start-up to finish before using the sticks. If writes are
+	   disabled, use whatever calibration is available. */
 	if (__atomic_load_n(&begun->step, __ATOMIC_ACQUIRE) < PORT_SWITCH_OVER &&
 		__atomic_load_n(&pad->refused, __ATOMIC_RELAXED) < PORT_REPORT_REFUSED_MOST)
 		return PORT_REPORT_NOTHING;

@@ -896,7 +896,6 @@ that). Of the rest:
 - No path has been played on a real gamepad, on a screen, or with more than three copies in one set.
 - No path notices a wrong text or picture: `--look` keeps them, and `pictures.py` says where two runs differ.
 - The voice mask and appearing offline are checked as kept, not by what they change.
-- A full disk has been tried on the Linux program only.
 - The marker over a bomb has been looked for with one player only: not what a player sees of one that
   somebody of another side carries.
 - The menus do not offer the variants of the engines 5 and 6, which the game's tables have.

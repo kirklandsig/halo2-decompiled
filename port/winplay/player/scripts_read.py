@@ -1,12 +1,13 @@
 """port/winplay/player/scripts_read.py: what a script thread's expression says that it waits for.
 
-An expression has the form port/link.py's reader gives it: ("call", function, evaluator, [arguments]), ("script", index,
-[arguments]), ("global", index), ("value", type, value) or ("...",) where it was cut off."""
+port/linker/scripts.py builds the expression tree in hs_expression(). Its nodes are
+("call", function, evaluator, [arguments]), ("script", index, [arguments]), ("global", index),
+("value", type, value) or ("...",) for a truncated or unreadable node."""
 
 from winplay.player.common import LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, LEVEL_VOLUME_TESTS
 
-# the script functions, by their numbers: one that runs its arguments in turn, its value the last one's; one that is true when
-# all of its arguments are; one that turns its argument over
+# Script function numbers. BLOCK returns the last argument's value, ALL requires every argument
+# to be true, and NOT negates its argument.
 LEVEL_BLOCK, LEVEL_ALL, LEVEL_NOT = 0, 5, 25
 LEVEL_BOOLEAN = 5               # the script type of a boolean constant
 SCRIPT_GLOBAL = "g_hs_global_values->0x44->0x%x:i32"
@@ -25,7 +26,7 @@ def parts(expr):
 
 
 def expr_calls(expr):
-    """The script functions that an expression calls."""
+    """Collect function numbers from nested "call" nodes. Stop at a "script" node."""
     kind, function, args = parts(expr)
     got = {function} if kind == "call" else set()
     return got.union(*(expr_calls(a) for a in args)) if kind == "call" else got
@@ -45,8 +46,8 @@ def structure_wanted(expr):
 
 
 def structure_goal(group):
-    """What a goal of a way file's "goals" line asks of the level's structure: (structure, the volume that is to bring it or
-    None) for "sN" and "sN/V"; (None, None) for a goal of volumes."""
+    """Decode a structure goal. "sN" gives (N, None), "sN/V" gives (N, V), and a group of
+    ordinary volume goals gives (None, None)."""
     if not isinstance(group[0], str):
         return None, None
     to, _, by = group[0][1:].partition("/")
@@ -54,8 +55,8 @@ def structure_goal(group):
 
 
 def tested_volumes(expr, tests, turned=False):
-    """The trigger volumes that an expression tests objects in, in the order met: [(volume, whether the test stands under an
-    odd number of nots)]. TESTS: the functions that do, whose first argument is the volume."""
+    """Yield (volume, negated) in expression order, including repeated tests.
+    TESTS lists functions whose first argument is a volume. Each enclosing NOT flips the negation flag."""
     kind, function, args = parts(expr)
     if kind == "call" and function in tests and args and args[0][0] == "value":
         yield args[0][2] & 0xffff, turned
@@ -71,13 +72,14 @@ def volume_tests(expr, tests=LEVEL_VOLUME_TESTS):
 
 
 def volumes_out(expr, tests=LEVEL_VOLUME_TESTS):
-    """Those whose every test stands under an odd number of nots: a wait on them asks the player to be out of the box."""
+    """Return the sorted volumes whose tests are all negated. The player waits outside those boxes."""
     got = list(tested_volumes(expr, tests))
     return sorted(set(v for v, _ in got) - set(v for v, turned in got if not turned))
 
 
 def always_false(expr):
-    """Whether an expression can only give false."""
+    """Recognise a false boolean constant, a block ending in one, or an ALL with a false argument.
+    Only the low byte of a boolean value counts."""
     if isinstance(expr, (tuple, list)) and expr and expr[0] == "value":
         return expr[1] == LEVEL_BOOLEAN and isinstance(expr[2], int) and not expr[2] & 0xff
     kind, function, args = parts(expr)

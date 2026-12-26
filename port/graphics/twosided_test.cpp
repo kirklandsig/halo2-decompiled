@@ -1,17 +1,18 @@
-/* port/graphics/twosided_test.cpp: D3DRS_TWOSIDEDLIGHTING. The game turns it
-   on for one kind of draw, the small plants (placement_draw_models), whose vertex
-   program writes a colour for each side of a leaf: output 3 the front's,
-   output 7 the back's. With D3DRS_FRONTFACE 0x900 (the value shader_pass_set
-   keeps) a triangle that turns clockwise on the screen is a front, with
-   0x901 one that turns the other way. The models and their light directions
-   agree: their triangles turn with their normals, so the side the normal
-   faces shows counter-clockwise, and output 7 is that side's light.
+/* port/graphics/twosided_test.cpp: check which colour each side of a triangle shows
+   (D3DRS_TWOSIDEDLIGHTING). Draw each shape clockwise on the left and counter-clockwise
+   on the right. With the state off both show the front colour. With it on each side shows
+   its own colour. Try both front faces for every shape, including a triangle with a corner
+   behind the eye. Check culling separately on indexed triangles.
 
-   Every case draws two triangles, one of each turn, with a front colour and
-   a back colour, and reads a pixel inside each. The checks: with the state
-   off both have the front colour; with it on the back has the back colour,
-   for a list, a strip, a fan, a quad and an indexed list, for both values
-   of the front face, with the cull on, and with a corner behind the eye. */
+   The game turns the state on for one kind of draw, the small plants (placement_draw_models),
+   whose vertex program writes a colour for each side of a leaf: output 3 the front's, output 7 the
+   back's. With D3DRS_FRONTFACE 0x900 (the value shader_pass_set keeps) a triangle that turns
+   clockwise on the screen is a front, with 0x901 one that turns the other way. The plants'
+   triangles turn with their normals, so the side a normal faces shows counter-clockwise, and
+   output 7 is that side's light.
+
+   The last case is for the run with HALO2_PORT_PLACES=check (places_compared). */
+
 #include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480 };
@@ -31,15 +32,19 @@ enum shape { LIST, STRIP, FAN, QUAD, BEHIND, INDEXED, SHAPES };
 static char const *const shape_names[SHAPES] = { "a list", "a strip", "a fan", "a quad", "a corner behind the eye",
 	"a list through indices" };
 
-
-/* the same triangle eight times over from a stream, as the game draws a
-   plant: the places from the stream, the two colours the same for every
-   vertex (frames_test.cpp's stream_quad) */
+/* Draw eight copies of one indexed triangle. The stream supplies positions.
+   Registers 9 and 10 supply the same front and back colours for every vertex.
+   Each winding uses a separate block of 24 vertices. */
 static void indexed_drawn(float left, bool turned)
 {
 	static float (*places)[4];
 	static D3DResource header;
-	static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
+	static struct
+	{
+		long stream, offset, format;
+		unsigned char flags[2];
+		short unused;
+	} table[16];
 	static DWORD streams[1][3];
 	WORD indices[24];
 	float const x[3] = { left + 40, left + 240, left + 240 }, y[3] = { 100, 100, 300 };
@@ -71,13 +76,14 @@ static void indexed_drawn(float left, bool turned)
 	D3DDevice_DrawIndexedVertices(D3DPT_TRIANGLELIST, 24, indices);
 }
 
-/* one shape in the left half turning clockwise, in the right half the same
+/* one shape in the half of the window from left on: turning clockwise, or
    turned over */
 static void shape_drawn(int kind, float left, bool turned)
 {
 	/* top left, top right, bottom right, bottom left: clockwise */
 	float const x[4] = { left + 40, left + 240, left + 240, left + 40 }, y[4] = { 100, 100, 300, 300 };
-	static int const orders[SHAPES][4] = { { 0, 1, 2, -1 }, { 0, 1, 3, 2 }, { 0, 1, 2, 3 }, { 0, 1, 2, 3 }, { 0, 1, 2, -1 }, { 0 } };
+	static int const orders[SHAPES][4] = { { 0, 1, 2, -1 }, { 0, 1, 3, 2 }, { 0, 1, 2, 3 }, { 0, 1, 2, 3 },
+		{ 0, 1, 2, -1 }, { 0 } };
 	static D3DPRIMITIVETYPE const primitives[SHAPES] = { D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DPT_TRIANGLEFAN,
 		D3DPT_QUADLIST, D3DPT_TRIANGLELIST, D3DPT_TRIANGLELIST };
 	int const count = orders[kind][3] < 0 ? 3 : 4;
@@ -93,7 +99,8 @@ static void shape_drawn(int kind, float left, bool turned)
 		/* turned over: left and right changed */
 		float const at = turned ? 2 * left + 280 - x[c] : x[c];
 		if (kind == BEHIND && i == 2)
-			/* behind the eye: the edges to it go on away from its window place, up here, so past the bottom */
+			/* With negative w the visible edges extend away from this projected
+			   corner. Put it above the top edge so the triangle extends down. */
 			vertex(at, y[0] - 200.0f, -1.0f);
 		else
 			vertex(at, y[c], 1.0f);
@@ -111,25 +118,68 @@ static DWORD pixel(D3DSurface *surface, int x, int y)
 	return value;
 }
 
-static unsigned failures;
-
+/* Compare RGB at the left (clockwise) and right (counter-clockwise) sample points.
+   A culled side must still have the clear colour. */
 static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD other)
 {
 	DWORD const left = pixel(back, 200, 130) | 0xff000000, right = pixel(back, 400, 130) | 0xff000000;
 	bool const good = left == clockwise && right == other;
-	failures += !good;
-	printf("%s twosided %s: clockwise %08lx (wanted %08lx), counter-clockwise %08lx (wanted %08lx)\n", good ? "PASS" : "FAIL",
-		what, (unsigned long)left, (unsigned long)clockwise, (unsigned long)right, (unsigned long)other);
+	test_failures += !good;
+	printf("%s twosided %s: clockwise %08lx (wanted %08lx), counter-clockwise %08lx (wanted %08lx)\n",
+		good ? "PASS" : "FAIL", what, (unsigned long)left, (unsigned long)clockwise, (unsigned long)right,
+		(unsigned long)other);
+}
+
+/* the next back buffer cleared, and the states of a case; case_ended shows
+   it and lets it go */
+static D3DSurface *case_begun(D3DSurface *depth, int cull, int front, int on)
+{
+	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+	D3DSurface *back = NULL;
+	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
+	D3DDevice_SetRenderTarget(back, depth);
+	D3DDevice_SetViewport(&whole);
+	D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);      /* the colour, the depth and the stencil */
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, cull);
+	D3DDevice_SetRenderState(D3DRS_FRONTFACE, front);
+	load_own_program(sides_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
+	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, on);
+	return back;
+}
+
+static void case_ended(D3DSurface *back)
+{
+	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 0);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
+	D3DDevice_Swap(0);
+	D3DResource_Release(back);
+}
+
+/* For the run with HALO2_PORT_PLACES=check: a draw that the cull drops whole, then one with the state on, which has more
+   vertices. The second must not be compared with the first one's */
+static void places_compared(D3DSurface *depth)
+{
+	unsigned long counts[5];
+	D3DSurface *back = case_begun(depth, 0x901, 0x900, 0);
+	shape_drawn(LIST, 0, true);
+	D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 1);
+	shape_drawn(INDEXED, 0, false);
+	port_target_places_counts(counts);
+	test_failures += counts[4] != 0;
+	printf("%s twosided the check of the triangles' places: %lu draws compared, %lu different\n",
+		counts[4] ? "FAIL" : "PASS", counts[3], counts[4]);
+	case_ended(back);
 }
 
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
-	D3DSurface *back = NULL, *depth = NULL;
-	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
+	D3DSurface *back, *depth = NULL;
 	char what[160];
-	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&device);
+	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
+		(D3DDevice **)&device);
 	if (!device)
 	{
 		printf("FAIL twosided no device\n");
@@ -146,46 +196,25 @@ int main()
 			for (int kind = 0; kind < SHAPES; kind++)
 			{
 				DWORD const clockwise = on && face == 0x901 ? BACK : FRONT, other = on && face == 0x900 ? BACK : FRONT;
-				D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-				D3DDevice_SetRenderTarget(back, depth);
-				D3DDevice_SetViewport(&whole);
-				D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);
-				D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-				D3DDevice_SetRenderState(D3DRS_FRONTFACE, face);
-				load_own_program(sides_program, 1);
-				set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-				D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, on);
+				back = case_begun(depth, 0, face, on);
 				shape_drawn(kind, 0, false);
 				shape_drawn(kind, 320, true);
 				sprintf(what, "%s, the state %s, front face %x", shape_names[kind], on ? "on" : "off", face);
 				check(what, back, clockwise, other);
-				D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 0);
-				D3DDevice_Swap(0);
-				D3DResource_Release(back);
+				case_ended(back);
 			}
-	/* the cull drops by the turn, whatever the state: what is left has its own side's colour */
+	/* Keep two-sided lighting on and the clockwise face in front. Cull each winding in turn. */
 	for (int cull = 0x900; cull <= 0x901; cull++)
 	{
-		D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
-		D3DDevice_SetRenderTarget(back, depth);
-		D3DDevice_SetViewport(&whole);
-		D3DDevice_Clear(0, NULL, 0xf3, CLEARED, 1.0f, 0);
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, cull);
-		D3DDevice_SetRenderState(D3DRS_FRONTFACE, 0x900);
-		load_own_program(sides_program, 1);
-		set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-		D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 1);
+		back = case_begun(depth, cull, 0x900, 1);
 		shape_drawn(INDEXED, 0, false);
 		shape_drawn(INDEXED, 320, true);
 		sprintf(what, "a list through indices, the state on, cull mode %x", cull);
 		check(what, back, cull == 0x900 ? CLEARED : FRONT, cull == 0x900 ? BACK : CLEARED);
-		D3DDevice_SetRenderState(D3DRS_TWOSIDEDLIGHTING, 0);
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
-		D3DDevice_Swap(0);
-		D3DResource_Release(back);
+		case_ended(back);
 	}
+	places_compared(depth);
 	D3DResource_Release(depth);
-	printf("done %u failures\n", failures);
-	test_end();
-	return failures != 0;
+	printf("done %d failures\n", test_failures);
+	return test_end();
 }

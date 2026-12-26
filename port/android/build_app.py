@@ -43,6 +43,8 @@ def main():
     jdk = args.jdk.resolve()
     game = args.library.resolve()
     link.check(cc, game)
+
+    # The version name identifies the game library, optional decoder and app sources.
     digest = hashlib.sha256(game.read_bytes())
     decoder = []
     if args.decoder:
@@ -76,6 +78,8 @@ def main():
             "-shared", "-Wl,-z,defs,-z,max-page-size=16384", "-I", HERE.parent / "compat/not_x86",
             APP / "bridge.c", APP / "driver.c", game, "-landroid", "-lvulkan", "-o", bridge)
         link.check(cc, bridge, {"libgame.so": game})
+
+        # Linking the resources also generates R.java for the Java compiler.
         resources = temp / "resources.zip"
         base = temp / "base.apk"
         run(tools / "aapt2", "compile", "--dir", APP / "res", "-o", resources)
@@ -87,6 +91,8 @@ def main():
         run(jdk / "bin/javac", "-source", "8", "-target", "8", "-bootclasspath", boot, "-encoding", "UTF-8",
             "-d", classes, *sorted((APP / "java").glob("*.java")), *temp.rglob("R.java"))
         run(tools / "d8", "--min-api", "30", "--lib", platform, "--output", temp, *sorted(classes.rglob("*.class")))
+
+        # Add the compiled Java code and native libraries to the resource APK.
         with ZipFile(base, "a") as package:
             package.write(temp / "classes.dex", "classes.dex")
             package.write(game, "lib/arm64-v8a/libgame.so")
@@ -96,6 +102,8 @@ def main():
                 package.write(file, folder + file.name)
         aligned = temp / "aligned.apk"
         run(tools / "zipalign", "-P", "16", "4", base, aligned)
+
+        # Without a supplied key, reuse the test key in the build directory.
         key = args.key.resolve() if args.key else out / "test.p12"
         password = ["--ks-pass", "pass:android"]
         if args.key:

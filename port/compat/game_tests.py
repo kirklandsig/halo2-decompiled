@@ -1,8 +1,8 @@
-"""port/compat/game_tests.py: what the tests of the game's own functions share: a game file, or a test that includes one,
-compiled as port/link.py compiles it, and linked alone into a small Linux program.
+"""Build and run small Linux tests of game functions with the game's compiler flags.
 
-Such a test names no other part of the game. What its functions call elsewhere and never reach is left without an address,
-and a call of the console's libraries does nothing. Needs clang with a 32-bit host C library, and no game data."""
+Each test includes a game source file and can link additional files. The linker tolerates
+unresolved references in code the test never reaches. Stubs handle missing console library calls.
+Requires clang and a 32-bit host C library. No game data is needed."""
 
 import importlib.util
 import os
@@ -36,8 +36,10 @@ class Compiler:
         self.levels = {"-O0": ["-O0"], "-O2": ["-O2"] + link.GAME_OPT_FLAGS["clang"]}
 
     def command(self, source, folder, **settings):
-        """Without a level, and without what it is to make; SETTINGS: port/probe.py's. The source is its last word."""
-        return [c for c in self.probe.command(self.probe.settings(**settings), source, Path(folder)) if c != "-fsyntax-only"]
+        """Return probe.py's compiler command with the source last.
+        The caller supplies the optimisation level and output options."""
+        return [c for c in self.probe.command(self.probe.settings(**settings), source, Path(folder))
+                if c != "-fsyntax-only"]
 
 
 def run(command, text=True):
@@ -45,8 +47,8 @@ def run(command, text=True):
 
 
 def rename(path):
-    """Writes '~' for each '@' in an object's names: GNU ld reads what follows an '@' as a version, and takes two
-    Microsoft names that are alike before it for one."""
+    """Replace @ with ~ in the object's string tables.
+    GNU ld treats @ as a version separator and can merge distinct Microsoft names with the same prefix."""
     data = bytearray(path.read_bytes())
     table, = struct.unpack_from("<I", data, 32)
     size, count = struct.unpack_from("<HH", data, 46)
@@ -58,9 +60,8 @@ def rename(path):
 
 
 def library_calls(objects, path):
-    """Writes an assembler file with a function that does nothing for each call of the console's libraries that these
-    objects leave open: the number at the end of such a name is the size of the arguments that the called function takes
-    off the stack."""
+    """Write assembly stubs for unresolved console library calls and return the file path.
+    Each stub pops the number of argument bytes given after ~ in its name."""
     def names(which):
         return set(run(["nm", which] + objects).stdout.split())
     calls = [name for name in sorted(names("-u") - names("--defined-only")) if re.fullmatch(r"_\w+~\d+", name)]
@@ -76,12 +77,13 @@ def host_command(source):
 
 
 def build_and_run(compiler, sources, flags, stem, text=True):
-    """Compiles a test and what is linked with it (a .c file is the port's own, any other a game file, with these flags)
-    and runs the program; the last command run, with its output (as bytes with text=False)."""
+    """Compile, link and run a test. Use host flags for .c files and the supplied game flags for other sources.
+    Return the first failed command's result or the program's result. With text=False, output is bytes."""
     objects = []
     for i, source in enumerate(sources):
         objects.append("%s-%d.o" % (stem, i))
-        command = host_command(source) if source.endswith(".c") else compiler.command(source, os.path.dirname(stem)) + flags
+        command = host_command(source) if source.endswith(".c") else compiler.command(
+            source, os.path.dirname(stem)) + flags
         done = run(command + ["-c", "-o", objects[-1]], text)
         if done.returncode:
             return done
@@ -91,7 +93,7 @@ def build_and_run(compiler, sources, flags, stem, text=True):
 
 
 def tests_in(folder):
-    """The tests of a folder. Each has to include a file of the game: by it float_unit.py knows how the console rounds."""
+    """List the .cpp tests. Each must include a game source file so float_unit.py can find its rounding rules."""
     tests = sorted(Path(folder).glob("*.cpp"))
     for test in tests:
         if not re.search(r'^#include "[^"]*/src/\w+\.cpp"', test.read_text(), re.M):

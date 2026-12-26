@@ -1,16 +1,12 @@
-// port/compat/console_results/rotation_from_a_matrix.cpp: a rotation set from a matrix
-// (src/havok_quaternion_from_rotation.cpp). The trace, the root and the scale stay unrounded up to the four results.
+// Check conversion of a rotation matrix to a quaternion. The console keeps the trace, square root
+// and scale unrounded until it stores the four quaternion components.
 
 #include "../../../src/havok_quaternion_from_rotation.cpp"
 #include <string.h>
 #include "check.h"
 
-/* sixteen reals and what the console's own code makes of them, four
-   rotations of four reals each: of the first twelve reals as a matrix, of
-   the same an eighth as large, of those with a diagonal above nought, and
-   of a matrix with one large term on its diagonal. The console keeps the
-   trace, the root and the scale on its float unit and rounds each of the
-   four results once. */
+/* Each row holds 16 input floats and four expected quaternions. The first three matrices use the
+   first 12 inputs. The fourth uses the last 12. Each matrix has three columns of four floats. */
 static unsigned long const port_matrices[][32] =
 {
 	{ 0x3e05391c, 0x400b0c42, 0xbee8f7b1, 0xbf7ef29b, 0xbe189a04, 0xc08a33e4, 0x3ef73f48, 0x3eb31970,
@@ -45,35 +41,41 @@ static void port_test(void)
 
 	for (int n = 0; n < rows; n++)
 	{
-		__attribute__((aligned(16))) hkRotation r;
-		__attribute__((aligned(16))) c_component_rotation q;
-		float in[16], m[12], out[16];
+		__attribute__((aligned(16))) hkRotation matrix;
+		__attribute__((aligned(16))) c_component_rotation quaternion;
+		float in[16], elements[12], out[16];
 		unsigned int word;
 
 		memcpy(in, port_matrices[n], sizeof(in));
-		memcpy(&r, in, 48);
-		q.set(r);
-		memcpy(out, &q, 16);
+		memcpy(&matrix, in, 48);
+		quaternion.set(matrix);
+		memcpy(out, &quaternion, 16);
+
 		for (int i = 0; i < 12; i++)
-			m[i] = in[i] * 0.125f;
-		memcpy(&r, m, 48);
-		q.set(r);
-		memcpy(out + 4, &q, 16);
+			elements[i] = in[i] * 0.125f;
+		memcpy(&matrix, elements, 48);
+		quaternion.set(matrix);
+		memcpy(out + 4, &quaternion, 16);
+
+		/* Keep the scaled off-diagonal entries and restore the original diagonal magnitudes. */
 		for (int i = 0; i < 12; i += 5)
-			m[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
-		memcpy(&r, m, 48);
-		q.set(r);
-		memcpy(out + 8, &q, 16);
+			elements[i] = in[i] < 0.0f ? 0.0f - in[i] : in[i];
+		memcpy(&matrix, elements, 48);
+		quaternion.set(matrix);
+		memcpy(out + 8, &quaternion, 16);
+
+		/* Raise one diagonal entry by two and lower the other two by one. */
 		for (int i = 0; i < 12; i++)
-			m[i] = in[i + 4] * 0.25f;
+			elements[i] = in[i + 4] * 0.25f;
 		memcpy(&word, &in[12], 4);
-		m[(word >> 3) % 3 * 5] += 3.0f;
-		m[0] -= 1.0f;
-		m[5] -= 1.0f;
-		m[10] -= 1.0f;
-		memcpy(&r, m, 48);
-		q.set(r);
-		memcpy(out + 12, &q, 16);
+		elements[(word >> 3) % 3 * 5] += 3.0f;
+		elements[0] -= 1.0f;
+		elements[5] -= 1.0f;
+		elements[10] -= 1.0f;
+		memcpy(&matrix, elements, 48);
+		quaternion.set(matrix);
+		memcpy(out + 12, &quaternion, 16);
+
 		wrong += memcmp(out, &port_matrices[n][16], sizeof(out)) != 0;
 	}
 	printf("%d of %d rows of rotations from a matrix otherwise than the console's\n", wrong, rows);

@@ -21,6 +21,12 @@
 #define STACK 0x70000000u
 #define STACK_SIZE 0x800000u
 
+/* ---- the image's file: ELF, 64-bit ---- */
+
+enum { SEGMENT_LOADED = 1, SEGMENT_RUNS = 1, SEGMENT_WRITTEN = 2, SEGMENT_READ = 4 }; /* a segment's type, and its flags */
+enum { SECTION_SYMBOLS = 2 };
+enum { SYMBOL_KIND = 15, SYMBOL_FUNCTION = 2 }; /* in a symbol's info */
+
 typedef struct {
     unsigned char ident[16];
     uint16_t type, machine;
@@ -50,7 +56,7 @@ static unsigned char *image;
 static symbol *symbols;
 static size_t symbol_count;
 static const char *names;
-static uint32_t constructors, constructors_end, start;
+static uint32_t constructors, constructors_end, start; /* the game's addresses of its list of constructors and its main */
 /* --explore: a missing function answers 0 and is listed once, to see what the game asks for next. Its answers are wrong,
    so what comes after them is a hint only */
 static int explore;
@@ -73,7 +79,7 @@ static const char *name_of(uint64_t address, uint64_t *offset)
     if (address >= GUEST_BIAS && address < GUEST_BIAS + WINDOW) {
         uint64_t guest = address - GUEST_BIAS;
         for (size_t i = 0; i < symbol_count; ++i)
-            if ((symbols[i].info & 15) == 2 && symbols[i].value <= guest && symbols[i].value >= low) {
+            if ((symbols[i].info & SYMBOL_KIND) == SYMBOL_FUNCTION && symbols[i].value <= guest && symbols[i].value >= low) {
                 low = symbols[i].value;
                 best = names + symbols[i].name;
             }
@@ -83,6 +89,7 @@ static const char *name_of(uint64_t address, uint64_t *offset)
     return best;
 }
 
+/* the handler of every signal that a fault sends, and of the trap in a stand-in (link_game.py) */
 static void stopped(int signal, siginfo_t *info, void *context)
 {
     ucontext_t *u = context;
@@ -115,6 +122,7 @@ static void stopped(int signal, siginfo_t *info, void *context)
     _exit(3);
 }
 
+/* puts the image into the window, gives its stand-ins the Mac's functions, and finds where it starts */
 static void load(const char *path)
 {
     FILE *file = fopen(path, "rb");
@@ -132,7 +140,7 @@ static void load(const char *path)
     segment *segments = (segment *)(image + h->phoff);
     for (int i = 0; i < h->phnum; ++i) {
         segment *s = &segments[i];
-        if (s->type != 1 || !s->memsz)
+        if (s->type != SEGMENT_LOADED || !s->memsz)
             continue;
         if (s->vaddr + s->memsz > STACK) {
             fprintf(stderr, "the image reaches %#llx, past the stack's place\n", s->vaddr + s->memsz);
@@ -142,8 +150,8 @@ static void load(const char *path)
         if (mprotect(at(first), end - first, PROT_READ | PROT_WRITE))
             fail("mprotect for loading");
         memcpy(at(s->vaddr), image + s->offset, s->filesz);
-        int protection = (s->flags & 4 ? PROT_READ : 0) | (s->flags & 2 ? PROT_WRITE : 0) |
-                         (s->flags & 1 ? PROT_EXEC : 0);
+        int protection = (s->flags & SEGMENT_READ ? PROT_READ : 0) | (s->flags & SEGMENT_WRITTEN ? PROT_WRITE : 0) |
+                         (s->flags & SEGMENT_RUNS ? PROT_EXEC : 0);
         if (mprotect(at(first), end - first, protection))
             fail("mprotect");
         if (protection & PROT_EXEC)
@@ -152,7 +160,7 @@ static void load(const char *path)
 
     section *sections = (section *)(image + h->shoff);
     for (int i = 0; i < h->shnum; ++i)
-        if (sections[i].type == 2) {
+        if (sections[i].type == SECTION_SYMBOLS) {
             symbols = (symbol *)(image + sections[i].offset);
             symbol_count = sections[i].size / sizeof(symbol);
             names = (const char *)image + sections[sections[i].link].offset;
@@ -177,6 +185,7 @@ typedef void (*ctor)(void);
 extern ctor first_start[] __asm__("section$start$__DATA$port_first"), first_end[] __asm__("section$end$__DATA$port_first");
 extern ctor port_start[] __asm__("section$start$__DATA$port_ctors"), port_end[] __asm__("section$end$__DATA$port_ctors");
 
+/* the program from here on: the port's constructors, the game's, and the game's main */
 static void *run(void *unused)
 {
     static char other[0x10000];

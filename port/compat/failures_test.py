@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""Check how the runtime and its tests handle allocation, output, rounding and worker failures.
+
+Run python3 port/compat/failures_test.py on Linux with clang and a 32-bit C library.
+Each small program supplies a failure that the ordinary tests rarely meet.
+"""
+
+import subprocess
+import tempfile
+from pathlib import Path
+
+import x86_in_c_test
+
+ROOT = Path(__file__).resolve().parents[2]
+
+RUNTIME = r"""
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef unsigned short port_wchar;
+#define malloc(size) NULL
+#include "runtime/print.h"
+#include "runtime/sort.h"
+
+static int minimum_first(const void *a, const void *b)
+{
+	return *(const char *)a - *(const char *)b;
+}
+
+static int print(char *buffer, const char *format, ...)
+{
+	va_list arguments;
+	va_start(arguments, format);
+	int count = _vsnprintf(buffer, 32, format, arguments);
+	va_end(arguments);
+	return count;
+}
+
+int main(void)
+{
+	char text[32];
+	/* The middle key is the minimum, so the lower partition is empty. */
+	char keys[] = "432101234";
+	struct port_sort_part all = {keys, keys + 8}, lower, upper;
+	port_sort_divide(all, 1, minimum_first, &lower, &upper);
+	if (lower.high < keys || lower.low < keys)
+		return 1;
+	return print(text, "value %.1f", 1.25) != 9 || strcmp(text, "value 1.3");
+}
+"""
+
+NUMBERS = r"""
+#include <stdlib.h>
+typedef float real;
+#define write send_bytes
+#include "two_forms/numbers.h"
+
+static unsigned int sent;
+/* Accept at most three bytes per call and check where the next write resumes. */
+extern "C" int send_bytes(int, const void *data, unsigned int size)
+{
+	if (getenv("FAIL_WRITE"))
+		return -1;
+	if (data != (const char *)port_numbers + sent)
+		exit(2);
+	unsigned int n = size > 3 ? 3 : size;
+	sent += n;
+	return n;
+}
+static void port_test()
+{
+	port_put('a', true, 1, 1);
+	port_flush();
+	if (sent != sizeof(s_port_number))
+		exit(2);
+}
+"""
+
+COUNTER = r"""
+#include "update_rate_test_count.c"
+
+int main(void)
+{
+	static unsigned short ids[3];
+	numbers = ids;
+	text_size = 3;
+	pass = 1;
+	tick = 2;
+	strcpy(file, "counts");
+	strcpy(work, "counts.new");
+	/* The first pass starts a picture. Each later pass finishes one. */
+	for (int i = 0; i < 201; i++)
+	{
+		rate_enter(pass);
+		rate_enter(tick);
+	}
+	return pictures[0][1] != 200;
+}
+"""
+
+WORKERS = r"""
+#include <errno.h>
+#include <pthread.h>
+#include <stdlib.h>
+extern "C" int __wrap_pthread_create(pthread_t *t, const pthread_attr_t *, void *(*)(void *), void *)
+{
+	*t = 0;
+	return getenv("FAIL_CREATE") ? EAGAIN : 0;
+}
+extern "C" int __wrap_pthread_join(pthread_t, void **)
+{
+	return EINVAL;
+}
+#define main compare_blocks
+#include "x86_in_c_test.cpp"
+#undef main
+int main()
+{
+	every();
+	return failed;
+}
+"""
+
+VECTORS = r"""
+#include "vectors_test.c"
+int __wrap_fesetround(int mode)
+{
+	return getenv("FAIL_ROUND") ? 1 : 0;
+}
+"""
+
+
+def main():
+    (ROOT / "build").mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
+        def build(name, source, *flags):
+            path = Path(folder, name)
+            path.write_text(source)
+            program = path.with_suffix("")
+            subprocess.run(["clang++" if path.suffix == ".cpp" else "clang", "-m32", "-O2", "-iquote", "port/compat",
+                            *flags, path, "-o", program, "-lm"], cwd=ROOT, check=True)
+            return program
+
+        runtime = build("runtime.c", RUNTIME)
+        subprocess.run([runtime], check=True)
+
+        numbers = build("numbers.cpp", NUMBERS)
+        subprocess.run([numbers], env={}, check=True)
+        assert subprocess.run([numbers], env={"FAIL_WRITE": "1"}).returncode == 1
+
+        counter = build("counter.c", COUNTER)
+        subprocess.run([counter], cwd=folder, env={}, check=True)
+        counts = Path(folder, "counts")
+        assert "pictures 0 1 200" in counts.read_text()
+
+        # A failed write of the next sample must leave the last complete sample intact.
+        counts.write_text("previous sample")
+        Path(folder, "counts.new").symlink_to("/dev/full")
+        subprocess.run([counter], cwd=folder, env={}, check=True)
+        assert counts.is_file() and counts.read_text() == "previous sample"
+
+        vectors = build("vectors.c", VECTORS, "-mssse3", "-mfpmath=sse", "-ffp-contract=off", "-frounding-math",
+                        "-Wl,--wrap=fesetround")
+        assert subprocess.run([vectors, "0"]).returncode == 1
+        assert subprocess.run([vectors, "1"], env={"FAIL_ROUND": "1"}).returncode == 1
+        with open("/dev/full", "wb") as full:
+            assert subprocess.run([vectors, "1"], stdout=full).returncode == 1
+
+        # The thread stubs never start a worker. Trap if a comparison runs anyway.
+        for name in x86_in_c_test.BLOCKS:
+            for form in ("inc", "call"):
+                Path(folder, name + "." + form).write_text("__asm { int 3 }\n")
+        workers = build("workers.cpp", WORKERS, "-std=gnu++11", "-msse2", "-mfpmath=sse", "-fasm-blocks",
+                        "-fms-extensions", "-U__OPTIMIZE__", "-iquote", folder, "-pthread",
+                        "-Wl,--wrap=pthread_create,--wrap=pthread_join")
+        for env in ({"FAIL_CREATE": "1"}, {}):
+            done = subprocess.run([workers], env=env, capture_output=True)
+            assert done.returncode == 1 and b"float test worker" in done.stderr
+    print("Compiler layer failure tests passed")
+
+
+if __name__ == "__main__":
+    main()

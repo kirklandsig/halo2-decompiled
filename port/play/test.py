@@ -21,6 +21,7 @@ sys.dont_write_bytecode = True              # (no compiled copies left in port/p
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 import test_settings  # noqa: E402  (port/test_settings.py)
 from tests import common  # noqa: E402
+# Importing each test module registers its @check functions in common.CHECKS.
 from tests import difficulty, kept, maps, pad_scripts, planner_ways, reports, runs, tutorial_script  # noqa: E402, F401
 from tests import driver_aim, driver_beside, driver_begins, driver_fight, driver_flights  # noqa: E402, F401
 from tests import driver_later, driver_later_walk, driver_levels, driver_menus  # noqa: E402, F401
@@ -32,7 +33,7 @@ OUTCOMES = ("pass", "FAIL", "skip")         # what a check's process answers wit
 
 
 def one_check(name):
-    """In a process of its own: the check, its line, and the outcome as the process's answer."""
+    """Run one named check, remove its scratch folders and print the result. Exit with the result's index in OUTCOMES."""
     how, why = "pass", ""
     try:
         next(fn for fn in common.CHECKS if fn.__name__ == name)()
@@ -48,8 +49,8 @@ def one_check(name):
 
 
 def side_by_side(names, most):
-    """The outcomes of these checks, so many at a time. (No Pool: that forks from a thread, and a process begun so may
-    wait for good for a lock that another thread held.)"""
+    """Run at most most checks at once and return their outcomes.
+    Fork here because a Pool can fork from a thread while another thread holds a lock the child needs."""
     fork, waiting, going, outcomes = multiprocessing.get_context("fork"), list(names), [], []
     while waiting or going:
         while waiting and len(going) < most:

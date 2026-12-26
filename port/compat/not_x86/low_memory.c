@@ -16,6 +16,7 @@
 #define BLOCK_LIMIT (PORT_HEAP_BLOCK_MAX - sizeof(struct port_low_block))
 #else
 #include "app_space.h"
+#include <dlfcn.h>
 #define HEAP 0x20000000u
 #define STACKS 0x40000000u
 #define STACKS_END 0x50000000u
@@ -25,10 +26,11 @@
 #ifndef PORT_APP
 static void *port_low_map(uintptr_t at, size_t size)
 {
-	void *memory = mmap((void *)at, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
+	void *memory = mmap((void *)at, size, PROT_READ | PROT_WRITE,
+		MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0);
 	if (memory != MAP_FAILED && memory != (void *)at)
 	{
-		munmap(memory, size); /* an older kernel took the address for a wish */
+		munmap(memory, size); /* Older kernels may treat the address as a hint. */
 		memory = MAP_FAILED;
 	}
 	return memory == MAP_FAILED ? NULL : memory;
@@ -39,7 +41,8 @@ static void *port_low_map(uintptr_t at, size_t size)
 /* The loader must supply the heap from process start. Otherwise a
    strdup or fopen inside libc could give the game a high address. */
 #if !defined(PORT_LOW_IMAGE) || defined(PORT_APP)
-/* ---- the heap: blocks of a power of 2, each size with a list of those given back ---- */
+/* Each heap block holds 2^power bytes including its header.
+   Each block size has its own free list. */
 
 struct port_low_block
 {
@@ -59,9 +62,9 @@ static int reserve_heap(uintptr_t at, size_t size)
 		MAP_FIXED_NOREPLACE | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0) != MAP_FAILED;
 }
 
-/* Keep a current piece for small blocks. Larger powers of two have
-   their own mapping and go back on the same free lists. No need to
-   find a whole level's worth in one gap before the first allocation. */
+/* Small blocks share a mapping of PORT_HEAP_GRAIN bytes.
+   Blocks at least that large get their own mapping. This lets the
+   heap grow across separate gaps in the address space. */
 static void *new_block(size_t bytes)
 {
 	if (bytes > port_low_end - port_low_at)
@@ -201,7 +204,9 @@ void *memalign(size_t alignment, size_t size)
 	memory = malloc(size + alignment + sizeof(struct port_low_block));
 	if (!memory)
 		return NULL;
-	at = (char *)(((uintptr_t)memory + sizeof(struct port_low_block) + alignment - 1) & ~(uintptr_t)(alignment - 1));
+	/* Leave room for a second header that points back to the original block. */
+	at = (char *)(((uintptr_t)memory + sizeof(struct port_low_block) + alignment - 1)
+		& ~(uintptr_t)(alignment - 1));
 	((struct port_low_block *)at - 1)->next = (struct port_low_block *)memory - 1;
 	((struct port_low_block *)at - 1)->power = 0;
 	return at;
@@ -250,52 +255,147 @@ void port_pages_unlock(void)
 /* ---- the stacks ---- */
 
 #ifdef PORT_LOW_LINK
-/* thread_start.c already wraps both the program's and the libraries'
-   starts. Put the stack just before its call to libc. */
+/* thread_start.c routes program and library threads through port_low_thread.
+   Give each a low stack before port_link_real_thread calls libc. */
 int port_link_real_thread(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
 #define __real_pthread_create port_link_real_thread
 #define __wrap_pthread_create port_low_thread
 #else
-int __real_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*function)(void *), void *argument);
+int __real_pthread_create(pthread_t *thread, const pthread_attr_t *attributes,
+	void *(*function)(void *), void *argument);
 #endif
 
-int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*function)(void *), void *argument)
+/* The standalone Linux link supplies its own stacks. libc keeps the thread
+   descriptor on the stack until join, even after the start routine returns.
+   Keep detached threads joinable until a later creation needs their space. */
+struct low_stack
 {
-	static uintptr_t next = STACKS;
+	pthread_t thread;
+	size_t size;
+	int detached;
+};
+
+static pthread_mutex_t stack_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Only the slot at the bottom of a stack has a nonzero size. */
+enum { STACK_SLOTS = (STACKS_END - STACKS) / PORT_STACK_STEP };
+static struct low_stack stacks[STACK_SLOTS];
+
+static struct low_stack *stack_for(pthread_t thread)
+{
+	for (size_t i = 0; i < STACK_SLOTS; i++)
+		if (stacks[i].size && pthread_equal(stacks[i].thread, thread))
+			return &stacks[i];
+	return NULL;
+}
+
+static void release_stack(struct low_stack *slot)
+{
+	void *base = (void *)(STACKS + (slot - stacks) * PORT_STACK_STEP);
+	if (munmap(base, slot->size))
+		perror("cannot unmap a joined stack");
+	slot->size = 0;
+}
+
+/* As for pthread_create in thread_start.c, a library can also call these
+   entries. Leave a thread with a system stack to the system. */
+int pthread_join(pthread_t thread, void **answer)
+{
+	int (*join)(pthread_t, void **) = dlsym(RTLD_NEXT, "pthread_join");
+	if (!join)
+		return EAGAIN;
+	pthread_mutex_lock(&stack_lock);
+	struct low_stack *slot = stack_for(thread);
+	int detached = slot && slot->detached;
+	pthread_mutex_unlock(&stack_lock);
+	if (detached)
+		return EINVAL;
+	int error = join(thread, answer);
+	if (slot && !error)
+	{
+		pthread_mutex_lock(&stack_lock);
+		release_stack(slot);
+		pthread_mutex_unlock(&stack_lock);
+	}
+	return error;
+}
+
+int pthread_detach(pthread_t thread)
+{
+	pthread_mutex_lock(&stack_lock);
+	struct low_stack *slot = stack_for(thread);
+	if (slot)
+	{
+		int error = slot->detached ? EINVAL : 0;
+		slot->detached = 1;
+		pthread_mutex_unlock(&stack_lock);
+		return error;
+	}
+	pthread_mutex_unlock(&stack_lock);
+	int (*detach)(pthread_t) = dlsym(RTLD_NEXT, "pthread_detach");
+	return detach ? detach(thread) : EAGAIN;
+}
+
+/* Scan whole stacks, leaving a guard step between neighbours. The lock
+   covers both the reservation and publication of the new thread ID. */
+static void *take_stack(size_t size)
+{
+	size_t gap = 0;
+	for (size_t i = 0; i < STACK_SLOTS; i++)
+	{
+		struct low_stack *slot = &stacks[i];
+		if (slot->size && slot->detached && !pthread_tryjoin_np(slot->thread, NULL))
+			release_stack(slot);
+		if (slot->size)
+		{
+			i += slot->size / PORT_STACK_STEP;
+			gap = 0;
+			continue;
+		}
+		gap += PORT_STACK_STEP;
+		if (gap >= size + PORT_STACK_STEP)
+		{
+			uintptr_t at = STACKS + i * PORT_STACK_STEP - size;
+			void *stack = port_low_map(at, size);
+			if (stack)
+				return stack;
+		}
+	}
+	return NULL;
+}
+
+int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes,
+	void *(*function)(void *), void *argument)
+{
 	pthread_attr_t own;
 	size_t size = 0;
-	uintptr_t at;
-	void *stack;
-	int state = PTHREAD_CREATE_JOINABLE, result;
-	if (attributes)
-	{
-		pthread_attr_getstacksize(attributes, &size);
-		pthread_attr_getdetachstate(attributes, &state);
-	}
+	int state = PTHREAD_CREATE_JOINABLE;
+	if (attributes && (pthread_attr_getstacksize(attributes, &size) || pthread_attr_getdetachstate(attributes, &state)))
+		return EINVAL;
 	size = port_stack_size(size);
-	at = __atomic_fetch_add(&next, size + PORT_STACK_STEP, __ATOMIC_SEQ_CST);
-	stack = at + size <= STACKS_END ? port_low_map(at, size) : NULL;
-	if (!stack)
-		return EAGAIN;
-	result = pthread_attr_init(&own);
+	int result = pthread_attr_init(&own);
+	if (result)
+		return result;
+	pthread_mutex_lock(&stack_lock);
+	void *stack = take_stack(size);
+	result = stack ? pthread_attr_setstack(&own, stack, size) : EAGAIN;
+	if (!result)
+		result = __real_pthread_create(thread, &own, function, argument);
 	if (!result)
 	{
-		result = pthread_attr_setstack(&own, stack, size);
-		if (!result)
-			result = pthread_attr_setdetachstate(&own, state);
-		if (!result)
-			result = __real_pthread_create(thread, &own, function, argument);
-		pthread_attr_destroy(&own);
+		size_t index = ((uintptr_t)stack - STACKS) / PORT_STACK_STEP;
+		stacks[index] = (struct low_stack){*thread, size, state == PTHREAD_CREATE_DETACHED};
 	}
-	if (result)
+	else if (stack)
 		munmap(stack, size);
+	pthread_mutex_unlock(&stack_lock);
+	pthread_attr_destroy(&own);
 	return result;
 }
 
 /* ---- the start ---- */
 
-/* The link's main is game code. Test drivers such as same_answers.c
-   have a native main, so their argv entries are native pointers. */
+/* The game's main reads four-byte argv entries. A native test driver
+   such as arm64_test.c reads full-width pointers. */
 #ifdef PORT_LOW_LINK
 typedef uint32_t port_low_word;
 #else
@@ -303,7 +403,8 @@ typedef char *port_low_word;
 #endif
 int port_low_main(int count, port_low_word *words);
 extern char **environ;
-/* the linker's marks of the section; none in a program without one */
+/* The linker marks the bounds of the game's constructor table.
+   These symbols are optional in programs without game constructors. */
 extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_starts[] __attribute__((weak));
 
 static int port_low_count, port_low_status;
@@ -328,7 +429,7 @@ static void *port_low_start(void *unused)
 {
 	const uint32_t *start;
 	for (start = __start_game_starts; start && start < __stop_game_starts; start++)
-		if (*start) /* an empty one is the linker's room between two objects' */
+		if (*start) /* Skip zero padding between object files. */
 			((void (*)(void))(uintptr_t)*start)();
 	port_low_status = port_low_main(port_low_count, port_low_words);
 	exit(port_low_status);
@@ -355,8 +456,7 @@ int main(int count, char **words)
 			; /* nothing else to tell it to */
 		return 125;
 	}
-	pthread_join(thread, NULL);
-	return port_low_status;
+	return pthread_join(thread, NULL) ? 125 : port_low_status;
 }
 #endif
 #endif

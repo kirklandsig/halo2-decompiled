@@ -298,7 +298,9 @@ port_last(tail, sizeof tail);
 
 ## Driver checks
 
-The renderer and the report use the same [drawing limits](host/requirements.h).
+The report compares a phone's driver with these [drawing limits](host/requirements.h).
+The renderer asks for its own ([device.h](../graphics/vulkan/device.h)), so a
+limit that the report calls missing need not stop it.
 The viewport is 4096 square even for a small picture. Fewer than 96
 components between shaders selects the smaller shader. The descriptor
 layout reserves two input attachments. Ordered reads require driver

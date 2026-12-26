@@ -21,9 +21,9 @@ from .wine import WINDOWS_FIND_EVERY, WINDOWS_MAP_SECTION_RE, windows_image_proc
 
 
 def windows_progress_fields(probe, win, rows):
-    """([(label, address, struct format)] of PROGRESS_FIELDS in a Windows program, a note on any it cannot read). rows: its
-    map's [(address, name)]. The Windows build may lay a record out in another way than the PC's, so a table of the fields'
-    offsets and sizes is compiled with its command and read back from the object."""
+    """Return ([(label, address, struct format)], a note on unreadable counters).
+    rows supplies (address, name) pairs from the linker map. Windows and Linux can lay out the same
+    struct differently, so compile the offsets and sizes for Windows and read them from the object's .data section."""
     addresses = dict((n, a) for a, n in rows)
     got, missing = [], []
     for folder in sorted(set(f[1] for f in PROGRESS_FIELDS)):
@@ -86,13 +86,12 @@ def windows_globals(map_file):
 
 
 class WindowsSampler(WatchList):
-    """--sample for the Windows program: what Sampler reads of a Linux one's memory, read from its Wine process. The process
-    is never stopped, so the values of one sample are read a moment apart. The globals come from the map, moved to where
-    Wine put the program (at).
+    """Sample a Windows program under Wine. at() adjusts the map's addresses to the loaded image base.
+    The process keeps running, so values in one sample can come from slightly different times.
 
-    With requests, a WindowsPlaceRequests, each sample asks the program's start-up for its threads' places: take asks and
-    poll, called between reads, takes the answer when it has come and makes it the sample's rows. A sample taken while a
-    request is out asks none; one without an answer has no threads."""
+    With WindowsPlaceRequests, take() asks the start-up code where each thread is executing.
+    poll() adds the answer to the sample that requested it. Only one request can be pending.
+    Samples taken meanwhile, and requests that time out, leave the thread list empty."""
     stops = 0
     ran_words = "was in the image's code"
     unowned = "the image"
@@ -108,7 +107,7 @@ class WindowsSampler(WatchList):
         self.start_watches(None, names, watch, watch_file, watch_log)
         self.samples, self.last, self.now, self.delta = [], 0.0, None, 0
         self.bodies = bodies
-        # out: the rows of the sample whose request is out
+        # self.out points to the pending sample's thread list so poll() can fill it in later.
         self.requests, self.maps, self.out = requests, [], None
 
     @property
@@ -236,6 +235,8 @@ class WindowsProgressReader(threading.Thread):
                         return
                     if self.sampler is not None:
                         self.sampler.at(base)
+
+                # Read the image header even when there are no counters. Discard it before recording the values.
                 values, why = [], ""
                 for label, address, fmt in [("the image's first bytes", WINDOWS_BASE, "<H")] + self.fields:
                     size = struct.calcsize(fmt)
@@ -251,7 +252,7 @@ class WindowsProgressReader(threading.Thread):
                 if len(values) != len(self.fields) + 1:
                     if last is None and not (self.sampler and self.sampler.samples):
                         self.problem = "the run's process (%d) cannot be read: %s" % (self.pid, why)
-                    return                   # the process has ended
+                    return                   # a short or failed read ends sampling
                 self.problem = ""
                 values = tuple(values[1:])
                 if self.fields and values != last:

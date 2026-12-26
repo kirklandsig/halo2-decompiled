@@ -1,14 +1,16 @@
-/* port/graphics/vulkan/compared_pages.h: the 4,096-byte pages of the video memory that a compared texture may lie in,
-   a bit each, so a busy test of other memory need not look through the textures (counts.h's port_vulkan_memory_marked;
-   the game's memory pools ask every block at each allocation). Kept: a texture whose compared_epoch is not 0 has the
-   bit of every page of the video memory that its kept range or its palette touches. Set where the epoch is set
-   (textures.h), taken back where a test has cleared the epoch of every texture of a page; a bit left set only costs a
-   look. Under port_vulkan_lock. HALO2_PORT_BUSY_PAGES=0: every test looks through the textures, as before */
+/* port/graphics/vulkan/compared_pages.h: which pages of the video memory a compared texture may lie in, a bit for each
+   page of 4,096 bytes. The game's memory pools ask at each allocation of every block whether it is busy, and a busy test
+   of memory without such a page need not look through the textures (counts.h's port_vulkan_memory_marked).
+
+   The rule: a texture whose compared_epoch is not 0 has the bit of every page of the video memory that its kept range or
+   its palette touches. The bits are set where the epoch is set (textures.h). They are cleared where a test has cleared the
+   epoch of every texture on a page; one left set only costs a look. All of it is under port_vulkan_lock. */
 #define PORT_VK_PAGE 4096u
 #define PORT_VK_PAGE_WORDS (PORT_VIDEO_PHYSICAL_END / PORT_VK_PAGE / 64)
 static uint64_t port_vk_compared_pages[PORT_VK_PAGE_WORDS];
 
-/* the part of LOW to HIGH within the video memory, as offsets into it; 1 when that is all of it, and not nothing */
+/* The part of LOW to HIGH that lies in the video memory, as offsets into it (*from and *to are equal where there is
+   none). 1 when the whole range lies there and is not empty */
 static int port_vk_video_part(void const *low, void const *high, size_t *from, size_t *to)
 {
 	uintptr_t const base = (uintptr_t)port_video_pointer(0), end = base + PORT_VIDEO_PHYSICAL_END;
@@ -18,7 +20,8 @@ static int port_vk_video_part(void const *low, void const *high, size_t *from, s
 	return a >= base && b <= end && a < b;
 }
 
-/* the bits of the pages FIRST to before PAST: set (op 1), cleared (op 2); whether any was set */
+/* the bits of the pages from FIRST to before PAST looked at, set or cleared; whether any was set before */
+enum { PORT_VK_PAGES_LOOK, PORT_VK_PAGES_SET, PORT_VK_PAGES_CLEAR };
 static int port_vk_pages(size_t first, size_t past, int op)
 {
 	uint64_t any = 0;
@@ -29,24 +32,25 @@ static int port_vk_pages(size_t first, size_t past, int op)
 		if (past - (page & ~(size_t)63) < 64)
 			mask &= ~(~(uint64_t)0 << (past & 63));
 		any |= port_vk_compared_pages[page / 64] & mask;
-		if (op == 1)
+		if (op == PORT_VK_PAGES_SET)
 			port_vk_compared_pages[page / 64] |= mask;
-		if (op == 2)
+		if (op == PORT_VK_PAGES_CLEAR)
 			port_vk_compared_pages[page / 64] &= ~mask;
 	}
 	return any != 0;
 }
 
-/* a compared texture's BYTES from LOW: every page they touch */
+/* the bits of every page that a compared texture's BYTES from LOW touch, set */
 static void port_vk_pages_compared(void const *low, size_t bytes)
 {
 	size_t from, to;
 	port_vk_video_part(low, (char const *)low + (bytes ? bytes : 1), &from, &to);
 	if (from < to)
-		port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, 1);
+		port_vk_pages(from / PORT_VK_PAGE, (to - 1) / PORT_VK_PAGE + 1, PORT_VK_PAGES_SET);
 }
 
-static int port_vk_busy_pages(void)
+/* HALO2_PORT_BUSY_PAGES=0: every busy test looks through the textures */
+static int port_vk_busy_pages_wanted(void)
 {
 	static int on = -1;
 	if (on < 0)

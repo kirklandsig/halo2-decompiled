@@ -1,7 +1,7 @@
-/* port/window/window_test_room.c: window_room.c alone, with a made-up game
-   and a clock of the test's own. The addresses are really taken, down to
-   the last piece, as a driver's memory takes them: a case a program, since
-   each begins with a program's whole room. */
+/* port/window/window_test_room.c tests how window_room.c ends the game
+   when address space runs out or the player closes the window.
+   The game and clock are simulated. The address reservations are real,
+   so each case runs in a fresh process. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -23,18 +23,21 @@ __declspec(dllimport) void *__stdcall VirtualAllocEx(void *process, void *addres
 __declspec(dllimport) int __stdcall VirtualFreeEx(void *process, void *address, size_t size, unsigned long type);
 #endif
 
-/* the game's own: its options (what is played at 8) and the main loop's requests */
+/* play() writes the game mode at offset 8 in options. The values are
+   0 before play, 1 for campaign, 2 for multiplayer and 3 for the menus.
+   The main loop's quit request is at offset 0x49 in test_requests. */
 static unsigned char options[0x200];
 volatile port_game_address test_options __asm__("?g_current_game@@3PAUs_current_game@@A");
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
-/* and its time: a level is there, it stands still, and at +8 its updates */
+/* In time_record, byte 0 says a map is loaded, byte 1 says the game
+   is paused, and the update count starts at offset 8. */
 static unsigned char time_record[16];
 volatile port_game_address test_level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A");
 #define QUIT test_requests[0x49]
 
-/* its sessions with other machines: the manager's record, the two sessions
-   (their state at the end), the machines in the one that is on, and the
-   leave, which the made-up game does in so many seconds */
+/* The session manager holds two session addresses. join() sets up
+   session_a. test_leave() records the request, and frames() clears
+   the session and machine count after leave_takes seconds. */
 unsigned char test_sessions[0x4000] __asm__("?g_session_lifecycle_state@@3Us_session_states@@A");
 static struct { unsigned char rest[0x741c]; int state; } session_a, session_b;
 static int machines, left, left_at_once;
@@ -100,7 +103,8 @@ static void give(void *piece, unsigned megabytes)
 #endif
 }
 
-/* every piece of so many MB there is; how many */
+/* Reserve blocks of the given size until none fits. Keep them reserved
+   and return the number of blocks. */
 static int eat(unsigned megabytes)
 {
 	int n = 0;
@@ -170,7 +174,8 @@ static void case_campaign(void)
 	check(port_window_room() == PORT_WINDOW_ROOM_ENOUGH && !QUIT && !says, "with room left nothing happens");
 	check(eat(48) > 20, "the addresses are taken to the last piece of 48 MB");
 	frames(2);
-	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && QUIT == 1, "the game is asked to leave the level as its quit does");
+	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && QUIT == 1,
+		"the game is asked to leave the level as its quit does");
 	check(take(48) != NULL, "the piece held back is free for the driver");
 	check(!says && !closes, "and the game is not ended before it has left");
 	QUIT = 0;
@@ -200,7 +205,8 @@ static void case_shared(void)
 	play(2);
 	eat(48);
 	frames(120);
-	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && !closes && !QUIT, "a split screen game goes on in the piece given back");
+	check(port_window_room() == PORT_WINDOW_ROOM_SHORT && !closes && !QUIT,
+		"a split screen game goes on in the piece given back");
 	eat(4);
 	frames(2);
 	check(closes == 1 && says == 1, "until that is needed too");
@@ -228,7 +234,8 @@ static void case_refused(void)
 {
 	port_window_room_refused();
 	frames(0.1);
-	check(QUIT == 1 && port_window_room() == PORT_WINDOW_ROOM_SHORT, "a refused allocation counts as no room, at the next frame");
+	check(QUIT == 1 && port_window_room() == PORT_WINDOW_ROOM_SHORT,
+		"a refused allocation counts as no room, at the next frame");
 }
 
 static void case_driver(void)
@@ -258,18 +265,19 @@ static void case_driver_room(void)
 
 static void case_driver_gone(void)
 {
-	int holds;
+	int fit_checks_before;
 	port_window_room_driver(driver);
 	port_window_room_driver(NULL);
-	holds = asked[PORT_WINDOW_ROOM_FITS];
+	fit_checks_before = asked[PORT_WINDOW_ROOM_FITS];
 	driver_fits = 0;
 	frames(5);
-	check(asked[PORT_WINDOW_ROOM_FITS] == holds && port_window_room() == PORT_WINDOW_ROOM_ENOUGH,
+	check(asked[PORT_WINDOW_ROOM_FITS] == fit_checks_before && port_window_room() == PORT_WINDOW_ROOM_ENOUGH,
 		"a driver that is gone (a card that was lost) is asked nothing, and its word is none");
 	driver_fits = 1;
 	port_window_room_driver(driver);
 	frames(2);
-	check(asked[PORT_WINDOW_ROOM_HOLD] == 2 && asked[PORT_WINDOW_ROOM_FITS] > holds, "opened again it holds its piece and is asked");
+	check(asked[PORT_WINDOW_ROOM_HOLD] == 2 && asked[PORT_WINDOW_ROOM_FITS] > fit_checks_before,
+		"opened again it holds its piece and is asked");
 }
 
 static void case_sleep(void)
@@ -309,8 +317,10 @@ static void case_close_hung(void)
 {
 	/* the game stands in a call of the driver: no frame comes, and the player closes the window again and again */
 	check(port_window_close_waits(now) == 1, "closed while no frame comes: the close waits");
-	check(port_window_closing_words() && strstr(port_window_closing_words(), "saving your campaign"), "the title has its words before the next frame");
-	check(port_window_close_waits(now + 3) == 1 && port_window_close_waits(now + 25) == 1, "closed again before a frame has come: the same close, the save is not lost");
+	check(port_window_closing_words() && strstr(port_window_closing_words(), "saving your campaign"),
+		"the title has its words before the next frame");
+	check(port_window_close_waits(now + 3) == 1 && port_window_close_waits(now + 25) == 1,
+		"closed again before a frame has come: the same close, the save is not lost");
 	now += 25;
 	frames(0.1);
 	check(QUIT == 1 && !closes, "with the next frame the level is left, which saves it");
@@ -320,7 +330,8 @@ static void case_close_hung(void)
 static void case_close_hung_long(void)
 {
 	port_window_close_waits(now);
-	check(port_window_close_waits(now + 31) == 0, "no frame for longer than a level is given to end: a close ends the game at once");
+	check(port_window_close_waits(now + 31) == 0,
+		"no frame for longer than a level is given to end: a close ends the game at once");
 }
 
 static void case_close_again(void)

@@ -1,4 +1,4 @@
-"""The device's sound worked out a second time in Python, and the mixer's and the processing's captures held against it."""
+"""Compute the expected sound in Python and compare it with the mixer and processing test recordings."""
 import math
 import operator
 from pathlib import Path
@@ -80,8 +80,8 @@ def mix_reference():
 
 
 def filter_reference(signal, hz, db, peak=False, quality=2, shifts=None):
-    """What the caller's quantized parameters make of SIGNAL: a peaking section by its difference equation, or the
-    low-pass as the loop of two integrators its two numbers belong to."""
+    """Filter SIGNAL using the game's quantized settings. DB sets the low-pass resonance or, with PEAK,
+    the equalizer gain. SHIFTS moves the low-pass cutoff by the given number of octaves per sample."""
     word = -32768 if hz < 30 else 0 if hz > 8000 else int(math.log(2 * math.sin(math.pi * hz / 48000)) * 5909.2788)
     out = []
     if not peak:
@@ -162,8 +162,8 @@ def modulation_cases():
 
 
 def dulled(signal, levels):
-    """SIGNAL with its lows at one level and its highs, at 5,000 Hz, at another. LEVELS has the two for each sample, as
-    parts: a one-pole low-pass with a zero at half the rate, or, for two equal ones, no filter (its state follows)."""
+    """Yield the filtered samples of SIGNAL. Each pair in LEVELS gives the gains at low frequencies and at
+    5,000 Hz. Equal gains bypass the low-pass filter but still update its state."""
     previous = low = 0
     for x, (bass, treble) in zip(signal, levels):
         part = max(.001, treble / bass)
@@ -194,9 +194,9 @@ def environment_cases():
     return signals
 
 
-# The rooms' late field, as reverb.c has it: eight lines, where along them the
-# two ears in front listen, the line each ear turns over, and which mix of the
-# lines' ends feeds each line.
+# The eight delay lines from reverb.c. For each line these tables give its length in frames,
+# the front speaker's tap position as a fraction of that length, the sign of the tap,
+# and the row of the feedback mix that feeds the line.
 LINES = (1429, 1723, 1877, 2137, 1493, 1747, 1933, 2203)
 LINE_PLACES = (0, .26, .47, .61, .03, .22, .43, .65)
 LINE_SIGNS = (1, 1, -1, 1, 1, -1, 1, 1)
@@ -204,16 +204,17 @@ LINE_MIX = (2, 4, 7, 6, 1, 0, 3, 5)
 
 
 def late_level(lengths, decay):
-    """What an ear's four lines are turned down by: the late level names the whole field's loudness, whatever the DECAY
-    time (in seconds) is. Every line has the click's power once, and an eighth of what all the ends give back."""
+    """Return the gain that keeps the four lines per speaker equally loud across DECAY times in seconds.
+    Each line receives the click and an eighth of the total feedback power."""
     kept = sum(.001 ** (2 * length / (48000 * decay)) for length in lengths) / 8
     return (4 * (1 + kept / (1 - kept))) ** -.5
 
 
 def late_field(click, start, decay, frames):
-    """What the two ears in front get of a CLICK whose late field begins at frame START, with no diffusion, no density
-    and a DECAY time (in seconds) that is the same for all tones, worked out frame by frame. A mix takes the same part
-    of every end, turned over where the two numbers have an odd count of ones in common."""
+    """Return the left and right sample lists for a click entering the late field at frame START.
+    Diffusion and density are zero. All frequencies have the same DECAY time in seconds.
+    Each feedback row mixes all eight lines. A contribution changes sign when the row and line
+    indices share an odd number of set bits."""
     gains = [.001 ** (length / (48000 * decay)) / math.sqrt(8) for length in LINES]
     turned = [[-1 if bin(row & end).count("1") % 2 else 1 for end in range(8)] for row in LINE_MIX]
     lines = [[0.] * frames for _ in LINES]
@@ -247,7 +248,8 @@ def room_cases():
 
 
 def diffusion_problems(heard, count):
-    """A tail behind the four all-passes: silent until the late field, its first arrival and, where it is long, a decay"""
+    """Check the silence before frame 96 and the first echo. For the long capture also check that
+    the echo loses energy and differs between speakers. Return a list of problems."""
     if len(heard) != count or any(frame != (0, 0) for frame in heard[:96]):
         return ["the late field begins elsewhere"]
     # the first arrival is the left ear's first line, listened to at its start (at density .4 the lines are shorter by
@@ -302,6 +304,8 @@ def check_impulse(samples, markers):
 
 
 def check_cached_packet(samples, output, channels):
+    """Check the cached packet from game_test.cpp. Its 144 blocks change level halfway through.
+    The mixer resamples it from 44,100 to 48,000 Hz, then plays silence for the rest of the capture."""
     markers = re.search(rf"^CACHED {channels} (\d+) (\d+)$", output, re.M)
     if not markers:
         raise RuntimeError(f"missing game cache interval for {channels} channels")
@@ -328,8 +332,9 @@ def check_cached_packet(samples, output, channels):
 
 
 def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
-    """The spans of a capture, which the program names one after another, each against the frames EXPECTED of it, or judged
-    by the function there. A sample may be TOLERANCE off, but in the EXACT spans"""
+    """Check that the named spans cover the capture in order without gaps or overlaps.
+    EXPECTED maps each name to a list of frames or a function that returns problems.
+    When comparing frames, allow TOLERANCE per sample except in spans named in EXACT."""
     spans = [line.split()[1:] for line in lines if line.startswith("SPAN ")]
     if sorted(name for name, _, _ in spans) != sorted(expected):
         raise RuntimeError("the program's spans are not the reference's")
@@ -385,14 +390,17 @@ def mixer_part(bench, check):
         # the PC's own sound server, but with none started for this and with its settings kept in this folder
         config = folder / "client.conf"
         config.write_text("autospawn = no\n")
-        server = dict(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_PULSE_LIBRARY=None, PULSE_COOKIE=str(folder / "cookie"),
-                      XDG_CONFIG_HOME=str(folder / "config"), PULSE_CLIENTCONFIG=str(config))
+        server = dict(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_SOUND_PULSE_LIBRARY=None,
+                      PULSE_COOKIE=str(folder / "cookie"), XDG_CONFIG_HOME=str(folder / "config"),
+                      PULSE_CLIENTCONFIG=str(config))
         silence = "sound: PulseAudio unavailable, using silence" + INSTALL
         lines, said = captured("mixer_test", ["host"], SOUND_TEST_HIDE_PULSE="1", **server)
-        check("without the server's library: silence, said once", [] if said == [silence] and "HOST 1 0" in lines else [str(said)])
+        check("without the server's library: silence, said once",
+              [] if said == [silence] and "HOST 1 0" in lines else [str(said)])
         lines, said = captured("mixer_test", ["host"], **server)
         waits = "sound: pulse output: no sound device now, silence until one opens" + PLUG_IN
-        check("the PC's own library opens and closes, or waits for a server", [] if "HOST 1 1" in lines and said in ([], [waits]) or
+        check("the PC's own library opens and closes, or waits for a server",
+              [] if "HOST 1 1" in lines and said in ([], [waits]) or
               "HOST 1 0" in lines and said == [silence] else [str(said)])
 
 

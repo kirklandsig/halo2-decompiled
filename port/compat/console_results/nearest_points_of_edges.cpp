@@ -1,5 +1,5 @@
-// port/compat/console_results/nearest_points_of_edges.cpp: the nearest points of two edges of touching bodies
-// (src/havok_segment_closest_points.cpp).
+// Find the closest points on two edges of touching bodies. Check the flags, the first component of the offset
+// and the squared distance.
 
 #include "../../../src/havok_segment_closest_points.cpp"
 #include <string.h>
@@ -7,9 +7,9 @@
 
 static void port_test(void)
 {
-	/* the first segment's start and direction, the second's, and what the
-	   console gives: its flags, the points' distance along the first axis,
-	   and that distance squared */
+	/* Each segment supplies a start and a vector to its end. The console results are the endpoint
+	   flags, the signed x offset from the second closest point to the first, and the squared
+	   distance between the points in three dimensions. */
 	static struct { unsigned long given[12]; int flags; unsigned long offset, distance_squared; } const pairs[] =
 	{
 		{ { 0x3f0377b6, 0xbe8857bc, 0xbf78c566, 0x3ecfae30, 0x3f4cee7c, 0x3c7e2480,

@@ -1,11 +1,7 @@
-"""port/runtime/build_version.py: version.txt, which says which build of the
-port a player's folder holds. pc_check.py and linux/folder.py, which fill the
-folder on the two systems, write it, and the file a player sends to somebody
-who helps begins with it (windows/report.c, linux/check-pc.sh).
+"""Write version.txt to identify the build in a player's folder and in support reports.
 
-It names the source: the commit, its day, and whether files under port, src or
-include were changed after it. The day the folder was made is there too.
-Outside a checkout, or with no git, it says that the source is not known.
+The file gives the commit, its date and the folder date. It flags changes to tracked
+files under port, src or include. If Git cannot identify the commit, the source is unknown.
 """
 
 import pathlib
@@ -24,7 +20,9 @@ def git(*words):
 
 
 def text(made=None):
-    """the file's lines, without a name of anybody or of a folder"""
+    """Return the contents of version.txt without personal names or paths.
+    made is the folder's timestamp in seconds since the epoch. None uses the current time.
+    The folder date is in UTC."""
     try:
         head = git("log", "-1", "--format=%h %cs", "--abbrev=10")
         changed = git("status", "--porcelain", "--untracked-files=no", "--", *SOURCES)

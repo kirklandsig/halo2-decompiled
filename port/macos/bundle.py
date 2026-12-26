@@ -3,11 +3,12 @@
 
     python3 port/macos/bundle.py [--output "PATH/Halo 2 Port.app"]
 
-The application holds the loader, the game's image (built from the owner's own game: not to be passed on, see
-port/macos/README.md), the Homebrew libraries the port opens (SDL2 and SDL3, MoltenVK, FFmpeg's libavcodec and
-libavutil) with what they link, and port/macos/app's launcher. No game file goes into it: the launcher asks for the
-player's own folder. Everything is signed ad hoc, without the hardened runtime: the loader maps its own code a second
-time (host/window.c).
+The application contains the loader, the compiled game image, the launcher and the disc image extractor.
+It includes SDL2, SDL3, MoltenVK, FFmpeg's libavcodec and libavutil, and their non-system dependencies.
+The player supplies the game data as a folder or disc image. See port/macos/README.md for what may be shared.
+
+The bundle uses ad hoc signing without the hardened runtime because the loader maps its own code twice
+(host/window.c).
 
 The idea of copying a program's libraries in and linking them from there with otool and install_name_tool is that of
 port/macos/bundle.py in chupathingy's Halo CE port (GPL-3.0); this is written for libraries opened at run time, and no
@@ -41,14 +42,14 @@ def run(*command):
 
 
 def roots():
-    """the libraries the port opens by name, which otool does not show: {name in the bundle: Homebrew's file}"""
+    """Map each library name needed at run time to its Homebrew file. These loads do not appear in otool's list."""
     found = {
         "libSDL2-2.0.0.dylib": BREW / "lib/libSDL2-2.0.0.dylib",
         # sdl2-compat opens SDL3 from beside itself under this name
         "libSDL3.dylib": BREW / "lib/libSDL3.dylib",
         "libMoltenVK.dylib": BREW / "lib/libMoltenVK.dylib",
     }
-    # the FFmpeg the port knows (port/library/movie_decoder.h), the newest there
+    # Pick the newest installed libavcodec supported by movie_decoder.h. Its libavutil major is two lower.
     for number in range(63, 57, -1):
         codec = BREW / "opt/ffmpeg/lib" / ("libavcodec.%d.dylib" % number)
         if codec.exists():
@@ -73,7 +74,7 @@ def links(library):
 
 
 def find(name, source, rpaths):
-    """a linked library's file, seen from the original of the file that links it"""
+    """Resolve NAME using the original library SOURCE and its search paths, before copying it into the bundle."""
     def expand(path):
         return path.replace("@loader_path", str(source.parent))
     if name.startswith("@rpath/"):
@@ -87,7 +88,8 @@ def find(name, source, rpaths):
 
 
 def copy_libraries(frameworks):
-    """the roots and all they link, copied into frameworks and linked from there"""
+    """Copy the libraries and their non-system dependencies into Frameworks.
+    Rewrite each copy's references to its neighbours and return the list of bundled files."""
     frameworks.mkdir(parents=True)
     taken = {}  # name in the bundle: the original's real file
     pending = [(name, path) for name, path in roots().items()]
@@ -117,7 +119,7 @@ def copy_libraries(frameworks):
 
 
 def lowest_system(files):
-    """the newest of the files' lowest macOS versions: what the application needs"""
+    """Return the highest minimum macOS version required by any of the files."""
     versions = []
     for path in files:
         versions += re.findall(r"^\s*minos (\S+)", run("otool", "-l", path), re.M)
@@ -214,7 +216,8 @@ def main():
         icon(resources / "icon.icns", work)
         with open(app / "Contents/Info.plist", "wb") as destination:
             plistlib.dump(information(minimum), destination)
-        # inside first, the application last
+
+        # Sign the nested libraries and executables before signing the application.
         for path in libraries + [macos / "loader", macos / "xiso", app]:
             run("codesign", "--force", "--sign", "-", path)
         run("codesign", "--verify", "--deep", "--strict", app)

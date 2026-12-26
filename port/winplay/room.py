@@ -1,6 +1,6 @@
-"""port/winplay/room.py: how much room a run's process has left for its memory.
+"""port/winplay/room.py: track the run's use of the 32-bit address space.
 
-A 32-bit program has 4 GB of addresses, and a long run can end with no free piece of them large enough for what is asked."""
+A large allocation needs a contiguous free range. Record both the mapped space and the largest gap between mappings."""
 
 ROOM_EVERY, ROOM_TOP = 60.0, 1 << 32    # seconds between two reads; the end of the addresses
 
@@ -39,6 +39,7 @@ class RoomLog:
             f.write("%.1f\t%d\t%d\n" % tuple(self.rows[-1]))
 
     def summary(self):
+        """Return the sample count, the row with the smallest free gap maximum and the last row, or None without samples."""
         if not self.rows:
             return None
         return {"reads": len(self.rows), "lowest": min(self.rows, key=lambda q: q[2]), "last": self.rows[-1]}

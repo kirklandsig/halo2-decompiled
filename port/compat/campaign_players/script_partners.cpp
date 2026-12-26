@@ -1,9 +1,10 @@
-/* A script's two players are the first two, and what it does to one of them happens to the player who goes along. */
+/* A level script acts on two players. The third follows the first and the fourth follows the second.
+   Check the pairs when a player falls or finds no room at a flag. */
 
 #include "game.h"
 #include "unit_request_dispatch.h"
 
-static long reached, calls;           /* whom a script call reached, and how often one did */
+static long reached, calls;           /* mask of players reached and total number of calls to them */
 
 static void reaches(long unit)
 {
@@ -31,7 +32,7 @@ static void who_goes_along()
 	for (setting = 2; setting <= 4; setting++)
 		for (long players = 1; players <= setting; players++)
 		{
-			long third = players > 2 ? 4 : 0;
+			long third = players > 2 ? 1 << 2 : 0;
 			campaign_begin(players);
 			campaign_players_hide_with_unit(HANDLE(0), true);
 			check(hidden_units() == third, "who is hidden with a unit that a scene hides", setting, players);
@@ -53,17 +54,17 @@ static void who_goes_along()
 
 	campaign_begin(4, 0);
 	campaign_players_hide_with_unit(HANDLE(1), true);
-	check(hidden_units() == 8, "with the first player fallen the fourth follows the second");
+	check(hidden_units() == 1 << 3, "with the first player fallen the fourth follows the second");
 	campaign_begin(4);
 	campaign_players_hide_with_unit(HANDLE(2), true);
 	script_places(3, 8);
-	check(!hidden_units() && moved == 8, "an extra player acts alone");
+	check(!hidden_units() && moved == 1 << 3, "an extra player acts alone");
 	script_places(0, 8);
 	script_places(1, 9);
 	check(moved == 15 && place_of(2) == 8 && place_of(3) == 9 && attempts == 5, "one companion per flag");
 }
 
-/* A script names its two players by their places in the list, and asks for the list each time anew. */
+/* Look up each list position just before the move. A failed first move can change the list. */
 static void script_places_both(long first, long second)
 {
 	script_places(script_player(first), 8 + first);
@@ -90,7 +91,7 @@ static void who_goes_along_when_somebody_is_missing()
 	falls(0);
 	check(script_player(0) == 2 && script_player(1) == -1, "and one alone is its only player");
 
-	/* no room for somebody at the script's first flag must not leave anybody behind at its second */
+	/* Try both flag orders. Only the player who finds no room should stay behind. */
 	for (long without_room = 0; without_room < 4; ++without_room)
 		for (long first = 0; first < 2; ++first)
 		{
@@ -100,14 +101,15 @@ static void who_goes_along_when_somebody_is_missing()
 			check(moved == (15 & ~refused) && players_without_unit() == refused,
 				"with no room for one of the four a script still takes all the others along");
 		}
-	/* nor may the pair that a script has moved in vain take the third player's place */
+
+	/* If the second and fourth players cannot move, the first and third must still reach flag 9. */
 	campaign_begin(4);
 	refused = 1 << 1 | 1 << 3;
 	script_places_both(0, 1);
 	check(place_of(0) == 9 && place_of(2) == 9, "nor does a pair without room leave the other pair behind");
 }
 
-static void each_script_call_reaches_all()
+static void two_script_calls_reach_all_four_players()
 {
 	s_hs_builtin_signature const *actions[] = {
 		&g_hs_unit_exit_mode_signature, &g_hs_unit_stop_motion_signature, &g_hs_unit_starting_profile_signature,
@@ -123,6 +125,7 @@ static void each_script_call_reaches_all()
 	}
 	for (long i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i)
 	{
+		/* Marking a waypoint takes the unit as its second argument. The other actions take it first. */
 		bool mark = actions[i] == &g_hs_player_mark_flag_signature || actions[i] == &g_hs_player_mark_object_signature;
 		reached = calls = 0;
 		for (long player = 0; player < 2; ++player)
@@ -141,12 +144,12 @@ static void each_script_call_reaches_all()
 	check(turned == 15 && !attempts, "and turns to a flag");
 	campaign_begin(4);
 	script_places(0, NONE);
-	check(!(moved & 4), "no partner moves for a missing flag");
+	check(!attempts && !turned, "neither player moves or turns for a missing flag");
 }
 
 void campaign_test()
 {
 	who_goes_along();
 	who_goes_along_when_somebody_is_missing();
-	each_script_call_reaches_all();
+	two_script_calls_reach_all_four_players();
 }

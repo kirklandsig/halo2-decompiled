@@ -1,5 +1,5 @@
-// port/compat/console_results/arithmetic_on_arm.cpp: without x86 instructions, as on ARM: a float that becomes a
-// whole number (include/real_math_types.h) and the length of a wheel's direction (src/vehicle_ground_forces.cpp).
+// Exercise the C replacements for x86 instructions on ARM. Check out-of-range conversions and the order of the
+// three squares in a wheel direction.
 // @flags -DPORT_X86_IN_C
 
 #include "../../../src/vehicle_ground_forces.cpp"
@@ -7,6 +7,7 @@
 
 static void port_whole_numbers(void)
 {
+	// NaN, both infinities, two out-of-range values and the smallest signed 32-bit integer.
 	const dword values[] = { 0x7fc00000, 0x7f800000, 0xff800000, 0x4f000000, 0xcf000001, 0xcf000000 };
 
 	for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
@@ -16,7 +17,7 @@ static void port_whole_numbers(void)
 
 static void port_wheel_direction(void)
 {
-	// The root is halfway between two floats when the first component is added last.
+	// With the first square added last, the length rounds to 1.0f.
 	vector3f v = { 1.0f, 1.074e-6f, 0.00034526531817391515f };
 
 	port_check(contact_normalize(&v) == 1.0f, "add the first square last");

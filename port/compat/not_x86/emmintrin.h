@@ -45,7 +45,8 @@ typedef uint16_t port_v8u __attribute__((__vector_size__(16)));
 typedef uint8_t port_v16u __attribute__((__vector_size__(16)));
 typedef signed char port_v16i __attribute__((__vector_size__(16)));
 
-#define PORT_VECTOR(type, name) static __inline__ __attribute__((__always_inline__, __unused__)) type PORT_VECTOR_NAME(name)
+#define PORT_VECTOR(type, name) \
+	static __inline__ __attribute__((__always_inline__, __unused__)) type PORT_VECTOR_NAME(name)
 
 #define PORT_SHUFFLE_PS(a, b, order) ((__m128)__builtin_shufflevector((__m128)(a), (__m128)(b), \
 	(order) & 3, ((order) >> 2) & 3, 4 + (((order) >> 4) & 3), 4 + (((order) >> 6) & 3)))
@@ -73,29 +74,60 @@ PORT_VECTOR(__m128i, setr_epi16)(short a, short b, short c, short d, short e, sh
 PORT_VECTOR(__m128i, setr_epi8)(char a, char b, char c, char d, char e, char f, char g, char h, char i, char j,
 	char k, char l, char m, char n, char o, char p)
 {
-	return (__m128i)(port_v16u){(uint8_t)a, (uint8_t)b, (uint8_t)c, (uint8_t)d, (uint8_t)e, (uint8_t)f, (uint8_t)g,
-		(uint8_t)h, (uint8_t)i, (uint8_t)j, (uint8_t)k, (uint8_t)l, (uint8_t)m, (uint8_t)n, (uint8_t)o, (uint8_t)p};
+	return (__m128i)(port_v16u){
+		(uint8_t)a, (uint8_t)b, (uint8_t)c, (uint8_t)d,
+		(uint8_t)e, (uint8_t)f, (uint8_t)g, (uint8_t)h,
+		(uint8_t)i, (uint8_t)j, (uint8_t)k, (uint8_t)l,
+		(uint8_t)m, (uint8_t)n, (uint8_t)o, (uint8_t)p};
 }
 
-/* Copy through void pointers so unaligned loads and stores need no alignment. */
+/* Use memcpy to avoid dereferencing a vector pointer at an unaligned address. */
 static __inline__ __attribute__((__always_inline__, __unused__)) void port_unaligned_copy(void *to, void const *from,
 	unsigned int bytes)
 {
 	__builtin_memcpy(to, from, bytes);
 }
-PORT_VECTOR(__m128, loadu_ps)(float const *from) { __m128 r; port_unaligned_copy(&r, from, 16); return r; }
+PORT_VECTOR(__m128, loadu_ps)(float const *from)
+{
+	__m128 r;
+	port_unaligned_copy(&r, from, 16);
+	return r;
+}
 PORT_VECTOR(__m128, load_ss)(float const *from) { return (__m128){*from, 0.0f, 0.0f, 0.0f}; }
 PORT_VECTOR(void, store_ps)(float *to, __m128 a) { *(__m128 *)(void *)to = a; }
 PORT_VECTOR(void, storeu_ps)(float *to, __m128 a) { port_unaligned_copy(to, &a, 16); }
 PORT_VECTOR(void, stream_ps)(float *to, __m128 a) { *(__m128 *)(void *)to = a; }
-PORT_VECTOR(__m128, loadl_pi)(__m128 a, __m64 const *from) { port_unaligned_copy(&a, from, 8); return a; }
+PORT_VECTOR(__m128, loadl_pi)(__m128 a, __m64 const *from)
+{
+	port_unaligned_copy(&a, from, 8);
+	return a;
+}
 PORT_VECTOR(void, storel_pi)(__m64 *to, __m128 a) { port_unaligned_copy(to, &a, 8); }
-PORT_VECTOR(__m128, loadh_pi)(__m128 a, __m64 const *from) { port_unaligned_copy((char *)&a + 8, from, 8); return a; }
-PORT_VECTOR(__m128d, load_sd)(double const *from) { __m128d r = {0.0, 0.0}; port_unaligned_copy(&r, from, 8); return r; }
+PORT_VECTOR(__m128, loadh_pi)(__m128 a, __m64 const *from)
+{
+	port_unaligned_copy((char *)&a + 8, from, 8);
+	return a;
+}
+PORT_VECTOR(__m128d, load_sd)(double const *from)
+{
+	__m128d r = {0.0, 0.0};
+	port_unaligned_copy(&r, from, 8);
+	return r;
+}
 PORT_VECTOR(void, store_sd)(double *to, __m128d a) { port_unaligned_copy(to, &a, 8); }
 PORT_VECTOR(__m128i, load_si128)(__m128i const *from) { return *from; }
-PORT_VECTOR(__m128i, loadu_si128)(__m128i const *from) { __m128i r; port_unaligned_copy(&r, from, 16); return r; }
-PORT_VECTOR(__m128i, loadl_epi64)(__m128i const *from) { __m128i r = {0, 0}; port_unaligned_copy(&r, from, 8); return r; }
+PORT_VECTOR(__m128i, loadu_si128)(__m128i const *from)
+{
+	__m128i r;
+	port_unaligned_copy(&r, from, 16);
+	return r;
+}
+PORT_VECTOR(__m128i, loadl_epi64)(__m128i const *from)
+{
+	__m128i r = {0, 0};
+	port_unaligned_copy(&r, from, 8);
+	return r;
+}
 PORT_VECTOR(void, store_si128)(__m128i *to, __m128i a) { *to = a; }
 PORT_VECTOR(void, storeu_si128)(__m128i *to, __m128i a) { port_unaligned_copy(to, &a, 16); }
 PORT_VECTOR(void, stream_si128)(__m128i *to, __m128i a) { *to = a; }
@@ -110,7 +142,11 @@ PORT_VECTOR(float, cvtss_f32)(__m128 a) { return a[0]; }
 PORT_VECTOR(int, cvtsi128_si32)(__m128i a) { return ((port_v4i)a)[0]; }
 PORT_VECTOR(__m128i, cvtsi32_si128)(int a) { return (__m128i)(port_v4i){a, 0, 0, 0}; }
 PORT_VECTOR(__m128i, move_epi64)(__m128i a) { return (__m128i){a[0], 0}; }
-PORT_VECTOR(__m128, move_ss)(__m128 a, __m128 b) { a[0] = b[0]; return a; }
+PORT_VECTOR(__m128, move_ss)(__m128 a, __m128 b)
+{
+	a[0] = b[0];
+	return a;
+}
 
 /* ---- arithmetic ---- */
 
@@ -118,11 +154,27 @@ PORT_VECTOR(__m128, add_ps)(__m128 a, __m128 b) { return a + b; }
 PORT_VECTOR(__m128, sub_ps)(__m128 a, __m128 b) { return a - b; }
 PORT_VECTOR(__m128, mul_ps)(__m128 a, __m128 b) { return a * b; }
 PORT_VECTOR(__m128, div_ps)(__m128 a, __m128 b) { return a / b; }
-PORT_VECTOR(__m128, sub_ss)(__m128 a, __m128 b) { a[0] -= b[0]; return a; }
-PORT_VECTOR(__m128, mul_ss)(__m128 a, __m128 b) { a[0] *= b[0]; return a; }
-PORT_VECTOR(__m128, div_ss)(__m128 a, __m128 b) { a[0] /= b[0]; return a; }
+PORT_VECTOR(__m128, sub_ss)(__m128 a, __m128 b)
+{
+	a[0] -= b[0];
+	return a;
+}
+PORT_VECTOR(__m128, mul_ss)(__m128 a, __m128 b)
+{
+	a[0] *= b[0];
+	return a;
+}
+PORT_VECTOR(__m128, div_ss)(__m128 a, __m128 b)
+{
+	a[0] /= b[0];
+	return a;
+}
 PORT_VECTOR(__m128d, mul_pd)(__m128d a, __m128d b) { return a * b; }
-PORT_VECTOR(__m128d, sub_sd)(__m128d a, __m128d b) { a[0] -= b[0]; return a; }
+PORT_VECTOR(__m128d, sub_sd)(__m128d a, __m128d b)
+{
+	a[0] -= b[0];
+	return a;
+}
 PORT_VECTOR(__m128, sqrt_ps)(__m128 a)
 {
 	return (__m128){__builtin_sqrtf(a[0]), __builtin_sqrtf(a[1]), __builtin_sqrtf(a[2]), __builtin_sqrtf(a[3])};
@@ -139,7 +191,7 @@ PORT_VECTOR(__m128i, mulhi_epu16)(__m128i a, __m128i b)
 }
 PORT_VECTOR(__m128i, add_epi32)(__m128i a, __m128i b) { return (__m128i)((port_v4u)a + (port_v4u)b); }
 PORT_VECTOR(__m128i, sub_epi32)(__m128i a, __m128i b) { return (__m128i)((port_v4u)a - (port_v4u)b); }
-/* the products of two neighbours, added */
+/* Multiply corresponding signed 16-bit lanes, then add adjacent products in pairs. */
 PORT_VECTOR(__m128i, madd_epi16)(__m128i a, __m128i b)
 {
 	port_v8i x = (port_v8i)a, y = (port_v8i)b;
@@ -189,7 +241,8 @@ PORT_VECTOR(int, movemask_epi8)(__m128i a)
 		mask |= bits[i] << i;
 	return mask;
 }
-/* (a count as large as the part or larger leaves zeros, or the sign) */
+/* Shifting by the lane width or more gives zero for a logical shift
+   and copies the sign bit throughout the lane for an arithmetic right shift. */
 PORT_VECTOR(__m128i, slli_epi16)(__m128i a, int count)
 {
 	return (unsigned)count > 15 ? (__m128i){0, 0} : (__m128i)((port_v8u)a << (uint16_t)count);
@@ -220,7 +273,8 @@ PORT_VECTOR(__m128i, srai_epi32)(__m128i a, int count)
 	return (__m128i)((port_v4i)a >> ((unsigned)count > 31 ? 31 : count));
 }
 
-/* ---- comparisons: all bits set where they hold ---- */
+/* ---- comparisons: vector masks have all bits set in true lanes.
+   The scalar comi calls return 0 or 1. ---- */
 
 PORT_VECTOR(__m128, cmpeq_ps)(__m128 a, __m128 b) { return (__m128)(a == b); }
 PORT_VECTOR(__m128, cmplt_ps)(__m128 a, __m128 b) { return (__m128)(a < b); }
@@ -245,7 +299,11 @@ PORT_VECTOR(__m128, max_ps)(__m128 a, __m128 b)
 	port_v4i first = a > b;
 	return (__m128)((first & (port_v4i)a) | (~first & (port_v4i)b));
 }
-PORT_VECTOR(__m128, max_ss)(__m128 a, __m128 b) { a[0] = a[0] > b[0] ? a[0] : b[0]; return a; }
+PORT_VECTOR(__m128, max_ss)(__m128 a, __m128 b)
+{
+	a[0] = a[0] > b[0] ? a[0] : b[0];
+	return a;
+}
 
 /* ---- shuffle, interleave and pack lanes ---- */
 
@@ -266,13 +324,13 @@ PORT_VECTOR(__m128i, unpackhi_epi32)(__m128i a, __m128i b)
 }
 PORT_VECTOR(__m128i, unpacklo_epi8)(__m128i a, __m128i b)
 {
-	return (__m128i)__builtin_shufflevector((port_v16u)a, (port_v16u)b, 0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22,
-		7, 23);
+	return (__m128i)__builtin_shufflevector((port_v16u)a, (port_v16u)b,
+		0, 16, 1, 17, 2, 18, 3, 19, 4, 20, 5, 21, 6, 22, 7, 23);
 }
 PORT_VECTOR(__m128i, unpackhi_epi8)(__m128i a, __m128i b)
 {
-	return (__m128i)__builtin_shufflevector((port_v16u)a, (port_v16u)b, 8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30,
-		15, 31);
+	return (__m128i)__builtin_shufflevector((port_v16u)a, (port_v16u)b,
+		8, 24, 9, 25, 10, 26, 11, 27, 12, 28, 13, 29, 14, 30, 15, 31);
 }
 PORT_VECTOR(__m128i, unpacklo_epi16)(__m128i a, __m128i b)
 {
@@ -305,6 +363,8 @@ PORT_VECTOR(__m128i, shuffle_epi8)(__m128i a, __m128i order)
 
 /* ---- conversions ---- */
 
+/* Both conversions return the x86 result INT32_MIN for NaNs and values
+   outside the signed 32-bit range. Only the first uses the current rounding mode. */
 static __inline__ __attribute__((__always_inline__, __unused__)) int port_float_rounded(float value)
 {
 	if (!(value >= -2147483648.0f && value < 2147483648.0f))
@@ -329,9 +389,17 @@ PORT_VECTOR(__m128, cvtepi32_ps)(__m128i a)
 	port_v4i v = (port_v4i)a;
 	return (__m128){(float)v[0], (float)v[1], (float)v[2], (float)v[3]};
 }
-PORT_VECTOR(__m128d, cvtepi32_pd)(__m128i a) { port_v4i v = (port_v4i)a; return (__m128d){v[0], v[1]}; }
+PORT_VECTOR(__m128d, cvtepi32_pd)(__m128i a)
+{
+	port_v4i v = (port_v4i)a;
+	return (__m128d){v[0], v[1]};
+}
 PORT_VECTOR(__m128, cvtpd_ps)(__m128d a) { return (__m128){(float)a[0], (float)a[1], 0.0f, 0.0f}; }
-PORT_VECTOR(__m128, cvtsd_ss)(__m128 a, __m128d b) { a[0] = (float)b[0]; return a; }
+PORT_VECTOR(__m128, cvtsd_ss)(__m128 a, __m128d b)
+{
+	a[0] = (float)b[0];
+	return a;
+}
 PORT_VECTOR(int, cvtss_si32)(__m128 a) { return port_float_rounded(a[0]); }
 PORT_VECTOR(__m128i, cvtps_epi32)(__m128 a)
 {
@@ -340,7 +408,8 @@ PORT_VECTOR(__m128i, cvtps_epi32)(__m128 a)
 }
 PORT_VECTOR(__m128i, cvttps_epi32)(__m128 a)
 {
-	return (__m128i)(port_v4i){port_float_truncated(a[0]), port_float_truncated(a[1]), port_float_truncated(a[2]), port_float_truncated(a[3])};
+	return (__m128i)(port_v4i){port_float_truncated(a[0]), port_float_truncated(a[1]),
+		port_float_truncated(a[2]), port_float_truncated(a[3])};
 }
 
 /* ---- steps that keep their order ---- */
@@ -367,12 +436,11 @@ static __inline__ __attribute__((__always_inline__, __unused__)) float port_add_
 	const float sum = a + b;
 	return __builtin_expect(sum != sum, 0) ? port_not_a_number(a, b) : sum;
 }
+/* On Apple Silicon both operations can use all four lanes at once,
+   including for subnormals. Only NaNs need the scalar rules above. */
 static __inline__ __attribute__((__always_inline__, __unused__)) __m128 port_mul4_ordered(__m128 a, __m128 b)
 {
 #if defined(__APPLE__) && defined(__aarch64__)
-	/* 64-bit ARM's four-wide instructions give the same bits as the
-	   one-wide ones wherever the result is a number, very small ones
-	   too: only a result that is none is looked at part by part */
 	const __m128 all = a * b;
 	if (__builtin_expect(__builtin_reduce_and((port_v4i)(all == all)) != 0, 1))
 		return all;
@@ -383,9 +451,6 @@ static __inline__ __attribute__((__always_inline__, __unused__)) __m128 port_mul
 static __inline__ __attribute__((__always_inline__, __unused__)) __m128 port_add4_ordered(__m128 a, __m128 b)
 {
 #if defined(__APPLE__) && defined(__aarch64__)
-	/* 64-bit ARM's four-wide instructions give the same bits as the
-	   one-wide ones wherever the result is a number, very small ones
-	   too: only a result that is none is looked at part by part */
 	const __m128 all = a + b;
 	if (__builtin_expect(__builtin_reduce_and((port_v4i)(all == all)) != 0, 1))
 		return all;

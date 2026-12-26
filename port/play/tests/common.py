@@ -1,4 +1,4 @@
-"""What the checks share: the scratch folder, run.py's and the driver's loading, and made-up reads."""
+"""Shared test helpers for running run.py, loading the driver and simulating game state."""
 import contextlib
 import importlib.util
 import io
@@ -27,9 +27,9 @@ EVEN_LOOK = look.Look([0.0, 1.0], 2.0, ((0.0, 1.0), (0.0, 1.0)), (100.0, 100.0))
 
 
 def walk_of(x, y):
-    """The walk that the move stick at (x, y) makes, to the right of the view and ahead: by the game's rule each axis
-    loses its dead zone, and what is left makes the direction. Its length is the push that goes so fast straight on. The
-    runtime refuses a line with a number past 1."""
+    """Return the movement (right, forward) for a stick position (x, y), relative to the view.
+    Remove each axis's dead zone to get the direction. Add the dead zone back to the length so a straight
+    push keeps its original strength. The runtime rejects either axis outside [-1, 1]."""
     assert all(abs(float(v)) <= 1.0 for v in (x, y)), (x, y)
     past = [math.copysign(max(0.0, abs(float(v)) - look.DEAD), float(v)) for v in (x, y)]
     long = math.hypot(*past)
@@ -61,7 +61,7 @@ def scratch():
 
 
 def capture(argv):
-    """run.py's main with these words: (its answer, what it printed)."""
+    """Call run.main(argv) and return (exit code, captured standard output)."""
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = run.main(argv)
@@ -118,8 +118,8 @@ def dist3(a, b):
 
 
 def load_drive():
-    """drive.py loaded as link.py loads it, each driver of it with a rule for the look stick, as if that
-    had been read already."""
+    """Load a fresh copy of drive.py as link.py does. Give each new driver EVEN_LOOK so it can turn the
+    view without reading the game's look settings."""
     spec = importlib.util.spec_from_file_location("play_drive_test", os.path.join(HERE, "drive.py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -165,14 +165,14 @@ def facing(side, up=0.0):
 
 
 def box_reads(volumes):
-    """What is read of trigger volumes that lie along the world's axes: {number: (corner, size)}."""
+    """Convert {volume number: (corner, size)} to watch readings for boxes aligned with the world axes."""
     return {watches.box_spec(n, field): struct.pack("<3f", *v) for n, (corner, size) in volumes.items()
             for field, v in zip(watches.BOX_FIELDS, ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), corner, size))}
 
 
 def kept_save_reads():
-    """What a run from a kept save reads of the third level laid somewhere else in the world: (the
-    reads, its turn, its shift)."""
+    """Simulate a save with level 3 rotated and translated. Return (watch readings, rotation in radians,
+    translation) so the test can check the start frame the driver recovers."""
     turn, shift = 0.7, (31.0, -12.0, 5.0)
     rs = {watches.VOLUMES: 52, watches.FACING: struct.pack("<3f", 1.0, 0.0, 0.0)}
     for n, (mx, my, mz) in level3.FRAME_BY:
@@ -184,8 +184,8 @@ def kept_save_reads():
 
 
 class Waits:
-    """A driver at a goal of the sixth or the seventh level, on readings that a check sets (d.s["dev"], d.s["threads"]
-    and others); where it stands, what it says of a goal passed and that it rests are only noted."""
+    """Test a wait in level 6 or 7. The test supplies readings in d.s. Record requests to stand, pass a goal
+    or rest without carrying them out. The previous goal was passed at tick since."""
 
     def __init__(self, goal, since=100, **more):
         self.d, self.pressed, self.logs = a_driver()
@@ -201,7 +201,7 @@ class Waits:
         self.pressed.clear()
 
     def wait(self, goal, pos, tick=200):
-        """One sample's work before a goal; whether there is any."""
+        """Run one sample at pos and return whether the level's goal handler handled it."""
         work = self.d.goal6 if self.d.level == 6 else self.d.goal7
         return work(1.0, tick, {}, pos, AHEAD, goal)
 
@@ -213,11 +213,11 @@ class Waits:
         return name == (at or goal)
 
     def passes(self, goal, pos, tick=200):
-        """Whether it goes on: the words it says."""
+        """Return the driver's note if it passes the goal without stopping to stand, otherwise False."""
         return self.wait(goal, pos, tick) and not self.stood and bool(self.passed) and self.passed.pop()
 
     def slow_look(self, looks=3):
-        """The view comes to what is looked at with that look only."""
+        """Record each target and make look_to report that the turn ends on call number looks."""
         self.d.look_to = lambda place, *_: self.looks.append(place) or len(self.looks) < looks
 
     def presses(self, button):

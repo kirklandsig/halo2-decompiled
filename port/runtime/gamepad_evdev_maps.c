@@ -58,11 +58,11 @@ static unsigned short port_crc16(const char *text)
 	return crc;
 }
 
-/* the crc field of a line, 0 without one */
-static unsigned short port_evdev_line_check(const char *line, const char *end)
+/* the crc field of a line that is kept, 0 without one */
+static unsigned short port_evdev_line_check(const char *line)
 {
 	static const char field[] = ",crc:";
-	const char *check = memmem(line, (size_t)(end - line), field, sizeof(field) - 1);
+	const char *check = strstr(line, field);
 	return check ? (unsigned short)strtoul(check + sizeof(field) - 1, NULL, 16) : 0;
 }
 
@@ -87,7 +87,7 @@ static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *l
 	if (!maps->map[maps->count].line)
 		return;
 	memcpy(maps->map[maps->count].guid, guid, sizeof(guid));
-	maps->map[maps->count].check = port_evdev_line_check(line, end);
+	maps->map[maps->count].check = port_evdev_line_check(maps->map[maps->count].line);
 	maps->count++;
 }
 

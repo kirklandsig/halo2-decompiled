@@ -107,8 +107,8 @@ class SourceIndex:
         self._there = {}                                # a file's path -> whether there is one
 
     def scan(self, record=None, reuse=False):
-        """Reads every file. What each gave goes to the record; with reuse a file whose text is the same is taken from there.
-        A record counts only for the very same code of this file."""
+        """Index the source files and headers below. Save each file's facts if record is supplied.
+        With reuse, load saved facts only when both the file and source_index.py match their saved hashes."""
         files = []
         for pat in ("src/*.cpp", "src/**/*.cpp", "include/**/*.h", "include/*.h",
                     "src/*.h", "port/compat/**/*.h", "port/compat/*.h",
@@ -157,7 +157,7 @@ class SourceIndex:
 
     @staticmethod
     def record_counts(record):
-        """Whether this link.py wrote the record (its first words say who)."""
+        """Check whether the record starts with the current hash of source_index.py under the key "link.py"."""
         try:
             with open(record) as f:
                 return f.read(80).startswith('{"link.py": "%s"' % hashlib.sha1(Path(__file__).read_bytes()).hexdigest())
@@ -166,7 +166,7 @@ class SourceIndex:
 
     @staticmethod
     def beside_done(pid):
-        """Waits for scan_beside's process: whether its record is there."""
+        """Wait for the background scan and return True if it exits with status zero."""
         try:
             return os.waitpid(pid, 0)[1] == 0
         except OSError:
@@ -174,8 +174,8 @@ class SourceIndex:
 
     @staticmethod
     def read_record(record, by):
-        """The record's files, {file: [the text's hash, its facts]}: {} when there is none, it cannot be read, or another
-        link.py wrote it."""
+        """Return {file: [file hash, facts]} from the record.
+        Return {} if the record is unreadable or its scanner hash differs from by."""
         try:
             got = json.loads(record.read_text())
             return got["files"] if got["link.py"] == by else {}
@@ -208,8 +208,8 @@ class SourceIndex:
         self.includes[rel] = facts["includes"]
 
     def conditions(self, rel, raw):
-        """Lines inside '#if GAME_BUILD' (branch 1), '#if !GAME_BUILD' (branch 0) and '#if 0' (never), with their '#else'
-        parts."""
+        """Record line ranges for #if GAME_BUILD (1), #if !GAME_BUILD (0) and #if 0 ("never").
+        A matching #else reverses 1 and 0. Leave #elif and the alternative to #if 0 unclassified."""
         stack, ranges = [], []
         for no, line in enumerate(raw.split("\n"), 1):
             m = re.match(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)", line)
@@ -279,8 +279,8 @@ class SourceIndex:
         return self._found[rel]
 
     def visible_decl(self, name, src, is_def):
-        """(file, line) of the declaration of a global that a source file sees: its definition or extern declaration in the
-        file itself, or else in a header it includes."""
+        """Return (file, line) for a global visible from src. If is_def, prefer its definition in src.
+        Otherwise look for a declaration in src, then its headers. Return (src, 0) if none is found."""
         if not hasattr(self, "_inc"):
             self._inc = {}
         if src not in self._inc:
@@ -300,8 +300,8 @@ class SourceIndex:
         return src, 0
 
     def is_game_name(self, name):
-        """Whether a name is the game's own: defined in src/, declared there as a type, macro or variable, or with a retail
-        address. A function it only declares is a library's."""
+        """Recognise a game name by a definition outside src/stubs/, a retail address suffix,
+        or a declaration outside port/ and src/stubs/ other than a function prototype."""
         if any(not d.file.startswith("src/stubs/") and (d.kind != "function" or d.type == name)
                for d in self.defs.get(name, ())) or ADDR_NAME_RE.search(name):
             return True
@@ -315,6 +315,8 @@ class SourceIndex:
             self.declared_port.setdefault(name, "%s:%d" % (rel, line))
 
     def scan_file(self, rel, raw):
+        """Index one file. Read directives and @retail marks from the original text,
+        then find top-level definitions and declarations in the stripped text."""
         self.includes[rel] = INCLUDE_ANY_RE.findall(raw)
         nl = [i for i, c in enumerate(raw) if c == "\n"]
 
@@ -329,7 +331,7 @@ class SourceIndex:
         is_header = rel.endswith(".h")
         stack = []        # 't' transparent (extern "C", namespace) or 'b' body
         start = 0         # start of the current top-level item
-        pending = None    # (header, is_function) for a body at depth 0
+        pending = None    # (text before the opening brace, is_function, start offset) for a top-level body
         for m in re.finditer(r"[{};]", text):
             c, pos = m.group(0), m.start()
             depth = stack.count("b")
@@ -444,8 +446,7 @@ class SourceIndex:
             return
         extern = bool(re.match(r"extern\b(?!\s*\"\s*\"\s*\{)", s))
         s2 = re.sub(r"^extern\s*(\"\s*\"\s*)?", "", s)
-        # split the decl-specifiers from the first declarator: the first declarator starts at the last identifier before the
-        # first '(', '[', '=' or ',' that follows a type
+        # Pass None so declarators infers the shared type from the first declarator, as in int *p, q.
         self.declarators(rel, line, None, s2, is_header, extern)
 
     def declarators(self, rel, line, spec, s, is_header, extern):

@@ -1,5 +1,5 @@
-"""Reads the running game's memory from outside: a file /proc/PID/mem, opened without a buffer, so that a place read
-twice is read twice. A place that cannot be read gives None."""
+"""Read and write the running game's memory through /proc/PID/mem.
+The watch opens it unbuffered so each read sees fresh data. Failed reads return None."""
 
 
 def read_block(mem, at, size):

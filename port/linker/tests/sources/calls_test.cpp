@@ -1,6 +1,11 @@
-/* Calls of functions nobody has written, one of each kind the game makes, each between two reads of the stack pointer: a
-   stand-in that pops too much or too little shows as a difference. Built without optimisation, which would fold one call's
-   argument space into the next. With an argument the program does what it must not instead (port_test_main). */
+/* The program of the checks of the stand-ins and of the handler for faults (../faults.py,
+   ../samples.py). It calls functions that nobody has written, one of each kind the game
+   makes, and reads the stack pointer before and after each: a stand-in that takes off too
+   much or too little shows so. With an argument it does something it must not instead, or
+   goes on until the time limit (port_test_main).
+
+   Built without optimisation, which would use one call's place for arguments for the
+   next. */
 struct port_test_class
 {
 	long member(long a, long b, long c);
@@ -25,8 +30,6 @@ struct port_test_left { long same(); };
 struct port_test_right { long same(); };
 long port_test_left::same() { return 2; }      /* the other is in faults.py's SECOND */
 
-/* the port runtime's refusal (port/compat/msvc_runtime.c's operator delete
-   of an address its new did not return), as it says it and stops */
 extern "C" int __cdecl snprintf(char *buffer, unsigned long size, const char *format, ...);
 extern "C" int __cdecl write(int fd, const void *data, unsigned long size);
 extern "C" void __cdecl abort(void);
@@ -41,6 +44,8 @@ char port_test_byte = 1;
 long port_test_aligned[4] __attribute__((aligned(16))) = {1, 2, 3, 4};
 long port_test_plain[3] = {5, 6, 7};
 
+/* stops the program as the port's operator delete does for an address that its operator
+   new did not return (port/compat/msvc_runtime.c), with the same words */
 static void __attribute__((noinline)) port_test_refuse(void *block)
 {
 	char message[192];
@@ -54,13 +59,16 @@ static void __attribute__((noinline)) port_test_refuse(void *block)
 
 extern "C" int __cdecl port_test_main(int argc, char **argv) __asm__("main");
 
-/* the game's script runtime as its headers lay it out (include/hs_scheduler.h,
-   include/data_array.h, include/globals.h, include/hs.h), which port/link.py's
-   --sample reads: a record pool's size at 0x24, its high-water index at 0x38
-   and its records at 0x44; a thread's salt, kind, script, sleep and top
-   frame (0x10), its bottom frame at 0x18; a frame's next and node; a node's
-   function index (+2), flags (+6), next (+8) and value (+0x10, a call's
-   name node, whose next is the first argument); the game time at +8 */
+/* ---- what port/link.py reads from a running program (--sample, --script-body, --watch) ----
+
+   The game's script runtime, laid out as its headers have it (include/hs_scheduler.h,
+   include/data_array.h, include/globals.h, include/hs.h). The places in bytes:
+   - a pool of records: a record's size at 0x24, the high-water index at 0x38, the records
+     at 0x44;
+   - a script's thread, 0x418 bytes: salt 0, script 4, the tick it sleeps until 8, top
+     frame 0x10, bottom frame 0x18; a frame: next 0, node 4;
+   - a node, 0x14 bytes: salt 0, function 2, flags 6, next 8, value 0x10. A call's value is
+     its name's node, and the next of that is the first argument. */
 struct port_test_pool
 {
 	char name[0x20];
@@ -84,27 +92,22 @@ static port_test_time port_test_clock;
 port_test_pool *g_hs_threads = &port_test_thread_pool;
 port_test_pool *g_hs_expression_nodes = &port_test_node_pool;
 port_test_time *g_game_time_globals = &port_test_clock;
-/* the scenario's script block (include/hs_scheduler.h, s_hs_scenario and
-   s_hs_script): its count at 0x1b8 and records at 0x1bc; a record's type,
-   return type and root node at 0x20 (--script-body) */
+/* the scenario's scripts (s_hs_scenario and s_hs_script, include/hs_scheduler.h): their
+   count at 0x1b8 and the records at 0x1bc; a record, 0x28 bytes: the name 0, the type 0x20,
+   the return type 0x22, the root node 0x24 */
 static unsigned char port_test_scenario[0x240];
 static unsigned char port_test_script_block[3 * 0x28];
 void *g_scenario = port_test_scenario;
 
-/* --watch's indexes and number kinds: four records of three floats, a
-   pointer to them, an index with a salt in its high half, the game's none
-   as an index, and a double */
+/* for --watch: four records of three floats, a pointer to them, an index with a salt in
+   its high half, the game's "none" as an index, and a double */
 float port_test_places[12] = {1.5f, 2.5f, 3.5f, -4.25f, 5.0f, 6.75f, 0.125f, 8.0f, 9.5f, 10.0f, 11.0f, 12.0f};
 float *port_test_places_at = port_test_places;
 long port_test_place_index = 0x56780001;
 long port_test_none_index = -1;
 double port_test_double = 2.25;
 
-/* one script thread (the second record): script 5, sleeping until tick 100
-   at game time 40, its one frame evaluating node 2, a call of function 3
-   whose one argument is a call of function 3, six calls deep, the last
-   with the value 7 (each call's name node is the node before it, whose
-   next is the argument) */
+/* writes one node */
 static void port_test_node(int index, short function_index, unsigned char flags, long next, long value)
 {
 	unsigned char *n = port_test_nodes + index * 0x14;
@@ -114,6 +117,10 @@ static void port_test_node(int index, short function_index, unsigned char flags,
 	*(long *)(n + 8) = next;
 	*(long *)(n + 0x10) = value;
 }
+/* Writes one script's thread, the second record: script 5, which sleeps until tick 100 at
+   game time 40. Its one frame is at node 2, a call of function 3 whose one argument is a
+   call of function 3 and so on, six deep, the last with the value 7. Each call's name is
+   the node before it. Then the three scripts. */
 static void port_test_scripts(void)
 {
 	port_test_thread_pool.size = 0x418;
@@ -135,10 +142,10 @@ static void port_test_scripts(void)
 		port_test_node(1 + 2 * level, 3, 1, level < 5 ? 4 + 2 * level : 13, 0); /* the name; the argument */
 	}
 	port_test_node(13, 0, 1, -1, 7);     /* a value, the last argument */
-	/* three scripts: 0, the thread's call chain from node 2; 1, a call of
-	   function 3 (name node 15) with a real 0.5 (type 6), a boolean true
-	   (5), a short -2 (7), a global 0x8003 and a call of script 0 (name
-	   node 21); 2, no root node */
+	/* the three scripts: 0 is the calls from node 2; 1 is a call of function 3
+	   (its name node 15) with a real 0.5 (type 6), a boolean true (5), a short -2
+	   (7), the global 0x8003 and a call of script 0 (its name node 21); 2 has no
+	   root node */
 	port_test_node(14, 3, 0, -1, 15);
 	port_test_node(15, 3, 1, 16, 0);
 	port_test_node(16, 6, 1, 17, 0x3f000000);
@@ -163,7 +170,9 @@ static void port_test_scripts(void)
 		port_test_script_block[0x28 + i] = (unsigned char)name[i];
 }
 
-/* three frames deep, still running at the time limit (--sample) */
+/* ---- what the program does with an argument ---- */
+
+/* three frames deep, and still going at the time limit (--sample) */
 static void __attribute__((noinline)) port_test_deep_b(int n)
 {
 	for (;;)
@@ -175,8 +184,8 @@ static int __attribute__((noinline)) port_test_deep_a(int n)
 	return n;
 }
 
-/* a null write under a function whose frame is larger than the fault
-   report's stack words reach: its callers come from the frame pointer chain */
+/* a write through a null pointer under a function whose frame is larger than the part of
+   the stack in the report: the callers come from the chain of frame pointers */
 static int __attribute__((noinline)) port_test_chain_inner(int n)
 {
 	port_test_null[5] = n;
@@ -190,10 +199,9 @@ static int __attribute__((noinline)) port_test_chain_outer(int n)
 	return port_test_chain_inner(n) + block[0];
 }
 
-/* a stack overflow: the main thread's stack limited to 1 MB,
-   an alternate signal stack of its own as the port runtime gives each of
-   its threads one (none with "plain"), then a function with 1,000-byte
-   frames that calls itself until the stack is used up */
+/* a stack overflow: the main thread's stack is limited to 1 MB and gets a stack for
+   signals, as the runtime gives each thread one (none with "plain"). Then a function with
+   frames of 1,000 bytes calls itself until the stack is used up */
 struct port_test_alt_stack
 {
 	void *base;
@@ -205,6 +213,7 @@ struct port_test_limit
 	unsigned long now, most;
 };
 extern "C" int __cdecl sigaltstack(const port_test_alt_stack *stack, port_test_alt_stack *old);
+enum { port_test_limit_stack = 3 };     /* RLIMIT_STACK */
 extern "C" int __cdecl getrlimit(int resource, port_test_limit *limit);
 extern "C" int __cdecl setrlimit(int resource, const port_test_limit *limit);
 static char port_test_alt[0x10000];
@@ -219,10 +228,10 @@ static int __attribute__((noinline)) port_test_overflow(int n)
 static int __attribute__((noinline)) port_test_overflow_start(int plain)
 {
 	port_test_limit limit;
-	if (getrlimit(3, &limit) == 0 && limit.now > 0x100000)
+	if (getrlimit(port_test_limit_stack, &limit) == 0 && limit.now > 0x100000)
 	{
 		limit.now = 0x100000;
-		setrlimit(3, &limit);
+		setrlimit(port_test_limit_stack, &limit);
 	}
 	if (!plain)
 	{
@@ -232,40 +241,56 @@ static int __attribute__((noinline)) port_test_overflow_start(int plain)
 	return port_test_overflow(1);
 }
 
-static int __attribute__((noinline)) port_test_calls(int fault)
+/* what port_test_calls does */
+enum
+{
+	does_calls,             /* the calls of what nobody has written */
+	does_missing_global,    /* reads a global that nobody defines */
+	does_spin,              /* goes on until the time limit */
+	does_null_write,
+	does_wait,              /* waits in a system call until the time limit */
+	does_unreachable,       /* the compiler's trap for a place that is never reached */
+	does_misaligned_store,
+	does_refused_release,   /* releases an address that the runtime refuses */
+	does_deep,              /* goes on until the time limit, three frames deeper */
+	does_chain              /* writes through a null pointer under a large frame */
+};
+
+/* returns a bit for each kind of call after which the stack pointer was another one */
+static int __attribute__((noinline)) port_test_calls(int what)
 {
 	int bad = 0;
 	long before, after;
 	port_test_class object;
-	if (fault == 2)
+	if (what == does_spin)
 		for (;;)
-			port_test_spin_count++;     /* still going at the time limit */
-	if (fault == 4)
+			port_test_spin_count++;
+	if (what == does_wait)
 		for (;;)
-			__asm__ __volatile__("int $0x80" : : "a"(29));   /* waits in a system call (pause) */
-	if (fault == 8)
-		return port_test_deep_a(fault);
-	if (fault == 9)
-		return port_test_chain_outer(fault);
-	if (fault == 3)
+			__asm__ __volatile__("int $0x80" : : "a"(29));   /* the system call pause */
+	if (what == does_deep)
+		return port_test_deep_a(what);
+	if (what == does_chain)
+		return port_test_chain_outer(what);
+	if (what == does_null_write)
 	{
 		port_test_null[5] = 7;          /* a write 0x14 bytes past a null pointer */
 		return 0;
 	}
-	if (fault == 5)
-		__asm__ __volatile__("ud2");    /* the compiler's trap for unreachable code */
-	if (fault == 7)
+	if (what == does_unreachable)
+		__asm__ __volatile__("ud2");
+	if (what == does_refused_release)
 	{
-		port_test_refuse(port_test_bytes + 16);    /* a release the runtime refuses */
+		port_test_refuse(port_test_bytes + 16);
 		return 0;
 	}
-	if (fault == 6)
+	if (what == does_misaligned_store)
 	{
 		/* an aligned SSE store 4 bytes past a 16-byte boundary */
 		__asm__ __volatile__("xorps %%xmm0, %%xmm0\n\tmovaps %%xmm0, (%0)" : : "r"(port_test_bytes + 4) : "memory");
 		return 0;
 	}
-	if (fault)
+	if (what != does_calls)
 		return (int)(port_test_global + port_test_array[5]);
 	PORT_TEST_SP(before); port_test_c(1); PORT_TEST_SP(after); bad |= (before != after) << 0;
 	PORT_TEST_SP(before); port_test_std(1, 2, 3); PORT_TEST_SP(after); bad |= (before != after) << 1;
@@ -288,32 +313,36 @@ static int __attribute__((noinline)) port_test_calls(int fault)
 	return bad;
 }
 
+/* The first letter of an argument says what to do (faults.py and samples.py write the
+   whole word). With any other word the number of arguments does. Without one the status is
+   the number of the first call that moved the stack pointer, 0 where none did. */
 extern "C" int __cdecl port_test_main(int argc, char **argv)
 {
 	port_test_left left;
 	port_test_right right;
 	if (left.same() != 2 || right.same() != 3)
 		return PORT_TEST_SAME_STATUS;    /* the two functions became one */
-	if (argc > 1 && argv[1][0] == 'u')
-		return port_test_calls(5);      /* "unreachable" */
-	if (argc > 1 && argv[1][0] == 'a')
-		return port_test_calls(6);      /* "aligned" */
-	if (argc > 1 && argv[1][0] == 'r')
-		return port_test_calls(7);      /* "refused" */
-	if (argc > 1 && argv[1][0] == 'd')
+	if (argc > 1 && argv[1][0] == 'u')      /* "unreachable" */
+		return port_test_calls(does_unreachable);
+	if (argc > 1 && argv[1][0] == 'a')      /* "aligned" */
+		return port_test_calls(does_misaligned_store);
+	if (argc > 1 && argv[1][0] == 'r')      /* "refuse" */
+		return port_test_calls(does_refused_release);
+	if (argc > 1 && argv[1][0] == 'd')      /* "deep" */
 	{
 		port_test_scripts();
-		return port_test_calls(8);      /* "deep" */
+		return port_test_calls(does_deep);
 	}
-	if (argc > 1 && argv[1][0] == 'c')
-		return port_test_calls(9);      /* "chain" */
+	if (argc > 1 && argv[1][0] == 'c')      /* "chain" */
+		return port_test_calls(does_chain);
 	if (argc > 1 && argv[1][0] == 'o')
-		return port_test_overflow_start(argc > 2);  /* "overflow" [plain] */
-	int bad = port_test_calls(argc > 4 ? 4 : argc > 3 ? 3 : argc > 2 ? 2 : argc > 1);
+		return port_test_overflow_start(argc > 2);  /* "overflow", or "overflow plain" */
+	int bad = port_test_calls(argc > 4 ? does_wait : argc > 3 ? does_null_write : argc > 2 ? does_spin :
+		argc > 1 ? does_missing_global : does_calls);
 	if (argc > 1)
 		return 0;
 	for (int i = 0; i < 16; i++)
 		if (bad & (1 << i))
-			return i + 1;            /* the first call that moved the stack pointer */
+			return i + 1;
 	return 0;
 }

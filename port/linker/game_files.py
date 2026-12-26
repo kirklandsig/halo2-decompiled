@@ -143,9 +143,8 @@ def say_refused(link, refused):
     """The files the probe refuses, by the kind of their first error, as port/probe.py names it."""
     if not refused:
         return
-    defined, kinds = link.probe.game_definitions(), collections.Counter()
     for r in refused:
-        r.update(zip(("kind", "name", "error", "where"), link.probe.classify(r.pop("log"), defined)))
-        kinds[r["kind"]] += 1
+        r.update(link.probe.first_error(r.pop("log")))
+    kinds = collections.Counter(r["kind"] for r in refused)
     link.tell("files", "probe failures by first error's kind:",
               *("  %-30s %d" % kind for kind in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))))

@@ -1,8 +1,9 @@
-/* The same list drives the renderer's startup check and the phone report.
-   The small shader uses 64 components. The two input bindings are in the
-   layout even on devices without ordered attachment reads. The allocation
-   bound covers 1024 textures, 64 blocks, 24 targets with staging, and 16
-   buffers for the rings, queries, copies and compute paths. */
+/* The phone report and its simulated driver test check these Vulkan limits.
+   They require room for 64 components between shader stages and two input
+   attachments. The renderer adds the colour and depth input bindings only
+   when it uses the corresponding ordered reads.
+   The 1152 allocations cover 1024 textures, 64 blocks, 24 target images
+   with 24 staging buffers, and 16 buffers for rings, queries, copies and compute. */
 #define PORT_DRAW_LIMITS(check) \
 	check(maxImageDimension2D, >=, 2048) \
 	check(maxMemoryAllocationCount, >=, 1152) \

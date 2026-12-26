@@ -7,14 +7,14 @@ from runner.screens import MANAGER
 
 # in the window manager: the menus' own time, the time of the last press, the music that was asked for
 MENU_TIME, LAST_PRESS, MUSIC = 0x20, 0x24, 0x1248
-# when the last film was over, and how long the title and the main menu wait for one (attract_movie_due)
+# Last reset of the idle timer and delay before the title or main menu opens a film, both in milliseconds.
 LAST_FILM, IDLE_WAIT = "g_attract_mode_idle_start_time", "g_attract_mode_delay"
 FILM_SLACK, FILM_LONGEST = 500, 900.0                    # milliseconds, and seconds
 
 
 def wait_for_session(probe, asked):
-    """{session N}, {session N host}, {session N guest}: waits until that is so. (A machine that goes without a word is
-    left out by the others after the game's own 22 seconds, and hosting is settled after that.)"""
+    """Wait up to 120 seconds for N machines in the session and, if specified, this copy's host or guest role.
+    Allow time for the game to drop a silent machine after 22 seconds and settle who hosts."""
     count, _, part = asked.partition(" ")
     began, most = probe.now, probe.now + 120
 
@@ -39,7 +39,7 @@ class IdleFilm:
     def __init__(self, probe):
         self.probe = probe
         self.wait = self.number(IDLE_WAIT) or 0             # how long the game waits for it, in milliseconds
-        # how long nobody had pressed, and since when no music played, as last seen
+        # Idle time at the last check and estimated start of silence, both in idle milliseconds.
         self.idle_before, self.quiet_from = 0, 0
         # whether the music played, and the screen in front with its row
         self.music_before = self.front_before = None
@@ -52,7 +52,7 @@ class IdleFilm:
         return read_film(self.probe.mem, self.probe.at(FILM)) is not None
 
     def idle(self):
-        """The menus' own time since the last press, or since the last film was over (whichever came later)."""
+        """Menu milliseconds since the later of the last press and the last idle timer reset."""
         return self.number(MANAGER, MENU_TIME) - max(self.number(MANAGER, LAST_PRESS), self.number(LAST_FILM))
 
     def music(self):
@@ -71,8 +71,8 @@ class IdleFilm:
             self.quiet_from = self.idle_before + 100
 
     def await_opening(self, longest=math.inf):
-        """Waits until a film opens, or nobody has pressed for LONGEST milliseconds. (The game opens none while it still
-        copies maps, and the menus' own time is behind the clock on a slow machine.)"""
+        """Wait for a film or LONGEST idle milliseconds. Map copying can delay the film.
+        Stop after 2.5 times the game's delay in real time, even if the menu clock runs slowly."""
         late = self.probe.now + self.wait / 1000.0 * 2.5
 
         def over():
@@ -110,7 +110,7 @@ class IdleFilm:
                  bool(not self.shown() and count and at >= count - 5))]
 
     def look_after(self):
-        """The music and the screen come back as they were: the verdicts."""
+        """Check that music resumes and the same screen and row regain focus."""
         probe, closed = self.probe, self.probe.now
         yield lambda: self.music() or probe.now > closed + 20
         out = [("the music", "again after the film",

@@ -16,8 +16,8 @@
 extern "C" {
 #endif
 
-/* what the thread that does the game's file work had in hand while the game
-   waited. (Often what the game waits for, and else what stands before it) */
+/* What the file thread was doing while the game waited. It may be
+   working on the requested file or finishing an earlier request. */
 enum port_file_work
 {
 	PORT_WORK_NONE,       /* no file: memory of the texture cache, or another thread */
@@ -31,12 +31,12 @@ enum port_file_work
 
 struct port_game_waits
 {
-	unsigned long long ns[PORT_WORKS]; /* by the clock, since the first call */
-	unsigned long long own_ns;         /* the processor time the loops took of it */
+	unsigned long long ns[PORT_WORKS]; /* elapsed nanoseconds by kind of file work */
+	unsigned long long own_ns;         /* CPU nanoseconds spent in all waiting loops */
 };
 
-/* The waits of the calling thread, which is the game's from its first call
-   on: before that, nothing is counted. */
+/* Call from the game's thread. The first call starts counting its waits.
+   Each call copies the cumulative totals into *out without resetting them. */
 void PORT_HOST_CALL port_host_game_waits(struct port_game_waits *out);
 
 #ifdef __cplusplus

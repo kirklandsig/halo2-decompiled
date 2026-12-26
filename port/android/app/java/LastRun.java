@@ -5,8 +5,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.concurrent.*;
 
-// Pause and stop can wait for a stuck frame. Keep taking snapshots on
-// a separate thread until the control thread has joined the game.
+// Save the game's status and filtered log for the launcher.
+// A separate thread keeps saving while pause or stop waits for a frame.
 final class LastRun {
     enum Ending {
         INTERRUPTED("Run cut off"), PLAYER("Run ended by the player"), GAME("Run ended by itself");
@@ -32,6 +32,7 @@ final class LastRun {
         pending = writer.scheduleWithFixedDelay(this::snapshot, 10, 10, TimeUnit.SECONDS);
     }
 
+    // If the process dies before finish(), this snapshot records the interruption.
     private synchronized void snapshot() {
         if (!finished)
             save(Bridge.ended() ? Ending.GAME : Ending.INTERRUPTED, Bridge.result());
@@ -59,6 +60,8 @@ final class LastRun {
         return text;
     }
 
+    // Check the saved heading and filter the log again before sharing it.
+    // Return an empty string if there is no readable, recognised report.
     String read() {
         try {
             String text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8);

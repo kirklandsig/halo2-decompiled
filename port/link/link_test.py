@@ -6,8 +6,8 @@
     python3 port/link/link_test.py --only reuse samples check_exit      # some modules' checks, or single ones
     python3 port/link/link_test.py --list
 
-The checks are in port/linker/tests/, a module a subject. Each prints a line for what it looked at: ok, FAIL or skip. The last
-line counts the failures; the exit status is 1 when there is one."""
+Each module in port/linker/tests/ covers one subject. The checks print ok, FAIL or skip.
+The last line gives the failure count. Any failure gives exit status 1."""
 
 import argparse
 import importlib
@@ -22,12 +22,12 @@ sys.path.append(str(ROOT / "port"))
 import test_settings  # noqa: E402
 from linker.tests.case import Case  # noqa: E402
 
-SUBJECTS = ("faults", "samples", "endings", "linux_names", "agreement", "records", "port_files", "runs", "windows", "windows_run",
-            "reuse", "data_folder")
+SUBJECTS = ("faults", "samples", "endings", "linux_names", "agreement", "records",
+            "port_files", "runs", "windows", "windows_run", "reuse", "data_folder")
 
 
 def checks():
-    """[(module, name, check)] in the modules' order."""
+    """Yield (subject, function name, function) for checks defined in each module, in SUBJECTS order."""
     for subject in SUBJECTS:
         module = importlib.import_module("linker.tests." + subject)
         for name, check in vars(module).items():
@@ -47,7 +47,8 @@ def main():
                     "name after it; two tests at once need two)")
     args = ap.parse_args()
     if args.list:
-        print("\n".join("%-12s %-28s %s" % (subject, name, (check.__doc__ or "").split("\n")[0]) for subject, name, check in checks()))
+        print("\n".join("%-12s %-28s %s" % (subject, name, (check.__doc__ or "").split("\n")[0])
+                        for subject, name, check in checks()))
         return 0
     chosen = [c for c in checks() if not args.only or c[0] in args.only or c[1] in args.only]
     if not chosen:

@@ -1,0 +1,130 @@
+/* Infer the layout of input records by retrying failed calls to the port.
+   First try a pointer near the fault address. Then look for counts or indices
+   that must stay small. Finally try extending the last block. */
+
+enum { MOST_LEARNT = 60, FAR = 0x1000 };
+
+static struct trial learning;
+
+static int port_runs(struct function const *f, unsigned number)
+{
+	unsigned result;
+	make_input(f, number, &learning);
+	return run(f, NULL, &learning, &result);
+}
+
+/* Starting at *at, find a word that could be a pointer with an offset below FAR.
+   Leave its index in *at and return 1, or return 0 if none qualifies. */
+static int next_pointer(int *at)
+{
+	for (; *at < shape.blocks * NUMBERS; ++*at)
+		if (shape.kind[*at] == NUMBER && fault_at - learning.words[*at] < FAR)
+			return 1;
+	return 0;
+}
+
+/* Give each candidate a block in turn. Keep the first change that lets the call
+   finish or moves the fault to another address. */
+static int learn_pointer(struct function const *f, unsigned number)
+{
+	const unsigned was = fault_at;
+	int at = 0;
+	if (was == GOES_ROUND || shape.blocks == BLOCKS - 1)
+		return 0;
+	for (shape.blocks++; next_pointer(&at); at++)
+	{
+		shape.kind[at] = POINTER;
+		shape.to[at] = (unsigned char)(shape.blocks - 1);
+		if (port_runs(f, number) || fault_at != was)
+			return 1;
+		shape.kind[at] = NUMBER;
+	}
+	shape.blocks--;
+	return 0;
+}
+
+/* Count a successful call, a fault below FAR or a fault with a possible pointer as progress. */
+static int gets_on(struct function const *f, unsigned number)
+{
+	int at = 0;
+	return port_runs(f, number) || fault_at < FAR || (fault_at != GOES_ROUND && next_pointer(&at));
+}
+
+/* Swap the kinds in [from, to) with their saved values in held. Leave pointers alone. */
+static void change(int from, int to, unsigned char *held)
+{
+	for (; from < to; from++)
+	{
+		const unsigned char kind = shape.kind[from];
+		if (kind == POINTER)
+			continue;
+		shape.kind[from] = held[from];
+		held[from] = kind;
+	}
+}
+
+/* Try small integers in every non-pointer word. Restore the original kinds in successively
+   smaller groups wherever the call still makes progress. Return the number of new WHOLE words. */
+static int learn_whole_numbers(struct function const *f, unsigned number)
+{
+	static unsigned char held[BLOCKS * NUMBERS];
+	const int count = shape.blocks * NUMBERS;
+	int size, at, found = 0;
+	memset(held, WHOLE, sizeof(held));
+	change(0, count, held);
+	if (!gets_on(f, number))
+	{
+		change(0, count, held);
+		return 0;
+	}
+	for (size = count / 2; size; size /= 2)
+		for (at = 0; at < count; at += size)
+		{
+			const int end = at + size < count ? at + size : count;
+			if (!memchr(&shape.kind[at], WHOLE, (size_t)(end - at)))
+				continue;
+			change(at, end, held);
+			if (!gets_on(f, number))
+				change(at, end, held);
+		}
+	for (at = 0; at < count; at++)
+		found += shape.kind[at] == WHOLE && held[at] == NUMBER;
+	return found;
+}
+
+/* If the fault lies just beyond the trial, add enough blocks to cover that address.
+   Return 0 if the address falls outside the space available for growth. */
+static int learn_length(void)
+{
+	const unsigned past = fault_at - (unsigned)room_end;
+	if (past >= (BLOCKS - 1 - shape.blocks) * NUMBERS * sizeof(unsigned))
+		return 0;
+	shape.blocks += 1 + past / (NUMBERS * sizeof(unsigned));
+	return 1;
+}
+
+/* Try one layout change for this failed input. Rerun the original case before testing
+   its length because the count search can change fault_at. */
+static int learn_one(struct function const *f, unsigned number)
+{
+	return learn_pointer(f, number) || learn_whole_numbers(f, number) || (!port_runs(f, number) && learn_length());
+}
+
+/* Start with one block per pointer argument and global. Retry each failing input
+   until it runs or the search fails. Return 1 after all INPUTS have run. */
+static int learn(struct function const *f)
+{
+	enum { INPUTS = 100 };
+	unsigned number = 0;
+	int learnt = 0, i;
+	memset(&shape, 0, sizeof(shape));
+	for (i = 0; f->arguments[i]; i++)
+		shape.blocks += f->arguments[i] == 'P';
+	shape.blocks += f->global_count;
+	while (number < INPUTS)
+		if (port_runs(f, number))
+			number++;
+		else if (learnt++ == MOST_LEARNT || !learn_one(f, number))
+			return 0;
+	return 1;
+}

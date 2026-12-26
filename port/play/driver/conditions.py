@@ -24,7 +24,8 @@ def device_value(reads, n):
 
 
 class Conditions:
-    """Each method says in words why its condition holds, or gives None."""
+    """holds dispatches a (name, arguments...) condition to its until_ method.
+    Each until_ method returns a reason to end the step, or None to keep waiting."""
 
     def holds(self, condition, at):
         name, *numbers = condition
@@ -57,6 +58,7 @@ class Conditions:
         return "script %d runs" % n if self.s["later_threads"].get(n) else None
 
     def until_ended(self, at, n):
+        """Count a script as finished only after seeing it run on an earlier tick."""
         seen = self.s.setdefault("ran", {})
         if self.s["later_threads"].get(n):
             seen[n] = at.tick
@@ -83,7 +85,8 @@ class Conditions:
         return "below %.1f" % z if at.pos[2] < z and (place is None or flat(at.pos, place) < far) else None
 
     def note_height(self, tick, pos):
-        """s["later_stood"] is since when the unit neither rises nor falls: at a jump's top two samples can agree."""
+        """Track the first tick of steady height. stands requires ten ticks because two samples can agree
+        at the top of a jump."""
         s, was = self.s, self.s.get("later_z")
         s["later_z"] = pos[2]
         if was is None or abs(pos[2] - was) >= 0.02 or s.get("later_stood", tick + 1) > tick:

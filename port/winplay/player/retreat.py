@@ -8,8 +8,8 @@ import math
 
 from winplay.geometry import angles, bearing, flat, frame_to_world, off, world_to_frame
 from winplay.player.common import (
-    LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_HUNT_AFTER, LEVEL_HUNT_MOVED, LEVEL_RETREAT_MOST, LEVEL_SEARCH_READS, LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LEVEL_THROW_FAR,
-    LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, WAY_HIGH, WAY_JOIN)
+    LEVEL_FIGHT_AIM, LEVEL_FIGHT_RANGE, LEVEL_HUNT_AFTER, LEVEL_HUNT_MOVED, LEVEL_RETREAT_MOST, LEVEL_SEARCH_READS,
+    LEVEL_SHIELD_FULL, LEVEL_SHIELD_LOW, LEVEL_THROW_FAR, LEVEL_TRACK_GAP, LEVEL_VITALS_EVERY, WAY_HIGH, WAY_JOIN)
 
 TRACK_LOOP = 0.7                # two places of the track this near are one: what lies between is a loop, and is left out
 LEVEL_RETREAT_MIN = 4.0         # it goes back so far at least,

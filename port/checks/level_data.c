@@ -80,7 +80,7 @@ uint8_t PORT_CHECKS_CALL port_checks_level_load(const char *name)
 	const struct port_checks_level_globals *level = &port_checks_level_record;
 	port_checks_settings();
 	port_checks_level.base = 0;
-	if (loaded && level && port_checks_level_mode && level->base && level->whole_size > 0)
+	if (loaded && level && port_checks_level_on && level->base && level->whole_size > 0)
 	{
 		uintptr_t base = (uintptr_t)level->base, end = base + (uintptr_t)level->whole_size;
 		uintptr_t room = base + port_checks_sector(level->table_size), tags = end - level->tags_size;

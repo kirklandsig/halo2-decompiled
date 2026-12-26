@@ -1,10 +1,7 @@
-/* port/graphics/host/slow_test.c: the log's lines about slow frames
-   (graphics_slow.c), a host C test of test.py's (one folder down, so
-   port/link.py, which links every C file one level under port/, never takes
-   it into the game). Which frames are slow, the words for each cause, the
-   longest first, what a flood of slow frames writes and the line at the
-   program's end, read back from the test's own error output. Each check
-   prints "PASS slow <what>" or "FAIL slow <what>". */
+/* port/graphics/host/slow_test.c: tests of the log that graphics_slow.c
+   writes for unusually slow frames and a frame rate that stays low.
+   Check which frames get a line, how their causes are described and
+   ordered, how often lines appear and what the final summary says. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -21,8 +18,8 @@
 
 #define MS 1000000ull
 
-/* what WORK writes on the error output of a process of its own, its
-   exit-time functions run */
+/* Run work in a child and return its stderr, including the output of
+   its exit handlers. Return an empty string if the child fails. */
 static char const *test_said(void (*work)(void))
 {
 	static char text[65536];
@@ -50,6 +47,7 @@ static char const *test_said(void (*work)(void))
 	return WIFEXITED(status) && !WEXITSTATUS(status) ? text : "";
 }
 
+/* Count occurrences of a marker that appears once per matching log line. */
 static unsigned test_lines(char const *text, char const *with)
 {
 	unsigned n = 0;
@@ -105,8 +103,8 @@ static void test_one(void)
 	port_slow_frame(&f);
 }
 
-/* a return to a checkpoint: three turns of the game's loop for one picture, a
-   read in the first. The loop that waits for it has the processor meanwhile */
+/* At a checkpoint the game holds back two pictures. Of the game's
+   35 ms of processor time, 21 ms go to loops waiting for reads. */
 static struct port_slow_frame test_return(void)
 {
 	struct port_slow_frame f;
@@ -124,9 +122,7 @@ static struct port_slow_frame test_return(void)
 	return f;
 }
 
-/* graphics_time.c's own measure, with the clocks as they are: a picture that
-   sleeps in its pace, works for 40 ms of the processor and sleeps outside
-   every part, all of it in two turns of the game's loop */
+/* test_sleep lets wall time pass. test_work uses the thread's own processor time. */
 static void test_sleep(unsigned ms)
 {
 	struct timespec rest = {0, (long)(ms * MS)};
@@ -155,6 +151,9 @@ static void test_measured(void)
 	port_time_enter(PORT_TIME_VERTEX);
 	port_time_leave();
 	port_time_frame();
+
+	/* Measure one frame with graphics_time.c. Two blank waits mean one
+	   picture held back. The 40 ms of work include 15 ms on vertices. */
 	port_time_blank_wait();
 	port_time_enter(PORT_TIME_PACE);
 	test_sleep(70);
@@ -185,9 +184,10 @@ static unsigned long test_ms_before(char const *said, char const *words)
 
 static void test_check_measured(char const *what, char const *said)
 {
-	unsigned long const worked = test_ms_before(said, " ms the game worked"), held = test_ms_before(said, " ms the game held 1 picture back"),
+	unsigned long const worked = test_ms_before(said, " ms the game worked"),
+		held = test_ms_before(said, " ms the game held 1 picture back"),
 		still = test_ms_before(said, " ms the game's thread stood still");
-	/* (a busy computer lets the thread stand still for longer, and works no more for it) */
+	/* On a busy machine either sleep may take longer. */
 	test_check(what, worked >= 39 && worked <= 50 && held >= 69 && still >= 49);
 }
 
@@ -195,7 +195,8 @@ static void test_flood(void)
 {
 	int i;
 	test_steady();
-	/* a slow one among quick ones, 100 times in 50 seconds */
+	/* 100 slow frames in 50 seconds. The log allows 24 lines at once
+	   and one more every four seconds, about 36 lines in all. */
 	for (i = 0; i < 1500; i++)
 		test_frame(i % 15 ? 33 : 90, 10 + (unsigned long)i / 30);
 }
@@ -215,8 +216,8 @@ static void test_sudden(void)
 		test_frame(170, 10 + (unsigned long)i / 6);
 }
 
-/* a picture of so many ms that waits for the card in its middle, as often as it brings one back, and once at its
-   start */
+/* A frame of ms milliseconds with 21 waits to read pictures back from
+   the card and one wait for earlier frames to finish. */
 static void test_waiting(unsigned ms, unsigned long second)
 {
 	struct port_slow_frame f;
@@ -330,7 +331,8 @@ int main(void)
 			!strstr(text, "display"));
 		f.ns[PORT_TIME_PACE] = 51 * MS;
 		port_slow_text(text, sizeof(text), &f);
-		test_check("a frame that did little but wait for the display says so", strstr(text, ". 51 ms waited for the display; 30 ms") != NULL);
+		test_check("a frame that did little but wait for the display says so",
+			strstr(text, ". 51 ms waited for the display; 30 ms") != NULL);
 		f.waits.ns[PORT_WORK_COPY] = 300 * MS;
 		f.waits.own_ns = 300 * MS;
 		rest = port_slow_rest(&f);

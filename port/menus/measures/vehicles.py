@@ -1,4 +1,4 @@
-"""Steps with a vehicle: getting in from whichever side it goes, driving off, and its replacement."""
+"""Test whether an objective carrier can drive a vehicle and when a vehicle driven away gets replaced."""
 import math
 import struct
 
@@ -20,16 +20,16 @@ RIDES = {CTF: 0x39, ASSAULT: 0x42, ODDBALL: 0x2e}
 
 
 class Vehicle:
-    """A vehicle that stands at one of the map's places, and the place's state (game_engine_update_map_items): the
-    seconds until the next one comes (0: none is to come), and the ones for which this one has stood left behind."""
+    """Track a vehicle and its spawn point. The game records the respawn countdown and the time
+    the vehicle has spent abandoned, both in seconds. A zero countdown means no timer is running."""
 
     def __init__(self, level, index):
         self.index, self.mem, engine = index, level.mem, read_word(level.mem, level.at(ENGINE))
         scenario = read_word(level.mem, level.at(SCENARIO))
         self.entry = engine + STATES_AT + index * STATE_SIZE
         raw = read_block(level.mem, read_word(level.mem, scenario + PLACES + 4) + index * PLACE_SIZE, PLACE_SIZE)
-        # (it goes when the next one comes; the seconds after which one left behind goes; how it is missed: 0 moved, 1
-        # destroyed)
+        # GOES says whether replacement removes the old vehicle. LEFT is the abandonment delay in seconds.
+        # MISSED selects what starts the respawn timer (0 for movement, 1 for destruction).
         self.goes, (self.left, self.missed) = bool(raw[0] & 2), struct.unpack_from("<2h", raw, PLACE_LEFT)
         self.home = struct.unpack_from("<3f", raw, PLACE_AT)
         self.objects, self.first = level.objects, self.now()[0]
@@ -86,9 +86,10 @@ def offered(probe, level):
 
 
 def comes_back(wait, begun, moved_off, free, left):
-    """The level's tick at which the next vehicle must come, or None for never: WAIT the seconds of setting 0x4b (below
-    0: never), BEGUN the tick at which they began, FREE the last one at which somebody sat in the old one or stood near
-    it, and LEFT the seconds after which one that is left behind goes, if it was MOVED_OFF ten units or more."""
+    """Return the earliest expected replacement tick, or None if neither timer applies.
+    WAIT is the respawn delay in seconds from tick BEGUN. A negative WAIT disables replacement.
+    FREE is the last tick the vehicle was occupied or someone was nearby. If it moved more than ten units
+    (MOVED_OFF), abandonment can trigger replacement once the time since FREE exceeds LEFT seconds."""
     if wait < 0:
         return None
     ways = [] if begun is None else [max(begun + wait * TICKS, free)]
@@ -96,20 +97,20 @@ def comes_back(wait, begun, moved_off, free, left):
 
 
 NO_NEARER = 25.0          # seconds
-# a vehicle may stand on another floor than the player, in the garage below it: a unit of height counts as so many of
-# the way to it, and who is more than LEVEL_WITH above or below one does not stand at it
+# Add FLOORS_APART per unit of height difference when choosing a vehicle.
+# A blocked approach counts as reaching it only within LEVEL_WITH vertically.
 FLOORS_APART, LEVEL_WITH = 10.0, 1.8
 SIDES = tuple(math.radians(angle) for angle in range(0, 360, 45))
 
 
 class Boarding:
-    """The player at the step's gamepad (UNIT() is its unit) goes to the nearest vehicle on its floor that stands at its
-    place, and holds the button that gets it in once the game offers it the driver's seat. A seat is offered by the side
-    the player comes from and the way it looks (vehicle_seat_accepts_approach), so it comes straight on first, and then
-    from each of eight sides, a few steps off and up to the vehicle.
+    """Try to put the player identified by UNIT() in the driver's seat of a vehicle at its spawn point.
+    Prefer nearby vehicles at the player's height. Approach directly first, then change sides in 45-degree
+    steps because the seat offered depends on the approach and facing (vehicle_seat_accepts_approach).
 
-    With a TOTAL of tries it holds the button wherever it can get no nearer, and gets out of any other seat again. A
-    vehicle it cannot get into in TRIES_MOST tries, or comes no nearer to for NO_NEARER seconds, is left for another."""
+    Normally press the button only for the driver's seat. With a TOTAL attempt limit, also press when blocked
+    beside the vehicle and leave any other seat. Switch vehicles after TRIES_MOST attempts or NO_NEARER
+    seconds without progress."""
 
     def __init__(self, probe, level, walker, unit, tries_most=8, total=None):
         self.probe, self.level, self.walker, self.unit = probe, level, walker, unit
@@ -122,9 +123,9 @@ class Boarding:
         # at this vehicle: the tries, the side it comes from now, the first one
         self.tried, self.side, self.first = 0, None, 0.0
         self.steps_off = False                      # whether it goes to where its way up to the vehicle begins
-        # the tick this way began at; how near it came by it, and when
+        # Track progress on this approach in game ticks and across approaches to this vehicle in real seconds.
         self.begun, self.closest = 0, (math.inf, 0)
-        self.near = math.inf, probe.now             # how near it came to this vehicle, and when
+        self.near = math.inf, probe.now
 
     def drives(self):
         """Whether it sits in the vehicle, to drive."""
@@ -244,10 +245,9 @@ TRIED_LEAST = 3         # from so many sides a carrier must have tried, for its 
 
 
 def board_vehicle(probe, times):
-    """The player at the step's gamepad, who carries a flag, a bomb or a ball, goes to the nearest vehicle and tries so
-    many TIMES to drive it: setting 0x2e, 0x39 or 0x42 lets a carrier take the driver's seat, and without it the thing
-    it carries keeps it out of that and of the gunner's (weapon_prevents_driver_seat, weapon_prevents_gunner_seat, which
-    ask game_engine_bars_carrier_from_vehicles). A passenger's seat is open to it either way."""
+    """Give a flag, bomb or ball carrier up to TIMES attempts to drive while keeping the objective.
+    With the game's RIDES setting off, the carrier may sit as a passenger but may neither drive nor fire
+    the vehicle's weapon (game_engine_bars_carrier_from_vehicles)."""
     me, got, began = player_at(probe), read_game(probe.mem, probe.at), probe.tick
     values, engine = settings_of(got)
     lets, had = bool(values.get(RIDES.get(engine))), carries_something(got, me)
@@ -297,7 +297,7 @@ class DrivenAway:
         return at
 
     def drive_off(self, units):
-        """Drives UNITS away: on, and where it is held back with a turn."""
+        """Drive UNITS from the spawn point. If progress stalls, alternate reversing with a turn and driving forward."""
         probe, axes = self.probe, self.walker.axes
         late, last, back = probe.tick + 40 * TICKS, [], False
         while probe.tick < late:
@@ -340,8 +340,9 @@ class DrivenAway:
         return comes_back(wait, None if one.missed else self.wait_began, self.far > 10, self.free_since, one.left)
 
     def await_next(self, wait, seconds, late):
-        """Watches the place until the next one has come, or should have. Where none may come it is watched past both
-        times by which one could: SECONDS is the place's own time, WAIT what the variant makes of it."""
+        """Watch until replacement or the real-time deadline LATE, allowing 20 game seconds past the expected tick.
+        If WAIT gives no expected tick, watch 12 seconds past the longer of the map's delay SECONDS
+        and the abandonment delay."""
         while (self.came is None and self.probe.now < late
                and self.probe.tick < (self.free_since + (max(seconds, self.vehicle.left) + 12) * TICKS
                                       if self.due(wait) is None else self.due(wait) + 20 * TICKS)):

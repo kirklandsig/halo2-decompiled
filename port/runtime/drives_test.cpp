@@ -40,9 +40,11 @@ extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl flock(int file, int how);
 extern "C" int __cdecl close(int file);
 #else
+#define chmod port_host_chmod
 extern "C" int __cdecl _sopen(const char *path, int flags, int sharing, ...);
 extern "C" int __cdecl _close(int file);
 #endif
+extern "C" int __cdecl chmod(const char *path, unsigned int mode);
 
 static char g_root[600];
 static bool g_last_line, g_watch_trials;
@@ -193,11 +195,14 @@ static void an_earlier_start()
 {
 	bool good = true;
 	static char copy[MENU_COPY_SIZE];
+	char path[1100];
 	DWORD count = 0;
 	test_fill(copy, 'm', sizeof(copy));
 	HANDLE file = create(g_menu_copy, GENERIC_WRITE, CREATE_ALWAYS);
 	good = WriteFile(file, copy, sizeof(copy), &count, NULL) && count == sizeof(copy);
 	CloseHandle(file);
+	port_host_path(g_menu_copy, path, sizeof(path));
+	good = chmod(path, 0400) == 0 && good; /* as from a backup */
 	for (unsigned i = 0; i < sizeof(g_others) / sizeof(g_others[0]); i++)
 		good = leave(g_others[i]) && good;
 	CreateDirectoryA("d:\\maps", NULL);

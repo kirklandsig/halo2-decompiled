@@ -15,14 +15,12 @@ SCRIPT_OPTIONS = {"--seconds": 1, "--tag": 1, "--env": 1, "--link-arg": 1, "--gr
                   "--game-start": 0, "--preferences": 1, "--ends": 1, "--saves": 1, "--saves-new": 1,
                   "--saves-harm": 1, "--saves-given": 1, "--campaign": 0}
 DEFAULTS = {"seconds": 300.0, "tag": "menus", "every": 3.0}
-# --ends: the screen a path ends on, which no later press names, or any. Every path comes back to the main menu but for
-# those that say so. dashboard:REASON is a path that leaves the game for the console's dashboard: the port has none and
-# ends there.
+# --ends gives the expected final screen, by default the main menu (0x6).
+# 'any' skips the screen check. 'dashboard:REASON' expects the game to request the dashboard and exit.
 ENDS = 0x6
 ENDS_DASHBOARD = "dashboard:"
-# --game-start: the script starts a game from a lobby on purpose, so the guard ends the run only for a campaign screen,
-# and the steps in the game count from its level's start ('level mark', then '+SECONDS'). --campaign beside it: it goes
-# through the campaign's menus on purpose, and nothing ends its run.
+# --game-start allows a game to start from the lobby. In-game steps count from 'level mark' using '+SECONDS'.
+# The guard still watches for campaign screens. Adding --campaign disables the guard.
 GAME_START = "--game-start"
 CAMPAIGN = "--campaign"
 PREFERENCES = ("reset", "frozen", "kept")               # what a run does with a kept cache's preferences (README.md)
@@ -32,8 +30,8 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<r
 
 
 def script_settings(path):
-    """A script's own run settings: (dict of option -> list of values, problems). The line is '# menus: OPTION VALUE
-    ...'."""
+    """Read all '# menus:' lines. Return (options, problems).
+    Each option maps to a list of values in file order. A flag contributes an empty string."""
     found, problems = {}, []
     with open(path) as f:
         for number, raw in enumerate(f, 1):
@@ -101,10 +99,9 @@ LEVEL_LINE_RE = re.compile(r"^\s*(?P<time>level\d*|\+?[0-9.]+[rt]?)\s+(?:pad\s+\
 
 
 def level_offsets(path):
-    """A game-start script's steps in the game: {line: seconds after the level's start} for each step after a 'level
-    mark' line whose time and the times of the lines between are '+SECONDS' (the in-game steps), and the line of that
-    mark (None when there is none). A step on another clock after the mark ends the counting (its seconds are the
-    run's)."""
+    """Return ({line: seconds since level start}, last level mark's line number or None).
+    Each level mark resets the elapsed time to zero. Accumulate successive +SECONDS steps
+    until an absolute time or a time in reads or ticks ends the sequence."""
     offsets, mark, total = {}, None, None
     with open(path) as f:
         for number, raw in enumerate(f, 1):
@@ -129,8 +126,8 @@ def level_offsets(path):
 
 
 def check_script(play, path):
-    """Everything wrong with a script: the runtime's format (port/play's reader, and this runner's for taps), a first
-    comment line, a comment with a screen id on every step, time order, and the settings line."""
+    """Return (steps, problems) from port/play's script reader and the menu checks.
+    Check comments, screen IDs, time order, button use and run settings."""
     steps, problems = read_steps(play, path)
     problems = list(problems)
     with open(path) as f:
@@ -173,6 +170,7 @@ def check_script(play, path):
 
 
 def script_paths(names):
+    """Resolve paths or script names with or without .txt. With no names, return all scripts in sorted order."""
     if not names:
         return sorted(glob.glob(os.path.join(SCRIPTS, "*.txt")))
     out = []

@@ -1,6 +1,6 @@
-/* Test-only calls from the graphics fixtures. Each host counter is a
-   Linux long, and the tests read arrays of the game's longs. Keep the
-   host types in the drawing code and copy the results here. */
+/* Graphics tests use four-byte longs. The native drawing code uses
+   eight-byte longs. Copy each counter into the test's four-byte output,
+   whether the caller supplies an array or separate pointers. */
 #include "../../graphics/graphics.h"
 
 #define COUNTS(name, size) \

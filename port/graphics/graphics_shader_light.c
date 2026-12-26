@@ -1,13 +1,9 @@
-/* port/graphics/graphics_shader_light.c: the shaders of the lighter way of
-   shading, for a small graphics chip (README.md, "The lighter way").
+/* port/graphics/graphics_shader_light.c builds the lighter Vulkan shaders for small graphics chips
+   (README.md, "The lighter way").
 
-   The exact way works a pixel out as the software path does, step for step,
-   and that is some thousand instructions for a wall. Here the card's own units
-   do what they were built for: they weigh a pixel's colours and places, filter
-   its texels, blend it, and test its depth before the shader runs. What is
-   left is the game's own pixel program, and that is written by the same
-   functions as the exact way's. A channel may come out a step or two of 255
-   beside the exact one. */
+   The card interpolates colours and coordinates, blends pixels and usually handles filtering and early
+   depth tests. Both paths use the same code to generate the game's pixel program.
+   A colour channel can differ from the exact shader's result by a step or two out of 255. */
 
 #define _GNU_SOURCE
 #include <string.h>
@@ -25,12 +21,10 @@ static void port_light_relax(struct port_spirv *s, uint32_t id)
 	PORT_OP(s, &s->notes, OP_DECORATE, id, DECORATION_RELAXED_PRECISION);
 }
 
-/* the vertex shader: a corner as port_vk_record_light (vulkan/light_corners.h) wrote
-   it, handed on. Its place goes to the card with the corner's own w, so the
-   card weighs all the rest through 1/w, and its z is what the depth buffer
-   holds. Every shape has this one shader and its place is marked to be the same
-   in all of them (Invariant): the game lights a surface again where the depth
-   is equal */
+/* Pass the corner from vulkan/light_corners.h to the card. Its position carries the w for perspective
+   interpolation, or 1 for linear interpolation on the screen.
+   All light shapes share this shader. Mark the position Invariant because later lighting passes
+   test for exactly the same depth. */
 uint32_t *port_shader_light_vertex(size_t *count)
 {
 	struct port_spirv s;
@@ -69,7 +63,8 @@ uint32_t *port_shader_light_vertex(size_t *count)
 	port_spirv_head(&s, SHADER_VERTEX, function, interface, (int)n);
 	PORT_OP(&s, &s.code, OP_FUNCTION, s.t_void, function, 0, s.t_function);
 	PORT_OP(&s, &s.code, OP_LABEL, port_new_id(&s));
-	first = port_binary_int(&s, OP_IMUL, port_load(&s, s.t_int, vertex), port_const_index(&s, PORT_PIXEL_CORNER_FLOATS / 4));
+	first = port_binary_int(&s, OP_IMUL, port_load(&s, s.t_int, vertex),
+		port_const_index(&s, PORT_PIXEL_CORNER_FLOATS / 4));
 	for (i = 0; i <= PORT_LIGHT_PARTS; i++)
 	{
 		uint32_t pointer = port_new_id(&s);
@@ -84,10 +79,9 @@ uint32_t *port_shader_light_vertex(size_t *count)
 
 /* ---- the texture reads ---- */
 
-/* whether the card's own filter reads the stage. It cannot read a target's bytes
-   taken as signed numbers (the water's ripples), as 127 and -128 lie side by side
-   there and a filter would go through 0 between them, nor a border of a colour the
-   card has not (port_vk_light_by_hand) */
+/* Use the card's filter unless port_vk_light_by_hand sets PORT_FIXED_SET for a manual read.
+   The water's ripples need bytes 127 and 128 interpreted as 127 and -128 before filtering.
+   Some flat textures also need a border colour the card cannot supply. */
 int port_light_filters(struct port_fragment const *f, DWORD stage)
 {
 	return f->key->light && !(f->key->fixed[stage] & PORT_FIXED_SET);
@@ -104,7 +98,8 @@ static uint32_t port_light_image_type(struct port_fragment *f, int kind, int *di
 	if (!f->light_types[kind])
 	{
 		uint32_t t_image = port_new_id(s);
-		PORT_OP(s, &s->globals, OP_IMAGE, t_image, s->t_float, kind == PORT_LIGHT_CUBE ? 3u : 2u /* 3D */, 0, 0, 0, 1, 0);
+		PORT_OP(s, &s->globals, OP_IMAGE, t_image, s->t_float,
+			kind == PORT_LIGHT_CUBE ? 3u : 2u /* 3D */, 0, 0, 0, 1, 0);
 		f->light_types[kind] = port_new_id(s);
 		PORT_OP(s, &s->globals, OP_SAMPLED_IMAGE, f->light_types[kind], t_image);
 	}
@@ -122,13 +117,11 @@ uint32_t port_light_sampler(struct port_fragment *f, DWORD stage)
 	return port_declare(s, pointer, STORAGE_RESOURCE);
 }
 
-/* a stage's texel by the card's own filter. coord: the place in fractions of a
-   flat texture's size, a direction, or a volume's place, by what the stage's
-   mode reads (WANTED). A texture of another kind is read as the exact way reads
-   it: a cube map or a volume in a flat texture's place by its first face or
-   slice, a flat one in a cube map's by each face's place on it, in a volume's by
-   the first two coordinates. Then the image's bytes as the values the format
-   gives them (vulkan/light_reads.h, port_vk_light_numbers) */
+/* Sample the stage's image with the card's filter and put the four channels in out.
+   wanted describes coord (normalised u,v, a cube direction or a volume position).
+   kind describes the bound image. For a flat read, use the first cube face or volume slice.
+   For a cube read from a flat image, use the coordinates on the selected face.
+   port_vk_light_numbers supplies the scale and offset that recover each channel's value. */
 void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coord[3], int wanted, uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;
@@ -160,6 +153,8 @@ void port_light_sample(struct port_fragment *f, DWORD stage, uint32_t const coor
 	s->relaxed = f->texels_relaxed;
 	if (s->relaxed)
 		port_light_relax(s, texel);
+
+	/* For water (mode 6), choose the mip level from the coordinates before the ripples displace them. */
 	if (f->level_place[0] && dimensions == 2)
 	{
 		uint32_t from = port_new_id(s);
@@ -261,8 +256,8 @@ static int port_light_interface(struct port_fragment *f, uint32_t interface[PORT
 	return n;
 }
 
-/* the inputs' numbers, where the shared functions look for them. The places'
-   levels of detail are the card's; a read made by hand takes level 0 */
+/* Put the inputs in the layout the shared pixel program expects. Fog moves from input 6 to slot 9.
+   Manual reads use level 0. The card chooses the level for filtered reads. */
 static void port_light_loads(struct port_fragment *f)
 {
 	struct port_spirv *s = &f->s;
@@ -279,7 +274,7 @@ static void port_light_loads(struct port_fragment *f)
 		f->lods[i] = zero;
 }
 
-/* whether no stage takes its place from another stage's texel */
+/* Modes 0 to 4 never use a texel to locate another read, so the texels can use half precision. */
 static int port_light_colours_alone(struct port_shader_key const *key)
 {
 	int stage;
@@ -289,12 +284,12 @@ static int port_light_colours_alone(struct port_shader_key const *key)
 	return 1;
 }
 
-/* The pixels are left out at the end, by the alpha test and by the stipple
-   pattern: the card takes a texture's level from the pixels beside, which all
-   have to be there while the textures are read. Depth is not written, so that
-   the card tests it first; but where the depth buffer holds the other of the
-   two kinds of depth (graphics_vulkan.h, port_vulkan_depth_over), each of which is
-   PORT_DEPTH_STEP over the other */
+/* Delay the alpha and stipple tests until after texture reads. The card needs neighbouring pixels
+   to choose the mip level.
+
+   Leave depth to the card for early testing unless the draw and buffer use different depth formats
+   (port_vk_draw_depth). Then key->depth is 1 and the shader converts between the depth fraction
+   and the reciprocal depth word by dividing PORT_DEPTH_STEP by the incoming depth. */
 uint32_t *port_light_fragment(struct port_shader_key const *key, size_t *count)
 {
 	struct port_fragment fragment;

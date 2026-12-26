@@ -1,2 +1,2 @@
-"""The driver's parts; port/play/drive.py puts them together. port/play/README.md, "The driver",
-says what each is for."""
+"""The campaign driver reads samples of the running game and writes gamepad commands.
+port/play/drive.py combines the classes in this package."""

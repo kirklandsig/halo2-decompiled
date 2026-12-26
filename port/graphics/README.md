@@ -69,16 +69,16 @@ paths, and the tests compare the two pixel for pixel.
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
 | `graphics_queue.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
-| `graphics_raster.c`, `graphics_raster_lanes.h` | the rasteriser: which pixels a triangle covers; its walk along a row, several pixels at once |
-| `graphics_pixel.c` | the pixel stage, a pixel at a time: texture formats, filters, the pixel programs, tests and blend |
-| `graphics_plan.c`, `graphics_pixel_lanes.h`, `graphics_combiners.c`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixel program as code, textures kept unpacked |
+| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes.h` | the rasteriser: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, several pixels at once |
+| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_pixel_colour.c` | the pixel stage, a pixel at a time: a draw's state, tests and blend; texture formats and filters; the pixel programs |
+| `graphics_plan.c`, `graphics_plan_*.c`, `graphics_wide.c`, `graphics_pixel_lanes*.h`, `graphics_combiners*`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixels side by side, its pixel program as code, textures kept unpacked |
 | `graphics_stages.h`, `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | what these files share, and the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
 | **The Vulkan backend** | |
 | `graphics_vulkan.c`, `vulkan/` | finding and opening a card; the rest by subject in `vulkan/` ([its parts](#the-backends-parts)) |
-| `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colours and coordinates at the pixel (`weigh`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); those of [the lighter way](#the-lighter-way) (`light`); the shaders no draw changes (`fixed`) |
+| `graphics_shader_*.c` | the backend's shaders, written as SPIR-V words from a draw's shape: the words and exact steps (`spirv`), the vertex shader (`vertex`), and the pixel shader: put together (`fragment`), colours and coordinates at the pixel (`weigh`), levels of detail (`lod`), texture reads (`texture`), the game's combiners, tests and blend (`combine`); those of [the lighter way](#the-lighter-way) (`light`); the shaders no draw changes (`fixed`) |
 | `graphics_texels.c` | a texture's level as bytes, as the card takes it |
 | `graphics_shapes.c`, `graphics_code.c` | the file of shapes kept from run to run; the driver's finished code, kept too |
-| `graphics_level.c`, `graphics_own.c` | a level's shapes, worked out from its loaded materials; those of the passes the game draws with no material |
+| `graphics_level.c`, `graphics_level_tables.c`, `graphics_level_trails.c`, `graphics_own.c` | a level's shapes, worked out from its loaded materials; the game's tables and bitmaps, read for them; the trails of shots and sparks; the shapes of the passes the game draws with no material |
 | `vulkan_api.h` | the part of the Vulkan interface the backend uses, declared from the public specification, so that a build needs no Vulkan package |
 | **Frames left out, measurements, notes** | |
 | `graphics_frames.c` | which presented frames are drawn |
@@ -228,7 +228,8 @@ from the same end of an edge, so that triangles that share an edge still meet al
   software path's steps cannot hold corners much further out.
 
 **Weighing.** Colours, coordinates and fog go through 1/w where a triangle's corners
-differ in w, and evenly on the screen where they do not.
+differ in w, and evenly on the screen where they do not. The level of detail is one
+number a triangle and stage in the second case, one at each pixel in the first.
 
 **Depth.** The word holds 24 bits of depth above 8 of stencil. The game's 3D draws test
 w itself (it scales its projection so that w is in depth steps); its light passes test
@@ -249,9 +250,6 @@ numbers, `object_shadow_render`). A texture of the wrong kind for a stage's mode
 still read: a cube map where a flat texture is asked for gives its first face, a flat
 one on a cube stage is every face, a volume gives its first slice.
 
-**Levels of detail.** One number a triangle and stage where the corners' w are the same,
-one at each pixel where they are not.
-
 **Several reads along a slant.** A floor seen at a low angle shrinks much more along one
 way of the screen than along the other, and one read, from the level that suits the
 greater shrink, blurs it. For flat textures with its smoothest filter the game allows up
@@ -264,9 +262,8 @@ shorter, and the pixel gets their mean. Both paths take the same number
 final one. Constants come from the program's own record or from render states set after
 it, and the later wins; the game uses both ways.
 
-**Points and lines** become two triangles each; neither is culled. **The two sides of a
-triangle** may have colours of their own (the game's plants do); the triangle's turn
-picks one.
+**Points and lines** become two triangles each, never culled. **The two sides of a
+triangle** may have colours of their own, as the game's plants do.
 
 ### The stipple pattern: which bit goes with which pixel
 
@@ -280,9 +277,9 @@ A hole is left out before the alpha, stencil and depth tests, so it changes no
 stencil and counts in no visibility test. The pattern is the one set when the
 draw is made.
 
-That words are rows and a 1 is drawn is in the game's code (`stipple_patterns_build`,
-`opacity_mask_for_value`). Which end of a word is column 0 it does not say; public open
-drivers for related chips put the leftmost column at the highest bit.
+The game's code says that words are rows and a 1 is drawn (`stipple_patterns_build`,
+`opacity_mask_for_value`), not which end is column 0: open drivers for related chips
+put the leftmost column at the highest bit.
 
 ### The visibility tests
 
@@ -378,13 +375,13 @@ another subject costs nothing.
 | Subject | Files in `vulkan/` |
 | --- | --- |
 | the open card | `state.h` (what all share), `device.h` (features, queues, passes), `memory.h`, `lost_card.h` |
-| commands | `commands.h` (the buffer being recorded, waits), `submissions.h`, `queries.h` |
+| commands | `commands.h` (the buffer being recorded, waits), `submissions.h`, `corner_pieces.h`, `queries.h` |
 | targets | `target_images.h`, `clears.h`, `channel_clear.h`, `reads.h`, `window_frames.h`, `check.h` |
 | targets over one memory | `carried_ranges.h`, `shared_memory.h`, `memory_access.h`, `handed_on.h` |
 | textures | `texture_memory.h`, `texel_formats.h`, `compared_pages.h`, `textures.h`; from targets: `card_words.h`, `target_copies.h`, `pixel_order.h`, `target_textures.h` |
 | shaders and pipelines | `flat_shaders.h`, `shaders.h`, `make_pipeline.h`, `driver_code.h`, `pipelines.h` |
 | made ahead | `shapes_ahead.h`, `level_shapes.h` |
-| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `like_draws.h`, `pixel_draw.h`; in the lighter way `light_reads.h`, `light_corners.h` |
+| a draw | `draw_rings.h`, `draw_states.h`, `draw_sets.h`, `corners.h`, `corners_wide.h`, `like_draws.h`, `pixel_draw.h`; in the lighter way `light_reads.h`, `light_corners.h` |
 | for the notes and tests | `counts.h` |
 
 ### Shaders and pipelines
@@ -418,13 +415,11 @@ a uniform slot of 1,024 bytes.
   spared that. A whole number over a constant is two products and a sum
   (`port_over_constant`), one over a triangle's plane comes with the triangle, and
   the logarithm of a level is a polynomial.
-- **No remainder of a number below 0.** Texels are counted from 0 both ways, and a
-  wrap or a mirror takes the remainder of a place by the size. Vulkan leaves a signed
-  remainder's answer open where either number is below 0. A PC's driver gives the
-  expected one, a phone's need not. Every volume, and a flat texture whose sides are
-  powers of two, keeps the place's low bits. For other sides the number divided is
-  never below 0 (`port_shader_remainder`). The noise of the characters' shields lies on
-  both sides of 0, one on each half of the body.
+- **No remainder of a number below 0.** A wrap or a mirror takes the remainder of a
+  place by the size, and texels lie on both sides of 0 (the noise of the characters'
+  shields does). Vulkan leaves a signed remainder's answer open there, and a phone's
+  driver need not give a PC's. Where the sides are powers of two the place's low bits
+  are kept; for others the number divided is never below 0 (`port_shader_remainder`).
 - **The card needs no vertex inputs.** A triangle is 160 floats in the corners'
   buffer: three corners of 32, then 64 of its own numbers. The vertex shader
   finds its corner by the vertex's number; the pixel shader reads them again.
@@ -432,10 +427,9 @@ a uniform slot of 1,024 bytes.
   would run whole before the card's test, so it reads the stored depth first and
   ends for a pixel that fails within two steps of it. The card's test follows.
 - **A shader must be right:** `llvmpipe` ends the program at a malformed one.
-- **Reads along a slant are branches, not a loop.** As a loop with a number of
-  turns of each pixel's own, two such stages in one valid shader now and then
-  gave whole blocks of eight pixels a wrong place on `llvmpipe`. Written out,
-  one read inside the other, every pixel is right, for twice the compiling.
+- **Reads along a slant are branches, not a loop.** With two such loops in one valid
+  shader `llvmpipe` now and then gives blocks of eight pixels a wrong place. Written
+  out, one read inside the other, every pixel is right, for twice the compiling.
 - **Texture reads: open and settled shapes.** How a stage's levels are read
   hangs on the bitmap's state: the game draws with a small copy, one level alone,
   until it has read the whole. A *settled* shape has it written into the shader,
@@ -446,21 +440,21 @@ a uniform slot of 1,024 bytes.
 
 ### The lighter way
 
-The software path's arithmetic costs a card some 1,300 instructions a pixel, and a level's
-picture covers the screen 8 to 30 times over: a phone's small chip was seen to take 390 ms
-for it. Nearly half is the filter worked out by hand, a quarter the weighing of the corners.
-With `HALO2_PORT_VULKAN_LIGHT` the card's units do all but the game's own colour program
-(`graphics_shader_light.c`): some 100 instructions a pixel, and the driver makes a program in
-a seventh of the time. Over 28 frames a channel lay a quarter of a step of 255 beside the
-exact one in the mean, and only single pixels at edges further off.
+The software path's arithmetic costs a card some 1,300 instructions a pixel, nearly half
+for the filter worked out by hand and a quarter for weighing the corners, and a level's
+picture covers the screen 8 to 30 times over: 390 ms a frame on a phone's small chip.
+With `HALO2_PORT_VULKAN_LIGHT` the card's own units do all but the game's colour program
+(`graphics_shader_light.c`): some 100 instructions, and a driver makes the shader in a
+seventh of the time. A channel lies a quarter of a step of 255 beside the exact one in
+the mean of 28 frames; only single pixels at edges are further off.
 
 A shader that writes its depth, as the exact way's does on w, hides it from the card until
 its end. One over the word goes evenly across the screen, so here the depth buffer holds
 that, from the first draw that tests on w to the next clear, and the card tests first.
 
-Unset, a card takes it that says three things of itself: it has memory that lies in its
-tiles alone, as a phone's chip has; its shaders have no 64-bit integers; and they work on
-fewer than 64 pixels at once.
+Unset, a card takes this way that says three things of itself: it has memory in its tiles
+alone, as a phone's chip has; its shaders have no 64-bit integers; and they work on fewer
+than 64 pixels at once.
 
 ### Passes, commands and waits
 
@@ -488,8 +482,9 @@ fewer than 64 pixels at once.
 - Corners (32 MB), uniform slots (4,096) and texels on their way to an image
   (32 MB) are rings, on a card one of each for either command buffer. One that
   is full before the frame ends gives the buffer and goes on in the other's,
-  which is free once the frame before is drawn. Where the processor draws there
-  is one for both, and everything given is waited for.
+  once the frame before is drawn. A frame with more corners than a ring holds
+  is cut into even pieces, judged by the frame before. Where the processor
+  draws there is one for both, and everything given is waited for.
 
 ### Textures
 
@@ -556,11 +551,10 @@ The textures' images lie in blocks of 32 MB (`HALO2_PORT_VULKAN_TEXTURE_BLOCKS`)
 a driver takes its time over each piece it is asked for, and a view that turns
 may bring ninety new textures at once.
 
-Where the processor draws, the driver finds a piece's addresses only when it is first
-mapped, and with none left hands out the system's word for failure as an address. So each
-piece is mapped at once, and one without addresses counts as a shortage. The driver holds
-its one lock while it draws, and making an image's view waits for that:
-`port_vk_create_view` makes the wait first, where the window is answered.
+Where the processor draws, the driver looks for a piece's addresses only when it is first
+mapped, and with none left gives the system's word for failure as one. So each piece is
+mapped at once, and one without addresses counts as a shortage. Making an image's view
+waits for the driver's one lock: `port_vk_create_view` waits first, answering the window.
 
 ## The shapes: shaders made before they are needed
 
@@ -573,7 +567,7 @@ made ahead, on threads of their own, from three sources:
    when a level comes that may draw with them. It holds the backend's own
    numbers, nothing of the game's data, and survives being cut off or damaged;
 2. **the game's own passes** (`graphics_own.c`): the menus' and films' pictures,
-   the glow, the fog, the sun, the scopes, the marks shots leave, the weather.
+   the glow, the fog, the sprites, the motion sensor, the marks shots leave, the weather.
    They are the game's code, so all 137 are known before anything is loaded; 38
    of them meet nearly every run (`HALO2_PORT_OWN_SHAPES`). They are made before
    the file's, and their places are kept free of it;
@@ -652,8 +646,7 @@ The words tell work from waiting:
 | waited for the display | the frame did little else: the one before it was late, or the PC was |
 | the game's thread stood still | it had no processor, or it read a file itself |
 
-After 24 lines one comes every four seconds at most, and a last one at the program's
-end sums them up (`graphics_slow.c`).
+After 24 lines one comes every four seconds at most; a last one sums them up.
 
 **A rate that stays low** is another matter: a picture that takes 45 ms again and again is
 no slow one beside those before it. When fewer than 28 pictures a second came for two
@@ -737,11 +730,10 @@ that answer decides whether the water is drawn at all.
   the same at the pixel's neighbours when the texture's size is chosen
   (`graphics_lod.h`).
 - Texture mode 6 pushes the coordinates by the pair of bytes of the stage before
-  it through the stage's two by two matrix, a part's signed byte over 128 as
-  public tests on the console's hardware read it. That the water uses this mode
-  is taken from the shape of the matrix the game sets, not proved. The console
-  takes the byte as signed without the colour sign too; here it needs the sign,
-  which the game sets on every such pair.
+  it through the stage's two by two matrix, a signed byte over 128 as public tests
+  on the console's hardware read it. That the water uses it is taken from the shape
+  of the matrix, not proved. Here the byte is signed only under the colour sign,
+  which the game sets on every such pair; on the console always.
 
 ## Settings
 
@@ -889,8 +881,8 @@ run that only turns a setting must leave the very same pictures and depth words.
 | the driver's code kept | `host/code_test.c`; `levels_test.cpp` under the watch, about thirty runs | a file with any byte turned, cut off, of another card or driver, or a full disk; a driver that takes 40 ms a pipeline, first starts against second ones in turns; a run killed as it writes; the driver's own folder, and a player's word on it left alone |
 | levels | `levels_test.cpp`, twenty-three runs | made-up levels: every shape there before the first frame, the trails' too, memory level from the third on, damaged tables, a second start, a list cut short, open shapes alone |
 | the game's own passes | `own_test.cpp`, eleven runs | all 137 drawn, made ahead, given back and made again, also beside a file that is longer than the room |
-| time and memory | `room_test.cpp` under the watch, about forty runs | ten minutes pass by a clock the program moves; too little memory; a device that hangs; the window's question; pipelines handed from level to level; a ring that is used up, with parts and without; textures that come and go in blocks; a slow frame named in the log |
-| the watch | `watch_test.cpp`, `levels_test.cpp`, `own_test.cpp` and seven other programs under the watch, about a hundred runs; `host/rules_test.c`, about sixty | order between commands, layouts, nothing let go in use; a card lost at every kind of moment, other cards, a PC that slept, counts that come round after days, pipelines refused, the program ending while it draws; each rule the watch holds broken once and reported, and nothing reported where all are kept |
+| time and memory | `room_test.cpp` under the watch, about fifty runs | ten minutes pass by a clock the program moves; too little memory; a device that hangs; the window's question; pipelines handed from level to level; a ring that is used up, with parts and without; textures that come and go in blocks; a slow frame named in the log |
+| the watch | `watch_test.cpp`, `levels_test.cpp`, `own_test.cpp` and seven other programs under the watch, about a hundred runs; `host/rules_test.c`, about eighty | order between commands, layouts, nothing let go in use; a card lost at every kind of moment, other cards, a PC that slept, counts that come round after days, pipelines refused, the program ending while it draws; each rule the watch holds broken once and reported, and nothing reported where all are kept |
 | merge, faults, passed | `merge_test.cpp`, `faults_test.cpp`, `passed_test.cpp` | like draws made one, more textures than there is room for, 96 kinds of texture read, one pass for clears, counted draws and new textures between draws; rules that were once wrong in one path: the alpha kill, final sums past 1, the depth range, casters, odd wraps, the screen's tint, strips of quads; the list of what is passed over: each kind counted in a small scene, the same pixels counted or not, the list a stopped program leaves, and its rules held against the files that read the states |
 | the loader's checking layer | `pixel_test.cpp` three ways, `water_test.cpp`, `merge_test.cpp` and `levels_test.cpp`, built for 64 bits with `host/layer_start.c` | the layer that reads every call against the interface's rules, waits between commands included, reports nothing; one call wrong on purpose is reported first. Left out where the computer has no such layer |
 | frames left out | `frames_test.cpp`, ten runs | what a frame left out still does, and what the next drawn one finds |
@@ -902,18 +894,18 @@ specification's rules on the way, and it can lose the device, refuse, slow a cal
 down, or play a card that is not here. [host/README.md](host/README.md) has its
 rules and its settings.
 
-**On the whole game**, run with the check (`HALO2_PORT_GRAPHICS_CHECK=1`): the notes
-beside the frame file count the frames, depth buffers and swizzled targets compared
-and those that differ. None should, however the card divides; only with the card's
-own blend are pixels a step apart.
+**On the whole game**, run with `HALO2_PORT_GRAPHICS_CHECK=1`, the notes beside the frame
+file count the frames, depth buffers and swizzled targets compared and those that differ.
+None should; only with the card's own blend are pixels a step apart.
 
 ## What is not done
 
 **Little measured on a real graphics card.** Players run the game on cards under
 Windows and on two phones; the lighter way was never seen on a real chip. The tests run
-on `llvmpipe` alone, and the watch plays the rest. A card's own arithmetic, its driver's time for a pipeline or a piece of memory, and
-the default numbers for a card (2,048 pipelines, all of a level's shapes, 32 MB a
-block, images of bytes, 20 seconds of waiting) are judged, not measured.
+on `llvmpipe` alone, and the stand-in for the loader plays other cards. A card's
+arithmetic, its driver's time for a pipeline or a piece of memory, and the numbers a
+card gets unset (2,048 pipelines, all of a level's shapes, 32 MB a block, images of
+bytes, 20 seconds of waiting) are judged, not measured.
 
 **Never compared with a console.** What the game's code does not settle is a
 choice (above). The stipple's leftmost bit, the water's texture mode, what a

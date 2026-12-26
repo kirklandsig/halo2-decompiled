@@ -1,11 +1,10 @@
-// port/compat/console_results/live_player_name.cpp: the Live player's name in a line of text
-// (src/user_interface_text_parser.cpp). The source has a part of its own for the port that reads it where the console
-// does.
+// Check which name the text parser takes from the window manager. Capture the source pointer and the output
+// limit without reading the name.
 
 #include "../../../src/user_interface_text_parser.cpp"
 #include "check.h"
 
-/* the text the parser hands on to be widened, by address alone: the wrong one cannot be read */
+/* A hard-coded console address may be unreadable here. Save the pointer without dereferencing it. */
 static char const *port_name;
 static long port_length;
 
@@ -25,6 +24,7 @@ static void port_test(void)
 
 	parse_live_ui_driver_gamertag(0xe420, buffer);
 	printf("the name is read at %p; the window manager's object starts at %p\n", port_name, owner);
+	/* Subtract the console's window manager address from its gamertag address to get the field offset. */
 	port_check(port_name == owner + (0x54e438 - 0x54d598), "the name comes from the window manager's own record");
 	port_check(port_length == k_parse_buffer_length, "and at most the buffer's length of it");
 }

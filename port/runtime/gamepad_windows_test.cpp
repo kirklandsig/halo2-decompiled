@@ -18,14 +18,14 @@
      gamepad_windows_test_switch.h       Switch Pro Controllers, the same
      gamepad_windows_test_halves.h       gamepads in two halves, the same
 
-   The test runs in one of some thirty ways, by HALO2_PORT_TEST_MODE (test.py
-   sets the variables of each). The table above main has them all, and each
-   function there says what its way is. */
+   HALO2_PORT_TEST_MODE selects a test mode from the table above main.
+   windows_tests.py sets the environment for each run. An empty or
+   unset mode runs the library gamepad tests. */
 
 /* ---- what both sides share: the gamepads of the gamepad library ---- */
 
-/* (port/winplay/run.py plays by this library too, and reads the record and
-   the button bits out of this file) */
+/* port/winplay/pad_library.py reads this record's layout and the button
+   bits below from the source text for --pad live. */
 struct fake_gamepad
 {
 	/* set by the test */
@@ -45,7 +45,7 @@ struct fake_gamepad
 	volatile long motor_calls;
 };
 
-/* the library's button bits (gamepad_windows.c) */
+/* the library's button bits (PORT_WINPAD_* in gamepad_windows.h) */
 enum
 {
 	FAKE_UP = 0x0001, FAKE_DOWN = 0x0002, FAKE_LEFT = 0x0004, FAKE_RIGHT = 0x0008,
@@ -87,8 +87,9 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 	{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 };
 
-/* gathers the insertions and removals the game would see until all of
-   wanted_in and wanted_out have shown or the time is up */
+/* Collect all insertions and removals in *seen_in and *seen_out.
+   Stop when all requested port bits appear or the time runs out.
+   With both requested masks zero, watch for the full interval. */
 static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD milliseconds, DWORD *seen_in, DWORD *seen_out)
 {
 	DWORD start = GetTickCount();
@@ -191,7 +192,7 @@ static int test_done()
 	return test_failures != 0;
 }
 
-/* the first 30 of a trigger's places are its rest (input.c) */
+/* input.c treats trigger values from 0 through 30 as released. */
 static int trigger_place(long place)
 {
 	return place > 30 ? (int)place : 0;
@@ -223,8 +224,8 @@ static bool reports_can_be_read(void *library)
 
 /* ---- the ways without the stand-in's gamepads ---- */
 
-/* "off" (HALO2_PORT_GAMEPADS=0) and "missing" (the variable names a library that
-   is not there): no library may be in use, and there are no gamepads */
+/* "off" sets HALO2_PORT_GAMEPADS=0. "missing" sets HALO2_PORT_GAMEPAD_LIBRARY
+   to a nonexistent library. Neither mode should load a library or find pads. */
 static int run_without_library(const char *mode, void *)
 {
 	const bool off = test_same(mode, "off");
@@ -242,13 +243,11 @@ static int run_without_library(const char *mode, void *)
 	return test_done();
 }
 
-/* "script": a script is set, so the scripted gamepad has the first port and the
-   library is not loaded. test.py's script presses A early and has its next
-   step long after the test has ended. The test waits for the press: that is the
-   script reaching the game's read, and it also means that the script's thread
-   is asleep until that far step as the program ends. (A program that ended
-   while the thread was still in its first steps ended once in about fifty runs
-   under Wine with the status of a crash, every check passed.) */
+/* "script" gives the scripted pad the first port and leaves the library
+   unloaded. Wait for A to reach the game. The next step in PAD_SCRIPT
+   (windows_tests.py) is far enough away that the script thread sleeps
+   through exit. Under Wine, exiting while that thread starts can give
+   the program a crash status even when every check passes. */
 static int run_with_script(const char *, void *)
 {
 	DWORD seen_in, seen_out, start;
@@ -357,9 +356,9 @@ static void __cdecl slow_library(int call)
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
-/* TAPS presses of 50 ms (start and A together), each between two reads
-   some 300 ms apart, at another place in the search's second each time;
-   how many the next read had, and the one after it no more */
+/* Tap Start and A together for 50 ms between reads. Vary the delay
+   before each tap to sample different points in the search cycle.
+   Count taps present on the next read and gone on the following read. */
 static int taps_kept(HANDLE pad, bool rumbles)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -381,14 +380,11 @@ static int taps_kept(HANDLE pad, bool rumbles)
 	return kept;
 }
 
-/* "taps": the game reads a few times a second, as in slow frames, and a button
-   is pressed for 50 ms between two reads: the next read has it, the one after
-   it has not. So with a library that answers at once, with one that takes 100
-   ms to say that a number has no gamepad, and with one that takes 100 ms for
-   each motor speed. With quick frames every read gives the latest sample, and
-   empty numbers are asked about once a second through it all. Then main returns
-   with a motor running and the library slow: the runtime's stop at exit is
-   heard, and the program ends with 0 */
+/* "taps" checks that quick frames see the latest sample and slow frames
+   see each short press once. Try immediate replies, then 100 ms delays
+   on empty slots and on motor commands in turn. Check how often the
+   backend probes empty slots. Finally, delay both kinds of call and
+   return from main with the motors running to check the stop at exit. */
 static int run_taps(const char *, void *library)
 {
 	DWORD seen_in, seen_out, start = GetTickCount();
@@ -478,7 +474,7 @@ static int run_taps(const char *, void *library)
 static HANDLE g_first, g_second, g_third;
 
 /* a gamepad already plugged in when the game starts: the library's number 1,
-   with a trigger half down and its motors left running */
+   with its left trigger at 77 and its motors left running */
 static void check_found_at_start()
 {
 	DWORD seen_in, seen_out;

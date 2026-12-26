@@ -1,54 +1,15 @@
 /* port: the machine's accounts and an attempt to sign in with one
-   (README.md, "The native families"). */
+   (README.md, "Accounts and sign-in"). The accounts are the port's setting
+   (PORT_ONLINE_ACCOUNTS, online_host.h). There is no service behind them: a
+   sign-in with one of them runs for a second and ends as an attempt to reach a
+   service that does not answer, and nobody is ever signed in. Without the
+   setting there are none, and every answer here is the offline one
+   (online_offline.cpp's, which leaves these five calls out where this file has
+   them). */
 
 #ifdef PORT_ONLINE_NATIVE
 
 #include "online_native.h"
-
-/* ---- accounts and sign-in -----------------------------------
-   The machine's accounts are the port's setting (PORT_ONLINE_ACCOUNTS,
-   online_host.h); without it there are none and every answer here is the
-   offline one (online_offline.cpp's, which leaves these five out with the
-   switch on). There is no service behind them: a sign-in with one of the
-   accounts starts a task that ends as an attempt to reach a service that
-   does not answer ends, and nobody is ever signed in.
-   - XOnlineGetUsers (online_get_users 0x6c800, from the gamertag select
-     screen 0x24ae45 and online_find_automatic_signin_user 0x24ab0c, each with
-     an array of 16 users): S_OK and the accounts, each a user record with its
-     gamertag at +0xc, an id that is not 0 (xuid_valid,
-     src/player_slot_sign_in.cpp: the slot profile signs in to the service only
-     with one), no guest number and no options (no pass code:
-     online_user_requires_passcode 0x6c830) and S_OK at +0x6c. The id is the
-     gamertag's own hash, so an account keeps its id from run to run. With no
-     accounts: S_OK and 0.
-   - XOnlineLogon (online_logon_add_user 0x6c8b0, from the slot profile's
-     sign_in_live 0x24b824, with four users, the signing-in one at its
-     controller's place): when one of the four is an account of this
-     machine's (its id and gamertag), S_OK and a sign-in task, which
-     online_logon_add_user keeps as g_online_logon_task_index (type 0) and the
-     online task screen (online_task_screen_open 0x1487c3) waits for. Otherwise
-     (no accounts, or a user the machine does not have) the offline answer: a
-     failure and no task, so sign_in_live runs sign_in_failed 0x24ba33 at once.
-   - The task, each frame (online_tasks_update 0x6b4a0 ->
-     online_task_update_by_type -> online_logon_task_update 0x6c2a0):
-     XOnlineTaskContinue (online_task_continue 0x6c670; its result is not read
-     for a sign-in task), then XOnlineLogonTaskGetResults
-     (online_task_get_logon_status 0x6cd50). For PORT_LOGON_ATTEMPT_MS after
-     XOnlineLogon the task runs: both give XONLINETASK_S_RUNNING (0, which
-     online_task_get_logon_status maps to status 0: still going, and the screen
-     keeps waiting). The first XOnlineTaskContinue after that ends it with
-     XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE, which both then give: status 4.
-     online_logon_task_update marks the task finished and failed with that
-     status (online_task_logon_failed), the screen's wait ends
-     (online_logon_update_qos_probe 0x2bb04e: not status 1, so no service
-     lookup), and its callback player_slot_on_logon_update 0x24b869 runs
-     sign_in_failed: the profile stays off the service. A status of 1
-     (connected) is never given, so the service lookup, XOnlineGetLogonUsers'
-     users and everything behind online_logon_connected() stay as they are
-     offline.
-   - XOnlineTaskClose (online_task_close 0x6b640, as the game frees the task
-     slot): frees the sign-in task. Any other handle (none ever starts)
-     gets S_OK and XOnlineTaskContinue's offline failure. */
 
 /* the online service record and trace (online_offline.cpp), so these calls
    show in both as the stand-ins' do */
@@ -62,14 +23,15 @@ struct port_xonlinetask
 	bool used;
 	bool ended;
 	unsigned started;          /* port_net_milliseconds at XOnlineLogon */
-	HRESULT result;            /* once ended */
+	HRESULT result;            /* that it runs, and once ended, how */
 };
 
-/* long enough for the online task screen to show the attempt */
+/* how long an attempt runs, in milliseconds: long enough for the online task screen to show it */
 const unsigned PORT_LOGON_ATTEMPT_MS = 1000;
 const int port_logon_task_room = 4;
 static port_xonlinetask port_logon_tasks[port_logon_task_room];
 
+/* the sign-in task that a handle names, or NULL for any other */
 static port_xonlinetask *port_logon_task(XONLINETASK_HANDLE task)
 {
 	for (int i = 0; i < port_logon_task_room; i++)
@@ -78,7 +40,8 @@ static port_xonlinetask *port_logon_task(XONLINETASK_HANDLE task)
 	return NULL;
 }
 
-/* FNV-1a over the gamertag; never 0 */
+/* an account's id: a hash of its gamertag (FNV-1a), so that an account keeps
+   its id from run to run; never 0 */
 static ULONGLONG port_account_id(const char *name)
 {
 	ULONGLONG hash = 0xcbf29ce484222325ull;
@@ -87,7 +50,10 @@ static ULONGLONG port_account_id(const char *name)
 	return hash ? hash : 1;
 }
 
-/* the index-th account's user record; false when there are not that many */
+/* the index-th account's user record; false when there are not that many. The
+   id must not be 0: the slot profile signs in to the service only with one that
+   is not (xuid_valid, player_slot_sign_in.cpp). No options: no pass code is
+   asked for (online_user_requires_passcode 0x6c830) */
 static bool port_account_user(int index, XONLINE_USER *user)
 {
 	char name[PORT_ONLINE_GAMERTAG_ROOM];
@@ -116,6 +82,9 @@ static bool port_is_account(const XONLINE_USER *user)
 	return false;
 }
 
+/* The accounts, into an array of 16 users: S_OK and how many, 0 without any
+   (online_get_users 0x6c800, from the gamertag select screen 0x24ae45 and
+   online_find_automatic_signin_user 0x24ab0c). */
 HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 {
 	PORT_NATIVE_CALLED(XOnlineGetUsers);
@@ -132,6 +101,13 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 	return S_OK;
 }
 
+/* A sign-in (online_logon_add_user 0x6c8b0, from the slot profile's
+   sign_in_live 0x24b824), with four users, the signing-in one at its
+   controller's place. When one of the four is an account of this machine's:
+   S_OK and a task, which online_logon_add_user keeps as
+   g_online_logon_task_index and the online task screen
+   (online_task_screen_open 0x1487c3) waits for. Otherwise the offline answer, a
+   failure and no task, and sign_in_live runs sign_in_failed 0x24ba33 at once. */
 HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services, DWORD service_count, HANDLE event, PXONLINETASK_HANDLE task)
 {
 	PORT_NATIVE_CALLED(XOnlineLogon);
@@ -159,6 +135,21 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 	return E_FAIL;
 }
 
+/* ---- the task, each frame ----
+   online_logon_task_update 0x6c2a0 (from online_tasks_update 0x6b4a0) makes the
+   next two calls, by online_task_continue 0x6c670 and
+   online_task_get_logon_status 0x6cd50. While the attempt runs both give
+   XONLINETASK_S_RUNNING, and the screen keeps waiting. The first
+   XOnlineTaskContinue after PORT_LOGON_ATTEMPT_MS ends it, and from then on both
+   give XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE. The game then marks the task as
+   failed (online_task_logon_failed), the screen's wait ends without a look for
+   the service (online_logon_update_qos_probe 0x2bb04e), and
+   player_slot_on_logon_update 0x24b869 runs sign_in_failed: the profile stays
+   off the service.
+   "Connected" is never given, so everything behind online_logon_connected()
+   stays as it is offline. No other task ever starts; any other handle gets the
+   offline failure. */
+
 HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task)
 {
 	PORT_NATIVE_CALLED(XOnlineTaskContinue);
@@ -180,6 +171,7 @@ HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task)
 	return entry ? entry->result : E_FAIL;
 }
 
+/* the game frees the task's slot (online_task_close 0x6b640); any other handle gets S_OK too */
 HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task)
 {
 	PORT_NATIVE_CALLED(XOnlineTaskClose);

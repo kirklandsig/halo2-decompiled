@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """port/play/ways.py: ways over a level's floors by hand, from the player's own map file, before any run has been there.
 
-It prints numbers only, never a name out of the file. Of the first levels the places are in the start's frame (x
-forward, y left, z from the start's floor), as driver/levels/ has them; of those from the eighth on, whose ways the
-driver plans as it plays, in the world's.
+The output identifies objects by number and prints no names from the map.
+For the early levels, coordinates are relative to the player's start, with x forward, y left and z up.
+From the eighth level on, the driver plans routes in world coordinates.
 
     python3 port/play/ways.py --data FOLDER --volumes 52 --structure 3 --region=-72,2,-100,-25,-32,-2 \\
         --machines 0 -- -7.7,-67.1,-13.0 -41.0,-53.8,-12.0
@@ -13,8 +13,9 @@ driver plans as it plays, in the world's.
     ... --weapons       the weapons the level keeps in the region: their number, type, script object number and place
     ... --boxes 21,26   those trigger volumes' corners and heights
 
-A place is x,y,z, or a trigger volume's number for its middle. --machines adds placed machines that carry a floor and
-are not in the structure's mesh, as the third level's big gun, whose arm is the only way over a gap."""
+A place is x,y,z or a trigger volume number. A number normally means the centre of the volume.
+From the eighth level on, a numbered destination means anywhere the planner can stand inside that volume.
+--machines adds floors missing from the structure's mesh, such as the third level's gun arm across a gap."""
 import argparse
 import math
 import os
@@ -63,6 +64,7 @@ def frame_of(volumes, reads, asked):
 
 
 def tell_boxes(memory, reads, frame, asked):
+    """Print each box's four base corners and height. A box attached to an object stays in that object's frame."""
     for n in asked:
         b = box(reads, n)
         if b is None:
@@ -78,18 +80,18 @@ def tell_boxes(memory, reads, frame, asked):
 
 
 def tell_machines(memory, frame, there):
-    for i, (kind, name, at, _, flags) in enumerate(memory.machines()):
+    for i, (kind, script_id, at, _, flags) in enumerate(memory.machines()):
         if there(at):
             size = memory.get(memory.type_tag(kind) + 4, "<f")
             print("machine %d: type %d, script object %d, at %s, %.1f across%s" % (
-                i, kind, name, shown(frame.into(at)), 2.0 * size[0] if size else 0.0, ", not by itself"
+                i, kind, script_id, shown(frame.into(at)), 2.0 * size[0] if size else 0.0, ", not by itself"
                 if flags & 1 else ""))
 
 
 def tell_weapons(memory, frame, there):
-    for i, (kind, name, at) in enumerate(memory.weapons()):
+    for i, (kind, script_id, at) in enumerate(memory.weapons()):
         if there(at):
-            print("weapon %d: type %d, script object %d, at %s" % (i, kind, name, shown(frame.into(at))))
+            print("weapon %d: type %d, script object %d, at %s" % (i, kind, script_id, shown(frame.into(at))))
 
 
 # ---- the ways
@@ -101,7 +103,8 @@ def tell_way(start, goal, end, way):
 
 
 def later_ways(a, places):
-    """The ways of a later level, as the driver asks for them: how many do not get there."""
+    """Ask the driver's planner for a route between each consecutive pair of places.
+    Print the routes and return the number that fall short of their destination."""
     floors, bad = Floors(a.data, a.volumes, GRIDS), 0
     for start, goal in zip(places, places[1:]):
         at = list(centre(floors.boxes[start])) if isinstance(start, int) else start
@@ -113,8 +116,8 @@ def later_ways(a, places):
 
 
 def ways(a, memory, reads, frame, places):
-    """The ways over the floors of a region of a structure and of the machines added to it: how many
-    places cannot be reached."""
+    """Find routes between consecutive places on the selected floors and machines.
+    Print the routes and return the number of pairs with no complete route."""
     memory.structure(a.structure)
     movement(a.jump, a.drop)
     more = [surface for i in a.machines for surface in memory.shape(i)]

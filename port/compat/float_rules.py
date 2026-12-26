@@ -27,8 +27,8 @@ form, between its optimiser and its code writer, and the game's source stays as 
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
   and behind a branch the float unit reads a field that the function has stored from memory, where a variable is SSE's;
-- a choice between two floats, and the truth of a comparison that is kept or is one part of a condition, are branches on the
-  console, though clang folds them: a stretch ends there;
+- a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a
+  condition, are branches on the console, though clang folds them: a stretch ends there;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
   one that becomes a signed number is SSE's;
 - a field that a value read through another pointer was added to (field += *step) is read back from memory, but for the step
@@ -55,6 +55,7 @@ a function is of, so float_returns.txt names these.
 float_order.py puts sums of three products in the console's order, in files that the console builds with SSE. For that
 clang's first run is two: up to its optimiser, and the optimiser."""
 
+import collections
 import os
 import re
 import struct
@@ -84,6 +85,10 @@ CALL = re.compile(r'^  (%s) = ((?:tail |notail |musttail )?call) ([^@%%(]*?)\bfl
                   (NAME, NAME))
 RETURN = re.compile(r'^  ret float (%s)(.*)$' % VALUE)
 PHI = re.compile(r'^  (%s) = phi (%s)float (\[.*\])(.*)$' % (NAME, FLAG))
+# a step that clang has taken out of an arm, and its choice of a number that changes nothing for the other arm: the names say so
+ONE_ARM = {"mul": ("fmul", "1.000000e+00"), "div": ("fdiv", "1.000000e+00"), "add": ("fadd", "-0.000000e+00"),
+           "sub": ("fsub", "0.000000e+00")}
+STEP_OF_TWO = re.compile(r'^  (%s) = (fadd|fsub|fmul|fdiv) (%s)float (%s), (%s)$' % (NAME, FLAG, VALUE, VALUE))
 CHOICE = re.compile(r'^  (%s) = select (%s)i1 (%s), float (%s), float (%s)(.*)$' % (NAME, FLAG, VALUE, VALUE, VALUE))
 VARIABLE = re.compile(r"(?:\.\d+|^cond\d*)(?:\.i\d*)*$")
 MERGED = re.compile(r'(?:^|\.)(?:storemerge|sink)\d*(?:\.|$)')
@@ -936,6 +941,44 @@ def returns(lines):
     return lines
 
 
+def arms(lines):
+    """The function with each step back in the arm of a branch that it stood in. Of `if (c) x *= y;` clang makes one step for both
+    arms, x * (c ? y : 1); here it becomes a choice again, between x and x * y."""
+    uses = collections.Counter(name for line in lines[1:] for name in set(TOKEN.findall(line)))
+    folded = {}                                          # {the choice's name: (its line, the step's word, the number)}
+    for line in lines:
+        choice = CHOICE.match(line)
+        kind = choice and ONE_ARM.get(re.match(r"%([a-z]*)", choice.group(1)).group(1))
+        if kind and kind[1] in choice.groups()[3:5] and uses[choice.group(1)] == 2:      # (its own line and the step)
+            folded[choice.group(1)] = (choice,) + kind
+    out, gone = [], set()
+    for line in lines:
+        step = STEP_OF_TWO.match(line)
+        name = folded_operand(step, folded) if step else None
+        if name is None:
+            out.append(line)
+            continue
+        choice, word, nothing = folded[name]
+        result, _, flags, left, right = step.groups()
+        x = right if name == left else left
+        _, _, condition, first, second = choice.groups()[:5]
+        y = second if first == nothing else first
+        out.append("  %s = %s %sfloat %s, %s" % (name, word, flags, y if name == left else left, y if name == right else right))
+        out.append("  %s = select i1 %s, float %s, float %s" % (
+            (result, condition) + ((x, name) if first == nothing else (name, x))))
+        gone.add(choice.group(0))
+    return [line for line in out if line not in gone]
+
+
+def folded_operand(step, folded):
+    """the operand of a step that is one of these choices; what is taken away, or divided by, stands second"""
+    _, word, _, left, right = step.groups()
+    for name in (right,) if word in ("fsub", "fdiv") else (left, right):
+        if name in folded and folded[name][1] == word:
+            return name
+    return None
+
+
 def branches(lines):
     """The function with a new stretch where the source has a branch that clang has folded: behind each choice (select) between
     two floats, and behind each comparison of floats that no branch follows (one part of a condition, or a truth that is
@@ -1225,7 +1268,7 @@ def rewrite(lines, whole, needed, in_place=IN_PLACE):
     if not any("float" in line or "fdiv" in line for line in lines):
         return lines, 0
     repeated, divisors, asked = set(), set(), set()
-    lines = equal_results(in_floats(branches(returns(named(lines)))), repeated, asked)
+    lines = equal_results(in_floats(branches(arms(returns(named(lines))))), repeated, asked)
     lines = divisions(widened_at_use(lines), repeated, divisors)
     f = Function(lines, in_place, divisors, whole)
     f.asked = asked

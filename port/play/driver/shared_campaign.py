@@ -1,5 +1,5 @@
-"""What the driver does for the other players of a campaign on one copy, one to three beside the first: where it waits
-for them, and what it tells them so that they go along."""
+"""Coordinate two to four players in a split-screen campaign. The first player guides the others,
+waits at shared triggers and helps them find vehicles."""
 import math
 import struct
 
@@ -20,7 +20,7 @@ class SharedCampaign:
     followers = ()             # the players after the first, once beside_me has made them
 
     def beside_me(self):
-        """The players after the first. They live beside what a level's beginning clears."""
+        """Create the followers on first use and keep them across level changes."""
         if not self.followers:
             self.followers = [OtherPlayer(self.send, self.log, pad) for pad in range(2, self.o["players"] + 1)]
         return self.followers
@@ -32,7 +32,7 @@ class SharedCampaign:
         return self.followers[0] if self.followers else None
 
     def lead_others(self, seconds, tick, reads, pos):
-        """The other players' own looks at the run, with what the first one does."""
+        """Update each follower with the leader's position, room to approach, shared trigger and vehicle."""
         s = self.s
         if not self.o["menus"].startswith("shared") or reads.get(watches.GAME_STATE) != watches.CAMPAIGN_STATE:
             return
@@ -55,9 +55,8 @@ class SharedCampaign:
         return self.level == 6 and self.goal == "board6" and self.by_road(None)
 
     def vehicle_for_wingman(self, tick, reads):
-        """The sixth level's flight begins beside two vehicles of one seat each: the wingman's, as its part takes one,
-        from the time the first one goes to the other until both have landed; without a place while it sits in it. None
-        where there is none for it."""
+        """Return the wingman's vehicle for level six, or None. Keep the previous choice if available,
+        otherwise choose the nearest eligible vehicle. Once the wingman pilots it, omit the approach details."""
         wingman = self.wingman
         if tick is None or wingman.own is None or self.goal not in ("board6", "fly6"):
             return None
@@ -65,8 +64,8 @@ class SharedCampaign:
             return {"handle": wingman.sits[0], "own": True} if wingman.sits[1] == 0 else None
         if not self.s["seat"] and not self.goes_to_fly():
             return None                     # (between two flights the first one is on foot, and so is the wingman)
-        others = [(self.s.get("board") or {}).get("handle")] + wingman.refused
-        free = [v for v in self.vehicles(reads) if v.handle not in others and not self.friends_take(v)]
+        excluded_handles = [(self.s.get("board") or {}).get("handle")] + wingman.refused
+        free = [v for v in self.vehicles(reads) if v.handle not in excluded_handles and not self.friends_take(v)]
         if not free:
             return None
         was = self.s.get("other_car") or {}
@@ -83,8 +82,8 @@ class SharedCampaign:
             car["handle"] not in wingman.refused and waited < VEHICLE_WAIT
 
     def seats_for_players(self, reads):
-        """How many seats of its own a player may take in the vehicle the unit sits in, or None where they are not read.
-        (A gun on it is a thing of its own, with one more.)"""
+        """Count seats that players may use in the leader's vehicle, including occupied seats.
+        A mounted gun has its own seat. Return None if the seat list is unreadable."""
         n, at = (reads.get(w) for w in watches.RIDE_ROOM[1:])
         raw = self.memory(at & 0xffffffff, watches.SEAT_SIZE * n) if isinstance(n, int) and isinstance(at, int) and \
                 0 < n <= 64 else None
@@ -108,8 +107,8 @@ class SharedCampaign:
         return "on" if self.s.get("seat") else "over"
 
     def both(self, seconds, tick, reads, pos):
-        """Whether the first one stands in a volume in which a script waits for both players: until the others have
-        been in it as well for BOTH_FOR ticks, once a volume."""
+        """Return True while the leader waits in a shared trigger volume. Wait for all followers to stay
+        inside for BOTH_FOR ticks, or until BOTH_MOST ticks have elapsed. Record completed waits by goal."""
         s, others = self.s, self.followers
         s["both_now"] = None
         if not others or not self.o["menus"].startswith("shared") or any(other.sits is not None for other in others):

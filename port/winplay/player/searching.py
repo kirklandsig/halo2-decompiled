@@ -1,8 +1,7 @@
-"""port/winplay/player/searching.py: the search for a way to a volume, where no way is known and the straight walk gains nothing.
+"""Search for a way to a trigger volume when a direct walk stalls.
 
-The floor is a grid of cells (way_search.WaySearch) laid from where the unit stands. Each step is one push of the move stick
-toward the middle of the next cell, and whether it worked is judged by where the unit then is. A box on another floor is
-reached by a stair, and a stair is narrower than the wide grid's cells: near such a box a second, finer grid takes over."""
+WaySearch lays a grid around the unit. Each push aims for the next cell's centre. The unit's resulting
+position tells the grid which steps work. Near a box on another floor, a finer grid helps find narrow stairs."""
 
 import math
 
@@ -19,11 +18,12 @@ LEVEL_SEARCH_MOST = 1500.0      # seconds a search goes on at most; then that wa
 CLIMB_RISE = 0.1                # a step that raised the unit so much toward a box above is followed by one the same way
 LEVEL_FINE_CELL = 0.5           # the finer grid's cells; 0: no finer search (--level-fine)
 LEVEL_FINE_FLOOR = 0.5          # and its floors
-FINE_CLIMB = 3.0                # what a step into a cell not yet stood in costs, planned to lead a floor up or down
-FINE_BEGIN = 2.5                # it begins once the unit is this near the box's footprint (flat)
-LEVEL_FINE_MOST = 1200.0        # seconds of it at most
+FINE_CLIMB = 3.0                # extra cost of a possible floor change into an unexplored cell
+FINE_BEGIN = 2.5                # add this to half the box's horizontal diagonal for the fine search radius at entry
+LEVEL_FINE_MOST = 1200.0        # time limit for the fine search in seconds
 TRAIL_MOST = 20000              # the places kept of where the unit stood during a search
-SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0    # the search ended for the way file's own way
+# Distance to rejoin a way in the file, maximum joins per wait, and seconds before trying to join.
+SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0
 
 
 class Searching:
@@ -80,8 +80,8 @@ class Searching:
         self.search = None
 
     def feed(self, samples):
-        """Every read of the unit since the search began is a place stood in, for both grids: a push passes through cells
-        between the reads that judge it."""
+        """Mark new position samples as visited on both active grids.
+        A push can cross several cells between its start and end. Keep the trail for a later fine search."""
         if self.search is None:
             return
         col, newest = self.cols["unit centre"], self.fed
@@ -100,9 +100,9 @@ class Searching:
         self.fed = newest
 
     def search_to_way(self, second, r):
-        """The search ended for the way file's own way to its volume, once it has brought the unit within SEARCH_TO_WAY of a
-        place of that way: True when it is joined. Not at once, for the way may just have ended at that place; and not at a
-        shut door, whose way is walked again when it opens."""
+        """End the search near a waypoint other than the last and try to join the file's way.
+        Delay the attempt to avoid rejoining a way just abandoned. A shut door must open first.
+        Return True only if begin_way() installs a way to walk."""
         count, u = (self.box or {}).get("volume count"), r.get("unit centre")
         ways = self.ways_here(count)
         if u is None or not ways or not ways["ways"].get(self.index) or self.frame is None or \
@@ -219,7 +219,7 @@ class Searching:
             self.drop_wait()
             return
         if len(way) == 1:
-            # (in the footprint, yet not inside by the game's test: the box is above or below)
+            # The grid counts this place as a goal, but the unit is outside the box. Try another place.
             grid.not_goal.add(here)
             self.onward = None
             self._row(second, "in the box's footprint but not inside it (the unit's centre at %s in its frame): another place "
@@ -228,14 +228,15 @@ class Searching:
         self.push_to_cell(view, pad, now, second, r, grid, here, self.up_the_stair(grid, here, way))
 
     def up_the_stair(self, grid, here, way):
-        """WAY, or the step before once more when that one raised the unit and the box is still above: a stair touched once
-        is climbed to its top."""
+        """If the last step gained height and the box is still above, try another step in the same
+        direction. Keep WAY if that step is unavailable."""
         onward, self.onward = self.onward, None
         if onward is None or onward[0] is not grid or not grid.floors or min(grid.floors) <= here[2]:
             return way
         cell = (here[0] + onward[1][0], here[1] + onward[1][1])
         if not grid.within(cell) or (here, cell) in grid.shut or grid.solid((cell[0], cell[1], here[2])):
             return way
+        # Only the next step is walked. The remaining entries preserve the length for the progress report.
         return [here, (cell[0], cell[1], here[2] + 1)] + [way[-1]] * max(0, len(way) - 2)
 
     def push_to_cell(self, view, pad, now, second, r, grid, here, way):
@@ -248,7 +249,9 @@ class Searching:
                      least=2, step=(here, cell[:2]), grid=grid)
 
     def judge_step(self, step, grid, before, after, reads):
-        """Whether a step of the search came where it was to: what failed is shut in its grid."""
+        """Record the outcome of STEP, a pair of starting place (x, y, floor) and target cell (x, y).
+        Record the floor actually reached on success. Block the step after too little progress,
+        a slide into another cell or too many attempts."""
         self.blocked = 0
         for other in (self.search, self.fine):
             if other is not None and other is not grid:

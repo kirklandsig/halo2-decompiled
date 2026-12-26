@@ -1,8 +1,6 @@
-/* Optional playback (stereo, or six speakers) on a Windows host through
-   the wave calls of the system's multimedia library, loaded at run time by
-   the port's one loader of those calls, the runtime's
-   (port_host_wave_calls, port/runtime/host_wave.h), and the question to
-   the system about its speaker setup. Windows only. */
+/* Play stereo or six-channel sound through Windows' wave output.
+   The runtime loads the wave calls (port/runtime/host_wave.h).
+   A separate COM query finds the default device's speaker layout. */
 #ifdef _WIN32
 #include "host_output.h"
 #include "wave_file.h"
@@ -22,15 +20,10 @@
    slept, or a program that was held, does not use the patience up. */
 enum { wave_blocks = 10, wave_patience_ms = 2000, wave_look_ms = 50 };
 
-/* A real device can go away while the game runs, or not be there when it
-   starts: a headset pulled out, a wireless one switched off, a driver
-   replaced, another program that has the device to itself, a PC that
-   slept. The system then refuses the next block, or never gives one back.
-   The output lets such a device go and its write fails: the queue then
-   asks for the default device again every second until one opens, and
-   keeps the newest frames meanwhile (host_output.c). (With another device
-   still there the system moves a stream of its default device over itself,
-   and nothing is seen here.) */
+/* A missing device may refuse a write or stop returning blocks.
+   Close it and report the failed write. The queue keeps the newest
+   frames and retries the default device every second (host_output.c).
+   Windows may move playback to another device without interrupting us. */
 
 /* The loader keeps the library loaded for the rest of the process (a
    library's own thread may still be in its code after its close has
@@ -120,7 +113,8 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     struct port_wave_block *block = &set->blocks[next];
     if (!take_back(next))
         return device_lost();
-    /* Every block handed over has played: the device ran dry before this one. */
+
+    /* Check whether the device ran dry before this write. */
     if (started && !paused) {
         int playing = 0;
         for (unsigned i = 0; i < wave_blocks; ++i)
@@ -146,19 +140,16 @@ static int wave_play(const int16_t *frames_in, unsigned frames)
     set->written += frames;
     set->handed[next] = 1;
     started = 1;
-    unsigned written = next;
+    unsigned submitted_index = next;
     next = (next + 1) % wave_blocks;
     if (!paused) {
-        /* The device holds only the block just handed over: this thread
-           (or the write) was held up past every block before it, so the
-           device ran dry or is about to. Counted as an underrun, and held
-           paused until it has all its blocks again, so the reserve comes
-           back (a device left playing would get its blocks one at a time,
-           each just after the one before had played, while the thread
-           stays slow). */
+        /* Check again after the write, which can itself take too long.
+           If no earlier block remains, count an underrun and pause to
+           rebuild the reserve. Otherwise a slow writer could keep the
+           device just one block ahead of silence. */
         int earlier = 0;
         for (unsigned i = 0; i < wave_blocks; ++i)
-            earlier |= i != written && set->handed[i] && !finished(&set->blocks[i]);
+            earlier |= i != submitted_index && set->handed[i] && !finished(&set->blocks[i]);
         if (!earlier) {
             sound_host_underrun();
             paused = !wave->out_pause(device);
@@ -196,9 +187,8 @@ static unsigned wave_holding(void)
     return frames;
 }
 
-/* After a run that played, the blocks still out are waited for in their
-   order; then the device gives back whatever it holds and is closed. The
-   library stays loaded. A device that failed is gone already. */
+/* If PLAYED is set, restart a paused device and wait for the remaining
+   blocks in submission order. Close the device even if draining fails. */
 static void wave_finish(int played)
 {
     if (!device)
@@ -211,14 +201,11 @@ static void wave_finish(int played)
     let_device_go();
 }
 
-/* The format the device is opened with. The stereo pair is the plain
-   format. Six speakers take the system's extended format, as its public
-   description of the wave format gives it: format tag 0xfffe, 22 more
-   bytes after the plain format's 18 (16 valid bits, the speaker mask
-   0x3f of front left, front right, centre, low frequency, rear left and
-   rear right, in that order in each frame, and the plain PCM subformat's
-   identifier). The system reads the format by its bytes, so the extension
-   is written at the 18th whatever the plain record's own size. */
+/* Stereo uses plain PCM. Six channels use the extended format (0xfffe).
+   Its 22 extra bytes hold the valid bit count, the speaker mask and the
+   PCM identifier. Mask 0x3f gives front left, front right, centre, low
+   frequency, rear left and rear right in that order.
+   Write the extension at byte offset 18 regardless of struct padding. */
 enum { wave_plain_bytes = 18, wave_extended_bytes = 40 };
 static void shape_format(struct port_wave_format *plain, unsigned char *bytes, unsigned channels)
 {
@@ -239,20 +226,15 @@ static void shape_format(struct port_wave_format *plain, unsigned char *bytes, u
     }
 }
 
-/* ---- The question to the system: its speaker setup, which is the format
-   the system mixes in for its default output device (set in its sound
-   settings), asked through the component library's calls (ole32.dll,
-   loaded at run time; HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY names
-   another library with the same calls, the sound test's stand-in): the
-   device list's default output device for the console role, that device's
-   audio client, and the client's mix format, as their public descriptions
-   give them. Each object's first word points to its table of calls, each
-   taking the object first (the first three of every table: the interface
-   question, a reference more, a reference less). The library stays loaded
-   for the rest of the process, as the wave calls' does (the objects' own
-   threads may still be in its code). The component library is set up on
-   the calling thread for the question and let go after it, unless the
-   thread had it set up its own way already. */
+/* ---- Speaker detection ----
+   Ask the default output device for the console role for its audio
+   client, then read the speaker mask from the client's mix format.
+   Return 6 or 2 channels, or 0 if the query fails.
+
+   Load ole32.dll or the test library named by
+   HALO2_PORT_SOUND_WINDOWS_SPEAKERS_LIBRARY. Keep it loaded because
+   its threads may still be running. Balance each successful COM setup
+   on this thread. An existing incompatible setup stays in place. */
 #include "com_windows.h"
 
 static const struct component_id device_list_class = {0xbcde0395, 0xe52f, 0x467c,
@@ -337,9 +319,9 @@ unsigned sound_windows_speakers(void)
     return answer;
 }
 
-/* The system's default device in the output's channels, held paused until
-   its blocks are in; six channels a device refuses are tried as two. The
-   call takes no notice (0). 0 when no device opens. */
+/* Open the default device without a callback. Try stereo if six channels
+   fail. Return 1 with the device paused until its blocks are queued,
+   or 0 if opening or pausing fails. */
 static int open_device(void)
 {
     union {

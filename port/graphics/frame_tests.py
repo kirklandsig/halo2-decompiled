@@ -1,5 +1,5 @@
-"""The frame's pixels: frame_test.cpp, draw_test.cpp and pixel_test.cpp on the headless device and on the Vulkan backend,
-each once plain and once for every setting that must leave the same frames, depth words and frame file."""
+"""Run frame_test.cpp, draw_test.cpp and pixel_test.cpp on the headless device and on Vulkan.
+Compare frames, depth words and frame files across runs. Each test also runs with the settings that affect it."""
 
 import concurrent.futures
 import os
@@ -11,9 +11,8 @@ from graphics_tools import (
     OUT, SOFTWARE_VULKAN_DEVICE, WINDOW_CLEARED, WINDOW_DRIVER, build_test, checksum, drawn_lines,
     frame_file_known, picture_rows, run_built)
 
-# the frame's pixels (graphics_present.c and the Vulkan drawing backend, graphics_vulkan.c): run on the headless device
-# and with the backend on. Each run writes the frame with this number (the fourth the test presents: every byte value in
-# every channel, and the game's pixels)
+# All three tests know the expected pixels of frame 4. Use it for the file comparisons unless a run asks
+# for another frame.
 FRAME_TESTS = ["frame_test.cpp", "draw_test.cpp", "pixel_test.cpp"]
 FRAME_FILE_NUMBER = 4
 FRAME_RUNS_AT_ONCE = 3  # runs of a frame test side by side
@@ -76,10 +75,8 @@ SETTING_MODES = {
     FOURS_OFF_MODE: (("pixel_test",), {"VULKAN_TEXTURE_FOURS": "0"}, "the textures' images of four floats"),
     PLACES_CHECK_MODE: (("pixel_test",), {"PLACES": "check"}, "each draw's places compared with its triangles written out"),
 }
-# This run writes, by its number, the first frame of a test that is known only by its "drawn" line (what the device held
-# right before it was presented), such as the fifth of draw_test.cpp and pixel_test.cpp. A file asked for by no number holds
-# whatever frame the write once a second landed on, so it may be such a one too: its check is held here on every run, not
-# only when the time falls so. A test with no such frame has no such run
+# A timed write can land on a frame known only by its "drawn" checksum, such as frame 5 of draw_test.cpp.
+# Request the first such frame by number to exercise that check regardless of timing. Skip this run if there is none.
 DRAWN_MODE = "headless-drawn"
 
 
@@ -90,9 +87,9 @@ def only_drawn(frames, drawn):
 
 
 def frame_file_presented(picture, frames, drawn):
-    """the frames of the test a picture is, byte for byte, by
-    their frame line (size and checksum) or their drawn line (checksum,
-    with the size every frame line of the test gives), lowest first"""
+    """Return matching frame numbers in ascending order, without consulting the notes.
+    A "frame" line supplies both size and checksum. A "drawn" checksum counts only if
+    all the "frame" lines give the picture's size."""
     if picture is None:
         return []
     sizes = set(shape[:2] for shape in frames.values())
@@ -103,18 +100,11 @@ def frame_file_presented(picture, frames, drawn):
 
 
 def frame_times_fine(path, mode):
-    """the frame times' file (HALO2_PORT_GRAPHICS_TIMES) of a
-    frame test's run: a header, then one row per presented frame numbered
-    from 1, at least up to the frame the file was asked for; each row's
-    parts add up to its time (within a microsecond each, the rounding);
-    some time in the draws (the tests give no interval to wait for: the
-    device's blank thread is not started); the backend's counts (render
-    passes, framebuffer switches, barriers, copies) after the triangles,
-    then the presenting thread's own processor time,
-    with render passes on Vulkan where there are draws and none headless;
-    on Vulkan the host device waited, by the parts that asked, and on the headless
-    device it never did while the software rasteriser drew. Returns
-    (passes, the report's words)."""
+    """Check the HALO2_PORT_GRAPHICS_TIMES file. Return (success, report text).
+
+    Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
+    must add up to its total, allowing for rounding to whole microseconds.
+    Check drawing time, device waits and render passes against the selected backend."""
     try:
         lines = path.read_text().splitlines()
     except OSError:
@@ -294,7 +284,7 @@ class Run:
         return [path.name for path in files if path.exists()]
 
     def holds(self, number):
-        """whether the frame file is the test's own frame of this number, byte for byte"""
+        """Whether the picture's size and checksum match the test's "frame" line for this number."""
         wanted = self.frames.get(number)
         return self.picture is not None and wanted is not None and self.picture[:2] == wanted[:2] and \
             checksum(self.picture[2]) == wanted[2]
@@ -495,8 +485,7 @@ class FrameTest:
             "them again" % (given[0], FRAME_FILE_NUMBER, given[1]) if fine else "FAILS (%r)" % given))
 
     def waits(self, run):
-        """the device waits for the software path's queued draws before the frame file and the locks, and at no present (the
-        frame is taken in the queue's order)"""
+        """Check that the notes for FRAME_FILE_NUMBER record at least one call to port_raster_wait."""
         waits, number = run.note("waits for the software path's queued draws"), run.noted_frame()
         fine = bool(waits) and number == FRAME_FILE_NUMBER and waits[0] > 0
         self.tell(fine, "software path's waits (%s, %s): %s" % (
@@ -830,7 +819,9 @@ class FrameTest:
             "; ".join("%s: %s" % (mode, " ".join(each)) for mode, each in words.items())))
 
     def same_drawn_frames(self):
-        """the frames the test has no copy of, by their checksums: the headless device's in every run"""
+        """Report how the "drawn" checksums compare with the headless run.
+        Each change of settings must preserve its own path's plain checksums.
+        Report the host blend separately because its rounding can differ."""
         drawn = {mode: run.said("drawn ") for mode, run in self.runs.items()}
         if not any(drawn.values()):
             return
@@ -840,7 +831,7 @@ class FrameTest:
         same = first and all(drawn[mode] == first for mode in others)
 
         def apart(mode):
-            """equal checksums are the whole frame, byte for byte; else the run with the check has counted the pixels apart"""
+            """Return the test's pixel difference counts, or '?' if it printed none."""
             return "; ".join(self.runs[mode].said("apart ") if mode in self.runs else []) or "?"
         verb = ("equal" if several else "equals") if same else ("differ from" if several else "differs from")
         self.tell(first, "drawn frames (%s): the headless device's checksum%s %s %s: %s%s" % (
@@ -866,7 +857,8 @@ class FrameTest:
 
 
 def run_frame_tests(objs, log, report, require_vulkan=False):
-    """each of FRAME_TESTS in all of its runs; returns 0 when every check passes and every run left the same frames"""
+    """Build and run FRAME_TESTS. Return 0 if all required checks pass, 1 otherwise.
+    With require_vulkan, a run that cannot start the Vulkan backend also fails."""
     tests = []
     for test in FRAME_TESTS:
         exe = build_test(test, objs, log)

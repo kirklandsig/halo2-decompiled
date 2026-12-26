@@ -1,16 +1,27 @@
-/* port/compat/console_results/body_step.h: the angle that a rigid body turned in a physics step, for the three
-   kinds of motion that body_step_*.cpp test. */
+/* Compare one physics step for three kinds of rigid body motion. The tests read the sweep from the
+   fourth component stored alongside the previous centre. */
 
 unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
-void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &, c_havok_rotation_quaternion const &) { vector = _mm_setzero_ps(); }
+
+/* The sweep calculation needs no rotation result. */
+void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &,
+	c_havok_rotation_quaternion const &)
+{
+	vector = _mm_setzero_ps();
+}
 void s_havok_rotation_quaternion::havok_quaternion_normalize() {}
 void s_havok_motion_rotation_matrix::havok_rotation_from_quaternion(__m128 const *) {}
-void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &, s_havok_quaternion_rotated_vector const &) { v = _mm_setzero_ps(); }
+void s_havok_quaternion_rotated_vector::havok_quaternion_rotate_vector(s_havok_quaternion const &,
+	s_havok_quaternion_rotated_vector const &)
+{
+	v = _mm_setzero_ps();
+}
 
-/* turn: one step of the kind T_MOTION, a thirtieth of a second, at the angular speed about three axes. Each row of STEPS has
-   the body's radius, that speed, and the length the console keeps for the step. */
+/* Each row holds the sweep radius, three angular velocity components and the console's sweep distance.
+   turn advances the motion by 1/30 second at that angular velocity. */
 template <class t_motion>
-static void port_check_steps(unsigned long const (*steps)[5], void (*turn)(t_motion *motion, unsigned long const *speed))
+static void port_check_steps(unsigned long const (*steps)[5],
+	void (*turn)(t_motion *motion, unsigned long const *speed))
 {
 	static __m128 room[sizeof(t_motion) / 16 + 1];
 	t_motion *motion = (t_motion *)room;

@@ -10,10 +10,13 @@ starts port/play/run.py with those words (they need --drive) and puts this file 
 (src/game_state_memory.cpp) beside the game's time and writes a line for each thing that touches the progress, with the
 word FAULT where the game did not do what its code says:
 
-- a save (0x123e20) keeps the game time it is made at;
-- a death, or "go back to the last save" (0x12ba30, 0x123f60), puts the game back to exactly that time, on the same map;
-- save and leave (0x1241b0) goes back to the last save first, so that is the time the profile keeps;
-- going on (0x1240b0) comes back to the time the profile has, on the same map, and makes a save of its own there;
+- a save (game_state_write_next_copy) keeps the game time it is made at;
+- a death, or "go back to the last save" (main_perform_revert, game_state_restore_last_save), puts the game back to
+  exactly that time, on the same map;
+- save and leave (game_state_save_to_profile) goes back to the last save first, so that is the time the profile
+  keeps;
+- going on (game_state_load_from_profile) comes back to the time the profile has, on the same map, and makes a save of
+  its own there;
 - a new level (its game time begins again) has no save of the level before. (As its opening scene ends, the game goes
   back to the save made at its first tick: that is told as SET BACK too.)
 
@@ -28,90 +31,17 @@ OUT (default: beside the driver's log) gets progress.tsv. Maps are named by lett
 import importlib.util
 import os
 import signal
-import subprocess
 import sys
 import time
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import evening                                                                                              # noqa: E402
+from person import addresses                                                                                # noqa: E402
+from person.reading import CAMPAIGN, NAMES, Game, Memory, symbols                                           # noqa: E402
+from rules.progress import STORE, Progress, last_save                                                       # noqa: E402
 
-STORE = "g_allocator_storage"               # its first part is the game's s_game_state_globals (include/game_state_memory.h)
-STORE_SAVED, STORE_SLOT, STORE_TIME = 0x2, 0x4, 0x2518
 NO_UNIT = (None, 0xffffffff, -1)            # the driver's watch of the first player's unit, while there is none
-CAMPAIGN, MENU = evening.CAMPAIGN, evening.MENU
-
-
-class Progress:
-    """The rules. look() is given each sample: (seconds, state, map, tick, saved, saved at); it notes what happened."""
-
-    def __init__(self, note):
-        self.note, self.last, self.kept, self.counts, self.faults = note, None, None, {}, 0
-        self.out = None                     # (map, the save's time) while the game is out of a level
-        self.back = None                    # a time that fell, until the next look: (the words, the fault, map, the tick before)
-
-    def tell(self, what, words, fault=None):
-        self.counts[what] = self.counts.get(what, 0) + 1
-        self.note("%s: %s%s" % (what, words, "; FAULT " + fault if fault else ""))
-        self.faults += bool(fault)
-
-    def look(self, seconds, state, where, tick, saved, at):
-        was, now = self.last, (seconds, state, where, tick, saved, at)
-        if state is None or tick is None or at is None:
-            return
-        self.last = now
-        if was is None:
-            return
-        # (as a level ends the time falls a moment before the map changes: only a map that stays was set back)
-        left = was[3]
-        if self.back:
-            words, wrong, there, left_at = self.back
-            self.back = None
-            if state == CAMPAIGN and where != there:
-                left = left_at
-            else:
-                self.tell("SET BACK", words, wrong)
-        if state == CAMPAIGN and was[1] != CAMPAIGN and self.out is None:
-            self.tell("BEGAN", "map %s at tick %s" % (where, tick))
-            return
-        if state != CAMPAIGN:
-            if was[1] == CAMPAIGN and self.out is None:
-                # (the time the profile keeps: 0x1241b0 goes back to the save first; with no save yet it keeps the very place)
-                self.out = (was[2], was[5] if was[4] else was[3], bool(was[4]))
-                self.tell("LEFT", "map %s at tick %s, its last save at %s" % (was[2], was[3], was[5] if was[4] else "none yet"))
-            return
-        room = (seconds - was[0]) * 60 + 15         # the ticks that can have passed since the last look, at the most
-        if self.out is not None:
-            if not tick:
-                return                              # (0 until a saved level is read back)
-            place, kept, had = self.out
-            self.out = None
-            wrong = None
-            if where == place and kept:
-                if tick < kept or tick > kept + room + (0 if had else 90):
-                    wrong = "the game went on at %s" % tick
-                self.tell("WENT ON", "map %s at tick %s, the profile had %s" % (where, tick, kept), wrong)
-            else:
-                self.tell("BEGAN", "map %s at tick %s" % (where, tick))
-            return
-        if where != was[2]:
-            self.tell("NEW LEVEL", "map %s at tick %s, the one before was left at %s" % (where, tick, left))
-            return
-        if tick < was[3]:
-            wrong = None
-            if not saved:                           # (a level read anew has no save: g_allocator_storage's has_valid_save)
-                self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (where, was[3], tick))
-                return
-            if tick < was[5] or tick > was[5] + room:
-                wrong = "the save is of tick %s" % was[5]
-            self.back = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
-                where, was[3], tick, was[5], was[3] - tick), wrong, where, was[3]
-        if at != was[5] or (saved and not was[4]):
-            wrong = None
-            if at > tick or at < min(was[3], tick) - 1:
-                wrong = "the game time was %s to %s" % (was[3], tick)
-            self.tell("SAVED", "map %s, the save's time %s, now at tick %s" % (where, at, tick), wrong)
 
 
 class Leave:
@@ -140,19 +70,18 @@ class Leave:
 
 
 class Beside:
+    """Looks on between port/play's run and its level driver."""
+
     def __init__(self, view):
         self.driver = load(os.environ["HALO2_LONGRUN_DRIVER"])
         words = view.words
-        log = words[words.index("--log") + 1]
-        folder = os.environ.get("HALO2_LONGRUN_OUT") or os.path.dirname(log)
-        os.makedirs(folder, exist_ok=True)
-        self.file = open(os.path.join(folder, "progress.tsv"), "a")
-        self.script = words[words.index("--script") + 1]
-        self.game = self.memory = None
-        self.now, self.unit, self.room_at = 0.0, None, -99.0
+        self.folder = os.environ.get("HALO2_LONGRUN_OUT") or os.path.dirname(words[words.index("--log") + 1])
+        os.makedirs(self.folder, exist_ok=True)
+        self.file = open(os.path.join(self.folder, "progress.tsv"), "a")
+        self.game = self.unit = self.place = self.wrote = None
+        self.now, self.room_at = 0.0, -99.0
         self.progress = Progress(self.note)
         self.leave = Leave(float(os.environ.get("HALO2_LONGRUN_LEAVE") or 0), self.send, self.note)
-        self.folder = folder
         self.driver.begin(view)
 
     def note(self, what):
@@ -165,57 +94,55 @@ class Beside:
         if beside:
             beside[0].send(lines)
 
+    def meet(self, view):
+        """The game's memory, and what an earlier run says the profile must hold."""
+        found = symbols(os.path.join(str(view.folder), "image-run.elf"), NAMES + (STORE,))
+        self.game = Game(Memory(view.pid, found))
+        if os.environ.get("HALO2_LONGRUN_KEPT"):
+            with open(os.environ["HALO2_LONGRUN_KEPT"]) as f:
+                key, kept = f.read().split()
+            self.progress.out = self.game.letters.setdefault(key, "A"), int(kept), True
+
     def sample(self, view):
         self.now = view.seconds
         if self.game is None:
-            found = symbols(os.path.join(str(view.folder), "image-run.elf"))
-            self.memory = evening.Memory(view.pid, found)
-            self.game = evening.Game(self.memory)
-            if os.environ.get("HALO2_LONGRUN_KEPT"):
-                with open(os.environ["HALO2_LONGRUN_KEPT"]) as f:
-                    key, kept = f.read().split()
-                self.progress.out = self.game.letters.setdefault(key, "A"), int(kept), True
+            self.meet(view)
         self.game.look()
-        g, store = self.game, self.memory.at(STORE)
-        saved = self.memory.word(store + STORE_SAVED, "<B")
-        at = self.memory.word(store + STORE_TIME, "<i")
-        if g.state == CAMPAIGN:
-            key = g.map_key
+        g = self.game
+        saved, at = last_save(g.memory)
         self.progress.look(view.seconds, g.state, g.map, g.tick, saved, at)
-        if g.state == CAMPAIGN:
-            self.place = key
-        elif self.progress.out and getattr(self, "place", None) and self.progress.out != getattr(self, "wrote", None):
-            self.wrote = self.progress.out
-            with open(os.path.join(self.folder, "kept.tsv"), "w") as f:
-                f.write("%s\t%s\n" % (self.place, self.progress.out[1]))
+        self.keep()
         if view.seconds - self.room_at >= 60:
             self.room_at = view.seconds
-            taken, free = evening.room(evening.pieces(view.pid))
-            own = evening.process(view.pid)
-            self.note("room: %d MB of addresses taken, the largest free piece %d MB, own memory %s MB, %s threads; map %s tick %s" % (
-                taken, free, own[0] // 1024 if own[0] != "-" else "-", own[2], g.map, g.tick))
+            self.measure(view.pid)
         unit = next((v for k, v in view.reads.items() if k.startswith("unit=")), None) if view.reads else None
         if g.state == CAMPAIGN and unit in NO_UNIT and self.unit not in NO_UNIT and (g.tick or 0) > 60:
             self.note("DIED: map %s at tick %s, %s past the save" % (g.map, g.tick, (g.tick or 0) - (at or 0)))
         self.unit = unit
-        if self.leave.hold(view.seconds, g.state, self.driver.QUIT_LINES, view.pid):
-            return
-        self.driver.sample(view)
+        if not self.leave.hold(view.seconds, g.state, self.driver.QUIT_LINES, view.pid):
+            self.driver.sample(view)
+
+    def keep(self):
+        """What the profile must hold once a level is left, for --kept of a later run."""
+        out = self.progress.out
+        if self.game.state == CAMPAIGN:
+            self.place = self.game.map_key
+        elif out and self.place and out != self.wrote:
+            self.wrote = out
+            with open(os.path.join(self.folder, "kept.tsv"), "w") as f:
+                f.write("%s\t%s\n" % (self.place, out[1]))
+
+    def measure(self, pid):
+        taken, free = addresses.room(addresses.pieces(pid))
+        memory, _, threads, _, _ = addresses.process(pid)
+        self.note("room: %d MB of addresses taken, the largest free piece %d MB, own memory %s MB, %s threads; map %s tick %s" % (
+            taken, free, memory // 1024 if memory != "-" else "-", threads, self.game.map, self.game.tick))
 
     def end(self, view):
         counts = ", ".join("%d %s" % (n, k) for k, n in sorted(self.progress.counts.items()))
         self.note("END %s, %d faults" % (counts, self.progress.faults))
         self.file.close()
         self.driver.end(view)
-
-
-def symbols(image):
-    got = evening.symbols(image)
-    for line in subprocess.run(["nm", str(image)], capture_output=True, text=True).stdout.splitlines():
-        part = line.split()
-        if len(part) == 3 and part[2].startswith("?" + STORE):
-            got.setdefault(STORE, int(part[0], 16))
-    return got
 
 
 def load(path):

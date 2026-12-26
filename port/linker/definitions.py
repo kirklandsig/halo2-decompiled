@@ -1,5 +1,5 @@
-"""Lists of who defines a name: twice, for the game by the port, in the place of the PC's library; and how the program has
-them, its data at the alignment their objects ask for."""
+"""Report duplicate definitions, names the port supplies to the game, and definitions that shadow host libraries.
+Check whether globals retain their alignment in the linked program."""
 
 import collections
 
@@ -23,8 +23,9 @@ STRONG, SIZES, OVERRIDDEN = "strong", "weak data, sizes differ", "weak data a st
 
 
 def find_duplicates(link):
-    """The names two or more objects define strongly, and the data they define weakly whose sizes differ. A strong definition
-    takes the place of a weak one of another size wherever it comes in the link; where it is code, it was meant to."""
+    """Return Double rows for multiple strong definitions and for data with conflicting sizes.
+    Distinguish weak definitions that disagree with each other from those overridden by a strong definition
+    of a different size. In the latter case the strong definition comes first in the row."""
     symbols, plain, found = link.symbols, link.plain, []
     for name, definitions in symbols.strong.items():
         if len(definitions) > 1:
@@ -51,7 +52,9 @@ def list_duplicates(link):
         if d.kind == OVERRIDDEN:
             words += ": the strong definition (%s)" % link.file_of(obj) if sizes[d.name] == size else ": NOT the strong definition"
         return words
-    link.list("duplicates.tsv", ("symbol", "mangled", "kind", "definitions", "sizes agree", "sizes", "defined at", "image keeps"), (
+
+    link.list("duplicates.tsv", ("symbol", "mangled", "kind", "definitions", "sizes agree", "sizes",
+                                 "defined at", "image keeps"), (
         (link.plain.get(d.name, d.name), d.name, d.kind, len(d.definitions), "yes" if d.same_size else "no",
          ", ".join(str(s) for s in sorted(set(size for _, size in d.definitions), key=lambda size: (size is None, size))),
          "; ".join(sorted(set(defined_at(link, d.name, obj) for obj, _ in d.definitions))), keeps(d)) for d in found))
@@ -64,8 +67,9 @@ def list_duplicates(link):
 
 
 def list_port_definitions(link):
-    """port-resolved.tsv: the names the game's objects need that only the port defines; shadows.tsv: those defined here that
-    the PC's library has too, which a program's own definition takes for every caller, the library's own included."""
+    """List names the game needs that only the port defines in port-resolved.tsv.
+    List strong definitions that also occur in the host runtime in shadows.tsv. The program's definition
+    takes precedence even for calls from the library itself."""
     symbols, port = link.symbols, link.port_objects
     resolved = sorted(name for name, objects in symbols.asked_by.items()
                       if name in symbols.defined_in and symbols.defined_in[name] <= port and objects - port)
@@ -83,7 +87,8 @@ def list_port_definitions(link):
 
 
 def check_alignment(link, image):
-    """alignment.tsv: every global at its object's alignment in the program. A joined name lies where its record puts it."""
+    """Write alignment.tsv for globals that require at least 16-byte alignment or lose their alignment.
+    Omit alignment failures for joined names because their records determine their addresses."""
     if image is None:
         return
     rows, checked, objects = alignment_check(image, [(ROOT / r["object"], r["file"]) for r in link.everything], link.unlink)

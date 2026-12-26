@@ -1,12 +1,11 @@
-// port/compat/console_results/sound_after_a_pause.cpp: how far into its data a sound has played, for a stream that
-// starts again after a pause (src/sound_permutation_timing.cpp, called by sound_voice_restart_stream in
-// src/sound_playback.cpp).
+// Check the byte at which a sound stream resumes after a pause. Test each format, channel layout and sample rate
+// at four playback times.
 
 #include "../../../src/sound_permutation_timing.cpp"
 #include "check.h"
 
-/* A sound's format says how its samples are packed, its type how many channels it has: a whole block of each channel is
-   the least that can be played. 0, 2 and 3 hold a sample in two bytes, 4 in one, and 1 packs 64 of them in 36 bytes. */
+/* The format sets the samples and bytes per block. The type sets the channel count.
+   Playback resumes at a whole block boundary on every channel. */
 static void port_test(void)
 {
 	static long const block_samples[5] = { 1, 64, 1, 1, 1 }, block_bytes[5] = { 2, 36, 2, 2, 1 };
@@ -17,23 +16,23 @@ static void port_test(void)
 	for (long format = 0; format < 5; format++)
 		for (long type = 0; type < 3; type++)
 		{
-			int here = 0;
-			long bytes = 0, right = 0;
+			int mismatches = 0;
+			long bytes = 0, expected_bytes = 0;
 
 			for (long rate = 0; rate < 3; rate++)
 				for (long i = 0; i < 4; i++)
 				{
 					double samples = (double)rates[rate] * durations[i];
 
-					right = (long)(samples / block_samples[format]) * block_bytes[format] * channels[type];
-					/* (as sound_voice_restart_stream hands them over in the port) */
+					expected_bytes = (long)(samples / block_samples[format]) * block_bytes[format] * channels[type];
+					/* The port's sound_voice_restart_stream passes channel type first and format second. */
 					bytes = sound_format_duration_to_bytes(type, format, rate, durations[i]);
-					here += bytes != right;
+					mismatches += bytes != expected_bytes;
 				}
-			if (here)
+			if (mismatches)
 				printf("format %d, type %d: %d of 12 wrong; 7.9 seconds at the last rate end at byte %d, not %d\n",
-					(int)format, (int)type, here, (int)bytes, (int)right);
-			wrong += here;
+					(int)format, (int)type, mismatches, (int)bytes, (int)expected_bytes);
+			wrong += mismatches;
 		}
 	port_check(!wrong, "a sound goes on at the byte it had played to, for each format, type and rate");
 }

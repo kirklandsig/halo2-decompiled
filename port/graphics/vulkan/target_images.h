@@ -1,7 +1,10 @@
-/* port/graphics/vulkan/target_images.h: a target's image: made, filled from the game's memory, brought back to it */
+/* port/graphics/vulkan/target_images.h: the image of a target (a colour target, or the depth buffer): made, filled from
+   the game's memory, brought back to it. The pixels go through a buffer of the image's own that the processor sees. Which
+   image is a target's, and what becomes of one when another target comes over its memory, is in shared_memory.h. */
 
 static void port_vk_textures_forget(struct port_vulkan_image const *image);
 
+/* the image goes with all that was made for it; what it holds is lost */
 static void port_vk_image_destroy(struct port_vulkan_image *image)
 {
 	int i;
@@ -72,8 +75,29 @@ static int port_vk_image_picture(struct port_vulkan_image *image, uint32_t forma
 		vkBindImageMemory(port_vk_device, image->image, image->image_memory, 0) == VK_SUCCESS;
 }
 
-/* its view, a depth buffer's depth part alone as the early depth test's input attachment reads it (a view of one part),
-   and the framebuffer of the pass that draws into it alone */
+/* An image's view. Where the processor draws, the driver holds its one lock
+   while it draws what it was given, and this call waits for that lock inside
+   the driver: many seconds when a level is first seen, in which nobody answers
+   for the window, and a desktop asks the player whether to end the program. So
+   that wait is made here first, where the window is answered */
+static VkResult port_vk_create_view(VkImageViewCreateInfo const *info, VkImageView *view)
+{
+	uint64_t last = 0;
+	int k;
+	if (port_vk_processor)
+	{
+		port_vk_finished_look();
+		for (k = 0; k < PORT_VULKAN_SUBMITS; k++)
+			if (port_vk_pending[k] && port_vk_numbers[k] > last)
+				last = port_vk_numbers[k];
+		if (!port_vk_wait_number(last))
+			return VK_ERROR_DEVICE_LOST;
+	}
+	return vkCreateImageView(port_vk_device, info, NULL, view);
+}
+
+/* its view; a depth buffer's second one, of the depths alone, which the early depth test reads; and the framebuffer of
+   the pass that draws into this image alone */
 static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t format)
 {
 	VkImageViewCreateInfo view;
@@ -107,8 +131,8 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
 	return vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS;
 }
 
-/* the buffer the pixels pass through, mapped: a colour target's rows as the memory has them, pitch bytes each; a depth
-   buffer's two parts */
+/* the buffer the pixels pass through, mapped: a colour target's rows as the memory has them, pitch bytes each; or a
+   depth buffer's depths, then its stencils (port_vk_copy_regions) */
 static int port_vk_image_staging(struct port_vulkan_image *image)
 {
 	VkBufferCreateInfo info;
@@ -130,6 +154,11 @@ static int port_vk_image_staging(struct port_vulkan_image *image)
 	return 1;
 }
 
+/* a target's image, not filled yet; 0 where there is no room for it or its
+   buffer (the caller destroys what was made) */
+/* Set up an empty target image. In check mode, shadow keeps a copy of
+   the game's pixels for comparison. On failure the caller destroys
+   the partially built image. */
 static int port_vk_image_create(struct port_vulkan_image *image, struct port_target const *target)
 {
 	uint32_t const format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;
@@ -154,6 +183,8 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	return !port_vulkan_check || image->shadow;
 }
 
+/* a copy of the whole image from or to a buffer that has its rows as the memory
+   has them */
 static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferImageCopy *region)
 {
 	memset(region, 0, sizeof(*region));
@@ -166,9 +197,9 @@ static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferI
 	region->imageExtent.depth = 1;
 }
 
-/* the regions of a whole copy: one for a colour image; two for the depth
-   buffer, its depths (4 bytes each: the 24-bit depth in the low bits, or
-   the float) and then its stencils (a byte each), width texels a row */
+/* the regions of a whole copy, and how many: one for a colour image; two for
+   the depth buffer, its depths (4 bytes each: the 24-bit depth in the low
+   bits, or the float) and then its stencils (a byte each), width texels a row */
 static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBufferImageCopy region[2])
 {
 	port_vk_copy_region(image, &region[0]);
@@ -182,14 +213,17 @@ static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBu
 	return 2;
 }
 
-/* (graphics_shader.h) the clear's value divides on the processor, exactly; the
-   floating-point buffer's fraction is a product with a power of two */
+/* Convert a 24-bit depth to the fraction the shaders use (graphics_shader.h).
+   A floating-point buffer uses depth / 2^24. A 24-bit buffer uses
+   depth / (2^24 - 1), rounded to a float. */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth)
 {
 	depth &= PORT_DEPTH_MAX;
 	return float_depth ? (float)depth * PORT_DEPTH_STEP : (float)((double)depth / PORT_DEPTH_MAX);
 }
 
+/* Round a floating-point buffer's fraction to the nearest 24-bit depth.
+   Clamp to the word's range and map NaN to zero. */
 DWORD port_vulkan_depth_word(float fraction)
 {
 	double steps;
@@ -201,6 +235,8 @@ DWORD port_vulkan_depth_word(float fraction)
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
+/* For the lighter path's w test, store the reciprocal of the depth.
+   Zero maps to 1 and the farthest depth maps to 0 (graphics_vulkan.h). */
 float port_vulkan_depth_over(DWORD depth)
 {
 	depth &= PORT_DEPTH_MAX;
@@ -219,10 +255,10 @@ static DWORD port_vk_depth_word_held(struct port_vulkan_image const *image, floa
 	return port_vulkan_depth_word(!image->over_w ? held : held > 0.0f ? PORT_DEPTH_STEP / held : 1.0f);
 }
 
-/* The kind of depth a depth buffer holds (port_vulkan_depth_over), for a draw
-   that tests on w or on z: the draw's, where the image is about to be filled or
-   cleared whole; else it stays, and the draw's shader writes its depth in that
-   kind (struct port_shader_key's depth in the lighter way) */
+/* The lighter path can store a depth fraction or a reciprocal (over_w).
+   Switch only when an upload or a full depth clear replaces every depth.
+   Otherwise the draw's shader converts to the image's existing encoding.
+   A pending clear must use the same encoding as the image. */
 static void port_vk_depth_kind(struct port_vulkan_image *image, int over_w)
 {
 	VkRect2D const *cleared = &image->cleared.rect;
@@ -285,10 +321,9 @@ static void port_vk_depth_from_staging(struct port_vulkan_image const *image, un
 	}
 }
 
-/* the memory's pixels in rows, as the image holds them: the
-   memory itself, or a swizzled target's pixels unswizzled into a buffer
-   of the backend's (the image's width * 4 bytes a row; valid until the
-   next call); NULL when there is no room */
+/* the memory's pixels in rows, as the image holds them: the memory itself, or
+   a swizzled target's pixels put in rows of width * 4 bytes, in a buffer that
+   the next call uses again; NULL when there is no room for that */
 static unsigned char *port_vk_rows;
 static size_t port_vk_rows_room;
 
@@ -325,7 +360,6 @@ static void port_vk_rows_to_memory(struct port_vulkan_image const *image, unsign
 	for (y = 0; y < image->height; y++)
 		for (x = 0; x < image->width; x++)
 			memory[port_swizzle(x, y, image->width, image->height)] = words[(size_t)y * image->width + x];
-	/* the memory changed (graphics_target.h's port_memory_changes) */
 	port_memory_changes();
 }
 
@@ -343,9 +377,8 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	uint32_t regions;
 	unsigned char const *memory;
 	port_raster_wait(PORT_STEP_BACKEND);
-	/* over carried bytes: through the carry buffer when the
-	   image's rows lie as the memory's; else the carried bytes come to
-	   the memory first */
+	/* over carried bytes: filled from the carry buffer, on the card, where the
+	   image can be; else those bytes come to the memory first */
 	if (port_vk_carried.count &&
 		port_vk_ranges_touch(&port_vk_carried, image->physical, image->physical + image->pitch * image->height))
 	{
@@ -380,18 +413,22 @@ static int port_vk_upload(struct port_vulkan_image *image)
 	return 1;
 }
 
-/* port_vulkan_memory_compare_counts' counts: texture compares and their bytes,
-   target compares, of them the depth buffer's, of them with a change, and their
-   bytes (counted on the drawing thread, read under the lock) */
-static unsigned long long port_vk_memory_compares[6];
+/* the memory compared with the copies kept of it, in the order of
+   port_vulkan_memory_compare_counts: the textures' compares and their bytes;
+   the targets', of them the depth buffer's, of them those that found a change,
+   and their bytes */
+enum
+{
+	PORT_COMPARED_TEXTURES, PORT_COMPARED_TEXTURE_BYTES, PORT_COMPARED_TARGETS, PORT_COMPARED_DEPTHS, PORT_COMPARED_CHANGED,
+	PORT_COMPARED_TARGET_BYTES, PORT_COMPARED_COUNTS
+};
+static unsigned long long port_vk_memory_compares[PORT_COMPARED_COUNTS];
 
-/* the check: the pixels the game wrote since the image and the memory
-   were last in step (the memory against the copy kept then) go to the
-   image, their bounding rectangle alone, so the rest of the image stays
-   what the backend drew */
+/* In check mode, compare memory with shadow to find the game's writes.
+   Upload the bounding rectangle of changed colour pixels so the rest
+   keeps what Vulkan drew. Any depth or stencil change needs a full upload. */
 static int port_vk_upload_changes(struct port_vulkan_image *image)
 {
-	/* a swizzled target's memory compared in rows (the kept copy's order) */
 	unsigned char const *memory;
 	DWORD row, top = image->height, bottom = 0, left = image->width, right = 0;
 	VkBufferImageCopy region;
@@ -399,19 +436,19 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	memory = port_vk_memory_rows(image);
 	if (!memory)
 		return 0;
-	/* counted (port_vulkan_memory_compare_counts) */
-	port_vk_memory_compares[2]++;
+	port_vk_memory_compares[PORT_COMPARED_TARGETS]++;
 	/* the depth buffer goes whole when anything in it changed */
 	if (image->depth)
 	{
-		port_vk_memory_compares[3]++;
-		port_vk_memory_compares[5] += (size_t)image->pitch * image->height;
+		port_vk_memory_compares[PORT_COMPARED_DEPTHS]++;
+		port_vk_memory_compares[PORT_COMPARED_TARGET_BYTES] += (size_t)image->pitch * image->height;
 		if (!memcmp(memory, image->shadow, (size_t)image->pitch * image->height))
 			return 1;
-		port_vk_memory_compares[4]++;
+		port_vk_memory_compares[PORT_COMPARED_CHANGED]++;
 		return port_vk_upload(image);
 	}
-	port_vk_memory_compares[5] += (size_t)image->width * 4 * image->height;
+	port_vk_memory_compares[PORT_COMPARED_TARGET_BYTES] += (size_t)image->width * 4 * image->height;
+	/* the rectangle round everything that changed */
 	for (row = 0; row < image->height; row++)
 	{
 		DWORD const *now = (DWORD const *)(memory + (size_t)row * image->pitch);
@@ -435,7 +472,7 @@ static int port_vk_upload_changes(struct port_vulkan_image *image)
 	}
 	if (top == image->height)
 		return 1;
-	port_vk_memory_compares[4]++;
+	port_vk_memory_compares[PORT_COMPARED_CHANGED]++;
 	if (image->staging_busy && !port_vk_flush(PORT_DRAIN_STAGING))
 		return 0;
 	for (row = top; row <= bottom; row++)
@@ -503,7 +540,6 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 {
 	DWORD row;
 	port_raster_wait(PORT_STEP_BACKEND);
-	/* the memory's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_MEMORY);
 	if (!port_vk_to_staging(image, PORT_DRAIN_COPY_BACK))
 	{
@@ -515,8 +551,7 @@ static int port_vk_download(struct port_vulkan_image *image, unsigned char *rows
 	else
 		for (row = 0; row < image->height; row++)
 			memcpy(rows + row * line_stride, image->staging_bytes + (size_t)row * image->pitch, (size_t)image->width * 4);
-	/* the rows may be the memory (port_vk_download_memory):
-	   it changed (graphics_target.h's port_memory_changes) */
+	/* (the rows may be the memory's own: port_vk_download_memory) */
 	port_memory_changes();
 	port_time_leave();
 	return 1;
@@ -529,7 +564,6 @@ static int port_vk_download_memory(struct port_vulkan_image *image)
 	int done = 0;
 	if (!image->swizzled)
 		return port_vk_download(image, port_video_pointer(image->physical), image->pitch);
-	/* the memory's time (graphics_time.c) */
 	port_time_enter(PORT_TIME_MEMORY);
 	if (port_vk_to_staging(image, PORT_DRAIN_COPY_BACK))
 	{

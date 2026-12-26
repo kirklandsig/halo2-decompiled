@@ -79,9 +79,16 @@ static VkResult offer_format(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint32_
 	return result;
 }
 
+static int reject_chain;
 static VkResult swapchain(VkDevice device, const VkSwapchainCreateInfoKHR *info,
 	const VkAllocationCallbacks *allocator, VkSwapchainKHR *chain)
 {
+	if (reject_chain)
+	{
+		/* A failed create need not leave its output untouched. */
+		*chain = (VkSwapchainKHR)(uintptr_t)1;
+		return VK_ERROR_OUT_OF_DATE_KHR;
+	}
 	VkSwapchainCreateInfoKHR copy = *info;
 	assert(copy.presentMode == VK_PRESENT_MODE_FIFO_KHR);
 	copy.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -102,6 +109,8 @@ static VkResult acquire(VkDevice device, VkSwapchainKHR chain, uint64_t timeout,
 	return result;
 }
 
+/* Intercept the presenter's calls below. The wrappers above still call
+   the driver directly. finish adds the readback before recording ends. */
 static VkResult finish(VkCommandBuffer commands);
 #define vkGetPhysicalDeviceSurfaceFormatsKHR offer_format
 #define vkCreateSwapchainKHR swapchain
@@ -139,6 +148,8 @@ static VkResult finish(VkCommandBuffer commands)
 	return vkEndCommandBuffer(commands);
 }
 
+/* Compare the swapchain image with the software drawing in BGRA order.
+   Require opaque pixels and black bars. Return the largest colour channel error. */
 static int compare(const unsigned char *actual, const unsigned char *reference, const struct port_window_picture *p)
 {
 	int worst = 0;
@@ -162,9 +173,10 @@ static int compare(const unsigned char *actual, const unsigned char *reference, 
 
 static void picture(unsigned width, unsigned height, int filter)
 {
-	unsigned w = view.extent.width, h = view.extent.height;
+	unsigned surface_width = view.extent.width, surface_height = view.extent.height;
+	/* Pad each source row so a copy that ignores pitch changes the picture. */
 	unsigned pitch = 4 * width + 7;
-	unsigned char *pixels = malloc(pitch * height), *reference = malloc(4 * w * h);
+	unsigned char *pixels = malloc(pitch * height), *reference = malloc(4 * surface_width * surface_height);
 	assert(pixels && reference);
 	uint32_t seed = 1234567 + filter;
 	for (unsigned i = 0; i < pitch * height; i++)
@@ -174,12 +186,13 @@ static void picture(unsigned width, unsigned height, int filter)
 	}
 
 	VkBufferCreateInfo buffer = {.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
-		.size = 4 * w * h, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
+		.size = 4 * surface_width * surface_height, .usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT};
 	VkMemoryRequirements need;
 	VkDeviceMemory memory;
 	assert(!vkCreateBuffer(view.device, &buffer, NULL, &readback));
 	vkGetBufferMemoryRequirements(view.device, readback, &need);
-	assert(allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, &memory, NULL));
+	assert(allocate(need, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+		&memory, NULL));
 	assert(!vkBindBufferMemory(view.device, readback, memory, 0));
 
 	struct port_window_picture p, expected;
@@ -189,16 +202,17 @@ static void picture(unsigned width, unsigned height, int filter)
 	assert(port_window_library_backend.show(pixels, width, height, pitch, &p));
 	assert(!vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, UINT64_MAX));
 	assert(slot->upload.frame.size.width == width && slot->upload.frame.size.height == height);
-	port_window_fit(width, height, w, h, &expected);
+
+	port_window_fit(width, height, surface_width, surface_height, &expected);
 	assert(!memcmp(&p, &expected, sizeof(p)));
-	port_window_draw(reference, 4 * w, pixels, width, height, pitch, &expected);
+	port_window_draw(reference, 4 * surface_width, pixels, width, height, pitch, &expected);
 
 	void *mapped;
 	assert(!vkMapMemory(view.device, memory, 0, VK_WHOLE_SIZE, 0, &mapped));
 	int worst = compare(mapped, reference, &expected);
 	int limit = filter == PORT_WINDOW_NEAREST ? 0 : 2;
 	printf("%s %s %s %ux%u in %ux%u at %u,%u %ux%u max error %d\n", worst <= limit ? "PASS" : "FAIL",
-		format == VK_FORMAT_R8G8B8A8_UNORM ? "RGBA" : "BGRA", name, width, height, w, h,
+		format == VK_FORMAT_R8G8B8A8_UNORM ? "RGBA" : "BGRA", name, width, height, surface_width, surface_height,
 		p.x, p.y, p.width, p.height, worst);
 	assert(worst <= limit);
 	vkUnmapMemory(view.device, memory);
@@ -209,16 +223,17 @@ static void picture(unsigned width, unsigned height, int filter)
 	free(pixels);
 }
 
-static void check(int w, int h, unsigned width, unsigned height)
+static void check(int window_width, int window_height, unsigned width, unsigned height)
 {
-	ANativeWindow window = {w, h, 0, 0};
+	ANativeWindow window = {window_width, window_height, 0, 0};
 	unsigned char small[4 * 5 * 3] = {0};
 	struct port_window_picture p;
 	port_window(&window);
+	/* A timeout leaves the surface open for the filter tests below. */
 	skip = VK_TIMEOUT;
 	assert(!port_window_library_backend.show(small, 5, 3, 20, &p));
 	skip = VK_SUCCESS;
-	assert(view.extent.width == (unsigned)w && view.extent.height == (unsigned)h);
+	assert(view.extent.width == (unsigned)window_width && view.extent.height == (unsigned)window_height);
 	for (int filter = PORT_WINDOW_NEAREST; filter <= PORT_WINDOW_SHARP; filter++)
 		picture(width, height, filter);
 	skip = VK_ERROR_OUT_OF_DATE_KHR;
@@ -247,6 +262,15 @@ int main(void)
 	assert(!view.device && gone.refs == 1);
 	port_window(NULL);
 	puts("PASS negative window width during detach");
+	ANativeWindow rotated = {96, 72};
+	port_window(&rotated);
+	reject_chain = 1;
+	assert(!open_surface(&rotated));
+	assert(!view.chain);
+	port_window(NULL);
+	assert(!view.device && !rotated.refs);
+	reject_chain = 0;
+	puts("PASS failed swapchain creation leaves no handle to destroy");
 	check(96, 72, 32, 24);
 	check(101, 159, 37, 23);
 	preferred = VK_FORMAT_R8G8B8A8_UNORM;

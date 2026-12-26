@@ -1,17 +1,16 @@
 """Where a Windows program's threads are, asked of its start-up while it runs."""
 
-import bisect
 import itertools
 import re
+import struct
 import time
 from pathlib import Path
 
-from .names import demangle_all
-from .windows_objects import WINDOWS_BASE, follows_call, windows_where
+from .windows_objects import WINDOWS_BASE
 
 
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
-                              r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+                              r"0x([0-9a-f]+)\)(?:; (reading|writing|running) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
 
 # the exceptions the start-up's crash report treats on their own
 WINDOWS_EXCEPTION_WORDS = (("c0000005", "an access violation"), ("c00000fd", "a stack overflow"))
@@ -38,7 +37,7 @@ WINDOWS_PLACE_RE = re.compile(
     r"^port windows: thread 0x([0-9a-f]{8})( \(the main thread\))?(?: at 0x([0-9a-f]{8}) \(image base "
     r"0x([0-9a-f]{8})\); stack pointer 0x([0-9a-f]{8}), top (0x[0-9a-f]{8}|unknown)(?:; stack words:(?:((?: "
     r"0x[0-9a-f]{8})+)| none \(([^)]*)\)))?| (could not be opened \(.*\))| at (an unknown place \(.*\)))$", re.M)
-WINDOWS_PLACE_FRAMES = 24           # the image's return addresses a thread's row gives, as the Linux run's
+WINDOWS_PLACE_FRAMES = 24           # the callers a thread's row gives at most, as the Linux run's
 WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up's words a thread (at most 4,096)
 
 # The same on request, which is how a sample reads the threads of a Windows program without stopping it: a thread of the
@@ -93,12 +92,10 @@ def windows_request_lists(text, mark=None):
 
 class ThreadPlaces:
     """The threads' places a Windows start-up writes at its time limit or at a crash, in words: rows, run.txt's, one a thread,
-    and note, the summary's part. text: the program's standard error; places and keys, the program's map; plain, {name: as a
-    person reads it}, which gets the names used; code, pe_reader's, by which a stack's word counts as a return address only
-    where it follows a call."""
+    and note, the summary's part. text: the program's standard error; code, the program's WindowsCode."""
 
-    def __init__(self, text, places, keys, plain, code):
-        self.places, self.keys, self.plain, self.code = places, keys, plain, code
+    def __init__(self, text, code):
+        self.code = code
         self.rows, self.main, self.crashed = [], "", ""
         text = windows_request_lists(text)[1]               # the samples' own lists are not the end's
         self.heads, self.ends = WINDOWS_PLACES_HEAD_RE.findall(text), WINDOWS_PLACES_END_RE.findall(text)
@@ -111,22 +108,6 @@ class ThreadPlaces:
         self.check_counts()
         self.rows += [("thread", "not read", words, "", "") for words in self.failed]
 
-    def rebased(self, word, base):
-        """An address of the running program as the map has it, or None outside the program."""
-        return word - base + WINDOWS_BASE if 0 <= word - base < 0x4000000 else None
-
-    def name(self, at):
-        i = bisect.bisect_right(self.keys, at)
-        if i and self.places[i - 1][1] not in self.plain:
-            self.plain.update(demangle_all([self.places[i - 1][1]]))
-        return windows_where(self.places, self.keys, self.plain, at)
-
-    def callers(self, words, base):
-        """The return addresses among a stack's words, as the map has them."""
-        found = [self.rebased(word, base) for word in words]
-        return [at for at in found if at is not None and
-                (self.code is None or follows_call(self.code(at - WINDOWS_BASE - 7, 7)))]
-
     def read(self, thread, crashed):
         """One thread's line."""
         number, is_main = int(thread.group(1), 16), bool(thread.group(2))
@@ -137,18 +118,18 @@ class ThreadPlaces:
             return
         at, base, stack = (int(thread.group(n), 16) for n in (3, 4, 5))
         words = [int(w, 16) for w in (thread.group(7) or "").split()]
-        callers = self.callers(words, base)
-        frames = [frame for frame, _ in itertools.groupby(self.name(a - 1) for a in callers)]
-        inside = self.rebased(at, base)
-        where = "at 0x%08x (outside the image)" % at if inside is None else "at " + self.name(inside)
-        shown = ", with the image's return addresses on its stack (innermost first): %s" % " <- ".join(frames[:8]) if frames else ""
+        self.code.delta = base - WINDOWS_BASE
+        chain = self.code.call_chain(stack, at, struct.pack("<%dI" % len(words), *words), lambda address, size: None)
+        frames = [frame for frame, _ in itertools.groupby(self.code.place(caller - 1) for caller, _ in chain)]
+        where = "at " + (self.code.place(at) or "0x%08x (outside the image)" % at)
+        shown = ", called from (innermost first): %s" % " <- ".join(frames[:8]) if frames else ""
         if crashed:
             self.crashed = "the thread that crashed (%s) %s%s" % ("the main thread" if is_main else "0x%08x" % number, where, shown)
         elif is_main:
             self.main = "the main thread %s%s" % (where, shown)
         self.rows.append(("thread", label, where, " <- ".join(frames[:WINDOWS_PLACE_FRAMES]), "%sstack pointer 0x%08x, top %s; %s" % (
             "the thread that crashed, as the exception left it; " if crashed else "", stack, thread.group(6),
-            "%d stack words, %d of them the image's return addresses" % (len(words), len(callers)) if words else
+            "%d stack words, %d callers among them" % (len(words), len(chain)) if words else
             "no stack words (%s)" % thread.group(8) if thread.group(8) else "no stack words asked")))
 
     def check_counts(self):
@@ -168,9 +149,9 @@ class ThreadPlaces:
             [words for words in (self.crashed, self.main) if words] + self.failed)
 
 
-def windows_thread_places(text, places, keys, plain, code):
+def windows_thread_places(text, code):
     """(run.txt's rows, the summary's words) of ThreadPlaces; ([], "") where the text has no such line."""
-    found = ThreadPlaces(text, places, keys, plain, code)
+    found = ThreadPlaces(text, code)
     return (found.rows, found.note()) if found.heads or found.lines or found.failed else ([], "")
 
 

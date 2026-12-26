@@ -36,6 +36,7 @@ def kept_saves_go_from_one_path_to_the_next():
 
 # a 32-bit program that makes the steps it is told, one a line, in a folder
 STEPS_PROGRAM = r"""
+#define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -50,7 +51,7 @@ int main(int count, char **words)
 	while (count == 3 && fgets(line, sizeof(line), stdin))
 	{
 		int file, in, answer = 0, n = sscanf(line, "%31s %255s %255s", what, place, from);
-		ssize_t size = 0, half;
+		ssize_t size = 0, first_write;
 		if (n < 2)
 			return 2;
 		snprintf(at, sizeof(at), "%s/%s", words[2], from);
@@ -60,7 +61,8 @@ int main(int count, char **words)
 			close(in);
 		}
 		snprintf(at, sizeof(at), "%s/%s", words[1], place);
-		half = strcmp(what, "parts") == 0 ? size - 20 : size;
+		/* The "parts" command writes the 20-byte signature separately. */
+		first_write = strcmp(what, "parts") == 0 ? size - 20 : size;
 		if (strcmp(what, "wait") == 0)
 			usleep(1000 * (unsigned)strtoul(place, NULL, 10));
 		else if (strcmp(what, "folder") == 0)
@@ -71,9 +73,18 @@ int main(int count, char **words)
 			answer = rmdir(at);
 		else if ((file = open(at, O_WRONLY | O_CREAT, 0666)) < 0)
 			answer = -1;
+		else if (strcmp(what, "room") == 0)
+		{
+			/* a length and its room, as the runtime gives them to a save's file */
+			answer = ftruncate(file, 8192) != 0 || fallocate(file, 0, 0, 8192) != 0 ? -1 : 0;
+			n = errno;
+			close(file);
+			errno = n;
+		}
 		else
 		{
-			if (write(file, bytes, (size_t)half) != half || (half != size && write(file, bytes + half, 20) != 20))
+			if (write(file, bytes, (size_t)first_write) != first_write ||
+				(first_write != size && write(file, bytes + first_write, 20) != 20))
 				answer = -1;
 			n = errno;
 			close(file);
@@ -92,7 +103,7 @@ def every_step_of_a_save_is_judged():
     """saves.py and disk_test_library.c on a small 32-bit program that makes a save, writes over it in place, gives it
     another name as the game does (a new one made, the old one deleted, and only then the new one's bytes) and deletes
     it: each step is seen, and those that would leave neither the old nor the new one are named; on a full disk a write
-    fails with its reason; a program told to stop is gone before its step."""
+    fails with its reason, and so does the room for a file's length; a program told to stop is gone before its step."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         def at(*parts):
             return os.path.join(d, *parts)
@@ -132,11 +143,12 @@ def every_step_of_a_save_is_judged():
         assert kinds == ["a save made", "a save changed or renamed", "a save changed or renamed",
                          "a save deleted"], lines
         bad = [x.split()[2:4] for x in lines if "LOST: neither" in x]
-        # (in place: after its first part is written, until its signature is; renamed: from the old one's name gone to
-        # the new one's signature)
+        # An overwrite risks loss between the data and signature writes.
+        # A rename risks loss from deletion of the old name until the new signature is written.
         assert [x[1] for x in bad] == ["write", "delete", "remove", "open", "write", "write"], (bad, lines)
         assert sum("LOST" in x for x in lines) == lost
-        # the same with no library, from looks at the folder: the states between, one after another
+
+        # Replay the library's snapshots as successive polls. watch() should keep only changes.
         states = [saves_in(at("all.keep", "%04d" % n)) for n in range(1, 23)]
         looks, times = iter(states), dict((s[0], s[5]) for s in read_log(at("all.log")))
         seen = watch("", lambda: False, lambda: next(looks, states[-1]), 0)
@@ -147,6 +159,11 @@ def every_step_of_a_save_is_judged():
         status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL="4")
         assert status == 0 and said[:2] == ["0", "0"] and said[2] == "No space left on device", said
         assert [s for s, _, _ in saves_in(at("full")).values()] == ["no file"], saves_in(at("full"))
+        # (the length itself takes none: only the room asked for after it is missing)
+        status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL="6")
+        assert status == 0 and said == ["0", "0", "No space left on device"], said
+        assert [(s[1], s[4]) for s in read_log(at("room.log"))[-4:]] == [
+            ("open or make", "0"), ("set length", "0"), ("take room", "No space left on device"), ("close", "0")]
         status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP="6")
         assert status == -signal.SIGKILL and [s for s, _, _ in saves_in(at("stop")).values()] == ["damaged"], (
             status, said, saves_in(at("stop")))
@@ -174,14 +191,14 @@ def saves_are_copied_and_damaged_for_a_test():
             states = [s for s, _, _ in saves_in(target).values()]
             assert states == ["whole"] * 29 + [{"gone": "no file", "unnamed": "no name"}.get(kind, "damaged")], (
                     kind, states)
-        # a copy beside a save's file that has not taken its place is not the save's
+        # A valid .new or .port-new copy must leave the damaged profile classified as damaged.
         hurt = os.path.join(d, "cut", "u", "%08X" % 30)
         for side in ("profile.port-new", "profile.port-new-0000abcd", "profile.new"):
             shutil.copy(os.path.join(d, "b", "u", "%08X" % 30, "profile"), os.path.join(hurt, side))
             assert saves_in(os.path.join(d, "cut"))["%08X" % 30][0] == "damaged", side
         os.remove(os.path.join(hurt, "profile.port-new"))
         os.remove(os.path.join(hurt, "profile.port-new-0000abcd"))
-        # one that waits to take its place is the save, and the file it replaces is not
+        # Once the copy is named profile.port-whole, it takes precedence over profile.
         good = os.path.join(d, "b", "u", "%08X" % 30, "profile")
         shutil.copy(good, os.path.join(hurt, "profile.port-whole"))
         assert saves_in(os.path.join(d, "cut")) == found
@@ -199,7 +216,7 @@ def saves_are_copied_and_damaged_for_a_test():
             assert saves_in(os.path.join(d, "b"))["%08X" % 29][0] == there, (other, there)
             os.rename(away, os.path.join(old, NAME_FILE))
         assert saves_in(os.path.join(d, "b")) == found
-        # what a program leaves that begins on a state, the state itself left alone
+        # Simulate startup recovery on a copy. The original snapshot must still contain profile.new.
         program = written(
             os.path.join(d, "begins"),
             "#!/bin/sh\nmv \"$HALO2_PORT_DRIVE_U/%08X/profile.new\" \"$HALO2_PORT_DRIVE_U/%08X/profile\"\n" % (30, 30))

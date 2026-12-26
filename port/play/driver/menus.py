@@ -10,9 +10,9 @@ MENU_LEVELS = ("easy", "normal", "heroic", "legendary")
 # list opens on; the campaign for new players on one copy, as many as the players option says; and the same for kept
 # profiles
 MENU_WAYS = ("new", "saved", "levels", "shared", "shared-kept")
-# What each screen on the way of one player gets, by its number: its name, a button, and the row its list's
-# focus is moved to first, for each of the first three ways ("difficulty": the row of the one asked for;
-# None: the row it opens on)
+# Single-player screens by number. Each entry gives the screen name, button and target rows.
+# A tuple gives the rows for "new", "saved" and "levels", in that order. "difficulty" selects the requested
+# difficulty. None leaves the focus where the screen opens.
 MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a-button", (0, 1, 1)),
          0xa7: ("profile name keyboard", "start-button", None), 0x6: ("main menu", "a-button", (0, 0, 0)),
          0xda: ("campaign options", "a-button", (0, 0, 1)), 0xb: ("select level", "a-button", None),
@@ -23,11 +23,9 @@ MENUS = {0x9: ("title screen", "start-button", None), 0xa: ("choose profile", "a
 TITLE, PROFILES, KEYBOARD, MAIN_MENU, SIGN_IN, NEW_PROFILE, LOBBY, SETTINGS, LEVEL_LIST, DIFFICULTIES, WAIT = \
     0x9, 0xa, 0xa7, 0x6, 0x1e, 0x26, 0xe, 0x17, 0xb, 0xc, 0xd1
 SHARED_NAMES = {SIGN_IN: "sign-in", NEW_PROFILE: "the new profile", LOBBY: "lobby", SETTINGS: "lobby's settings"}
-# The way of several players, by the main menu's split screen entry and its lobby, which is switched to the campaign:
-# (screen, gamepad, button, the row its list's focus is moved to first), in their order. "difficulty" is the row of the
-# one asked for, which with none asked for leaves its screens out; "level" the row of the one that the resume option
-# names, the same way. The lobby's two entries stand side by side and are no list: a d-pad press there is answered by
-# the focus going to another widget
+# Split-screen campaign steps in order, each (screen, gamepad, button, target row).
+# Skip the "difficulty" steps unless a difficulty is requested. Skip the "level" steps unless resume names a level.
+# In the lobby the two entries sit side by side. A d-pad press moves focus to another widget.
 SHARED_TITLE = ((TITLE, 1, "start-button", None), (PROFILES, 1, "a-button", 0), (KEYBOARD, 1, "start-button", None),
                 (MAIN_MENU, 1, "a-button", 2))
 SHARED_LOBBY = ((SIGN_IN, 1, "a-button", None), (LOBBY, 1, "dpad-right", None), (LOBBY, 1, "a-button", None),
@@ -40,9 +38,8 @@ MENU_SHOWN, MENU_AGAIN = 1.5, 15.0
 MENU_TITLE = 215                            # the title takes no start before this tick
 # seconds for the lobby's countdown and the level's loading before its start is pressed again
 MENU_COUNT = 45.0
-# On a busy machine the profile list can be filled anew between the look at its focus and the press, which then makes a
-# new profile. On the way of a kept one its keyboard gets B, back to the title, and the list behind that is left up for
-# so many seconds before the press
+# The profile list can refresh between reading the focus and pressing A, opening the new-profile keyboard.
+# For an existing profile, press B to return to the title and wait this many seconds on the next profile list.
 MENU_LATE = 8.0
 MENU_PASS = 25                              # ticks after which a press that the game has read shows at any frame rate
 MENU_LOST = 60.0                            # seconds after which one that the runtime never reports is given up
@@ -51,8 +48,7 @@ FILM_AGAIN = 2.0                            # seconds from one press that is to 
 
 
 def shared_steps(players):
-    """The steps of that way for so many: between the title's and the lobby's the other gamepads sign in, one after the
-    other."""
+    """Return the shared menu steps, inserting sign-ins for pads 2 through players before the lobby."""
     sign_in = tuple((screen, pad, button, row) for pad in range(2, players + 1) for screen, button, row in (
         (SIGN_IN, "a-button", None), (PROFILES, "a-button", 0), (KEYBOARD, "start-button", None),
         (NEW_PROFILE, "b-button", None)))
@@ -127,9 +123,8 @@ class Menus:
         m["line"] = self.send(["+0 tap %s" % button])       # (a tap: one press, however slow a frame is)
 
     def press_shared(self, m, seconds, tick, reads, difficulty, kept):
-        """The way of several players: shared_steps in their order. A step is made when its screen is in front,
-        and is over when another screen is there, or the focus on another widget; one whose screen has gone
-        already is left out."""
+        """Follow the shared menu steps, skipping screens already passed. A press completes when the screen
+        changes. For a d-pad press, a change of focus also counts."""
         order, shared = shared_row(self.o["resume"]), shared_steps(self.o["players"])
         steps = [k for k in shared if (difficulty or not str(k[3]).startswith("difficulty")) and
                  (order is not None or not str(k[3]).startswith("level"))]
@@ -180,10 +175,10 @@ class Menus:
         m["line"] = self.send(["+0 %stap %s" % (word, button)])
 
     def menu_taken(self, m, seconds, tick):
-        """Whether the last press has been read by the game and its answer can be seen: the runtime has made its line,
-        and the game's tick was then seen to change twice (one whole pass of the main loop) or went on by MENU_PASS.
-        At a slow frame rate a press sent before that would fall on the next screen. One waited for longer than
-        MENU_LOST counts as taken."""
+        """Return True when the next press can safely follow the last one.
+        Once the runtime reports the last press, wait for two observed tick changes or MENU_PASS ticks.
+        This keeps presses from spilling onto the next screen at low frame rates. Give up waiting for
+        an unreported press after MENU_LOST seconds."""
         if m.get("line") is None or self.made_line is None:
             return True
         if self.made_line < m["line"]:
@@ -206,22 +201,21 @@ class Menus:
         return True
 
     def menu_row(self, widget):
-        """The row of a list the focus is on: the focused widget, or the first one over it that is a list's item (type 2
-        at +4, its parent at +0x10, its row in the low half of +0x70)."""
+        """Return the focused list row, or None. Check the widget and up to seven parents for a list item.
+        The type is at +4, the parent at +0x10 and the row in the low 16 bits at +0x70."""
         for _ in range(8):
             raw = self.memory(widget, 0x74) if isinstance(widget, int) and widget else None
             if raw is None:
                 return None
-            sort, over, datum = (struct.unpack_from("<I", raw, o)[0] for o in (0x4, 0x10, 0x70))
-            if sort == 2:
+            widget_type, parent, datum = (struct.unpack_from("<I", raw, o)[0] for o in (0x4, 0x10, 0x70))
+            if widget_type == 2:
                 return None if datum == 0xffffffff else datum & 0xffff
-            widget = over
+            widget = parent
         return None
 
     def pass_film(self, seconds, reads):
-        """True while a film plays in front of the screens: no menu press is made then, and on the way through the menus
-        a button of the driver's own ends it where the game takes one, a press at a time, for what the game has not read
-        yet would land on the screens behind the film. A screen under it counts as up from the film's end."""
+        """Return True while a film blocks menu input. Send one skip press at a time so spare presses
+        cannot reach the menu behind it. Start timing that screen when the film ends."""
         s, film = self.s, watches.read_film(reads)
         was = s.get("film")
         if film is None:

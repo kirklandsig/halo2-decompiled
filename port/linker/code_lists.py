@@ -1,4 +1,4 @@
-"""Loops only another thread can end (--loops) and code that reaches past a variable (--reach)."""
+"""List waits and endless loops (--loops) and accesses outside a variable's bounds (--reach)."""
 
 import collections
 import csv
@@ -17,8 +17,9 @@ LOOPS_KEPT_FILE = "loops-kept.json"          # port/link/loops.py --kept: each o
 
 
 def loop_rows(objects, out, jobs, reuse=False):
-    """port/link/loops.py over [(file, object)]: ([(kind, file, function, address, instructions, listing)], how many loops it
-    gave up on), or (None, why not). reuse: only the objects that changed are read."""
+    """Run port/link/loops.py on (source, object) pairs. Return (rows, number of loops it gave up on)
+    or (None, reason). Each row holds (kind, source, function, address, instruction count, listing).
+    With reuse, unchanged objects keep their previous results."""
     by_path = dict((obj, src) for src, obj in objects)
     (out / "loops.rsp").write_text("".join(o + "\n" for _, o in objects))
     if not reuse:
@@ -37,8 +38,8 @@ def loop_rows(objects, out, jobs, reuse=False):
 
 
 def reach_commands(built, compile_cmd, port_built):
-    """[(source, the command that builds it, with no -c, -o or source)] of the game's files and the port's own, the latter as
-    built (or from their logs)."""
+    """Return (source, command) pairs for the game and port, omitting -c, -o, the object and the source.
+    Game files share compile_cmd. Each port file has its own command, read from its log if necessary."""
     out = [(r["file"], list(compile_cmd)) for r in built]
     for r in port_built:
         if r.get("command"):
@@ -52,12 +53,13 @@ def reach_commands(built, compile_cmd, port_built):
     return out
 
 
-NAMES_FOUND_FILE = "names-found.txt"         # port/link/reach.py --names, until signature_report reads it
+NAMES_FOUND_FILE = "names-found.txt"         # reach.py --names writes it, agreement.list_signatures reads it
 
 
 def reach_rows(commands, out, jobs):
-    """port/link/reach.py over [(source, command)]: ([(kind, access, file, function, variable, size, reached, at, calls)], its
-    count line), or (None, why not). It leaves the names the files disagree about for list_signatures."""
+    """Run port/link/reach.py on (source, command) pairs. Return (rows, diagnostics) or (None, reason).
+    Each row holds (kind, access, file, function, variable, size, reached, at, calls).
+    The --names file lists disagreements between files for agreement.list_signatures."""
     listed = out / "reach.cmds"
     listed.write_text("".join(json.dumps([s, c]) + "\n" for s, c in commands))
     (out / NAMES_FOUND_FILE).unlink(missing_ok=True)
@@ -80,10 +82,10 @@ def game_address(name):
 
 
 def after_global(dsyms, name, size, reached):
-    """What an image keeps in the bytes past a global that code reaches:
-    (True, text) when each variable there is as far from it as the game's
-    own addresses (config/globals.csv, g_<address>) put them, (False, text) when one is not or
-    when nothing has a place there. dsyms: data_symbols with object names."""
+    """Compare the globals in the accessed range with their offsets in the console game.
+    A negative reached counts back from the start. Otherwise the range runs from size up to reached.
+    Return (match, description). A match requires at least one neighbour and the original offset for each.
+    dsyms contains (address, size, object symbol) tuples from the linked image."""
     here = [a for a, _, n in dsyms if n == name]
     own = game_address(name)
     if not here:
@@ -138,8 +140,9 @@ def read_reach_known(path=None):
 
 
 def reach_against_known(drows, known, files=None):
-    """([each row's word], {key: state}) of demangled rows held to the known list: new, farther (reached past what it says),
-    resized, or gone (of the files read, where they are given)."""
+    """Compare demangled rows with the known list. Return one explanation per row and a map of changes by key.
+    A key can be new, farther, resized or gone. Farther takes precedence over resized.
+    Only report a key as gone if its file is among those checked, when files is given."""
     words, state = [], {}
     rank = {"farther": 2, "resized": 1}
     seen = set()
@@ -190,10 +193,10 @@ def list_reach(link):
     files = set(r["file"] for r in link.built) | set(r.get("built_from") or r["file"] for r in link.port_built)
     words, state = reach_against_known(plain, known, files) if known is not None else ([""] * len(rows), {})
     symbols = [(at, size, link.unlink.get(name, name)) for at, size, name in data_symbols(image)] if image.exists() else []
-    moved, seen, listed = 0, collections.Counter(), []
+    unconfirmed, seen, listed = 0, collections.Counter(), []
     for raw, row, word in zip(rows, plain, words):
         same, after = after_global(symbols, raw[4], raw[5], raw[6]) if raw[0] == "global" else (True, "")
-        moved += not same
+        unconfirmed += not same
         seen[(raw[0] == "global", raw[1])] += 1
         listed.append(row + (("as in the game: " if same and after else "") + after, word))
     link.list("reach.tsv", ("kind", "access", "file", "function", "variable", "size", "reached", "at", "calls",
@@ -201,7 +204,7 @@ def list_reach(link):
     link.tell("loops", "variables reached past their end through their address: locals and by-value parameters %d written, %d "
               "read; globals %d written, %d read, %d of these %d with other variables after them than in the game (reach.tsv; "
               "%s); %s" % (
-                  seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")], moved,
+                  seen[(False, "write")], seen[(False, "read")], seen[(True, "write")], seen[(True, "read")], unconfirmed,
                   seen[(True, "write")] + seen[(True, "read")], note, reach_known_note(state, known) if known is not None else
                   "no known list (%s) in this tree" % REACH_KNOWN_FILE))
 

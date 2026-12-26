@@ -1,12 +1,9 @@
-/* The device checks of the speakers' voice (voice_source.c), for test.py.
-   "unit" calls the source's mix directly, block by block, on the device's
-   own routing: the bins, levels, the start and dry rules, how a late talk
-   catches up, the 1 s limit, off, the silent output's pace and the voice
-   mail talkers. "device FILE"
-   runs the whole device on the test clock with a wave capture (FILE),
-   linked with a mixer that makes the source's one call: a talker fed at
-   the same moment a game buffer of the same samples starts to play gives
-   the same samples, frame for frame. Prints PASS or FAIL lines and DONE. */
+/* Test player voices and voice mail for test.py.
+   "unit" mixes talkers directly to check routing, levels, queue timing,
+   overflow, disabling a talker and playback with no sound output.
+   "device FILE" records the whole device on the test clock. It compares
+   a talker on the left with a game buffer playing the same samples on
+   the right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
 #include "checks.h"
 #include "voice_source.h"
 #include <math.h>
@@ -52,9 +49,9 @@ static int tail_sample(const int16_t *s, unsigned count, unsigned index)
     return index < tail_samples ? (int16_t)(s[count - 1 - index] * (int)(tail_samples - index) / (tail_samples + 1)) : 0;
 }
 
-/* The mixer's value of an 8 kHz one-channel voice at an output frame, as
-   sound_mix_span interpolates it (the last sample held to its end), and
-   then the fade: every signal here is as loud at its end as before. */
+/* Expected value of an 8 kHz mono voice at output frame FRAME.
+   Interpolate as sound_mix_span does, hold the last sample to its end,
+   then fade the last 10 ms backwards. A silent ending gives a silent fade. */
 static double expected(const int16_t *s, unsigned count, unsigned frame)
 {
     uint64_t phase = (uint64_t)frame * sound_voice_rate * rate_scale;
@@ -114,8 +111,8 @@ static void route(unsigned talker, unsigned count, const DWORD *bins, const LONG
     sound_voice_route(talker, &list);
 }
 
-/* The first frame where a side differs from want(frame) by more than the
-   tolerance (relative; 0: exactly), or -1. */
+/* Return the first frame whose error exceeds tolerance * (1 + |want(frame)|),
+   or -1 if all frames pass. Zero tolerance requires an exact match. */
 static long differs(const double *side, unsigned frames, double (*want)(unsigned), double tolerance)
 {
     for (unsigned i = 0; i < frames; ++i) {
@@ -131,7 +128,11 @@ static unsigned count_a, count_b, start_a;
 static double gain_a = 1;
 static double want_a(unsigned f) { return f < start_a ? 0 : gain_a * expected(signal_a, count_a, f - start_a); }
 static double want_b(unsigned f) { return expected(signal_b, count_b, f); }
-static double want_zero(unsigned f) { (void)f; return 0; }
+static double want_zero(unsigned f)
+{
+    (void)f;
+    return 0;
+}
 
 /* The source and these checks compute the same sums, but a 32-bit build
    may keep either in the x87 unit's wider registers: a last-bit difference
@@ -160,19 +161,19 @@ static void placed_levels(const LONG *volumes, unsigned rear, double out[2])
 
 static char detail_of[128];
 
-/* Somebody who talks on and on: words of 200 ms (a tone of 200 Hz, its
-   samples numbered by the words) with 100 ms of quiet between them. */
+/* Repeat a 200 ms word followed by 100 ms of silence. Each word is a
+   200 Hz tone that rises from silence and fades back to it. */
 static int16_t speech(unsigned i)
 {
     double at = i % 2400 / 1600.0;
-    return at >= 1 ? 0 : (int16_t)lrint(9000 * sin(3.14159265358979 * at) * sin(2 * 3.14159265358979 * 200 * i / 8000.0));
+    return at >= 1 ? 0 : (int16_t)lrint(9000 * sin(3.14159265358979 * at) *
+                                        sin(2 * 3.14159265358979 * 200 * i / 8000.0));
 }
 
-/* 300 ms of sound come at once, as after a stop of the program, and then
-   20 ms every 20 ms. In eight seconds the talk must be back within 120 ms
-   of the talker, but keep the 80 ms that cover a lost send, with every word
-   whole and no step in the sound that the words do not have. Then a second
-   at once with no quiet in it: it must come down as well. */
+/* Queue 420 ms at once, then add 20 ms every 20 ms. After eight seconds
+   the queue must hold 80 to 120 ms. Check that trimming pauses preserves
+   the words and introduces no abrupt steps.
+   Repeat with a full second of continuous tone to force cuts during speech. */
 static void late_talk(void)
 {
     static int16_t more[8000];
@@ -232,28 +233,28 @@ static void late_talk(void)
     sound_voice_enable(12, 0);
 }
 
-/* A minute of talk over a network that holds each send up by 0 to 100 ms:
-   80 or 100 ms of sound, 12 times a second. After the first few times at
-   most the wait is long enough, and no word breaks up, not even where the
-   pauses have been cut. */
+/* Send 80 or 100 ms of speech twelve times a second for a minute, with
+   up to 100 ms of network delay. Allow at most three mid-word breaks,
+   all in the first ten seconds. */
 static void late_batches(void)
 {
     static int16_t more[8000];
     unsigned number = 1, sent = 0, at = 0, breaks = 0, late_breaks = 0;
     route(13, 1, &front_left, NULL);
     sound_voice_enable(13, 1);
-    uint64_t start = sound_device.frame, due = 0, came = 0;
+    uint64_t start = sound_device.frame, arrival_frame = 0, send_frame = 0;
     for (unsigned ms = 0; ms < 60000; ms += 5) {
-        while (due <= sound_device.frame - start) {
-            unsigned upto = (unsigned)(came / 6 / 160 * 160);
+        while (arrival_frame <= sound_device.frame - start) {
+            /* Convert output frames to 8 kHz samples and send only whole 20 ms blocks. */
+            unsigned upto = (unsigned)(send_frame / 6 / 160 * 160);
             for (unsigned i = 0; sent < upto; ++i, ++sent) {
                 more[i] = speech(at++);
                 if (sent + 1 == upto)
                     sound_voice_feed(13, more, i + 1);
             }
             number = number * 1103515245u + 12345u;
-            came += 4000;
-            due = came + (number >> 16) % 4800;
+            send_frame += 4000;
+            arrival_frame = send_frame + (number >> 16) % 4800;
         }
         unsigned held = sound_voice_held(13);
         mix_frames(240);
@@ -361,10 +362,10 @@ static void talk_begins(void)
     sound_voice_enable(14, 0);
 }
 
-/* Two breaks with BLOCKS of 20 ms of talk between them, and then a talk that
-   ends in quiet: 20 ms longer twice and 20 ms shorter once, and once more
-   when the talk between them lasted six seconds. The next talk waits that
-   long. */
+/* Separate two mid-word breaks by BLOCKS intervals of 20 ms, then end
+   the talk in silence. Each break adds 20 ms to the lead. The quiet end
+   removes 20 ms, as does a full six seconds of uninterrupted playback.
+   Check that the next talk starts with WAITS milliseconds queued. */
 static void long_talk(unsigned talker, unsigned blocks, unsigned waits, const char *name)
 {
     static int16_t more[8000];
@@ -490,9 +491,9 @@ static void start_of_a_talk(void)
     verdict("a_break_is_over_with_60_ms", differs(left, 480 * ratio + 600, want_a, close), -1);
 }
 
-/* Three more breaks after the two above: a talk waits 100 ms longer, once
-   the last break is over. A talk that ends in quiet makes the next wait
-   20 ms shorter. */
+/* Continue talker 7 from start_of_a_talk. Three more breaks bring the
+   total to five and the lead to 220 ms. The first restart needs only
+   60 ms. Each quiet ending then removes 20 ms down to the 120 ms minimum. */
 static void wait_follows_the_breaks(void)
 {
     static const unsigned waits[7] = {60, 200, 180, 160, 140, 120, 120};
@@ -536,8 +537,8 @@ static void talk_after_a_broken_one(void)
     sound_voice_enable(8, 0);
 }
 
-/* The 1 s limit: the oldest give way (voice mail, of which nothing is ever
-   left out). */
+/* Voice mail skips the catch-up cuts but still has a one-second queue.
+   Feed 9,000 samples and check that the newest 8,000 play in order. */
 static void one_second_limit(void)
 {
     const unsigned mail = sound_voice_mail + 2;
@@ -621,7 +622,8 @@ static void moving_talker(void)
         last[0] = left[i], last[1] = right[i];
     }
     for (unsigned i = 0; i < 4; ++i)
-        most = fmax(most, 8000 * pow(10, (i == 2 ? after[2] : fmax(before[i], after[i])) / 2000.0) / sound_block_frames);
+        most = fmax(most, 8000 * pow(10, (i == 2 ? after[2] : fmax(before[i], after[i])) / 2000.0)
+                          / sound_block_frames);
     snprintf(detail_of, sizeof(detail_of), "(the steepest step %.2f)", steepest);
     check("moving_talker_glides", steepest > 0 && steepest < most, detail_of);
     check("moving_talker_arrives", fabs(last[0] - 8000 * is[0]) < 1e-6 && fabs(last[1] - 8000 * is[1]) < 1e-6, NULL);

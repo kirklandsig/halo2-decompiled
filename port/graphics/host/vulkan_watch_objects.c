@@ -1,7 +1,19 @@
-/* port/graphics/host/vulkan_watch_objects.c: the objects the program made, by kind and handle, and the order
-   of the reads and writes of each image and buffer. */
+/* port/graphics/host/vulkan_watch_objects.c: the watch tracks live objects by kind and handle.
+   Each image and buffer has a list of outstanding reads and writes. Barriers record which later
+   accesses must wait and which can see earlier writes. The watch reports conflicting accesses
+   without the required order or visibility. */
 
 #include "vulkan_watch.h"
+
+/* the stages and accesses that ../vulkan_api.h has no name for, as the port itself never uses them */
+enum
+{
+	STAGE_DRAW_INDIRECT = 0x2, STAGE_VERTEX_SHADER = 0x8, STAGE_TESSELLATION_CONTROL = 0x10,
+	STAGE_TESSELLATION_EVALUATION = 0x20, STAGE_GEOMETRY_SHADER = 0x40, STAGE_BOTTOM_OF_PIPE = 0x2000,
+	STAGE_ALL_GRAPHICS = 0x8000, STAGE_ALL_COMMANDS = 0x10000,
+	STAGE_DEPTH_TESTS = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+	ACCESS_INDIRECT_READ = 0x1, ACCESS_INDEX_READ = 0x2, ACCESS_MEMORY = 0x18000, ACCESS_ALL = 0x1ffff
+};
 
 char const *const kind_names[] = { "", "image", "view", "buffer", "memory", "framebuffer", "pass", "pipeline", "set",
 	"set pool", "module", "fence", "command buffer", "query pool", "sampler", "cache object", "set layout" };
@@ -12,19 +24,24 @@ static unsigned object_slot(int kind, uint64_t handle)
 	return (unsigned)((handle ^ handle >> 16 ^ (uint64_t)kind << 11) * 2654435761u >> 16) & 65535;
 }
 
+/* Pipeline threads create and destroy shader modules while the drawing thread records commands.
+   object_find, object_make and object_drop take watch_lock themselves. Callers hold the same
+   recursive lock across a sequence of operations on an object. */
 struct object *object_find(int kind, uint64_t handle)
 {
 	struct object *o;
-	for (o = object_table[object_slot(kind, handle)]; o; o = o->next)
-		if (o->kind == kind && o->handle == handle)
-			return o;
-	return NULL;
+	pthread_mutex_lock(&watch_lock);
+	for (o = object_table[object_slot(kind, handle)]; o && !(o->kind == kind && o->handle == handle);)
+		o = o->next;
+	pthread_mutex_unlock(&watch_lock);
+	return o;
 }
 
 struct object *object_make(int kind, uint64_t handle)
 {
 	unsigned at = object_slot(kind, handle);
 	struct object *o = calloc(1, sizeof(*o));
+	pthread_mutex_lock(&watch_lock);
 	o->kind = kind;
 	o->handle = handle;
 	o->serial = ++serials_given;
@@ -38,6 +55,7 @@ struct object *object_make(int kind, uint64_t handle)
 	}
 	if (kind == QUERIES)
 		o->query = calloc(1, 4096);
+	pthread_mutex_unlock(&watch_lock);
 	return o;
 }
 
@@ -51,6 +69,7 @@ void object_drop(int kind, uint64_t handle)
 	struct object **at = &object_table[object_slot(kind, handle)], *o;
 	if (!handle)
 		return;
+	pthread_mutex_lock(&watch_lock);
 	if (device_hangs)
 		report("%s of a device that hangs let go", kind_names[kind]);
 	while (*at && !((*at)->kind == kind && (*at)->handle == handle))
@@ -58,6 +77,7 @@ void object_drop(int kind, uint64_t handle)
 	if (!(o = *at))
 	{
 		report("destroyed twice or never made: %s", kind_names[kind]);
+		pthread_mutex_unlock(&watch_lock);
 		return;
 	}
 	if (o->used > submission_finished)
@@ -74,6 +94,7 @@ void object_drop(int kind, uint64_t handle)
 		if (o->next_followed)
 			o->next_followed->last_followed = o->last_followed;
 	}
+	pthread_mutex_unlock(&watch_lock);
 	free(o->list);
 	free(o->query);
 	free(o);
@@ -92,8 +113,7 @@ int check_there(int kind, uint64_t handle, char const *what)
 	return 0;
 }
 
-/* the same for one that an older object named: its own number must be the
-   one kept when it was named */
+/* Return the original object, or NULL if it is gone. The serial distinguishes a reused handle. */
 struct object *object_still(int kind, uint64_t handle, unsigned long serial)
 {
 	struct object *o = object_find(kind, handle);
@@ -122,27 +142,28 @@ void check_feature(int feature, char const *what)
    specification's table of supported access types) */
 static uint32_t stage_accesses(uint32_t stages)
 {
-	uint32_t a = 0x18000;                            /* MEMORY_READ, MEMORY_WRITE: any stage */
-	if (stages & 0x10000)
-		return 0x1ffff;
-	if (stages & 0x8000)
-		stages |= 0x7fe;
-	if (stages & 0x2)
-		a |= 0x1;
-	if (stages & 0x4)
-		a |= 0x6;
-	if (stages & (0x8 | 0x10 | 0x20 | 0x40 | 0x80 | 0x800))
-		a |= 0x8 | 0x20 | 0x40;
-	if (stages & 0x80)
-		a |= 0x10;
-	if (stages & 0x300)
-		a |= 0x200 | 0x400;
-	if (stages & 0x400)
-		a |= 0x80 | 0x100;
-	if (stages & 0x1000)
-		a |= 0x800 | 0x1000;
-	if (stages & 0x4000)
-		a |= 0x2000 | 0x4000;
+	uint32_t a = ACCESS_MEMORY;                      /* (any stage) */
+	if (stages & STAGE_ALL_COMMANDS)
+		return ACCESS_ALL;
+	if (stages & STAGE_ALL_GRAPHICS)
+		stages |= STAGES_GRAPHICS & ~STAGE_ALL_GRAPHICS;
+	if (stages & STAGE_DRAW_INDIRECT)
+		a |= ACCESS_INDIRECT_READ;
+	if (stages & VK_PIPELINE_STAGE_VERTEX_INPUT_BIT)
+		a |= ACCESS_INDEX_READ | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
+	if (stages & (STAGE_VERTEX_SHADER | STAGE_TESSELLATION_CONTROL | STAGE_TESSELLATION_EVALUATION |
+		STAGE_GEOMETRY_SHADER | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT))
+		a |= VK_ACCESS_UNIFORM_READ_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT;
+	if (stages & VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT)
+		a |= VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+	if (stages & STAGE_DEPTH_TESTS)
+		a |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	if (stages & VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT)
+		a |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+	if (stages & VK_PIPELINE_STAGE_TRANSFER_BIT)
+		a |= VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
+	if (stages & VK_PIPELINE_STAGE_HOST_BIT)
+		a |= VK_ACCESS_HOST_READ_BIT | VK_ACCESS_HOST_WRITE_BIT;
 	return a;
 }
 
@@ -156,17 +177,22 @@ void check_accesses(uint32_t stages, uint32_t access, char const *what)
 }
 
 /* the graphics stages in their order */
-static uint32_t const graphics_stages[] = { 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x100, 0x80, 0x200, 0x400 };
+static uint32_t const graphics_stages[] = { STAGE_DRAW_INDIRECT, VK_PIPELINE_STAGE_VERTEX_INPUT_BIT,
+	STAGE_VERTEX_SHADER, STAGE_TESSELLATION_CONTROL, STAGE_TESSELLATION_EVALUATION, STAGE_GEOMETRY_SHADER,
+	VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+	VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
+enum { GRAPHICS_STAGES = sizeof(graphics_stages) / sizeof(graphics_stages[0]) };
 
-static uint32_t stages_before(uint32_t s)       /* a source mask and what comes before it */
+/* a barrier's source stages and all that come before them */
+static uint32_t stages_before(uint32_t s)
 {
 	int i, seen = 0;
-	uint32_t m = s & ~0x1u;
-	if (s & (0x10000 | 0x2000))
+	uint32_t m = s & ~(uint32_t)VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+	if (s & (STAGE_ALL_COMMANDS | STAGE_BOTTOM_OF_PIPE))
 		return STAGES_ALL;
-	if (s & 0x8000)
+	if (s & STAGE_ALL_GRAPHICS)
 		m |= STAGES_GRAPHICS;
-	for (i = 9; i >= 0; i--)
+	for (i = GRAPHICS_STAGES - 1; i >= 0; i--)
 	{
 		seen |= (s & graphics_stages[i]) != 0;
 		if (seen)
@@ -175,15 +201,16 @@ static uint32_t stages_before(uint32_t s)       /* a source mask and what comes 
 	return m;
 }
 
+/* a barrier's destination stages and all that come after them */
 static uint32_t stages_after(uint32_t s)
 {
 	int i, seen = 0;
-	uint32_t m = s & ~0x2000u;
-	if (s & (0x10000 | 0x1))
+	uint32_t m = s & ~(uint32_t)STAGE_BOTTOM_OF_PIPE;
+	if (s & (STAGE_ALL_COMMANDS | VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT))
 		return STAGES_ALL;
-	if (s & 0x8000)
+	if (s & STAGE_ALL_GRAPHICS)
 		m |= STAGES_GRAPHICS;
-	for (i = 0; i < 10; i++)
+	for (i = 0; i < GRAPHICS_STAGES; i++)
 	{
 		seen |= (s & graphics_stages[i]) != 0;
 		if (seen)
@@ -192,12 +219,18 @@ static uint32_t stages_after(uint32_t s)
 	return m;
 }
 
-static uint32_t stages_whole(uint32_t s) { return s & 0x10000 ? STAGES_ALL : s & 0x8000 ? s | STAGES_GRAPHICS : s; }
+/* Expand ALL_COMMANDS and ALL_GRAPHICS without adding earlier or later stages. */
+static uint32_t stages_whole(uint32_t s)
+{
+	return s & STAGE_ALL_COMMANDS ? STAGES_ALL : s & STAGE_ALL_GRAPHICS ? s | STAGES_GRAPHICS : s;
+}
 
 int pass_number, in_pass;
 VkCommandBuffer frame_commands;
 int into_buffer_ahead, pass_of_frame;
 
+/* The watch sees commands in recording order, but the second buffer runs first.
+   Report any image it touches that the frame buffer already uses in this submission. */
 static void check_ahead_of_frame(struct object *o)
 {
 	if (o->kind != IMAGE)
@@ -212,16 +245,19 @@ struct object *pass_now, *framebuffer_now;
 
 static char const *stage_name(uint32_t s)
 {
-	return s & 0x1000 ? "copy" : s & 0x800 ? "compute" : s & 0x400 ? "colour output" :
-		s & 0x300 ? "depth test" : s & 0x80 ? "fragment shader" :
-		s & 0x8 ? "vertex shader" : s & 0x4000 ? "host" : "?";
+	return s & VK_PIPELINE_STAGE_TRANSFER_BIT ? "copy" : s & VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT ? "compute" :
+		s & VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT ? "colour output" : s & STAGE_DEPTH_TESTS ? "depth test" :
+		s & VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT ? "fragment shader" : s & STAGE_VERTEX_SHADER ? "vertex shader" :
+		s & VK_PIPELINE_STAGE_HOST_BIT ? "host" : "?";
 }
 
 char const *image_name(struct object *o)
 {
-	return o->kind == BUFFER ? "buffer" : o->depth ? "depth image" : o->usage & 0x10 ? "colour image" : "texture image";
+	return o->kind == BUFFER ? "buffer" : o->depth ? "depth image" :
+		o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ? "colour image" : "texture image";
 }
 
+/* Record an access. Reuse an identical entry if no barrier has yet extended its chain. */
 static void access_add(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what)
 {
@@ -231,8 +267,7 @@ static void access_add(struct object *o, uint32_t stage, uint32_t access, int wr
 	{
 		a = &o->list[i];
 		if (a->pass == (in_pass ? pass_number : 0) && a->stage == stage && a->access == access && a->write == write &&
-			a->start == start &&
-			a->end == end && !a->chain && !strcmp(a->what, what))
+			a->start == start && a->end == end && !a->chain && !strcmp(a->what, what))
 		{
 			a->submission = submission_recorded;
 			return;
@@ -255,12 +290,14 @@ static void access_add(struct object *o, uint32_t stage, uint32_t access, int wr
 	snprintf(a->what, sizeof(a->what), "%s", what);
 }
 
+/* a command reads or writes an image or the bytes of a buffer from START to END (~0 at an image: all of it) */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what)
 {
 	int i;
 	if (!o)
 		return;
+	/* it is there, and used from now on */
 	object_use(o);
 	check_in_memory(o);
 	check_ahead_of_frame(o);
@@ -268,10 +305,12 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		object_use(object_find(MEMORY, o->memory));
 	if (write)
 		o->written = 1;
-	if (memory_kind_count && o->kind == BUFFER && o->memory && stage != 0x4000)
+	/* memory that the processor sees and that is not coherent has its own two rules (check_ranges) */
+	if (memory_kind_count && o->kind == BUFFER && o->memory && stage != VK_PIPELINE_STAGE_HOST_BIT)
 	{
 		struct object *k = object_find(MEMORY, o->memory);
-		if (k && (kind_flags(k->memory_kind) & 6) == 2)
+		if (k && (kind_flags(k->memory_kind) & (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+			VK_MEMORY_PROPERTY_HOST_COHERENT_BIT)) == VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)
 		{
 			if (write)
 				k->card_wrote = 1;
@@ -279,6 +318,8 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 				report("the card reads memory that is not coherent, and what the processor wrote there was not flushed");
 		}
 	}
+	/* Check overlapping ranges where either access writes. An earlier write must be available
+	   and visible to the later stage. An earlier read need only finish before a write. */
 	for (i = 0; i < o->count; i++)
 	{
 		struct access *a = &o->list[i];
@@ -294,7 +335,7 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		if (!safe)
 			report("no order: %s, %s (%s) after %s", image_name(o), what, stage_name(stage), a->what);
 	}
-	/* a write everything before it is ordered with takes their place */
+	/* A write replaces earlier accesses whose entire range it covers. Keep those in the current pass. */
 	if (write)
 	{
 		int kept = 0;
@@ -306,8 +347,8 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 	access_add(o, stage, access, write, start, end, what);
 }
 
-/* a barrier's effect on what an object was used for; memory: its accesses made
-   available and visible too */
+/* Extend the execution order from source stages SRC to destination stages DST.
+   For a memory barrier, use access masks SA and DA to track which writes become available and visible. */
 void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, int memory)
 {
 	int i;
@@ -340,8 +381,8 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 	for (i = 0; i < o->count; i++)
 	{
 		struct access *a = &o->list[i];
-		int order_on = ((a->stage | a->chain) & s) != 0;
-		int safe = a->write ? order_on && (a->avail || ((a->stage & stages_whole(src)) && (a->access & sa))) : order_on;
+		int const ordered = ((a->stage | a->chain) & s) != 0;
+		int const safe = a->write ? ordered && (a->avail || ((a->stage & stages_whole(src)) && (a->access & sa))) : ordered;
 		if (!safe)
 			report("no order: %s, %s after %s", image_name(o), what, a->what);
 	}
@@ -355,8 +396,7 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 	o->layout = to;
 }
 
-/* the submissions up to this one are finished (a fence says so): what they
-   did can meet nothing given from now on */
+/* Retire all submissions through this number and discard their outstanding accesses. */
 void submissions_end(unsigned long submission)
 {
 	struct object *o;

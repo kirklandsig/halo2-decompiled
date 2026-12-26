@@ -1,5 +1,6 @@
-/* port/graphics/graphics_present.c: the frame the game presents: the back buffer read, the gamma ramp, the window's
-   frame and the present itself. */
+/* port/graphics/graphics_present.c: a frame's way out of the device. At the game's present the finished back buffer goes
+   to the window (port/window) and to the frame file (graphics_frame_file.c), through the brightness curve the game last
+   sent, from the memory or from the drawing backend's image. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -310,18 +311,18 @@ unsigned long port_frames_kept_back(void)
 	return port_present_kept_back;
 }
 
-/* the present of a frame left out: the frame file and the
-   window have nothing new. The last drawn frame's copy goes on to them as
-   soon as the host device has finished it (asked with no wait); the
-   software path's queue does not say what it has finished, so its copy
-   goes at the eighth such present, and a copy still out at the next
-   drawn frame's present goes there first (below) */
+/* the present of a frame left out: nothing new for the frame file and the
+   window, but the last drawn frame's copy may still be on its way. The
+   drawing backend's goes to both as soon as the host device has finished it
+   (asked with no wait). The software path's queue does not say what it has
+   finished: its copy for the file goes at the eighth such present, and the
+   window's at the next drawn frame's (port_window_frame_queued) */
 static void port_target_present_left_out(void)
 {
 	struct port_target target;
 	port_presents_left_out++;
-	/* what this frame drew into the targets the game keeps
-	   goes to the host device now */
+	/* what this frame drew into the targets the game keeps goes to the
+	   host device now */
 	if (port_vulkan_on())
 		port_vulkan_give();
 	port_target_window_answer();

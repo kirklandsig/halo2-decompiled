@@ -1,5 +1,6 @@
-/* Shared by the two native links only. Nothing in this record is given
-   to the game. The lock and the message survive the low link. */
+/* The host and the game image share one session. The host keeps
+   the session alive so it can read the final status and log after
+   unloading the image. */
 #ifndef PORT_APP_INTERNAL_H
 #define PORT_APP_INTERNAL_H
 #include "app.h"
@@ -21,7 +22,7 @@ struct port_pad_slot
 
 struct port_session
 {
-	pthread_mutex_t lock;
+	pthread_mutex_t lock; /* Progress, pause and stop requests, clocks and log. */
 	pthread_cond_t changed;
 	struct port_progress progress;
 	int pause, stop, worker_failed;
@@ -32,7 +33,7 @@ struct port_session
 	char **settings;
 #if defined(__ANDROID__) || defined(PORT_ANDROID_TEST)
 	port_show *show;
-	pthread_mutex_t input;
+	pthread_mutex_t input; /* Pads, motors and taps during films. */
 	struct port_pad_slot pads[4];
 	int film, tap;
 #endif

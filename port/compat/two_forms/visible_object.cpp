@@ -1,6 +1,7 @@
-// port/compat/two_forms/visible_object.cpp: an object about to be drawn, visibility_submit_object.
-// @part a agree: an object to be drawn, but for its kind
-// @part b differ: that object's kind
+// Compare the render request for an object without a depth group. Check the
+// depth group type separately because the console code can leave it unset.
+// @part a agree: the render request apart from its depth group type
+// @part b differ: the depth group type
 
 #include "../../../src/visible_object_submit.cpp"
 #include "numbers.h"
@@ -22,7 +23,7 @@ void object_get_distance_fades(long, real distance, byte *level, byte *other)
 	*other = 0;
 }
 
-/* an object with one part, that neither fades nor is hidden */
+/* One model with no overlays. */
 void object_render_batch_prepare(bool, long, long, real, real, s_object_render_batch *batch, point3f const *, bool)
 {
 	batch->model_count = 1;

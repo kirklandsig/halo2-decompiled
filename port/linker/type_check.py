@@ -1,5 +1,6 @@
-"""Do the files agree on each global's type, and on each function's calling convention and result? The port's compiler says so
-itself, as the console's did: the names it gives carry both (type-clashes.tsv). A Linux name carries neither."""
+"""Report disagreements between object files in type-clashes.tsv.
+Microsoft symbol names encode global types, function return types and calling conventions.
+The check runs only for links that use those names."""
 
 import collections
 import re
@@ -7,11 +8,12 @@ import re
 from .names import MS_DATA_RE, linux_key, ms_name_parts
 from .objects import STRONG_TYPES, UNDEF_TYPES, WEAK_TYPES
 
-Use = collections.namedtuple("Use", "type size site what source")       # one object's use of a name, as its file has it
+# site is the declaration or definition's file and line. source is the file compiled into the object that uses it.
+Use = collections.namedtuple("Use", "type size site what source")
 
 
 def outer_bound_free(text):
-    """A type with its outermost array bound removed: a difference only there is one symbol on the console too."""
+    """Replace the outer bound with [] so global_clash can report bound differences separately from type differences."""
     return re.sub(r"\[(\d*)\]((?:\[\d*\])*)$", r"[]\2", text, count=1)
 
 
@@ -48,8 +50,8 @@ def global_clash(uses):
 
 
 def function_clashes(link):
-    """[(a function's name and parameters, what differs, [Use])] of those that two files name with another calling convention
-    or result."""
+    """Group Microsoft signatures by the function name, parameters and method const qualifier that Linux keeps.
+    For each group with multiple signatures, return (Linux key, what differs, list of uses)."""
     named = collections.defaultdict(lambda: collections.defaultdict(dict))
     for obj, symbols in link.tables.items():
         for mangled, kind, size in symbols:
@@ -65,16 +67,18 @@ def function_clashes(link):
         if len(forms) > 1:
             uses = [Use(plain, None, function_site(link.index, re.sub(r"\(.*$", "", key), source, what), what, source)
                     for plain, sources in sorted(forms.items()) for source, what in sorted(sources.items())]
-            same = len(set(re.sub(r"__\w+call ", "", plain) for plain in forms)) == 1
-            clashes.append((key, "function: " + ("convention" if same else "return type or convention"), uses))
+            convention_only = len(set(re.sub(r"__\w+call ", "", plain) for plain in forms)) == 1
+            clashes.append((key, "function: " + ("convention" if convention_only else "return type or convention"), uses))
     return clashes
 
 
 def function_site(index, name, source, what):
-    """The place in a file of its definition or declaration of a function, or of a header's inline definition."""
+    """Find the function's file and line, preferring a definition in the source over a declaration there.
+    For a definition, also try headers. Line 0 means the search found no location."""
     ident = name.split("::")[-1]
-    line = next((d.line for d in index.defs.get(name, []) + index.defs.get(ident, []) if d.file == source and d.kind == "function"),
-                0) or next((l for file, l, _ in index.decls.get(ident, ()) if file == source), 0)
+    line = next((d.line for d in index.defs.get(name, []) + index.defs.get(ident, [])
+                 if d.file == source and d.kind == "function"), 0) or \
+        next((l for file, l, _ in index.decls.get(ident, ()) if file == source), 0)
     if not line and what != "declaration":
         for d in index.defs.get(name, []):
             if d.file.endswith(".h"):
@@ -97,7 +101,8 @@ def list_type_clashes(link):
         places = collections.OrderedDict()
         for use in uses:
             places.setdefault((use.type, use.what, use.site), set()).add(use.source)
-        rows += [(name, what, *place, ", ".join(sorted(sources)[:4]) + (" (+%d)" % (len(sources) - 4) if len(sources) > 4 else ""))
+        rows += [(name, what, *place,
+                  ", ".join(sorted(sources)[:4]) + (" (+%d)" % (len(sources) - 4) if len(sources) > 4 else ""))
                  for place, sources in places.items()]
     link.list(path.name, ("symbol", "kind", "type", "defines", "site", "objects"), rows)
     kinds = collections.Counter(what for _, what, _ in clashes)

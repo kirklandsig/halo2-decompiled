@@ -1,5 +1,6 @@
-/* Linux calls made by game objects in the tests alone. The last argument
-   points to the values the caller would have put in registers on Linux. */
+/* Adapt variadic calls from game tests to the host. arm64.py packs the
+   extra arguments in memory and passes their address as the last argument.
+   Each pointer in that list occupies four bytes. */
 #include <fcntl.h>
 #include <stdint.h>
 #include <stddef.h>

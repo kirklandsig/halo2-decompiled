@@ -1,14 +1,10 @@
-"""port/online/whole_game.py: what the tests of the whole game share: building
-a test into the game in place of the port's start-up, starting the copies, and
-the maps they play.
+"""Build and run copies of the game for the online tests.
 
-A test's source is a file of this folder (system_link_test.cpp and others). It
-is compiled with the very command port/link.py built the game's files with, and
-linked with link.py's own link command, so the program is the player's game but
-for its first function. system_link_test_host.c is its host side.
+Each test replaces the port's start-up object with a C++ file from this
+folder and its host code, system_link_test_host.c. The build takes its
+compiler and linker commands from port/link.py's logs.
 
-port/test_settings.py's rule holds for every script that uses this module: it
-calls test_settings.own first."""
+Test scripts should call test_settings.own first (port/test_settings.py)."""
 import os
 import random
 import shutil
@@ -52,8 +48,8 @@ class Steps:
         self.only_failures, self.log = only_failures, []
 
     def __call__(self, name, command, **more):
-        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"), capture_output=True, text=True,
-                           errors="replace", **more)
+        p = subprocess.run(command, cwd=ROOT, env=dict(os.environ, LC_ALL="C", LANG="C"),
+                           capture_output=True, text=True, errors="replace", **more)
         self.log.append("$ " + " ".join(command) + "\n" + p.stdout + p.stderr)
         if p.returncode or not self.only_failures:
             print("%s: exit %d" % (name, p.returncode))
@@ -66,12 +62,13 @@ class Steps:
 
 
 def link_the_game(tag, jobs, reuse, image, windows, step, link_args):
-    """link.py's build of TAG with the native networking, unless reuse finds
-    its image there: whether there is one."""
+    """Build tag with native networking, or reuse its image if requested.
+    Return True if the image is ready."""
     if reuse and os.path.exists(image):
         return True
     options = ["--online-native"] + (["--windows"] if windows else [])
-    p = step("port/link.py " + " ".join(options), [sys.executable, "port/link.py", "--tag", tag, "--compiler", "clang"] +
+    p = step("port/link.py " + " ".join(options),
+             [sys.executable, "port/link.py", "--tag", tag, "--compiler", "clang"] +
              options + ["--jobs", jobs] + list(link_args))
     if p.returncode or not os.path.exists(image):
         print(p.stdout[-3000:] + p.stderr[-3000:])
@@ -86,12 +83,11 @@ def fresh_folder(folder):
 
 
 def compile_test(name, command, source, obj, step):
-    """The test, by the command one of the game's files was compiled with, up to
-    its "-c": whether it compiles with no warning of its own (the game's headers
-    warn too, and build.log keeps that)."""
+    """Compile source with the game's flags and warnings enabled. Fail on
+    diagnostics from the test itself. Header warnings stay in build.log."""
     own_file = os.path.relpath(os.path.join(HERE, source), ROOT)
-    # without -w, so the test's own warnings show
-    p = step(name, [w for w in command[:command.index("-c")] if w != "-w"] + ["-Wall", "-Wextra", "-c", "-o", obj, own_file])
+    p = step(name, [w for w in command[:command.index("-c")] if w != "-w"] +
+             ["-Wall", "-Wextra", "-c", "-o", obj, own_file])
     own = [line for line in p.stderr.splitlines() if line.startswith(own_file + ":")]
     if p.returncode or own:
         print("\n".join(own) if own else p.stderr[-4000:])
@@ -109,8 +105,8 @@ def compile_host_side(name, command, obj, step):
 
 
 def without_start_up(rsp, is_start_up):
-    """The objects that a link's response file names, less the port's start-up
-    object, and where that one was; None when it is not there once."""
+    """Return (remaining objects, index of the removed start-up object).
+    Return None unless the response file contains exactly one start-up object."""
     with open(os.path.join(ROOT, rsp)) as f:
         objects = [line for line in f.read().split("\n") if line.strip()]
     places = [i for i, o in enumerate(objects) if is_start_up(o)]
@@ -140,7 +136,8 @@ def rename_as_the_link(out, obj, renamed, step):
     rename = os.path.splitext(obj)[0] + ".map"
     with open(rename, "w") as f:
         f.write("".join("%s %s\n" % (n, n.replace("@", char)) for n in names))
-    return step("rename (%d names)" % len(names), ["objcopy", "--redefine-syms=" + rename, obj, renamed]).returncode == 0
+    return step("rename (%d names)" % len(names),
+                ["objcopy", "--redefine-syms=" + rename, obj, renamed]).returncode == 0
 
 
 def build_program(tag, jobs, reuse, source, work, step, link_args=()):
@@ -157,8 +154,10 @@ def build_program(tag, jobs, reuse, source, work, step, link_args=()):
     if "-c" not in command or NATIVE_FLAG not in command:
         print("link.py's log %s does not hold a native compile command" % COMMAND_LOG)
         return None
-    obj, renamed, host_obj = (os.path.join(work, name) for name in (base + ".o", base + ".renamed.o", "system_link_test_host.o"))
-    if not (compile_test("compile " + source, command, source, obj, step) and rename_as_the_link(out, obj, renamed, step) and
+    obj, renamed, host_obj = (os.path.join(work, name) for name in
+                              (base + ".o", base + ".renamed.o", "system_link_test_host.o"))
+    if not (compile_test("compile " + source, command, source, obj, step) and
+            rename_as_the_link(out, obj, renamed, step) and
             compile_host_side("compile %s (host)" % HOST_SOURCE, RUNTIME_CC + [NATIVE_FLAG], host_obj, step)):
         return None
     with open(os.path.join(out, "run-link.log")) as f:
@@ -172,7 +171,8 @@ def build_program(tag, jobs, reuse, source, work, step, link_args=()):
     if kept is None:
         return None
     rsp, exe, i = write_objects(work, kept[0]), os.path.join(work, base), words.index("-o")
-    p = step("link " + base, words[:i] + ["-o", exe, renamed, host_obj] + [("@" + rsp) if w == rsp_word else w for w in words[i + 2:]])
+    p = step("link " + base, words[:i] + ["-o", exe, renamed, host_obj] +
+             [("@" + rsp) if w == rsp_word else w for w in words[i + 2:]])
     missing = sorted(set(line.split("undefined reference to ")[1].strip("`'")
                          for line in p.stderr.splitlines() if "undefined reference to " in line))
     if p.returncode or not os.path.exists(exe) or missing:
@@ -187,16 +187,16 @@ def lld_names(text, what):
 
 
 def windows_link_is_whole(p, exe, image_log):
-    """Whether a link of lld-link's made the program with no name missing or
-    defined twice that the image's own link does not report too (a host object
-    that imports a system call the game's objects define would be one)."""
+    """True if lld-link produced the executable and reported no undefined
+    or duplicate symbols beyond those in the game's own link log."""
     text = p.stdout + p.stderr
     try:
         with open(image_log, errors="replace") as f:
             image_text = f.read()
     except OSError:
         image_text = ""
-    missing, twice = (sorted(lld_names(text, what) - lld_names(image_text, what)) for what in ("undefined symbol:", "duplicate symbol:"))
+    missing, twice = (sorted(lld_names(text, what) - lld_names(image_text, what))
+                      for what in ("undefined symbol:", "duplicate symbol:"))
     if p.returncode or not os.path.exists(exe) or missing or twice:
         print("missing names, beyond the image's own link: %s" % ", ".join(missing[:20]) if missing else
               "defined twice, beyond the image's own link: %s" % ", ".join(twice[:20]) if twice else text[-3000:])
@@ -228,12 +228,14 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
         print("link.py's %s holds no native compile command for %s" % (WINDOWS_COMMAND_LOG, native))
         return None
     obj, host_obj = os.path.join(work, base + ".obj"), os.path.join(work, "system_link_test_host.obj")
-    host_cc = [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + ["-I" + probe.WINDOWS_HOST_HEADERS, NATIVE_FLAG, "-Wall", "-Wextra"]
+    host_cc = [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + [
+        "-I" + probe.WINDOWS_HOST_HEADERS, NATIVE_FLAG, "-Wall", "-Wextra"]
     if not (compile_test("compile %s (Windows)" % source, command, source, obj, step) and
             compile_host_side("compile %s (Windows host)" % HOST_SOURCE, host_cc, host_obj, step)):
         return None
-    # the image by its real path (a tree may reach its build folder through a link)
-    links = [w for w in commands if any(x.startswith("/OUT:") and os.path.realpath(x[5:]) == os.path.realpath(image) for x in w)]
+    # Match the image by real path because the build folder may be a symbolic link.
+    links = [w for w in commands if any(x.startswith("/OUT:") and
+                                         os.path.realpath(x[5:]) == os.path.realpath(image) for x in w)]
     rsp_word = next((x for x in links[-1] if x.startswith("@")), None) if links else None
     if rsp_word is None:
         print("link.py's %s holds no link command for %s" % (WINDOWS_COMMAND_LOG, os.path.basename(image)))
@@ -244,7 +246,9 @@ def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt"
     objects, at = kept
     objects[at:at] = ['"%s"' % obj, '"%s"' % host_obj]
     exe = os.path.join(work, base + ".exe")
-    ours = {"/OUT:": "/OUT:" + exe, "/MAP:": "/MAP:" + os.path.splitext(exe)[0] + ".map", rsp_word: "@" + write_objects(work, objects)}
+    ours = {"/OUT:": "/OUT:" + exe,
+            "/MAP:": "/MAP:" + os.path.splitext(exe)[0] + ".map",
+            rsp_word: "@" + write_objects(work, objects)}
     p = step("link %s.exe" % base, [ours.get(w if w == rsp_word else w[:5], w) for w in links[-1]])
     return exe if windows_link_is_whole(p, exe, os.path.join(out, "windows", "link-%s.log" % library)) else None
 
@@ -263,8 +267,8 @@ def build_quietly(args, work, test, source, windows=False):
 # ---------------------------------------------------------------- the copies
 
 def free_base(taken):
-    """A port base whose game ports (1000 to 1006, and the port's QoS port
-    1002) are free for UDP on this machine."""
+    """Choose a base outside taken with UDP ports base + 1000 through
+    base + 1006 free, including base + 1002 for QoS."""
     def is_free(port):
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
             try:
@@ -281,10 +285,11 @@ def free_base(taken):
 
 
 def copy_environment(folder, *kept):
-    """The environment of a copy whose output and drives are in FOLDER: none of
-    the port's settings but these KEPT ones, no display and no gamepad of the host's."""
+    """Give the copy its own drives under folder/root and disable host gamepads.
+    Preserve the named settings when filtering the environment."""
     env = {k: v for k, v in os.environ.items()
-           if k in kept or not k.startswith(("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")) and k not in ("DISPLAY", "WAYLAND_DISPLAY")}
+           if k in kept or not k.startswith(("PORT_ONLINE", "PORT_TEST", "HALO2_PORT_")) and
+           k not in ("DISPLAY", "WAYLAND_DISPLAY")}
     env.update(LC_ALL="C", HALO2_PORT_ROOT=os.path.join(folder, "root"), HALO2_PORT_GAMEPADS="0")
     return env
 
@@ -326,10 +331,9 @@ def windows_path(path):
 
 
 def wine_command():
-    """(Wine's command and the function that turns the host's address
-    randomisation off in the child, None), or (None, None, why not): only a
-    prefix that needs no update (the probe's wine_ready: no wineboot is
-    ever started here)."""
+    """Return (Wine command, optional child setup function, None), or
+    (None, None, reason). The setup function disables address randomisation.
+    wine_ready requires an existing prefix that needs no update."""
     probe = load_probe(ROOT)
     wine, why_not = probe.wine_ready() if probe and hasattr(probe, "wine_ready") else (None, "no port/probe.py")
     if not wine:
@@ -360,12 +364,12 @@ def describe_windows_status(code):
 # ---------------------------------------------------------------- the maps
 
 def multiplayer_maps(folder):
-    """The map files in folder, by name, that are neither one of the maps
-    the game's source names itself (the main menu and the two shared maps)
-    nor a campaign level (their names begin with a digit)."""
+    """Return map names without extensions, in filename order. Keep names
+    beginning with a letter and exclude the menu and both shared maps."""
     own = ("mainmenu", "shared", "single_player_shared")
     names = (os.path.splitext(name) for name in sorted(os.listdir(folder)))
-    return [stem for stem, extension in names if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha()]
+    return [stem for stem, extension in names
+            if extension.lower() == ".map" and stem.lower() not in own and stem[:1].isalpha()]
 
 
 def first_multiplayer_map(folder):

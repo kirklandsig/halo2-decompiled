@@ -1,13 +1,13 @@
 #!/bin/sh
-# The films' picture and sound decoders, plus WMA v2 for Android.
+# Build FFmpeg's libavcodec and libavutil for Bink films.
+# The Android build also decodes WMA v2 music.
 # For Android set NDK to the root of the NDK for Linux.
 #
 #   film_decoder_build.sh windows|linux|android SOURCE.tar.xz WORK OUT [--jobs N]
 #
-# SOURCE.tar.xz is FFmpeg's release archive, as downloaded and checked by
-# whoever runs this; WORK is a folder that is new or empty (the source is
-# unpacked and built there); OUT gets the two libraries under the names the
-# program looks for, FFmpeg's licence text and a note of how they were made.
+# Download and verify FFmpeg's release archive before running this script.
+# WORK must be new or empty. It holds the source, build and staged installation.
+# OUT receives the two libraries, FFmpeg's licence text and the build details.
 #
 # Nothing is fetched and nothing is installed.  Only parts under the LGPL,
 # version 2.1 or later, are built: the script stops if the source's own
@@ -27,7 +27,11 @@ shift 4
 jobs=2
 while [ $# -gt 0 ]; do
     case $1 in
-        --jobs) [ $# -ge 2 ] || stop "--jobs needs a number"; jobs=$2; shift 2 ;;
+        --jobs)
+            [ $# -ge 2 ] || stop "--jobs needs a number";
+            jobs=$2;
+            shift 2
+            ;;
         *) stop "unknown argument: $1" ;;
     esac
 done
@@ -59,8 +63,7 @@ done
 [ -z "$missing" ] || stop "these programs are not installed:$missing"
 [ -f "$archive" ] || stop "the source archive is not there: $archive"
 
-# The x86 assembly needs nasm; without it the C forms are built,
-# which are slower and give the same pictures and sound.
+# Disable x86 assembly when nasm is missing. Android uses AArch64 assembly.
 if [ "$target" = android ]; then
     assembly=
     assembly_note="with AArch64 assembly"
@@ -86,8 +89,9 @@ tar -xJf "$archive" -C "$work/source" --strip-components=1
 [ -x "$work/source/configure" ] || stop "the archive holds no configure script"
 [ -f "$work/source/COPYING.LGPLv2.1" ] || stop "the archive holds no LGPL text"
 
-# Enable only the decoders and their two shared libraries. FFmpeg records
-# the configure arguments, so use a fixed prefix and stage with DESTDIR.
+# Collect the configure arguments in "$@" for the build and film-decoder.txt.
+# FFmpeg records the prefix in the libraries. A fixed prefix and DESTDIR
+# keep the work folder's name out of them.
 set -- \
     --prefix="$prefix_folder" \
     --disable-everything \
@@ -164,11 +168,11 @@ make -C "$work/build" install DESTDIR="$work/install" > "$work/build/install.out
 }
 
 # On the desktop the file names include each library's major version.
-number() {
+major_version() {
     sed -n "s/^#define $2  *\\([0-9][0-9]*\\).*/\\1/p" "$work/source/$1" | head -n 1
 }
-codec=$(number libavcodec/version_major.h LIBAVCODEC_VERSION_MAJOR)
-util=$(number libavutil/version.h LIBAVUTIL_VERSION_MAJOR)
+codec=$(major_version libavcodec/version_major.h LIBAVCODEC_VERSION_MAJOR)
+util=$(major_version libavutil/version.h LIBAVUTIL_VERSION_MAJOR)
 [ -n "$codec" ] && [ -n "$util" ] || stop "the source does not say its libraries' numbers"
 
 case $target in
@@ -176,9 +180,8 @@ case $target in
         codec_file=avcodec-$codec.dll
         util_file=avutil-$util.dll
         cp "$installed/bin/$codec_file" "$installed/bin/$util_file" "$out/"
-        # Each of the two may ask only for the other and for Windows' own
-        # files; a file of the compiler's would be missing on the player's
-        # machine.
+        # Allow only Windows DLLs and the bundled avutil DLL.
+        # The player may have none of the compiler's runtime DLLs.
         for file in "$codec_file" "$util_file"; do
             needs=$("${prefix}objdump" -p "$out/$file" | sed -n 's/^[[:space:]]*DLL Name: //p' | tr 'A-Z' 'a-z')
             for need in $needs; do

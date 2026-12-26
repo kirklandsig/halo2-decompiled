@@ -1,6 +1,6 @@
-/* port/graphics/graphics_draw_internal.h: the primitive being given, which the immediate calls
-   (graphics_draw.c), the push buffer's words (graphics_push.c) and the vertex streams
-   (graphics_streams.c) put vertices into, and the table of attributes the last two read by. */
+/* port/graphics/graphics_draw_internal.h: the vertex buffer shared by immediate draws
+   (graphics_draw.c), push buffer commands (graphics_push.c) and vertex streams
+   (graphics_streams.c). The last two also share the attribute table and decoder. */
 #ifndef PORT_GRAPHICS_DRAW_INTERNAL_H
 #define PORT_GRAPHICS_DRAW_INTERNAL_H
 
@@ -8,16 +8,17 @@
 
 #include "graphics_vertex.h"
 
-/* the vertices of the primitive being given, after the vertex stage, and how many there is room for */
+/* The current draw's vertex program outputs and the buffer's capacity in vertices. */
 extern struct port_vertex_out *port_draw_vertices;
 extern unsigned port_draw_room;
-/* room for count vertices, kept from draw to draw; 0 where there is none (the vertices kept so far
-   stay as they are) */
+
+/* Ensure room for count vertices. The buffer survives between draws.
+   Return 0 on failure, leaving existing vertices intact. */
 int port_draw_room_for(unsigned count);
 void port_draw_begin(D3DPRIMITIVETYPE primitive);
 void port_draw_end(void);
-/* a vertex ends between begin and end: it goes through the vertex program with the registers as
-   they are */
+/* Finish a vertex using the current registers. The vertex program can run
+   immediately or on a block of saved registers. */
 void port_vertex_end(void);
 
 /* the game's attribute entry (vertex_shader_build_inputs's output) */
@@ -41,7 +42,7 @@ enum
 	PORT_ATTRIBUTE_SIGNED = 1,     /* shorts, each a fraction of 32767 */
 	PORT_ATTRIBUTE_FLOATS = 2,
 	PORT_ATTRIBUTE_BYTES = 4,      /* each a fraction of 255 */
-	PORT_ATTRIBUTE_SHORTS = 5,     /* as they are */
+	PORT_ATTRIBUTE_SHORTS = 5,     /* signed shorts converted to floats without scaling */
 	PORT_ATTRIBUTE_PACKED = 6      /* three signed parts of one word, of 11, 11 and 10 bits */
 };
 
@@ -52,9 +53,9 @@ static inline float port_packed_part(DWORD value, int shift, int bits)
 	return (float)part / (float)((1 << (bits - 1)) - 1);
 }
 
-/* An attribute's bytes as a register's four parts, those it does not give 0, 0, 0 and 1; 0 for a type
-   the device does not know. The plain way, a part at a time: a draw from the streams reads its
-   attributes faster (graphics_streams.c) and is checked against this */
+/* Decode one attribute into a register. Missing parts keep their defaults
+   from (0, 0, 0, 1). Return 0 for an unknown type.
+   graphics_streams.c checks its faster readers against this one. */
 static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, float value[4])
 {
 	unsigned k;
@@ -98,8 +99,11 @@ static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, fl
 	return 1;
 }
 
-/* where the reading of the push buffer goes on (graphics_push.c) */
+/* The next unread word in the push buffer (graphics_push.c). */
 extern DWORD *port_push_read;
+
+/* The game can mix push buffer commands with immediate calls. Run pending
+   commands before the next vertex data call or the end of the draw. */
 static inline void port_push_catch_up(void)
 {
 	struct port_device_words const *device = port_device_words();

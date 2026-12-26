@@ -1,46 +1,50 @@
-/* port/graphics/vulkan/lost_card.h: a card that is lost, hangs or runs out of memory: let go, opened again; the backend's end */
+/* port/graphics/vulkan/lost_card.h: a card that is lost, hangs or runs out of
+   memory: what was made on it goes, and a card is opened again. And the backend's
+   own end, as the program ends.
 
-/* ---- a lost device ----
+   Lost. A driver that is updated or started again, a PC that slept, a card that
+   hung or was taken away: the driver's calls then say that the device is lost, and
+   nothing made on it can be used again. The call that hears of it says so in the
+   log (port_vk_broke), and the software path draws the rest of the frame, which is
+   not shown (graphics_present.c). At the end of that frame's present, where no call
+   of the backend is under way, everything made on the device goes (port_vk_release)
+   and the device is opened again as at the start (port_vulkan_again). Textures and
+   targets are filled from the game's memory again as draws need them, and the
+   pipelines are made from the shapes' list. What only the card held is lost: a
+   target that is drawn in every frame is whole at the next one, but one the game
+   drew once and only reads after that has what its memory held before the draw.
 
-   A driver that is updated or started again, a PC that slept, a card that hung or was taken away:
-   the host's calls then say that the device is lost, and nothing made on it can be used again.
+   Which card, and when. A driver that is not there yet is asked for again after 1,
+   2, 4, 8 and then every 15 seconds, for as long as the game runs.
 
-   The call that hears of it says so in the log, and the software path draws the draws that follow,
-   as after any failure. At the end of that frame's present, where no call of the backend is under
-   way, everything made on the lost device goes (port_vk_release) and the device is opened again as
-   at the start: the next frame is drawn by it, with every texture and target filled from the game's
-   memory when a draw first needs it, and the pipelines made from the shapes' list
-   (port_vk_shapes_begin). A driver that is not there yet is asked for again after 1, 2, 4, 8 and
-   then every 15 seconds, for as long as the game runs.
-
-   - For the first ten seconds only the device that was lost is taken, so that a card whose driver is
-     just being replaced does not lose its place to a slower one.
-   - After that another card may draw. The first one is still asked for, every 15 seconds and after five
-     minutes once a minute; once it can be opened the images go to the memory and it draws again. Should
-     it be lost again within a minute, or not open after all, the other one keeps its place.
+   - For the first ten seconds only the card that was lost is taken, so that one
+     whose driver is just being replaced does not lose its place to a slower one.
+   - After that another card may draw. The first one is still asked for, every 15
+     seconds and after five minutes once a minute. Once it can be opened the images
+     go to the memory and it draws again. Where it is lost again within a minute,
+     or does not open after all, the other one keeps its place.
    - A software device never takes a lost card's place.
-   - Only the first try, in the frame of the loss, is made on the game's thread. Every later one asks on
-     a thread of its own (port_vk_ask_main): an instance, its devices, and the device opened once and let
-     go take a frame's time or more.
+   - Only the first try, in the frame of the loss, is made on the game's thread.
+     Every later one asks on a thread of its own (port_vk_ask_main): an instance,
+     its devices, and one opened and let go take a frame's time or more.
 
-   What is lost is what only the device's images held. A target drawn in every frame is whole again
-   at the next one. One the game drew once and only reads after that has what its memory held before
-   the draw. The frame in which the device was lost is not shown (graphics_present.c).
+   Short of memory. That is not the end either, as another program may have filled
+   the card for a moment. What the images hold goes to the memory where it can,
+   everything on the card goes, and it is opened again two seconds later. A second
+   shortage within a minute is told to the window's watch over the addresses
+   (port_vulkan_room): with everything let go in between, it is no level left
+   behind that fills them.
 
-   A call that fails for want of memory is not the end either, as another program may have filled
-   the card for a moment: what the images hold goes to the memory where it can, everything on the
-   card goes, and it is opened again two seconds later. A shortage that comes a second time within a
-   minute is told to the window's watch over the addresses (port_vulkan_room): with everything let
-   go in between it is no level left behind that fills them.
+   Hangs. A device that does not answer (port_vk_wait_fences) is taken for a lost
+   one, but nothing of it is waited for or let go (port_vk_leave_all), and the
+   asking thread tries it before the game's does, as a driver that hangs may do so
+   in any call. The second one that hangs in a run is the last. So is the first
+   where the processor draws, as what it had stays taken and would be taken once
+   more.
 
-   A device that hangs (port_vk_wait_fences) is taken for a lost one, but nothing of it is waited
-   for or let go (port_vk_leave_all), and the game's thread does not open it again before the asking
-   thread could: a driver that hangs may do so in any call. The second one that hangs in a run is
-   the last, and so is the first where the processor draws, as what it had stays taken and would be
-   taken once more.
-
-   A device lost PORT_VK_LOSSES times, each within a minute of its opening, is given up: something
-   the port asks of it brings it down. HALO2_PORT_VULKAN_AGAIN=0 gives up at the first loss. */
+   Given up. A device lost PORT_VK_LOSSES times, each within a minute of its
+   opening, is not opened again: something the port asks of it brings it down.
+   HALO2_PORT_VULKAN_AGAIN=0 gives up at the first loss. */
 #define PORT_VK_LOSSES 5
 /* (a test's build has shorter seconds) */
 #ifndef PORT_VK_AGAIN_SECOND
@@ -51,15 +55,18 @@
 #define PORT_VK_SAME_DEVICE (10 * PORT_VK_AGAIN_SECOND)
 #define PORT_VK_AGAIN_REST (15 * PORT_VK_AGAIN_SECOND)
 #define PORT_VK_AGAIN_LONG (300 * PORT_VK_AGAIN_SECOND)      /* from then on once a minute, with another card drawing */
+/* when the device was lost, when it is tried again, when the one that draws was
+   opened (port_vk_milliseconds) */
 static long long port_vk_lost_at, port_vk_again_at, port_vk_opened_at;
-static int port_vk_losses_near, port_vk_tries;
-static unsigned long port_vk_loss_count[3];
-static int port_vk_hangs;
-/* another card draws; the first one is no good (it was opened
-   again and lost at once); when that one was lost; and whether the log has
-   said that only software is there */
-static int port_vk_on_other_card, port_vk_was_on_other_card, port_vk_first_card_bad, port_vk_software_said;
-static long long port_vk_first_lost_at;
+static int port_vk_losses_near;          /* losses in a row, each within a minute of the opening */
+static int port_vk_tries;                /* the tries to open it again since the loss */
+static unsigned long port_vk_loss_count[3];      /* devices lost, opened again, tries that failed */
+static int port_vk_hangs;                /* devices that hung in this run */
+static int port_vk_on_other_card;        /* another card draws than the one the game began with */
+static int port_vk_was_on_other_card;    /* and did until the last opening */
+static int port_vk_first_card_bad;       /* the first card came back and was no good: another one is taken first */
+static long long port_vk_first_lost_at;  /* when the first card was lost */
+static int port_vk_software_said;        /* the log has said that no card can be opened yet */
 
 static long long port_vk_milliseconds(void)
 {
@@ -68,12 +75,20 @@ static long long port_vk_milliseconds(void)
 	return now.tv_sec * 1000LL + now.tv_nsec / 1000000;
 }
 
+/* A call failed: WHAT says which, RESULT how. The backend is off from here on:
+   until a device is opened again after a loss, a shortage of memory or a hang (the
+   head of this file says when that is given up), and for good after any other
+   failure. Returns 0, for the caller to hand on */
+/* Report the failed operation named by what. Disable the backend and
+   decide whether to retry at a present. Always return 0 to the caller. */
 static int port_vk_broke(VkResult result, char const *what)
 {
 	char const *again = getenv("HALO2_PORT_VULKAN_AGAIN");
 	int asked = !(again && !strcmp(again, "0"));
 	int const short_of = result == VK_ERROR_OUT_OF_HOST_MEMORY || result == VK_ERROR_OUT_OF_DEVICE_MEMORY;
 	int const hangs = result == VK_TIMEOUT;
+	if (result == VK_ERROR_DEVICE_LOST)
+		port_vk_gone = 1;
 	if (hangs && !port_vk_hung)
 	{
 		port_vk_hangs++;
@@ -81,6 +96,7 @@ static int port_vk_broke(VkResult result, char const *what)
 	}
 	if ((result != VK_ERROR_DEVICE_LOST && !short_of && !hangs) || port_vk_lost)
 		return port_vulkan_fail(what);
+	/* the backend goes off, and the first try is timed */
 	port_vk_shapes_no_more();
 	port_vulkan_state = -1;
 	port_vk_why = what;
@@ -91,15 +107,17 @@ static int port_vk_broke(VkResult result, char const *what)
 	port_vk_loss_count[0]++;
 	port_vk_tries = hangs;           /* (the first try, on this thread, is left out) */
 	port_vk_software_said = 0;
+	/* the card the game began with is remembered, to be asked for again */
 	if (!port_vk_on_other_card)
 	{
-		/* (back for less than a minute after another card had drawn: that
-		   one from here on) */
+		/* (it was back for less than a minute after another card had drawn:
+		   that other one from here on) */
 		port_vk_first_card_bad = port_vk_first_card_bad || (port_vk_take == PORT_VK_TAKE_FIRST && port_vk_was_on_other_card &&
 			port_vk_lost_at - port_vk_opened_at < PORT_VK_LOSS_NEAR);
 		port_vk_card_first = port_vk_card_open;
 		port_vk_first_lost_at = port_vk_lost_at;
 	}
+	/* what happened, for the log */
 	if (short_of)
 		fprintf(stderr, "graphics: %s ran out of memory (%s: %s): what the game has there goes, and it is opened again\n",
 			port_vk_card_called(&port_vk_card_open), port_vulkan_name, what);
@@ -113,6 +131,7 @@ static int port_vk_broke(VkResult result, char const *what)
 	if (short_of && port_vk_processor && port_vk_losses_near > 1)
 		port_window_room_refused();
 #endif
+	/* and what follows: given up, or tried again (port_vk_lost) */
 	if (hangs && (port_vk_hangs > 1 || port_vk_processor))
 		fprintf(stderr, "graphics: the processor draws from here on, which is slow. A new start of the game tries %s again; if "
 			"it comes back, install the card's current driver\n",
@@ -131,10 +150,10 @@ static int port_vk_broke(VkResult result, char const *what)
 	return 0;
 }
 
-/* nothing is out from here on: no commands, no count awaited (a visibility
-   test whose count was still out keeps what it has: graphics_visibility.c),
-   nothing carried. The command buffers go first, with the commands of one
-   that was not given to the device: they name what is destroyed next */
+/* The command buffers go first, with commands that were never given to the card,
+   as they name what is destroyed next. From here on nothing is out: no commands,
+   no count awaited (a visibility test whose count was still out keeps the one it
+   has: graphics_visibility.c), nothing carried */
 static void port_vk_release_commands(void)
 {
 	PORT_VK_GO(vkDestroyCommandPool, port_vk_pool);
@@ -156,6 +175,7 @@ static void port_vk_release_commands(void)
 	port_vk_carry_all_busy = 0;
 }
 
+/* the textures with their blocks of memory, and the targets' images */
 static void port_vk_release_images(void)
 {
 	int i;
@@ -278,18 +298,22 @@ static void port_vk_release_device(void)
 #ifdef PORT_VK_ROOM_WATCH
 	port_window_room_driver(NULL);
 #endif
+	/* (the program may end while the game's thread has the window's question
+	   with the driver: port_vulkan_room) */
+	pthread_mutex_lock(&port_vk_room_lock);
 	PORT_VK_GO(vkFreeMemory, port_vk_room_held);
 	if (!port_vk_hung)
 		vkDestroyDevice(port_vk_device, NULL);
 	port_vk_device = NULL;
+	pthread_mutex_unlock(&port_vk_room_lock);
 	port_vk_queue = NULL;
+	port_vk_gone = 0;
 }
 
-/* everything made on the host device goes, once it has finished or is lost,
-   and what the backend knows of it is as it was before the start. What
-   stays: the settings read, the counts for the notes, the memory of the
-   program's own, the loader. (Every handle may be 0: a start that failed
-   half way ends here too.) */
+/* Everything made on the device goes, once it has finished or is lost, and what
+   the backend knows of it is as it was before the start. What stays: the settings
+   read, the counts for the notes, the program's own memory, the loader. (Any
+   handle may be 0, as a start that failed half way ends here too) */
 static void port_vk_release(void)
 {
 	if (port_vk_device)
@@ -377,7 +401,8 @@ static int port_vk_ask_card(VkPhysicalDevice physical)
 	if (count > 16)
 		count = 16;
 	vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, families);
-	for (family = 0; family < count && !((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) && families[family].queueCount);)
+	for (family = 0; family < count &&
+		!((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) && families[family].queueCount);)
 		family++;
 	if (family == count)
 		return 0;
@@ -443,7 +468,8 @@ static void *port_vk_ask_main(void *unused)
 	return NULL;
 }
 
-/* the question put; 0 when there is no thread for it */
+/* the question put: the first card, and once that was gone for ten seconds another
+   one too; 0 when there is no thread for it */
 static int port_vk_ask_begin(void)
 {
 	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;
@@ -513,7 +539,8 @@ static int port_vk_answers_wrong;
 static void port_vk_again_later(long long now, char const *why)
 {
 	port_vk_loss_count[2]++;
-	port_vk_again_at = now + (port_vk_tries < 5 ? (long long)PORT_VK_AGAIN_SECOND << (port_vk_tries - 1) : PORT_VK_AGAIN_REST);
+	port_vk_again_at = now + (port_vk_tries < 5 ?
+		(long long)PORT_VK_AGAIN_SECOND << (port_vk_tries - 1) : PORT_VK_AGAIN_REST);
 	if (port_vk_answers_wrong > 1)
 	{
 		long long const rest = (long long)PORT_VK_AGAIN_REST << (port_vk_answers_wrong > 6 ? 5 : port_vk_answers_wrong - 1);
@@ -531,11 +558,13 @@ static void port_vk_again_later(long long now, char const *why)
 	}
 }
 
-/* the device made anew: the card the game began with, or another one */
+/* The device made anew, on the game's thread between two frames: the card the
+   game began with, or another one (TAKE). Also when that first card is back while
+   another one draws: then what the other one holds is saved first */
 static void port_vk_open_again(int take)
 {
 	long long now;
-	int opened, back = !port_vk_lost;
+	int opened, back = !port_vk_lost;    /* switching back from a working replacement card */
 	/* (opening a device takes a while: the blanks of a stop) */
 	port_stop_begin();
 	/* what the software path was given meanwhile is in the memory before
@@ -563,6 +592,7 @@ static void port_vk_open_again(int take)
 		port_vk_software_said = 0;
 		port_vk_lost_at = port_vk_milliseconds();
 	}
+	/* the old device goes, the new one is opened */
 	port_vk_tries++;
 	port_vk_release();
 	port_vk_take = take;
@@ -577,8 +607,8 @@ static void port_vk_open_again(int take)
 		port_vk_opened_at = now;
 		port_vk_again_at = now + PORT_VK_AGAIN_REST;
 		port_vk_loss_count[1]++;
-		/* no texture of before is known any more, and none kept of the
-		   memory (graphics_target.h's port_memory_changes) */
+		/* every texture is new, and is compared with the memory
+		   (graphics_target.h's port_memory_changes) */
 		port_memory_changes();
 		port_vulkan_state = 1;
 		if (port_vk_on_other_card)
@@ -595,14 +625,15 @@ static void port_vk_open_again(int take)
 	else
 	{
 		port_vk_release();
+		/* it could be opened a moment ago, or answered the question, and is no
+		   good all the same: another card first, where there is one */
 		if (back)
 		{
-			/* (it could be opened a moment ago: the other one, at once) */
 			port_vk_first_card_bad = 1;
 			port_vk_on_other_card = 0;
 		}
 		else if (take == PORT_VK_TAKE_FIRST && port_vk_tries > 1 && now - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE)
-			port_vk_first_card_bad = 1;       /* (the same: another card first, where there is one) */
+			port_vk_first_card_bad = 1;
 		/* (the first try, in the frame of the loss, had no answer before it) */
 		port_vk_answers_wrong += !back && port_vk_tries > 1;
 		port_vk_again_later(now, port_vk_why);
@@ -613,14 +644,21 @@ static void port_vk_open_again(int take)
 	port_stop_end();
 }
 
+/* At the end of each present, on the game's thread (graphics_present.c). It lets
+   go what a backend that is off still has, opens a lost card again when it is time
+   to, puts the question to the asking thread and acts on its answer */
+/* The game thread calls this at the end of each present. Release a failed
+   device, start a probe when a retry is due, or act on a completed probe.
+   While a replacement card draws, only the original card needs probing. */
 void port_vulkan_again(void)
 {
 	long long const now = port_vk_lost || port_vk_on_other_card ? port_vk_milliseconds() : 0;
 	int state, answer;
 	if (__atomic_load_n(&port_vk_ending, __ATOMIC_ACQUIRE))
 		return;                          /* (the program ends on another thread) */
-	/* off for good: what it had of the host
-	   device goes (often it went off because its memory was full). One that hangs is forgotten before another is asked for */
+	/* off for good: what it had of the device goes (often it went off because
+	   the memory was full). A device that hangs is forgotten before another
+	   one is asked for */
 	if ((!port_vk_lost || port_vk_hung) && port_vulkan_state < 0 && port_vk_instance)
 	{
 		port_stop_begin();
@@ -635,7 +673,8 @@ void port_vulkan_again(void)
 		port_vk_lost = port_vk_on_other_card = 0;
 		fprintf(stderr, "graphics: the card's driver keeps a thread of the port as well: the processor draws from here on\n");
 	}
-	/* (the game's thread alone writes these) */
+	/* nothing to ask for: the first card draws, or none will any more. (The
+	   game's thread alone writes these) */
 	if (!port_vk_lost && (!port_vk_on_other_card || port_vk_first_card_bad || port_vulkan_state <= 0))
 		return;
 	if (port_vk_lost && !port_vk_tries)
@@ -655,6 +694,7 @@ void port_vulkan_again(void)
 	answer = port_vk_ask.answer;
 	if (!port_vk_lost)
 	{
+		/* another card draws meanwhile */
 		if (answer == PORT_VK_TAKE_FIRST)
 			port_vk_open_again(answer);
 		else
@@ -669,17 +709,19 @@ void port_vulkan_again(void)
 	}
 }
 
-/* when the program ends: the host device finishes and goes. A window that
-   is closed ends the program on a thread of its own while the game's goes
-   on drawing. That one has the lock nearly always, but never for long: so
-   it is waited for, two seconds at most, by the steady clock (a thread that
-   the driver keeps, or that ended with the lock, is not waited for longer).
-   Gone without the lock, the program would end with threads inside the
-   driver and commands out, while the driver's own exit handlers run. A driver
-   that draws on this PC's processor gets ten seconds: on a slow or busy PC it
-   compiles one draw's shaders for longer than two, it always comes back, and
-   its compiler crashes when the program's end takes its data from under it.
-   So it also gets them for what it was still doing when it was given up */
+/* The program's end: the card finishes, and the device goes.
+
+   A closed window ends the program on a thread of its own while the game's goes on
+   drawing. Without the backend's lock the program would end with threads inside the
+   driver and commands out, while the driver's own exit-time functions run. The
+   game's thread has the lock nearly always but never for long, so it is waited for,
+   two seconds at most, by the steady clock; a thread that the driver keeps, or that
+   ended with the lock, is left.
+
+   A driver that draws on this PC's processor gets ten seconds. On a slow or busy PC
+   it compiles one draw's shaders for longer than two, it always comes back, and its
+   compiler crashes when the program's end takes its data away. It also gets them
+   for what it was still doing when it was given up */
 #define PORT_VK_END_SECONDS 10
 static void port_vulkan_stop(void)
 {
@@ -699,9 +741,8 @@ static void port_vulkan_stop(void)
 			break;
 	}
 	port_vk_left_at_work.count = 0;
-	/* the backend went off with commands given, or with threads that make
-	   pipelines: the driver is done with both before its own exit handlers
-	   run */
+	/* (off, but with commands given or threads that make pipelines: the driver
+	   is done with both before its own exit-time functions run) */
 	if (port_vulkan_state < 0 && port_vk_instance)
 		port_vk_release();
 	if (port_vulkan_state > 0)

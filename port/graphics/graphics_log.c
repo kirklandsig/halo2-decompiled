@@ -1,4 +1,5 @@
-/* port/graphics/graphics_log.c: the device's lines in the log, each said once. */
+/* port/graphics/graphics_log.c: print device messages to standard error
+   at most once per message address. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -11,9 +12,8 @@
 
 void port_graphics_note(char const *message)
 {
-	/* each distinct message once (by its address: the callers pass literals). Under a lock, as the
-	   drawing threads and the window's have words of their own to say; with the table full one line
-	   says so and the rest stay quiet */
+	/* All threads share the table. Callers supply stable message addresses.
+	   Once the table fills, print one warning and suppress further messages. */
 	static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 	static char const *seen[PORT_NOTES_MOST];
 	static int count, full;

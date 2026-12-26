@@ -19,11 +19,9 @@ from winplay.tests.fight_worlds import (
 
 @check
 def level_vitality():
-    """The level answer reads the player's unit's body and shield and the units near it (the object headers: a unit of
-    another team, one of its own), keeps each hit with the nearest units of another team (distance, height, place) and each
-    death (a set back after its reads) with the last read before it; with the retreat, a unit whose shield falls under
-    LEVEL_SHIELD_LOW goes back along its track, stands until its shield is full and walks on, and is not killed where a unit
-    without it is; the report says so in counts and places."""
+    """The level answer reads the body and shield of the player's unit and the units near it (the object headers: a unit of
+    another team, one of its own), and keeps each hit with the nearest units of another team (distance, height, place) and each
+    death (a set back after its reads) with the last read before it; the report says so in counts and places."""
     w, lv = fire_world_run(retreat=False)
     s = lv.summary()["vitality"]
     assert w.deaths >= 1 and len(s["deaths"]) == w.deaths and s["hits"], (w.deaths, s["deaths"], len(s["hits"]))
@@ -40,45 +38,54 @@ def level_vitality():
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "death at" in text and "enemies within 5, 10, 20: 1, 1, 1" in text and \
         "(a biped, " in text and "the retreat off" in text, text
-    w2, lv2 = fire_world_run(retreat=True)
-    s2 = lv2.summary()["vitality"]
-    rts = s2["retreats"]
-    assert w2.deaths == 0 and rts and rts[0]["back"] >= retreat.LEVEL_RETREAT_MIN and \
-        rts[0]["ended"] and rts[0]["ended"].startswith("the shield is full"), (w2.deaths, rts)
-    assert [p[0] for p in w2.passed] == [9, 12], w2.passed
-    text = "\n".join(player_report.level_text(dict(lv2.summary(), rows=lv2.rows)))
+    return "%d death(s), the foe %.1f away at the last read" % (w.deaths, near[0][0])
+
+
+@check
+def level_retreat():
+    """With the retreat, a unit whose shield falls under LEVEL_SHIELD_LOW goes back along its track, stands until its shield is
+    full and walks on, and is not killed where a unit without it is. From a stand for a squad's end within an enemy's reach it
+    steps back too."""
+    w, lv = fire_world_run(retreat=True)
+    s = lv.summary()
+    went = s["vitality"]["retreats"]
+    assert w.deaths == 0 and went and went[0]["back"] >= retreat.LEVEL_RETREAT_MIN and \
+        went[0]["ended"] and went[0]["ended"].startswith("the shield is full"), (w.deaths, went)
+    assert [p[0] for p in w.passed] == [9, 12], w.passed
+    text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
     assert "retreat at" in text and "0 deaths" in text, text
-    # On a kept way the retreat goes back along, the walk then goes forward again by the places it went back by
-    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {
-        12: [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
-             [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]}}
-    w3, lv3 = fire_world_run(retreat=True, ways=way, body=0.1)
-    s3 = lv3.summary()
-    n3 = s3["way file"]["walked"]
-    assert w3.deaths == 0 and [p[0] for p in w3.passed] == [9, 12] and s3["vitality"]["retreats"] and \
-        any(n.get("again after a retreat") for n in n3), (w3.deaths, w3.passed, s3["vitality"]["retreats"], n3)
-    # the same with a way that says how each leg is made: the retreat's places go into that list too
-    w4, lv4 = fire_world_run(retreat=True, ways=dict(way, jumps={12: way["ways"][12][-1:]}), body=0.1)
-    s4 = lv4.summary()
-    assert lv4.problem is None and s4["vitality"]["retreats"] and [p[0] for p in w4.passed] == [9, 12] and \
-        any(n.get("again after a retreat") for n in s4["way file"]["walked"]), (lv4.problem, w4.passed, s4["way file"]["walked"])
-    # a stand for a squad's end within an enemy's reach: the unit steps back from there too
+
     class StoodWorld(SquadWorld):
         def read(self):
             self.reach = 3.6 if self.living_wait() else 0.0
             SquadWorld.read(self)
-    go = lambda **kw: fire_world_run(watcher=FightWatcher, kind=StoodWorld, foe_until=1e9, foe=(3.0, 4.95, 1.0),
-                                     limit=150.0, shield=0.1, body=0.05, **kw)
+
+    def stood(**kw):
+        return fire_world_run(watcher=FightWatcher, kind=StoodWorld, foe_until=1e9, foe=(3.0, 4.95, 1.0), limit=150.0,
+                              shield=0.1, body=0.05, **kw)
     with put_back():
         change(LEVEL_RETREAT_MIN=2.5)     # (its track is 3.4 long in all)
-        (stood, _), (back, lvb) = go(retreat=False), go()
-    sb = lvb.summary()["vitality"]["retreats"]
-    assert stood.deaths >= 1 and back.deaths == 0 and sb and sb[0]["answering"] is None and \
-        sb[0]["ended"].startswith("the shield is full"), (stood.deaths, back.deaths, sb, [
-            r["what"] for r in lvb.rows][-10:])
-    return "without the retreat %d death(s), the foe %.1f away at the last read; with it %d retreat(s), 0 deaths, " \
-           "volume 12 at %.0f s (the lowest body %.2f)" % (w.deaths, near[0][0], len(rts), w2.passed[-1][1],
-                                                          w2.lowest)
+        (stays, _), (back, lv) = stood(retreat=False), stood()
+    steps = lv.summary()["vitality"]["retreats"]
+    assert stays.deaths >= 1 and back.deaths == 0 and steps and steps[0]["answering"] is None and \
+        steps[0]["ended"].startswith("the shield is full"), (stays.deaths, back.deaths, steps, [r["what"] for r in lv.rows][-10:])
+    return "%d retreat(s), 0 deaths, volume 12 at %.0f s (the lowest body %.2f)" % (len(went), w.passed[-1][1], w.lowest)
+
+
+@check
+def level_retreat_way():
+    """On a kept way that the retreat goes back along, the walk then goes forward again by the places it went back by: into
+    the list that says how each leg is made too, where the way has one."""
+    places = [[3.0, 2.0, 0.0], [2.0, 3.0, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
+              [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0]]
+    way = {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {12: places}}
+    for ways in (way, dict(way, jumps={12: places[-1:]})):
+        w, lv = fire_world_run(retreat=True, ways=ways, body=0.1)
+        s = lv.summary()
+        walked = s["way file"]["walked"]
+        assert lv.problem is None and w.deaths == 0 and [p[0] for p in w.passed] == [9, 12] and s["vitality"]["retreats"] and \
+            any(n.get("again after a retreat") for n in walked), (lv.problem, w.deaths, w.passed, s["vitality"]["retreats"], walked)
+    return "forward again on a plain way and on one with a jump"
 
 
 @check
@@ -255,8 +262,8 @@ def level_look_pulls():
     w = RuleWorld([0.0, 0.0, 1.6], {}, (9,), record=False)          # (the view is the one given here)
     lv, sent = answer_of(w, RuleWatcher), []
     lv._row = lambda *args: None
-    pad = types.SimpleNamespace(drops=True, made_lines={})
-    assert lv.look_rule(50.0, pad) is not None, "the rule is not read"
+    pad = types.SimpleNamespace(made_lines={})
+    assert lv.look_rule(50.0) is not None, "the rule is not read"
     seen = types.SimpleNamespace(inverted=False, frame_time=0.03,
                                  _step=lambda pad, now, steps, note: sent.append(steps) or list(range(len(steps))))
     o = {"index": 2, "at": [5.0, 0.0, 1.0], "distance": 5.0, "body": 1.0, "shield": 0.0}
@@ -961,132 +968,143 @@ def level_no_round():
                   "%.1f" % max(first(fv)) if first(fv) else "-", max(first(ov)))
 
 
+class SightPlanner:
+    """The planner's process: every enemy asked for is hidden for the first HIDDEN looks and seen from then on; there is no way
+    anywhere."""
+    problem = None
+
+    def __init__(self, hidden):
+        self.hidden, self.looks, self.ways, self.answers = hidden, 0, [], {}
+
+    def ask(self, request):
+        n = len(self.answers) + 1
+        if "eye" in request:
+            self.looks += 1
+            self.answers[n] = {"id": n, "sees": [self.looks > self.hidden] * len(request["at"])}
+        else:
+            self.ways.append(request)
+            self.answers[n] = {"id": n, "way": None, "whole": False, "why": "no way", "seconds": 0.1}
+        return n
+
+    def answer(self, number):
+        return self.answers.get(number)
+
+    take = answer
+
+
+class AmbushPlanner(SightPlanner):
+    """SightPlanner with a way of three places to every enemy. With OUT the enemy comes out, and is seen, once the unit's
+    report says that it waits for it."""
+    def __init__(self, out):
+        super().__init__(1e9)
+        self.out, self.level = out, None
+
+    def ask(self, request):
+        n = super().ask(request)
+        if "eye" in request:
+            waits = self.level is not None and any("behind something" in r["what"] for r in self.level.rows)
+            self.answers[n]["sees"] = [self.out and waits] * len(request["at"])
+        elif "box" not in request:
+            self.answers[n].update(way=[[3.0, 3.2, 1.0, "walk"], [3.0, 5.0, 1.0, "walk"], [3.0, 6.9, 1.0, "walk"]], whole=True,
+                                   why=None, length=5.0, left=0.0)
+        return n
+
+
+def ambush_run(out, times=stands.AMBUSH_TIMES):
+    """A stand for the end of an enemy behind something: (the world, [(second, how near the enemy was)] on ways to it, the
+    seconds the way waited for it, those the wait was given up)."""
+    planner, near, begin, step = AmbushPlanner(out), [], level.LevelAnswer.__init__, level.LevelAnswer.read_vitals
+
+    def noted(self, *a, **k):
+        begin(self, *a, **k)
+        self.planner, planner.level = planner, self
+
+    def read(self, second):
+        got = step(self, second)
+        foes = [o["distance"] for o in self.others if not o["peace"]]
+        if foes and self.kept is not None and self.kept["volume"] is None:
+            near.append((second, min(foes)))
+        return got
+    with put_back():
+        level.LevelAnswer.__init__, level.LevelAnswer.read_vitals = noted, read
+        change(AMBUSH_TIMES=times)
+        w, lv = fire_world_run(watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 7.5, 1.0),
+                               shield=1.0, foe_shield=0.0, limit=200.0)
+    return w, near, *([r["run second"] for r in lv.rows if words in r["what"]] for words in (
+        "behind something: the way to it waits", "did not come out in"))
+
+
 @check
 def level_ambush():
     """A way to an enemy behind something is stopped AMBUSH_NEAR short of it and the view turned to it. One that comes out is
     fought from there; one that does not ends the way after AMBUSH_FOR seconds, AMBUSH_TIMES in all, and only then is it
     walked up to. Without the rule the first way leads on, to where it strikes."""
-    class Eyes:
-        problem, sights = None, True
-
-        def __init__(self, out):
-            self.out, self.answers, self.level = out, {}, None
-
-        def ask(self, request):
-            n = len(self.answers) + 1
-            if "eye" in request:
-                told = self.level is not None and any("behind something" in r["what"] for r in self.level.rows)
-                self.answers[n] = {"id": n, "sees": [self.out and told] * len(request["at"])}
-            else:
-                self.answers[n] = {"id": n, "way": [[3.0, 3.2, 1.0, "walk"], [3.0, 5.0, 1.0, "walk"], [3.0, 6.9, 1.0, "walk"]]
-                                   if "box" not in request else None, "whole": True, "why": None, "seconds": 0.1,
-                                   "length": 5.0, "left": 0.0}
-            return n
-
-        def answer(self, number):
-            return self.answers.get(number)
-
-        take = answer
-
-    def go(out, times=stands.AMBUSH_TIMES, limit=200.0):
-        eyes, begin, near = Eyes(out), level.LevelAnswer.__init__, []
-        step = level.LevelAnswer.read_vitals
-
-        def noted(self, *a, **k):
-            begin(self, *a, **k)
-            self.planner, eyes.level = eyes, self
-
-        def read(self, second):
-            got = step(self, second)
-            foes = [o["distance"] for o in self.others if not o["peace"]]
-            if foes and self.kept is not None and self.kept["volume"] is None:
-                near.append((second, min(foes)))
-            return got
-        with put_back():
-            level.LevelAnswer.__init__, level.LevelAnswer.read_vitals = noted, read
-            change(AMBUSH_TIMES=times)
-            w, lv = fire_world_run(watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 7.5, 1.0),
-                                   shield=1.0, foe_shield=0.0, limit=limit)
-        rows = [(r["run second"], r["what"]) for r in lv.rows]
-        return w, near, [t for t, q in rows if "behind something: the way to it waits" in q], \
-            [t for t, q in rows if "did not come out in" in q], rows
-    w, near, waits, ends, rows = go(True)
-    assert len(waits) == 1 and not ends and w.foe_gone is not None and [q[0] for q in w.passed] == [9, 12] and \
-        min(d for _, d in near) >= stands.AMBUSH_NEAR - 2.2, (waits, ends, w.foe_gone, min(near, key=lambda q: q[1]), rows[-10:])
-    w2, near2, waits2, ends2, rows2 = go(False)
-    assert len(waits2) == stands.AMBUSH_TIMES == len(ends2) and all(
-        stands.AMBUSH_FOR - 0.5 <= b - a <= stands.AMBUSH_FOR + 2.5 for a, b in zip(waits2, ends2)) and \
-        min([d for t, d in near2 if t <= ends2[-1]]) >= stands.AMBUSH_NEAR - 2.2, (waits2, ends2, rows2[-14:])
-    w3, near3, waits3, _, rows3 = go(False, times=0)
+    least = stands.AMBUSH_NEAR - 2.2
+    w, near, waits, ends = ambush_run(True)
+    came = min(d for _, d in near)
+    assert len(waits) == 1 and not ends and w.foe_gone is not None and [q[0] for q in w.passed] == [9, 12] and came >= least, (
+        waits, ends, w.foe_gone, came)
+    gone = w.foe_gone
+    _, near, waits, ends = ambush_run(False)
+    kept_off = min(d for t, d in near if t <= ends[-1])
+    assert len(waits) == stands.AMBUSH_TIMES == len(ends) and kept_off >= least and all(
+        stands.AMBUSH_FOR - 0.5 <= b - a <= stands.AMBUSH_FOR + 2.5 for a, b in zip(waits, ends)), (waits, ends, kept_off)
+    _, near, none, _ = ambush_run(False, times=0)
     # (the made-up enemy strikes from 3.6 on: the unit turns back there)
-    assert not waits3 and min(d for _, d in near3) < min(d for t, d in near2 if t <= ends2[-1]) - 0.5, (
-        waits3, min(d for _, d in near3), min(d for t, d in near2 if t <= ends2[-1]), rows3[-10:])
+    without = min(d for _, d in near)
+    assert not none and without < kept_off - 0.5, (none, without, kept_off)
     return "let come from %.1f away, gone at %.0f s; one that stays hidden: %d waits of %g s, no nearer than %.1f; without the " \
-        "rule %.1f" % (min(d for _, d in near), w.foe_gone, len(waits2), stands.AMBUSH_FOR,
-                       min(d for t, d in near2 if t <= ends2[-1]), min(d for _, d in near3))
+        "rule %.1f" % (came, gone, len(waits), stands.AMBUSH_FOR, kept_off, without)
+
+
+def sight_run(planner, high=1.0, limit=300.0):
+    """A stand for the end of an enemy HIGH up, with this planner or none."""
+    begin = level.LevelAnswer.__init__
+
+    def noted(self, *a, **k):
+        begin(self, *a, **k)
+        self.planner = planner
+    with put_back():
+        level.LevelAnswer.__init__ = noted
+        return fire_world_run(watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 6.5, high),
+                              shield=0.0, foe_shield=0.0, limit=limit)
 
 
 @check
 def level_sight():
     """An enemy behind a wall. The planner says which enemies the unit can see: one that is hidden is not fired at, and in a
     stand for a squad's end a planned way to it is asked for at once; once it is seen it is fought and the wait passes. With
-    no such planner it is fired at from the start. One well above the unit's floor is fought when the planner says it is
-    seen, and only then."""
-    class Eyes:
-        problem, sights = None, True
-
-        def __init__(self, hidden):
-            self.hidden, self.looks, self.ways, self.answers = hidden, 0, [], {}
-
-        def ask(self, request):
-            n = len(self.answers) + 1
-            if "eye" in request:
-                self.looks += 1
-                self.answers[n] = {"id": n, "sees": [self.looks > self.hidden] * len(request["at"])}
-            else:
-                self.ways.append(request)
-                self.answers[n] = {"id": n, "way": None, "whole": False, "why": "no way", "seconds": 0.1}
-            return n
-
-        def answer(self, number):
-            return self.answers.get(number)
-
-        take = answer
-
-    def go(eyes, high=1.0, limit=300.0):
-        begin = level.LevelAnswer.__init__
-
-        def noted(self, *a, **k):
-            begin(self, *a, **k)
-            self.planner = eyes
-        with put_back():
-            level.LevelAnswer.__init__ = noted
-            return fire_world_run(watcher=FightWatcher, kind=SquadWorld, foe_until=1e9, fight=True, foe=(3.0, 6.5, high),
-                                  shield=0.0, foe_shield=0.0, limit=limit)
-    first = lambda lv: min([r["run second"] for r in lv.rows if "a burst" in r["what"]] or [1e9])
-    eyes = Eyes(160)
-    (w, lv), (w2, lv2) = go(eyes), go(None)
+    no such planner it is fired at from the start."""
+    def first(lv):
+        return min([r["run second"] for r in lv.rows if "a burst" in r["what"]] or [1e9])
+    planner = SightPlanner(160)
+    (w, lv), (blind, lv2) = sight_run(planner), sight_run(None)
     got = lv.summary()["sights"]
-    assert w.foe_gone is not None and w2.foe_gone is not None and [p[0] for p in w.passed] == [9, 12], (w.foe_gone, w.passed)
-    assert first(lv) > first(lv2) + 20.0 and got[0] == eyes.looks and got[2] >= 159 and got[1] > 0, (
+    assert w.foe_gone is not None and blind.foe_gone is not None and [p[0] for p in w.passed] == [9, 12], (w.foe_gone, w.passed)
+    assert first(lv) > first(lv2) + 20.0 and got[0] == planner.looks and got[2] >= 159 and got[1] > 0, (
         first(lv), first(lv2), got)
-    hunts = [q for q in eyes.ways if "box" not in q]
-    assert hunts and hunts[0]["to"][:2] == [3.0, 6.5], eyes.ways
+    hunts = [q for q in planner.ways if "box" not in q]
+    assert hunts and hunts[0]["to"][:2] == [3.0, 6.5], planner.ways
     text = "\n".join(player_report.level_text(dict(lv.summary(), rows=lv.rows)))
     assert "which enemies the unit can see" in text, text
-    # (one at touching distance counts as seen on the unit's floor, not under it)
-    lv.sight, lv.last_second = {5: {"sees": False, "at": 9.0, "seen": -1e9}}, 10.0
+    return "hidden for %d reads: the first burst at %.0f s (%.0f s with no such answers), a planned way to it asked for %d " \
+        "times" % (got[2], first(lv), first(lv2), len(hunts))
+
+
+@check
+def level_sight_height():
+    """An enemy well above the unit's floor is fought when the planner says it is seen, and only then. One at touching distance
+    counts as seen on the unit's floor, not under it."""
+    (seen, _), (hidden, _), (untold, lv) = (sight_run(p, 4.0, 150.0) for p in (SightPlanner(0), SightPlanner(1e9), None))
+    assert seen.foe_gone is not None and hidden.foe_gone is None and untold.foe_gone is None and not lv.fights, (
+        seen.foe_gone, hidden.foe_gone, untold.foe_gone)
+    lv.planner = SightPlanner(0)
+    lv.sight, lv.last_second = {5: {"sees": False, "at": 9.0, "seen": -1e9}, 7: {"sees": True, "at": 9.5, "seen": 9.5}}, 10.0
     assert lv.in_sight({"index": 5, "distance": 1.2, "height": 0.1}) and \
         not lv.in_sight({"index": 5, "distance": 1.2, "height": -1.0}) and \
         lv.in_sight({"index": 6, "distance": 1.2, "height": -1.0})
-    lv.sight[7] = {"sees": True, "at": 9.5, "seen": 9.5}
     lv.others = [dict(o, kind=0, peace=False, body=1.0) for o in (
         {"index": 7, "distance": 3.0, "height": 3.0}, {"index": 7, "distance": 1.0, "height": 3.0},
         {"index": 7, "distance": 6.0, "height": -5.5}, {"index": 5, "distance": 3.0, "height": 3.0})]
     assert [o["distance"] for o in lv.enemies()] == [3.0], lv.enemies()
-    (w3, lv3), (w4, lv4), (w5, lv5) = (go(e, 4.0, 150.0) for e in (Eyes(0), Eyes(1e9), None))
-    assert w3.foe_gone is not None and w4.foe_gone is None and w5.foe_gone is None and not lv5.fights, (
-        w3.foe_gone, w4.foe_gone, w5.foe_gone)
-    return "hidden for %d reads: the first burst at %.0f s (%.0f s with no such answers), a planned way to it asked for %d " \
-        "times; one three higher gone at %.0f s when seen, never fought when not" % (
-            got[2], first(lv), first(lv2), len(hunts), w3.foe_gone)
+    return "one three higher gone at %.0f s when seen, never fought when not" % seen.foe_gone

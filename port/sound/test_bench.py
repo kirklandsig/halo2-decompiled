@@ -37,6 +37,7 @@ def wave_samples(path):
 
 
 def capture(program, args, directory, env, log):
+    """Run a program from OUT in DIRECTORY. Return its process result after checking for success and DONE."""
     result = subprocess.run([OUT / program, *args], cwd=directory, env=env, capture_output=True,
                             text=True, timeout=15)
     log.write(result.stdout + result.stderr)
@@ -46,7 +47,7 @@ def capture(program, args, directory, env, log):
 
 
 class Recording:
-    """A run into a wave file: the lines it printed, what it said beside them, and the file's samples"""
+    """A run's stdout lines, stderr text and interleaved wave samples. Width is the channel count."""
 
     def __init__(self, result, data, width):
         self.lines, self.said, self.width = result.stdout.splitlines(), result.stderr.strip(), width
@@ -63,7 +64,7 @@ class Recording:
 
 
 class Bench:
-    """Programs of the test on Linux, linked with the device. WindowsBench (test_windows.py) has the same calls."""
+    """Build and run Linux sound tests. WindowsBench in test_windows.py shares program, settings and start."""
     system = "linux"
     out = OUT
     outputs = ("alsa", "pulse")
@@ -97,13 +98,16 @@ class Bench:
         self.run(LINK + ["-Wl,--wrap=" + name for name in wrap] + ["-o", program, *objects, "-lpthread", "-lm", "-ldl"])
 
     def program(self, name, files=None, wrap=()):
-        """Builds NAME.c with the whole device, or with FILES of it alone. WRAP: the calls that it stands in front of"""
+        """Build NAME.c once. FILES selects device objects by stem. WRAP names calls to intercept.
+        The full build also links the runtime and wraps the calls in OBSERVED.
+        """
         if name in self.programs:
             return
         driver = self.compile(SOUND / (name + ".c"))
         if files is None:
             objects, wrap = list(self.device.values()), OBSERVED + tuple(wrap)
-        else:       # (a thread of the folder's asks the runtime for its alternate signal stack: this file of it)
+        else:
+            # Device threads get their alternate signal stacks from runtime/sse_fixup.c.
             objects = [self.device["sound_" + file] for file in files] + [self.device["runtime_sse_fixup"]]
         self.link(OUT / name, [link_objects([driver], self.nm, self.log)[driver], *objects], wrap)
         self.programs[name] = OUT / name
@@ -114,12 +118,12 @@ class Bench:
         return {name: value for name, value in every.items() if value is not None}
 
     def start(self, name, arguments, **settings):
-        """Starts a program, which goes on while others are checked"""
-        return Started([self.programs[name], *arguments], self.folder, f"{name}-{next(self.numbers)}", settings, self.settings,
-                       self.log, self.drive)
+        """Start a program in the background. Call finish() on the result to collect its output."""
+        return Started([self.programs[name], *arguments], self.folder, f"{name}-{next(self.numbers)}",
+                       settings, self.settings, self.log, self.drive)
 
     def record(self, name, arguments, channels=2, **settings):
-        """Runs a program of the device on the test clock into a wave file"""
+        """Run the program with wave output and return a Recording. The program controls the test clock."""
         wave = self.folder / (name + ".wav")
         wave.unlink(missing_ok=True)
         own = dict(settings, HALO2_PORT_SOUND_WAV=str(wave), HALO2_PORT_SOUND_CHANNELS=str(channels))

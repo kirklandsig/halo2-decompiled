@@ -172,7 +172,7 @@ WORD __stdcall htons(WORD value)
 	return (WORD)(((value & 0xff) << 8) | ((value >> 8) & 0xff));
 }
 
-#if defined(PORT_CONSOLE_SELECT) && !defined(PORT_ONLINE_NATIVE)
+#ifndef PORT_ONLINE_NATIVE
 /* the console's set: a count and the sockets */
 int __stdcall port_fd_isset(long s, fd_set *set)
 {
@@ -183,15 +183,6 @@ int __stdcall port_fd_isset(long s, fd_set *set)
 }
 
 int __stdcall select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
-{
-	(void)ignored; (void)read_set; (void)write_set; (void)error_set; (void)timeout;
-	return port_socket_error;
-}
-#endif
-
-#if defined(PORT_HOST_SELECT) && !defined(PORT_ONLINE_NATIVE)
-/* the host's sets: the game's select comes here (xtl_net.h) and fails */
-int __stdcall port_select(int ignored, fd_set *read_set, fd_set *write_set, fd_set *error_set, const struct timeval *timeout)
 {
 	(void)ignored; (void)read_set; (void)write_set; (void)error_set; (void)timeout;
 	return port_socket_error;

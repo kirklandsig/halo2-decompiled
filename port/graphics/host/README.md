@@ -29,7 +29,8 @@ folder of `port/` into the game. Nothing here is a part of the port.
 | `vulkan_watch_card.c` | the cards it plays: limits, features, formats, kinds of memory, queue families |
 | `vulkan_watch_objects.c` | the objects a program made, and the order of the reads and writes of each |
 | `vulkan_watch_memory.c` | images, buffers and the memory under them |
-| `vulkan_watch_commands.c`, `vulkan_watch_draw.c` | the recorded commands: passes, barriers, clears, copies; shaders, pipelines, sets, draws, queries |
+| `vulkan_watch_shaders.c` | shaders and pipelines, held to the rules; the finished code a driver keeps of them |
+| `vulkan_watch_commands.c`, `vulkan_watch_draw.c` | the recorded commands: passes, barriers, clears, copies; bound pipelines and sets, draws, queries |
 | `vulkan_watch_submit.c` | what is given to the card: queue, fences, command buffers |
 | `watch_bridge.c` | what a test program asks the stand-in and tells it while it runs |
 | `rules_test.c` | a program that breaks one rule a run, so that `test.py` sees each reported, and one run that keeps them all |
@@ -59,14 +60,16 @@ Each is the public specification's, and each is reported once a kind:
   that runs before the frame's on an image the frame's commands used already;
 - **life**: an object destroyed, a set written or a command buffer begun while commands not finished
   use it; an object named after it was destroyed, also where a newer one has its name (that call is
-  not passed on); what is left when the device goes; a thread still in the driver at the program's end;
+  not passed on); what is left when the device goes, or when the next one is opened; a thread that asks for
+  memory as the device goes, or is still in the driver at the program's end; something made on a device
+  after a wait for it ended without an answer;
 - **an image's content**: read when nothing was written to it, or after a change of layout gave it up;
 - **barriers and copies**: a part of an image, one part alone of a depth and stencil image, a layout
   its uses do not allow, an access its stages never make, copies past an edge;
 - **formats, features and extensions**: a use the card says a format has not, a shader's capability
   or a state the device was not opened with;
-- **memory**: mapped twice or past its end, bound where the requirements do not allow, an image and a
-  buffer nearer than the card's granularity, a resource used with none;
+- **memory**: mapped twice or past its end, bound where the requirements do not allow or in memory for
+  protected films, an image and a buffer nearer than the card's granularity, a resource used with none;
 - **counts**: samplers, allocations, sets, push constants, bindings, a compute group, a pool's room;
 - **command buffers**: given while their last commands are out, or never ended.
 
@@ -88,7 +91,7 @@ Environment variables, set by `test.py` for the runs that want them.
 | **A slow, failing or lost card** | |
 | `WATCH_LAZY=1` | every submission is held back until something waits for it |
 | `WATCH_LOCK=1` | the driver has one lock, held while it draws, as the software driver's: a view made meanwhile is reported |
-| `WATCH_SLOW=call:ms` | a wait for a fence, or the making of a pipeline, takes that much longer |
+| `WATCH_SLOW=call:ms` | a wait for a fence, the making of a pipeline or a request for memory takes that much longer |
 | `WATCH_CODE=ms` | the driver compiles: a pipeline takes that long unless its code is in the cache object given; bytes that are not this device's, and bytes asked for on the thread that draws, are reported; a line `CODE` counts them |
 | `WATCH_FAIL=call:first:count:result[,...]` | those calls fail so |
 | `WATCH_LOST=n[,n...]` | the first device is lost at its n-th submission, the next one opened at its own n-th, and so on |

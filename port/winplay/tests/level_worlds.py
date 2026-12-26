@@ -44,6 +44,12 @@ class LevelWatcher:
     def object_address(self, handle):
         return None
 
+    def named_object(self, name):
+        return None
+
+    def record(self, step, handle):
+        return None
+
     def read_at(self, address, size):
         return None
 

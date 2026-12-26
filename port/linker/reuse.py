@@ -19,8 +19,7 @@ REUSE_HEADER_GLOBS = ("include/**/*.h", "port/**/*.h", "src/**/*.h")
 INCLUDE_NAMED_RE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
 REUSE_TAG_WORD = "<tag>"            # the tag's folder in a command as --reuse compares it
 
-# the last line of the log of a file its compiler refuses for what the source says, which --reuse then takes as the answer
-# until the source, a header or the command changes
+# This line immediately precedes MADE_LINE when --reuse can keep a compiler's rejection of the source.
 REFUSED_LINE = "# --reuse: refused for its source"
 PROBE_LINE = "\n# the probe (syntax only)\n"
 # the log's last line: what the object, or the refusal, was made of (made_of)
@@ -32,9 +31,9 @@ NOT_THE_SOURCE_RE = re.compile(r"^(?:\S*/)?(?:g\+\+|gcc|clang(?:\+\+)?(?:-\d+)?|
 
 
 def refused_for_source(codes, logs, root=None):
-    """Whether a file that did not compile will fail again until its source changes: both compiles, the object's and the
-    probe's, ended as a compiler does that found errors, each names a place in the tree, and no line says that the compiler
-    was at fault."""
+    """Return whether --reuse can treat the failure as a source error.
+    Both the object compile and the syntax probe must exit with 1 and name an existing file.
+    A missing header or a compiler failure rules out reuse."""
     root = Path(root) if root is not None else ROOT
     for code, log in zip(codes, logs):
         m = ERROR_RE.search(log)
@@ -52,7 +51,7 @@ def made_before(text):
 
 
 def refused_before(text):
-    """The probe's output in a log an earlier link left for a file its compiler refused (refused_for_source), or None."""
+    """Return the syntax probe's output or None. Pass the log after made_before removes its digest line."""
     if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
         return None
     said = text[:-len(REFUSED_LINE) - 1].split(PROBE_LINE, 1)[1]
@@ -105,8 +104,8 @@ def headers_state(root=None):
 
 
 def source_files(path, own=True):
-    """[(file, the digest of its text)] of a source file and of the source files it includes by name (x.cpp, x.c, x.inl),
-    followed through theirs; None when one cannot be read. own=False leaves the file itself out."""
+    """Return (path, digest) pairs for the source and its nested quoted includes with a suffix other than .h.
+    own=False omits the source itself but still follows its includes. Return None if a file cannot be read."""
     path = Path(path)
     if not path.is_absolute():
         path = ROOT / path
@@ -159,8 +158,8 @@ def write_record(path, text, source, own=True):
 
 
 def changed_meanwhile():
-    """The files that changed since this link read them. A compiler may have read one before or after the change, so the
-    records of the objects made of it are deleted (of all, for a header), and the next link makes them again."""
+    """Return the paths that changed during the link and delete affected reuse records written by this link.
+    A changed source invalidates its own records. A change outside the recorded sources invalidates all of them."""
     changed = set(p for p, mark in list(READ.items()) if file_mark(p) != mark)
     if changed:
         sources = set(f for files in WRITTEN.values() for f in files)
@@ -236,8 +235,8 @@ def reuse_record(cmd, tag_dir, kind="", digest="", made=None):
 
 
 def reusable(obj, candidates, made, tag_dir):
-    """An object's record where it was built by one of candidates, [(command, digest)], of what is there now (made); else
-    None."""
+    """Return the existing object's record if its input digest matches made and one (command, digest) pair
+    in candidates matches the record. Otherwise return None."""
     try:
         data = json.loads(obj.with_suffix(".cmd").read_text())
         if made is None or data.get("made") != made or not obj.exists():
@@ -251,8 +250,8 @@ def reusable(obj, candidates, made, tag_dir):
 
 
 def file_mark(path):
-    """[size, time of the last change, the system's own time of it] of a file, in ns, or None. A copy or an archive sets the
-    first time back; the system's own cannot be set."""
+    """Return [size in bytes, modification time in ns, status change time in ns], or None if stat fails.
+    The status change time can reveal a rewrite even when the modification time is restored."""
     try:
         s = os.stat(path)
     except OSError:

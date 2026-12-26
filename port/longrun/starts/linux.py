@@ -1,0 +1,197 @@
+"""A start of the Linux program, headless, with everything that can be done to it from outside."""
+
+import os
+import pathlib
+import shutil
+import signal
+import subprocess
+import time
+
+from person.hands import GaveUp
+from person.reading import Game, Memory
+
+CLOCK_NIGHT = 8 * 3600
+
+
+class Run:
+    """PERSON plays the steps that STEPS gives for it, on DRIVES, for SECONDS at the most; FOLDER keeps what the run writes."""
+    usual_end = -signal.SIGINT          # the program's status when it ends as at Ctrl+C
+    killed_end = -signal.SIGKILL        # and when it is gone at once
+    cards = ((8, ""), (3, "1,2,3,7,5,6"), (3, "1,2"))       # for the case "card": seconds without one, the speakers of the next
+
+    def __init__(self, args, case, person, steps, folder, drives, seconds):
+        self.args, self.case, self.person, self.steps = args, case, person, steps
+        self.folder, self.drives, self.seconds = folder, drives, seconds
+        self.faults, self.told = [], []
+        self.process = self.closed_at = self.player = None
+
+    def environment(self):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
+               and k not in ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "LD_PRELOAD")}
+        f = self.folder
+        env.update({
+            "LP_NUM_THREADS": env.get("LP_NUM_THREADS", "2"), "HALO2_PORT_ROOT": str(self.drives),
+            "HALO2_PORT_DRIVE_D": self.args.data, "HALO2_PORT_XBE": self.args.xbe, "HALO2_PORT_GAMEPAD_SCRIPT": str(f / "pad.txt"),
+            "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW": "1", "HALO2_PORT_WINDOW": "1", "HALO2_PORT_WINDOW_SCALE": "1",
+            "HALO2_PORT_WINDOW_DRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "HALO2_PORT_WINDOW_KEY_SCRIPT": str(f / "keys.txt"),
+            "HALO2_PORT_WINDOW_KEY_SCRIPT_FOLLOW": "1", "HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_DRAW_FRAMES": "4",
+            "HALO2_PORT_SOUND_OUTPUT": "pulse", "HALO2_PORT_SOUND_PULSE_LIBRARY": str(self.args.out / "card.so"),
+            "STAND_IN_CARD_ASK": str(f / "card.txt"), "SOUND_STAND_IN_LOST": "0" * 20, "SOUND_STAND_IN_SPEAKERS": "1,2"})
+        if self.case == "sleep-night":
+            (f / "clock.txt").write_text("0\n")
+            env.update(STAND_IN_CLOCK=str(f / "clock.txt"), LD_PRELOAD=str(self.args.out / "clock.so"))
+        if self.args.pictures:
+            env["HALO2_PORT_FRAME_FILE"] = os.environ["HALO2_PORT_FRAME_FILE"] = str(f / "frame.bmp")
+        return env
+
+    def lines(self):
+        try:
+            return (self.folder / "stderr.txt").read_text(errors="replace").splitlines()
+        except OSError:
+            return []
+
+    def close(self):
+        self.closed_at = time.monotonic()
+        with open(self.folder / "keys.txt", "a") as f:
+            f.write("+0 close\n")
+
+    def ask(self, words):
+        """Something asked of the stand-in card (host/stand_in_card.c)."""
+        (self.folder / "card.txt.new").write_text(words)
+        os.replace(self.folder / "card.txt.new", self.folder / "card.txt")
+
+    def sleep(self, player):
+        """The PC asleep: the program stopped for some seconds, or its steady clock a night further on."""
+        if self.case == "sleep-stop":
+            os.kill(self.game_pid(), signal.SIGSTOP)
+            time.sleep(self.args.stopped)
+            os.kill(self.game_pid(), signal.SIGCONT)
+        else:
+            ahead = int((self.folder / "clock.txt").read_text()) + CLOCK_NIGHT
+            (self.folder / "clock.new").write_text("%d\n" % ahead)
+            os.replace(self.folder / "clock.new", self.folder / "clock.txt")
+            time.sleep(0.3)
+        player.look(time.monotonic() - self.began)
+
+    def inside(self, path):
+        """A path as the program sees it (a small disk of its own is mounted for it alone)."""
+        return "/proc/%d/root%s" % (self.game_pid(), path) if self.case == "folder-full" else str(path)
+
+    def block(self, closed):
+        """The saves' folder closed as the case has it, or open again."""
+        if self.case == "folder-full":
+            self.fill() if closed else os.unlink(self.inside(self.drives / "filler"))
+            return
+        for top, folders, files in os.walk(self.drives, topdown=False):
+            if pathlib.Path(top).relative_to(self.drives).parts[:1] in (("z",), ("n",)):
+                continue                # (the drives of the cache)
+            for name in files if self.case != "folder-no-new" else ():
+                os.chmod(os.path.join(top, name), 0o444 if closed else 0o644)
+            if top != str(self.drives):
+                os.chmod(top, 0o555 if closed else 0o755)
+
+    def fill(self):
+        """The small disk filled to its last byte."""
+        with open(self.inside(self.drives / "filler"), "wb", buffering=0) as f:
+            try:
+                while f.write(b"\0" * 65536):
+                    pass
+            except OSError:
+                pass
+
+    # ---- what the Windows program has its own way for (wine.py)
+    def seen_as(self, path):
+        """A path as the program's own calls want it."""
+        return str(path)
+
+    def game_pid(self):
+        """The game's process, once it is there."""
+        return self.process.pid
+
+    def command(self):
+        return [str(self.args.image)]
+
+    def attach(self):
+        """The game's memory, once the program is there, or None."""
+        if self.args.image.name in os.path.realpath("/proc/%d/exe" % self.process.pid):
+            return Memory(self.process.pid, self.args.symbols)
+        return None
+
+    def status(self):
+        return self.process.poll()
+
+    def end(self):
+        """A start that has to be ended from here."""
+        self.process.terminate()
+        try:
+            self.process.wait(30)
+        except subprocess.TimeoutExpired:
+            self.process.kill()
+            self.process.wait()
+
+    def begin(self):
+        """The program started, with its scripts empty."""
+        f = self.folder
+        shutil.rmtree(f, ignore_errors=True)
+        f.mkdir(parents=True)
+        self.drives.mkdir(parents=True, exist_ok=True)
+        (f / "pad.txt").write_text("".join("100000 pad %d release\n" % pad for pad in (2, 3, 4)))
+        (f / "keys.txt").write_text("")
+        command = self.command()
+        if self.case == "folder-full":
+            command = ["unshare", "-rm", "sh", "-c", 'mount -t tmpfs -o size=%s none "$1" && shift && exec "$@"' % self.args.disk, "sh",
+                       str(self.drives)] + command
+        with open(f / "stdout.txt", "wb") as out, open(f / "stderr.txt", "wb") as err:
+            self.process = subprocess.Popen(command, cwd=str(f), env=self.environment(), stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+        self.began = time.monotonic()
+
+    def second(self):
+        return time.monotonic() - self.began
+
+    def over(self):
+        """Whether the program is gone, or has had its time: SECONDS in all, 80 of them after the window's close."""
+        return self.status() is not None or self.second() > self.seconds or (
+            self.closed_at is not None and time.monotonic() - self.closed_at > 80)
+
+    def meet(self):
+        """The player, once the game's memory can be read, or None when the program is over before that."""
+        while not self.over():
+            memory = self.attach() if self.second() > 2 else None
+            if memory:
+                player = self.person(Game(memory), self)
+                player.look(self.second())
+                return player
+            time.sleep(0.5)
+        return None
+
+    def play(self, player):
+        """The player's steps, each after a look at the game, to the last one or the program's end."""
+        steps = self.steps(player)
+        while not self.over():
+            player.look(self.second())
+            try:
+                next(steps)
+            except StopIteration:
+                return
+            except GaveUp as e:
+                player.fault("gave up: %s" % e)
+                player.stop("gave up")
+                return
+            time.sleep(0.2)
+
+    def go(self):
+        """Starts the program, plays, waits for its end; gives (seconds from the close to the end, status or None)."""
+        self.begin()
+        try:
+            self.player = player = self.meet()
+            if player:
+                self.play(player)
+        finally:
+            ended, status = time.monotonic(), self.status()
+            if status is None:
+                self.end()
+        if self.player:
+            self.player.events.close()
+            if self.player.progress.faults:
+                self.faults.append("the campaign's rules: %d" % self.player.progress.faults)
+        return ended - (self.closed_at or ended), status

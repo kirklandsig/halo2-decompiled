@@ -1,7 +1,9 @@
 /* port: one copy for online_host_test.py. It waits after the last choice of
    base, just before the first real bind, until all copies are there. With
    the word "again" it tries for its ports until it has them, as the game
-   does while its link is closed, and says so. */
+   does while its link is closed, and says so. With the word "bases" it is no
+   copy, and prints the bases that online_native_test.cpp's checks would
+   take. */
 #include <stdio.h>
 #include <string.h>
 #include <poll.h>
@@ -57,10 +59,27 @@ static int again(void)
 	return getchar() == EOF;
 }
 
+/* online_native_test_host.c's */
+int port_test_free_base(unsigned int *base);
+
+static int bases(void)
+{
+	unsigned int base, i;
+	for (i = 0; i < 40; i++)
+	{
+		if (port_test_free_base(&base))
+			return 1;
+		printf("%u\n", base);
+	}
+	return 0;
+}
+
 int main(int argc, char **argv)
 {
 	unsigned int first, base;
 	alarm(30);
+	if (argc > 1 && strcmp(argv[1], "bases") == 0)
+		return bases();
 	if (argc > 1 && strcmp(argv[1], "again") == 0)
 		return again();
 	/* The link check reads the settings. Starting the transport reads

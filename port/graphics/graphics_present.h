@@ -8,16 +8,18 @@
 
 /* ---- the gamma ramp (graphics_present.c) ---- */
 
-/* the ramp the frame of that number was presented with. NULL: no ramp was sent, or it leaves every colour as it is;
-   and for the number 0, a picture that has been through its ramp already */
+/* Return the gamma ramp saved for this frame, or NULL if the ramp is absent
+   or leaves every colour unchanged. Pass 0 for pixels already corrected. */
 D3DGAMMARAMP const *port_gamma_of(unsigned long frame);
 /* a row of 32-bit pixels (blue first) through a ramp */
 void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char const *from, DWORD width);
 
 /* ---- the frame file (graphics_frame_file.c) ---- */
 
-/* whether the frame about to be presented is one for the file, asked before the present so that the drawing
-   backend's commands can carry its copy */
+/* Choose how to write a frame on the periodic schedule, before the backend
+   submits its commands so it can include the copy. port_frame_file handles
+   the first frame and a specifically numbered frame separately, even when
+   port_frame_due returns PORT_FRAME_NOT_DUE. */
 enum port_frame_due
 {
 	PORT_FRAME_NOT_DUE,      /* no file asked, the one numbered frame, the first frame, a frame within the interval, a
@@ -26,18 +28,19 @@ enum port_frame_due
 	PORT_FRAME_AT_ONCE       /* the presenting thread's: there is no writer, or the notes alone are asked for */
 };
 enum port_frame_due port_frame_due(void);
-/* the frame to the file, at each present after the backend's; copied: whether the present's commands carry a copy of
-   it, which comes with a later port_frame_copy */
+/* Handle the frame file after the backend presents a drawn frame. If copied
+   is set, the backend's commands include a copy that port_frame_copy can
+   deliver later to the writer. */
 void port_frame_file(struct port_target const *target, enum port_frame_due due, int copied);
 /* whether the file awaits such a copy */
 int port_frame_file_awaits(void);
 /* a frame's copy from the drawing backend: rows of width * 4 bytes, valid during the call */
 void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, unsigned long frame);
-/* the frame the software path's queue copied goes to the writer, waited for if need be */
+/* If a software copy is pending, wait for it and hand the frame to the writer. */
 void port_frame_queued_hand(void);
 /* whether the notes are written with no picture (HALO2_PORT_FRAME_NOTES=1) */
 int port_frame_notes_alone(void);
-/* the frame the writer has is finished, for a program about to end */
+/* At shutdown, wait up to five seconds for the writer's current frame. */
 void port_frame_file_finish(void);
 /* the frame the window was handed, written to a file of its own (HALO2_PORT_WINDOW_FRAME_FILE, the frame numbered
    HALO2_PORT_FRAME_NUMBER alone), so a test can compare it with the frame file's */
@@ -45,7 +48,8 @@ void port_window_frame_file(unsigned char const *pixels, DWORD width, DWORD heig
 
 /* ---- the notes (graphics_frame_notes.c) ---- */
 
-/* the notes of the frame being presented, a text of so many bytes; NULL with no memory for it */
+/* Notes for the current frame. used is the text length in bytes, room the
+   buffer capacity. text is NULL if allocation fails. */
 struct port_notes
 {
 	char *text;

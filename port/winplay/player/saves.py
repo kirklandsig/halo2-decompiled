@@ -1,8 +1,7 @@
-"""port/winplay/player/saves.py: the game's own save, made by the pause screen's save and quit, and gone on from.
+"""Save and quit through the pause menu, then load the save and resume play.
 
-The save keeps the game's newest checkpoint and not the moment of the pause, so one asked for before a volume (--save-at)
-waits, over the goals after it, until that checkpoint is new. The menus lead back to the save, and with no save of its own in
-between that is the way back to the checkpoint for a unit that is stuck, too."""
+The game saves its latest checkpoint. If that checkpoint is too old, defer a --save-at request
+to a later volume. A stuck unit uses the same menus to return to its checkpoint without keeping a copy."""
 
 import os
 
@@ -17,9 +16,9 @@ SAVE_AGAIN = (("+40", "a-button"), ("+25", "a-button"))     # the main menu's fi
 SAVE_BACK = (("+0", "b-button"), ("+2", "b-button"), ("+2", "b-button"))    # out of a pause that did not quit
 SAVE_GONE = 3                   # reads in a row without the level's volumes: it is left
 SAVE_LEAVE, SAVE_TRIES = 120.0, 2   # seconds the quit may take (a scene opens no pause), and how often it is tried
-SAVE_COPY = 12.0                # seconds after the level is left until the profile's drives are copied
-SAVE_LOAD, SAVE_LOADS = 240.0, 3    # seconds the way back through the menus may take, and how often that is tried
-SAVE_SETTLE = 3.0               # seconds the loaded save's game time runs before the player goes on
+SAVE_COPY = 12.0                # seconds to wait before copying the profile, unless the level returns sooner
+SAVE_LOAD, SAVE_LOADS = 240.0, 3    # seconds between menu attempts, and maximum attempts
+SAVE_SETTLE = 3.0               # seconds to wait after the loaded game's clock starts advancing
 SAVES_KEPT = 40                 # the saves the report keeps
 
 
@@ -48,7 +47,8 @@ class Saves:
         return True
 
     def save_due(self, vol):
-        """Whether the save asked for before volume VOL, or before one gone for earlier, is to be made now."""
+        """Queue any save requested for VOL. Return True and clear all pending requests unless the
+        checkpoint is known to be older than SAVE_AGE ticks. Return False if nothing is pending."""
         if vol in self.save_at and vol not in self.save_dues and not any(s["volume"] == vol for s in self.saves):
             self.save_dues.append(vol)
         if not self.save_dues:
@@ -63,8 +63,8 @@ class Saves:
         return True
 
     def begin_save(self, view, pad, now, second, vol, r, back=None):
-        """The presses that save and quit; save_step() sees the rest through. BACK: why the level's own checkpoint is gone
-        back to; no copy is kept then."""
+        """Send the save-and-quit presses and leave the remaining steps to save_step().
+        BACK gives the reason for returning to a checkpoint without keeping a separate copy."""
         note = {"volume": vol, "run second": round(second, 1), "game time": self.time_high, "left at": None,
                 "kept as": None, "files": None, "level at": None, "to": None, "went on at": None, "why": None}
         if back is not None:
@@ -88,7 +88,8 @@ class Saves:
         view._step(pad, now, steps + [("tap", [button], when) for when, button in taps], "the level: " + note)
 
     def save_step(self, view, pad, now, second):
-        """The save's next step; False once the player goes on."""
+        """Advance through quit, menu and load. Return True while this poll belongs to the save sequence.
+        Recognise the returning level by its trigger volume count."""
         s = self.saving
         if s is None:
             return False

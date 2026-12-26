@@ -9,6 +9,8 @@ import shutil
 import sys
 import time
 
+import demo_log
+import demo_run
 from test_tools import OUT, run
 
 # lines of a run's log, as the window, the sound and the link write them
@@ -37,20 +39,20 @@ DEMO_COUNTED = "\n".join(["port window: 640 x 480 (scale 1), the opening line"] 
                          "pixels not black, checksum 0000ffff", "sound: auto output: alsa"])
 
 
-def demo_run_lines(demo):
+def demo_run_lines():
     """what demo.py prints of a run's log: the window's and the sound's lines, and a row for each frame that the
     window's lines of counts tell of"""
     checks = []
-    window, said = demo.run_lines(DEMO_LINES)
+    window, said = demo_log.run_lines(DEMO_LINES)
     checks.append(("PASS" if window == ["port window: line %d" % i for i in range(4)] + ["..."] +
                    ["port window: line %d" % i for i in range(8, 12)] and
                    said == ["sound: auto output: alsa", "sound: alsa output: 3 underruns, 0 frames dropped"]
                    else "FAIL", "demo",
                    "after a run demo.py prints the window's first and last four lines of the run's log and every "
                    "line of the sound's (its choice of output, its losses)"))
-    rows = demo.frame_rows(DEMO_COUNTED)
-    table = demo.frame_table(rows)
-    window, _ = demo.run_lines(DEMO_COUNTED)
+    rows = demo_log.frame_rows(DEMO_COUNTED)
+    table = demo_log.frame_table(rows)
+    window, _ = demo_log.run_lines(DEMO_COUNTED)
     checks.append(("PASS" if rows == [(f, t, r, 640, 480, lit, c) for f, t, r, lit, c in DEMO_GROUPS] and
                    len(table) == 7 and table[0].split() == ["frame", "seconds", "a", "second", "not", "black", "checksum"] and
                    table[1].split() == ["100", "2.50", "40.00", "307200", "of", "307200", "0000aaaa"] and
@@ -59,32 +61,32 @@ def demo_run_lines(demo):
                    table[6].endswith("0000cccc  the same picture as the row before") and
                    not any("s after the window opened" in line and "checksum" in line and "and more" not in line
                            for line in window) and len(window) == 9 and
-                   demo.frame_table([]) == [] and demo.frame_rows(DEMO_LINES) == [] else "FAIL", "demo",
+                   demo_log.frame_table([]) == [] and demo_log.frame_rows(DEMO_LINES) == [] else "FAIL", "demo",
                    "after a run demo.py prints a table of the frames the window's lines of counts tell: a row for "
                    "each line's frame (the seconds since the window opened, the frames a second of the counts line "
                    "of the same frame, the pixels not black, the checksum), a black frame and a picture seen again "
                    "said so, a line that only looks like a frame's or only holds one left out, and the frames' lines kept out of the "
                    "window's first and last four"))
-    many = demo.frame_table([(n * 100, n * 10.0, 5.0, 640, 480, n, "%08x" % n) for n in range(1, 91)])
-    lone = demo.frame_table([(100, 2.0, None, 640, 480, 7, "0000eeee")])
-    checks.append(("PASS" if len(many) == 1 + demo.FRAME_ROWS_FIRST + 1 + demo.FRAME_ROWS_LAST and
-                   many[demo.FRAME_ROWS_FIRST].split()[0] == "2000" and "30 rows left out" in many[demo.FRAME_ROWS_FIRST + 1] and
-                   many[demo.FRAME_ROWS_FIRST + 2].split()[0] == "5100" and many[-1].split()[0] == "9000" and
+    many = demo_log.frame_table([(n * 100, n * 10.0, 5.0, 640, 480, n, "%08x" % n) for n in range(1, 91)])
+    lone = demo_log.frame_table([(100, 2.0, None, 640, 480, 7, "0000eeee")])
+    checks.append(("PASS" if len(many) == 1 + demo_log.FRAME_ROWS_FIRST + 1 + demo_log.FRAME_ROWS_LAST and
+                   many[demo_log.FRAME_ROWS_FIRST].split()[0] == "2000" and "30 rows left out" in many[demo_log.FRAME_ROWS_FIRST + 1] and
+                   many[demo_log.FRAME_ROWS_FIRST + 2].split()[0] == "5100" and many[-1].split()[0] == "9000" and
                    lone[1].split() == ["100", "2.00", "-", "7", "of", "307200", "0000eeee"] else "FAIL", "demo",
                    "the frames' table of a long run keeps its first %d and last %d rows and says how many it left "
                    "out; a frame's line with no counts line beside it has no rate, and a frame with a few pixels "
                    "lit is not called black" % (
-                       demo.FRAME_ROWS_FIRST, demo.FRAME_ROWS_LAST)))
+                       demo_log.FRAME_ROWS_FIRST, demo_log.FRAME_ROWS_LAST)))
     return checks
 
 
-def demo_stretches(demo):
+def demo_stretches():
     """a run's stretches: rows in a row of one kind, the rate over each
     from the row before it (from the window's opening for the first)"""
     checks = []
-    rows = demo.frame_rows(DEMO_COUNTED)
-    stretches = demo.frame_stretches(rows)
-    lines = demo.stretch_table(rows)
+    rows = demo_log.frame_rows(DEMO_COUNTED)
+    stretches = demo_log.frame_stretches(rows)
+    lines = demo_log.stretch_table(rows)
     expect = [("changing pictures", 100, 100, 1, 100 / 2.5, 100.0, 100.0),
               ("changing pictures", 200, 200, 1, 100 / 67.75, 100.0 * 62000 / 307200, 100.0 * 62000 / 307200),
               ("black", 300, 400, 2, 200 / 19.75, 0.0, 0.0),
@@ -102,7 +104,7 @@ def demo_stretches(demo):
                    lines[3].split() == ["300", "to", "400", "80.00", "to", "90.00", "2", "10.13", "0", "%", "black"] and
                    lines[4].split() == ["500", "190.50", "1", "1.00", "75.0", "%", "changing", "pictures"] and
                    lines[5].split() == ["600", "200.00", "1", "10.53", "75.0", "%", "the", "same", "picture"] and
-                   demo.frame_stretches([]) == [] and demo.stretch_table([]) == [] else "FAIL", "demo",
+                   demo_log.frame_stretches([]) == [] and demo_log.stretch_table([]) == [] else "FAIL", "demo",
                    "after the frames' table demo.py prints the run's stretches: rows in a row that are black, the "
                    "same picture as the row before or changing pictures (a full picture and the load's screen "
                    "apart), each with its frames and seconds, its rows, its frames a second from the row before it "
@@ -112,31 +114,31 @@ def demo_stretches(demo):
     def lit_rows(shares):
         return [((i + 1) * 100, (i + 1) * 10.0, 10.0, 640, 480, int(307200 * share / 100), "%08x" % (i + 1))
                 for i, share in enumerate(shares)]
-    jumps = demo.frame_stretches(lit_rows([100, 95, 80, 85, 75, 74, 90]))
-    drift = demo.frame_stretches(lit_rows([100, 92, 84, 76, 68]))
-    checks.append(("PASS" if demo.STRETCH_SHARE_STEP == 10.0 and
+    jumps = demo_log.frame_stretches(lit_rows([100, 95, 80, 85, 75, 74, 90]))
+    drift = demo_log.frame_stretches(lit_rows([100, 92, 84, 76, 68]))
+    checks.append(("PASS" if demo_log.STRETCH_SHARE_STEP == 10.0 and
                    [(st[1][0], st[2][0], st[3], st[5], st[6]) for st in jumps] ==
                    [(100, 200, 2, 95.0, 100.0), (300, 600, 4, 74.0, 85.0), (700, 700, 1, 90.0, 90.0)] and
                    [(st[1][0], st[2][0], st[5], st[6]) for st in drift] == [(100, 500, 68.0, 100.0)] else "FAIL", "demo",
                    "a stretch of changing pictures ends where the share of pixels not black moves by more than %g "
                    "points from the row before, down or up (100, 95 | 80, 85, 75, 74 | 90), and a slow drift by "
                    "less each row stays one stretch (100, 92, 84, 76, 68); each stretch's least and most share are "
-                   "its rows' own" % demo.STRETCH_SHARE_STEP))
-    few = demo.stretch_table([(100, 1.0, None, 640, 480, 3, "0000aaaa"), (200, 2.0, None, 640, 480, 0, "811c9dc5"),
+                   "its rows' own" % demo_log.STRETCH_SHARE_STEP))
+    few = demo_log.stretch_table([(100, 1.0, None, 640, 480, 3, "0000aaaa"), (200, 2.0, None, 640, 480, 0, "811c9dc5"),
                               (300, 2.0, None, 640, 480, 0, "811c9dc5")])
     long_run = [(n * 100, n * 10.0, 10.0, 640, 480, 0 if n % 2 else 1000 + n, "%08x" % n) for n in range(1, 51)]
-    cut = demo.stretch_table(long_run)
+    cut = demo_log.stretch_table(long_run)
     checks.append(("PASS" if few[1].split()[-4:] == ["<0.1", "%", "changing", "pictures"] and
                    few[2].split() == ["200", "to", "300", "2.00", "to", "2.00", "2", "200.00", "0", "%", "black"] and
-                   len(cut) == 1 + demo.STRETCH_ROWS_FIRST + 1 + demo.STRETCH_ROWS_LAST and
-                   "10 stretches left out" in cut[1 + demo.STRETCH_ROWS_FIRST] and
-                   cut[1].split()[0] == "100" and cut[demo.STRETCH_ROWS_FIRST].split()[0] == "2000" and
-                   cut[demo.STRETCH_ROWS_FIRST + 2].split()[0] == "3100" and cut[-1].split()[0] == "5000"
+                   len(cut) == 1 + demo_log.STRETCH_ROWS_FIRST + 1 + demo_log.STRETCH_ROWS_LAST and
+                   "10 stretches left out" in cut[1 + demo_log.STRETCH_ROWS_FIRST] and
+                   cut[1].split()[0] == "100" and cut[demo_log.STRETCH_ROWS_FIRST].split()[0] == "2000" and
+                   cut[demo_log.STRETCH_ROWS_FIRST + 2].split()[0] == "3100" and cut[-1].split()[0] == "5000"
                    else "FAIL", "demo",
                    "a stretch of a few lit pixels is not said to have none (<0.1 %%), a stretch whose rows share one "
                    "time has its rate from the row before, and the stretches of a long run keep their first %d and "
-                   "last %d and say how many were left out" % (demo.STRETCH_ROWS_FIRST, demo.STRETCH_ROWS_LAST)))
-    text = demo.frames_file_text(rows + [(700, 300.0, None, 640, 480, 5, "0000dddd")])
+                   "last %d and say how many were left out" % (demo_log.STRETCH_ROWS_FIRST, demo_log.STRETCH_ROWS_LAST)))
+    text = demo_log.frames_file_text(rows + [(700, 300.0, None, 640, 480, 5, "0000dddd")])
     file_rows = [line.split("\t") for line in text.splitlines()]
     checks.append(("PASS" if text.endswith("\n") and len(file_rows) == 8 and
                    file_rows[0] == ["frame", "seconds", "a second", "width", "height", "not black", "checksum",
@@ -150,10 +152,10 @@ def demo_stretches(demo):
     return checks
 
 
-def demo_frame_files(log, demo, work):
+def demo_frame_files(log, work):
     """the whole table of an earlier run (--frames), and beside a run's own log"""
     checks = []
-    rows = demo.frame_rows(DEMO_COUNTED)
+    rows = demo_log.frame_rows(DEMO_COUNTED)
     (work / "out" / "windows").mkdir(parents=True)
     long_log = "\n".join(["port window: 640 x 480 (scale 1), the opening line"] +
                          [line for n in range(1, 91) for line in counts_group(
@@ -182,15 +184,15 @@ def demo_frame_files(log, demo, work):
     began = time.time() - 5
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        demo.report_run(out, began, {})
+        demo_run.report_run(out, began, {})
     said = printed.getvalue().splitlines()
     tsv = (out / "frames.tsv").read_text() if (out / "frames.tsv").is_file() else ""
     tsv_windows = (out / "windows" / "frames.tsv").read_text() if (out / "windows" / "frames.tsv").is_file() else ""
     heading = [i for i, line in enumerate(said) if line.startswith("the run's stretches by those rows")]
-    checks.append(("PASS" if tsv == demo.frames_file_text(rows) and
-                   tsv_windows == demo.frames_file_text(demo.frame_rows(long_log)) and len(heading) == 2 and
+    checks.append(("PASS" if tsv == demo_log.frames_file_text(rows) and
+                   tsv_windows == demo_log.frames_file_text(demo_log.frame_rows(long_log)) and len(heading) == 2 and
                    said[heading[0] + 1].split()[:3] == ["frames", "seconds", "rows"] and
-                   said[heading[0] + 2 + len(demo.frame_stretches(rows))] == "  the whole table, a row for every line of counts: %s" % (
+                   said[heading[0] + 2 + len(demo_log.frame_stretches(rows))] == "  the whole table, a row for every line of counts: %s" % (
                        out / "frames.tsv") and
                    "  the whole table, a row for every line of counts: %s" % (out / "windows" / "frames.tsv") in said and
                    said[-3].startswith("how the run ended") and said[-2] == "  the run was still going after 30.0 s" and
@@ -198,7 +200,7 @@ def demo_frame_files(log, demo, work):
                    else "FAIL", "demo",
                    "after a run demo.py prints the run's stretches after the frames' table, writes the whole table "
                    "beside each log (%s, the Windows program's too) and says where, and still ends with how the run "
-                   "ended" % demo.FRAMES_FILE))
+                   "ended" % demo_log.FRAMES_FILE))
     return checks
 
 
@@ -210,7 +212,7 @@ DEMO_LONG = "\n".join([DEMO_OPENING, DEMO_LOADER] + [line for n in range(1, 31) 
 DEMO_KEPT = 1500
 
 
-def demo_long_log(log, demo, work):
+def demo_long_log(log, work):
     """a long run: the link keeps the last part of each stream in run.log
     and the whole stream beside it (port/linker, write_run_log), naming
     the file in the stream's heading; demo.py reads the stream whole, so
@@ -226,21 +228,21 @@ def demo_long_log(log, demo, work):
     (cut_out / "run.txt").write_text("the run stopped at signal 11 (a memory fault) in a function of the physics "
                                      "library\n")
     began = time.time() - 5
-    whole_text, read = demo.log_text(cut_out / "run.log", began)
-    old_text, old_read = demo.log_text(cut_out / "run.log", time.time() + 60)
+    whole_text, read = demo_log.log_text(cut_out / "run.log", began)
+    old_text, old_read = demo_log.log_text(cut_out / "run.log", time.time() + 60)
     (cut_out / "run-other.log").write_text(cut_log.replace(DEMO_LONG[-DEMO_KEPT:], DEMO_LONG[-DEMO_KEPT:-1] + "?"),
                                            encoding="latin-1")
-    odd_text, odd_read = demo.log_text(cut_out / "run-other.log", began)
+    odd_text, odd_read = demo_log.log_text(cut_out / "run-other.log", began)
     (cut_out / "run-other.log").unlink()
     p_cut = run([sys.executable, "port/window/demo.py", "--frames", str(cut_out / "run.log")], log)
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        demo.report_run(cut_out, began, {})
+        demo_run.report_run(cut_out, began, {})
     said = printed.getvalue().splitlines()
     table = (cut_out / "frames.tsv").read_text() if (cut_out / "frames.tsv").is_file() else ""
     checks.append(("PASS" if read == [cut_out / "run-stderr.txt"] and whole_text.endswith(DEMO_LONG) and
-                   len(demo.frame_rows(whole_text)) == 30 and old_read == [] and
-                   0 < len(demo.frame_rows(old_text)) < 30 and odd_read == [] and
+                   len(demo_log.frame_rows(whole_text)) == 30 and old_read == [] and
+                   0 < len(demo_log.frame_rows(old_text)) < 30 and odd_read == [] and
                    len(table.splitlines()) == 31 and
                    "  (its stream read whole from %s: the log keeps only its last part)" % (
                        cut_out / "run-stderr.txt") in said and
@@ -257,7 +259,7 @@ def demo_long_log(log, demo, work):
     return checks
 
 
-def demo_long_windows_log(demo, work):
+def demo_long_windows_log(work):
     """the Windows program's log: windows/run.log
     keeps the last part of each stream under headings that do not say
     so, and the run's folder beside it keeps the program's streams whole
@@ -277,25 +279,25 @@ def demo_long_windows_log(demo, work):
     (win_dir / "run.txt").write_text("image-run-msvcrt.exe under Wine, 30.0 s, exit 5\nended\ttime limit\tthe run was "
                                      "still going after 30.0 s\n")
     began = time.time() - 5
-    w_text, w_read = demo.log_text(win_dir / "run.log", began)
-    w_old_text, w_old_read = demo.log_text(win_dir / "run.log", time.time() + 60)
+    w_text, w_read = demo_log.log_text(win_dir / "run.log", began)
+    w_old_text, w_old_read = demo_log.log_text(win_dir / "run.log", time.time() + 60)
     (win_dir / "run-other.log").write_text(win_log.replace(DEMO_LONG[-DEMO_KEPT:], DEMO_LONG[-DEMO_KEPT:-1] + "?"), encoding="latin-1")
-    w_odd_text, w_odd_read = demo.log_text(win_dir / "run-other.log", began)
+    w_odd_text, w_odd_read = demo_log.log_text(win_dir / "run-other.log", began)
     (win_dir / "run-other.log").unlink()
     (win_dir / "run-plain.log").write_text(win_log.replace("\n%s\n%s" % (DEMO_LONG[-DEMO_KEPT:], win_tail), "\n%s\n" % (
         DEMO_LONG[-DEMO_KEPT:])), encoding="latin-1")
-    w_plain_text, w_plain_read = demo.log_text(win_dir / "run-plain.log", began)
+    w_plain_text, w_plain_read = demo_log.log_text(win_dir / "run-plain.log", began)
     (win_dir / "run-plain.log").unlink()
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
-        demo.report_run(win_out, began, {})
+        demo_run.report_run(win_out, began, {})
     said = printed.getvalue().splitlines()
     checks.append(("PASS" if w_read == [win_dir / "run" / "stderr.txt"] and
                    w_text.endswith("\n--- standard error\n%s\n%s" % (DEMO_LONG, win_tail)) and
                    ("--- standard output\n%s\n" % win_stdout) in w_text and
-                   len(demo.frame_rows(w_text)) == 30 and w_old_read == [] and
-                   0 < len(demo.frame_rows(w_old_text)) < 30 and w_odd_read == [] and
-                   0 < len(demo.frame_rows(w_odd_text)) < 30 and
+                   len(demo_log.frame_rows(w_text)) == 30 and w_old_read == [] and
+                   0 < len(demo_log.frame_rows(w_old_text)) < 30 and w_odd_read == [] and
+                   0 < len(demo_log.frame_rows(w_odd_text)) < 30 and
                    w_plain_read == [win_dir / "run" / "stderr.txt"] and w_plain_text.endswith(DEMO_LONG + "\n") and
                    "  (its stream read whole from %s: the log keeps only its last part)" % (
                        win_dir / "run" / "stderr.txt") in said and "  " + DEMO_OPENING in said and
@@ -311,12 +313,12 @@ def demo_long_windows_log(demo, work):
     return checks
 
 
-def demo_level_lines(demo):
+def demo_level_lines():
     """the first level's lines of a run's log, and which logs they are read from: the run's, and the Windows
     program's (the link's --windows), each only when written since the run began"""
     checks = []
-    level = demo.level_lines("\n".join(["port link: building", "port window: line 1", DEMO_LOADER, "sound: auto output: alsa"]))
-    checks.append(("PASS" if level == [DEMO_LOADER] and demo.level_lines(DEMO_LINES) == [] else "FAIL", "demo",
+    level = demo_log.level_lines("\n".join(["port link: building", "port window: line 1", DEMO_LOADER, "sound: auto output: alsa"]))
+    checks.append(("PASS" if level == [DEMO_LOADER] and demo_log.level_lines(DEMO_LINES) == [] else "FAIL", "demo",
                    "after a run demo.py prints the first level's line of the run's log: the loader's word on the "
                    "physics library's start-up values, and nothing else"))
     out = OUT / "demo-logs"
@@ -326,11 +328,11 @@ def demo_level_lines(demo):
     for file, age in ((out / "run.log", 0), (out / "windows" / "run.log", 0)):
         file.write_text("port window: opened\n")
         os.utime(file, (began + 1 - age, began + 1 - age))
-    both = demo.run_logs(out, began)
+    both = demo_log.run_logs(out, began)
     os.utime(out / "run.log", (began - 100, began - 100))
-    windows_only = demo.run_logs(out, began)
+    windows_only = demo_log.run_logs(out, began)
     (out / "windows" / "run.log").unlink()
-    neither = demo.run_logs(out, began)
+    neither = demo_log.run_logs(out, began)
     shutil.rmtree(out)
     checks.append(("PASS" if both == [out / "run.log", out / "windows" / "run.log"] and
                    windows_only == [out / "windows" / "run.log"] and neither == [] else "FAIL", "demo",
@@ -339,13 +341,13 @@ def demo_level_lines(demo):
     return checks
 
 
-def demo_logs(log, demo):
+def demo_logs(log):
     """what demo.py makes of a run's log"""
     work = OUT / "demo-frames"
-    checks = demo_run_lines(demo) + demo_stretches(demo)
-    for part in (lambda: demo_frame_files(log, demo, work), lambda: demo_long_log(log, demo, work),
-                 lambda: demo_long_windows_log(demo, work)):
+    checks = demo_run_lines() + demo_stretches()
+    for part in (lambda: demo_frame_files(log, work), lambda: demo_long_log(log, work),
+                 lambda: demo_long_windows_log(work)):
         shutil.rmtree(work, ignore_errors=True)
         checks += part()
         shutil.rmtree(work, ignore_errors=True)
-    return checks + demo_level_lines(demo)
+    return checks + demo_level_lines()

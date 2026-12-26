@@ -7,6 +7,8 @@
 #include "port/runtime/host_windows.h"
 #else
 #define _GNU_SOURCE
+#define _FILE_OFFSET_BITS 64
+#define _TIME_BITS 64
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,11 +16,12 @@
 #include <strings.h>
 #include <time.h>
 #include <unistd.h>
-int __real_clock_gettime(clockid_t clock, struct timespec *now);
-int __wrap_clock_gettime(clockid_t clock, struct timespec *now)
+/* (the call's name where a time has 64 bits) */
+int __real___clock_gettime64(clockid_t clock, struct timespec *now);
+int __wrap___clock_gettime64(clockid_t clock, struct timespec *now)
 {
 	static int readings;
-	int status = __real_clock_gettime(clock, now);
+	int status = __real___clock_gettime64(clock, now);
 	if (getenv("PORT_TEST_SLOW"))
 		now->tv_sec = 1000 + readings++ * atoi(getenv("PORT_TEST_SLOW"));
 	return status;

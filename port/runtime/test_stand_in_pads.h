@@ -17,6 +17,7 @@
 extern "C" int __cdecl write(int fd, const void *data, unsigned int size);
 extern "C" long __cdecl recv(int fd, void *data, unsigned long size, int flags);
 extern "C" int __cdecl close(int fd);
+extern "C" int __cdecl fcntl(int fd, int command, ...);
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" int __cdecl mkdir(const char *path, unsigned int mode);
 extern "C" int __cdecl symlink(const char *target, const char *path);
@@ -29,6 +30,7 @@ extern "C" int __cdecl ptsname_r(int fd, char *buffer, unsigned long size);
 
 enum
 {
+	F_GETFD = 1,
 	EV_SYN = 0, EV_KEY = 1, EV_ABS = 3, EV_FF = 0x15, FF_RUMBLE = 0x50,
 	KEY_ENTER = 28, KEY_A = 30, KEY_UP = 103, KEY_DOWN = 108, KEY_BACK = 158, KEY_HOMEPAGE = 172,
 	BTN_TRIGGER = 0x120, BTN_THUMB, BTN_THUMB2, BTN_BASE6 = 0x12b,

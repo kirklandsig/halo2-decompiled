@@ -148,6 +148,13 @@ def owners(state, tables, objects):
     return owner
 
 
+def play_first(place):
+    """The order of a place (its table's name, where in a record): the play's tables, what lies in no table, what is only
+    seen and heard."""
+    table = place[0].removesuffix("'s head").replace(" ", "_")
+    return 2 if table in SEEN else 1 if place[0] == "in no table" else 0
+
+
 def fields(a, b, again=None, most=60):
     """The lines that name the fields in which two whole states of one tick differ, but for those in which the first
     build's second run differs from its first. The numbers in them are the port's own runs' values."""
@@ -170,9 +177,11 @@ def fields(a, b, again=None, most=60):
     by_chance = "" if again is None else "; %d more differ between runs of one build" % sum(x != y for x, y in zip(one, three))
     lines.insert(0, "fields: %d of the state's %d words differ, at %d kinds of place%s" % (
         sum(len(found) for found in places.values()), count, len(places), by_chance))
-    for (name, at), found in list(places.items())[:most]:
+    for (name, at), found in sorted(places.items(), key=lambda item: play_first(item[0]))[:most]:
         w, record = found[0]
         lines.append("  %s +0x%x, %d times, first in record %d: %08x and %08x (as floats %.7g and %.7g)" % (
             name, at, len(found), record, one[w], two[w],
             *(struct.unpack("<f", struct.pack("<I", value))[0] for value in (one[w], two[w]))))
+    if len(places) > most:
+        lines.append("  and %d more kinds of place" % (len(places) - most))
     return lines

@@ -62,7 +62,7 @@ class Sight:
     def read_sight(self, second, r):
         """The planner's last answer taken, and the next question asked."""
         p = self.planner
-        if p is None or not getattr(p, "sights", False) or not self.fight_on or r.get("point") is None:
+        if p is None or not self.fight_on or r.get("point") is None:
             return
         if self.sight_ask is not None and not self.take_sight(p, second):
             return

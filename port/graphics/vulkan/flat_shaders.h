@@ -45,7 +45,7 @@ static int port_vk_drawing_ready(void)
 		return port_vk_go_off("no pipeline layout");
 	memset(&buffer_info, 0, sizeof(buffer_info));
 	buffer_info.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-	buffer_info.size = (VkDeviceSize)PORT_VULKAN_VERTEX_BYTES * PORT_VULKAN_SUBMITS;   /* a part a buffer */
+	buffer_info.size = (VkDeviceSize)PORT_VULKAN_VERTEX_BYTES * PORT_VK_PARTS;
 	/* the pixel stage's fragment shaders read a triangle's corners back
 	   from it as a storage buffer */
 	buffer_info.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
@@ -57,9 +57,7 @@ static int port_vk_drawing_ready(void)
 			!port_vk_allocate(&requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
 				&port_vk_vertex_memory)) ||
 		vkBindBufferMemory(port_vk_device, port_vk_vertex_buffer, port_vk_vertex_memory, 0) != VK_SUCCESS ||
-		vkMapMemory(port_vk_device, port_vk_vertex_memory, 0, (VkDeviceSize)PORT_VULKAN_VERTEX_BYTES * PORT_VULKAN_SUBMITS,
-			0, &mapped) != VK_SUCCESS ||
-		!mapped)
+		vkMapMemory(port_vk_device, port_vk_vertex_memory, 0, buffer_info.size, 0, &mapped) != VK_SUCCESS || !mapped)
 		return port_vk_go_off("no memory for the corners");
 	port_vk_vertex_floats = mapped;
 	port_vk_vertex_used = 0;

@@ -1,13 +1,13 @@
 """port/winplay/player/view_keeper.py: which reads of the camera are the player's own view.
 
-The render view holds a second view far from the player on many reads. A read whose point is far from the last one kept is
-dropped, unless a few such reads in a row agree on one place: that is a cut to a new view, kept from then on."""
+The renderer sometimes shows a second view far from the player. Treat a distant camera point as provisional.
+If successive distant points stay close to their predecessors, accept the whole sequence as a camera cut."""
 
 from winplay.geometry import distance
 from winplay.watched import WATCH_IDLE
 
-VIEW_FAR = 10.0                 # a point this far from the last kept one is another view,
-VIEW_CONFIRM, VIEW_AGREE = 4, 1.0   # unless so many far reads in a row lie this near each other
+VIEW_FAR = 10.0                     # distance from the last accepted point that starts a possible cut
+VIEW_CONFIRM, VIEW_AGREE = 4, 1.0   # points needed to confirm a cut, and distance limit between successive points
 
 
 class ViewKeeper:
@@ -21,7 +21,7 @@ class ViewKeeper:
         self.dropped = 0
 
     def update(self, samples):
-        """The reads that are new since the last call are judged."""
+        """Pass the full sample history. Check only new samples and revise earlier decisions if a cut is confirmed."""
         p_col, d_col = self.camera
         for i in range(len(self.kept), len(samples)):
             p, d = samples[i][1][p_col], samples[i][1][d_col]

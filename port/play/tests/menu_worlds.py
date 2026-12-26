@@ -11,13 +11,13 @@ A, B, START, X = "a-button", "b-button", "start-button", "x-button"
 
 
 def widget(words):
-    """The first words of a widget of the game, by their numbers, the others 0."""
+    """Pack a widget's first 29 words from a dictionary of word indices to values. Unspecified words are zero."""
     return struct.pack("<29I", *[words.get(i, 0) for i in range(29)])
 
 
 class Screens:
-    """Menus for one player. Each screen is (its number, the row it opens on, the row wanted or None, how many rows, the
-    press that leads on). A press on another row, or on a screen that is not up yet, is kept in wrong."""
+    """Simulate menus for one player. Each screen is (screen number, opening row, target row, row count, button).
+    Rows start at zero. A target of None accepts any row. Record early presses and incorrect choices in wrong."""
 
     def __init__(self, way, screens):
         drive = load_drive()
@@ -67,8 +67,8 @@ class Screens:
 
 
 class SlowScreens(Screens):
-    """The same menus at so many seconds a frame: a frame takes one press from the lines sent, says that it is made, and
-    only the frame after it shows what came of it."""
+    """Simulate slow menus with frame seconds between frames. Each frame acknowledges at most one tap.
+    Its effect becomes visible on the next frame."""
 
     def __init__(self, way, screens, frame):
         Screens.__init__(self, way, screens)
@@ -84,7 +84,7 @@ class SlowScreens(Screens):
         return self.lines
 
     def one_frame(self):
-        """Shows what there is, and takes the lines up to the first press."""
+        """Save the screen and row before processing queued lines through the first tap."""
         over = self.at >= len(self.screens)
         self.shown = None if self.next < self.up else (over, None if over else self.screens[self.at][0], self.row)
         while self.queue:
@@ -104,18 +104,19 @@ class SlowScreens(Screens):
                 self.one_frame()
             over, screen, row = self.shown or (False, None, None)
             reads = {watches.GAME_STATE: watches.CAMPAIGN_STATE if over else watches.MENU_STATE}
-            now = self.row
+            # Let the driver read the row shown in the last frame, even if a tap has moved the focus.
+            live_row = self.row
             if screen is not None:
                 reads[watches.MENU_READS[8]], reads[watches.MENU_READS[9]], self.row = screen, 0x1000, row
             self.d.sample(self.sec, 300 + self.tick, reads)
-            self.row = now
+            self.row = live_row
         return self
 
 
 class SharedScreens:
-    """The way to a campaign for two or more, with a gamepad each. lose: the presses, by their numbers, that the game
-    does not take; frame: seconds from a line to its press; made: whether the runtime tells of the lines it made; asks:
-    whether a dialog comes up on the way."""
+    """Simulate campaign menus for players with separate gamepads. lose lists the presses to ignore, counting from 1.
+    frame is the delay in seconds before a tap takes effect. made enables reports of the last line processed.
+    asks adds a dialog after the first player names a new profile. more supplies extra driver options."""
 
     ROWS = {MAIN_MENU: 6, LEVEL_LIST: 13}       # (every other list has four)
 
@@ -127,8 +128,7 @@ class SharedScreens:
         self.lose, self.frame, self.made, self.asks = lose, frame, made, asks
         self.waits, self.lines, self.made_to = [], 0, 0
         self.screen, self.row, self.who, self.sec, self.up = TITLE, None, 1, 0.0, 0.0
-        # what the players have chosen: who is there, whether the lobby is the campaign's, its level and its difficulty,
-        # and when the game begins
+        # order is the selected row in the level list. level is the difficulty row. on is the campaign start time.
         self.players, self.campaign, self.order, self.level, self.on = set(), False, 0, 1, None
 
     def take(self, lines):
@@ -166,7 +166,8 @@ class SharedScreens:
         return True
 
     def to_the_lobby(self, pad, button):
-        """Where a press leads on the way there: (screen, row, whose turn it is), or None."""
+        """Return the next screen with an optional row and gamepad number, or None for an unhandled press.
+        An omitted row means no list focus. The default gamepad is 1."""
         s, turn = self.screen, pad == self.who
         if (s, button) == (TITLE, START):
             return PROFILES, 0
@@ -189,7 +190,7 @@ class SharedScreens:
         return None
 
     def in_the_lobby(self, pad, button):
-        """Where a press leads in the lobby and its settings; () for the start of the game, which shows later."""
+        """Return (screen, row) for a menu change, () for a delayed game start, or None for an unhandled press."""
         s, row = self.screen, self.row
         if button != A:
             return None

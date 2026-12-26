@@ -12,3 +12,5 @@
 57    press a-button 8        # choose profile: A on it
 82    press a-button 8        # main menu: A on its first entry (campaign)
 107   press a-button 8        # campaign options: A on the first entry (the saved game)
+132   press a-button 8        # campaign options: A once more. A build with the network offers an online sign-in after the
+#     profile, whose A (no sign-in) makes each press after it one screen late; without the offer the load ignores this one

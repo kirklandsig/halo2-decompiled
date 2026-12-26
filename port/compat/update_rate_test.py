@@ -5,10 +5,12 @@
     python3 port/compat/update_rate_test.py --tag TAG --data FOLDER --script FILE [--seconds N] [--list FILE]
     python3 port/compat/update_rate_test.py --tag TAG --counts FILE [--list FILE]     # a kept count, read again
 
-The game updates 30 times a second and draws when it can: a picture has no update, one or two. A function that is called as
-often in a picture with none as in one with two belongs to the picture; one with twice the calls in a picture with two
-belongs to the update. update_rate_test_count.c counts both in the running program, and this test sorts them and compares
-the sorting with ROWS below, the functions port/compat/README.md's table of time steps names.
+A picture here is one pass through main_loop_run_frame. An update is one call to game_loop_tick.
+update_rate_test_count.c counts calls between successive starts of the main loop.
+
+Compare mean calls per picture for pictures with 0, 1 and 2 updates. A steady count suggests
+a function runs per picture. A count proportional to the number of updates suggests it runs
+per update. Check these classifications against ROWS, taken from port/compat/README.md.
 
 The program is one of port/link.py's for Linux, with a call at the start of each of the game's functions:
 
@@ -17,11 +19,11 @@ The program is one of port/link.py's for Linux, with a call at the start of each
 FOLDER is the one that holds the player's maps folder (only read), FILE a script for the gamepad that reaches a game
 (port/play/scripts). The run has its own scratch folder under build/, which is deleted at the end.
 
-The small program is made and counted first: it has a function of each kind, and the sorting has to find them. And each
-function that the README's tables name has to be in the game's source, where a renaming leaves a README behind.
+First check the counter and classification on a small program with known call counts.
+Then check that the functions named in the README still appear in the game source.
 
-Needs Linux, nm and clang with a 32-bit host C library. The exit status is 0 when everything agrees, 1 when something does
-not, 2 when there is no program to start."""
+Needs Linux, nm and clang with a 32-bit host C library.
+Exit with 0 if the checks pass, 1 if they fail, or 2 if the game program or required data path is missing."""
 
 import argparse
 import collections
@@ -46,20 +48,44 @@ short rate = 60;
 KEEP by_update(void) { __asm__(""); }
 KEEP by_picture(void) { __asm__(""); }
 KEEP by_both(void) { __asm__(""); }
-KEEP tick(void) { by_update(); by_update(); by_both(); }
-KEEP pass(void) { by_picture(); by_both(); changed |= rate != 60; for (int i = turn++ % 3; i > 0; i--) tick(); }
-int main(void) { for (int i = 0; i < 601; i++) pass(); return !changed; }
+KEEP tick(void)
+{
+    by_update();
+    by_update();
+    by_both();
+}
+KEEP pass(void)
+{
+    by_picture();
+    by_both();
+    changed |= rate != 60;
+    for (int i = turn++ % 3; i > 0; i--)
+        tick();
+}
+int main(void)
+{
+    /* Starting picture 601 completes picture 600 for the counter. */
+    for (int i = 0; i < 601; i++)
+        pass();
+    return !changed;
+}
 """
 
-# the functions that port/compat/README.md's second table calls "counted", by the side it gives them
-BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_frame_ticks player_control_submit_local_actions player_control_build_action player_control_read_gamepad player_control_apply_look_delta
-    simulation_controller_set_action simulation_world_submit_local_actions fade_list_rank_and_fade object_render_state_update_lighting cloths_update antennas_chains_advance_all level_wind_update exposure_update
-    hud_draw_player_messages window_manager_update visibility_slots_begin_frame visibility_slots_read_results visibility_slots_draw render_draw_game_views geometry_cache_update
-    texture_cache_advance_frame font_cache_update camera_modes_update camera_observer_update_all game_loop_frame_update effects_advance_frame particle_systems_advance_roots
-    contrails_advance_frame camera_tumbling_axes_update weather_fade_update liquids_update interpolators_update rumble_advance_gamepad_effects sound_system_update
-    sound_system_update_time game_looping_sounds_update bink_playback_poll_frame_and_skip first_person_arms_attach_to_weapon first_person_model_build new_hud_widget_get_inputs
-    decal_update_lifetime""".split()
-BY_UPDATE = """game_loop_tick first_person_user_animate_weapons first_person_weapon_compute_nodes first_person_weapon_play_state new_hud_update_local_player new_hud_fade_update new_hud_update_warning_sounds
+# Expected classifications for the functions marked "counted" in the README's second table.
+BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_frame_ticks
+    player_control_submit_local_actions player_control_build_action player_control_read_gamepad
+    player_control_apply_look_delta simulation_controller_set_action simulation_world_submit_local_actions
+    fade_list_rank_and_fade object_render_state_update_lighting cloths_update antennas_chains_advance_all
+    level_wind_update exposure_update hud_draw_player_messages window_manager_update
+    visibility_slots_begin_frame visibility_slots_read_results visibility_slots_draw render_draw_game_views
+    geometry_cache_update texture_cache_advance_frame font_cache_update camera_modes_update
+    camera_observer_update_all game_loop_frame_update effects_advance_frame particle_systems_advance_roots
+    contrails_advance_frame camera_tumbling_axes_update weather_fade_update liquids_update
+    interpolators_update rumble_advance_gamepad_effects sound_system_update sound_system_update_time
+    game_looping_sounds_update bink_playback_poll_frame_and_skip first_person_arms_attach_to_weapon
+    first_person_model_build new_hud_widget_get_inputs decal_update_lifetime""".split()
+BY_UPDATE = """game_loop_tick first_person_user_animate_weapons first_person_weapon_compute_nodes
+    first_person_weapon_play_state new_hud_update_local_player new_hud_fade_update new_hud_update_warning_sounds
     new_hud_warning_icons_update cutscene_update motion_sensor_sample_players effect_advance_events""".split()
 ROWS = {**dict.fromkeys(BY_PICTURE, "picture"), **dict.fromkeys(BY_UPDATE, "update")}
 GAMES = (1, 2)  # the menus are left out here: most of their pictures without an update are drawn while a map loads
@@ -94,7 +120,7 @@ def place_of(places, name):
 
 
 def counting(folder, places, names, counts):
-    """The environment that has the counter count."""
+    """Build the counter and return the environment variables that load it and identify what to count."""
     at = {key: place_of(places, name) for key, name in names.items()}
     if not all(at.values()):
         raise SystemExit("the program has no " + ", ".join(names[k] for k, v in at.items() if not v))
@@ -118,12 +144,15 @@ def read_counts(path):
 
 
 def means(pictures, calls, kind):
-    """Calls in a picture with 0, 1 and 2 updates; None where too few pictures were seen."""
-    return [calls.get((kind, u), (0, 0))[0] / pictures[kind, u] if pictures[kind, u] >= LEAST else None for u in range(3)]
+    """Mean calls per picture for 0, 1 and 2 updates. Use None for groups with fewer than LEAST pictures."""
+    return [calls.get((kind, u), (0, 0))[0] / pictures[kind, u] if pictures[kind, u] >= LEAST else None
+            for u in range(3)]
 
 
 def sort(mean):
-    """"update", "picture", "both", "seldom" or None, from the calls in a picture with 0, 1 and 2 updates."""
+    """Classify a function from its mean call counts. Return None if fewer than two means are known.
+    The slope estimates extra calls per update. The intercept estimates calls per picture.
+    """
     known = [(u, m) for u, m in enumerate(mean) if m is not None]
     if len(known) < 2:
         return None
@@ -132,10 +161,13 @@ def sort(mean):
     n = len(known)
     middle, average = sum(u for u, _ in known) / n, sum(m for _, m in known) / n
     slope = sum((u - middle) * (m - average) for u, m in known) / sum((u - middle) ** 2 for u, _ in known)
-    still = average - slope * middle  # what a picture with no update would have, by the line through all
+    baseline = average - slope * middle
+    # Prefer the measured count for pictures without updates when available.
     if known[0][0] == 0:
-        still = known[0][1]
-    share = still / (still + max(slope, 0)) if still + max(slope, 0) else 0
+        baseline = known[0][1]
+
+    # Estimate the fraction of calls independent of updates in a picture with one update.
+    share = baseline / (baseline + max(slope, 0)) if baseline + max(slope, 0) else 0
     return "picture" if share > 0.8 else "update" if share < 0.2 else "both"
 
 
@@ -181,6 +213,9 @@ def run_game(args, program, folder, counts):
 
 
 def report(program, counts, list_file):
+    """List classifications by game type. Check ROWS against campaign and multiplayer results.
+    Pass if at least one listed function is classified and all such classifications agree with ROWS.
+    """
     functions, _ = symbols(program)
     pictures, calls = read_counts(counts)
     for kind, name in enumerate(KINDS):
@@ -210,7 +245,9 @@ def report(program, counts, list_file):
 
 
 def names_in_source():
-    """Whether the functions that the README's tables name are in the source: a row's own in the files beside them."""
+    """Check that each function named in the tables occurs in the source.
+    If a row lists source files, look for its first-column functions in those files.
+    """
     text = README.read_text()
     part = text[text.index("## The console's picture and its clock"):text.index("## The tests")]
     source = {path.name: path.read_text(errors="replace") for path in (ROOT / "src").glob("*.cpp")}

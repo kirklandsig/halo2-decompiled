@@ -22,8 +22,8 @@ def bmp_pixels(path):
 
 
 def frame_numbers(path):
-    """A picture's counts: its size, the pixels that are not black, its colours, and a checksum by which the same
-    picture is known again."""
+    """Return the frame size, pixel and nonblack pixel counts, distinct colours up to 65536, and CRC.
+    The colour counts use three bytes per pixel. The CRC covers all four."""
     width, height, rows = bmp_pixels(path)
     lit, colours, crc = 0, set(), 0
     for row in rows:
@@ -68,9 +68,8 @@ def frame_note_number(path):
 
 
 class FrameKeeper:
-    """Copies the run's frame file while the run goes: the first one written at or after each frame number asked
-    for, the newest one every so many seconds, and the newest at each run second asked for. kept: [(frame number,
-    run second, path, why)]."""
+    """Poll the latest frame during a run. Keep a new frame when it reaches a requested number or time,
+    or when the interval since the last copy expires. Each entry in kept is (frame number, run second, path, why)."""
 
     def __init__(self, frame_file, out_dir, numbers=(), every=None, at=(), png=False):
         self.frame_file, self.note_file, self.out_dir = frame_file, frame_file + ".txt", out_dir
@@ -82,7 +81,7 @@ class FrameKeeper:
         return bool(self.numbers or self.every or self.at)
 
     def poll(self, second):
-        """Copies the frame file, where what is there now was asked for."""
+        """Check requests at this run second. One copy can satisfy several requests."""
         if not os.path.exists(self.note_file) or not os.path.exists(self.frame_file):
             return
         number = frame_note_number(self.note_file)
@@ -107,9 +106,9 @@ class FrameKeeper:
         self.kept.append((number, second, copy, ", ".join(why)))
 
     def copy(self, number):
-        """The frame file and its note copied, or None where a newer frame has come meanwhile: the picture is
-        renamed into place before its note, so the copy is this frame's while the note still names it and is
-        not the older of the two."""
+        """Copy the picture and its note. Return the picture's path or None on failure.
+        The writer replaces the picture first. Reject the pair if the note changes frame number
+        or the picture is more than half a second newer than the note."""
         os.makedirs(self.out_dir, exist_ok=True)
         copy = os.path.join(self.out_dir, "frame-%06d.bmp" % number)
         try:

@@ -525,8 +525,8 @@ SESSION_MEMBER = 0x72d8           # c_network_game_session::local_member_index
 SESSION_LEADER = 0x50             # c_network_game_session::leader_index
 SESSION_LEADS = "=leads"
 # the session's machines, players and game variant (c_network_game_session's
-# member_count, player_count and data4db0, the variant's type at +0x44 and its
-# team bit at +0x48), and the machine's own controllers (g_player_slots, a
+# member_count, player_count and multiplayer_rules, the variant's type at +0x44
+# and its team bit at +0x48), and the machine's own controllers (g_player_slots, a
 # s_player_slot_view each: the signed-in bit, and the session's user it is).
 # Each change goes to <copy>/session.txt and the summary
 SESSION_MEMBERS = 0x54

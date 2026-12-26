@@ -40,7 +40,7 @@
 #define TEST_DRAWS 240
 #define TEST_COPIES 6
 #define TEST_MESH 24
-#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_pixel.c) */
+#define TEST_KIND 1                  /* a word a texel, alpha on top (graphics_samplers.c) */
 
 struct test_memory
 {

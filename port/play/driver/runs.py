@@ -1,17 +1,16 @@
-"""Runs: stretches of the way that are gone through without a fight and without a way back, for
-either would be worse."""
+"""Decide when the unit should run past enemies without fighting or retreating."""
 
 from driver import levels
 from driver.geometry import centre, flat, local
 from driver.levels import level3
 
-RUN_FOR, RUN_FOR_FAR = 900, 1800            # ticks of a run at the most, and of one on a way where nobody turns back
+RUN_FOR, RUN_FOR_NO_BACK = 900, 1800        # tick limits for ordinary goals and those in NO_BACK
 RUN_AGAIN = 100                             # ticks from the end of one to the next
 
 
 class Runs:
-    """s["rush"] is the tick the run under way began at (or its last goal was passed), s["rush_for"] the ticks of one
-    that has no goal of its own."""
+    """s["rush"] records when the run began or last passed a goal. Outside a goal's last stretch,
+    s["rush_for"] gives the time limit in ticks for a timed run."""
 
     def rush(self, seconds, tick, pos, goal, volume):
         """Whether the unit runs: on the last stretch to a goal of RUSH, or for one of the reasons below."""
@@ -24,7 +23,7 @@ class Runs:
             return True
         there = self.on_last_stretch(pos, goal, volume)
         if "rush" in s:
-            most = s.get("rush_for", 0) if not there else RUN_FOR_FAR if goal in levels.NO_BACK else RUN_FOR
+            most = s.get("rush_for", 0) if not there else RUN_FOR_NO_BACK if goal in levels.NO_BACK else RUN_FOR
             if (there or "rush_for" in s) and tick - s["rush"] <= most:
                 return True
             self.log("t%d the run is over after %d ticks, at %s" % (tick, tick - s["rush"], self.where(pos)))
@@ -36,7 +35,7 @@ class Runs:
                 0.0 if goal in levels.NO_BACK else 0.95 if s.get("retreat") else 0.6
         if not there or tick - s.get("rushed", -10000) < RUN_AGAIN or shield < needed:
             return False
-        # (a weapon first; and rounds are saved but before the last volume, which has nothing behind it)
+        # Give a weapon pickup priority. RUSH_DRY goals require empty weapons except at level four's last volume.
         if self.o["take"] and (s.get("take") or self.calm(tick) and self.short() and self.arms(tick, pos, True)) or \
                 goal in levels.RUSH_DRY and goal != 1065 and not self.dry():
             return False
@@ -44,8 +43,8 @@ class Runs:
         return True
 
     def on_last_stretch(self, pos, goal, volume):
-        """Whether the goal is one of RUSH and as near as that says; a run that is on lasts to 3 farther off, and
-        through a sample without the volume."""
+        """Check the goal's RUSH distance and height limits. An active run gets 3 extra units of horizontal
+        range and can continue if the volume is unreadable."""
         runs = "rush" in self.s
         if goal not in levels.RUSH or volume is None:
             return goal in levels.RUSH and runs
@@ -82,15 +81,16 @@ class Runs:
         to = self.unframe(left[0])
         far = max(flat(to, pos), 0.01)
         ux, uy = (to[0] - pos[0]) / far, (to[1] - pos[1]) / far
-        if any(-0.3 < (x - pos[0]) * ux + (y - pos[1]) * uy < 5.0 and abs((x - pos[0]) * uy - (y - pos[1]) * ux) < 1.1
+        # Check each enemy's distance along the route and its distance to either side.
+        if any(-0.3 < (x - pos[0]) * ux + (y - pos[1]) * uy < 5.0 and
+               abs((x - pos[0]) * uy - (y - pos[1]) * ux) < 1.1
                for x, y, _ in hard):
             return False
         self.run_for(seconds, tick, pos, "%d of the gate's strong ones near and none in the way" % len(hard), 500)
         return True
 
     def turned_back_often(self, seconds, tick, pos, goal):
-        """On where the unit was turned back three times on one of the last stretches that keep no weapon
-        (TURNED_BACK)."""
+        """At a TURNED_BACK goal, allow a run after three retreats even with ammunition left."""
         s = self.s
         if goal not in levels.TURNED_BACK or s.get("turned_back", {}).get(goal, 0) < 3 or \
                 tick - s.get("rushed", -10000) < RUN_AGAIN or \
@@ -101,8 +101,8 @@ class Runs:
         return True
 
     def run_for(self, seconds, tick, pos, why, most=None):
-        """A run along the way begins: the fight and the retreat are over. One from a retreat, or one for so many ticks,
-        takes the way up at its nearest place."""
+        """End any fight or retreat and start a run. For a timed run (most ticks) or a run out of retreat,
+        let the walk choose the nearest waypoint again."""
         s = self.s
         anew = most or s.get("retreat")
         s["rush"] = tick

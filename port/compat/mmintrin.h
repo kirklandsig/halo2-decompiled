@@ -1,9 +1,7 @@
-/* port/compat/mmintrin.h: the MMX vector type and the five MMX intrinsics
-   the game uses (in one file, a quantized box test on 16-bit coordinates).
-   It stands in front of the compiler's own mmintrin.h because the game reads
-   the vector's elements through members, v.m64_u16[i] and v.m64_i32[i]. The
-   intrinsics are written element by element in plain C, so they never touch
-   the MMX registers and need no emms. */
+/* Provide the MMX type and five intrinsics used by havok_sweep_box_slots.cpp
+   to shift 16-bit box endpoint indices when boxes enter or leave the sweep.
+   The game accesses the vector through m64_u16 and m64_i32 members.
+   Plain C operations on those elements avoid the MMX registers. */
 
 #ifndef PORT_MMINTRIN_H
 #define PORT_MMINTRIN_H
@@ -48,8 +46,7 @@ static inline __m64 _m_pand(__m64 a, __m64 b)
 	return a;
 }
 
-/* Ends MMX use before x87 code; these versions never use the MMX registers,
-   so there is nothing to do. */
+/* No MMX state needs clearing before x87 code runs. */
 static inline void _m_empty(void)
 {
 }

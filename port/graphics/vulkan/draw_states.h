@@ -1,8 +1,11 @@
-/* port/graphics/vulkan/draw_states.h: the sampler, and the blend, depth and stencil state of a pipeline */
+/* port/graphics/vulkan/draw_states.h: the game's numbers for blending, depth and
+   stencil tests as Vulkan's, a pipeline made of a shape and such states, and the
+   one sampler of the exact way */
 
-/* the one sampler every stage has: the nearest texel, the edges clamped. The shaders fetch each
-   texel whole and do the filter, the address modes and the border colour themselves
-   (graphics_shader_texture.c). VK_NULL_HANDLE when the driver made none */
+/* The default sampler fetches the nearest texel and clamps at the edges.
+   The shader handles filtering, addressing and border colour (graphics_shader_texture.c).
+   The lighter way can replace it for each stage (light_reads.h).
+   Returns VK_NULL_HANDLE if creation fails. */
 static VkSampler port_vk_sampler(void)
 {
 	VkSamplerCreateInfo info;
@@ -71,9 +74,8 @@ static uint32_t port_vk_compare(DWORD function)
 	return function >= 0x200 && function <= 0x207 ? function - 0x200 : VK_COMPARE_OP_ALWAYS;
 }
 
-/* a stencil operation (port_pixel_stencil_word's: keep, replace, zero,
-   one more or less stopping at the ends or going round, every bit
-   turned; any other keeps) */
+/* Translate the game's stencil operation. Unknown operations keep the
+   current value, as in port_pixel_stencil_word. */
 static uint32_t port_vk_stencil_operation(DWORD operation)
 {
 	switch (operation)
@@ -89,10 +91,10 @@ static uint32_t port_vk_stencil_operation(DWORD operation)
 	}
 }
 
-/* a pipeline of a shape's shader and a state (the key's; its shader's entry
-   is not looked at), on any thread: it reads only what the backend's start
-   made (the vertex shader, the layout, the passes). depth_read: the shape
-   has the early depth test */
+/* A pipeline of a shape's shader (module) and the key's states; the key's own
+   shader is not looked at. Any thread may call it, as it reads only what the
+   backend's start made: the vertex shader, the layout, the passes. depth_read:
+   the shape has the early depth test */
 static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, struct port_vulkan_pipeline_key const *key,
 	VkPipeline *out)
 {

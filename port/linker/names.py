@@ -8,10 +8,9 @@ from .common import environment, find_tool
 
 
 def bare_name(text):
-    """A demangled function's or variable's name alone, without its type,
-    calling convention or parameters ('void __fastcall unit_begin_wandering(long)'
-    -> 'unit_begin_wandering', 'unsigned char *g_online_clan_name_cache' -> 'g_online_clan_name_cache', a member
-    with its class); the text itself when no name can be told."""
+    """Extract a qualified name from a demangled declaration, keeping any class or namespace.
+    For example, 'void __fastcall unit_begin_wandering(long)' gives 'unit_begin_wandering'.
+    Return the original text if no name can be identified."""
     t = text.strip()
     for tail in (" const", " volatile"):
         while t.endswith(tail):
@@ -120,8 +119,9 @@ CC_RE = re.compile(r"\b__(?:cdecl|stdcall|fastcall|thiscall|vectorcall)\b\s*")
 
 @functools.lru_cache(maxsize=None)
 def linux_key(d):
-    """What an Itanium (Linux) name keeps of a function's llvm-undname form: the qualified name, the parameters and a method's
-    const, without the calling convention, the return type and the access words."""
+    """Convert a demangled Microsoft function name to a key comparable with a Linux signature.
+    Keep the qualified name, parameters and trailing const. Return None if the parameter list
+    cannot be identified."""
     d = re.sub(r"^(?:\[thunk\]:)?\s*(?:public|private|protected): ", "", d)
     d = re.sub(r"\b(?:virtual|static) ", "", d)
     tail = ""
@@ -162,7 +162,9 @@ def c_convention(name):
 
 @functools.lru_cache(maxsize=None)
 def name_parts(demangled, mangled=None):
-    """(qualified name, plain identifier, class for vtables and typeinfo)."""
+    """Return (qualified name, unqualified identifier, class name or None).
+    Virtual tables and type information identify a class. Supply the original mangled name
+    to recognize Microsoft symbols and recover the scopes of data names."""
     if mangled is not None and mangled.startswith("?"):
         m = MS_DATA_QUAL_RE.match(mangled)
         if m:
@@ -184,7 +186,8 @@ def name_parts(demangled, mangled=None):
 
 
 def split_signature(d):
-    """(head, parameters, trailing ' const') of a demangled function name, or None for data."""
+    """Split a demangled signature into (text before the parameter list, parameters, trailing qualifier).
+    Omit the outer parentheses. The qualifier is ' const' or ''. Return None if no matching list is found."""
     d = d.strip()
     tail = ""
     if d.endswith(" const"):

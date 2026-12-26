@@ -1,7 +1,8 @@
-/* port/macos/graphics/mac_compat.h: put in front of the port's C files on
-   macOS (-include). The Linux calls they make that macOS does not have. No
-   address translation is done here. Comes after port/macos/host/compat.h
-   where both are used: what that gives is left to it. */
+/* port/macos/graphics/mac_compat.h: the Linux calls that the drawing code and
+   the window make and macOS does not have, for the tests of build.py, which
+   put it in front of each C file (-include). The game's own build has
+   port/macos/host/compat.h in its place, never both: here no memory lies in
+   the window and no address is moved. */
 #ifndef PORT_MACOS_GRAPHICS_COMPAT_H
 #define PORT_MACOS_GRAPHICS_COMPAT_H
 
@@ -41,7 +42,6 @@ static inline int clock_nanosleep(clockid_t clock, int flags, const struct times
 	return nanosleep(&left, rest) ? errno : 0;
 }
 
-#ifndef pthread_cond_clockwait
 static inline int pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *mutex, clockid_t clock,
 	const struct timespec *until)
 {
@@ -50,10 +50,8 @@ static inline int pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *
 		return ETIMEDOUT;
 	return pthread_cond_timedwait_relative_np(cond, mutex, &left);
 }
-#endif
 
 /* macOS has no timed lock: tried every 50 microseconds */
-#ifndef pthread_mutex_clocklock
 static inline int pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t clock, const struct timespec *until)
 {
 	struct timespec left, nap = { 0, 50000 };
@@ -66,7 +64,6 @@ static inline int pthread_mutex_clocklock(pthread_mutex_t *mutex, clockid_t cloc
 	}
 	return result;
 }
-#endif
 
 /* another thread's processor time has no clockid here: the software path's
    "follow" rule then reads 0, as on a host with no such clock */
@@ -88,14 +85,13 @@ static inline int malloc_trim(size_t keep)
 #define st_mtim st_mtimespec
 #endif
 
-#ifndef fallocate
+/* a reservation of disk room: the file grows as it is written */
 static inline int fallocate(int descriptor, int mode, off_t offset, off_t length)
 {
 	(void)descriptor, (void)mode, (void)offset, (void)length;
 	errno = ENOSYS;
 	return -1;
 }
-#endif
 
 #define PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP PTHREAD_RECURSIVE_MUTEX_INITIALIZER
 

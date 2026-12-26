@@ -14,7 +14,7 @@ FRAME_NOTES = "frame.bmp.txt"           # the graphics device's counts at the la
 FRAME_NOTE = re.compile(r"software path|drawing backend|backend's pixel stage|draws|frame")
 FRAME_NOTE_MOST = 160                   # characters
 THREAD_ROWS = 12
-STAGE_LEAST = 1000                      # a stage with less than one sample in so many has no row
+STAGE_SHARE_DENOMINATOR = 1000          # Show a group and stage with at least 1/1000 of all samples.
 KEPT_FUNCTIONS = 200                    # in speed.json
 SPEED_JSON = "speed.json"
 
@@ -62,7 +62,8 @@ class MainTable:
     # ---- the frames
 
     def window(self, label, a, b):
-        """A window's numbers. The samples of the main thread and of the others count apart, as shares of its seconds."""
+        """Return frame counts, rates and processor use for the window from A to B seconds.
+        "main busy" and "others" come from samples. "device" measures device threads separately from host ticks."""
         frames, draws, triangles = self.run.added(a, b)
         samples = self.run.between(a, b)
         main = [s for s in samples if s[1] == self.run.main_thread]
@@ -77,13 +78,15 @@ class MainTable:
                 "main stages": {stage: n * self.sample_seconds for stage, n in stages.items()}}
 
     def windows(self, title, first_column, cuts):
-        """The section of the windows CUTS, and their numbers."""
+        """Return (Markdown lines, window records) for CUTS of (label, start second, end second)."""
         windows = [self.window(*cut) for cut in cuts]
         rows = []
         for w in windows:
-            seconds, stage = max(((s, name) for name, s in w["main stages"].items()), key=lambda x: x[0], default=(0, None))
+            seconds, stage = max(((s, name) for name, s in w["main stages"].items()),
+                                 key=lambda x: x[0], default=(0, None))
             rows.append((w["window"], "%.0f-%.0f" % (w["from"], w["to"]), "%d" % w["frames"], "%.2f" % w["fps"],
-                         "%.0f" % w["draws per frame"], "%.0f" % w["triangles per frame"], "%.0f%%" % (100 * w["main busy"]),
+                         "%.0f" % w["draws per frame"], "%.0f" % w["triangles per frame"],
+                         "%.0f%%" % (100 * w["main busy"]),
                          "%.2f" % w["others"], "%.2f" % w["device"],
                          "%s %s" % (stage, share(seconds, sum(w["main stages"].values()))) if stage else "-"))
         return [title, ""] + table([first_column] + WINDOW_HEAD, rows) + [""], windows
@@ -101,7 +104,7 @@ class MainTable:
         return ["## Processor time by stage", ""] + table(
             ["Threads", "Stage", "Samples", "Share of the threads'", "Share of all"],
             [(group, stage, "%d" % n, share(n, groups[group]), share(n, len(samples)))
-             for (group, stage), n in order if n * STAGE_LEAST >= len(samples)]) + [""]
+             for (group, stage), n in order if n * STAGE_SHARE_DENOMINATOR >= len(samples)]) + [""]
 
     def by_function(self, samples, groups, functions, top):
         return ["## Functions (the %d largest)" % top, ""] + table(
@@ -110,9 +113,8 @@ class MainTable:
               share(n, len(samples))) for (group, function, stage), n in functions.most_common(top)]) + [""]
 
     def host_counts(self, a, b):
-        """The threads' own processor time, over the run and from A to B seconds. Drawing threads that are all well
-        below a processor each, with nothing left to wait for, point at a host with no processors to spare; one at a
-        full processor, at a stage that none can share."""
+        """Show the busiest threads by total CPU time for the whole run, then group their activity from A to B seconds.
+        The waiting column shows how much time runnable threads spend waiting for a processor."""
         threads, main = self.run.threads, self.run.main_thread
         if not threads:
             return []
@@ -168,7 +170,9 @@ class MainTable:
         samples = run.samples
         if span:
             samples = [s for s in samples if span[0] * 1000 <= s[0] < span[1] * 1000]
-            lines += ["The tables below are of %g to %g s of the run alone (%d samples)." % (span + (len(samples),)), ""]
+            lines += ["The tables below are of %g to %g s of the run alone (%d samples)." %
+                      (span + (len(samples),)), ""]
+
         groups = collections.Counter(self.group(s) for s in samples)
         stages = collections.Counter((self.group(s), self.stage(s)) for s in samples)
         functions = collections.Counter((self.group(s), self.function(s), self.stage(s)) for s in samples)
@@ -184,9 +188,10 @@ class MainTable:
 
 
 def write_tables(folder, program=None, top=25, span=None, every=30.0):
-    """Reads a kept run and writes its table.md, and speed.json for the comparisons; the table's text. TOP: the
-    functions in it. EVERY: the seconds of a row of the frames a second by time (0: none). With SPAN (two seconds) the
-    processor time is of that part of the run alone, in table-START-END.md, and speed.json stays as it is."""
+    """Write table.md and speed.json and return the Markdown text.
+    TOP limits the function table. EVERY sets the time window in seconds, with zero disabling that table.
+    SPAN is a pair of start and end times in seconds. It limits the sample tables and grouped thread activity.
+    With SPAN, write only table-START-END.md."""
     lines, kept = MainTable(run_files.KeptRun(folder, program)).make(top, span, every)
     text = "\n".join(lines)
     folders.write(os.path.join(folder, "table-%g-%g.md" % span if span else "table.md"), text)

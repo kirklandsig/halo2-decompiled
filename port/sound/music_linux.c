@@ -1,7 +1,8 @@
-/* The game's music on Linux and Android: libavcodec, loaded at run
-   time. Its calls are found by name. Of its records only the first
-   fields are read, which have kept their places in every version named
-   here; everything after them is set by the library's own setting names. */
+/* Decode WMA music with libavcodec on Linux, Android and the Mac.
+   Load the library at run time and find its calls by name. Access only
+   fields whose offsets agree across the supported versions. Set the
+   remaining options by name. The Mac build translates library names in
+   port/macos/sound/music_names.h. */
 #ifndef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -43,7 +44,8 @@ static struct {
 static const struct { void *call; const char *name; } calls[] = {
     {&library.find_decoder_by_name, "avcodec_find_decoder_by_name"}, {&library.alloc_context, "avcodec_alloc_context3"},
     {&library.free_context, "avcodec_free_context"}, {&library.parameters_alloc, "avcodec_parameters_alloc"},
-    {&library.parameters_free, "avcodec_parameters_free"}, {&library.parameters_to_context, "avcodec_parameters_to_context"},
+    {&library.parameters_free, "avcodec_parameters_free"},
+    {&library.parameters_to_context, "avcodec_parameters_to_context"},
     {&library.open, "avcodec_open2"}, {&library.packet_alloc, "av_packet_alloc"},
     {&library.packet_free, "av_packet_free"}, {&library.new_packet, "av_new_packet"},
     {&library.packet_unref, "av_packet_unref"}, {&library.send_packet, "avcodec_send_packet"},
@@ -66,13 +68,11 @@ static int usable(void *loaded)
     return library.find_decoder_by_name("wmav2") != NULL;
 }
 
-/* The versions whose records begin as above, the newest first (one
-   distribution names version 58's file by its second number too). One
-   that is there without a decoder for the music, as some distributions
-   build it, leaves the choice to the next.
-   HALO2_PORT_SOUND_MUSIC_LIBRARY names another library with the same
-   calls (the sound test's stand-in). README.md, "The game's music", has
-   where the packages' names come from. */
+/* Try supported versions newest first. Skip any that lack the required
+   calls or the WMA v2 decoder. Version 58 has two library names.
+   Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY
+   selects a single library, including the test stand-in.
+   See README.md, "The game's music", for package names. */
 static const char *load(void)
 {
 #ifdef __ANDROID__
@@ -96,6 +96,9 @@ static const char *load(void)
     }
 #ifdef __ANDROID__
     return found ? "no suitable decoder in libavcodec" : "no libavcodec in the app";
+#elif defined(__APPLE__)
+    return found ? "the libavcodec here cannot play it. Install Homebrew's: brew install ffmpeg"
+                 : "libavcodec is not here. Install it with Homebrew: brew install ffmpeg";
 #else
     return found ? "the 32-bit libavcodec here cannot play it. On Fedora install libavcodec-freeworld.i686 "
                    "from RPM Fusion, elsewhere your system's full libavcodec, the 32-bit one"
@@ -165,6 +168,9 @@ static int16_t sample(const struct av_frame *frame, unsigned channels, unsigned 
     return 0;
 }
 
+/* Send one compressed block, or NULL to drain the decoder at the end.
+   Append every available frame as stereo pairs, repeating mono samples
+   on both channels. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;

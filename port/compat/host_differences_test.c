@@ -1,21 +1,11 @@
-/* port/compat/host_differences_test.c: short tests of three behaviours of
-   the host's C library that differ from the console's, or could
-   (port/README.md, "Host differences"): the order the host's own qsort
-   leaves equal elements in, the last bits of the math functions, and what
-   the game's 53-bit x87 precision does to the double math functions. Each
-   prints what it measured, one finding a line; nothing here fails. The
-   console's own library code is not read: the tests measure the host, and
-   the README says what a player could notice.
+/* Measure how the host sorts ties and rounds math results.
+   Repeat the math calls at the game's 53-bit x87 precision.
+   The game uses its own sort so every host orders ties alike.
+   host_differences_test.py builds this for 32-bit hosts and passes
+   an optional sample count for each function. Differences are printed
+   for inspection and leave the exit status unchanged. */
 
-   The game does not meet the first: its qsort is the port's own sort on
-   every host (port_qsort in runtime/sort.h, which the runtime test
-   checks), and the sort test shows why it has one. The other two are left
-   as the host has them.
-
-   Host code, for the host's own 32-bit ABI (host_differences_test.py
-   builds and runs it). An optional argument gives the number of random
-   arguments per function (default 200000). */
-
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -24,7 +14,8 @@
 /* ------------------------------------------------------------------------
    A small random generator of its own, so every host draws the same
    arguments. */
-static unsigned long long port_seed = 258;
+enum { port_default_cases = 200000, port_first_seed = 258, port_float_seed = 358 };
+static unsigned long long port_seed = port_first_seed;
 
 static double port_random(void) /* in [0, 1) */
 {
@@ -38,13 +29,9 @@ static double port_uniform(double low, double high)
 }
 
 /* ------------------------------------------------------------------------
-   1. Sort ties, with the host's own qsort. The game sorts with 13 qsort
-   calls; several compare functions return 0 for different elements (the
-   lobby's and matchmaking's team compares), and two return 1 or -1 for
-   equal priorities whichever comes first, so with a library's qsort equal
-   elements end up wherever that library's algorithm leaves them. (The
-   game's calls go to the port's own sort, which gives them one order on
-   every host.) */
+   The lobby compares teams alone. Two AI comparisons even give a
+   preference when the keys match. Measure how often the host changes
+   the order in each case. */
 
 struct port_player {
 	int index; /* join order */
@@ -59,9 +46,9 @@ static int port_compare_team(const void *a, const void *b)
 	return x > y ? 1 : x < y ? -1 : 0;
 }
 
-/* compares that never return 0: the AI's tracking candidates (the higher
-   priority first, -1 for an equal one) and its prop candidates (the
-   higher priority first, 1 for an equal one) */
+/* Both comparisons put higher priorities first. Tracking returns -1 on a tie.
+   The prop comparison below models ties between two existing props or two
+   new ones. The game also gives an existing prop precedence over a new one. */
 static int port_compare_equal_first(const void *a, const void *b)
 {
 	int x = ((const struct port_player *)a)->team;
@@ -113,8 +100,7 @@ static void port_print_order(const char *what, const struct port_player *v, int 
 	printf("\n");
 }
 
-/* in how many of so many random arrays, 2 to 39 elements with 4 keys, the
-   host's qsort keeps equal elements in their first order */
+/* Count random arrays in which the host's qsort preserves join order within each team. */
 static int port_orders_kept(int rounds, int (*compare)(const void *, const void *))
 {
 	struct port_player v[40];
@@ -156,14 +142,15 @@ static void port_sort_test(void)
 		printf("sort: with a compare that returns %d for equal elements (as the AI's %s "
 		       "candidates do), the host's qsort changed their first order in %d of %d "
 		       "arrays\n", i ? 1 : -1, i ? "prop" : "tracking",
-		       rounds - port_orders_kept(rounds, i ? port_compare_equal_second : port_compare_equal_first), rounds);
+		       rounds - port_orders_kept(rounds, i ? port_compare_equal_second : port_compare_equal_first),
+		       rounds);
 }
 
 /* ------------------------------------------------------------------------
-   2 and 3. The math functions. The reference for each double function is
-   the host's long double function (11 more bits) rounded to double; a
-   float result is compared after rounding both to float, which is what the
-   game keeps of nearly every call. */
+   Compare each double function with the long double function of that name, rounded
+   to double. Count differences that survive a further rounding to float.
+   For float functions, also compare with the double function rounded to
+   float. Repeat the host calls at the game's 53-bit x87 precision. */
 
 /* the distance in units in the last place between two doubles */
 static long long port_ulps(double a, double b)
@@ -266,14 +253,14 @@ static void port_double_test(const struct port_function *f, int cases)
 		volatile double x = port_uniform(f->low, f->high);
 		volatile double y = port_uniform(f->low2, f->high2);
 		volatile double full, game;
-		volatile long double exact;
+		volatile long double reference;
 		port_x87_precision(0x300);
 		full = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
-		exact = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
+		reference = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
 		port_x87_precision(0x200);
 		game = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
 		port_x87_precision(0x300);
-		port_compare_answers(&host, full, (double)exact);
+		port_compare_answers(&host, full, (double)reference);
 		port_compare_answers(&changed, game, full);
 	}
 	printf("math: %-6s last bits: %6d doubles differ (at most %lld units in the last "
@@ -289,15 +276,15 @@ static void port_float_test(const struct port_float_function *f, int cases)
 		volatile float x = (float)port_uniform(f->low, f->high);
 		volatile float y = (float)port_uniform(f->low2, f->high2);
 		volatile float host, in_double, game;
-		volatile long double exact;
+		volatile long double reference;
 		port_x87_precision(0x300);
 		host = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
 		in_double = (float)(f->arity == PORT_ONE ? f->d1(x) : f->d2(x, y));
-		exact = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
+		reference = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
 		port_x87_precision(0x200);
 		game = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
 		port_x87_precision(0x300);
-		wrong += host != (float)(double)exact;
+		wrong += host != (float)(double)reference;
 		other_form += host != in_double;
 		changed += game != host;
 	}
@@ -313,19 +300,19 @@ static void port_math_test(int cases)
 	printf("math: %d random arguments per function; double results against the host's long "
 	       "double result rounded to double, float results after rounding both to float\n", cases);
 	for (k = 0; k < PORT_COUNT(port_functions); k++) {
-		port_seed = 258 + k;
+		port_seed = port_first_seed + k;
 		port_double_test(&port_functions[k], cases);
 	}
 	for (k = 0; k < PORT_COUNT(port_float_functions); k++) {
-		port_seed = 358 + k;
+		port_seed = port_float_seed + k;
 		port_float_test(&port_float_functions[k], cases);
 	}
 }
 
 int main(int argc, char **argv)
 {
-	int cases = argc > 1 ? atoi(argv[1]) : 200000;
+	long long cases = argc > 1 ? strtoll(argv[1], NULL, 10) : port_default_cases;
 	port_sort_test();
-	port_math_test(cases > 0 ? cases : 200000);
+	port_math_test(cases > 0 && cases <= INT_MAX ? (int)cases : port_default_cases);
 	return 0;
 }

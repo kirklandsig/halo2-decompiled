@@ -2,7 +2,6 @@
 its settings, and the words that both systems' runs are given and are read by."""
 
 import ast
-import importlib.util
 import os
 import pathlib
 import re
@@ -197,7 +196,7 @@ def key_states_differ(ours, theirs):
 # own go by the names below
 ONLY = []
 ONLY_USED = set()
-PARTS = ("demo", "made-up", "play", "windows-room", "windows-map", "screen")
+PARTS = ("demo", "made-up", "windows-room", "windows-map", "screen")
 # a run another run is held against
 ONLY_NEEDS = {"keys+own": "keys-dummy", "keys": "keys-dummy"}
 
@@ -249,12 +248,13 @@ def windows_cc(probe):
                                                               "-Wno-unused-parameter", "-Werror"]
 
 
-def demo_module():
-    """demo.py's own functions and names"""
-    spec = importlib.util.spec_from_file_location("port_window_demo", WINDOW / "demo.py")
-    demo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(demo)
-    return demo
+def copy_demo(tree):
+    """demo.py and the modules it is made of, in a made-up tree"""
+    folder = tree / "port" / "window"
+    folder.mkdir(parents=True, exist_ok=True)
+    for file in WINDOW.glob("demo*.py"):
+        if "_test" not in file.name:
+            shutil.copy(file, folder / file.name)
 
 
 def environment(mode, extra):
@@ -313,11 +313,11 @@ EVENTS_RE = re.compile(r"^port window: the events by part since the last line: a
                        r"other\); at the reads \((\d+) takings\) ")
 # the frame rate in the window's lines of counts ("N frames shown (R a
 # second over the last K)") and the rate mode's own account of the same
-# frames (window_test.cpp, mode_rate)
+# frames (window_test_counts.h, mode_rate)
 RATE_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
 # the frame's line in the counts ("frame N, T s after the window opened:
 # W x H, L of P pixels not black, checksum C") and the summary mode's own
-# account of each frame (window_test.cpp, mode_summary)
+# account of each frame (window_test_counts.h, mode_summary)
 FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
                       r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
 

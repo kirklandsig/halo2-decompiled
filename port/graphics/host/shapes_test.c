@@ -1,15 +1,7 @@
-/* port/graphics/host/shapes_test.c: the list of a run's shapes kept for
-   the next run (graphics_shapes.c), a host C test of test.py's
-   (one folder down, so port/link.py, which links every C file one level
-   under port/, never takes it into the game). Runs one after another on
-   one file: what a run adds comes back in the next one's order (the last
-   run's first, each as that run first used it, then the older ones'); at
-   most the room asked for; a file cut off in the middle of an entry, or
-   with a byte of an entry changed, gives the rest and is mended; a file of
-   another record size is begun again; a file that is something else is
-   left as it was; and random runs against a plain model of the list. Each
-   check prints "PASS shapes <what>" or "FAIL shapes <what>"; the counts
-   follow on a line of their own. The file is SHAPES_TEST_FILE's. */
+/* port/graphics/host/shapes_test.c: the list of a run's shapes kept for the next run (graphics_shapes.c). Runs one after
+   another on one file: what a run adds comes back in the next one's order, the last run's first; damaged files, and one
+   whose read fails half-way, give what is whole in them and are mended; a file that is something else is left as it was;
+   and random runs agree with a plain model of the list. The file is the one SHAPES_TEST_FILE names. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -23,12 +15,28 @@
 #define TEST_NAME "shapes"
 #include "host_test.h"
 
-#define TEST_BYTES 48                    /* a record here */
-#define TEST_ENTRY (TEST_BYTES + 8)
-#define TEST_HEAD 28
+#define TEST_BYTES 48                    /* a record here: its number, then bytes made from it (record_of) */
+#define TEST_ENTRY (TEST_BYTES + 8)      /* and in the file, after its hash and its run's number */
+#define TEST_HEAD 28                     /* the file's first line */
 
 static char const *test_file;
 static unsigned long test_runs, test_records;
+
+/* This fread also handles reads from graphics_shapes.c. A nonzero
+   read_most limits each read larger than the header, so failed_read
+   can cut the entries short without cutting the header short. */
+static size_t read_most;
+
+size_t fread(void *restrict to, size_t size, size_t count, FILE *restrict from)
+{
+	unsigned char *at = to;
+	size_t const bytes = size * count, most = read_most && bytes > TEST_HEAD && read_most < bytes ? read_most : bytes;
+	size_t got = 0;
+	int c;
+	while (got < most && (c = fgetc(from)) != EOF)
+		at[got++] = (unsigned char)c;
+	return size ? got / size : 0;
+}
 
 static void record_of(int number, unsigned char out[TEST_BYTES])
 {
@@ -38,7 +46,8 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* a run: the list read (its numbers in got), then these added */
+/* a run: the list read (its numbers in GOT, -1 for a record that came back wrong; at most ROOM of them), then these
+   added. How many were read */
 static int run(int const *add, int count, int *got, int room)
 {
 	int read = port_shapes_open(TEST_BYTES, room), i;
@@ -67,6 +76,7 @@ static int same(int const *got, int count, int const *want, int wanted)
 	return count == wanted && !memcmp(got, want, (size_t)count * sizeof(int));
 }
 
+/* the file's size; -1: there is none */
 static long size_of(void)
 {
 	FILE *f = fopen(test_file, "rb");
@@ -108,7 +118,9 @@ static void order_and_room(void)
 	test_check("at most the room asked for, those used last", same(got, count, two, 2));
 }
 
-/* the last entry cut off in its middle, then a byte of the entry of 5 changed */
+/* The file holds 5, 3, 9, 9, 7. Cut off part of 7 and check that
+   the reader keeps the more recent 9, then 5 and 3. After the repair
+   and the addition of 11, flip a bit in the record for 5. */
 static void damaged_entries(void)
 {
 	int const cut[] = { 9, 5, 3 }, more[] = { 11 }, mended[] = { 11, 9, 5, 3 }, left[] = { 11, 9, 3 };
@@ -119,7 +131,8 @@ static void damaged_entries(void)
 	run(second, 2, got, 100);
 	good = size_of() == TEST_HEAD + 5 * TEST_ENTRY && truncate(test_file, TEST_HEAD + 5 * TEST_ENTRY - 20) == 0;
 	count = run(more, 1, got, 100);
-	test_check("an entry cut off is left out and the file mended", good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
+	test_check("an entry cut off is left out and the file mended",
+		good && same(got, count, cut, 3) && size_of() == TEST_HEAD + 4 * TEST_ENTRY);
 	count = run(NULL, 0, got, 100);
 	test_check("the run after a mended file adds to it", same(got, count, mended, 4));
 	f = fopen(test_file, "r+b");
@@ -140,11 +153,28 @@ static void damaged_entries(void)
 	if (f)
 		fclose(f);
 	count = run(NULL, 0, got, 100);
-	test_check("a changed entry is left out and the file mended", good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+	test_check("a changed entry is left out and the file mended",
+		good == 1 && same(got, count, left, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
-/* two games that both found no file: a first line from each, the second one behind the first game's first record */
-static void two_games(void)
+/* a read that fails in the middle of the last entry */
+static void failed_read(void)
+{
+	int count;
+	remove(test_file);
+	run(first, 3, got, 100);
+	read_most = 2 * TEST_ENTRY + 20;
+	count = run(NULL, 0, got, 100);
+	read_most = 0;
+	test_check("a read that fails gives the entries before it, and the file is mended",
+		same(got, count, first, 2) && size_of() == TEST_HEAD + 2 * TEST_ENTRY);
+	count = run(NULL, 0, got, 100);
+	test_check("and the next run reads the same", same(got, count, first, 2));
+}
+
+/* Simulate games starting the same file at once. Write two headers
+   before the first entry and a third between the first and second entries. */
+static void repeated_headers(void)
 {
 	int count, good;
 	FILE *f;
@@ -163,10 +193,11 @@ static void two_games(void)
 	if (f)
 		fclose(f);
 	count = run(NULL, 0, got, 100);
-	test_check("a file that games at once have begun two and three times is read whole and mended", good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
+	test_check("a file that games at once have begun two and three times is read whole and mended",
+		good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
-/* a list of other records, and files that are something else */
+/* a list of other records (the file is the one two_games left), and files that are something else */
 static void other_files(void)
 {
 	int count, n;
@@ -194,8 +225,8 @@ static void other_files(void)
 	remove(test_file);
 }
 
-/* a list whose first line never got whole */
-static void no_first_line(void)
+/* a list whose first line never got whole: cut off in it, or nothing but zeros */
+static void incomplete_or_zero_header(void)
 {
 	int count, i, good;
 	for (i = 0; i < 3; i++)
@@ -205,7 +236,8 @@ static void no_first_line(void)
 		run(first, 3, got, 100);
 		good = truncate(test_file, i < 2 ? lengths[i] : 0) == 0 && truncate(test_file, lengths[i]) == 0;
 		count = run(second, 2, got, 100);
-		test_check(i < 2 ? "a file cut off in its first line has no shapes" : "a file of zeros has no shapes", good && count == 0);
+		test_check(i < 2 ? "a file cut off in its first line has no shapes" : "a file of zeros has no shapes",
+			good && count == 0);
 		count = run(NULL, 0, got, 100);
 		test_check(i < 2 ? "and is begun again" : "and is begun again too", same(got, count, second, 2));
 	}
@@ -222,7 +254,8 @@ static void not_wanted(void)
 	setenv("HALO2_PORT_SHAPES", test_file, 1);
 }
 
-/* random runs against the model */
+/* Build the list we expect to read before choosing this run's additions.
+   Update the model with those additions for the next run. */
 static void random_runs(void)
 {
 	int count, i, n, good;
@@ -253,6 +286,10 @@ static void random_runs(void)
 		count = run(add, added, got, room);
 		if (!same(got, count, want, wanted))
 			good = 0;
+		/* (it is written again once it has twice the entries it needs and 64 more; a run adds 64 at the most) */
+		/* On open, graphics_shapes.c rewrites a file with more than
+		   twice the retained count plus 64 entries. Allow up to 64
+		   retained records and another 64 additions this run. */
 		if (size_of() > TEST_HEAD + (long)(2 * 64 + 64 + 64) * TEST_ENTRY)
 			good = 0;
 	}
@@ -270,9 +307,10 @@ int main(void)
 	}
 	order_and_room();
 	damaged_entries();
-	two_games();
+	failed_read();
+	repeated_headers();
 	other_files();
-	no_first_line();
+	incomplete_or_zero_header();
 	not_wanted();
 	random_runs();
 	printf("random runs %lu, records read %lu\n", test_runs, test_records);

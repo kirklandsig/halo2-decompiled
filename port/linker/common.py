@@ -9,7 +9,7 @@ import subprocess
 from . import ROOT
 
 SHORT_LINE = 118
-SAID_MOST = [None]              # --short: the most characters of a line said while the link goes; 0: nothing is said
+SAID_MOST = [None]              # Shared line limit for say(). None prints full lines, 0 silences progress.
 
 
 def environment():
@@ -18,7 +18,7 @@ def environment():
 
 
 def said(text, most):
-    """A line as say prints it: whole, or its first MOST characters."""
+    """Return the full line or shorten it to fit most characters, including the trailing ' ...'."""
     return text if most is None or len(text) <= most else text[:most - 4].rstrip() + " ..."
 
 
@@ -94,8 +94,8 @@ def run(cmd, **kw):
 
 
 def gnu_ld():
-    """GNU ld, the linker Microsoft-named objects need (ld.lld reads their '@' as a symbol version: "Microsoft names and the
-    linkers" in port/link/README.md): ld.bfd, or ld when it is not lld; None without."""
+    """Find ld.bfd, falling back to ld unless it resolves to lld. Return None if neither qualifies.
+    Microsoft names contain '@', which ld.lld reads as a symbol version."""
     ld = shutil.which("ld")
     return shutil.which("ld.bfd") or (ld if ld and not os.path.realpath(ld).endswith("lld") else None)
 
@@ -107,9 +107,9 @@ def find_tool(name):
          if shutil.which("%s-%d" % (name, v))), None)
 
 
-# The statuses link.py ends with when a step fails, after its lists, and the options that let it go on. Where two meet, the
-# first of 130 (Ctrl+C, run_endings.py), 3, 4, 6, 7 counts.
+# Exit statuses and the options that allow a link to continue. When several failures apply, report.finish and
+# report.end_status give them this priority, highest first: 130 (Ctrl+C), 3, 4, 6, 7.
 LEFT_OUT_STATUS, LEFT_OUT_FLAG = 3, "--allow-left-out"      # a port file does not compile, so the program would lack it
-MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # a name the program can come to is defined nowhere
+MISSING_STATUS, MISSING_FLAG = 4, "--allow-missing"         # missing names or a mismatch in doubled.tsv
 APART_STATUS, APART_FLAG = 6, "--allow-apart"               # a global that lies in another's record could not be put there
 WINDOWS_STATUS = 7                                          # a Windows program was asked for and is not made

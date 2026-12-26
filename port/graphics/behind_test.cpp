@@ -143,14 +143,102 @@ static DWORD shown_checksum(void)
 	return sum;
 }
 
+/* a frame's line, as the window's test reads it: what was presented, and its bytes' sum */
+static void frame_shown(DWORD sum)
+{
+	static unsigned long frame;
+	printf("frame %lu %d %d %08lx\n", ++frame, WIDTH, HEIGHT, (unsigned long)sum);
+}
+
+/* pass 1: each frame read back, and its sum kept */
+static void read_pass(DWORD sums[SCENES])
+{
+	bool apart = true;
+	for (int i = 0; i < SCENES; i++)
+	{
+		scene(i);
+		D3DDevice_Swap(0);
+		sums[i] = shown_checksum();
+		frame_shown(sums[i]);
+		for (int j = 0; j < i; j++)
+			apart = apart && sums[j] != sums[i];
+	}
+	TEST_CHECK("behind", "the scenes differ from each other, so a frame of another's pixels is told apart", apart);
+}
+
+/* pass 2: the same scenes in turn, nothing read, each present at once
+   after the draws, until one waited */
+static void present_pass(DWORD const sums[SCENES])
+{
+	double longest = 0;
+	int drawn = 0;
+	while (drawn < MOST && (drawn < 2 || longest < 10.0))
+	{
+		double began;
+		if (drawn)
+			usleep(20000);
+		scene(drawn % SCENES);
+		began = now_ms();
+		D3DDevice_Swap(0);
+		longest = now_ms() - began;
+		frame_shown(sums[drawn % SCENES]);
+		drawn++;
+	}
+	printf("behind %d present(s) of pass 2, the last %d ms\n", drawn, (int)longest);
+	TEST_CHECK("behind", "a present of pass 2 waited (10 ms or more) for the copy queued at the one before, so the "
+		"drawing thread was behind when that copy was handed on", longest >= 10.0 && drawn > 1);
+	/* the device's memory, once every draw is drawn, holds the last scene:
+	   pass 2 drew what pass 1 did */
+	TEST_CHECK("behind", "the last frame of pass 2 is pass 1's, byte for byte",
+		shown_checksum() == sums[(drawn - 1) % SCENES]);
+}
+
+/* pass 3: one resource's memory */
+static void lock_pass(D3DSurface *back)
+{
+	D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	D3DTexture *other = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
+	bool left = false, kept = read && other;
+	double own = 0, others = 0;
+	/* the geometry cache's header of a block: kind 0, a count of 1 */
+	D3DResource block = D3DResource();
+	block.Common = 1;
+	block.Data = port_video_physical(port_video_alloc(0x1000, 0x1000));
+	for (int turn = 0; turn < 8 && kept && !left; turn++)
+	{
+		D3DLOCKED_RECT locked;
+		DWORD first = 0xff204060 + turn;
+		double began;
+		fill(read, first);
+		scene(0);
+		textured_quad(read);
+		others = fill(other, 0xff808080);
+		began = now_ms();
+		D3DResource_IsBusy(&block);
+		others += now_ms() - began;
+		own = fill(read, 0xffffffff);
+		left = own >= 10.0 && others < own / 2;
+		D3DSurface_LockRect(back, &locked, NULL, 0);
+		for (int y = 100; y < 200; y += 33)
+			kept = kept && ((((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[150] ^ first) & 0xffffff) == 0;
+		D3DSurface_UnlockRect(back);
+	}
+	printf("locks behind: %d us for memory no queued draw reads, %d ms for the last draw's texture\n",
+		(int)(others * 1000), (int)own);
+	TEST_CHECK("behind", "with draws queued, a lock of a texture none of them reads and a busy test of a vertex block "
+		"come back at once, and a lock of the texture the last one reads waits for it", left);
+	TEST_CHECK("behind", "the draw queued before the lock has the texture's pixels from before what was written after "
+		"it", kept);
+	D3DResource_Release(read);
+	D3DResource_Release(other);
+}
+
 int main()
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	void *device = NULL;
 	D3DSurface *back = NULL, *depth = NULL;
-	DWORD sums[SCENES], frame = 0;
-	double longest = 0;
-	bool apart = true;
+	DWORD sums[SCENES];
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters,
 		(D3DDevice **)&device);
 	if (!device)
@@ -170,78 +258,9 @@ int main()
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 770);
 	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 771);
 	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
-	/* pass 1: each frame read back */
-	for (int i = 0; i < SCENES; i++)
-	{
-		scene(i);
-		D3DDevice_Swap(0);
-		sums[i] = shown_checksum();
-		printf("frame %lu %d %d %08lx\n", (unsigned long)++frame, WIDTH, HEIGHT, (unsigned long)sums[i]);
-		for (int j = 0; j < i; j++)
-			apart = apart && sums[j] != sums[i];
-	}
-	TEST_CHECK("behind", "the scenes differ from each other, so a frame of another's pixels is told apart", apart);
-	/* pass 2: the same scenes in turn, nothing read, each present at once
-	   after the draws, until one waited */
-	int drawn = 0;
-	while (drawn < MOST && (drawn < 2 || longest < 10.0))
-	{
-		double began;
-		if (drawn)
-			usleep(20000);
-		scene(drawn % SCENES);
-		began = now_ms();
-		D3DDevice_Swap(0);
-		longest = now_ms() - began;
-		printf("frame %lu %d %d %08lx\n", (unsigned long)++frame, WIDTH, HEIGHT, (unsigned long)sums[drawn % SCENES]);
-		drawn++;
-	}
-	printf("behind %d present(s) of pass 2, the last %d ms\n", drawn, (int)longest);
-	TEST_CHECK("behind", "a present of pass 2 waited (10 ms or more) for the copy queued at the one before, so the "
-		"drawing thread was behind when that copy was handed on", longest >= 10.0 && drawn > 1);
-	/* the device's memory, once every draw is drawn, holds the last scene:
-	   pass 2 drew what pass 1 did */
-	TEST_CHECK("behind", "the last frame of pass 2 is pass 1's, byte for byte",
-		shown_checksum() == sums[(drawn - 1) % SCENES]);
-	/* pass 3: one resource's memory */
-	{
-		D3DTexture *read = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-		D3DTexture *other = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
-		bool left = false, kept = read && other;
-		double own = 0, others = 0;
-		/* the geometry cache's header of a block: kind 0, a count of 1 */
-		D3DResource block = D3DResource();
-		void *vertices = port_video_alloc(0x1000, 0x1000);
-		block.Common = 1;
-		block.Data = port_video_physical(vertices);
-		for (int turn = 0; turn < 8 && kept && !left; turn++)
-		{
-			D3DLOCKED_RECT locked;
-			DWORD first = 0xff204060 + turn;
-			double began;
-			fill(read, first);
-			scene(0);
-			textured_quad(read);
-			others = fill(other, 0xff808080);
-			began = now_ms();
-			D3DResource_IsBusy(&block);
-			others += now_ms() - began;
-			own = fill(read, 0xffffffff);
-			left = own >= 10.0 && others < own / 2;
-			D3DSurface_LockRect(back, &locked, NULL, 0);
-			for (int y = 100; y < 200; y += 33)
-				kept = kept && ((((DWORD *)((BYTE *)locked.pBits + y * locked.Pitch))[150] ^ first) & 0xffffff) == 0;
-			D3DSurface_UnlockRect(back);
-		}
-		printf("locks behind: %d us for memory no queued draw reads, %d ms for the last draw's texture\n",
-			(int)(others * 1000), (int)own);
-		TEST_CHECK("behind", "with draws queued, a lock of a texture none of them reads and a busy test of a vertex block "
-			"come back at once, and a lock of the texture the last one reads waits for it", left);
-		TEST_CHECK("behind", "the draw queued before the lock has the texture's pixels from before what was written after "
-			"it", kept);
-		D3DResource_Release(read);
-		D3DResource_Release(other);
-	}
+	read_pass(sums);
+	present_pass(sums);
+	lock_pass(back);
 	D3DResource_Release(back);
 	D3DResource_Release(depth);
 	D3DDevice_Release();

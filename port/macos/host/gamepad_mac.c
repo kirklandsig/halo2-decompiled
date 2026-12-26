@@ -29,8 +29,10 @@
 
 #include "../../runtime/host_input.h"
 
-/* input.c's (runtime.h): that port alone */
+/* the runtime's own (runtime.h): input.c's claim of that port alone, and files.c's wait until a save being written is
+   whole, three seconds at most */
 int port_gamepad_claim_port(int port);
+void port_files_finish(void);
 void port_evdev_start(void);
 void PORT_HOST_CALL port_mac_gamepads_poll(void);
 
@@ -183,7 +185,7 @@ static void publish(int port)
         int value = sdl.GameControllerGetAxis(c, AXIS_TRIGGERLEFT + i);
         analog[6 + i] = (unsigned char)(value <= 0 ? 0 : value * 255 / 32767);
     }
-    /* the library's y is down positive, the game's up */
+    /* the library's y grows downwards, the game's upwards */
     for (int i = 0; i < 4; ++i) {
         int value = sdl.GameControllerGetAxis(c, AXIS_LEFTX + i);
         if (i & 1)
@@ -340,9 +342,10 @@ static void PORT_HOST_CALL send_rumble(void)
     pthread_mutex_unlock(&lock);
 }
 
-/* Ctrl+C and kill end the program with no exit-time function, and a pad goes on as last told: stop the motors first.
-   Only where the signal would have ended the program. The handler only writes the number to a pipe (raise() and kill
-   alike reach it); a thread of its own stops the motors and then lets the signal end the program. */
+/* Ctrl+C and kill end the program with no exit-time function: a save being written would be cut short, and a pad would
+   go on as last told. So the save is waited for and the motors are stopped first, where the signal would have ended the
+   program. The handler only writes the number to a pipe (raise() and kill alike reach it); a thread of its own does the
+   rest and then lets the signal end the program. */
 static int stops[2] = {-1, -1};
 
 static void note_stop(int number)
@@ -361,6 +364,7 @@ static void *stop_thread(void *unused)
     while (read(stops[0], &byte, 1) != 1)
         if (errno != EINTR)
             return NULL;
+    port_files_finish();
     /* a stopped program must end even if the lock is never free */
     for (int tries = 0; tries < 20; ++tries) {
         if (!pthread_mutex_trylock(&lock)) {
@@ -402,9 +406,12 @@ static void stop_on_signals(void)
 void port_evdev_start(void)
 {
     static int asked;
-    if (asked || setting_is("HALO2_PORT_GAMEPADS", '0') || !pthread_main_np())
+    if (asked || !pthread_main_np())
         return;
     asked = 1;
+    stop_on_signals();
+    if (setting_is("HALO2_PORT_GAMEPADS", '0'))
+        return;
     if (!load()) {
         fprintf(stderr, "port runtime: gamepads: no SDL library (brew install sdl2-compat); no gamepads\n");
         return;
@@ -413,6 +420,5 @@ void port_evdev_start(void)
         return;
     running = 1;
     port_gamepad_backend_calls(before_read, send_rumble);
-    stop_on_signals();
     port_mac_gamepads_poll();
 }

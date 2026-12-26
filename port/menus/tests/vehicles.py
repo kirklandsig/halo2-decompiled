@@ -25,11 +25,10 @@ from tests.made_up import PlayedGame, walking_sticks
 
 
 class MadeUpRoad:
-    """A made-up level with one vehicle at its place and one player, for the steps that go to it: the player walks and
-    drives where the runner's sticks say, and the place counts as game_engine_update_map_items does. WAIT is what the
-    game does with the place's 20 seconds; STAYS keeps the old vehicle there after the next has come; BARS keeps the
-    player out. With LEFT the place does not miss a vehicle that is moved, only one that has stood left behind for so
-    many seconds."""
+    """Simulate one player and one vehicle. The runner's stick commands move the player or the vehicle.
+    WAIT sets the replacement delay in seconds for a map location with a 20-second default. A negative value
+    disables replacement. STAYS keeps the old vehicle when its replacement arrives. BARS prevents boarding.
+    A positive LEFT gives the expected abandonment delay. GOES_AFTER lets the simulation use a different delay."""
 
     def __init__(self, engine, variant, wait=20, stays=False, bars=False, left=0, goes_after=None, wall=False):
         self.wall = wall        # (between the player and the vehicle)
@@ -61,7 +60,7 @@ class MadeUpRoad:
 
     def step(self, tick):
         """One tick of the made-up level."""
-        # (away with it, and away from it)
+        # Walk towards the parked vehicle, drive it away, then walk away from it.
         way = 1 if self.sits or self.me[0] > self.car[0] and abs(self.car[0]) > 5 else -1
         body = self.car if self.sits else self.me
         body[0] += way * self.ahead * (0.3 if self.sits else 0.08)
@@ -69,6 +68,8 @@ class MadeUpRoad:
             self.me = list(self.car)
         elif self.wall:
             self.me[0] = max(self.me[0], 6.0)
+
+        # Movement runs every tick. The replacement clock advances once a second.
         if tick % 30:
             return
         off = abs(self.car[0]) if self.first in self.objects and self.objects[self.first] is self.car else 0
@@ -89,7 +90,7 @@ class MadeUpRoad:
                 self.first = 0x20002
                 self.objects[self.first] = [0.0, 0.0]
 
-    # what games.Level and games.Vehicle give
+    # Stand-ins for the methods of measures.game.Level and measures.vehicles.Vehicle.
     def carried(self, unit):
         return (1.0, 0.0, [0, 0], [], (self.me[0], self.me[1], 0.0))
 
@@ -107,7 +108,8 @@ class MadeUpRoad:
         return self.first, self.count, 0
 
     def play(self, steps):
-        """The step's results, and how many ticks it took."""
+        """Advance the simulation one tick at a time. Resume STEPS when its last wait returns true.
+        Return the probe results and the final tick number."""
         wait = lambda: True
 
         class Stood:
@@ -139,11 +141,9 @@ class MadeUpRoad:
 
 @check
 def a_vehicle_is_tried_from_every_side():
-    """How the vehicle steps get in: on a made-up flat field with a round vehicle that blocks the way and a seat that
-    takes a player only from one side and only as it looks at the vehicle, the player gets in whatever side that is, and
-    one whose seat takes nobody is left after eight tries. So it does with a vehicle so low that the player walks onto
-    it, where no seat is offered. Without a number of tries it never takes another seat. A second one that stands
-    nearer, on the floor below, is passed by."""
+    """Approach the driver's seat from different sides while facing the vehicle. Try both a vehicle that blocks
+    the player and one low enough to walk onto. Check the eight-try limit when no driver can board.
+    Without a total try limit the player must avoid the passenger seat. Ignore the nearer vehicle downstairs."""
     now = {}
 
     def seat():
@@ -228,6 +228,7 @@ def the_seat_a_player_is_offered_is_read():
     nothing; and the record, the list of seats and the flag are where the source has them."""
     game = PlayedGame(2, {})
     game.names.update({CONTROL: 0x110, OBJECTS: 0x114, TAGS: 0x118})
+    # Object 0x21 points to a vehicle with tag 5. Its two seats differ in the can_steer flag.
     for at, value in ((0x110, 0x6000), (0x114, 0x120), (0x120 + POOL_DATA, 0x7400),
                       (0x7400 + 0x21 * HEADER_SIZE + 8, 0x7a00), (0x7a00, 0xe0010005), (0x118, 0x7b00),
                       (0x7b00 + 5 * 16 + 8, 0x7c00), (0x7c00 + SEATS_LISTED, 0x7f00 - SEAT_SIZE),
@@ -250,7 +251,7 @@ def the_seat_a_player_is_offered_is_read():
     code = source_in_numbers(interaction)
     assert re.findall(r"case ([123]):\s*candidate\.priority = (\d);", code) == [
         (str(rank), str(kind)) for rank, kind in enumerate(OFFERS_SEAT, 1)]
-    # (the record is read as two shorts and a long: the kind of offer, the seat, the thing)
+    # Match the <hhi layout in offered() to the game's priority, seat index and object index.
     seat = re.search(r"(?:\*\(short \*\)&)?(candidate\.\w+) = \(short\)seat_index;", code).group(1)
     assert [place_read(interaction, words, "s_target_candidate")
             for words in ("candidate.priority", seat, "candidate.object_index")] == [0, 2, 4], seat
@@ -266,9 +267,8 @@ def the_seat_a_player_is_offered_is_read():
 
 @check
 def the_vehicle_steps_judge_a_made_up_level():
-    """{game drives N} and {game boards N} in a made-up level that keeps to the rules, and in ones that do not: a wait
-    that is not the setting's, a next vehicle where none may come, an old one that stays, and a carrier in a seat or out
-    of it against its type's setting."""
+    """Check that {game drives N} detects early, late, forbidden or missing replacements and an old vehicle
+    that stays behind. Check that {game boards N} enforces each game type's rule for objective carriers."""
     for value, wait, stays, wrong in ((0, 20, False, []), (2, 10, False, []), (3, 40, False, []), (1, -1, False, []),
                                       (0, 40, False, ["the wait", "the next vehicle"]),
                                       (1, 20, False, ["the wait", "the next vehicle"]),

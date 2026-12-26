@@ -20,9 +20,10 @@ class Link:
     asked for       args; probe, port/probe.py; out, the tag's folder; files, the game's source files
     commands        syntax_cmd, the probe's; compile_cmd, the objects'; flags, in words where they come from; microsoft, whether
                     the objects carry Microsoft names
-    objects         results, a dict a game file, and built, those with an object; port_results and port_built, the same of the
-                    port's own files and of what the link makes for itself; source_of, {object: its file}; port_objects, the
-                    port's objects; symbols_of_file, {object: its symbols} of the game's as they were compiled
+    objects         results holds one dict per game file. built holds the entries with an object.
+                    port_results and port_built cover the port. Generated objects also join port_built.
+                    source_of maps objects to source files. port_objects holds the port's object names.
+                    symbols_of_file maps each game source file to the symbols in its original object.
     what is read    index, a SourceIndex of the source's text; host, a Host of the PC's libraries
     for the linkers tables, {object: its symbols}; paths, the files they take, one for each of keys(); renames, a Renames;
                     link_names and unlink, {a name: the one the linkers read} and back; runtime_calls and replaced, rows
@@ -30,8 +31,10 @@ class Link:
                     not_joined and past (joined_names.py); program, a whole.Program
     missing names   host_missing, what the PC's libraries leave undefined; image_defines and image_sizes, what the program has;
                     symbols, plain, rows and grouping (undefined.py); lacks, lacking, missing_known, must_be_whole and
-                    lack_refused (doubled.py); functions and stand_in_globals, what gets a stand-in, and unanswered, what none
-    the program     program_file; linked and made, whether the plain link and it went well; the notes on each
+                    lack_refused (doubled.py). functions and stand_in_globals list the stand-ins.
+                    unanswered holds names still unresolved after the final link.
+    the program     program_file names image-run.elf. linked records success of the plain link (image.elf).
+                    made records success of a fresh link of image-run.elf.
     for Windows     windows_lacks, windows_lacking, windows_missing, windows_holds, needed_left_out, differ; windows_not_made, why
                     a program that was asked for is not there
     a player's start    early, the EarlyRun; started, whether a run has begun; start_key; changed, the files that changed meanwhile
@@ -76,6 +79,7 @@ class Link:
         return self.built + self.port_built
 
     def keys(self):
+        """Return the original object names in the same order as paths, even when paths points to copies."""
         return [r["object"] for r in self.everything]
 
     def settle(self):
@@ -103,7 +107,7 @@ class Link:
 
     @property
     def whole_game(self):
-        """Whether the link was asked for every game file."""
+        """Whether results covers every src/*.cpp file, including files that failed to compile."""
         return set(expand_files(["src/*.cpp"])) <= set(r["file"] for r in self.results)
 
 
@@ -112,8 +116,8 @@ def stop(why):
 
 
 def open_link(args):
-    """A Link ready for its first step: its tools are there, its commands made and its folder held. What cannot work stops
-    link.py here, before anything is built."""
+    """Check the tools and source selection, prepare the compiler commands and reserve the tag folder
+    where locking is available. Return the Link ready for compilation."""
     link = Link(args)
     stop_without_tools(args, link.probe)
     clash = one_object_twice(port_link_files())
@@ -131,7 +135,7 @@ def open_link(args):
         link.compile_cmd += added
         link.flags += ", the objects with %s (GCC_OBJECT_FLAGS)" % " ".join(added)
     (link.out / "obj").mkdir(parents=True, exist_ok=True)
-    held = hold_tag(link.out)                          # until this process ends, and the game it starts
+    held = hold_tag(link.out)                          # the game inherits the lock and can outlive link.py
     if held is None:
         stop("another link.py builds in, or plays from, %s. Wait until it has ended, or name a folder of your own with --tag" %
              from_root(link.out))

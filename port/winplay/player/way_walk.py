@@ -1,13 +1,12 @@
-"""port/winplay/player/way_walk.py: one push after another along the way that is walked.
+"""port/winplay/player/way_walk.py: steer the unit along the way chosen in walking.py or plans.py.
 
-A way is a list of places, and each push goes straight at the next. follow_way() asks in turn whether a jump has landed, which
-places are reached, whether the unit is off the way (pushed, fallen, held up), whether it is to rest or to wait at a door, and
-then pushes. The way (walking.py makes it) is a dictionary:
-  places, at        its places in the world, and the number of the next one
-  hows, runs        how the leg to each is made (walk, crouched, leap), and whether it is run (True, "dash") or walked
-  fails, backs      pushes in a row that gained nothing, and how often it was gone back a place for that
-  stuck, tries      pushes in a row that did not move the unit, and all of them at this place
-  note              its record for the report"""
+follow_way() checks progress, handles missed places and obstacles, and decides whether to wait or move.
+One push can cover several legs. The current way K is a dictionary with these entries.
+  places, at        world positions and the zero-based index of the next one
+  hows, runs        movement for each leg and whether to walk (False), run (True) or dash ("dash")
+  fails, backs      consecutive pushes with too little progress, and attempts to backtrack
+  stuck, tries      consecutive pushes with too little movement, and total pushes at the current place
+  note              the way's record for the report"""
 
 import collections
 
@@ -28,12 +27,13 @@ WAY_FAILS, WAY_TRIES = 3, 8     # pushes that gained nothing in a row, or any at
 WAY_BACKS = 3                   # so often; then the way is left
 WAY_FALLS = 4                   # and so often a unit off its side joins it again further back
 WAY_AHEAD = 2.0                 # after a fall a place further ahead than this counts only when none behind is nearer
-LANDED = 0.6                    # nearer the landing than this part of the leg, at its height, the leap may be over:
-WAY_LEAP_FALL, WAY_LEAP_WAIT, WAY_LEAP_WAITS = 0.15, 0.4, 5     # unless it falls this much in so many seconds, looked at so often
+LANDED = 0.6                    # check for landing within this fraction of the leg's length from its end
+# While the height changes by at least this much per check, wait again. The last two values are seconds and retries.
+WAY_LEAP_CHANGE, WAY_LEAP_WAIT, WAY_LEAP_WAITS = 0.15, 0.4, 5
 WAY_LEAPS = 8                   # a jump that was not up is made again so often from its run-up
 CROUCH, CROUCH_REACH = 8, 8     # the crouch button's hold in a crouched jump, the push's least reads
-# The run-up of a jump is the place its leg starts from, and a tenth of it decides the jump: it is reached once the unit is as
-# far from the landing as that place is, less UNDER or more OVER, by at most so many short pushes of the stick part way
+# At the run-up, compare the distance to the landing with the length of the jump leg.
+# Allow UNDER less or OVER more. PUSHES limits the adjustments and SHARE is the minimum stick deflection.
 RUN_UP_UNDER, RUN_UP_OVER, RUN_UP_PUSHES, RUN_UP_SHARE = 0.15, 0.1, 8, 0.4
 EDGE_READS = 6                  # the longest push on a planned way by edges
 RUN_READS, RUN_LEVEL = 20, 0.35     # a push over several places: so long at most, between places no further apart in height
@@ -135,7 +135,7 @@ class WayWalk:
         since, height, times = k.setdefault("lit", (second, u[2], 0))
         if second - since < WAY_LEAP_WAIT:
             return True
-        if abs(u[2] - height) >= WAY_LEAP_FALL and times < WAY_LEAP_WAITS:
+        if abs(u[2] - height) >= WAY_LEAP_CHANGE and times < WAY_LEAP_WAITS:
             k["lit"] = (second, u[2], times + 1)
             return True
         k["hows"] = k["hows"][:at] + ["walk"] + k["hows"][at + 1:]
@@ -214,8 +214,8 @@ class WayWalk:
         return False
 
     def off_height(self, k, u, moved_on, second, r):
-        """A unit off the heights of its leg goes on at the nearest place ahead at its own height; with none it has fallen
-        off the way's side, and joins it again further back."""
+        """Look for a nearby place at the unit's height when it misses the height of its leg.
+        Prefer a place ahead. After a fall, a closer place behind can win if the next one ahead exceeds WAY_AHEAD."""
         places, at, note = k["places"], k["at"], k["note"]
         goal, before = places[at], places[at - 1] if at else places[at]
         fallen = not min(before[2], goal[2]) - WAY_HIGH <= u[2] <= max(before[2], goal[2]) + WAY_OVER
@@ -258,8 +258,8 @@ class WayWalk:
         return True
 
     def gained_nothing(self, k, u, second, r):
-        """The pushes at the way's next place gain nothing: on to the one after when the unit is as near as it comes, else
-        back a place. None when the way goes on; else what follow_way() is to return, for the way ended or is another."""
+        """Skip a nearly reached place, backtrack or leave the way after repeated failures.
+        Return None to continue this way, True if another way starts, or False if walking this way ends."""
         places, at, note = k["places"], k["at"], k["note"]
         goal = places[at]
         k["fails"] = 0
@@ -316,8 +316,7 @@ class WayWalk:
     # ---- the rests of a run
 
     def rest_here(self, k, second, r):
-        """Whether the unit has just come to a place the way file has it rest at: the run begins anew there, with a full
-        shield."""
+        """Start a rest if the unit has just passed a marked place on a run. Return True when the rest begins."""
         done = [j for j in k.get("rests") or () if j < k["at"]]
         if not done or not self.running():
             return False
@@ -331,8 +330,9 @@ class WayWalk:
         return True
 
     def wait_to_run(self, view, pad, now, second, r):
-        """Whether a run is still to begin: with a full shield. One found low goes back for it first, once, but not from a
-        place to rest at, which the file has chosen."""
+        """Return True while retreating or waiting for the shield before a run.
+        Allow one retreat with a low shield, except at a marked rest. A hit, a nearby enemy or the time limit
+        ends the wait for a full shield."""
         k, v, note = self.kept, self.vital, self.kept["note"]
         if not self.running() or k.get("run begun"):
             return False
@@ -365,8 +365,9 @@ class WayWalk:
     # ---- the push
 
     def calm(self, second):
-        """Whether nobody of another team is near: several places of any way go into one push then, as on one that is run.
-        Only with the look's own record, for each leg's direction is off by as much as the view's is."""
+        """Whether conditions allow several walking legs in one push.
+        Require the player's recorded heading, recent health and shield readings, enough health and shield combined,
+        and no nearby enemy the unit can fight."""
         v = self.vital
         return self.by_look and v is not None and second - v["second"] <= CALM_OLD and \
             v["shield"] + v["body"] >= CALM_WHOLE and not any(o["distance"] <= CALM_FAR for o in self.enemies())
@@ -424,10 +425,10 @@ class WayWalk:
         return Stride(reads, share, jump, how == "crouched", leap)
 
     def legs_on(self, k, r, second, reads, most):
-        """The legs after the next place that go into the same push: [(degrees left of the view, reads)]. On a way that is
-        run, or with nobody near; not over a jump, a rest, a step up or down, or a shut door. MOST: the reads of a dash's
-        push, or None. How far a read takes the unit changes with the machine's load, so a planned way, which goes close by
-        edges, is not walked so."""
+        """Return extra legs for this push as (degrees left of the view, reads) pairs.
+        Stop at a rest or before a marked jump, shut door or height change greater than RUN_LEVEL.
+        A run can combine legs even on a planned stretch. Ordinary walks can do so only off that stretch when calm.
+        MOST limits the total reads of a dash. With None, use RUN_READS."""
         places, last, yaw = k["places"], k["at"], angles(r["direction"])[1]
         calm = self.calm(second) and (not k.get("planned") or last >= k.get("file from", len(places)))
         legs, total = [], reads

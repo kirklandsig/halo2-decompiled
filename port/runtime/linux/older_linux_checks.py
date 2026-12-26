@@ -1,6 +1,5 @@
-"""port/runtime/linux/older_linux_checks.py: the program runs on an older
-Linux: it asks the C library for nothing newer than that has
-(port/runtime/older_linux.c)."""
+"""Check that a program linked with the runtime needs at most glibc 2.34
+and that the number readers in port/runtime/older_linux.c work."""
 
 import concurrent.futures
 import re
@@ -14,26 +13,28 @@ NEWEST_LIBRARY = 34
 
 
 def with_runtime(source, program):
-    """a 32-bit program of this source and the whole runtime, as port/link.py
-    links the game: what start-up functions there are and in which order is
-    part of what is tested. What went wrong, or nothing"""
+    """Build a 32-bit program from source and the whole runtime. Link as
+    port/link.py does so the same start-up functions run in the same order.
+    Return the compiler's or linker's error output, or "" on success."""
     folder = OUT / "runtime"
     files = sorted((ROOT / "port/runtime").glob("*.c"))
     if not folder.exists():
         folder.mkdir(parents=True)
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             for p in pool.map(lambda file: subprocess.run(
-                    ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64",
-                     "-msse2", "-mfpmath=sse", "-I" + str(ROOT / "port/platform"), "-c", str(file), "-o", str(folder / (file.stem + ".o"))],
+                    ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign",
+                     "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
+                     "-I" + str(ROOT / "port/platform"), "-c", str(file), "-o", str(folder / (file.stem + ".o"))],
                     capture_output=True, text=True), files):
                 if p.returncode:
                     return p.stderr
     p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(program), str(source)] +
-                       [str(folder / (file.stem + ".o")) for file in files] + ["-lpthread"], capture_output=True, text=True)
+                       [str(folder / (file.stem + ".o")) for file in files] + ["-lpthread"],
+                       capture_output=True, text=True)
     return p.stderr if p.returncode else ""
 
 
-# a program that calls all that a header of a new C library makes names of 2.38, but for the calls for wide text
+# Exercise the number readers that glibc 2.38 headers redirect to __isoc23_ names, except for wide text.
 OLDER_PROGRAM = """#define _GNU_SOURCE
 #include <errno.h>
 #include <inttypes.h>
@@ -86,20 +87,25 @@ def older_linux_checks():
     source, program, plain = folder / "older.c", folder / "older", folder / "plain"
     source.write_text(OLDER_PROGRAM)
     asked = lambda path: max(int(n) for n in re.findall(rb"GLIBC_2\.(\d+)", path.read_bytes()))
-    built = with_runtime(source, program)
-    if built:
-        return [("a program with the port's runtime is built: %s" % built[-300:], False)]
+    build_error = with_runtime(source, program)
+    if build_error:
+        return [("a program with the port's runtime is built: %s" % build_error[-300:], False)]
     checks = [("a program with the whole runtime asks for version 2.%d of the C library, 2.%d at most" % (
         asked(program), NEWEST_LIBRARY), asked(program) <= NEWEST_LIBRARY)]
     p = subprocess.run(["nm", "-D", str(program)], capture_output=True, text=True)
     offered = re.findall(r"__isoc23_\w+", p.stdout)
-    checks.append(("and offers the libraries it loads none of its own names for them %s" % (p.stderr or offered), not offered and not p.returncode))
-    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")}, capture_output=True, text=True,
-                       input="23 24\n")
+    checks.append(("and offers the libraries it loads none of its own names for them %s" % (p.stderr or offered),
+                   not offered and not p.returncode))
+
+    p = subprocess.run([str(program)], env={"HALO2_PORT_LOG": "0", "HALO2_PORT_ROOT": str(folder / "root")},
+                       capture_output=True, text=True, input="23 24\n")
     checks.append(("and it reads numbers and texts as ever (status %d, %r)" % (p.returncode, p.stdout),
                    p.returncode == 0 and p.stdout ==
                    "-9000000000 1099511627775 -7000000000 7000000000 5 21 22 23 24 25 -31 4294967295 63 , 1 3 12 abc 1.5\n"))
-    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)], capture_output=True, text=True)
+
+    # For comparison, build the same source without the runtime.
+    p = subprocess.run(["clang", "--target=i686-linux-gnu", "-no-pie", "-o", str(plain), str(source)],
+                       capture_output=True, text=True)
     if p.returncode == 0:
         print("note: without the runtime's own names for them it asks for 2.%d on this system" % asked(plain))
     return checks

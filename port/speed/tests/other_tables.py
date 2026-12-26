@@ -14,7 +14,7 @@ OTHER = MAIN + 1
 
 
 def window(start, end, frames, main, others, device=0.0):
-    """A window as speed.json has it."""
+    """Make a speed.json window. MAIN, OTHERS and DEVICE are average processor counts over the window."""
     return {"window": "%d-%d s" % (start, end), "from": float(start), "to": float(end), "frames": frames,
             "fps": frames / float(end - start), "main busy": main, "others": others, "device": device}
 
@@ -22,7 +22,8 @@ def window(start, end, frames, main, others, device=0.0):
 def analysed(out, name, **kept):
     """A run of the folder OUT that has been analysed: its speed.json."""
     os.makedirs(os.path.join(out, name), exist_ok=True)
-    folders.write(os.path.join(out, name, "speed.json"), json.dumps(dict({"header": {"interval_us": 2000}, "functions": []}, **kept)))
+    folders.write(os.path.join(out, name, "speed.json"),
+                  json.dumps(dict({"header": {"interval_us": 2000}, "functions": []}, **kept)))
 
 
 def compared():
@@ -46,7 +47,8 @@ def compared_parts():
     slices = [window(0, 30, 300, 0.5, 0.5), window(30, 60, 60, 0.5, 1.5), window(60, 90, 90, 1.0, 2.0),
               window(90, 120, 30, 0.2, 0.2)]
     analysed(out, "a", windows=[window(0, 120, 480, 0.5, 1.0)], slices=slices)
-    text, part = side_by_side.compare_runs(["a"], out, (30.0, 90.0)), side_by_side.part_of({"slices": slices}, (40.0, 120.0))
+    text, part = side_by_side.compare_runs(["a"], out, (30.0, 90.0)), side_by_side.part_of(
+        {"slices": slices}, (40.0, 120.0))
     check("--compare --span: the part's frames, frames a second and processor-seconds a frame",
           "30 to 90 s" in text and "| a | 150 | 2.50 | 150.0 | 1.000 |" in text, text)
     check("--compare --span: a slice across the part's start left out",
@@ -54,7 +56,7 @@ def compared_parts():
 
 
 def frames_by(second, rates):
-    """The rows of progress.tsv up to SECOND: RATES gives (frames, draws) of the second after each."""
+    """Build cumulative progress rows through SECOND. RATES(t) gives the frames and draws added from t to t + 1."""
     rows, frames, draws = [], 0, 0
     for at in range(second + 1):
         rows.append((at, frames, draws, frames * 100))
@@ -74,7 +76,8 @@ def scene():
     check("the scene's frames: the windows of about 7 draw calls a frame alone, wherever they are",
           (found["windows"], found["first"], found["last"], found["frames"], found["fps"]) == (5, 10, 20, 20, 2.0), found)
     check("the scene: the main thread's milliseconds a frame and the other threads' processor time a frame",
-          close(found["main ms a frame"], 100 * 2.0 / 20) and close(found["others processor-seconds a frame"], 200 * 0.002 / 20) and
+          close(found["main ms a frame"], 100 * 2.0 / 20) and
+          close(found["others processor-seconds a frame"], 200 * 0.002 / 20) and
           close(sum(ms for _, ms in found["owners"]), found["main ms a frame"]) and
           close(sum(ms for _, _, ms in found["functions"]), found["main ms a frame"]), found)
     check("the scene: another draw count picks the other windows", (other["windows"], other["frames"]) == (10, 80) and
@@ -91,15 +94,15 @@ def scene():
 
 
 def slowest():
-    """--slowest: 40 s of which 10 to 20 have half the frames for the same samples, 20 to 30 two frames in all, and 30 to
-    40 the main thread's samples alone."""
+    """Check four ten-second windows. The second has half the first's frames for the same work.
+    The third has only two frames and must be skipped. The fourth has only main-thread samples."""
     def rates(at):
         frames = 4 if at < 10 or at >= 30 else 2 if at < 20 else 1 if at < 22 else 0
         return frames, frames * 5
     samples = [(i * 100, MAIN, 0x10) for i in range(400)] + [(i * 50 + 1, OTHER, 0x20) for i in range(600)]
     run = KeptRun(made_run("slowest", samples, progress=frames_by(40, rates)))
     rows = scenes.slowest(run)
-    # (a window has 100 samples of the main thread and 200 of the other, 2 ms each)
+    # Each window has 100 main-thread samples. Only the first three have 200 worker samples. Each sample is 2 ms.
     check("the slowest places: the dearest frames first, a window of two frames left out",
           [(r["from"], round(r["work"], 6)) for r in rows] == [(10, 30.0), (0, 15.0), (30, 5.0)], rows)
     first = rows[0]
@@ -108,8 +111,8 @@ def slowest():
           close(sum(ms for _, ms in first["functions"]), first["work"]), first)
     check("the slowest places: no more of them than asked", [r["from"] for r in scenes.slowest(run, 1)] == [10])
     lines = scenes.slowest_lines("made-up", rows)
-    check("the slowest places: a row a place", len(lines) == 8 and lines[4].startswith("| 10-20 | 30.0 | 10.0 | 2.0 | 5 | 100 | "),
-          "\n".join(lines))
+    check("the slowest places: a row a place",
+          len(lines) == 8 and lines[4].startswith("| 10-20 | 30.0 | 10.0 | 2.0 | 5 | 100 | "), "\n".join(lines))
 
 
 def lines():
@@ -128,6 +131,8 @@ def lines():
         for name, n in (("speed_test_three", 60), ("speed_test_one", 30))), rows)
     check("lines: samples outside the image's code are counted in all, not named",
           "in the image's code: 90" in text and "Samples: 100" in text and "libc" not in text)
+
+    # Resolve the same address before and after copying the stripped program with its separate debug file.
     if have("strip"):
         bare, kept = os.path.join(folder, "bare"), os.path.join(folder, "kept")
         subprocess.run(["strip", "--strip-debug", "-o", bare, program], check=True)

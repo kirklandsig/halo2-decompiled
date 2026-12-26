@@ -12,22 +12,16 @@ PORT_EXTERN_C_BEGIN
 
 double __cdecl sqrt(double x);
 
-/* The console's program has no library function for a sine, a cosine, a
-   tangent, an arc tangent or a logarithm: its compiler wrote the processor's
-   own instructions in their place. A C library's result is another in the last
-   bit of the double, on each system in other calls (Linux's sine once in 650,
-   the arc tangent of two numbers in Wine's Windows library once in 6), and
-   where the game takes two near angles from each other that bit could come up
-   in the float. So on an x86 the game's calls are those instructions, on every
-   system the same. The console's library worked out an arc sine and an arc
-   cosine; its steps are not known, and here they are the arc tangent of what
-   root((1 - x)(1 + x)) and x make. The functions have a name of the port's own
-   in an object, so that the host's stay what they are for its other callers. */
+/* Use the console's x87 instructions where possible. A library can
+   differ in the last bit of a double, which can survive subtraction of
+   two nearly equal angles. For asin and acos we use the arc tangent
+   with x and sqrt((1 - x)(1 + x)). The port_x87_ names keep host
+   calls to the math library separate. */
 #if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)
 #define PORT_X87(name, arguments, code) \
 	double __cdecl name arguments PORT_C_LABEL("port_x87_" #name); \
 	inline __attribute__((naked)) double __cdecl name arguments { __asm__(code "ret" : ); }
-/* an instruction with an argument of the function's, for an assembler of either spelling ({ this one | that one }) */
+/* Load or use a double at a byte offset from ESP. The two forms are AT&T and Intel syntax. */
 #define PORT_X87_WITH(instruction, place) instruction "{l " place "(%%esp)| qword ptr [esp + " place "]}\n\t"
 #define PORT_X87_ROOT "fld1\n\t" PORT_X87_WITH("fsub", "4") "fld1\n\t" PORT_X87_WITH("fadd", "4") "fmulp\n\tfsqrt\n\t"
 #else
@@ -53,9 +47,8 @@ double __cdecl floor(double x);
 double __cdecl ceil(double x);
 double __cdecl fabs(double x);
 
-/* The named float functions round the double result on both hosts.
-   Some Windows libraries lack these calls and native float algorithms
-   can give different last bits. */
+/* The functions with an f suffix call the double version and round its result to float.
+   Some Windows libraries lack these functions. Native float versions can differ in the last bit. */
 #ifdef __cplusplus
 #define PORT_MATH_INLINE inline
 #else
@@ -113,7 +106,7 @@ PORT_MATH_1(fabs)
 #undef PORT_MATH_1
 #undef PORT_MATH_2
 
-/* a power with an integer exponent */
+/* With an integer exponent, pow(float, int) returns float. The pow(float, float) overload returns double. */
 inline double __cdecl pow(double x, int y) { return pow(x, (double)y); }
 inline float __cdecl pow(float x, int y) { return (float)pow((double)x, (double)y); }
 inline long double __cdecl pow(long double x, int y) { return pow((double)x, (double)y); }
@@ -143,8 +136,9 @@ struct port_root_length_sq3f
 		return (double)v->i * v->i + (double)v->j * v->j + (double)v->k * v->k;
 	}
 };
-/* Hide the two float functions only inside the root argument.
-   A named real stored before the call still rounds as usual. */
+/* Inside sqrt, local objects named dot3f and length_sq3f hide the game's
+   float functions and compute in double. A real stored before the call
+   still rounds to float. */
 #define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") \
 	port_root_dot3f dot3f; \
 	port_root_length_sq3f length_sq3f; \

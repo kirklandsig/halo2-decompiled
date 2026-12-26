@@ -283,6 +283,9 @@ unsigned long __cdecl port_vulkan_images_dropped(void);
    was used up in the middle of a frame and the commands went on to the
    host device without a wait */
 void __cdecl port_vulkan_carry_counts(unsigned long counts[7]);
+/* the corners of the last frame that was presented, in bytes, and of the
+   largest piece they went to the host device in */
+void __cdecl port_vulkan_corner_pieces(unsigned long counts[2]);
 /* depth buffers made colour bytes on the host device for a draw that reads the
    depth buffer's memory as a colour texture, and such reads left to the way
    through the memory */
@@ -383,18 +386,7 @@ void __cdecl port_vulkan_pipeline_counts(unsigned long counts[5]);
 int __cdecl port_vulkan_state_stale(void);
 /* of a level's shapes no draw took yet, those there though a likelier one was given back: none */
 int __cdecl port_vulkan_out_of_turn(void);
-/* the backend's pixel stage, for the notes: draws it drew; draws it left to the
-   software path because the host device refused the shader, a texture it could
-   not take, a border colour it has not, the depth buffer, and any other reason;
-   texture images made and texture uploads; samplers; pipelines made and
-   refused; and the check's pixels: compared pixels that differed by one step in
-   a byte at most, by two to four, by more; and the frames whose differing
-   pixels were each one step apart at most but too many for the check's few (the
-   pixel stage's filtered and weighed colours: not counted as different); the
-   depth buffers whose differing depths were each one step apart at most, with
-   the same stencils (the depth from 1/w: not counted as different); render
-   targets read as textures from their own images (no copy to the memory); Of
-   the draws, those drawn in the depth buffer's pass alone (no colour written) */
+/* what the backend counted of its pixel stage: pixel_counts.h names each place */
 void __cdecl port_vulkan_pixel_counts(unsigned long counts[PORT_VULKAN_PIXEL_COUNTS]);
 /* the shapes the host device took, refused, and those past the backend's
    room for them */

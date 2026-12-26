@@ -56,7 +56,8 @@ def elf_symbols(data):
         sections, names = content(heads[shstrndx]), content(heads[tables[0][6]])
         letters = [section_letter(text(sections, h[0]), h[1], h[2]) for h in heads]
         entries = list(struct.iter_unpack("<IIIBBH", content(tables[0])))
-        groups = [h[7] for h in heads if h[1] == 17 and struct.unpack_from("<I", data, h[4])[0] & 1]    # SHT_GROUP, GRP_COMDAT
+        # In a COMDAT group, h[7] indexes the symbol that identifies the group.
+        groups = [h[7] for h in heads if h[1] == 17 and struct.unpack_from("<I", data, h[4])[0] & 1]
         comdat = set(text(names, entries[i][0]) for i in groups)
         symbols = []
         for at, _, size, info, _, section in entries[1:]:
@@ -91,9 +92,9 @@ def symbol_letter(bind, kind, section, letters):
 
 
 def read_symbols(obj):
-    """[(name, nm's letter, size)] of an object. A name that signs a group of which the linker keeps one copy counts as weak.
-    Read here, since nm and readelf for each of a link's 1,900 objects are thousands of processes, and by them where
-    elf_symbols gives None (a COFF object, a symbol of a rare kind)."""
+    """Return (name, nm letter, size or None) for each symbol in an object.
+    Treat COMDAT group signatures as weak because the linker keeps one copy of each group.
+    Read ELF directly to avoid starting nm and readelf for every object. Use them as a fallback."""
     got = own_symbols(obj)
     return got if got is not None else tool_symbols(obj)
 
@@ -106,7 +107,7 @@ def own_symbols(obj):
         return None
 
 
-_OBJECT_SYMBOLS = {}         # {(an object's path, its change time, its size): its symbols}, for this link
+_OBJECT_SYMBOLS = {}         # (path, modification time in nanoseconds, file size) -> symbols for this link
 
 
 def symbols_of(objs, jobs):
@@ -164,8 +165,8 @@ def is_elf(path):
         return False
 
 
-# A global that code reads with aligned SSE instructions needs its 16 bytes: its place in the program is a multiple of 16 for
-# sure only where its object asks for that. alignment.tsv lists each at 16 bytes or more, and any the linker did not keep.
+# Aligned SSE loads need a 16-byte-aligned address. Compare the alignment each object requests
+# with the address the linker assigns. alignment.tsv includes requests of 16 bytes or more and any misses.
 SHN_UNDEF, SHN_ABS, SHN_COMMON, SHN_XINDEX, SHN_LORESERVE = 0, 0xfff1, 0xfff2, 0xffff, 0xff00
 
 
@@ -221,9 +222,10 @@ def object_alignments(path):
 
 
 def alignment_check(image, objs, unlink):
-    """([(name, object, section, alignment in the object, address in the program or None, whether it is kept)] of every global
-    at 16 bytes or more, or not kept, (globals checked, objects read)). objs: [(object, source)]. One that two objects
-    define is held to the smaller."""
+    """Return (rows, globals checked, objects read). objs contains (object path, source file) pairs.
+    Each row gives (name, source file, section, requested alignment, image address or None, alignment kept).
+    Include requests of at least 16 bytes and all misaligned addresses. For multiple definitions,
+    use the smallest requested alignment. An absent address counts as kept and is excluded from the check count."""
     addrs = {}
     p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
     for line in p.stdout.splitlines():
@@ -263,7 +265,8 @@ def data_symbols(image):
 
 
 def data_at(dsyms, addr):
-    """(name, offset) of the data symbol that holds addr, or (None, 0)."""
+    """Return (name, offset) for a data symbol containing addr, or (None, 0).
+    Search up to eight symbols starting at or before addr to allow for overlapping definitions."""
     i = bisect.bisect_right(sorted_keys(dsyms), addr) - 1
     for j in range(i, max(-1, i - 8), -1):
         a, size, name = dsyms[j]
@@ -304,7 +307,8 @@ def exec_ranges(image):
 
 
 def text_symbols(image):
-    """[(address, name)] of the image's code symbols (in an executable segment), by address."""
+    """Return (address, name) pairs for code symbols in address order.
+    Restrict them to executable segments when the segment ranges are available."""
     p = run(["nm", "-n", "--defined-only", str(image)])
     ranges = exec_ranges(image)
     out = []
@@ -334,6 +338,8 @@ def sorted_keys(rows):
 
 
 def symbol_at(syms, addr):
+    """Return (name, offset) for the last symbol at or below addr in an address-sorted list.
+    Return (None, 0) before the first symbol. The caller decides how large an offset is plausible."""
     i = bisect.bisect_right(sorted_keys(syms), addr) - 1
     return (syms[i][1], addr - syms[i][0]) if i >= 0 else (None, 0)
 
@@ -388,7 +394,7 @@ class Symbols:
         self.code = set()                               # defined strongly as code: a function
         self.asked_by = collections.defaultdict(set)    # name -> objects
         self.asked_weakly = set()
-        self.defined_in = collections.defaultdict(set)  # name -> objects, by any definition
+        self.defined_in = collections.defaultdict(set)  # name -> objects with a strong or weak global definition
         for obj, symbols in tables.items():
             for name, kind, size in symbols:
                 if kind in UNDEF_TYPES:

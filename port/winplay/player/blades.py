@@ -52,7 +52,7 @@ class Blades:
         """The things still to be struck down that the unit at U is near to: [{"volume", "object", "place" (in the world),
         "health", "away"}], the nearest first."""
         rules, w = self.rules("cuts"), self.watcher
-        if not rules or not hasattr(w, "named_object"):
+        if not rules:
             return []
         passed, got = [v for _, v in self.passed], []
         for vol, rule in rules.items():

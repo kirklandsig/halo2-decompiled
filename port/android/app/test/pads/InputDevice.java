@@ -1,3 +1,5 @@
+// Stand in for a joystick with a stable ID and descriptor.
+// Every axis spans one unit with no dead zone.
 package android.view;
 
 import android.os.Vibrator;

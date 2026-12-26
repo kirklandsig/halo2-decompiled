@@ -40,23 +40,24 @@ def wanted_preferences(profile):
 
 
 def read_preferences(raw):
+    """Decode the game's active gamepad preferences for comparison with wanted_preferences."""
     across, up = struct.unpack_from("<ff", raw, 0)
     sticks, inverted = struct.unpack_from("<hB", raw, 0x18)
     return {"across": across, "up": up, "actions": list(raw[8:24]), "sticks": sticks, "inverted": bool(inverted)}
 
 
 def angle_between(before, after):
-    """The angle from BEFORE to AFTER in degrees, the short way round."""
+    """Return the shortest signed angle in degrees from BEFORE to AFTER, both given in radians."""
     return math.degrees((after - before + math.pi) % (2 * math.pi) - math.pi)
 
 
 def view_speed(path, which, likely):
-    """How fast one angle of PATH's samples (second, yaw, pitch), one for each new view, went at the end of its way, in
-    degrees a second: over the last half of the way it went, and not the last tenth, where the pitch comes to its limit.
-    The seconds are real ones: the game turns the view by a frame's real time, however few ticks it runs for it
-    (main_loop_run_frame's loop; two at most in a split screen game). A slow frame can turn it by half a circle or more:
-    of the angles that end there, the one nearest to the LIKELY speed counts (0: the angle never goes round), each way
-    round tried in turn."""
+    """Return signed degrees per second from PATH samples of (real seconds, yaw, pitch). WHICH selects yaw (1)
+    or pitch (2). The view turns with real frame time, even when the game runs fewer ticks.
+    A slow frame can span half a turn or more. Try both directions and choose the turns closest to LIKELY
+    degrees per second. Zero disables this correction.
+    Measure from 50% to 90% of the angular travel to skip acceleration and the pitch limit.
+    Use the whole path if that interval has fewer than two samples."""
     ways = []
     for side in (1, -1):
         way, off = [0.0], 0.0
@@ -133,8 +134,8 @@ def judge_profile(got):
 
 
 def speed_matches(value, wanted, quickest):
-    """Whether a measured speed is the WANTED one, between what a turn begins with and its QUICKEST, a tick of the ten
-    either way."""
+    """Check VALUE against WANTED times the initial and maximum multipliers in QUICKEST.
+    Allow 10% below the lower bound and 10% above the upper bound."""
     return wanted * quickest[0] * 0.9 <= value <= wanted * quickest[1] * 1.1
 
 
@@ -147,8 +148,8 @@ def axis_drives(axis):
 
 
 def keep_profiles(path, results, new):
-    """Holds a run's first profile to the one the run before left in PATH (none for a NEW folder), then leaves its own
-    last one there."""
+    """Compare each gamepad's first profile with its saved profile and save its last one in PATH.
+    Also keep named variants for later playback checks. NEW starts without saved readings."""
     before = {}
     if not new and os.path.isfile(path):
         with open(path) as f:

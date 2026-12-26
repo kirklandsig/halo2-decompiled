@@ -1,6 +1,6 @@
-"""The levels that the game moves on other routes than a placed voice's four (routing.c, stream.c): they glide by the same
-rule, and a sound that starts has its own level from its first frame. levels_test.c moves them on the test clock with the
-game's own kinds of calls."""
+"""Check how volume and send levels change on voices, streams and room inputs.
+levels_test.c changes them on the test clock. We check each sample during a glide and at a sound's start.
+"""
 import math
 
 from test_positions import (
@@ -8,9 +8,9 @@ from test_positions import (
     on_front, on_two_speakers, placed_frame, played_gains, position_gains, reflection, side_gains)
 from test_speakers import answer_problems
 
-# The program's table: (a work call's milliseconds, the row of levels that the voice gets before it, or 0).
-# "voice" is a voice that is not 3D on the bins 0, 1, 4 and 5: one route goes to nothing and back, then the voice's own volume
-# moves, then the fourth route is given another bin. "stream" is a stream's send into a voice's submix (bin 11).
+# Each PACE entry gives the work interval in ms and the row to apply before it. Zero keeps the current row.
+# "voice" starts on bins 0, 1, 4 and 5. Row 7 changes only the voice's volume, so it reuses row 6's levels.
+# Row 10 moves the fourth route to bin 2. "stream" changes the send to a voice's submix on bin 11.
 PACE = ((REST,) * 2 + ((20, 1), REST, (20, 2), (20, 3), REST, REST, (5, 4), (5, 5), (20, 6)) + (REST,) * 7 +
         ((20, 7),) + (REST,) * 3 + ((20, 8),) + (REST,) * 29 + ((20, 9), REST, (20, 10), REST, (20, 11), (20, 12), REST))
 VOICE_LEVELS = ((0, -600, -1200, -10000), (-300, -600, -1200, -10000), (-300, -900, -1500, -2000),
@@ -23,7 +23,7 @@ STREAM_LEVELS = (0, -300, -10000, -1500, -800, -10000, -400, -1200, -600, -10000
 ROOM_PACE = (REST, (20, 1), (5, 2), (15, 3), (20, 4)) + (REST,) * 10
 ROOM_LEVELS = (0, -600, -1500, -300, -900)
 ROOM_SOUND_FRAMES = 4800
-# each block with a move: the frames of its glide, the time since the move before
+# Expected glide lengths in frames, after applying the minimum length and the rule for a voice at rest.
 GLIDES = {"voice": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 1920, 1920, 960],
           "stream": [1920, 1920, 960, 2880, 256, 256, 960, 960, 960, 960, 960],
           "rooms": [960, 960, 256, 720]}
@@ -34,7 +34,7 @@ SHARES = {6: {0: ((0, 1.0),), 1: ((1, 1.0),), 2: ((2, 1.0),), 4: ((4, 1.0),), 5:
 
 
 def level_gain(volume):
-    """A volume in hundredths of a decibel (routing.c, sound_level)"""
+    """Convert hundredths of a decibel to linear gain as sound_level does in routing.c."""
     return 0.0 if volume <= -6400 else 1.0 if volume >= 0 else math.pow(10, volume / 2000.0)
 
 
@@ -80,7 +80,9 @@ def level_problems(recording, light, mode):
             for (route, *_), channels in zip(routes, shares):
                 if 3 * route in states:
                     for channel, share in channels:
-                        for frame, gain, x in zip(sums, side_gains(states[3 * route], channel % 2, block, share), sound[k:k + block]):
+                        for frame, gain, x in zip(sums,
+                                                  side_gains(states[3 * route], channel % 2, block, share),
+                                                  sound[k:k + block]):
                             frame[channel] += gain * x
             problems = first_wrong(recording, first + k, (tuple(map(round, frame)) for frame in sums), f"the block at frame {k}")
             if problems:
@@ -103,7 +105,7 @@ def room_level_problems(recording, light):
     for ms, moves_to in ROOM_PACE:
         row = moves_to or row
         level = level_gain(ROOM_LEVELS[row])
-        # the source's whole level, or without the selection the pan's two
+        # Light mode sends the full level to the room. Plain mode applies the left and right pan gains.
         pair = (level, level) if light else (direct[6] * level, direct[7] * level)
         voice.commit(at)
         for k, block in blocks(at, ms * 48):
@@ -115,15 +117,15 @@ def room_level_problems(recording, light):
     return problems, voice
 
 
-# A buffer that plays its own samples starts at its first level. The game's impulse buffers play silence at no volume, and it
-# starts one by rewriting it while paused, resuming it, seeking it to its first byte and giving it full volume: routes that
-# stayed known at nothing would have that start glide up. "impulse" makes three starts: with no frame between the calls, with
-# a silent millisecond between the seek and the volume, and again while it sounds at -6 dB. The bin is folded to half.
+# An impulse must reach full volume on its first audible frame, even if the buffer has been playing silence.
+# The first two starts rewrite a paused buffer, resume it, seek to the start and set full volume.
+# The second leaves 1 ms of silence after the seek. The third seeks again while playing at -6 dB.
+# Bin 14 sends half the sample to each front speaker.
 IMPULSE_STARTS, IMPULSE_FRAMES = 3, 2400
-# A stream that is given another packet at the frame a glide was cut off has the packet's own level from its first frame,
-# but after a packet that ended there by itself, where the same sound goes on and its glide with it. "restart" plays four
-# packets, each at the first pair of its levels for WORK frames and then gliding to the second row for CUT more:
-# (the row at its start, whether the glide before goes on through it).
+# The first three packets play for RESTART_WORK frames, then move toward row 1 for RESTART_CUT frames.
+# A flush ends each of the first two, so the next packet starts at its own level.
+# The third ends naturally. The fourth continues its glide for the next RESTART_WORK frames.
+# Each RESTART_PACKETS entry gives the starting row and whether the previous glide continues.
 RESTART_LEVELS = ((0, -600), (-1200, -300), (-300, -1500))
 RESTART_PACKETS = ((0, False), (2, False), (0, False), (1, True))
 RESTART_WORK, RESTART_CUT = 2880, 240
@@ -155,7 +157,7 @@ def restart_problems(recording, light):
     problems = []
     for number, (row, goes_on) in enumerate(RESTART_PACKETS):
         begun = rows[RESTART_PACKETS[number - 1][0]] if goes_on else rows[row]
-        # the glide from BEGUN to the second row begins RESTART_WORK frames in, or in the packet before
+        # A negative value counts frames until the glide starts. A positive value counts frames already played.
         since = RESTART_CUT if goes_on else -RESTART_WORK
         state = begun, rows[1], RESTART_WORK if light else 0, max(since, 0)
         sides = [[begun[side]] * max(-since, 0) + side_gains(state, side, length) for side in (0, 1)]

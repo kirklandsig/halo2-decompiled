@@ -1,22 +1,16 @@
-/* port/runtime/places_test.cpp: tests of the fixed places (host_memory.h):
-   that the program has all of them whatever the host put into one before
-   the program's first instruction.
+/* port/runtime/places_test.cpp: test how the runtime gets its fixed memory
+   ranges at startup and what happens when a range stays occupied.
 
-   The host's part is played by the test itself: a function that runs
-   before everything else in the program (the loader's own list of such
-   functions on Linux, a thread-local callback on Windows, where the
-   libraries put into a program get theirs) takes 64 KB at the address
-   PORT_TEST_SITS names, in the first so many starts it says. So on Linux
-   the program starts again until the address is free. On Windows the new
-   process has its places before that function runs, and the function finds
-   them held. PORT_TEST_STOPPED (Windows, over the strict system,
-   windows/strict_system.c) is the number of new processes that have
-   something in the place from their making.
+   Before the runtime starts, the test tries to occupy 64 KB at the address
+   in PORT_TEST_SITS. The setting also gives the number of starts to try.
+   On Linux a loader callback repeats the attempt on each restart. On Windows
+   the runtime reserves the ranges in the new process before its thread-local
+   callback runs. PORT_TEST_STOPPED makes windows/strict_system.c refuse
+   those reservations for a given number of new processes.
 
-   HALO2_PORT_TEST_MODE says what the run must show, in words port/runtime/
-   test.py has with the settings of each run (PLACES_RUNS); test.py also
-   reads the lines on the standard error and the exit status, which has to
-   come through from the process the program went on in. */
+   output_checks.py lists the modes and settings in PLACES_RUNS_LINUX and
+   PLACES_RUNS_WINDOWS. The runners check stderr and the exit status,
+   including the status passed back from a restarted process. */
 
 #include "test.h"
 #include "test_root.h"
@@ -28,8 +22,9 @@ extern "C" long __cdecl strtol(const char *text, char **end, int base);
 
 /* ---- what the host put there ---- */
 
-/* where to sit and in how many of the first starts, "f3800000 1"; this is
-   start number so many (0: the first) */
+/* Parse PORT_TEST_SITS as a hex address and a decimal count, e.g. "f3800000 1".
+   Return the address while the restart count in again is below that count,
+   otherwise 0. The first start has no restart count. */
 static DWORD sits_at(const char *setting, const char *again)
 {
 	char *rest;
@@ -45,8 +40,8 @@ static DWORD sits_at(const char *setting, const char *again)
 extern "C" void *__cdecl mmap(void *address, unsigned long length, int protection, int flags, int fd, long offset);
 extern "C" int __cdecl open(const char *path, int flags, ...);
 
-/* 64 KB of the test's own at an address, or anywhere for a null one; a null pointer where something else is there. It is
-   a file's mapping, so that it has a name: the program's own file, readable, private */
+/* Map 64 KB of the executable privately so the mapping has a name.
+   NULL lets the system choose the address. Return NULL on failure. */
 #define OWN_MEMORY "places_test"
 static void *own_memory(void *address)
 {
@@ -128,17 +123,15 @@ static bool end_the_starter(unsigned int status)
 	return starter && TerminateProcess(starter, status);
 }
 
-/* the text window's closing, for the process that started this one alone,
-   as if the system asked it first: the system's own routine for a console
-   event (kernel32.dll's or kernelbase.dll's, at the same address in every
-   process) on a thread made in it, and its end once that has returned, or
-   after two seconds. Whether it returned: 1, 0, or -1 where the test could
-   not do it */
+/* Simulate the parent receiving the console close event first. Run the
+   system's CtrlRoutine in the parent, wait up to two seconds, then end it
+   with status. Return 1 if the thread finished, 0 if the wait failed or
+   timed out, and -1 if the test could not start the thread or end the parent. */
 static int close_the_starter(unsigned int status)
 {
 	void *routine = NULL, *thread;
-	void *(__stdcall *make)(void *process, void *rules, unsigned long stack, void *begin, void *argument, unsigned long flags,
-		unsigned long *id);
+	void *(__stdcall *make)(void *process, void *rules, unsigned long stack, void *begin, void *argument,
+		unsigned long flags, unsigned long *id);
 	const long long two_seconds = -20000000;
 	static const char *const libraries[] = {"kernel32.dll", "kernelbase.dll"};
 	void *starter = the_starter(0x43b); /* a thread made in it, its memory, a look at it, its end */
@@ -196,7 +189,7 @@ static bool says_who(const char *text)
 static BYTE *const g_first_view = (BYTE *)0x83145000, *const g_second_view = (BYTE *)0xf3145000;
 static const DWORD g_view_length = 0x4000000 - 0x3145000;
 
-/* LACKING: something sits in the second one, and the program had its last start (test.py) */
+/* In "lacking" mode the second graphics view is still occupied after the last restart. */
 static void check_list(bool lacking)
 {
 	int places_count, held = 0;
@@ -233,9 +226,10 @@ static void check_starts(int again, const char *there, int count, char **words)
 		TEST_CHECK("port_host_places_again", "and says what sat there", there && says_who(there));
 	TEST_CHECK("port_host_places_again", "leaves no word of it for a program this one starts",
 		!getenv("HALO2_PORT_START_AGAIN") || !*getenv("HALO2_PORT_START_AGAIN"));
-	/* test.py's words (TEST_WORDS) */
-	TEST_CHECK("port_host_places_again", "the program has its words whole", count == 4 && test_same(words[1], "a word") &&
-		test_same(words[2], "a \"quoted\\ one\\") && test_same(words[3], ""));
+	/* A restart must preserve every argument, including the empty one (output_checks.py, TEST_WORDS). */
+	TEST_CHECK("port_host_places_again", "the program has its words whole",
+		count == 4 && test_same(words[1], "a word") && test_same(words[2], "a \"quoted\\ one\\") &&
+		test_same(words[3], ""));
 }
 
 #ifdef __ELF__
@@ -244,17 +238,24 @@ static void check_layout(int again, const char *mode, bool lacking)
 {
 	char name[16] = "";
 	prctl(16 /* PR_GET_NAME */, name);
-	TEST_CHECK("port_host_places_again", "the list of tasks has the program by its own name", test_same(name, "places_test"));
+	TEST_CHECK("port_host_places_again", "the list of tasks has the program by its own name",
+		test_same(name, "places_test"));
+
 	if (test_same(mode, "stack"))
-		TEST_CHECK("port_host_places_again", "with the stack's size lowered, not by a layout of another kind", !randomised());
+		TEST_CHECK("port_host_places_again", "with the stack's size lowered, not by a layout of another kind",
+			!randomised());
 	else if (lacking)
-		TEST_CHECK("port_host_places_again", "after the last start no other part of the program makes one", !randomised());
+		TEST_CHECK("port_host_places_again", "after the last start no other part of the program makes one",
+			!randomised());
 	else if (again == 1 && !getenv("PORT_TEST_NO_PERSONALITY"))
 		TEST_CHECK("port_host_places_again", "first by a start with a fixed layout", !randomised());
 	else if (again > 1)
-		TEST_CHECK("port_host_places_again", "by starts laid out anew where one with a fixed layout did not help", randomised());
+		TEST_CHECK("port_host_places_again", "by starts laid out anew where one with a fixed layout did not help",
+			randomised());
+
 	if (getenv("PORT_TEST_NO_PERSONALITY"))
-		TEST_CHECK("port_host_places_again", "without leave to choose the layout, by starts laid out anew", randomised());
+		TEST_CHECK("port_host_places_again", "without leave to choose the layout, by starts laid out anew",
+			randomised());
 }
 #endif
 
@@ -272,9 +273,11 @@ static void check_both_places()
 static void check_lacking_place()
 {
 	const int mapped = port_host_map_twin(g_first_view, g_second_view, g_view_length);
-	/* asked twice, and said once (test.py) */
+	/* Two failed attempts must produce one warning (output_checks.py).
+	   Mapping the first view alone proves that neither attempt left it mapped. */
 	TEST_CHECK("port_host_map_twin", "taken, with nothing mapped", mapped == PORT_HOST_TWIN_TAKEN &&
-		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN && port_host_map_twin(g_first_view, NULL, g_view_length) == 0);
+		port_host_map_twin(g_first_view, g_second_view, g_view_length) == PORT_HOST_TWIN_TAKEN &&
+		port_host_map_twin(g_first_view, NULL, g_view_length) == 0);
 }
 
 /* what sits in a range, asked of one that only the test's own memory can hold: the system chooses where it lies. (In a
@@ -296,8 +299,8 @@ static void end_first_process()
 		printf("FAIL port_host_places_again the first process could not be ended\n");
 	fflush(NULL);
 	Sleep(2000);
-	/* (whoever started the test may have read its output by now; the
-	   standard error is read later, test.py) */
+	/* The second process should already be gone. windows_tests.py waits
+	   before reading stderr so it can catch this line if the process survives. */
 	_write(2, "the second process still runs\n", 30);
 }
 

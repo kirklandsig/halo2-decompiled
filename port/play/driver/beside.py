@@ -1,4 +1,5 @@
-"""The driver beside a run: port/link.py calls it after each of its looks at the running game."""
+"""Pass each game sample from port/link.py to the campaign driver.
+Reload the driver when its files change, preserving the state of the run."""
 import importlib.util
 import os
 import re
@@ -7,7 +8,7 @@ import traceback
 
 WORDS = ("--script", "--log", "--held", "--opt")
 PARTS = ("driver", "planner")               # the packages that drive.py is made of
-# the runtime's line for a gamepad step it has made (port/runtime/gamepad_script.c): the second, and the script's line
+# Runtime messages that give elapsed seconds and a gamepad script line number (port/runtime/gamepad_script.c).
 MADE_RE = re.compile(r"gamepad script: ([0-9.]+) s \(line (\d+)")
 # and for a line that it cannot read
 LEFT_OUT_RE = re.compile(r"gamepad script: .*, (line \d+: .*); left out$")
@@ -43,7 +44,7 @@ class Beside:
         self.own, self.path = own, path
         self.log = open(own["--log"], "a", buffering=1)
         self.times, self.driver = None, None            # the files' times, and the driver made of them
-        # the last line of the script that the runtime has made, those it left out, and the driver's failures
+        # Highest script line number reported, count of rejected lines and count of driver failures.
         self.made, self.left_out, self.failures = None, 0, 0
         self.wanted = None                              # watches to add to the run's
         # the kept script's lines after its hand-over, and how many the run's script has
@@ -71,7 +72,7 @@ class Beside:
     # ---- the driver, and its files as they change
 
     def files(self):
-        """drive.py and every file that is loaded with it."""
+        """Files watched for changes, including every Python file under driver/ and planner/."""
         folder = os.path.dirname(self.path)
         return [self.path] + sorted(os.path.join(at, name) for part in PARTS
                                     for at, _, names in os.walk(os.path.join(folder, part))
@@ -103,7 +104,7 @@ class Beside:
                          mod.parse_opts(self.own["--opt"]))
         if old:
             new.s, new.sent, self.wanted = old.s, old.sent, tuple(mod.WATCHES)
-            # (the other players' trails)
+            # Carry each follower's state over, keeping the new driver's callbacks and watch specifications.
             for was, now in zip(old.followers, new.beside_me() if old.followers else ()):
                 now.__dict__.update((k, v) for k, v in vars(was).items() if k in vars(now) and
                                     k not in ("send_lines", "log", "specs"))
@@ -121,14 +122,13 @@ class Beside:
             self.log.write("beside: %d watches asked for; not to be read: %d\n" % (len(wanted), len(unread)))
 
     def steps_made(self, view):
-        """[(the script's line, its second)] of the gamepad steps that the runtime has told of since the last look."""
+        """Return (script line number, seconds from input start-up) pairs from this sample's runtime messages."""
         steps = [(int(m.group(2)), float(m.group(1))) for m in map(MADE_RE.search, view.errors) if m]
         self.made = max([self.made or 0] + [line for line, _ in steps]) if steps else self.made
         return steps
 
     def tell_left_out(self, view):
-        """To the log: the lines of the script that the runtime could not read, each a press or a push that the game
-        never got."""
+        """Count rejected script lines and log the first five rejections and every hundredth after that."""
         for m in filter(None, map(LEFT_OUT_RE.search, view.errors)):
             self.left_out += 1
             if worth_telling(self.left_out):

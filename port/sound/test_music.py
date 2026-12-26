@@ -1,7 +1,7 @@
-"""The game's music (music.c, with music_linux.c or music_windows.c, and decoder.c), by music_test.c: containers made here,
-read as the game's music codec reads them, and decoded by a stand-in of the host's decoder whose sound is known pair for
-pair, a block late as a real decoder's is (music_test_decoder.h). No check needs a decoder on this machine, and no file of
-the game is read."""
+"""Build ASF files and check the samples that music_test.c reads through the game's decoder interface.
+A stand-in decoder produces known samples one block late (music_test_decoder.h).
+The tests need neither game files nor an installed decoder.
+"""
 import array
 from concurrent.futures import ThreadPoolExecutor
 import shutil
@@ -23,18 +23,24 @@ REQUEST_BYTES = 65536           # what the game asks for at a time
 
 
 def music_block(number, refused=False):
-    return struct.pack("<IB", number, 255 if refused else 0) + bytes((number * 7 + i) & 255 for i in range(BLOCK_BYTES - 5))
+    """The stand-in reads the block number from the first four bytes and rejects a block whose fifth byte is 255."""
+    return struct.pack("<IB", number, 255 if refused else 0) + bytes(
+        (number * 7 + i) & 255 for i in range(BLOCK_BYTES - 5))
 
 
 def music_packets(blocks, layout, size):
-    """The packets of BLOCKS: one a packet ("whole"), three a packet ("several"), each block in three parts, two parts a packet
-    ("parts"), or packets of another stream between ("streams")"""
+    """Pack BLOCKS into packets of SIZE bytes.
+    "whole" puts one block in each packet, "several" up to three.
+    "parts" splits each block into three pieces and packs two pieces per packet.
+    "streams" alternates music packets with packets from another stream.
+    """
     parts = []
     for number, block in enumerate(blocks):
         cuts = [0, 300, 500, len(block)] if layout == "parts" else [0, len(block)]
         parts += [(1, number, len(block), a, block[a:b]) for a, b in zip(cuts, cuts[1:])]
         if layout == "streams":
             parts.append((2, number, 40, 0, bytes(40)))
+    # Zero selects the single-payload header. Other values give the maximum payloads per packet.
     group = {"whole": 0, "streams": 0, "several": 3, "parts": 2}[layout]
     packets = []
     for i in range(0, len(parts), group or 1):
@@ -53,6 +59,9 @@ def music_packets(blocks, layout, size):
 
 
 def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x161, lasts=0):
+    """Return an ASF file as bytes. LAYOUT controls packet contents. SPAN sets the header's spread field.
+    LASTS gives the playback duration in ms. Zero leaves the duration unspecified.
+    """
     size = {"whole": 790, "several": 2400, "parts": 620, "streams": 790}[layout]
     packets = music_packets(blocks, layout, size)
     wave = struct.pack("<HHIIHHH", kind, channels, rate, BYTES_A_SECOND, BLOCK_BYTES, 16, 10) + SETTINGS
@@ -73,8 +82,9 @@ def music_file(blocks, layout="whole", channels=2, rate=44100, span=1, kind=0x16
 
 
 def music_pairs(numbers, channels=2):
-    """The stand-in's sound of blocks. None stands for a refused one, whose time passes in silence ahead of the block that the
-    decoder holds then"""
+    """Return the expected stereo samples as bytes. The decoder holds each block until the next one or the end.
+    None inserts silence for a refused block without releasing the held block.
+    """
     out, held = array.array("h"), None
     for number in list(numbers) + ["end"]:
         if number is None:
@@ -142,7 +152,8 @@ def music_cases(bench):
              Case("another kind", music_file(blocks, kind=0x162), b"", said=NOT_READ),
              Case("blocks spread over packets", music_file(blocks, span=4), b"", said=NOT_READ),
              Case("a header cut short", whole[:200], b"", said=NOT_READ),
-             # (the callback gives less than was asked for, so the first read is the last, filled up)
+             # The callback supplies at most 7,000 bytes. read_plain treats the short read as the end
+             # and fills the entire 65,536-byte request with silence.
              Case("no container: silence", bytes(range(256)) * 300, bytes(65536))]
     if bench.system == "windows":
         cases.append(Case("a piece opens on another thread while the game waits", whole, sound, opened,
@@ -155,8 +166,9 @@ def music_cases(bench):
 
 
 def library_cases(folder, whole, sound, opened, silent):
-    """The decoder's file found by its own name, as on a player's system: the stand-in under every name in a folder that the
-    loader looks in before the system's"""
+    """Test the search for libavcodec by version. Put a stand-in under each library name on the search path.
+    Each case makes just one version, or none, provide the decoder.
+    """
     every = ("63", "62", "61", "60", "59", "58", "58.134")
     place = folder / "libavcodec"
     place.mkdir()

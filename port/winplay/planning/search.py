@@ -1,8 +1,7 @@
-"""port/winplay/planning/search.py: the cheapest way over the level's floors from one place to another, or into a trigger volume.
+"""Find a low-cost route over the level's floors to a point or into a trigger volume.
 
-Only the part of the level round the two points is laid out on the grid of port/online's classes, each surface cut to it, and
-a wider part when the first has no way: a campaign level laid out whole takes 10 GB, for a single far surface can cover
-millions of columns."""
+A single distant surface can span millions of grid columns. Laying out a whole campaign level can take 10 GB.
+Clip surfaces to a region around the start and goal, then try a wider region if the route falls short."""
 
 import heapq
 import math
@@ -13,15 +12,15 @@ from winplay.planning.surfaces import Surfaces, bounds
 
 UNIT_UP = 0.35          # the unit's centre over its floor, when the floor under it is not found
 UNIT_LEAST, UNIT_MOST = 0.1, 0.9        # a height over the floor outside these is a unit in the air
-LEG = 2.0               # the longest leg of a way: a place is kept at least this often
+LEG = 2.0               # maximum horizontal distance when combining straight walking steps
 INSIDE = 0.3            # a place this far inside the box's sides is taken before one at its edge
 PLACES_MOST = 400000    # places looked at in one search
 AVOID_COST = 25.0       # what a step inside an avoided place costs more
 BLOCKED_COST = 6.0      # and one at a place that held the player
 MARGINS = (10.0, 28.0)  # how far beyond the unit and the goal the laid out part reaches, flat
 MARGIN_UP = 6.0         # and up and down
-VIA_HIGH = 0.5          # a kept way's place and the floor under it differ by no more in height
-CARRIED_LAID = 0.1      # the part laid out is laid out anew once an object on it is this far from where it was
+VIA_HIGH = 0.5          # maximum height difference between a saved point and the unit's centre on the chosen floor
+CARRIED_LAID = 0.1      # rebuild the grid if a node's position or forward vector changes by more than this
 
 
 def cut(points, low, high):
@@ -81,7 +80,8 @@ class Planner(Surfaces):
             self.ways.blocked(b, BLOCKED_COST)
 
     def around(self, points, margin):
-        """Lays out the part round POINTS unless the one laid out holds it."""
+        """Reuse the grid if it covers POINTS with half the requested horizontal margin and the full vertical margin.
+        Otherwise build a grid with the full margins."""
         low = [min(p[k] for p in points) - (margin if k < 2 else MARGIN_UP) for k in range(3)]
         high = [max(p[k] for p in points) + (margin if k < 2 else MARGIN_UP) for k in range(3)]
         if self.ways is None or any(self.corners[0][k] > low[k] + 0.5 * (k < 2) * margin or
@@ -89,7 +89,8 @@ class Planner(Surfaces):
             self.part(low, high)
 
     def goals(self, req, up):
-        """(the places the way may end at, the middle of what is wanted)."""
+        """Return (candidate floor cells, target point or box centre).
+        For a box, prefer cells that put the unit's centre at least INSIDE from each side."""
         w, box = self.ways, req.get("box")
         if not box:
             place = w.place([req["to"][0], req["to"][1], req["to"][2] - up + 0.2])
@@ -111,10 +112,12 @@ class Planner(Surfaces):
         return deep or some, centre
 
     def search(self, start, goals, centre, avoid):
-        """The cheapest way from START to any of GOALS: ([(place, how)], whether it is one of them); without one, to the
-        place that comes nearest to CENTRE."""
+        """Return ([(place, how)], reached a goal). Each place is a grid column and floor index.
+        If no goal is reached, choose the visited place with the smallest horizontal distance to CENTRE
+        plus twice the height difference."""
         w, goals = self.ways, set(goals)
         point = w.point
+        # The search estimates distance to the circle enclosing all goals, so every goal has estimate zero.
         reach = max([math.hypot(point(g)[0] - centre[0], point(g)[1] - centre[1]) for g in goals] or [0.0])
 
         def away(q):
@@ -151,7 +154,8 @@ class Planner(Surfaces):
         return out[::-1], end is not None
 
     def places(self, way):
-        """The way's places, those of a straight leg of LEG at most left out: [(place, how)] after the first."""
+        """Return (place, how) pairs after the start. Combine straight walking steps up to LEG apart
+        without skipping jumps, drops or crossing a column that held up the unit."""
         w, out, i, cell = self.ways, [], 0, self.source.CELL
         held = set(p[:2] for p in w.worse)
 
@@ -193,8 +197,8 @@ class Planner(Surfaces):
         return got
 
     def by_way(self, req, got, a):
-        """No way all the way there, but a kept way ("via", its places) goes there: the way to the furthest of its places
-        that can be come to, GOT["via"] its number."""
+        """Try the saved route's points in reverse order. On success, replace the partial route in GOT
+        with the route to the join and store the join's zero-based index in GOT["via"]."""
         w, up = self.ways, self.up
         start = w.place(a)
         for k in range(len(req["via"]) - 1, -1, -1):
@@ -208,7 +212,8 @@ class Planner(Surfaces):
                 return
 
     def told(self, got, way, up):
-        """GOT with a search's WAY in it."""
+        """Store the full route's horizontal length in GOT, then convert the shortened route's floor cells
+        to world coordinates at the unit's centre height."""
         w = self.ways
         points = [w.point(p) for p, _ in way]
         got["length"] = round(sum(flat(p, q) for p, q in zip(points, points[1:])), 2)

@@ -163,13 +163,16 @@ def measure_films(drive, log):
     native = compile_one(strict, LIBRARY / "movie.c", log)
     fixture = compile_one(strict, LIBRARY / "movie_film_test.c", log)
     clock = compile_one(strict, LIBRARY / "movie_clock_test.c", log)
-    binary = link("movie_film", [fixture, clock, native], log,
-                  wrapped=("clock_gettime", "nanosleep", "pthread_create", "pthread_join"))
+    wrapped = ("clock_gettime", "nanosleep", "pthread_create", "pthread_join")
+    binary = link("movie_film", [fixture, clock, native], log, wrapped=wrapped)
+    # the player with the Mac's parts in it, for what it tells a player there
+    mac = compile_one(strict + ["-D__APPLE__"], LIBRARY / "movie.c", log, "-mac")
+    mac = link("movie_film_mac", [fixture, clock, mac], log, wrapped=wrapped)
     shim = OUT / "movie_loader_test.so"
     run(RUNTIME_CC + ["-Wall", "-Wextra", "-Werror", "-shared", "-fPIC", LIBRARY / "movie_loader_test.c", "-o", shim],
         log)
     cases = runpy.run_path(str(LIBRARY / "movie_test.py"))
-    return cases["measure"](binary, shim, OUT, drive, log)
+    return cases["measure"](binary, mac, shim, OUT, drive, log)
 
 
 def main():

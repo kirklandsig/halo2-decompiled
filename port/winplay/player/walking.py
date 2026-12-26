@@ -1,8 +1,8 @@
-"""port/winplay/player/walking.py: the way that is walked: which one, from where on, and what comes after it.
+"""port/winplay/player/walking.py: choose where to join a way, when to leave it and where to go next.
 
-A way comes from the way file, joined at its place nearest the unit, or from the planner. After a box the way file can lead
-straight on to the next one ("onward"). A way that something holds up, or that the unit was pushed off, is come back to by a
-planned detour round it. The pushes along it are way_walk.py's."""
+A way comes from the way file or the planner. An "onward" line links one volume to the next.
+If the unit gets stuck or pushed off a way, the planner can find a detour back to it.
+way_walk.py steers the unit along the chosen way."""
 
 import math
 
@@ -13,15 +13,16 @@ from winplay.player.way_files import way_name
 from winplay.player.way_walk import WAY_REACH, WayWalk
 
 WAYS_KEPT = 60                  # the ways walked that the report keeps
-HURRY = 20.0                    # seconds no fight is begun after a box whose way on is walked at once
-NOTHING = 6.0                   # seconds with nothing to go for, on a level with goals, until a way on near the unit is joined
+HURRY = 20.0                    # seconds to avoid distant fights before joining an immediate onward way
+ONWARD_DELAY = 6.0             # seconds without a target before trying a nearby onward way on a level with goals
 REST_NEAR = 1.0                 # a "rest" line's place is the way's own place this near it
-# a detour leads to a place of the way so far along it, one further each try, that is this clear of all that stands there; so
-# many for one volume
+# Minimum distances along the remaining way on successive tries, clearance from obstacles and detours per volume.
 DETOUR_ON, DETOUR_CLEAR, DETOURS = (3.0, 8.0, 16.0, 30.0), 0.6, 8
-# The floor moves with the unit on it when two reads in a row, no longer apart than this, each carry it so far the same way up
-# or down and twice as far as they move it flat. For a while then, and near there, a place is reached by its flat distance
-RIDE_UP, RIDE_READS, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
+
+# Three positions give two intervals. In both, the unit must move up or down in the same direction
+# by at least RIDE_UP and at least twice the horizontal distance. RIDE_MAX_GAP is in seconds.
+# Ignore height near the moving floor for up to RIDE_FOR seconds and within RIDE_NEAR horizontally.
+RIDE_UP, RIDE_MAX_GAP, RIDE_FOR, RIDE_NEAR = 0.2, 4.0, 45.0, 8.0
 
 
 class Walking(WayWalk):
@@ -67,13 +68,13 @@ class Walking(WayWalk):
         """The unit's place U, for riding()."""
         if self.rode and second - self.rode[-1][0] < 0.5:
             return
-        self.rode = [q for q in self.rode if second - q[0] <= 2.0 * RIDE_READS][-2:] + [(second, list(u))]
+        self.rode = [q for q in self.rode if second - q[0] <= 2.0 * RIDE_MAX_GAP][-2:] + [(second, list(u))]
         if len(self.rode) < 3:
             return
         pairs = list(zip(self.rode, self.rode[1:]))
         ups = [b[2] - a[2] for (_, a), (_, b) in pairs]
         if ups[0] * ups[1] > 0.0 and all(
-                abs(up) >= max(RIDE_UP, 2.0 * flat(a, b)) and after - before <= RIDE_READS
+                abs(up) >= max(RIDE_UP, 2.0 * flat(a, b)) and after - before <= RIDE_MAX_GAP
                 for up, ((before, a), (after, b)) in zip(ups, pairs)):
             if self.ride is None:
                 self._row(second, "the floor under the unit moves (%.2f in %.1f s): the heights of the way's places are left "
@@ -140,8 +141,8 @@ class Walking(WayWalk):
         return self.kept is not None
 
     def walk_through(self, second, r):
-        """In the box of the wait gone for, a way on that is walked at once is begun, without waiting to see the wait gone;
-        whether it was."""
+        """Start an immediate onward way inside the current box, before the script confirms the wait has passed.
+        Return True if the unit joins the way."""
         if not self.leads_on(self.index) or self.change is not None or self.target in self.outs or \
                 self.hop.get("through") is not None:
             return False
@@ -151,11 +152,11 @@ class Walking(WayWalk):
         return self.go_through(vol, (self.box or {}).get("volume count"), self.index, second, r)
 
     def way_on_again(self, tests, second, r):
-        """With nothing to go for on a level with goals: after a set back or from a save the unit may stand past the wait of
-        a volume whose way on is walked at once, and the next wait may come only further along it. So the nearest such way on
-        is joined, each once for a set back, and none that leads back; whether one was."""
-        self.nothing = second if self.nothing is None else self.nothing     # (fights in between count too)
-        if not self.goals() or self.kept is not None or self.retreat is not None or second - self.nothing < NOTHING:
+        """Try the nearest immediate onward way when no wait gives the unit a target.
+        A save or checkpoint can leave the unit past one wait but short of the next. Try each destination once
+        per reset and skip goals already passed. Return True if the unit joins a way."""
+        self.nothing = second if self.nothing is None else self.nothing     # Time spent fighting counts too.
+        if not self.goals() or self.kept is not None or self.retreat is not None or second - self.nothing < ONWARD_DELAY:
             return False
         near, u = [], r.get("unit centre")
         done = max([self.goal_rank(v) or 0 for _, v in self.passed] or [-1])
@@ -207,8 +208,9 @@ class Walking(WayWalk):
         return note
 
     def join_at(self, vol, places, own, second, r, on):
-        """The places of a way near the unit: [(how far, its number)]. ON: a way on from the box the unit stands in; with no
-        place at the unit's height the floor there moves, and the flat distance to the places from number OWN on counts."""
+        """Return candidate places as (horizontal distance, index) pairs at the unit's height.
+        For an onward way with no such place within WAY_REACH, assume a moving floor.
+        Try nearby places from index OWN onward regardless of height."""
         u = r["unit centre"]
         near = [(flat(u, q), j) for j, q in enumerate(places) if abs(u[2] - q[2]) <= WAY_HIGH]
         if on and (not near or min(near)[0] > WAY_REACH):
@@ -229,6 +231,7 @@ class Walking(WayWalk):
         self.open_way(vol, second, r)
         places, linked = self.linked_way(vol, ways)
         places = [frame_to_world(self.frame, q) for q in places]
+        # LINKED lists the destination first. Allow the moving-floor fallback on its way and the one just before it.
         near = self.join_at(vol, places, len(places) - sum(len(ways["ways"][v]) for v in linked[:2]), second, r, on)
         note = self.keep_note(self.way_note(vol, len(places), second))
         if len(linked) > 1:
@@ -266,7 +269,8 @@ class Walking(WayWalk):
         return dict({"runs": runs}, **({"hows": hows, "leap run": leap_runs} if set(hows) & set(WAY_HOPS) else {}))
 
     def way_stops(self, ways, linked, places, at):
-        """The places of a way of the file, from number AT on, where the unit rests, and those beside a switch."""
+        """Match rests and switches to the nearest places on the way.
+        Keep rests from AT onward. Keep unpressed switches on the destination's own way even if the unit joins past them."""
         def nearest(q):
             return min(range(len(places)), key=lambda j: math.dist(places[j], q))
         rests, presses = set(), {}

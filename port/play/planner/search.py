@@ -1,5 +1,5 @@
-"""The search for a way over one structure's floors: the cheapest one, which keeps from falls, shut doors and
-places that held the unit."""
+"""Find a route over one structure's floors. Exclude shut doors and penalise routes near falls
+or places where the unit got stuck."""
 import heapq
 import math
 
@@ -7,7 +7,7 @@ import menu_fight
 from driver.geometry import local
 
 MOST = 900000           # the places one search looks at
-STEEP = 1.0             # a floor that rises more than this for each step along it does not carry a unit up
+STEEP = 1.0             # rise per horizontal unit above which a climb of more than 0.5 costs extra
 HELD = 30.0             # what a place that held the unit costs more
 SIDES = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
 
@@ -38,7 +38,7 @@ def off_box(box):
 
 
 def off_point(goal, near):
-    """From being as near to a place as that, on its floor."""
+    """The goal is within near units horizontally and one unit vertically of the given point."""
     def left(point):
         far, up = math.dist(point[:2], goal[:2]), abs(point[2] - goal[2])
         return max(far - near, 0.0) + max(up - 1.0, 0.0), far <= near and up <= 1.0
@@ -59,8 +59,8 @@ class Grid(menu_fight.Ways):
                 for i, h in enumerate(self.mesh.floors.get((x, y), ())) if abs(h - height) < close]
 
     def deep(self, place):
-        """How many of the eight ways out from a place go over a fall of more than three: one for a fall within two
-        columns, less for one three or four away (the unit goes up to 0.8 beside the way it is given)."""
+        """Score the risk of a fall in eight directions. Stop at a wall. A missing floor within two columns
+        adds 1, one three or four columns away adds 0.4. The unit can stray 0.8 from its route."""
         got = self.falls.get(place)
         if got is None:
             z, got, mesh = self.height(place), 0, self.mesh
@@ -87,8 +87,9 @@ class Grid(menu_fight.Ways):
                    for h in floors.get((x, y), ()))
 
     def ground(self, at, reach=5.0):
-        """What is round a point, a letter a column: "." a floor no more than 1.3 lower, "#" a wall or a gap too narrow
-        to fall into (between the two edges of a curb), "o" neither: a fall."""
+        """Map the ground around a point, one character per column. "." marks a floor from 1.5 below
+        to 1.3 above the point. "o" marks a fall at least three columns wide in both directions.
+        "#" marks a wall or a narrower gap."""
         size, z, mesh = menu_fight.CELL, at[2], self.mesh
         x, y, n = int(at[0] // size), int(at[1] // size), int(reach / size)
         body = mesh.layers(z + 0.3, z + 1.2)
@@ -109,9 +110,9 @@ class Grid(menu_fight.Ways):
 
 
 class Search:
-    """One question's search. doors: the boxes of the doors that nothing opens; kill: volumes to keep out of; most_drop:
-    how far down a way may drop at once; longest: what a way may cost at the most, its length and a little more, since a
-    search for a place that nobody can stand at goes over the whole level."""
+    """Search one grid. Exclude shut doors and kill volumes. most_drop limits a single drop.
+    longest limits the cost so far plus the estimated distance left, so an unreachable goal
+    need not send the search over the whole grid."""
 
     def __init__(self, grid, doors=(), kill=(), no_jumps=False, most_drop=math.inf, longest=math.inf):
         self.grid, self.doors, self.barred = grid, list(doors), list(doors) + list(kill)
@@ -127,8 +128,8 @@ class Search:
             self.worse[place] = HELD
 
     def add_column(self, foot, top):
-        """A column that carries upwards. It takes whoever goes through its foot, so no way drops into it nor passes
-        close by; and only its middle lifts: half a step beside it nobody is carried."""
+        """Add a lift from foot to top. Only the centre column carries the unit.
+        Make nearby steps cost more and guard against dropping into the lift."""
         self.lifts.append(foot)
         low, high = self.grid.place(foot, 2), self.grid.place(top, 2)
         if not low:
@@ -141,10 +142,12 @@ class Search:
             self.carried.setdefault(place, []).append((high, 3.0, "carried"))
 
     def way(self, start, left):
-        """([(place, how it is reached)] to the first place that is at the goal, or to the nearest one found; whether it
-        is there; how far it is from it). left: off_box or off_point."""
+        """Return (route, goal reached, distance left). Each route step is (place, how it was reached).
+        The function left comes from off_box or off_point. If the search stops short, return the route
+        to the closest place examined."""
         grid, came, cost, done = self.grid, {start: (None, None)}, {start: 0.0}, set()
         best = (left(grid.point(start))[0], start)
+        # The heap ranks routes by cost plus distance left. best tracks distance left alone.
         heap = [best]
         while heap and len(done) < MOST:
             least, place = heapq.heappop(heap)
@@ -195,7 +198,8 @@ class Search:
         return out[::-1]
 
     def safe(self, found, i, k):
-        """Whether the straight line between two places of a way keeps as far from the falls as the way does."""
+        """Check that a shortcut stays on floors, clears shut doors and never exceeds the original route's
+        highest fall risk between i and k."""
         grid = self.grid
         a, b = grid.point(found[i][0]), grid.point(found[k][0])
         most = max(grid.deep(place) for place, _ in found[i:k + 1])

@@ -31,28 +31,29 @@ SCRIPT_MAP = """ image
 
 
 def script_world(link, mem, base, waiting=True):
-    """The script runtime of a made-up level at image base BASE (the map's addresses moved there), laid out as
-    include/hs_scheduler.h and port/link.py's reader say: the game time, the threads' pool with one thread (script 7, a
-    script thread) whose innermost frame is a call of function 34 (its evaluator function_test_inside) on a short 3 and
-    global 5 (WAITING), or of function 12 (function_test_sleep) on a long 60; the nodes' pool; the function table; the
-    scenario's two scripts."""
-    d = base - 0x400000
-    g = dict((n, a + d) for n, a in (("g_hs_threads", 0x410000), ("g_hs_expression_nodes", 0x410004), ("g_game_time_globals", 0x410008),
-                                     (link.SCENARIO_GLOBAL, 0x410010), ("g_hs_functions_table", 0x410100)))
-    mem.word(g["g_game_time_globals"], 0x500000)
+    """Populate mem with a script runtime at image base base using the layout read by port/link.py.
+    The scenario has two script bodies. The single thread runs script 7 at tick 900.
+    With waiting=True it calls function 34 with short 3 and global 5. Otherwise it calls function 12
+    with long 60 and sleeps until tick 960."""
+    delta = base - 0x400000
+    addresses = dict((n, a + delta) for n, a in (
+        ("g_hs_threads", 0x410000), ("g_hs_expression_nodes", 0x410004), ("g_game_time_globals", 0x410008),
+        (link.SCENARIO_GLOBAL, 0x410010), ("g_hs_functions_table", 0x410100)))
+    mem.word(addresses["g_game_time_globals"], 0x500000)
     mem.word(0x500000 + link.GAME_TIME_OFFSET, 900)
-    # the nodes: 0 the call (name node 1); 1 the name, its next the first argument; 2 and 3 the arguments; 4 to 7 the same
-    # for function 12
+
+    # Call 0 points to name 1, which links to arguments 2 and 3.
+    # Call 4 points to name 5, which links to argument 6. Node 7 is unused.
     nodes = [(34, 0, -1, 1), (34, 0, 2, 0), (7, 1, 3, 3), (0, 5, -1, 5),
              (12, 0, -1, 5), (12, 0, 6, 0), (8, 1, -1, 60), (0, 1, -1, 0)]
-    mem.word(g["g_hs_expression_nodes"], 0x510000)
+    mem.word(addresses["g_hs_expression_nodes"], 0x510000)
     mem.word(0x510000 + link.POOL_SIZE, link.HS_NODE_SIZE)
     mem.word(0x510000 + link.POOL_HIGH_WATER, len(nodes))
     mem.word(0x510000 + link.POOL_DATA, 0x520000)
     for i, (fi, flags, nxt, value) in enumerate(nodes):
         mem.put(0x520000 + i * link.HS_NODE_SIZE, struct.pack("<hhhBBiii", i, fi, 0, flags, 0, nxt, 0, value))
     # the threads: one, its bottom frame at the stack's start
-    mem.word(g["g_hs_threads"], 0x530000)
+    mem.word(addresses["g_hs_threads"], 0x530000)
     mem.word(0x530000 + link.POOL_SIZE, link.HS_THREAD_SIZE)
     mem.word(0x530000 + link.POOL_HIGH_WATER, 1)
     mem.word(0x530000 + link.POOL_DATA, 0x540000)
@@ -62,10 +63,11 @@ def script_world(link, mem, base, waiting=True):
     struct.pack_into("<Ii", thread, link.HS_THREAD_STACK, 0, 0 if waiting else 4)
     mem.put(0x540000, bytes(thread))
     # the function table: the global itself, each entry's evaluator at +4
-    for fi, entry, evaluator in ((34, 0x550000, 0x401100 + d), (12, 0x550010, 0x401200 + d)):
-        mem.word(g["g_hs_functions_table"] + 4 * fi, entry)
+    for fi, entry, evaluator in ((34, 0x550000, 0x401100 + delta), (12, 0x550010, 0x401200 + delta)):
+        mem.word(addresses["g_hs_functions_table"] + 4 * fi, entry)
         mem.word(entry + 4, evaluator)
-    mem.word(g[link.SCENARIO_GLOBAL], 0x560000)
+
+    mem.word(addresses[link.SCENARIO_GLOBAL], 0x560000)
     mem.word(0x560000 + link.HS_SCENARIO_SCRIPT_COUNT, 2)
     mem.word(0x560000 + link.HS_SCENARIO_SCRIPTS, 0x570000)
     for i, root in enumerate((0, 4)):
@@ -104,10 +106,9 @@ class ReaderStage:
 
 @check
 def script_reader():
-    """--scripts' reader (port/link.py's WindowsSampler through the watcher's open memory; skipped when link.py lacks it):
-    the script runtime's globals are found in the image's map and moved to where the image is, and the reads paced by
-    --scripts' seconds. Of a waiting thread it has the script, the sleep and the innermost expression, by its evaluator's name
-    and function index with its arguments; of a thread's change (a sleep on another call) its span."""
+    """Check that --scripts relocates the globals from the map and samples at the requested interval.
+    The same thread changes from a wait to a sleep. Check its expressions, both script bodies and the
+    single span covering all three samples. The live table records only the first sample and the change."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
         link, live = stage.link, os.path.join(d, "scripts-live.tsv")
@@ -165,8 +166,7 @@ def script_time_back():
 
 @check
 def script_reader_faults():
-    """A map without the runtime's globals is refused in words. The reader's own faults are counted and end its reading, not
-    the run."""
+    """Check that sampling stops at FAULTS_MOST reader faults and that a missing script global gets a diagnostic."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
         bad = ScriptMemory()
@@ -210,10 +210,10 @@ port windows: the threads' places end (lines written: 2)
 
 @check
 def script_places():
-    """--script-places: the reader hands link.py's sampler a request file in the run folder, the run's environment names it
-    as the Windows program sees it, a read makes the request, the start-up's answer (its lines on the standard error, the
-    file taken away) becomes that read's thread rows at the next poll, before the next read is due, and the end of the run
-    drops a request still out and its file; without the option nothing of it is made."""
+    """With --script-places, pass the request file's Windows path in the environment.
+    A sample requests Windows thread locations. The next poll attaches the reply from stderr to that
+    sample before the next one is due. At shutdown discard any pending request and remove its file.
+    Without the option, make no requests."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
         if not hasattr(stage.link, "WindowsPlaceRequests"):

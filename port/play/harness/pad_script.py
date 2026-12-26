@@ -20,8 +20,8 @@ NO_TIME = ("the time is not a number (seconds, or reads or ticks with an r or a 
 
 
 def read_amount(word):
-    """A time or a hold as (value, clock): seconds, or the game's reads of the gamepad with an r after a whole number,
-    or its ticks with a t. ValueError if it is none."""
+    """Parse a time or hold duration as (value, clock). A whole number followed by r counts reads of pad 1,
+    and t counts game ticks. A bare number counts seconds. Raise ValueError on invalid input."""
     if len(word) >= 2 and word[-1] in "rt":
         if not word[:-1].isdigit():
             raise ValueError(word)
@@ -30,10 +30,9 @@ def read_amount(word):
 
 
 def read_when(word):
-    """A step's time word as (value, clock, relative): something to wait for (clock "screens" or "players", relative
-    "wait"); an amount or +amount; level, the next level after the line before, or levelN, the Nth since the script's
-    start (clock "levels"); or now and now+amount, from the moment the runtime reads the line (relative "now").
-    ValueError if it is none."""
+    """Parse a step's time as (value, clock, relative). Raise ValueError on invalid input.
+    relative is False for an absolute time or levelN, True for +amount or the next level.
+    "now" counts from when the runtime reads the line. "wait" gives a screen ID or player count."""
     if ":" in word:
         m = WAIT_RE.match(word)
         if not m:
@@ -60,6 +59,7 @@ def wrong_words(action, words, clock, pad):
             return "a button the game does not name"
         if len(words) == 2:
             try:
+                # A press specifies how long to hold the button. Down specifies how far to push it.
                 amount = read_amount(words[1])[0] if action == "press" else float(words[1])
             except ValueError:
                 return "an amount that is not a number"
@@ -93,10 +93,10 @@ def read_script(path):
 
 
 def script_steps(lines):
-    """A script's steps and its problems, one step a line, # begins a comment: ([{line, time, clock, pad, action, words,
-    note, wait}], [(line, words)]). clock is "seconds", "reads", "ticks", "levels", "screens" or "players"; note is the
-    line's comment; wait the word of a line that waits. The time is None where only the run knows it: for a line that
-    waits, a now line, a +TIME on another clock than the line before, and each +TIME after one of these."""
+    """Return (steps, problems). Each valid line gives a step with line, time, clock, pad, action, words,
+    note (the comment after #) and wait (the original wait word or None). Each problem is (line, message).
+    The time is None for waits and now. A relative time is also unknown if the previous step has
+    no known time or uses another clock."""
     steps, problems = [], []
     previous, previous_clock = 0.0, "seconds"
     for number, raw in enumerate(lines, 1):
@@ -118,6 +118,7 @@ def script_steps(lines):
         if at is not None and at < 0:
             problems.append((number, "a time before the script's start"))
             continue
+
         when, pad, rest = words[0], 1, words[1:]
         if rest[:1] == ["pad"]:
             if len(rest) < 2 or not rest[1].isdigit() or not 1 <= int(rest[1]) <= PADS:

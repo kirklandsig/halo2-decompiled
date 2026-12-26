@@ -4,42 +4,31 @@
     python3 port/link/player_folder_test.py [PART ...] [--no-wine]
     python3 port/link/player_folder_test.py game --program FILE --data COPY [--xbe FILE] [--only NAME,NAME]
 
-Nothing is built through port/link.py here: a small program of the first start's test (first_start_test.py), which has
-the program's own part that finds the copy of the game, lies in the game's place, and every disc image and game file is
-made up. No window opens: the PCs below have no display. Two of these commands may run at once when their parts differ.
-The parts; without a name all but the last:
+By default, all parts except game run with stand-ins and made-up game files. The first-start tests use the small
+program from first_start_test.py, which includes the game's own code for finding the player's copy.
+Only game needs a program built by port/link.py and the player's own files. No test opens a window.
+Commands that run different parts can run at the same time.
 
-folders  which files each folder has, their dates, their line ends and their marks; the same in the one file to hand on;
-         the same bytes when it is made twice; the licence whole, the commit named; a program that is none is refused.
-         The machine's names: the source's folder, the home folder, any user's folder, the user's name and the
-         computer's, put into each file of both folders in both encodings, are found, and a word that only looks like
-         one is not; the command itself, given programs with such a name in them, makes no folder and says which file
-         has what. What the Linux program needs: one that is linked with more than the C library, or with a newer one
-         than the oldest system has, is refused; and with no 32-bit library at all on a PC, and with the C library
-         alone, the folder's own check names every package, for Debian, Ubuntu, Fedora and Arch. The start files: the
-         build's name in each, and the folder's own settings
-linux    a Linux player: play.sh with a desktop's windows stood in for: the first start with an image, the next one, a
-         folder and an image named behind it, one near it, the maps folder beside it, a folder "drives" beside it, no
-         answer, a question in a terminal, and a program that does not start
-windows  a Windows player, under Wine where there is one: the program started by itself and by play.cmd, the same way,
-         a name dropped on each, one with the interpreter's own signs in it, a newer version beside the first one with
-         its saves, the settings each start chooses, and what is said when no copy is given, or when the program ends
-         before its look at the copy has: a copy broken off, a place in memory that is taken, a program Windows did not
-         let run
-shells   play.sh with a script in the game's place, in each shell of SHELLS that is here: the settings it chooses, all
-         of them named for the player's settings file and none where the player has made one; an empty environment, a
-         folder that cannot be written to; the log with and without a reader, the one before it, a second game at once,
-         Ctrl+C, and the status passed on
-pc       check-pc.sh of the folder on made-up PCs (bubblewrap: bwrap), each of which has every 32-bit library of this one
-         but those named: each has its own sentence and its own package, on each family of systems. The window library is
-         taken to be linked with what it needs, as on Debian and Ubuntu
-other    the folder on a system of another family, the one flatpak's programs run on (its GNOME and KDE platforms with
-         their 32-bit part, where they are installed): the check, and the entry play.sh puts into the desktop's menu,
-         read and started by GNOME's rules (gio) and by KDE's (its library for such files), as a double click does it
-game     with --data: the game itself from a folder that cannot be written to, on the PCs of pc, each library missing in
-         its turn, and on the other system from the menu's entry by both desktops' rules, the copy asked for: it goes on
-         or ends as LACKS says, with its own line, and never by a fault. FILE is the program as port/link.py made it. A
-         run takes about a minute; --only names some of them, and two such tests may go side by side
+folders  Check the files, dates, permissions, line endings, licence and commit in the folders and archives.
+         Two builds must give identical bytes. Check that the command refuses invalid programs and reports
+         names and paths from the build machine. Try each name in every file in UTF-8 and UTF-16LE.
+         Check Linux library requirements and package advice on Debian, Ubuntu, Fedora and Arch.
+         Check the build name and settings in the start files and Windows program.
+linux    Start play.sh with simulated desktop dialogs and in a terminal. Try disc images, folders, remembered
+         paths, maps and drives beside the program, cancellation and a program that cannot start.
+windows  Under Wine, start the program directly and through play.cmd. Try dropped paths with special characters,
+         an upgrade with existing saves, settings, missing game files and interruptions during the copy check.
+shells   Run play.sh in each available shell in SHELLS with a script in the game's place. Check settings,
+         an environment with only HOME, a read-only folder, logging with and without a reader, two games
+         at once, Ctrl+C and the exit status.
+pc       Use bubblewrap (bwrap) to hide selected 32-bit libraries. Check the messages and package advice
+         from check-pc.sh for each system in SYSTEMS.
+other    Run check-pc.sh and launch the menu entry made by play.sh on the installed GNOME and KDE Flatpak
+         platforms with their 32-bit libraries. GNOME uses gio and KDE uses its own menu entry parser.
+game     Run FILE from a read-only folder with the libraries listed in LACKING missing in turn. Also try
+         the desktop menu entries on the available Flatpak platforms. Check the message and exit status
+         or continued play against LACKS, and check for crashes. Each run takes about a minute.
+         Use --only to select cases.
 """
 import argparse
 import collections
@@ -98,8 +87,8 @@ def windows_program(stamp, more=b""):
 
 
 def linux_program(turn=1, libraries=("libc.so.6", "libm.so.6"), version=34, code=b"code"):
-    """a Linux program with a build number, 20 bytes, and the sum of a debugger's file, each another one each time; what
-    it is linked with, and the C library's version it asks for"""
+    """Return a made-up ELF image with the given code, libraries and required GLIBC_2.version.
+    The value of turn sets both the 20-byte build ID and the debug file checksum."""
     names = b"\0.names\0.note.gnu.build-id\0.gnu_debuglink\0"
     needs = b"\0" + b"".join(x.encode() + b"\0" for x in libraries) + b"GLIBC_2.4\0GLIBC_2.%d\0" % version
     parts = [(0, b""), (1, names), (8, struct.pack("<3I", 4, 20, 3) + b"GNU\0" + bytes([turn] * 20)),
@@ -221,8 +210,12 @@ def check_names(check, unnamed):
     build = [maker.windows_files(windows_program(1), windows_program(2), b"list\r\n", COMMIT, "a command", None, "test build 7 (a)"),
              maker.linux_files(linux_program(), {}, COMMIT, "a command", "test build 7 (a)")]
     start = text(build[0], maker.WINDOWS_START)
-    check("a build's name", all("\n\nThis is test build 7 (a).\n\n" in text(files, name) for files in build for name in (maker.PAGE, maker.BUILT_FROM)) and
-          '=port build: test build 7 (a)"' in start and not any(b"This is test build" in data for data in unnamed.values()) and "@" not in start.replace("@echo", ""), start[:300])
+    check("a build's name",
+          all("\n\nThis is test build 7 (a).\n\n" in text(files, name)
+              for files in build for name in (maker.PAGE, maker.BUILT_FROM)) and
+          '=port build: test build 7 (a)"' in start and
+          not any(b"This is test build" in data for data in unnamed.values()) and
+          "@" not in start.replace("@echo", ""), start[:300])
     changed = maker.built_from(types.SimpleNamespace(**dict(vars(COMMIT), changes=["port/a.c", "src/b.cpp"])), "x", [])
     check("what makes a build another one", [bool(maker.NOT_BUILT.search(n)) for n in (
         "port/link/README.md", "port/link/x_test.py", "port/link/x_test.cpp", "port/library/test.py", "port/a/__pycache__/b.pyc", "port/link/x.c",
@@ -401,7 +394,8 @@ class Player(first.Place):
 
 
 def read_terminal(child, terminal, at=None, typed=b"", seconds=60):
-    """what a program writes to its terminal, to its end, and its status; typed is typed once at has been written"""
+    """Return (exit status, terminal output as bytes). Send typed once when the output contains at.
+    Kill the child if the terminal stays open past the time limit."""
     seen, until = b"", time.time() + seconds
     while time.time() < until:
         if not select.select([terminal], [], [], 1)[0]:
@@ -492,15 +486,18 @@ NAMED = ("HALO2_PORT_GRAPHICS", "HALO2_PORT_SOUND_OUTPUT", "HALO2_PORT_WINDOW_CO
          "HALO2_PORT_WINDOW_TITLE_RATE", "HALO2_PORT_VULKAN_DEVICE")
 
 
-# a start of a player's folder: again, the start whose folder and saves it has; given, what is behind the start file or the program;
-# answers, the player's; settings; how it is started: "call", play.cmd called, "drop", a name dropped on it, or "itself", the
-# program, which lies in a player's folder then and has none of the settings that a tool would give it
-WindowsStart = collections.namedtuple("WindowsStart", "name given answers settings how again", defaults=(None, (), {}, "call", None))
-# what it left: play.cmd's status, what the text window showed, what the player was asked, the game's own words, the folder of its files
+# given is the path on the command line, answers supplies the dialog replies and settings sets the environment.
+# how selects a call to play.cmd ("call"), a path dropped on it ("drop") or a direct launch of the program ("itself").
+# again names an earlier start whose folder and saves this one reuses.
+WindowsStart = collections.namedtuple("WindowsStart", "name given answers settings how again",
+                                      defaults=(None, (), {}, "call", None))
+
+# Exit status, console text, dialog prompts, contents of output.txt and the case's top folder.
 WindowsLeft = collections.namedtuple("WindowsLeft", "status screen asked output top")
 
 WINDOWS_BUILD = "test build 7"
-# programs that end before their look has, with this status and line
+# PORT_TEST_ENDS gives the stand-in an exit status and a line to print during the copy check.
+# A dash in place of the status makes it print the line and continue.
 LOOKS_ENDED = {"broken off": "1 port link: disc image: half is copied",
                "broken off by hand": "-1073741510 port link: disc image: half is copied",
                "taken": "2 port runtime: a place is taken: the game cannot run without it", "blocked": "-1073741790 nothing",
@@ -710,8 +707,8 @@ def check_program_itself(player, check):
 
 
 def check_looks_ended(player, check):
-    """What is said of a look at the copy that did not come to its end: the true reason. Its log is kept by the next start when it
-    ended by a fault."""
+    """Check the message when the copy check stops early. The first line of log.txt tells the next start
+    whether to keep the log (port/runtime/launch_windows.c, log_take)."""
     off = "was broken off before its end"
     for name, by_itself, said, unsaid in (
             ("broken off", False, [off, "choose the same image"], ["ended with status"]),
@@ -924,9 +921,9 @@ LACKING = {
 
 
 class PC:
-    """This PC without some of its 32-bit libraries, seen by a program: its folder of them is one of links to those that
-    are left, and the loader has a list of its own. No display, no network; HOME, OWN and the folder of the game are the
-    only places that are not this PC's, and the last cannot be written to"""
+    """Run programs under bubblewrap without a display or network.
+    The 32-bit library folder links to the host libraries that do not match the patterns in lacks.
+    Each PC has its own loader cache and writable home (OWN). The game folder and supplied copy are read-only."""
     FOLDER, COPY, OWN = ("/%s/player/" % "home" + name for name in ("My games/Halo 2", "my copy", "own"))
     ANY = ["bwrap", "--unshare-all", "--die-with-parent"]
 
@@ -1225,6 +1222,7 @@ def one_game(check, what, folder, data, xbe, seconds):
                 game.send_signal(signal.SIGKILL)
                 ended = "none: it did not end at the interrupt"
         text = (pc.base / "said.txt").read_text(errors="replace")
+        # A game expected to keep playing runs until timeout interrupts it and returns 124.
         good = ended == (124 if status is None else status)
     fault = re.search(FAULT, text, re.M)
     frames = re.findall(r"^port window: (\d+) frames shown", text, re.M)
@@ -1236,7 +1234,7 @@ def one_game(check, what, folder, data, xbe, seconds):
 
 
 def check_game(check, program, data, xbe, only, seconds):
-    # (two of these tests, each with its --only, may go side by side)
+    # Each process gets its own game folder. Parallel runs need disjoint --only lists because PCs share case names.
     folder = made("folder-%d" % os.getpid(), Path(program).read_bytes())
     for what in only or list(LACKS) + [name for name, desktop in OTHERS.items() if other_system(desktop)]:
         one_game(check, what, folder, data, xbe, seconds)

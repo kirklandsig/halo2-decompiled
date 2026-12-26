@@ -94,7 +94,7 @@ def run_test(say, name, exe, words=(), **more):
 def device_sources():
     sources = sorted((ROOT / "port" / "graphics").glob("*.c"))
     sources += [s for s in sorted((ROOT / "port" / "window").glob("*.c"))
-                if "_test" not in s.name and s.name != "window_system.c"]
+                if "_test" not in s.name and not s.name.startswith("window_system")]
     sources += [ROOT / "port" / "runtime" / "errors.c"]
     return [s.relative_to(ROOT) for s in sources]
 

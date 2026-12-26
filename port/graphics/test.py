@@ -376,7 +376,9 @@ def run_passed_test(objs, log, report):
                                            ("error", "on", "1", None), ("unset", "off", None, None),
                                            ("zero", "off", "0", None),
                                            ("going", "stop", str(OUT / ("passed-%s-going.txt" % mode)), "1"),
-                                           ("end", "stop", str(OUT / ("passed-%s-end.txt" % mode)), "0")):
+                                           ("end", "stop", str(OUT / ("passed-%s-end.txt" % mode)), "0"),
+                                           ("beside", "beside", str(OUT / ("passed-%s-beside.txt" % mode)), "1"),
+                                           ("nowhere", "on", str(OUT / "no-such-folder" / "passed.txt"), None)):
             env = test_settings.fresh()
             if mode == "vulkan":
                 env["HALO2_PORT_GRAPHICS"] = "vulkan"
@@ -387,7 +389,7 @@ def run_passed_test(objs, log, report):
             if every is not None:
                 env[PASSED_SETTING + "_EVERY"] = every
             if setting not in (None, "0", "1"):
-                for old in (pathlib.Path(setting), pathlib.Path(setting + ".part")):
+                for old in (pathlib.Path(setting), pathlib.Path(setting + ".part"), pathlib.Path(setting + ".last")):
                     old.unlink(missing_ok=True)
             try:
                 p = subprocess.run([str(exe), word], cwd=ROOT, capture_output=True, text=True, errors="replace",
@@ -431,6 +433,18 @@ def run_passed_test(objs, log, report):
                     lines.append("  the list in %s has no row: %s, %s, %s, %s" % (where, table, state, kind, counted))
         if in_file != on_error:
             lines.append("  the list in the file and on the standard error differ")
+        # a program that another thread ends as this one draws, and writes the list at every draw: the last list is whole
+        # (the test put it aside), and none is written after it
+        beside, last, part = (OUT / ("passed-%s-beside.txt%s" % (mode, end)) for end in ("", ".last", ".part"))
+        got = last.read_text().splitlines() if last.exists() else []
+        if not got or not got[0].startswith("passed over\tthe list") or got[-1] != "passed over\tend of the list" or any(
+                not line.startswith("passed over\t") for line in got):
+            lines.append("  the list of a program that another thread ended is not whole (%d lines)" % len(got))
+        if beside.exists() or part.exists():
+            lines.append("  a program that another thread ended wrote its list again after the last one")
+        if len(re.findall(r"^graphics: the list of what the device passes over .* could not be written$", runs["nowhere"][1],
+                          re.M)) != 1:
+            lines.append("  a list that cannot be written: no line says so, or more than one")
         for name in ("unset", "zero"):
             if "passed over\t" in runs[name][0] + runs[name][1]:
                 lines.append("  %s: a list was written with the count off" % name)

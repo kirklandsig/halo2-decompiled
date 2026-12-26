@@ -1,15 +1,15 @@
-"""port/runtime/power_cut.py: what a power cut can leave of a save. No test here takes a PC's power away: saves_test.cpp (mode
-"record") writes down what the runtime tells the disk while a save is made, changed, renamed and deleted, and this file works out
-every disk that a cut can leave after each of those calls. saves_test.py starts the program on each of them.
+"""Model a power cut after each disk operation recorded by saves_test.cpp
+while it creates, updates, renames and deletes a save. saves_test.py starts
+the program on the resulting disk images to check recovery.
 
-What a disk may do with a call that no flush followed:
+For unflushed data, try the last flushed contents, those contents resized
+to the new length, the first half of the new contents followed by zeros,
+and the complete new contents.
 
-- a file's bytes: none of them there, its new length with zeros in it, the first half, or all;
-- names (a file or a folder made, renamed, deleted): the last ones missing. Two kinds of disk are played:
-  "journal": all names are kept in the order they were made, and any flush keeps every one before it. So do the usual file
-  systems of Linux and of Windows;
-  "strict": each folder keeps its own names in order, and only a flush of that folder makes them certain. A flush of a file
-  says nothing of its name: more is not promised for the call on Linux.
+Two models determine which changes to file and folder names survive.
+In "journal", changes survive in order and any flush preserves all earlier
+changes. In "strict", each folder has its own order and only a flush of
+that folder guarantees its changes survive.
 """
 
 import itertools
@@ -25,7 +25,9 @@ class File:
 
 
 def read(record):
-    """the record's calls: (call, file, first, second, path, second path, bytes)"""
+    """Read the records from saves_test_watch.h. Each line gives the call,
+    file number, two arguments and two paths. A write also has raw bytes
+    immediately after the newline. Return one tuple per call, including the bytes."""
     data, at, calls = record.read_bytes(), 0, []
     while at < len(data):
         end = data.index(b"\n", at)
@@ -43,11 +45,17 @@ def left(file):
     if live == safe:
         return [live]
     half = len(live) // 2
-    return list(dict.fromkeys([safe, safe[:len(live)] + bytes(max(0, len(live) - len(safe))), live[:half] + bytes(len(live) - half), live]))
+    return list(dict.fromkeys([safe,
+                               safe[:len(live)] + bytes(max(0, len(live) - len(safe))),
+                               live[:half] + bytes(len(live) - half),
+                               live]))
 
 
 class Disk:
-    """the calls so far. names: every change of a name, as (folder, name, the file it stands for now or None)"""
+    """Replay calls against the live directory entries. names records groups
+    of changes that survive together, including both halves of a rename.
+    sure counts changes covered by the last flush. sure_of records the same
+    position at each folder's last flush."""
 
     def __init__(self):
         self.root = File(True)
@@ -75,6 +83,9 @@ class Disk:
                 self.entries[folder][name] = file
 
     def take(self, call, number, first, second, path, to, data):
+        """Apply one record. For a campaign or profile, first and second are
+        the last save begun and the last one reported complete. For a write
+        they are the offset and byte count."""
         if call in self.told:
             self.told[call] = (first, second)
         elif call == "open":
@@ -110,7 +121,9 @@ class Disk:
             raise ValueError(call)
 
     def tables(self, kind):
-        """the names a cut can leave: how many of the changes, or of each folder's"""
+        """Yield the groups of name changes that survive a cut, in replay order.
+        Try each possible stopping point after the last flush, independently
+        for each folder in the strict model."""
         if kind == "journal":
             for count in range(self.sure, len(self.names) + 1):
                 yield self.names[:count]
@@ -138,6 +151,8 @@ class Disk:
             for path, folder in folders:
                 for name, file in entries.get(folder, {}).items():
                     (folders if file.folder else files).append((path + "/" + name if path else name, file))
+            # Use the same choice number for every file. Files with fewer
+            # distinct outcomes repeat their last one.
             for which in range(4):
                 disk = {path: None for path, _ in folders[1:]}
                 for path, file in files:
@@ -147,7 +162,8 @@ class Disk:
 
 
 def cuts(record, kind):
-    """every different disk with what the game had been told by then: [(disk, the call it came after, [told])]"""
+    """Return each distinct disk, the first call that can leave it, and all
+    the save progress reports consistent with that disk."""
     disk, seen = Disk(), {}
     for number, call in enumerate(read(record)):
         disk.take(*call)
@@ -160,7 +176,8 @@ def cuts(record, kind):
 
 
 def make(disk, folder, age):
-    """such a disk in an empty folder; all of it as old as AGE says, since what was made a moment ago may be another program's"""
+    """Create the disk image in folder. Set each entry's timestamps to age
+    so recovery treats it as old enough to examine."""
     folder.mkdir(parents=True)
     for path, data in sorted(disk.items()):
         if data is None:
@@ -173,9 +190,10 @@ def make(disk, folder, age):
 
 
 def faults(output, tolds):
-    """what is wrong with the saves a start on a disk found (its lines, saves_test.cpp's "after"), by all the game could have been
-    told before that cut"""
-    found = {what: (state, int(number)) for what, state, number in re.findall(r"^FOUND (\w+) (\w+) (\d+)$", output, re.M)}
+    """Check the output of saves_test.cpp in "after" mode against every
+    progress report for this disk. Return the distinct failures in order."""
+    found = {what: (state, int(number))
+             for what, state, number in re.findall(r"^FOUND (\w+) (\w+) (\d+)$", output, re.M)}
     wrong = set()
     if not re.search(r"^SAVES [01]$", output, re.M):
         wrong.add("".join(re.findall(r"^SAVES .*$", output, re.M)) or "no list of the saves")

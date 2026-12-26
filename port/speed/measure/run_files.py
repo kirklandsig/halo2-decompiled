@@ -9,7 +9,7 @@ from measure import folders, symbols
 
 MAGIC = 0x31505053
 HEADER_WORDS = 16
-SAMPLE = struct.Struct("<4I")           # milliseconds, thread, address, nothing
+SAMPLE = struct.Struct("<4I")           # milliseconds, thread id, address, sequence (zero on disk)
 SAMPLES, LOG = "samples.bin", "run.out"
 
 
@@ -62,9 +62,9 @@ def read_threads(path):
             except (ValueError, IndexError):
                 continue
             waited = int(words[5]) if len(words) > 5 and words[5].isdigit() else None
-            of = out.setdefault(thread, {"name": name, "rows": []})
-            of["name"] = name
-            of["rows"].append((ms, user + system, waited))
+            entry = out.setdefault(thread, {"name": name, "rows": []})
+            entry["name"] = name
+            entry["rows"].append((ms, user + system, waited))
     return out
 
 
@@ -74,8 +74,8 @@ Counts = collections.namedtuple("Counts", "seconds frames draws triangles")
 
 
 def read_progress(path):
-    """The run's counts by time (progress.tsv), as port/link.py writes them or the tools do for a kept program. Their
-    columns differ: each is told by how its name begins, and one that is missing is 0."""
+    """Read progress.tsv into Counts rows sorted by time. Match column prefixes across the two file formats.
+    Missing counts default to zero. Skip rows without a valid time."""
     if not os.path.exists(path):
         return []
     with open(path, errors="replace") as f:
@@ -131,6 +131,7 @@ class KeptRun:
         self.progress = read_progress(os.path.join(folder, "progress.tsv"))
         self.main_thread = self.header["pid"]
         self.sample_ms = self.header["interval_us"] / 1000.0        # the processor time a sample stands for
+        # The last progress reading can come after the frame count stops changing.
         self.last_frame = max([row.seconds for row in self.progress] + [0.0])
         self.by_time = sorted(self.samples)
         self.times = [sample[0] for sample in self.by_time]
@@ -153,7 +154,7 @@ class KeptRun:
         return tuple(y - x for x, y in zip(self.counts_at(a)[1:], self.counts_at(b)[1:]))
 
     def between(self, a, b):
-        """The samples of the seconds A to B, by their time."""
+        """Return samples in time order from A seconds up to but excluding B seconds."""
         return self.by_time[bisect.bisect_left(self.times, a * 1000):bisect.bisect_left(self.times, b * 1000)]
 
     def names(self, samples):

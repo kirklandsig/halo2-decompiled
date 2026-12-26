@@ -1,7 +1,7 @@
-"""port/winplay/fault_places.py: words for the addresses in a fault's record.
+"""port/winplay/fault_places.py: describe addresses in a fault report.
 
-An address lies in the image, whose map names the function, in a mapped file of the host's, whose own table of names may, in
-memory that no file backs, or in no mapped range. A file of the user's data or of the run's own folders is not named."""
+Look up functions in the game's image map or a host library's symbol table. Also describe memory without a
+backing file and addresses outside all mapped ranges. Omit file names under the caller's hidden folders."""
 
 import bisect
 import os
@@ -10,7 +10,7 @@ import struct
 from winplay.elf import LOADED, ElfFile
 from winplay.image import IMAGE_BASE, image_header
 
-NAMES_MOST = 400000             # the names read from one library at most
+NAMES_MOST = 400000             # maximum entries examined per symbol table
 # a library's full table of names, or else the one it gives other files
 NAME_TABLES = ((2, "its full table of names"), (11, "the names it gives other files"))
 
@@ -54,7 +54,8 @@ class HostNames:
         return self.tables[path]
 
     def name(self, path, offset):
-        """Words for the place OFFSET bytes into the file PATH: the function it is in and how far; or None."""
+        """Find the nearest function starting at or below the address for file offset OFFSET.
+        Describe the distance from its start or, if past its known end, from its end. Return None if none is found."""
         loads, names, which = self.table(path) or ((), (), "")
         address = next((base + offset - at for at, base, filed in loads if at <= offset < at + filed), None)
         i = -1 if address is None else bisect.bisect_right(names, (address, 1 << 62, "")) - 1
@@ -67,8 +68,9 @@ class HostNames:
 
 
 class FaultPlaces:
-    """The addresses of a fault's RECORD. PLACES: the image's map (faults.Places); BASE: where the image was, when the record
-    does not say; HIDE: the folders whose files are not named."""
+    """Describe addresses in RECORD using the image map PLACES (faults.Places).
+    Use the image's mapping at file offset zero as its load address, falling back to BASE and then IMAGE_BASE.
+    HIDE lists folders whose files must remain unnamed."""
 
     def __init__(self, record, image, places, base=None, hide=()):
         self.record, self.places, self.host = record, places, HostNames()
@@ -121,7 +123,9 @@ class FaultPlaces:
         if kind == "file":
             start, _, offset, _ = self.file_at(address)
             first = min(f[0] for f in self.record["files"] if f[3] == name)
-            function = self.host.name(name, address - start + offset) if name.startswith("/") and not self.hidden(name) else None
+            # Look up the function by file offset. Report the distance from the file's first mapping.
+            function = self.host.name(
+                name, address - start + offset) if name.startswith("/") and not self.hidden(name) else None
             return "in %s, 0x%x above where its first mapped range begins%s" % (
                 self.name(name), address - first, "" if function is None else ": %s" % function)
         r = self.range_at(address)

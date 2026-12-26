@@ -70,7 +70,7 @@ def main_table():
 
 
 def stages_and_owners():
-    drawing = programs.DRAWING_FILES + ["graphics_pixel_lanes.h", "graphics_raster_lanes.h"]
+    drawing = programs.DRAWING_FILES + programs.DRAWING_LANES
     check("stages by source file", all(stages.stage_of_file("/x/port/graphics/" + name).startswith("software ")
                                        for name in drawing) and
           stages.stage_of_file("port/graphics/graphics_vulkan.c") == "Vulkan backend (graphics_vulkan.c)" and
@@ -173,7 +173,7 @@ def drawing_checks():
     check("the checks: a row for each", "\n| raster wide check | 70000 bands" in lines and "| 1, the first: draw 7" in lines, lines)
     check("the checks: none in a run without them",
           drawing_log.check_lines(drawing_log.read_checks(made_run("no-checks", log="x\n"))) == [])
-    printed = [text for name in programs.DRAWING_FILES + ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"]
+    printed = [text for name in programs.DRAWING_FILES + programs.DRAWING_LANES
                for text in re.findall(r'fprintf\(stderr, "(?!raster notes)([^"]* check: [^"]*)',
                                       read(os.path.join(programs.GRAPHICS, name)))]
     strange = [text for text in printed if not drawing_log.CHECK_LINE.search(text)]
@@ -224,6 +224,10 @@ def queue_notes():
     check("the notes: every count that the queue prints is read", len(printed) > 40 and len(counts) == len(printed) and
           times[-1]["queue"]["draws queued"] > 400 and times[-1]["threads"]["started"] == 3,
           "%d printed, %d read: %s" % (len(printed), len(counts), counts))
+    waits = times[-1][drawing_log.WAITS] if times else {}
+    check("the notes: of the waits of a kind, no more found draws than there were",
+          waits and waits["of them with draws in the queue"] <= waits["for every draw"] and
+          waits["of them for queued draws on it"] <= waits["for some memory alone"], waits)
 
 
 def census():

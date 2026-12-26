@@ -34,12 +34,11 @@ struct fake_motors
 extern "C" {
 
 fake_gamepad port_fake_gamepads[4];
-/* set by the test in its "crash", "timed" and "overflow" ways: called
-   after each motor speed the library is sent */
+/* The tests that check the final motor stop set this hook. The library
+   calls it after recording both motor speeds. */
 void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
-/* set by the test in its "taps" way: called where a library may take a
-   while, before it says that a number has no gamepad (motors 0) and before
-   it takes motor speeds (1) or reads a connected pad (2) */
+/* The "taps" test can delay three calls. Pass 0 for a read of an empty
+   slot, 1 for a motor write and 2 for a read of a connected pad. */
 void (__cdecl *port_fake_slow_hook)(int call);
 
 unsigned long __stdcall port_fake_get_state(unsigned long number, fake_state *state)
@@ -83,8 +82,8 @@ unsigned long __stdcall port_fake_set_motors(unsigned long number, fake_motors *
 	return 0;
 }
 
-/* the list of input devices: the parts of it that the test has asked for, and
-   so many keyboards and mice in front of them */
+/* port_fake_listed selects groups of devices by their FAKE_LIST_ bits.
+   port_fake_keyboards counts the extra keyboards at the front of the list. */
 long port_fake_listed;
 long port_fake_keyboards;
 #define FAKE_REPORT_PADS 4
@@ -259,12 +258,13 @@ unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, vo
 	return 32;
 }
 
-/* the system's calls for a device that describes its own reports, for the
-   pads of port_fake_report_pads: a path opens like a file, a read waits for the next report, and
-   a value is found by its use. The report is laid out as a pad of this
-   model on a cable has it: its number (1), the four stick values, the two
-   triggers, a count, the direction pad with the buttons from the fifth bit
-   on */
+/* A pad's path opens like a file. A read waits for its next report.
+   Each kind of pad has separate ranges of handles for reading, writing
+   and describing reports. Add the pad's index to the base of each range.
+
+   The test stores PlayStation input in the wired format. Report number 1
+   comes first, then four stick values, two triggers and a count. The next
+   byte holds the direction in its low four bits. The buttons start at bit 4. */
 #define FAKE_OPEN ((unsigned long)0x200)
 #define FAKE_OPEN_OUT ((unsigned long)0x280) /* for writing */
 #define FAKE_TOLD ((unsigned long)0x300)
@@ -272,8 +272,9 @@ unsigned int __stdcall port_fake_device_told(void *device, unsigned int what, vo
 #define FAKE_SWITCH_OUT ((unsigned long)0x480)
 #define FAKE_SWITCH_TOLD ((unsigned long)0x500)
 
-/* a report's length: 64 bytes on a cable; without one 78 for the PlayStation
-   5 pads, and what the longest of a PlayStation 4 pad's many has */
+/* Maximum input and output report lengths in bytes. The system asks for
+   buffers of these sizes even when the pad sends a shorter report.
+   Indices 0 and 1 are PlayStation 5 pads, 2 and 3 are PlayStation 4 devices. */
 static unsigned long fake_length(int pad)
 {
 	return !port_fake_report_pads[pad].wireless ? 64 : pad >= 2 ? 547 : 78;
@@ -324,9 +325,10 @@ static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char
 	}
 }
 
-/* an answer to an order: the pad's state, whether the order was done, the
-   order again, and MORE */
-static void fake_switch_answers(fake_switch_pad &pad, unsigned char order, const volatile unsigned char *more, int size, bool done = true)
+/* Queue a reply for the next read. It contains the pad's state, a success
+   bit, the order number and size bytes of additional data from more. */
+static void fake_switch_answers(fake_switch_pad &pad, unsigned char order,
+	const volatile unsigned char *more, int size, bool done = true)
 {
 	for (int i = 0; i < 64; i++)
 		pad.answers[i] = 0;
@@ -339,8 +341,8 @@ static void fake_switch_answers(fake_switch_pad &pad, unsigned char order, const
 	__atomic_store_n(&pad.answer, 1, __ATOMIC_SEQ_CST);
 }
 
-/* the four bytes for one side's motor: its step, or -1 when they are none.
-   Both pitches' strengths have to be the same step's */
+/* Decode one motor's four bytes. Return its strength from 0 to 100, or
+   -1 if the encoding is invalid or the two pitches disagree in strength. */
 static long fake_switch_motor(const unsigned char *side)
 {
 	const long step = (side[1] - 1) / 2, low = (long)side[2] << 8 | side[3];
@@ -380,12 +382,15 @@ static bool fake_switch_measure(fake_switch_pad &pad, const unsigned char *order
 	return makers || players;
 }
 
-/* any other order and its one byte. Only what sits in the grip has to be asked
-   what it is */
+/* Check an order and its one-byte argument. Only the charging grip needs
+   the request for device information. Return whether the order is valid,
+   even when the pad ignores or rejects it. */
 static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigned char what)
 {
-	const unsigned char is[12] = {3, 0x48, (unsigned char)pad.sits, 2, 2, 0, 0x5e, 0x10, 0, 1, 1, 1};
-	const bool right = order == 0x02 ? what == 0 && &pad >= port_fake_switch_pads + FAKE_GRIP_SIDE : order == 0x48 ? what == 1 : order == 0x30 ? what == 1 || what == 3 || what == 7 || what == 15 :
+	const unsigned char device_info[12] = {3, 0x48, (unsigned char)pad.sits, 2, 2, 0, 0x5e, 0x10, 0, 1, 1, 1};
+	const bool right = order == 0x02 ? what == 0 && &pad >= port_fake_switch_pads + FAKE_GRIP_SIDE :
+		order == 0x48 ? what == 1 :
+		order == 0x30 ? what == 1 || what == 3 || what == 7 || what == 15 :
 		order == 0x03 && (what == 0x30 || (what == 0x3f && pad.wireless));
 	if (pad.mute)
 		return right;
@@ -401,7 +406,7 @@ static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigne
 	if (order == 0x03)
 		pad.full = what == 0x30;
 	pad.shortened += order == 0x03 && what == 0x3f;
-	fake_switch_answers(pad, order, is, order == 0x02 ? sizeof(is) : 0);
+	fake_switch_answers(pad, order, device_info, order == 0x02 ? sizeof(device_info) : 0);
 	return right;
 }
 
@@ -500,7 +505,7 @@ static int fake_switch_read(int which, unsigned char *to, unsigned long size, un
 			same = same && report[i] == pad.sent[i];
 		if (same || !pad.sent[0])
 		{
-			/* (what it does as it comes is no change) */
+			/* Save the initial state. Short reports begin with the first change. */
 			for (int i = 0; i < 12; i++)
 				pad.sent[i] = report[i];
 			continue;
@@ -603,10 +608,9 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 	} while (pad.silent);
 	if (pad.own_form)
 	{
-		/* the same values in the maker's own form: a PlayStation 5 pad has
-		   them in the order of the cable behind its number and one more
-		   byte, a PlayStation 4 pad the buttons before the triggers, behind
-		   two */
+		/* Convert the wired report to the long wireless format. PlayStation 5
+		   keeps the field order and adds one byte after the report number.
+		   PlayStation 4 adds two and puts the buttons before the triggers. */
 		static const unsigned char five[11] = {0x31, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10};
 		static const unsigned char four[12] = {0x11, 0xc0, 0, 1, 2, 3, 4, 8, 9, 10, 5, 6};
 		*got = 78;
@@ -636,8 +640,8 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 	return 1;
 }
 
-/* the checksum of a report without a cable, worked out from the last bit to
-   the first as a long division, and not as the backend does it */
+/* Check the wireless report independently of the backend. Start with
+   0xa2, read each byte low bit first and reverse the final remainder. */
 static unsigned long fake_sum(const unsigned char *report, int length)
 {
 	unsigned long rest = 0xffffffff, turned = 0;
@@ -655,7 +659,8 @@ static unsigned long fake_sum(const unsigned char *report, int length)
 	return ~turned;
 }
 
-/* the system takes a report back that a pad has not taken */
+/* Accept a cancellation request for a pending PlayStation write.
+   With busy == 1 the write is cancelled. With busy == 2 it stays pending. */
 int __stdcall port_fake_cancel(void *file, void *record)
 {
 	fake_report_pad &pad = port_fake_report_pads[(unsigned long)file & 3];

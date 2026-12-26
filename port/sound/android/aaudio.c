@@ -1,6 +1,6 @@
-/* The queue's writer owns the stream. A disconnected stream or a write
-   that stops making progress goes through the queue's normal reopen path.
-   No callback can outlive the game image. */
+/* Play the mix through Android's AAudio. The queue's writer owns the
+   stream and writes directly, so no callback can outlive the game image.
+   The queue reopens the stream if a write fails or makes no progress. */
 #include "../host_output.h"
 #include <aaudio/AAudio.h>
 #include <time.h>
@@ -56,6 +56,8 @@ static int open_stream(unsigned channels)
 	return 1;
 }
 
+/* If six channels fail, open a stereo stream and mix down in play().
+   The mixer keeps all six channels. */
 int sound_aaudio_open(void)
 {
 	unsigned channels = sound_output_channels();
@@ -88,10 +90,10 @@ static int play(const int16_t *samples, unsigned frames)
 	return 1;
 }
 
-/* The frames written and not heard yet, with the way to a wireless headset,
-   by the place in the sound that was heard at a time not long ago. The system
-   gives none while a stream starts. The clock is the one the app's image
-   leaves as it is (port/compat/not_x86/app_clock.h). */
+/* Estimate how many frames remain unheard, including wireless headset
+   delay. Advance the last reported playback position to the present.
+   A stream may have no timestamp at startup. CLOCK_BOOTTIME runs through
+   the game's pauses (port/compat/not_x86/app_clock.h). */
 static unsigned holding(void)
 {
 	int64_t place, at_ns;
@@ -101,8 +103,8 @@ static unsigned holding(void)
 		return sound_host_unknown;
 	int64_t since_ns = (int64_t)now.tv_sec * 1000000000 + now.tv_nsec - at_ns;
 	int64_t left = AAudioStream_getFramesWritten(stream) - place - since_ns / 1000 * sound_output_rate / 1000000;
-	int told = since_ns >= 0 && since_ns < 1000000000 && left < 2 * sound_output_rate;
-	return !told ? sound_host_unknown : left > 0 ? (unsigned)left : 0;
+	int valid_estimate = since_ns >= 0 && since_ns < 1000000000 && left < 2 * sound_output_rate;
+	return !valid_estimate ? sound_host_unknown : left > 0 ? (unsigned)left : 0;
 }
 
 const struct sound_host sound_aaudio_host = {"AAudio", play, finish, sound_host_reserve, sound_host_reserve, holding};

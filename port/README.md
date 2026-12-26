@@ -294,7 +294,7 @@ before you send it. Make it before you play twice more: the words of two games a
 | in split screen, flat and pale patches with straight edges on rock and walls, which come and go with the distance; or a large machine that is one flat grey shape in the second window | no fault of the port: from two players on the console draws a wall in a cheaper form until it is large in its window, and lights a machine for the first window alone. `HALO2_PORT_SPLIT_SCREEN_DETAIL = 1` in `settings.txt` draws both as for one player |
 | the picture tears | an X11 desktop on Linux that shows windows as they are drawn: `HALO2_PORT_WINDOW_VSYNC=1 sh play.sh` has each picture wait for the display |
 | a setting does nothing | its line still has a `#` in front, or it cannot be used: the log says why, "port runtime: settings: ...", and after the game the text window on Windows or a message on Linux |
-| the game is gone | the last line of the log says why, in words. Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
+| the game is gone | the log says why, in words: its last line, or the one with "the game crashed" or "the program crashed". Where Linux ended it, mostly for want of memory, a message or `check-pc.sh` says so. Send `report.txt`, not the log itself: that has names of your folders in it |
 
 The log is `log.txt`: beside the program on Windows, with the saves on Linux; a game started in a
 terminal says its lines there. Among the first are the build's name and the settings of that start.
@@ -418,7 +418,7 @@ The port builds the game from `src/` and `include/`.
 | Folder | What it is | Its README |
 | --- | --- | --- |
 | `compat/` | the compiler layer: Microsoft's keywords, vector types and C library names for another compiler. Its files say what each is for; "The compiler" and "The C library" below say why | this one |
-| `platform/` | the headers in the place of the console's libraries: each name the game calls, declared as the game uses it | the head of each header |
+| `platform/` | the headers in the place of the console's libraries: each name the game calls, declared as the game uses it | [platform/README.md](platform/README.md) |
 | `runtime/` | files, threads, clock, memory, saves, gamepads, the log, the start on both systems, the start files and both PC checks | [runtime/README.md](runtime/README.md) |
 | `graphics/` | the graphics device: on the graphics card by Vulkan, or on the processor | [graphics/README.md](graphics/README.md) |
 | `sound/` | the sound device, its mixer, the music, the PC's sound outputs | [sound/README.md](sound/README.md) |
@@ -516,8 +516,7 @@ are the processor's instructions, as on the console (`compat/math.h`). Both buil
 
 Approximate reciprocals and inverse roots can differ between processors. With `HALO2_PORT_RECIPROCAL=table`, the
 intrinsics and the assembly replacements in `compat/runtime/reciprocal_blocks.h` use one Intel processor's
-results (`compat/reciprocal.h`).
-The console's results are unknown.
+results (`compat/reciprocal.h`). The console's are unknown.
 
 The game's waits for graphics memory count on a processor clock of 733 MHz; a 3 GHz one would cut them to a
 quarter. The runtime [brings the count to that rate](compat/README.md#the-processors-time-stamp-counter).
@@ -597,13 +596,13 @@ The program needs only what every Windows has: one C library, `kernel32`, `ntdll
     python3 port/probe.py                                   # GCC
     python3 port/probe.py --strip-asm                       # GCC, the __asm blocks taken out first
     python3 port/probe.py --compiler clang                  # the port's compiler, for Windows
-    python3 port/probe.py --compiler clang --target msvc-elf    # the same, for Linux
     python3 port/probe.py --compiler clang --target linux   # the host's own layout
     python3 port/probe.py --compiler clang --target arm     # 32-bit ARM ("Another processor")
-    python3 port/probe.py --compiler clang --target msvc-elf --objects
+    python3 port/probe.py --compiler clang --target msvc-elf --objects  # the port's compiler, for Linux, to objects
 
 It needs GCC and clang, builds no program and takes under a minute on a free PC. It prints how many files compile,
-and the others by the kind of their first error. Each file has a log in `build/port/TAG/`.
+and the others by the kind of their first error. Each file has a log in `build/port/TAG/`, which begins with the
+compiler's whole command. `--help` has every option; these are the usual ones:
 
 | Option | What it does |
 | --- | --- |
@@ -613,12 +612,6 @@ and the others by the kind of their first error. Each file has a log in `build/p
 | `--objects`, `--opt 0\|1\|2` | makes objects, and lists each outside name they need, by who has it; and names a function that only a stub in `src/stubs/` has, where the program would stop |
 | `--compat DIR`, `--platform DIR` | another compiler layer, another platform layer, to try a changed copy |
 
-`--help` has the rest. The command for one file with GCC is:
-
-    g++ -m32 -msse -msse2 -std=gnu++98 -fsyntax-only -fms-extensions -fshort-wchar \
-        -malign-double -fpermissive -w -fmax-errors=50 -include port/compat/msvc.h \
-        -Iport/compat -Iport/platform -Iinclude -Ibuild/port/shim FILE
-
 ### Current numbers
 
 Of the 1,872 game files:
@@ -626,10 +619,10 @@ Of the 1,872 game files:
 | Compiler | Files that compile | What stops the others |
 | --- | --- | --- |
 | clang 18, Microsoft's layout, for Windows and for Linux | 1,872, all to objects | |
-| clang 18, the host's layout | 1,865 | size checks in seven files: a pointer to a member function takes 8 bytes |
-| GCC 13, `__asm` blocks taken out | 1,861 | the same seven; three explicit constructor calls; one `ui64` number |
-| GCC 13 | 345 | `__asm` blocks |
-| clang 18, 32-bit ARM | 1,872 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,486 without (`--as-written`) |
+| clang 18, the host's layout | 1,853 | size checks in nineteen files: a pointer to a member function takes 8 bytes |
+| GCC 13, `__asm` blocks taken out | 1,850 | the same nineteen; three explicit constructor calls |
+| GCC 13 | 333 | `__asm` blocks |
+| clang 18, 32-bit ARM | 1,872 | with C calls in the place of the `__asm` blocks ("Another processor: ARM"); 1,484 without (`--as-written`) |
 | clang 18, 64-bit ARM with addresses of 4 bytes | 1,872 | `--target arm64-32`, the same C calls |
 
 ## What each compiler does with Microsoft's rules
@@ -639,9 +632,9 @@ be the port's compiler for want of the first three; it stays as a second reader:
 
 | Rule | GCC 13 | clang 18, the host's layout |
 | --- | --- | --- |
-| `__asm { }` (75 source files and 11 headers) | cannot read it | reads it |
+| `__asm { }` (66 source files and 11 headers) | cannot read it | reads it |
 | fastcall as the default | has no option; `compat/msvc.h` leaves the word out, so that all functions are alike | has it |
-| a pointer to a member function in 4 bytes (five classes hold one; every screen has the first) | 8 bytes, so those classes grow and seven files' size checks fail | the same |
+| a pointer to a member function in 4 bytes (five classes hold one; every screen has the first) | 8 bytes, so those classes grow and nineteen files' size checks fail | the same |
 | `goto` past a variable with a first value (about 20 files) | an error no option turns off. `compat/msvc.h` writes each `goto label;` as `goto *&&label;`, which is not checked and compiles to the same jump | taken |
 | a byte after `dword` bit fields starts a new `dword` (6 structures) | it shares theirs, and no size check sees it; `-mms-bitfields` gives Microsoft's rule | the same |
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |
@@ -664,11 +657,9 @@ some of these places, so `compat/msvc.h` has the runtime report each once, with 
 program goes on with the next statement. `HALO2_PORT_ASSUME_STOP=1` stops it there instead. An `__assume` of
 anything else is looked at only in a game that `port/checks` builds: there a broken one is a finding.
 
-Which case the console runs is a question for the game's source, answered from retail's code. Where runs reach
-such a place the source answers it under `GAME_BUILD`: a light's kind, which is 0 as a level gives way to the
-next (`src/contrail_rendering.cpp`, `src/light_shadow_constants.cpp`), and where every kind but the first runs
-the second's case. In about 70 of the 175 places the port would go on with a number nobody set, so a new line of
-this kind in a log is worth a look.
+Which case the console runs is answered from retail's code, in the game's source under `GAME_BUILD`, where runs
+reach such a place. In about 70 of the 175 places the port would go on with a number nobody set, so a new line
+of this kind in a log is worth a look.
 
 ## Parameters that carry more than their type
 
@@ -689,7 +680,7 @@ once for each place, what the two compilers do differently:
 
 | Check | What it reports |
 | --- | --- |
-| `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte, clang the lowest bit |
+| `bool` (in `1`) | a bool that holds neither 0 nor 1. The console tests the whole byte; clang may test the lowest bit alone, and always does without optimisation |
 | `call` (in `1`) | a function called through a pointer of another type. Most are harmless; `compat/type_reports.py PROGRAM LOG` keeps those that hand over another width |
 | `float` | a float too large for a whole number, where the two turn it into different ones |
 | `stack` | a write past a function's variables. What was overwritten is not known, so the program stops |
@@ -727,7 +718,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | `HALO2_PORT_WINDOW_FILTER` | the picture where it is no whole multiple: `nearest`, `linear` (soft) or `sharp` | `nearest` |
 | `HALO2_PORT_WINDOW_VSYNC` | `1`: each frame waits for the display's refresh, against tearing | `0` |
 | `HALO2_PORT_WINDOW_TITLE_RATE` | `1`: the frames a second in the window's title. The start files turn it on | `0` |
-| `HALO2_PORT_RASTER_THREADS` | the processor's drawing threads, up to 32 (unset: by its number of processors; `1`: none beside the game's) |  |
+| `HALO2_PORT_RASTER_THREADS` | the processor's drawing threads, up to 32 (unset: by its number of processors; `1`: one beside the game's) |  |
 | `HALO2_PORT_RASTER_HALF` | where the processor draws, `1`: every second row of the scene is worked out and given to two (29% less work); `2`: every second column too (40% less). Menus, text and the display over the scene stay whole | `0` |
 | `HALO2_PORT_PIXEL_SPREAD` | a texture seen at a slant is read several times along the slant; `0`: once | `1` |
 | `HALO2_PORT_SHAPES`, `HALO2_PORT_SHAPES_WAIT` | the file of what was drawn before, so that it is ready at the next start, or `0` for none (unset: `shapes.bin` with the saves); `1`: the first draw waits for all of it | -, `0` |
@@ -808,7 +799,7 @@ changes. The log names each one that is set. The folder in brackets has a README
 | `HALO2_PORT_VULKAN_FIRST_LANE` | the shaders' steps: a triangle's numbers read once for a group of pixels | `1` |
 | `HALO2_PORT_VULKAN_DEPTH_READ` | the shaders test the depth early | `1` |
 | `HALO2_PORT_VULKAN_HOST_BLEND` | `1`: the card blends by its own rules (the picture may differ) |  |
-| `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the parts and the size of the rings | `0`, - |
+| `HALO2_PORT_VULKAN_RING_PARTS`, `HALO2_PORT_VULKAN_RING_ROOM` | the tests' own: the parts and the size of the rings |  |
 | **The program's own notes, and the tools (`runtime/`, `compat/`, `winplay/`)** | | |
 | `HALO2_PORT_SETTINGS_FILE` | another settings file; `0`: none is read or written |  |
 | `HALO2_PORT_FILE_FIRST` | the names of settings that a player's start chose, and not the player, so that the settings file goes before them |  |
@@ -832,13 +823,13 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/probe.py` | which game files each compiler reads |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime: the C library as the game meets it, `new` and `delete`, the reports, 40,000 random numbers printed; `--target msvc --wine` as Windows programs |
 | `python3 port/runtime/settings_test.py` | that each setting the code reads is in a README and each one in this page's two tables is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |
-| `python3 port/compat/float_unit_test.py` | 158 patterns with and without SSE, 20,000 inputs, the cases the compiler step must leave alone, and its list of functions |
+| `python3 port/compat/float_unit_test.py` | 159 patterns with and without SSE, 20,000 inputs, the cases the compiler step must leave alone, and its list of functions |
 | `python3 port/compat/start_order_test.py --tag TAG` | whether the order of the files' start-up code can matter: a linked Linux program is started with its own order, the other way round and mixed, stopped where `main` begins, and its variables are compared |
 | `python3 port/runtime/test.py` | the runtime on Linux, and the settings; with `--windows --wine` as Windows programs, and `--windows-library ucrtbase` with Windows's other C library |
 | `python3 port/runtime/linux/test.py` | `check-pc.sh`, `play.sh` and `make-report.sh` on made-up PCs |
 | `python3 port/runtime/pc_check_test.py` | `check-pc.exe` and `make-report.cmd`, under Wine, with faults put in |
-| `python3 port/compat/console_results_test.py` | 71 places where the game's source could give another result here than on the console, each from the game's own file; names after it (`tree_cells`, `'direction*'`) run those alone |
-| `python3 port/compat/console_code_test.py --tag TAG` | a linked game's functions beside those of the console's program, `build/halo2.exe`, on the same made-up inputs, to the last digit |
+| `python3 port/compat/console_results_test.py` | 73 places where the game's source could give another result here than on the console, each from the game's own file; names after it (`tree_cells`, `'direction*'`) run those alone |
+| `python3 port/compat/console_code_test.py --tag TAG` | a linked game's functions beside those of the console's program, `build/halo2.exe`, on the same made-up inputs, to the last digit; `port/compat/console_code_runner_test.py` tests the comparison itself |
 | `python3 port/compat/two_forms_test.py` | the functions with a part of their own for the port: that it gives the console's numbers, and is needed |
 | `python3 port/compat/same_code.py COMMIT` | no test, a comparison for a clean-up of the game's source: whether every function still makes the same code for the port as COMMIT's source does |
 | `python3 port/compat/evaluation_order_test.py` | that no result of the game's source depends on which part of an expression is worked out first, which C++ leaves to the compiler |
@@ -856,7 +847,7 @@ Wine program beside them. No test makes a Wine folder, brings one up to date or 
 | `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link; that no function the game comes to is missing; after a link of both, that the Linux and the Windows program ask the same functions for each source line |
 | `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
-| `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the program that plays an evening |
+| `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the made-up player that plays an evening, closes the window and presses every key |
 | `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
 `port/menus/run.py` plays the menus on your own copy. Its status 1: a way did not go as its script says.

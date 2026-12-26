@@ -2,7 +2,7 @@
    the files of window_parts.h) and its two ways of making a window share.
    window_library.c drives the host's window library, loaded at run time (Linux
    only); window_system.c drives Windows's own window calls, which the program
-   imports (Windows only). Each backend turns its events into the calls at the
+   imports (Windows only; its parts share window_system.h). Each backend turns its events into the calls at the
    end of this file. Keys are numbered by the
    USB HID keyboard usage table (the public standard: 4 is the letter A,
    44 the space bar, 224 the left control key), which the window library
@@ -118,16 +118,10 @@ void port_window_library_keep_drawn(int on);
 const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height);
 #ifdef _WIN32
 extern const struct port_window_backend port_window_system_backend;
-/* for tests of the system's backend: one of the five system calls it
-   reads the display's place and the free room with (the display named
-   for a window, that display's place, a window's rectangle, the screen's
-   metrics, the system's parameters), or the call that sets the window's
-   title, by its name in the system's library, handed to a
-   stand-in of the test's from now on and at a later opening; NULL gives
-   the system's own back. 1 when the name is one of the table's
-   (window_system.c, port_system_display_calls: also the calls through
-   which a real PC does what Wine does not, and the one the window's thread
-   waits for its messages in) */
+/* for tests of the system's backend: one of its calls, by its name in the
+   system's library, handed to a stand-in of the test's from now on and at a
+   later opening; NULL gives the system's own back. 1 when the name is one of
+   those that can be (window_system_calls.c) */
 int port_window_system_stand_in(const char *name, void *call);
 /* a stand-in that says the system has no such call (the optional ones) */
 #define PORT_WINDOW_SYSTEM_LACKS ((void *)(uintptr_t)1)

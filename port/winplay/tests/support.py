@@ -1,5 +1,5 @@
-"""port/winplay/tests/support.py: what every check shares: the list of checks, scratch folders, the harness as a command, and
-the harness's own numbers changed for a while."""
+"""port/winplay/tests/support.py: register checks, create scratch folders, run the harness and temporarily
+replace its module and class attributes."""
 
 import contextlib
 import os
@@ -19,7 +19,7 @@ def check(fn):
 
 
 class Skip(Exception):
-    """A check that this checkout cannot make: a file it reads is not there."""
+    """Raise to skip a check when its prerequisites are unavailable."""
 
 
 def scratch_folder(prefix="test-"):
@@ -42,7 +42,7 @@ def harness():
 
 
 def change(**values):
-    """Numbers of the harness changed by name, in every module that has them; put_back() ends it."""
+    """Replace each named attribute in every loaded harness module that defines it. Use inside put_back()."""
     for name, value in values.items():
         having = [m for m in harness() if hasattr(m, name)]
         assert having, "the harness has no %s" % name
@@ -52,8 +52,8 @@ def change(**values):
 
 @contextlib.contextmanager
 def put_back(*classes):
-    """Whatever the block changes in the harness's modules and their classes, and in the stand-in classes given, is as before
-    after it."""
+    """Restore the attributes of loaded harness modules, their classes and the supplied stand-in classes on exit.
+    The snapshots are shallow. Changes inside mutable objects persist."""
     held = [(m, dict(vars(m))) for m in harness()]
     owners = {id(c): c for _, names in held for c in names.values()
               if isinstance(c, type) and c.__module__.startswith("winplay.")}

@@ -22,8 +22,7 @@ A player needs only the first part of this page. The rest is for the port's make
 
 ## Building and running the port
 
-See [Getting it and starting it](../README.md#getting-it-and-starting-it) for downloads,
-game files and the first start.
+See [Getting it and starting it](../README.md#getting-it-and-starting-it) for downloads, game files and the first start.
 
 | Step | Time on a 32-thread machine | Disk space |
 | --- | --- | --- |
@@ -33,15 +32,13 @@ game files and the first start.
 | the game's drives (its cache, saves and settings) | | 60 to 130 MB after the menus, allow about 2 GB in play |
 | the folder for a player, for both systems | 2 to 3 minutes | 70 MB, and 7 to 9 MB in each folder |
 
-Allow about 2.5 GB beside the tools and the disc files. If you start from an
-image, allow another 4 to 5 GB for the extracted files.
+Allow about 2.5 GB beside the tools and the disc files, and another 4 to 5 GB for the files of an extracted image.
 
 ### On Linux
 
-Follow [On Linux](../README.md#on-linux) for packages, compiler versions and the first run.
-A source ZIP works for a local build. To make a player folder, use `git clone`.
-Both `player_folder.py` and `demo.py --windows-folder` record the commit.
-Run `git pull` to update the clone. The next start builds what changed.
+Follow [On Linux](../README.md#on-linux) for packages, compiler versions and the first run. A source ZIP works for a local
+build. To make a player folder, use `git clone`: `player_folder.py` and `demo.py --windows-folder` record the commit. Run
+`git pull` to update the clone. The next start builds what changed.
 
 To build and start the program by hand, run
 
@@ -51,10 +48,8 @@ To build and start the program by hand, run
     HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
         HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf
 
-`--jobs 8` compiles eight files at once. Allow about 150 MB per job.
-The two optimisation flags apply to the game and port respectively.
-The debugger uses `image-run.elf.debug`. A direct run stores saves in
-`~/.local/share/halo2-port`.
+`--jobs 8` compiles eight files at once. Allow about 150 MB per job. The two optimisation flags apply to the game and port
+respectively. The debugger uses `image-run.elf.debug`. A direct run stores saves in `~/.local/share/halo2-port`.
 
 Keep [your saves](../README.md#where-the-saves-are) when you remove a build.
 
@@ -304,7 +299,8 @@ game defines is taken from there, and only what neither defines is looked for in
 | `player_folder.py` | the folder for a player |
 | `same_objects_test.py` | whether a change of the source or of the port's headers leaves every game object as it was |
 | `saved_state.py`, `saved_known.tsv` | the program's addresses in a saved campaign, and why each does no harm in another build |
-| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py` | the tests |
+| `name_report.py` | the functions a player's game was in when it crashed, from the report the player sends |
+| `link_test.py`, `whole_test.py`, `start_test.py`, `library_windows_test.py`, `two_programs_test.py`, `first_start_test.py`, `player_folder_test.py`, `saved_state_test.py`, `name_report_test.py` | the tests |
 
 A program is made in these steps: the game's files and the port's files compiled side by side; the generated units
 for inline-only functions; the copies of the objects with their names and records mended; the link with every
@@ -576,13 +572,11 @@ not happen, so the summary names each of those that no file of the port gives.
 
 ### The Windows image
 
-`--windows` links the whole game as a Windows program after the Linux one, by the recipe in `port/README.md` ("What
-a Windows build of the port needs"). It takes the lists and commands from their owners (`port/probe.py`,
-`port/runtime/test.py`) and keeps none of its own:
+`--windows` links the whole game as a Windows program after the Linux one, by the recipe in `port/README.md` ("What a Windows
+build of the port needs") and with the lists and commands of `port/probe.py` and `port/runtime/test.py`:
 
 - the game's files are compiled for clang's Windows target, with the same flags and the same generated units;
-- the port's files are compiled for Windows, over the runtime's stand-in headers where they want a header Windows
-  lacks;
+- the port's files are compiled over the runtime's stand-in headers where they want a header Windows lacks;
 - the start is the port's own, and the import libraries are made from the export lists of a folder of 32-bit DLLs;
 - one program is linked for each C library the folder has.
 
@@ -604,19 +598,15 @@ with `NOT THE SAME GAME ON BOTH SYSTEMS`. The link does not fail for it, since e
 
 ### Running under Wine
 
-For `--windows-run SECONDS` or tests with `--wine`, set up a separate prefix.
-On Debian or Ubuntu with i386 enabled, run
+`--windows-run SECONDS` and tests with `--wine` want a prefix of their own. On Debian or Ubuntu with i386 enabled:
 
     sudo apt install wine wine32:i386
     export WINEPREFIX="$HOME/.wine-halo2"
     wineboot --init
 
-Use the same terminal. The probe checks for `drive_c` and a current prefix.
-After a Wine update, run `wineboot --update` there.
-
-`--windows-run SECONDS` runs the first image. link.py never stops a Wine
-process: the program ends itself at the time limit. `--windows-desktop` gives it a desktop of Wine's own that shows
-nothing anywhere. Settings that name a host path reach it as paths on drive Z:. The run's files are in `windows/`.
+Use the same terminal, and run `wineboot --update` there after a Wine update. `--windows-run` runs the first image. link.py
+never stops a Wine process: the program ends itself at the time limit. `--windows-desktop` gives it a desktop of Wine's own
+that shows nothing anywhere. Settings that name a host path reach it as paths on drive Z:. The run's files are in `windows/`.
 
 ## Linux names (the bridge)
 
@@ -625,20 +615,19 @@ are for measuring: they show what the source takes from Microsoft's compiler. Th
 player's build does not use them.
 
 In such a link the game asks for `_Z18bink_close_decoderPv` and the port defines `?bink_close_decoder@@YGXPAX@Z`. link.py
-writes a jump from one name to the other when a unit compiled with the link's own compiler shows that both sides
-agree on the calling convention and the bytes of the arguments (`linux-names.tsv` has every name, with what was
-found). It bridges members, constructors, data and tables of virtual functions the same way, and the other way round
-for the names the port's own code uses. `member_tables.cpp` takes the place of two objects whose tables the game
-builds by hand. `game_runtime.c` has 11 more functions for these links (`operator new` and `delete`, the guards of
-static objects, 64-bit division).
+writes a jump from one name to the other when a unit compiled with the link's own compiler shows that both sides agree on the
+calling convention and the bytes of the arguments (`linux-names.tsv` has every name, with what was found). It bridges
+members, constructors, data and tables of virtual functions the same way, and the other way round for the names the port's
+own code uses. `member_tables.cpp` takes the place of two objects whose tables the game builds by hand. `game_runtime.c` has
+11 more functions for these links (`operator new` and `delete`, the guards of static objects, 64-bit division).
 
 Where such a link ends:
 
-- clang's Linux target compiles 1,865 of the 1,872 files. Seven compile-time size checks fail in the other seven (a pointer
-  to a member function is 8 bytes there and 4 in Microsoft's layout), whose names are then missing.
+- clang's Linux target compiles 1,853 of the 1,872 files. Twelve compile-time size checks fail in the others (a pointer to a
+  member function is 8 bytes there and 4 in Microsoft's layout), whose names are then missing.
 - Past them, a class with a virtual destructor has one slot more than in Microsoft's layout, and the source has classes
   that name such slots by number. A build that plays the game would need these declarations changed, class by class.
-- GCC reads 345 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
+- GCC reads 333 files. The others hold Microsoft's inline assembly. GCC's objects get `-fcheck-new -fno-rtti
   -fno-exceptions -fno-stack-protector`.
 
 ## Running it from link.py
@@ -728,6 +717,18 @@ KIND is `fault`, `missing function`, `signal`, `time limit`, `interrupt`, `exit`
 
 A fault's report names the place, what it read or wrote, and the callers.
 
+### Reading a player's report
+
+A crash stands in the `report.txt` that a player sends as addresses. `name_report.py` names the functions, with the program
+that the player has:
+
+    python3 port/link/name_report.py report.txt FOLDER/halo2-port                                    # Linux
+    python3 port/link/name_report.py report.txt build/port/player-folder/windows/image-msvcrt.exe     # Windows
+
+The names of the Windows program are in the `.map` beside it, on the PC that made the folder. Where that is gone, the commit
+that the report names and the command in the folder's `built-from.txt` make the same program again. "perhaps" stands before a
+caller that cannot be told from what older calls left on the stack.
+
 ### Where the run stops
 
 With the game's data the program goes from the title through the menus into the campaign and split-screen games and on
@@ -735,9 +736,8 @@ until it is ended; no stand-in and no missing function is met. `port/play/README
 
 ## The settings
 
-See [player settings](../README.md#settings) for `settings.txt` and
-[variables for work on the port](../README.md#variables-for-work-on-the-port)
-for the console settings, measurements and test switches.
+[Player settings](../README.md#settings) are those of `settings.txt`; console settings, measurements and test switches are
+[variables for work on the port](../README.md#variables-for-work-on-the-port).
 
 ### link.py's options
 
@@ -783,6 +783,7 @@ image and every game file in the others is made up by the test itself.
 | `python3 port/link/link_test.py --compiler gcc` | the same with GCC | 2 minutes |
 | `python3 port/link/library_windows_test.py` | the library's tests as Windows programs under Wine, for both C libraries | 1 minute |
 | `python3 port/link/saved_state_test.py` | the look at a saved campaign, on made-up saves of made-up programs for both systems | a second |
+| `python3 port/link/name_report_test.py` | the functions in a player's report, on made-up reports of a small program for both systems | seconds |
 | `python3 port/link/two_programs_test.py --tag TAG` | that the Linux and the Windows program ask the same functions, in the same order: what every link with `--windows` asks by itself, for a link that is there already (`--plant-only` needs none) | seconds |
 
 link_test.py compiles small files as the game's are compiled, links them with the steps of `port/linker/`, runs them and
@@ -829,15 +830,14 @@ do not fit this program: `-fno-sanitize=function` and `-fno-sanitize-address-glo
 
 ## What the link needs next
 
-1. **More Windows PCs.** Players use Windows 10 and 11. Try the
-   [Windows checklist](../README.md#what-only-a-windows-pc-can-show).
+1. **More Windows PCs.** Players use Windows 10 and 11. Try the [Windows checklist](../README.md#what-only-a-windows-pc-can-show).
    A build under Windows Subsystem for Linux with `--windows-dlls` is still untried.
 2. **Speed** is in the port's graphics: with the processor drawing, the game's own code is a small part of a frame. What
    the link can give is in place (the optimised build, SSE2, code at a fixed address).
 3. **`g_light_definition_storage`** (`src/render_lights_shadows_sky.cpp`), the light an object's own shadow is drawn
    with, is declared as 0xb8 bytes and read to 0xe4. The words read there today never matter, so nothing shows.
-4. **Seven size checks** in the game's source stop the Linux-named link: two each in `include/session_lobby_screen.h`,
-   `include/xbox_live_message_send_screen.h` and `src/online_y_menu_selected_player.cpp`, one in
-   `src/window_manager_events.cpp`. The player's build does not need them changed.
-5. **The Windows program's time limit** (`HALO2_PORT_WINDOWS_SECONDS`) ends it without the exit functions, and its crash
-   report takes the callers from the stack's words, not from the frames.
+4. **Twelve size checks** in the game's source stop the Linux-named link: four in `include/online_y_menu.h`, eight in
+   `progress_screen.h`, `session_lobby_screen.h` and `xbox_live_message_send_screen.h` there and in
+   `src/online_y_menu_selected_player.cpp` and `src/window_manager_events.cpp`. The player's build needs no change.
+5. **The Windows program's crash report** lists the return addresses on the stack and not the frames, so
+   `name_report.py` has to tell the callers from what older calls left there.

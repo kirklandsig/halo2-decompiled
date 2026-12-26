@@ -1,6 +1,7 @@
+// Lay out the touch controls and track each finger until it lifts.
+// The first sixteen places follow Pad.key, including the four directions.
 package io.github.kirklandsig.halo2port;
 
-// The first sixteen places follow Pad.key, including the four directions.
 final class Touch {
     static final int UP = 0, DOWN = 1, LEFT = 2, RIGHT = 3;
     static final int START = 4, BACK = 5, CROUCH = 6, ZOOM = 7;
@@ -39,34 +40,35 @@ final class Touch {
         p.radius = radius;
     }
 
-    // Pack from the two safe edges into the bars beside the picture.
-    // Only shrink the controls when the two groups would run together.
-    float layout(float left, float top, float right, float bottom, float mm) {
+    // Place controls along the safe edges. Return the pixels per layout unit.
+    // A unit is one millimetre unless the 96 by 60 layout needs to shrink.
+    float layout(float left, float top, float right, float bottom, float screenPixelsPerMm) {
         middle = (left + right) / 2;
-        pixelsPerMm = mm;
-        float u = Math.min(mm, Math.min((right - left) / 96, (bottom - top) / 60));
-        place(BACK, left + 5 * u, top + 5 * u, 4.5f * u);
-        place(LIGHT, left + 16 * u, top + 5 * u, 4.5f * u);
-        place(UP, left + 11 * u, top + 16 * u, 4.5f * u);
-        place(LEFT, left + 4.5f * u, top + 23 * u, 4.5f * u);
-        place(RIGHT, left + 17.5f * u, top + 23 * u, 4.5f * u);
-        place(DOWN, left + 11 * u, top + 30 * u, 4.5f * u);
-        place(CROUCH, left + 5 * u, bottom - 5 * u, 5 * u);
-        place(MOVE, left + 23 * u, bottom - 18 * u, 9 * u);
+        pixelsPerMm = screenPixelsPerMm;
+        float unit = Math.min(screenPixelsPerMm, Math.min((right - left) / 96, (bottom - top) / 60));
+        place(BACK, left + 5 * unit, top + 5 * unit, 4.5f * unit);
+        place(LIGHT, left + 16 * unit, top + 5 * unit, 4.5f * unit);
+        place(UP, left + 11 * unit, top + 16 * unit, 4.5f * unit);
+        place(LEFT, left + 4.5f * unit, top + 23 * unit, 4.5f * unit);
+        place(RIGHT, left + 17.5f * unit, top + 23 * unit, 4.5f * unit);
+        place(DOWN, left + 11 * unit, top + 30 * unit, 4.5f * unit);
+        place(CROUCH, left + 5 * unit, bottom - 5 * unit, 5 * unit);
+        place(MOVE, left + 23 * unit, bottom - 18 * unit, 9 * unit);
 
-        place(START, right - 5 * u, top + 5 * u, 4.5f * u);
-        place(NEXT, right - 16 * u, top + 5 * u, 4.5f * u);
-        place(ZOOM, right - 6 * u, bottom - 45 * u, 5 * u);
-        place(FIRE, right - 7 * u, bottom - 32 * u, 7 * u);
-        place(GRENADE, right - 21 * u, bottom - 32 * u, 6 * u);
-        place(Y, right - 13.5f * u, bottom - 19 * u, 5 * u);
-        place(X, right - 22 * u, bottom - 12 * u, 5 * u);
-        place(B, right - 5 * u, bottom - 12 * u, 5 * u);
-        place(A, right - 13.5f * u, bottom - 5 * u, 5 * u);
-        place(LOOK, right - 39 * u, bottom - 18 * u, 9 * u);
-        return u;
+        place(START, right - 5 * unit, top + 5 * unit, 4.5f * unit);
+        place(NEXT, right - 16 * unit, top + 5 * unit, 4.5f * unit);
+        place(ZOOM, right - 6 * unit, bottom - 45 * unit, 5 * unit);
+        place(FIRE, right - 7 * unit, bottom - 32 * unit, 7 * unit);
+        place(GRENADE, right - 21 * unit, bottom - 32 * unit, 6 * unit);
+        place(Y, right - 13.5f * unit, bottom - 19 * unit, 5 * unit);
+        place(X, right - 22 * unit, bottom - 12 * unit, 5 * unit);
+        place(B, right - 5 * unit, bottom - 12 * unit, 5 * unit);
+        place(A, right - 13.5f * unit, bottom - 5 * unit, 5 * unit);
+        place(LOOK, right - 39 * unit, bottom - 18 * unit, 9 * unit);
+        return unit;
     }
 
+    // Buttons take priority. Anywhere else, the left half moves and the right half looks.
     int hit(float x, float y) {
         for (int i = 0; i < MOVE; i++)
             if (places[i].contains(x, y))
@@ -87,8 +89,8 @@ final class Touch {
             p.x = x;
             p.y = y;
         } else if (index < MOVE) {
-            // A tap can start and end between two frames of the game. Hold
-            // it for two, and no longer, or quick shots would run together.
+            // Keep short taps down for about two frames from the first touch.
+            // A finger still on the button holds it past that deadline.
             p.until = now + 66;
         }
     }
@@ -102,6 +104,7 @@ final class Touch {
             Place p = places[i];
             if (p.owner != id)
                 continue;
+            // A finger can keep aiming while it holds either trigger.
             if (i == LOOK || i == GRENADE || i == FIRE) {
                 dx += x - p.lastX;
                 dy += y - p.lastY;
@@ -134,8 +137,8 @@ final class Touch {
         }
     }
 
-    // This is where a future relative look input can take the drag.
-    // For the stick, 80 mm/s is full travel on either axis.
+    // Convert drag speed to right-stick position. Each axis reaches
+    // full deflection at 80 mm/s, even on a scaled-down layout.
     void sample(float seconds) {
         float travel = pixelsPerMm * 80 * seconds;
         pad.look(dx / travel, dy / travel);
@@ -143,6 +146,8 @@ final class Touch {
         dx = dy = 0;
     }
 
+    // Keep the timer running until the last drag has returned to neutral
+    // and every short tap has expired. Times are in milliseconds.
     boolean needsSample(long now) {
         if (places[LOOK].owner >= 0 || places[FIRE].owner >= 0 || places[GRENADE].owner >= 0)
             return true;

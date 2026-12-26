@@ -1,8 +1,8 @@
 """The fifth level of the campaign, 117 trigger volumes: its goals, the ways to them, its road for a vehicle, and its
 last fight, on a great platform that walks along the street.
 
-A goal's number is its volume's and THOUSAND. The level stands in the fourth one's world and its places are counted from
-that one's START. The ways were planned with ways.py over the level's mesh, and past volume 65 as runs walked them."""
+A numeric goal is THOUSAND plus the volume number. Coordinates use level 4's START as their origin.
+The routes follow the level's mesh through volume 65 and recorded walks beyond it."""
 from driver.geometry import flat
 from driver.levels.level4 import START  # noqa: F401  (this level's too)
 
@@ -109,19 +109,17 @@ WAYS = {
            (1022.9, 648.5, -7.17), (1023.2, 644.5, -7.17), (1023.7, 642.6, -7.17), (1027.0, 642.3, -7.17),
            (1030.5, 642.2, -7.17), (1034.0, 642.3, -7.17), (1037.5, 642.3, -7.17), (1041.0, 642.4, -7.17),
            (1044.5, 642.5, -7.17), (1048.25, 642.6, -7.17)]}
-# Past volume 66 the level waits for its platform (script 257): it goes on along the street once the unit is in 61,
-# waits for it in 89, and stands still at last as global 18 is set. The unit waits in the passage before the bridge
-# until then, and goes to the ledge at the bridge's far end, over that street: to its open south rim, where the
-# platform's side is 2.4 away and 1.4 below
+# Script 257 moves the platform along the street after volume 61 and waits for the unit to reach 89.
+# After volume 66, retrace the bridge route to PASSAGE. Wait there until global 18 marks the platform's stop.
+# Then cross the bridge to LEDGE. From its south rim the platform is 2.4 away and 1.4 below.
 PASSAGE, LEDGE = (1022.9, 655.0, -7.17), (1077.3, 637.4, -7.17)
 WAYS["platform5"] = WAYS[2066][:2:-1] + [PASSAGE]
 WAYS["aboard5"] = [PASSAGE] + WAYS[2066][3:] + [(1052.0, 642.5, -7.17), (1056.0, 642.6, -7.17), (1060.0, 642.6, -7.17),
                                                 (1064.0, 642.5, -7.17), (1067.5, 642.4, -7.17), (1071.0, 642.2, -7.17),
                                                 (1073.5, 641.0, -7.17), (1076.0, 640.6, -7.17),
                                                 (1077.3, 639.4, -7.17), LEDGE]
-# The level begins with a big vehicle beside the unit, its type 0, and its road is wide enough for it as far
-# as the steps past volume 114. On foot it is a long way under fire with no checkpoint. RIDES and RIDE_SIZE
-# are as the fourth level's
+# The type 0 vehicle starts beside the unit. The road fits it up to the steps past volume 114.
+# On foot this stretch is under fire with no checkpoint. RIDES and RIDE_SIZE use level 4's format.
 RIDES = {0: (1.55, (-0.03, 0.0), (90, -90, 75, -75, 105, -105))}
 RIDE_SIZE = {0: 2.2, 1: 1.1, 2: 5.6, 3: 0.8, 4: 1.7, 5: 1.4, 6: 5.2, 7: 0.8, 8: 0.4}
 ROAD = (
@@ -157,8 +155,8 @@ ARMS[2024] = ((((807.85, 786.25, -19.07), (811.0, 785.2, -19.9)), (804.0, 809.5,
               (((811.0, 785.3, -19.9),), (808.5, 822.0, 781.0, 785.8)))
 ARMS.update(dict.fromkeys((2105, 2076), ((((1023.8, 698.2, -7.17),), (1022.5, 1025.6, 688.0, 702.0)),)))
 ARMS.update(dict.fromkeys((2089, 2066), ((((1021.8, 664.0, -7.17),), (1021.0, 1024.6, 656.0, 672.0)),)))
-# goals run for (see the third level's RUSH): from the yard past volume 23 on with both weapons dry, and through the
-# hall before volume 29 from x 946 to the niche in its east wall, for those on its galleries are out of reach
+# Run through the yard after volume 23 with both weapons dry or after three retreats.
+# In the hall before volume 29, run to the east wall's niche even with ammunition. The galleries are out of reach.
 RUSH_DRY = (2024, 2025, 2039)
 TURNED_BACK = RUSH_DRY
 RUSH = {2024: 60.0, 2025: 60.0, 2039: 60.0, 2041: 32.0, 2029: 45.0}
@@ -169,7 +167,8 @@ SHELTER = {2032: ((986.9, 713.0, -18.37), (987.45, 714.5, -18.37))}
 # the group at the yard's far end hits the unit from 13 away and more
 COVER = {2024: ((((838.0, 780.5, -21.45), (836.5, 782.6, -21.3), (836.2, 784.6, -21.1)),
                  (834.0, 853.0, 771.0, 786.0)),)}
-# (the third level's tables have these too: NEAR, EDGES and AMBUSH. The edges are the ledge's and the platform's sides)
+# At the ledge and on the platform, check footing before each combat step.
+# NEAR sets the distance to start a fight. AMBUSH bounds the area for firing at enemies that cannot see the unit.
 NEAR = {"aboard5": 8.0}
 EDGES = ("aboard5",)
 AMBUSH = {"aboard5": (1072.0, 1077.7, 637.0, 642.0, -7.9, -6.4)}
@@ -189,6 +188,7 @@ def door2032(driver):
     return told is None or bool(told), 9000, "global 26 not set, the door shut (%d of at most %d ticks)", 600
 
 
+# Goals.hold rounds the elapsed ticks in both door messages down to multiples of 600.
 DOORS = {2061: door2061, 2032: door2032}
 
 
@@ -196,8 +196,8 @@ class Level5:
     """What only the fifth level asks for; its last fight is in level5_platform.py."""
 
     def opening5(self, seconds, tick, count, pos, last):
-        """Why the play is on after the fourth level, or None while the opening scene plays, some 2,000 ticks, the
-        unit away from its start."""
+        """Return a reason to start level 5, or None to keep waiting. last holds the previous volume count and tick.
+        Play can begin after a tick reset, after tick 2400, or near PLAY_START after tick 60."""
         if count != VOLUMES or last is None or last[0] != count or None in (pos, tick, last[1]):
             return None
         over = tick < last[1] - 50 or tick > 2400 or flat(self.frame(pos), PLAY_START) < 3.0 and tick > 60

@@ -1,5 +1,7 @@
-/* Run the original checks, including the change from the previous
-   transport's base. The host here can bind even privileged ports. */
+/* Run the transport probe checks twice without opening sockets.
+   Both runs start at base zero. The host accepts port 1002 on the
+   first run and refuses it on the second. In each run qos_start()
+   closes the transport and starts it again at base 30000. */
 #define main all_online_checks
 #include "../../online/online_native_test.cpp"
 #undef main

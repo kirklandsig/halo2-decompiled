@@ -1,5 +1,5 @@
-/* port/compat/console_results/players.h: one player and its unit, for direction_of_a_player.cpp and
-   player_movement.cpp. */
+/* Give the movement and facing tests one player and one unit. The facing test records the direction
+   handed to the unit in port_facing. */
 
 static s_record_pool port_players;
 static byte port_player[0x21c], port_unit[0x400], port_header[12];

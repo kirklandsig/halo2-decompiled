@@ -1,8 +1,8 @@
-"""port/winplay/player/waits.py: what the level's scripts wait for, and the stand after a passed wait.
+"""port/winplay/player/waits.py: read the level's script waits and decide when to pursue the next one.
 
-A thread waits on a condition while the script's "sleep until" is among its frames; its innermost expression is then the
-condition or a part of it. A wait here is a test of the players against a trigger volume: (script, volume). Once one passes
-the player stands while the same script goes on with anything else, and that script's next wait comes before any other's."""
+A thread with "sleep until" on its stack is waiting. Its innermost expression may show only part of the condition.
+A volume wait is a (script, volume) pair. When it passes, the player gives that script time to continue.
+During this "stand", the script's next volume wait takes priority."""
 
 import math
 
@@ -13,13 +13,13 @@ from winplay.player.common import LEVEL_GO_ON, LEVEL_LIVING, LEVEL_SLEEP_UNTIL, 
 from winplay.player.scripts_read import expr_calls, never_ends, volume_tests, volumes_out
 from winplay.player.volume import volume_specs
 
-CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # a box on an object stands when its middle moved less than this for so many seconds
-CARRIED_OFF = 2.5                       # and has moved off when it is this far from where it was gone for
-CARRIED_EVERY, CARRIED_ROWS = 0.2, 40   # seconds between two places kept of it; the rows about one
+CARRIED_STILL, CARRIED_FOR = 1.0, 2.0   # maximum drift of the box centre and seconds required to count it as still
+CARRIED_OFF = 2.5                       # distance from its initial target position that ends the walk
+CARRIED_EVERY, CARRIED_ROWS = 0.2, 40   # seconds between samples and report row limit per box
 WAITS_KEPT, WAIT_TEXT = 60, 600         # the waits the report keeps, the letters of each one's expression
-LEVEL_STAND_MOST = 600.0                # seconds stood for one step of a script; then the other scripts' waits
-STAND_LONGEST = 1800.0                  # and this long in all when it goes on step by step
-LEVEL_STAND_GLOBAL = 45.0               # for one that waits for a script global alone, in a level without a way file
+LEVEL_STAND_MOST = 600.0                # seconds allowed for one script step
+STAND_RESET_WINDOW = 1800.0             # seconds from the start of a stand during which progress resets the timer
+LEVEL_STAND_GLOBAL = 45.0               # shorter wait for a global alone when another volume awaits and no way file applies
 STAND_DOINGS = 8                        # the things a script did in a stand that the report keeps
 SLEEP_FINISHED = -1                     # a thread's sleep once it has run to its end
 
@@ -57,8 +57,8 @@ class Waits:
         return got
 
     def standing_boxes(self, tests, second, r):
-        """The waits TESTS without those whose box is carried by an object that moves now. The box of the wait gone for is
-        brought up to date, and one that moved off is left until it stands."""
+        """Return the waits in TESTS whose boxes are stationary or already being followed.
+        Update the current target as it moves. End the walk if its centre moves CARRIED_OFF from its initial position."""
         got = []
         for script, vol in tests:
             box = self.read_box(vol)
@@ -114,7 +114,7 @@ class Waits:
                 self.endless.setdefault(script, volumes)
                 continue
             if not waits or script in self.endless and self.endless[script] == volumes:
-                continue            # (the endless one, read inside what it waits for)
+                continue            # An inner expression can show the same volumes without the enclosing endless wait.
             out = set(volumes_out(expr, self.tests)) if volumes else ()
             for v in volumes:
                 if (script, v) not in got:
@@ -148,8 +148,8 @@ class Waits:
     # ---- the stand after a passed wait
 
     def stand_by(self, threads, tests, second, r):
-        """While the script whose wait passed last goes on: None, and the player stands. Else the waits to choose from: that
-        script's own, or every script's."""
+        """Return None to continue the stand. Otherwise return the waits to choose from, preferring this script's own.
+        An empty list ends the stand even when there is no next wait."""
         script = self.stand_for[0]
         mine = [t for t in threads if t[1] == script]
         self.note_step(mine, second)
@@ -171,12 +171,12 @@ class Waits:
         return own or tests or []
 
     def note_step(self, mine, second):
-        """The stand's clock starts again at each step of its script, STAND_LONGEST in all."""
+        """Restart the step timer when the script changes function or expression, while resets are still allowed."""
         doing = [(t[2], repr(t[3])) for t in mine]
         if doing == self.stand_doing:
             return
         begun = self.stands[-1]["from"] if self.stands and self.stands[-1]["to"] is None else second
-        if self.stand_doing is not None and second - begun < STAND_LONGEST:
+        if self.stand_doing is not None and second - begun < STAND_RESET_WINDOW:
             self.stand_for[1] = second
         self.stand_doing = doing
 
@@ -206,8 +206,8 @@ class Waits:
         return "script %d waits for volume %d, and its door is open" % wait if wait is not None else None
 
     def goal_calls(self, threads, tests, second, r):
-        """Why the next of the way file's goals is gone for now, whatever the script stood for does; or None. With no wait
-        passed, after a set back or from a save, it is one whose way is near."""
+        """Return the reason a goal ends the current stand, or None to keep waiting.
+        Before the first recorded pass, use a goal whose way is near the unit. Otherwise check the order of goals."""
         if not self.goals():
             return None
         if not self.passed:

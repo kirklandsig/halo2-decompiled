@@ -1,17 +1,15 @@
-/* port/graphics/host/layer_start.c: what the 64-bit test programs need
-   beside the device (test.py's run_layer_test). The tests are the ones of
-   this folder; built for 64 bits they can run under the graphics loader's
-   checking layer, which comes for 64-bit programs alone, and which reads
+/* port/graphics/host/layer_start.c: what the graphics tests need beside the
+   device where they are built for 64 bits (card_tests.py's run_layer_test).
+   There they can run under the Vulkan loader's checking layer, which reads
    every call the backend makes and reports what the interface's rules
-   forbid. No part of the port.
+   forbid; it comes for 64-bit programs alone.
 
    Two of the runtime's calls are written for the port's 32-bit programs
    alone; here they do nothing.
 
-   With PORT_LAYER_WRONG set the program makes one call wrong on purpose
-   (a device asked for with a structure of no kind) and ends: a layer that
-   is there says so, and one that is not, or not listened to, says
-   nothing. */
+   With PORT_LAYER_WRONG set the program makes one call wrong on purpose (a
+   device asked for with a structure of no kind) and ends. A layer that is
+   there reports it, so the test knows that silence means no fault. */
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -30,6 +28,10 @@ void PORT_HOST_CALL port_host_interrupt(void)
 {
 }
 
+/* the program's end where there is no loader or no card to make the wrong call on */
+#define LAYER_NO_CARD 3
+
+/* the wrong call, before main */
 __attribute__((constructor)) static void layer_wrong(void)
 {
 	PORT_VKAPI VkResult (*make)(VkInstanceCreateInfo const *, void const *, VkInstance *);
@@ -48,7 +50,7 @@ __attribute__((constructor)) static void layer_wrong(void)
 	setvbuf(stdout, NULL, _IOLBF, 0);
 	loader = dlopen("libvulkan.so.1", RTLD_NOW | RTLD_LOCAL);
 	if (loader == NULL)
-		exit(3);
+		exit(LAYER_NO_CARD);
 	*(void **)&make = dlsym(loader, "vkCreateInstance");
 	*(void **)&list = dlsym(loader, "vkEnumeratePhysicalDevices");
 	*(void **)&open = dlsym(loader, "vkCreateDevice");
@@ -56,7 +58,7 @@ __attribute__((constructor)) static void layer_wrong(void)
 	info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
 	if (make == NULL || list == NULL || open == NULL || make(&info, NULL, &instance) != VK_SUCCESS ||
 		list(instance, &count, &physical) < 0 || count == 0)
-		exit(3);
+		exit(LAYER_NO_CARD);
 	memset(&wrong, 0, sizeof(wrong));
 	open(physical, &wrong, NULL, &device);
 	exit(0);

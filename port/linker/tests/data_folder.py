@@ -141,10 +141,11 @@ def check_player_command(link, out):
     """The player's one command, link.py and the program have the same words for a line on the game's data, and the command
     refuses a folder that is no copy of the data."""
     folder, demo = fresh(out / "player"), load_file(ROOT / DEMO, "port_link_test_demo")
+    import demo_run     # (demo.py has put its own folder on the path)
     (folder / "data" / "maps").mkdir(parents=True)
     words, faults = link.DATA_LINE_START.decode("ascii"), []
     source = (ROOT / "port" / "link" / "data_folder.c").read_text()
-    if demo.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source:
+    if demo_run.DATA_LINE != words or '#define PREFIX "%s"\n' % words not in source:
         faults.append("the words of a line on the game's data differ")
     faults += demo_refusals(demo, ROOT / DEMO, folder, test_settings.fresh())
     shutil.rmtree(folder, ignore_errors=True)
@@ -192,6 +193,9 @@ LINUX_FOLDER = THE_FOLDER % ("play.sh", "sh play.sh FOLDER, in a terminal")
 WINDOWS_FOLDER = THE_FOLDER % ("halo2-port.exe", "drop that folder on halo2-port.exe")
 
 
+DATE_TO_COME = 4102444800   # 2100, past what a date of 32 bits can say
+
+
 def unchanged(maps):
     """A folder left whole."""
 
@@ -234,6 +238,7 @@ class DataCases:
             data_map(maps / "header-alone.map", 0)
             data_map(maps / "campaign.map", 100, kind=0)
         self.folder("whole", unchanged)
+        self.folder("a date to come", lambda maps: [os.utime(f, (DATE_TO_COME,) * 2) for f in (maps / "a.map", maps / "fonts" / "one-12")])
         self.folder("upper", unchanged, maps="MAPS")
         self.folder("longer", longer)
         self.folder("a name with spaces ", unchanged)
@@ -481,7 +486,7 @@ def data_player(link, base, cases, env, ddir):
     wrong, several = [], 0
     for name, files in (("with", ["player.c"]), ("without", [])):
         image = tree / (name + ".elf")
-        q = subprocess.run([f for f in base if f != "-c"] + ["-I.", "-Wl,--wrap=clock_gettime", "-o", image.name,
+        q = subprocess.run([f for f in base if f != "-c"] + ["-I.", "-Wl,--wrap=__clock_gettime64", "-o", image.name,
                            "port/link/data_folder.c", "host.c"] + files, cwd=str(tree), capture_output=True, text=True)
         if q.returncode != 0:
             return ["%s the calls for the player: %s" % (name, q.stderr[-400:])]
@@ -516,7 +521,7 @@ class DataProgram:
         (folder / "data-host.c").write_text(DATA_HOST)
         self.command = link.folder_c_command("port/link") or (
             (["gcc", "-m32"] if compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]) + link.PORT_C_FLAGS)
-        q = link.run([f for f in self.command if f != "-c"] + ["-I.", "-Wl,--wrap=clock_gettime", "-o", rel(self.image),
+        q = link.run([f for f in self.command if f != "-c"] + ["-I.", "-Wl,--wrap=__clock_gettime64", "-o", rel(self.image),
                                                               "port/link/data_folder.c", rel(folder / "data-host.c")])
         if q.returncode:
             raise SystemExit("data: the program does not build: %s" % q.stderr[-500:])

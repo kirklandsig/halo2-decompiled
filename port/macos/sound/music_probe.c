@@ -1,4 +1,5 @@
-/* The music's decoder on real data, for build.py:
+/* port/macos/sound/music_probe.c: the music's decoder on real data, for
+   build.py, which compares what it writes to OUT with what ffmpeg decodes.
      probe blocks BLOCKS OUT FILE.wma   the decoder alone (no stored pointer):
                                         the form from FILE's header, the
                                         blocks as ffmpeg takes them out
@@ -9,11 +10,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* what music.c asks of output.c: there is somebody to hear it */
 int sound_output_active(void)
 {
     return 1;
 }
 
+/* a file's first 4 MB; size 0 when it cannot be read */
 static BYTE *load(const char *path, size_t *size)
 {
     FILE *in = fopen(path, "rb");
@@ -26,6 +29,7 @@ static BYTE *load(const char *path, size_t *size)
 
 #ifdef PORT_MACOS_HOSTWIDTH
 struct file { BYTE *data; size_t size; };
+/* music.h's way to the file's bytes */
 static DWORD WINAPI read_file(void *context, DWORD offset, DWORD count, void **data)
 {
     struct file *file = context;
@@ -49,15 +53,17 @@ int main(int argc, char **argv)
     if (argv[1][0] == 'b' && argc > 4) {
         size_t header_size;
         BYTE *header = load(argv[4], &header_size);
+        /* the mark of the header's part about a sound, as the file has it, and how far behind it the wave format is */
+        enum { FORMAT_AT = 54, SETTINGS_AT = 18 };
         static const uint8_t audio[16] = {0x40, 0x9e, 0x69, 0xf8, 0x4d, 0x5b, 0xcf, 0x11,
                                           0xa8, 0xfd, 0x00, 0x80, 0x5f, 0x5c, 0x44, 0x2b};
         size_t at = 0;
         while (at + 16 < header_size && memcmp(header + at, audio, 16))
             ++at;
-        const BYTE *wave = header + at + 54; /* the wave format, as music.c reads it */
+        const BYTE *wave = header + at + FORMAT_AT; /* read as music.c reads it */
         struct sound_music_form form = {wave[2], wave[4] | wave[5] << 8, wave[8] | wave[9] << 8 | wave[10] << 16,
                                         wave[12] | wave[13] << 8, {0}};
-        memcpy(form.settings, wave + 18, sizeof(form.settings));
+        memcpy(form.settings, wave + SETTINGS_AT, sizeof(form.settings));
         void *decoder = sound_music_host.open(&form);
         if (!decoder) {
             puts("no decoder");

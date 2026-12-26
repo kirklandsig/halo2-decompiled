@@ -188,7 +188,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
 
     def take_learnt(self, view):
         """What the volume answer has learnt of the sticks is taken over, once."""
-        if self.taken or getattr(view, "volume", None) is None:
+        if self.taken or view.volume is None:
             return
         v, self.taken = view.volume, True
         self.turn_rate, self.turn_sign, self.turn_deflect, self.walk_rate = v.turn_rate, v.turn_sign, v.turn_deflect, \

@@ -1,5 +1,5 @@
 /* port/graphics/room_test.cpp: the backend when time passes and when the
-   card's memory runs short. One part for each fault that was once there;
+   card's memory runs short. One part for each fault this guards against;
    test.py runs them under host/vulkan_watch.c with a clock the program can
    move on (host/test_clock.c). The made-up level, its materials and its
    drawing are levels_test.h's.
@@ -34,8 +34,11 @@
      bound   past a number of megabytes the textures go that no draw reads,
              and those that a view does read all stay
      between a level left for another one and come back to, as the menus are
-             after every game: what was made ahead of it is still there, and
-             with a small room no more is kept than the room has place for
+             after every game: what was made ahead of it is still there, also
+             where every pipeline is kept (a room of 0), and with a small room
+             no more is kept than the room has place for
+     emptied a new target that the card has no room for while a block of its
+             memory lies empty: the block goes, and no texture that is read
      corners the buffer the corners are written to lies in the card's own
              memory where the processor sees it and there is room, else in
              the host's: the same picture
@@ -43,14 +46,29 @@
              holds: a card is given them bit by bit and nothing waits for
              all of it; with one part for both command buffers the game
              does, again and again: the same picture
+     many    a frame of more draws than there are uniform slots: the same
+             picture, and a card is given it in two pieces
+     pieces  a frame whose corners are a little more than a part holds: the
+             two pieces are of one size, not a full one and a small rest,
+             also where every second frame is left out
      told    a shader the driver takes long for, in the middle of quick
-             frames: the log says that this frame was slow, and why */
+             frames: the log says that this frame was slow, and why
+     nothing the image a stage without a texture has finds no room until
+             another texture is let go for it, in the middle of a draw: the
+             draw is there
+     goes    the device hangs in the wait for a texture or a framebuffer
+             that is let go in the middle of a frame: nothing more is made
+             on it, and no commands are begun
+     beside  the program ends on a thread of its own while the window's
+             question is with the driver: the device stays until it is
+             answered */
 #include "levels_test.h"
 
 extern "C" void __cdecl test_later(long seconds);
 extern "C" long __cdecl test_ask(char const *what);
 extern "C" void __cdecl test_fail(char const *name, long count, int result);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
+extern "C" void __cdecl test_slow(char const *call_and_milliseconds);
 extern "C" int __cdecl test_end_beside(void (__cdecl *end)(void));
 extern "C" void __cdecl test_end_answers(long answers[2]);
 
@@ -198,18 +216,18 @@ static void small_part(int processor)
 		(made <= 4 || processor));
 }
 
-/* a new target, whose image the device has no room for */
-static void new_target(void)
+/* a new target of SIDE by SIDE pixels, cleared: its image is made */
+static void new_target(DWORD side)
 {
 	static D3DTexture surface;
-	DWORD const data = port_video_physical(port_video_alloc(64 * 1024, 4096));
+	DWORD const data = port_video_physical(port_video_alloc(side * side * 4, 4096));
 	memset(&surface, 0, sizeof(surface));
 	surface.Common = 0x50001;
 	surface.Data = data;
 	surface.Format = 0x10029 | 0x12 << 8;
-	surface.Size = (64 * 4 / 64 - 1) << 24 | 63 << 12 | 63;
+	surface.Size = (side * 4 / 64 - 1) << 24 | (side - 1) << 12 | (side - 1);
 	D3DDevice_SetRenderTarget((D3DSurface *)&surface, NULL);
-	D3DVIEWPORT8 v = { 0, 0, 64, 64, 0.0f, 1.0f };
+	D3DVIEWPORT8 v = { 0, 0, side, side, 0.0f, 1.0f };
 	D3DDevice_SetViewport(&v);
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff102030, 1.0f, 0);
 	D3DDevice_SetRenderTarget(back, depth);
@@ -220,7 +238,7 @@ static void off_part(int exit_at_once)
 	load_level(0);
 	some_frames(0, 0, 1, 0, 1);
 	test_fail("vkCreateImage", 100000, -2);
-	new_target();
+	new_target(64);
 	long const at_once = test_ask("asked");
 	printf("note the backend is %s, a level's shapes not all made: %ld asked for so far\n", port_vulkan_on() ? "on" : "off", at_once);
 	if (exit_at_once)
@@ -255,7 +273,7 @@ static void once_part(char const *part, char const *call, int target)
 			test_fail(call, target ? 100000 : 1, -2);
 			if (target)
 			{
-				new_target();
+				new_target(64);
 				test_fail(call, 0, -2);
 			}
 		}
@@ -571,6 +589,74 @@ static void parts_part(int parts)
 	TEST_CHECK("parts", "every picture is the same", wrong == 0 && port_vulkan_on());
 }
 
+/* a frame of small draws, each with constants of its own, so that none is joined to the one before */
+static DWORD many_frame(int draws)
+{
+	DWORD hash = 2166136261u;
+	clear_all(0xff203040);
+	material_draw(0, 1, 0, 0, 0);
+	D3DDevice_SetRenderState(D3DRS_ALPHATESTENABLE, 1);
+	D3DDevice_SetRenderState(D3DRS_ALPHAFUNC, 0x206);
+	for (int i = 0; i < draws; i++)
+	{
+		float const x = (float)(i % 80 * 8 - 320) / 320.0f, y = (float)(240 - i / 80 * 6) / 240.0f;
+		D3DDevice_SetRenderState(D3DRS_ALPHAREF, i & 1);
+		D3DDevice_Begin(D3DPT_QUADLIST);
+		for (int k = 0; k < 4; k++)
+		{
+			D3DDevice_SetVertexDataColor(9, 0xff000000 | (DWORD)i * 0x010305);
+			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, x + (k == 1 || k == 2 ? 4 / 320.0f : 0.0f),
+				y - (k >= 2 ? 4 / 240.0f : 0.0f), 0.5f, 1.0f);
+		}
+		D3DDevice_End();
+	}
+	port_backend_read_back_buffer((unsigned char *)g_pixels, sizeof(g_pixels));
+	D3DDevice_Swap(0);
+	for (DWORD i = 0; i < WIDTH * HEIGHT; i++)
+		hash = (hash ^ (g_pixels[i] & 0xffffff)) * 16777619u;
+	return hash;
+}
+
+/* parts: whether each command buffer has a part of the rings */
+static void many_part(int parts)
+{
+	enum { DRAWS = 6000, FRAMES = 4, TURNS = 6 };   /* (TURNS: its place among the counts) */
+	unsigned long before[7], after[7];
+	DWORD const first = many_frame(DRAWS);
+	int wrong = 0;
+	port_vulkan_carry_counts(before);
+	for (int n = 0; n < FRAMES; n++)
+		wrong += many_frame(DRAWS) != first;
+	port_vulkan_carry_counts(after);
+	printf("note a part of a ring used up %lu times in %d frames\nhash many %08lx\n", after[TURNS] - before[TURNS], FRAMES, first);
+	TEST_CHECK("many", parts ? "each frame goes to the card in two pieces" : "with one part for both buffers it is waited for",
+		after[TURNS] - before[TURNS] == (parts ? FRAMES : 0u));
+	TEST_CHECK("many", "every picture is the same", wrong == 0 && port_vulkan_on());
+}
+
+/* a frame whose corners are a little more than a part holds. every: one frame in so many is drawn, the others left out */
+static void pieces_part(int every)
+{
+	enum { DRAWS = 3000, ROUNDS = 6 };
+	unsigned long corners[2];
+	DWORD before[2] = {0, 0};
+	int wrong = 0, uneven = 0;
+	for (int n = 0; n < ROUNDS * every; n++)
+	{
+		DWORD const hash = many_frame(DRAWS);
+		port_vulkan_corner_pieces(corners);
+		if (n >= 2 * every)   /* (the first that is drawn has none before it to be judged by) */
+		{
+			wrong += hash != before[n % every];
+			uneven += corners[1] == 0 || corners[1] > corners[0] / 16 * 9;
+		}
+		before[n % every] = hash;
+	}
+	printf("note the largest piece has %lu of a frame's %lu bytes\n", corners[1], corners[0]);
+	TEST_CHECK("pieces", "it goes to the card in two pieces of one size", uneven == 0);
+	TEST_CHECK("pieces", "every picture is the same", wrong == 0 && port_vulkan_on());
+}
+
 /* textures of many sizes that come and go, with room for some of them: each
    frame's picture, and how many pieces of memory the driver was asked for
    (IN_BLOCKS: few, else one a texture and more) */
@@ -611,6 +697,48 @@ static void blocks_part(int in_blocks)
 		counts[0] - counts[1] == counts[3]);
 }
 
+/* a texture of a byte a texel for each of plain[]; the card has four */
+static void grey_textures(int count, int width, int height)
+{
+	for (int i = 0; i < count; i++)
+	{
+		D3DLOCKED_RECT r;
+		plain[i] = D3DDevice_CreateTexture2(width, height, 1, 1, 0, (D3DFORMAT)0, D3DRTYPE_TEXTURE);
+		D3DTexture_LockRect(plain[i], 0, &r, NULL, 0);
+		memset(r.pBits, 0x30 + 0x18 * i, width * height);
+		D3DTexture_UnlockRect(plain[i], 0);
+	}
+}
+
+/* Run with room for eight textures, in blocks of 4 MB. Eight of 1 MB lie in
+   three blocks, the first of which has the one texel of a stage without a
+   texture too. Eight of 2 MB, each a piece of its own, take their places in
+   the table and leave an empty block behind them. Then a target comes whose
+   image and buffer take 4 MB each */
+static void emptied_part(void)
+{
+	enum { TEXTURES = 8, SIDE = 1024 };
+	unsigned long counts[4];
+	unsigned long long before[4], after[4];
+	grey_textures(TEXTURES, SIDE / 2, SIDE / 2);
+	plain_frame(0, TEXTURES);
+	for (int i = 0; i < TEXTURES; i++)
+		D3DResource_Release(plain[i]);
+	grey_textures(TEXTURES, SIDE, SIDE / 2);
+	DWORD const hash = plain_frame(0, TEXTURES);
+	port_vulkan_block_counts(counts);
+	TEST_CHECK("emptied", "one block is left besides the first", counts[0] == 3 && counts[3] == 2);
+	port_vulkan_texture_byte_counts(before);
+	new_target(SIDE);
+	int const same = plain_frame(0, TEXTURES) == hash;
+	port_vulkan_texture_byte_counts(after);
+	port_vulkan_block_counts(counts);
+	unsigned long const again = (unsigned long)(after[0] - before[0]);
+	printf("note %lu blocks left after the new target, %lu of %d textures made again\nhash emptied %08lx\n", counts[3], again, TEXTURES,
+		hash);
+	TEST_CHECK("emptied", "no texture that a view reads goes while a block lies empty", again == 0 && same && port_vulkan_on());
+}
+
 /* a level's shapes on a card, with addresses to spare and with FEW */
 static void addresses_part(int few)
 {
@@ -635,6 +763,80 @@ static void told_part(void)
 	fflush(0);
 	some_frames(0, 1, 2, 0, 30);
 	TEST_CHECK("told", "the backend draws it", port_vulkan_on());
+}
+
+/* the first draws' pipeline is refused, so that they leave textures and no
+   image for the empty stages. That is made at the first draw after them, in
+   the memory that one of those textures gives back */
+static void nothing_part(void)
+{
+	plain_textures(2, 64);
+	test_fail("vkCreateGraphicsPipelines", 1, -2);
+	DWORD const want = plain_frame(0, 1);
+	plain_frame(1, 2);
+	unsigned long const refused = own_made();
+	test_later(60);
+	D3DDevice_Swap(0);
+	test_fail("vkAllocateMemory", 2, -2);
+	DWORD const got = plain_frame(0, 1), next = plain_frame(0, 1);
+	printf("note %lu pipelines asked for by the first two frames, %lu since; the picture %08lx, %08lx, wanted %08lx\n", refused,
+		own_made() - refused, got, next, want);
+	TEST_CHECK("nothing", "the backend draws again once the pipeline is there", own_made() > refused && port_vulkan_on());
+	TEST_CHECK("nothing", "and the first such draw is not lost", got == want && next == want);
+}
+
+/* the device hangs in the wait for something that is let go in the middle of
+   a frame: a texture, where there is no room for all that the frame reads, or
+   a framebuffer, as a target is drawn with one depth buffer and then with
+   another. The watch reports what is asked of the device after that */
+static void goes_part(int textures)
+{
+	enum { TEXTURES = 16, IMAGE = 6, TEXTURE = 7 };      /* (the last two: places among the reasons for a wait) */
+	static D3DTexture second;
+	port_vulkan_waits waits;
+	unsigned long losses[3];
+	int const why = textures ? TEXTURE : IMAGE;
+	int n;
+	plain_textures(TEXTURES, 64);
+	memset(&second, 0, sizeof(second));
+	second.Common = 0x50001;
+	second.Data = port_video_physical(port_video_alloc(WIDTH * HEIGHT * 4, 4096));
+	second.Format = 0x10029 | 0x2a << 8;
+	second.Size = (WIDTH * 4 / 64 - 1) << 24 | (HEIGHT - 1) << 12 | (WIDTH - 1);
+	for (n = 0; n < 60 && port_vulkan_on(); n++)
+	{
+		if (textures)
+			plain_frame(0, TEXTURES);
+		for (int i = 0; i < 2 && !textures; i++)
+		{
+			D3DDevice_SetRenderTarget(back, i ? (D3DSurface *)&second : depth);
+			clear_all(0xff203040);
+			material_draw(0, 12, 0, 0, 0);
+		}
+		if (!textures)
+			D3DDevice_Swap(0);
+	}
+	port_vulkan_loss_counts(losses);
+	port_vulkan_waits_of(&waits);
+	printf("note it hung in frame %d, after %lu waits for \"%s\"\n", n, waits.drains[why], waits.names[why]);
+	TEST_CHECK("goes", "the device hangs in the wait for what is let go, and is given up", losses[0] == 1 && waits.drains[why] > 0);
+}
+
+/* the window's question while the program ends: the driver takes long for it */
+static void beside_part(void)
+{
+	enum { FITS };
+	long answers[2];
+	plain_textures(1, 64);
+	plain_frame(0, 1);
+	test_slow("vkAllocateMemory:700");
+	if (!test_end_beside(port_vulkan_end))
+		return;
+	int const fits = port_vulkan_room(FITS, 8);
+	test_end_answers(answers);
+	printf("note the end took %ld ms\n", answers[0]);
+	TEST_CHECK("beside", "the question is answered, and nobody is in the driver when the end goes on", fits == 1 && answers[1] == 0);
+	TEST_CHECK("beside", "after the end there is no device to ask", port_vulkan_room(FITS, 8) == 1 && !port_vulkan_on());
 }
 
 int main(int count, char **words)
@@ -683,12 +885,24 @@ int main(int count, char **words)
 		corners_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "parts"))
 		parts_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "pieces"))
+		pieces_part(count > 2 ? atoi(words[2]) : 1);
+	else if (!strcmp(part, "many"))
+		many_part(count > 2 ? atoi(words[2]) : 0);
 	else if (!strcmp(part, "blocks"))
 		blocks_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "emptied"))
+		emptied_part();
 	else if (!strcmp(part, "addresses"))
 		addresses_part(count > 2);
 	else if (!strcmp(part, "told"))
 		told_part();
+	else if (!strcmp(part, "nothing"))
+		nothing_part();
+	else if (!strcmp(part, "goes"))
+		goes_part(count > 2 ? atoi(words[2]) : 0);
+	else if (!strcmp(part, "beside"))
+		beside_part();
 	else
 		TEST_CHECK("room", "the program's word names a part", 0);
 	level_there(0);

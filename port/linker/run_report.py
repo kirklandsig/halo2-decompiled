@@ -26,9 +26,8 @@ RUNTIME_PAD_RE = re.compile(r"^port runtime: gamepad script: (.*)$", re.M)
 
 
 def time_end_note(ended, errs, where=None):
-    """How a run stopped at the time limit ended after the signal, in words, from Run.ended and its standard error: through
-    port/link/time_limit.c's exit, at the handler with no exit-time function, by a fault or a signal after the exit began, or
-    killed. where names an address. None when the run did not reach the time limit."""
+    """Describe how the program ended after the time limit or Ctrl+C, using Run.ended and stderr.
+    Return None if ended is empty. The optional where function translates code addresses into names."""
     if not ended:
         return None
     tl = TIME_LINE_RE.search(errs)
@@ -71,8 +70,8 @@ def time_end_note(ended, errs, where=None):
 
 
 def data_words(text):
-    """What a run's program said of the game's data (port/link/data_folder.c) on its standard error, which has one character a
-    byte: (run.txt's "data" rows, the summary's words); ([], "") when it had nothing to say."""
+    """Return (data rows, summary text) for messages from port/link/data_folder.c.
+    The stream reader preserves each byte as a Latin-1 character. Decode the messages as UTF-8 for the report."""
     lines = [x.encode("latin-1", "replace").decode("utf-8", "replace") for x in DATA_LINE_RE.findall(text)]
     return [("data", "", x, "", "") for x in lines], \
         "the game's data: %s" % " ".join(lines) if lines else ""
@@ -108,7 +107,8 @@ class Report:
         self.where, self.host_frames = names.where, names.host_frames
 
     def code_on_stack(self, words):
-        """The places in the program's code that a stack's words name: the calls that led there, and some stale."""
+        """Yield possible callers from stack words that look like return addresses.
+        The byte before a return address belongs to the call. Some addresses may be stale."""
         for word in words:
             name, offset = symbol_at(self.names.syms, word - 1)
             if name is not None and offset < 0x100000 and not name.startswith("port_link_") and \
@@ -116,7 +116,8 @@ class Report:
                 yield self.where(word - 1)
 
     def say_missing(self):
-        """The missing functions the program called, in their order."""
+        """Add missing-function reports in call order and return the last match, or None.
+        With --run-through, a returning stand-in reports only its first call."""
         calls = list(MISSING_RE.finditer(self.run.err))
         for call in calls:
             self.row("missing", *call.group(1, 2, 3), self.where(int(call.group(4), 16) - 1) if call.group(4) else "")
@@ -136,6 +137,8 @@ class Report:
             self.row("overflow", "%d%s" % (o["thread"], " (main)" if o["main"] else ""), self.where(o["ip"]),
                      runtime_overflow_words(o), " <- ".join(self.where(c - 1) for c in o["callers"]))
         fault = FAULT_RE.search(run.err)
+
+        # A fault can also give STOP_EXIT. A stand-in with a known stack adjustment returns under --run-through.
         goes_on = self.args.run_through and last is not None and \
             any(f[0] == last.group(3) and f[3] is not None for f in self.link.functions)
         if last is not None and run.status == STOP_EXIT and not goes_on:
@@ -272,7 +275,7 @@ class Report:
         self.notes += [words] if words else []
 
     def say_gamepad(self, script):
-        """The scripted gamepad's steps as the program wrote them, each with the second of the run it came in."""
+        """List the scripted gamepad's messages. Add the first recorded time for each distinct message, if available."""
         if script is None:
             return
         came = dict((line, seconds) for seconds, line in reversed(self.run.stamps))
@@ -308,7 +311,8 @@ class Report:
             self.row("frame counts", "", "the drawing layer's counts", "frame-counts.tsv")
 
     def say_drives(self, file):
-        """What the run left in the console's drives; what it made there then goes, with the picture."""
+        """Report the drives, then remove newly created drive folders and the picture and its counts
+        unless --keep-run-files is set. Preserve existing and externally mapped drive folders."""
         words = drive_summary(self.root)
         if words:
             self.notes.append("the drives after the run (%s): %s" % (self.root_shown, words))

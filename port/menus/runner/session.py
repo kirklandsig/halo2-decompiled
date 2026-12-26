@@ -15,16 +15,13 @@ START_STATES = {2: "start game", 3: "in game", 7: "start match", 8: "in match"}
 SESSION_STATE, SESSION_COUNTDOWN, SESSION_LIVE = 0x741c, 0x49a8, range(3, 9)
 # the machines in it, and the players (network_session_get_membership)
 SESSION_MEMBERS, SESSION_PLAYERS = 0x54, 0x1118
-# Three of its members: this copy, which adds its own players there (network_session_add_local_player); the host, where
-# a leaving copy sends its leave; and the leader, who may end the game (network_session_manager_is_leader), takes the
-# statistics' B back to its lobby and may boot a player. The leader is not always the host: when a host quits with two
-# guests in, the first of them may take the session over and hand the host's part on to the other at once, keeping the
-# lead.
+# Track three member indices. This copy owns its local players. The host receives leave requests.
+# The leader can end the game, return to the lobby from the statistics screen and boot players.
+# After a host quits, one guest can keep the lead while another takes over as host.
 SESSION_OWN_MEMBER, SESSION_HOST_MEMBER, SESSION_LEADER_MEMBER = 0x72d8, 0x40, 0x50
-# Its player records (s_network_session_player): a bit for each in use, then the records. In one are the member the
-# player is on, its slot on that machine, and its properties (s_player_properties) twice: as its own copy asked for them
-# (network_session_player_set_properties) and as the host set them (network_session_host_set_player_properties; in a
-# custom game with teams the team asked for, held to 0 to 7). Every copy gets the second with the membership.
+# A bit mask marks the s_network_session_player records in use.
+# Each record gives the player's machine, local slot and two copies of s_player_properties.
+# The first holds the player's request. The second holds the host's decision, which every copy receives.
 SESSION_PLAYER_MASK, SESSION_PLAYER_RECORDS = 0x111c, 0x1120
 PLAYER_RECORD_SIZE, PLAYER_RECORD_COUNT = 0x13c, 16
 PLAYER_RECORD_MEMBER, PLAYER_RECORD_SLOT, PLAYER_RECORD_ASKED, PLAYER_RECORD_SET = 0xc, 0x10, 0x18, 0xa8
@@ -40,10 +37,8 @@ SLOT_SESSION_USER, SLOT_PROFILE, SLOT_OWNER = 0x4, 0x1f8, 0x208
 
 
 def read_session(mem, base):
-    """The session manager's reading: (manager state, session state, countdown flag, members, players), with None for
-    what it does not hold (no manager yet, no session), or None when the memory cannot be read. Members and players are
-    the session's membership counts (a member is a machine: a system link host with one guest in its lobby reads 2 and
-    2)."""
+    """Return (manager state, session state, countdown flag, machine count, player count).
+    Unavailable fields are None. Return None for the whole reading if the manager cannot be read."""
     initialized = read_word(mem, base + MANAGER_INITIALIZED, 1)
     if initialized is None:
         return None
@@ -116,8 +111,8 @@ def slots_words(row):
 
 
 def session_start(reading):
-    """The guard's words when a session reading shows a game start asked for: the session's countdown flag set while the
-    session is live, or the manager past its pre-game state; None otherwise."""
+    """Return the guard's reason for stopping, or None.
+    A start means the manager is starting or running a game or match, or a live session has its countdown flag set."""
     if not reading:
         return None
     state, sstate, flag = reading[:3]
@@ -136,10 +131,9 @@ def guard_words(guard):
 
 
 def read_session_players(mem, session):
-    """The session's player records in use: {'own': this copy's member, 'host': the host's member, 'leader': the
-    leader's member, 'players': [[record, member, slot, team asked, handicap asked, team set, handicap set], ...]}, the
-    asked values from the block the player's own copy sent and the set ones from the block the host set (a team is NONE,
-    -1, for no team); or None when the memory cannot be read."""
+    """Return a dictionary of member indices ('own', 'host', 'leader') and active 'players', or None on a failed read.
+    Each player is [record, member, slot, team asked, handicap asked, team set, handicap set].
+    The player requests the first pair and the host sets the second. Team -1 means no team."""
     mask = read_word(mem, session + SESSION_PLAYER_MASK)
     own = read_word(mem, session + SESSION_OWN_MEMBER)
     host = read_word(mem, session + SESSION_HOST_MEMBER)

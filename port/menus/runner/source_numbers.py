@@ -1,7 +1,5 @@
-"""The game's source with its named numbers written out: an enumerator or a macro reads as the number it stands for.
-
-The rules that the runner and its checks look for in the source are numbers there. Read this way a rule looks the same
-before and after somebody gives its numbers names."""
+"""Replace numeric macros and enumerators in game source with their values.
+This lets the runner and its checks find the same rules whether the source uses names or numbers."""
 import functools
 import os
 import re
@@ -21,7 +19,8 @@ ENUMERATOR_RE = re.compile(r"\s*(\w+)\s*(?:=(.*))?", re.S)
 
 
 def write_out(text, numbers):
-    """TEXT without its comments, each word that NUMBERS has as that number, and every whole number in decimal."""
+    """Remove comments, substitute known numeric names and write recognised integer literals in decimal.
+    Leave string and character literals intact."""
     def written(match):
         piece = match.group()
         if piece.startswith(("//", "/*")):
@@ -60,7 +59,7 @@ def read_definitions(path):
         next_words = "0"
         for entry in enumerators.split(","):
             one = ENUMERATOR_RE.fullmatch(entry)
-            # (after an entry that is no plain enumerator nobody here knows where the count stands)
+            # An unrecognised entry makes subsequent implicit values unknown until an explicit value resets the count.
             name = one.group(1) if one else "unknown"
             if one:
                 found.append((name, one.group(2) or next_words))

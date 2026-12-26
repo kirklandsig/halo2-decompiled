@@ -1,13 +1,12 @@
-/* The monitor has a normal host stack. Even a "detached" game thread
-   stays joinable here. Only a join proves that libc has finished using
-   the thread descriptor at the top of our stack. */
+/* Run game threads and callbacks on stacks below 4 GB. The monitor
+   keeps its host stack. Even detached game threads stay joinable until
+   we can be sure libc has finished using their stacks. */
 #define _GNU_SOURCE
 #include "app_internal.h"
 #include "app_calls.h"
 #include <errno.h>
 #include <fenv.h>
 #include <setjmp.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
 
@@ -37,7 +36,9 @@ int finishing;
 static int reserve_stack(uintptr_t at, size_t size)
 {
 	void *block = mmap((void *)at, size, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-	if (block == (void *)at && !mprotect((void *)(at + PORT_STACK_STEP), size - PORT_STACK_STEP, PROT_READ | PROT_WRITE))
+	/* Leave the bottom step inaccessible as a guard. */
+	if (block == (void *)at &&
+		!mprotect((void *)(at + PORT_STACK_STEP), size - PORT_STACK_STEP, PROT_READ | PROT_WRITE))
 		return 1;
 	if (block != MAP_FAILED)
 		munmap(block, size);
@@ -63,6 +64,7 @@ static void stack_return(void *stack, size_t size)
 	stack_bytes -= size + PORT_STACK_STEP;
 }
 
+/* Jump back to the current worker or callback so it can finish cleanup. */
 _Noreturn void port_leave(void)
 {
 	longjmp(*exit_point, 1);
@@ -102,6 +104,8 @@ int port_app_pthread_create(pthread_t *thread, const pthread_attr_t *attr, void 
 	worker->start = start;
 	worker->data = data;
 	worker->detached = state == PTHREAD_CREATE_DETACHED;
+
+	/* Hold the lock until the new worker is on the list. */
 	pthread_mutex_lock(&session->lock);
 	if (!finishing && (worker->stack = stack_take(worker->size)) != NULL)
 	{
@@ -149,7 +153,8 @@ int port_app_pthread_detach(pthread_t thread)
 	return worker ? 0 : ESRCH;
 }
 
-/* Drop the lock over the join: the thread may still be in run_worker. */
+/* Enter and return with the session lock held. Release it while waiting
+   so run_worker can mark the worker done. */
 static int join_worker(struct worker *worker, void **result)
 {
 	worker->joining = 1;
@@ -180,6 +185,9 @@ int port_app_pthread_join(pthread_t thread, void **answer)
 	return error;
 }
 
+/* Start the game and join finished detached workers. At shutdown,
+   join the remaining workers too. Return the session result once all
+   workers and temporary callback stacks are gone. */
 int port_run(void *(*start)(void *))
 {
 	pthread_t root;
@@ -220,6 +228,7 @@ __asm__(
 void port_app_callback(void (*call)(void *), void *argument)
 {
 	const size_t size = PORT_STACK_DEFAULT;
+	/* Reuse the current stack if it is low and already has an exit point. */
 	if (exit_point && (uintptr_t)&call <= UINT32_MAX)
 	{
 		call(argument);
@@ -253,9 +262,9 @@ void port_app_callback(void (*call)(void *), void *argument)
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* Long-lived workers normally sleep until the process disappears.
-   Give them bounded waits instead. Stop only after the low main has
-   finished the file, frame and sound drains. */
+/* The host process outlives the game. Limit waits to 100 ms so sleeping
+   workers can check for shutdown after the game finishes its file,
+   frame and sound output. */
 static void leave_if_finishing(void)
 {
 	if (port_app_finishing())
@@ -279,17 +288,36 @@ int port_app_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *lock)
 
 int port_app_nanosleep(const struct timespec *t, struct timespec *left)
 {
-	struct timespec part = {0, shutdown_poll_ns};
-	uint64_t ns = (uint64_t)t->tv_sec * 1000000000 + t->tv_nsec;
-	while (ns > shutdown_poll_ns)
+	const struct timespec part = {0, shutdown_poll_ns};
+	struct timespec remaining = *t;
+	if (t->tv_sec < 0 || t->tv_nsec < 0 || t->tv_nsec >= 1000000000)
+		return nanosleep(t, left);
+	while (remaining.tv_sec || remaining.tv_nsec > shutdown_poll_ns)
 	{
+		struct timespec rest;
 		leave_if_finishing();
-		nanosleep(&part, NULL);
-		ns -= shutdown_poll_ns;
+		remaining.tv_nsec -= shutdown_poll_ns;
+		if (remaining.tv_nsec < 0)
+		{
+			remaining.tv_sec--;
+			remaining.tv_nsec += 1000000000;
+		}
+		if (nanosleep(&part, &rest))
+		{
+			/* The caller retries the entire unslept time. Include
+			   the interrupted part as well as all later parts. */
+			if (errno == EINTR && left)
+			{
+				remaining.tv_nsec += rest.tv_nsec;
+				remaining.tv_sec += rest.tv_sec + remaining.tv_nsec / 1000000000;
+				remaining.tv_nsec %= 1000000000;
+				*left = remaining;
+			}
+			return -1;
+		}
 	}
 	leave_if_finishing();
-	part.tv_nsec = ns;
-	return nanosleep(&part, left);
+	return nanosleep(&remaining, left);
 }
 
 int port_app_finishing(void)

@@ -31,7 +31,7 @@ struct port_spec {
 	char flags[8];  /* the flag characters, in order */
 	int minus, zero;
 	int width;      /* 0 when none */
-	int precision;  /* -1 when none */
+	int precision;  /* any negative value means unspecified */
 	int size;       /* 'h', 'l', 'L', '6' (64 bits) or 0 */
 	unsigned int conversion;
 };
@@ -182,8 +182,8 @@ typedef va_list port_values;
 #define PORT_ADDRESS(values, type) va_arg(values, type *)
 #endif
 
-/* The letters that say how large an argument is: h, l, w, L, ll, I32, I64
-   and I alone. Gives back the place behind them. */
+/* Decode the length modifier into spec->size. Return the index of the
+   next character, or i if there is no modifier. */
 static size_t port_read_size(const void *format, int wide, size_t i, struct port_spec *spec)
 {
 	unsigned int c = port_format_unit(format, wide, i);
@@ -209,7 +209,8 @@ static size_t port_read_size(const void *format, int wide, size_t i, struct port
 	return i;
 }
 
-/* A star consumes an argument before the conversion itself. */
+/* Start just after %. Read the flags, width, precision and size.
+   Each * consumes an argument. Return the index of the conversion letter. */
 static inline size_t port_read_spec(const void *format, int wide, size_t i, port_values *arguments,
                                     struct port_spec *spec)
 {
@@ -227,6 +228,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 	}
 	if (port_format_unit(format, wide, i) == '*') {
 		spec->width = PORT_VALUE(*arguments, int);
+		/* A negative width implies the '-' flag. Cap it before negating. */
 		if (spec->width < 0) {
 			spec->width = spec->width < -PORT_MOST_WIDTH ? PORT_MOST_WIDTH : -spec->width;
 			if (flag_count < (int)sizeof(spec->flags) - 1 && !strchr(spec->flags, '-'))
@@ -237,6 +239,7 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 	} else {
 		spec->width = port_format_number(format, wide, &i);
 	}
+
 	if (port_format_unit(format, wide, i) == '.') {
 		i++;
 		if (port_format_unit(format, wide, i) == '*') {
@@ -253,8 +256,8 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 	return i;
 }
 
-/* Lowercase uses the output width, uppercase the opposite. Explicit
-   h (narrow) and l or w (wide) take precedence. */
+/* %c and %s take the same character type as the output. %C and %S
+   take the other type. Override either with h (narrow) or l or w (wide). */
 static int port_wide_argument(const struct port_spec *spec, int wide)
 {
 	if (spec->size == 'h')
@@ -273,7 +276,7 @@ static void port_convert_character(struct port_output *out, struct port_spec *sp
 	if (one[0]) {
 		port_put_string(out, spec, one, 1);
 	} else {
-		/* a zero character is still one character */
+		/* port_put_string would treat this character as an empty string. */
 		const int pad = spec->width > 1 ? spec->width - 1 : 0;
 		if (!spec->minus)
 			port_pad(out, ' ', pad);
@@ -304,7 +307,6 @@ static void port_convert_integer(struct port_output *out, struct port_spec *spec
 
 static inline void port_convert(struct port_output *out, struct port_spec *spec, port_values *arguments)
 {
-	char *text;
 	switch (spec->conversion) {
 	case 'c':
 	case 'C':
@@ -327,11 +329,7 @@ static inline void port_convert(struct port_output *out, struct port_spec *spec,
 	case 'f':
 	case 'g':
 	case 'G':
-		text = port_format_float(PORT_VALUE(*arguments, double), spec);
-		if (text) {
-			port_put_float(out, spec, text);
-			free(text);
-		}
+		port_format_float(out, PORT_VALUE(*arguments, double), spec);
 		break;
 	case 'p':
 		/* A pointer defaults to eight uppercase hex digits. */
@@ -415,7 +413,8 @@ int port_values_printf(const char *format, port_values values)
 	return length;
 }
 
-/* Each unsuppressed conversion takes one four-byte destination address. */
+/* Unpack up to eight four-byte destination addresses for the host's
+   fscanf. Neither %% nor a suppressed conversion (%*) takes an address. */
 int port_values_fscanf(FILE *file, const char *format, port_values values)
 {
 	const unsigned int *at = (const unsigned int *)(size_t)values;
@@ -432,7 +431,7 @@ int port_values_fscanf(FILE *file, const char *format, port_values values)
 	for (i = 0; i < places; i++)
 		to[i] = (void *)(size_t)at[i];
 #ifdef PORT_APP
-	/* The game's stream is a low record with a native FILE first. */
+	/* The first field of the game's stream record is the host FILE pointer. */
 	file = *(FILE **)file;
 #endif
 	return fscanf(file, format, to[0], to[1], to[2], to[3], to[4], to[5], to[6], to[7]);

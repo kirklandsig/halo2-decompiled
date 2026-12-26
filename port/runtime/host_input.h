@@ -1,13 +1,10 @@
-/* port/runtime/host_input.h: the runtime's gamepad slots as plain C calls,
-   for host input code: what an input backend calls to plug a gamepad into
-   one of the game's four ports, give its state and read the rumble the game
-   asked for; the call that stops every motor, for the port's way out; the
-   Linux event-device backend's own entry point (gamepad_evdev.c), the
-   Windows backend's report (gamepad_windows.c), and the scripted gamepad's
-   check and port (gamepad_script.c). C calling convention on both sides, no
-   platform types (the game's WORD and BYTE are 16 and 8 bits), so host
-   code and a game object (Microsoft ABI, fast call by default) can both
-   include it. */
+/* port/runtime/host_input.h: how host input code connects gamepads to the
+   game's four ports, supplies their states and reads the motor speeds the
+   game requests. The Linux, Windows and scripted gamepads also have calls
+   of their own below.
+
+   Host code and game objects share this header. It uses the C calling
+   convention and plain C types for the game's 16-bit WORD and 8-bit BYTE. */
 #ifndef PORT_HOST_INPUT_H
 #define PORT_HOST_INPUT_H
 
@@ -21,21 +18,16 @@ extern "C" {
    insertion or removal at its next XGetDeviceChanges) */
 void PORT_HOST_CALL port_gamepad_connect(int port);
 void PORT_HOST_CALL port_gamepad_disconnect(int port);
-/* plugs a gamepad into the lowest free port: the port, or -1 when all
-   four are taken and none is lent (port_gamepad_lend below). While HALO2_PORT_GAMEPAD_SCRIPT names a file that can
-   be opened, the scripted gamepad's port (the first,
-   port_gamepad_script_port below) is never handed out here, nor the port
-   of any other pad the file names ("pad N"), even before the script
-   starts (the game's XInitDevices starts it): the script owns those
-   ports, and a window or a backend that claims early gets the next free
-   one */
+/* Connect a gamepad to the lowest free port and return its number.
+   If all four are taken, use a port lent by port_gamepad_lend or return -1.
+   Even before XInitDevices starts the script, a readable file named by
+   HALO2_PORT_GAMEPAD_SCRIPT reserves port 0 and every port it names
+   with "pad N". */
 int PORT_HOST_CALL port_gamepad_claim(void);
-/* the port's gamepad is a real one, until it is taken out: the game gets of
-   its buttons what the console's game would have seen, which read them once
-   a picture. A tap that came and went between two reads at that pace is
-   lost, as there. Of a source that does not say this every press counts,
-   however short: a script's, a program's. The runtime's two backends call
-   it as they plug a gamepad in */
+/* Call this when connecting a real gamepad. Until it disconnects, the
+   runtime samples its buttons at the console's frame rate. A tap entirely
+   between samples is lost. For other sources, such as scripts, the
+   runtime checks for presses at every change of state. */
 void PORT_HOST_CALL port_gamepad_device(int port);
 /* a gamepad's state, in the game's terms (input_read_gamepads reads them):
    buttons, the eight digital buttons' bits (dpad up 0x01, down 0x02, left
@@ -45,15 +37,13 @@ void PORT_HOST_CALL port_gamepad_device(int port);
    right positive */
 void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
-/* 1 when the game's last XInputGetState of the port gave it the port's
-   newest state, 0 when a source has given one since, the game has not
-   read it, or a press still waits for a read. For what must stay until the
-   game has seen it: the scripted gamepad's tap (gamepad_script.c), the
-   window's keys (port/window/window_player.c). A button that a source's states show
-   down and up again between two reads reaches the next read without it, but
-   for a real gamepad's (port_gamepad_device); pressed twice there it reaches
-   the next read, is up at the one after and down again at the third; a
-   stick's push is not kept */
+/* Return 1 if the game has read the latest state and no button press
+   still awaits a read, otherwise 0. The script and the window use this
+   to decide when to release a tap or key.
+   The runtime can keep two presses of a button between reads. The game
+   sees down, up, down on successive reads. Real gamepads follow the
+   sampling rule in port_gamepad_device. Only the latest stick positions
+   are kept. */
 int PORT_HOST_CALL port_gamepad_state_read(int port);
 /* The film player's word that a film is shown from now on (1) or no more
    (0). A film ends at any button that is down, and on the console a press
@@ -70,7 +60,8 @@ unsigned PORT_HOST_CALL port_gamepad_forgotten(void);
    how many buttons. It takes an analog button from the read before the last
    (input_read_gamepads), so both count for those eight */
 int PORT_HOST_CALL port_gamepad_down(char *text, unsigned size);
-/* the motor speeds the game last asked for (input_send_rumble) */
+/* Write the last requested motor speeds to *left and *right.
+   Both read as zero while the player is away from this gamepad. */
 void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned short *right);
 
 /* A backend that reads its devices when asked, instead of following a
@@ -122,10 +113,12 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports);
    (port_gamepad_beside). */
 int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y);
-/* which of the game's gamepads, 0 to 3, the one in PORT is. It is PORT until the
-   first press at the title, which makes the keyboard or gamepad it comes from
-   the game's first (input.c, "who is player one"). For whoever shows or is asked
-   for the game's number; every other call here takes the port that was claimed. */
+/* Return the game's port number (0 to 3) for the claimed port.
+   Initially the numbers match. When the keyboard has its own port,
+   the first Start or A press at the title can swap two players so the
+   one who pressed it becomes player one. Presses during films do not
+   count. Scripts keep their own order. Other calls here take the
+   claimed port. */
 int PORT_HOST_CALL port_gamepad_seat(int port);
 /* every motor off: zeroes the speeds the game asked for in all four ports
    and at exit has the backend send them before the call returns.
@@ -140,22 +133,22 @@ void PORT_HOST_CALL port_gamepad_stop_rumble(void);
 /* The Linux event-device backend (gamepad_evdev.c). It starts with the
    game's XInitDevices, finds gamepads among the event devices
    ($HALO2_PORT_INPUT_DIR, default /dev/input; HALO2_PORT_GAMEPADS=0 turns
-   the search off), plugs each into a free port and follows its events.
-   port_evdev_attach hands it a stream that is already open (an event
-   device, or a pipe of the kernel's input events in a test): the port it
-   took, or -1 (no free port, or a bad stream; the stream stays the
-   caller's then). Once attached, the stream is the backend's: it closes it
-   when it ends, and the gamepad is taken out. HALO2_PORT_GAMEPAD_SWAP_XY=1
-   when a gamepad is attached swaps its BTN_X and BTN_Y, 0 leaves them;
-   unset, a PlayStation or Nintendo pad has them swapped, whose driver
-   names them by their place and not by their letter. A stream whose
-   device has a line in SDL's mapping format (HALO2_PORT_GAMEPAD_MAP and
-   the rest, gamepad_evdev.c) follows the line instead. A stream open for
-   writing whose device reports FF_RUMBLE gets the game's motor speeds as
-   a rumble effect; the kernel erases that effect when the stream is
-   closed, which ends the motors on every way out of the program, so
-   Linux needs no stop of its own for the ways that run no exit-time
-   function. */
+   the search off) and follows their events.
+
+   port_evdev_attach takes an open event device or a test pipe carrying
+   kernel input events. It returns the port number, or -2 if the backend
+   accepts the stream but has no port for it yet. A lone Joy-Con or a
+   possible duplicate can wait this way. Only -1 leaves the stream with
+   the caller. The backend closes an accepted stream when it ends.
+
+   Without a map, HALO2_PORT_GAMEPAD_SWAP_XY=1 swaps BTN_X and BTN_Y,
+   and 0 leaves them alone. The default swaps them on PlayStation and
+   Nintendo pads, whose drivers name buttons by position. A map supplied
+   by the player takes precedence (gamepad_evdev_maps.c).
+
+   A writable device with FF_RUMBLE receives the motor speeds as a rumble
+   effect. The kernel removes the effect when the stream closes, even if
+   the program ends without running its exit functions. */
 int PORT_HOST_CALL port_evdev_attach(int fd);
 
 /* The Windows backend (gamepad_windows.c; built only for Windows). It
@@ -171,11 +164,10 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
    port_windows_gamepad_library gives the name of the library in use, or
    NULL (none found, turned off, or not started yet). */
 const char *PORT_HOST_CALL port_windows_gamepad_library(void);
-/* every motor the backend has set going is sent a zero speed at once,
-   with no lock taken: for the ways out that run no exit-time function and
-   may come from a thread that holds one (the Windows start-up's crash
-   report and its time limit call it; port_gamepad_stop_rumble is the
-   exit-time way). Nothing when the backend has not loaded a library. */
+/* Try to stop the motors on a crash or timeout, when exit functions
+   may never run. For pads driven by their own reports, wait only briefly
+   for the sender's lock. The crashed thread may hold it.
+   Normal exit uses port_gamepad_stop_rumble. */
 void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
 
 /* The scripted gamepad (gamepad_script.c): with HALO2_PORT_GAMEPAD_SCRIPT
@@ -188,18 +180,12 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void);
    down and its up; a tap one, its release following the game's read), or
    -1 when the file cannot be read. */
 int PORT_HOST_CALL port_gamepad_script_check(const char *path);
-/* The port the scripted gamepad takes, for a source of input that must
-   know it before the script starts (the window claims a port at the
-   game's first frame, before XInitDevices): 0, the first port, while
-   HALO2_PORT_GAMEPAD_SCRIPT names a file that can be opened for reading
-   (the test the script's own read makes); -1 when the variable is unset
-   or empty, or the file cannot be opened, so that the script will plug
-   nothing in. Until XInitDevices starts the script the file is tested at
-   each call; from then on the answer is what the start gave (0 once the
-   script has read its file, even while an unplug step has the gamepad
-   out; -1 when it could not read it). port_gamepad_claim leaves this port
-   free, by the same call, and the window asks here too: a file that cannot
-   be opened leaves the first port to the window. Any thread. */
+/* The window asks which port to leave for the script before XInitDevices.
+   Until the script starts, each call returns 0 if the file named by
+   HALO2_PORT_GAMEPAD_SCRIPT opens for reading, otherwise -1.
+   Once the script tries to start, the result stays 0 if it read the file
+   and -1 if it failed. An unplug step does not change the result.
+   Any thread may call this. */
 int PORT_HOST_CALL port_gamepad_script_port(void);
 
 #ifdef __cplusplus
@@ -209,7 +195,8 @@ int PORT_HOST_CALL port_gamepad_script_port(void);
 /* the digits of a map line's GUID that have a pad's maker and model, as the
    log names them for a player who looks for the line in a list */
 #define PORT_MAP_DIGITS "%02x%02x0000%02x%02x"
-#define PORT_MAP_DIGITS_OF(maker, model) (unsigned)(maker) & 0xff, (unsigned)(maker) >> 8 & 0xff, (unsigned)(model) & 0xff, \
-	(unsigned)(model) >> 8 & 0xff
+#define PORT_MAP_DIGITS_OF(maker, model) \
+	(unsigned)(maker) & 0xff, (unsigned)(maker) >> 8 & 0xff, \
+	(unsigned)(model) & 0xff, (unsigned)(model) >> 8 & 0xff
 
 #endif

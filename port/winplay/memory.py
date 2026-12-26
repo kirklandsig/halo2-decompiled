@@ -1,12 +1,13 @@
-"""port/winplay/memory.py: values read from the going game's memory.
+"""Read values from the running game without stopping it.
 
-The Watcher finds the run's process that holds the image and reads it through /proc, which the system lets the process's
-parent do; the program is never stopped. What it reads is named by a watch's spec: a global of the image's map, steps from
-there, and the kind of the value, such as
+Watcher finds the process that holds the image and reads its memory through /proc.
+A watch spec names a global in the symbol map, a sequence of address steps and a value type. For example,
 
     g_player_records->0x44->0x2c:unit
 
-A step "->N" reads a pointer and adds N, "+N" adds N, and the four record steps go from a handle to its record in a table."""
+"->N" follows a pointer and adds N. "+N" adds N directly.
+The other steps read a handle, find the corresponding record and add N to the resulting address.
+"@N" selects object data, "#N" an object header, "%N" a device group and "!N" tag data."""
 
 import os
 import re
@@ -17,8 +18,9 @@ from winplay.image import IMAGE_BASE, image_header, read_map, symbol_address
 WATCH_SPEC_RE = re.compile(r"^(\w+)((?:(?:->|[+@#%!])(?:0x[0-9a-fA-F]+|\d+))*)(?::(\w+))?$")
 WATCH_STEP_RE = re.compile(r"(->|[+@#%!])(0x[0-9a-fA-F]+|\d+)")
 UNIT_HEADERS = "g_object_headers"
-# a record step: (the table's global, whether that points to a pool, whose data is at +0x44, or is the table's own address, the
-# record's size, where in the record the address the step goes to is held; None: it goes to the record itself)
+# Each entry gives (global, uses pool, record size, pointer offset).
+# For a pool, follow its data pointer at POOL_DATA to find the table.
+# A pointer offset of None selects the record itself. Otherwise follow the pointer at that offset.
 WATCH_RECORDS = {"@": (UNIT_HEADERS, True, 12, 8), "#": (UNIT_HEADERS, True, 12, None),
                  "%": ("g_device_groups", True, 12, None), "!": ("g_tag_instances", False, 16, 8)}
 # the kinds of value; "unit" is an object's handle, and its value that object's centre
@@ -34,9 +36,8 @@ WATCH_ALIASES = {"camera": ("g_render_view_storage:f32x3", "g_render_view_storag
 NAMED_OBJECTS, NAMED_MOST = "g_object_indices_by_name", 0x280
 OWN_NAMES = tuple(sorted(set(w[0] for w in WATCH_RECORDS.values()))) + (
     NAMED_OBJECTS, "g_globals_tag", "g_input_gamepad_globals", "g_player_control_globals")
-# the object headers: a pool with its count, the highest index in use and its data at these places, 12 bytes an object with its
-# identifier first, its type and the object's address; an object's centre
-POOL_COUNT, POOL_HIGHEST, POOL_DATA = 0x20, 0x38, 0x44
+# Offsets in s_record_pool (include/data_array.h). No slot at or above the high-water index is in use.
+POOL_CAPACITY, POOL_HIGH_WATER, POOL_DATA = 0x20, 0x38, 0x44
 HEADER_SIZE, HEADER_TYPE, UNIT_CENTRE = 12, 3, 0x30
 OBJECT_UNIT_TYPES = (0, 1)      # a biped and a vehicle
 OBJECT_MOST = 4096
@@ -57,7 +58,8 @@ def short16(value):
 
 
 def watch_specs(specs):
-    """(the specs, aliases expanded: [(spec, global, [(step, offset)], kind)], those not understood)"""
+    """Expand aliases and return (parsed specs, rejected inputs).
+    Each parsed spec is (text, global, [(step, offset)], kind). The default kind is u32."""
     got, bad = [], []
     for raw in specs:
         for spec in WATCH_ALIASES.get(raw.strip(), (raw.strip(),)):
@@ -101,7 +103,7 @@ def mapped_bases(pid, image):
 
 
 class Watcher:
-    """The run's process. SPECS are read every EVERY seconds into samples; all else is read when it is asked for."""
+    """Read the game's memory on demand and sample SPECS at intervals of EVERY seconds."""
 
     def __init__(self, image, map_file, specs, every=WATCH_EVERY):
         self.image, self.every = image, every
@@ -168,7 +170,7 @@ class Watcher:
             self.mem = None
 
     def where(self):
-        """Where the process and its globals were, for the report."""
+        """Report whether the process was found, its loaded image base and the globals' map addresses."""
         return {"pid found": self.pid is not None, "image base": None if self.base is None else "0x%x" % self.base,
                 "addresses": dict((n, None if a is None else "0x%x" % a) for n, a in self.addresses.items())}
 
@@ -193,8 +195,8 @@ class Watcher:
         return struct.unpack("<I", raw)[0] if raw else 0
 
     def chase(self, name, *offsets):
-        """The address come to from the global NAME by reading a pointer and adding an offset, once for each of OFFSETS; None
-        where a pointer is null."""
+        """Start at the loaded address of global NAME. For each offset, follow a pointer and add the offset.
+        Return the final address, or None if the global is missing or a pointer is null or unreadable."""
         address = self.addresses.get(name)
         if address is None or self.mem is None:
             return None
@@ -266,9 +268,9 @@ class Watcher:
         head = self._read(self.mem, pool, POOL_DATA + 4) if pool else None
         if head is None:
             return []
-        count, high, data = (struct.unpack_from(form, head, at)[0] for form, at in (
-            ("<i", POOL_COUNT), ("<i", POOL_HIGHEST), ("<I", POOL_DATA)))
-        n = max(0, min(count, high, most))
+        capacity, high_water, data = (struct.unpack_from(form, head, at)[0] for form, at in (
+            ("<i", POOL_CAPACITY), ("<i", POOL_HIGH_WATER), ("<I", POOL_DATA)))
+        n = max(0, min(capacity, high_water, most))
         rows = self._read(self.mem, data, HEADER_SIZE * n) if n and data else None
         got = []
         for i in range(n if rows else 0):

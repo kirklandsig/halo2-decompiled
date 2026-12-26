@@ -1,20 +1,22 @@
-/* port/compat/msvc_runtime_test.cpp: a check of the port's C runtime as the game reaches it, compiled like a game file
-   and linked with msvc_runtime.c and the system's C library. It prints each check that fails and ends with a status
-   other than 0 if any does. msvc_runtime_test.py builds and starts it. The checks of text and of qsort are in
-   msvc_runtime_test_text.h and msvc_runtime_test_sort.h.
+/* Test the port's C runtime from a caller compiled like the game.
+   msvc_runtime_test.py builds this program and checks the output.
+   The ordinary run prints each failed check and returns a nonzero
+   status if any fail. Text and sorting have separate test headers.
 
-   PORT_RUNTIME_TEST in the environment chooses another mode. In each the runtime has to write a message, which
-   msvc_runtime_test.py reads:
+   PORT_RUNTIME_TEST selects one of four other runs. The Python driver
+   checks the runtime's messages and the program's exit status.
 
-   delete-pool-object   deletes an object that lies in a pool: the runtime stops the program
-   assume-stop          reaches an __assume(0), with HALO2_PORT_ASSUME_STOP=1: it stops there
-   type-checks          in a build with HALO2_PORT_TYPE_CHECKS=1,float,stack: bools that hold 2 and 3, functions called
-                        through a pointer of another type, floats that 32 bits cannot hold. Each place is told once,
-                        and the program goes on as it does without the checks
-   stack-check          in the same build: writes past a variable of its own, and the program stops
+   delete-pool-object   Stop on an attempt to delete an object in a pool.
+   assume-stop          Stop at __assume(0) with HALO2_PORT_ASSUME_STOP=1.
+   type-checks          Report invalid bools, calls through incompatible
+                        function pointers and float conversions that give
+                        different integers. Continue after each report.
+   stack-check          Stop on a write past a local variable.
 
-   Only names the game itself uses are called, but for the few the test needs, which it declares below: the runtime's
-   own questions about a block and about its reports, the stand-in for the platform's path mapping, and getenv. */
+   The last two runs need HALO2_PORT_TYPE_CHECKS=1,float,stack at compile time.
+
+   The test also declares getenv, a substitute for the platform's path
+   mapping and functions that query the runtime's heap and report counts. */
 
 #include <string.h>
 #include <stdlib.h>
@@ -81,10 +83,9 @@ struct constructed
 	constructed() : value(42) {}
 };
 
-/* Is this build's operator delete the runtime's? It is where the compiler
-   names the allocation functions as Microsoft's compiler does (clang's
-   msvc targets, which define _MSC_VER); a GCC or clang linux build calls
-   the host C++ library's instead, and the runtime's are not in its link. */
+/* Clang's msvc targets use the Microsoft names for new and delete,
+   which the runtime defines. GCC and clang's linux target call the
+   host C++ library's operators. Only test ownership in the first case. */
 #if defined(_MSC_VER)
 #define PORT_TEST_RUNTIME_HEAP 1
 /* the runtime's own question: did operator new hand this address out, and
@@ -117,11 +118,10 @@ static int delete_pool_object(void)
 	return 1;
 }
 
-/* __assume(0) as the game writes it, reached (msvc.h). Microsoft's compiler
-   leaves out the test for "none of the cases", so the console runs one of
-   them; the port reports the place and goes on with the next statement. The
-   second form is src/contrail_rendering.cpp's: the default stands before a case
-   and falls into it. */
+/* When the game reaches __assume(0), the port reports the location
+   and continues with the next statement (msvc.h). Test both positions
+   of the default label. The first switch ends there. The second falls
+   through to case 1. */
 extern "C" int __cdecl port_assume_places(void) PORT_RUNTIME(assume_places);
 
 static int assume_after_cases(int value)
@@ -225,10 +225,10 @@ static int reach_assume(void)
 	return 1;
 }
 
-/* the fourth mode: what clang's checks of a bool's value and of a call's
-   type report (HALO2_PORT_TYPE_CHECKS). Microsoft's compiler takes a bool
-   that holds 2 for true, clang, which tests the lowest bit, for false; and
-   a pointer handed on as a bool keeps its 4 bytes only on the console. */
+/* In type-checks mode, record each bool read as one decimal digit.
+   The console treats 2 as true. Clang's low-bit test reads it as false.
+   One read site sees 5 and then 4, which warrant separate reports.
+   Also call two functions through a pointer with the wrong parameter type. */
 extern "C" int __cdecl port_bool_places(void) PORT_RUNTIME(bool_places);
 extern "C" int __cdecl port_call_types(void) PORT_RUNTIME(call_types);
 extern "C" int __cdecl port_cast_places(void) PORT_RUNTIME(cast_places);
@@ -271,9 +271,9 @@ static short __stdcall type_check_bool(long value, bool other)
 
 typedef short (__stdcall *t_type_check)(long value, bool other);
 
-/* a float that 32 bits cannot hold becomes another integer on the console's
-   x87 unit than here: reported once a place; one that they can hold is not,
-   whatever the type can */
+/* Report a cast once per location if the low bits of the console's
+   x87 result differ from those of the 32-bit conversion here.
+   Overflow of a smaller destination type alone gets no report. */
 static long type_check_long_of(float value)
 {
 	return (long)value;
@@ -327,9 +327,9 @@ static int reach_type_checks(void)
 	return 0;
 }
 
-/* A stand-in for the platform runtime's console path mapping, which the
-   runtime's fopen calls when it is linked (it is not a game name): the
-   console's d:\ is build/port/ here, and any other name stays as it is. */
+/* Test substitute for the path mapping used by the runtime's fopen.
+   Map d:\ and D:\ to build/port/ and change backslashes to forward
+   slashes in every path. Return -1 if the remaining path will not fit. */
 extern "C" int __cdecl port_host_path(const char *console_path, char *host_path, size_t size)
 {
 	const char *rest = console_path;
@@ -377,7 +377,7 @@ static void stack_check_fill(long volatile *longs, int count)
 static int stack_check_frame(int count)
 {
 	static void (*volatile fill)(long volatile *, int) = stack_check_fill;
-	stack_check_short result;
+	stack_check_short result = {};
 	fill((long volatile *)&result, count);
 	return result.value;
 }
@@ -385,22 +385,20 @@ static int stack_check_frame(int count)
 static int reach_stack_check(void)
 {
 	static int (*volatile frame)(int) = stack_check_frame;
-	printf("stack check: inside %d\n", frame(1) & 0);
+	printf("stack check: inside %d\n", frame(1));
 	fflush(0);
 	printf("stack check: the function returned %d\n", frame(4));
 	return 0;
 }
 
 #if defined(__ELF__) && defined(__i386__)
-/* The division helpers called as the game's code calls them, from a stack
-   that is 4-byte aligned only (an ELF host, where msvc_runtime.c defines
-   them). skewed_call calls FUNCTION, a standard call that takes two 8-byte
-   arguments, with its arguments 4 bytes past a 16-byte boundary, and
-   stores the address they start at in *STACK; it is a plain call itself.
-   No SSE fix-up is in this program, so a helper that took its arguments
-   for 16-byte aligned with an aligned move would end the test with a
-   fault here (msvc_runtime.c's PORT_DIVISION_READ). The helpers are named
-   by their own names, for their addresses alone. */
+/* The game guarantees only 4-byte stack alignment. skewed_call places
+   two 8-byte arguments 4 bytes past a 16-byte boundary, records their
+   starting address in *stack and returns the division helper's result.
+   The helper removes its arguments from the stack.
+   An aligned SSE load of both arguments would fault here because this
+   test has no SSE fix-up (see PORT_DIVISION_READ in msvc_runtime.c).
+   The four declarations below supply only the helpers' addresses. */
 extern "C" unsigned long long __cdecl skewed_call(void *function, unsigned long long first,
                                                   unsigned long long second, unsigned long *stack)
 	__asm__("port_test_skewed_call");
@@ -453,7 +451,8 @@ static void test_compiler_support(void)
 		long *array = new long[3];
 		constructed *object = new constructed;
 		CHECK(array && object && object->value == 42);
-		array[2] = 5;
+		if (array)
+			array[2] = 5;
 		delete[] array;
 		delete object;
 	}
@@ -471,7 +470,7 @@ static void test_block_owners(void)
 	constructed *object = new constructed;
 	void *array_address = array, *object_address = object;
 	CHECK(port_operator_new_owns(array) && port_operator_new_owns(object));
-	CHECK(!port_operator_new_owns(array + 1) && !port_operator_new_owns(pool + 4) &&
+	CHECK(array && !port_operator_new_owns(array + 1) && !port_operator_new_owns(pool + 4) &&
 	      !port_operator_new_owns(&on_stack) && !port_operator_new_owns(0));
 	delete[] array;
 	delete object;
@@ -516,15 +515,19 @@ static void test_many_blocks(void)
 	CHECK(many_owned() == 0);
 }
 
-/* a block that goes back to the C library past operator delete
-   stays noted; handed out again it is counted once, not once a
-   time (the table grew by such a count without end) */
+/* A direct call to free leaves the address in the ownership table.
+   If new hands out the same address again, the table should still
+   count it only once. */
 static void test_blocks_freed_past_delete(void)
 {
 	size_t before = port_operator_new_blocks(), kinds = 0;
 	for (long i = 0; i < 2000; i++) {
 		long k = 0;
 		many[i] = new constructed;
+		if (!many[i]) {
+			CHECK(many[i]);
+			return;
+		}
 		while (k < i && many[k] != many[i])
 			k++;
 		kinds += k == i;
@@ -651,10 +654,12 @@ static void test_mathematics(void)
 	CHECK(fabs(log(10.0) - 2.302585092994046) < 1e-15 && fabs(log10(1000.0) - 3.0) < 1e-15 && log(1.0) == 0.0);
 	CHECK(fabs(asin(0.5) - 0.5235987755982989) < 3e-16 && fabs(acos(0.5) - 1.0471975511965979) < 5e-16);
 	{
-		/* (stored, since the float unit has more digits than a double) */
-		double volatile ends[7] = {asin(1.0), asin(-1.0), asin(0.0), acos(1.0), acos(-1.0), acos(0.0), atan2(-0.0, -1.0)};
+		/* Store the results to round them to double precision before comparing. */
+		double volatile ends[7] = {asin(1.0), asin(-1.0), asin(0.0),
+		                           acos(1.0), acos(-1.0), acos(0.0), atan2(-0.0, -1.0)};
 		CHECK(ends[0] == 1.5707963267948966 && ends[1] == -1.5707963267948966 && ends[2] == 0.0);
-		CHECK(ends[3] == 0.0 && ends[4] == 3.141592653589793 && ends[5] == 1.5707963267948966 && ends[6] == -3.141592653589793);
+		CHECK(ends[3] == 0.0 && ends[4] == 3.141592653589793 &&
+		      ends[5] == 1.5707963267948966 && ends[6] == -3.141592653589793);
 	}
 	CHECK(fabs(atan2(1.0, -1.0) - 2.356194490192345) < 1e-15 && fabs(atan2(-1.0, -1.0) + 2.356194490192345) < 1e-15);
 	CHECK(atan2(0.0, 1.0) == 0.0 && atan2(1.0, 0.0) > 1.57 && atan2(-1.0, 0.0) < -1.57);
@@ -755,6 +760,8 @@ static void test_placement_new(void)
 {
 	long *block = (long *)calloc(4, sizeof(long));
 	CHECK(block && block[3] == 0);
+	if (!block)
+		return;
 	constructed *object = new (block) constructed;
 	CHECK(object->value == 42 && block[0] == 42);
 	free(block);
@@ -767,12 +774,12 @@ static void test_files(void)
 	CHECK(file != 0);
 	if (file) {
 		CHECK(fwrite("data", 1, 4, file) == 4);
-		fclose(file);
+		CHECK(fclose(file) == 0);
 		file = fopen("build/port/msvc_runtime_test.tmp", "rb");
 		CHECK(file && fseek(file, 1, 0) == 0 && ftell(file) == 1 && fread(text, 1, 3, file) == 3 &&
 		      !strncmp(text, "ata", 3));
 		if (file)
-			fclose(file);
+			CHECK(fclose(file) == 0);
 	}
 }
 
@@ -787,8 +794,8 @@ static void test_launch_file(void)
 	CHECK(file != 0);
 	if (file) {
 		const char *lines = "first\r\nsecond\r\nscript_name\r\n";
-		fwrite(lines, 1, strlen(lines), file);
-		fclose(file);
+		CHECK(fwrite(lines, 1, strlen(lines), file) == strlen(lines));
+		CHECK(fclose(file) == 0);
 		char name[256];
 		int read = 0;
 		file = fopen("d:\\msvc_runtime_launch.tmp", "r");
@@ -800,7 +807,7 @@ static void test_launch_file(void)
 					*end = 0;
 				read = 1;
 			}
-			fclose(file);
+			CHECK(fclose(file) == 0);
 		}
 		CHECK(read && !strcmp(name, "script_name"));
 	}
@@ -856,7 +863,8 @@ static void test_assume(void)
 }
 
 #if defined(__clang__)
-/* the other three forms clang's optimiser takes for impossible */
+/* Check a null this pointer, access through different types, signed
+   overflow and a vector load off a 16-byte boundary. */
 static void test_optimiser_forms(void)
 {
 	{

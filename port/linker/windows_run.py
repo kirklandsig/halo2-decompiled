@@ -1,12 +1,11 @@
 """--windows-run: the Windows program under Wine, and how it ended."""
 
-import bisect
 import os
 import shutil
 import time
 
-from .common import plural, write_table
-from .names import MS_DATA_RE, demangle_all
+from .common import write_table
+from .names import MS_DATA_RE
 from .objects import STRONG_TYPES, WEAK_TYPES
 from .progress import progress_summary
 from .run_files import (
@@ -22,12 +21,11 @@ from .scripts import script_bodies
 from .streams import FileLines, say_data_line
 from .watches import watch_file_of
 from .windows_objects import (
-    WINDOWS_BASE, WINDOWS_GLOBAL_FLOOR, WINDOWS_PORT_OBJECTS, follows_call, pe_reader, windows_elf_name, windows_map,
-    windows_where
+    WINDOWS_BASE, WINDOWS_GLOBAL_FLOOR, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
 )
 from .windows_places import (
-    WINDOWS_CRASH_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING, WindowsPlaceRequests, windows_exception_words,
-    windows_request_lists, windows_thread_places
+    WINDOWS_CRASH_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING, WindowsPlaceRequests,
+    windows_exception_words, windows_request_lists, windows_thread_places
 )
 from .windows_samples import WindowsProgressReader, WindowsSampler, windows_progress_fields
 from .windows_stand_ins import WINDOWS_MISSING_RE, windows_standins_text
@@ -129,17 +127,9 @@ class WindowsRun:
         self.title = "  windows run (%s, %d stand-ins: %d functions, %d globals)" % (
             self.program.name, len(functions) + len(variables), len(functions), len(variables))
         self.map = self.program.with_suffix(".map")
-        self.places = windows_map(self.map)[0]
-        self.keys = [at for at, _ in self.places]
-        self.plain = dict(self.windows.plain)
+        rows, owner = windows_map(self.map)
+        self.code = WindowsCode(rows, 0, self.program, owner)
         return None
-
-    def name_of(self, at):
-        """An address of the program in words, its name read as a person writes it."""
-        i = bisect.bisect_right(self.keys, at)
-        if i and self.places[i - 1][1] not in self.plain:
-            self.plain.update(demangle_all([self.places[i - 1][1]]))
-        return windows_where(self.places, self.keys, self.plain, at)
 
     # ---- the run
 
@@ -159,8 +149,8 @@ class WindowsRun:
     def reader_of(self, env):
         """What is read from the program while it runs: the devices' counters, and --sample's samples."""
         args = self.args
-        self.fields, self.unread = windows_progress_fields(self.windows.probe, self.out, self.places)
-        counter = next((at for at, name in self.places if name == "_" + WORK_COUNTER), None)
+        self.fields, self.unread = windows_progress_fields(self.windows.probe, self.out, self.code.rows)
+        counter = next((at for at, name in self.code.rows if name == "_" + WORK_COUNTER), None)
         if counter is not None:
             self.fields.append((WORK_LABEL, counter, "<I"))
         self.sampler = WindowsSampler(self.map, args.sample, self.picture, args.watch, script_bodies(args), self.requests,
@@ -257,33 +247,30 @@ class WindowsRun:
                   windows_run_log(self.text, self.errors, self.wine_errors))
         return cut
 
+    def place(self, address, base):
+        """An address of the run in words. base: where the program lay."""
+        self.code.delta = base - WINDOWS_BASE
+        return self.code.place(address) or "0x%08x, outside the image" % address
+
     def say_missing(self, m):
-        caller = self.name_of(int(m.group(4), 16) - int(m.group(5), 16) + WINDOWS_BASE - 1)
+        caller = self.place(int(m.group(4), 16) - 1, int(m.group(5), 16))
         self.row("missing", *m.group(1, 2, 3), caller)
         return "stopped at the first missing function: %s (%s), called from %s" % (*m.group(2, 1), caller)
 
     def say_crash(self, m):
-        """The start-up's crash report. Of the stack's words that lie in the program only those count that come just after a
-        call: the others are data, or stale."""
-        base, size = int(m.group(3), 16), 0x4000000
-        at = int(m.group(2), 16) - base + WINDOWS_BASE
-        words, code = windows_exception_words(m.group(1)), pe_reader(self.program)
-        stacked = [int(w, 16) - base + WINDOWS_BASE for w in (m.group(6) or "").split()[:16] if 0 <= int(w, 16) - base < size]
-        callers = [a for a in stacked if code is None or follows_call(code(a - WINDOWS_BASE - 7, 7))]
-        said = "crashed (exception 0x%s%s) %s%s" % (
-            m.group(1), ", " + words if words else "", "in " + self.name_of(at) if 0 <= at - WINDOWS_BASE < size else
-            "at 0x%s, outside the image" % m.group(2), ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
+        """The start-up's crash report: its line, and the list of threads behind it, which begins with the one that crashed and
+        has more of its stack."""
+        at, base, words = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
+        thread = WINDOWS_PLACE_RE.search(self.both, m.end())
+        stack = thread.group(7) if thread and thread.group(3) == m.group(2) else m.group(6)
+        said = "crashed (exception 0x%s%s) at %s%s" % (
+            m.group(1), ", " + words if words else "", self.place(at, base), ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
         self.row("crash", m.group(1), said)
-        for a in callers:
-            self.row("stack", "", self.name_of(a - 1))
-        if callers:
-            said += "; the image's return addresses on its stack: " + ", ".join(self.name_of(a - 1) for a in callers[:4])
-        others = len(stacked) - len(callers)
-        if others:
-            said += " (%d other word%s in the image's range left out: no call just before %s)" % (
-                others, plural(others), plural(others, "it", "them"))
-            self.row("stack", "left out", "%d words in the image's range with no call just before them" % others)
-        return said
+        callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_among(
+            [int(word, 16) for word in (stack or "").split()], at)]
+        for caller in callers:
+            self.row("stack", "", caller)
+        return said + ("; called from (innermost first): " + " <- ".join(callers[:4]) if callers else "")
 
     def say_end(self):
         """What ended the run."""
@@ -318,7 +305,7 @@ class WindowsRun:
         if cut:
             self.row("log", "cut", cut, "run.log")
             self.notes.append(cut)
-        rows, words = windows_thread_places(self.errors, self.places, self.keys, self.plain, pe_reader(self.program))
+        rows, words = windows_thread_places(self.errors, self.code)
         self.rows += rows
         self.notes += [words] if words else []
 

@@ -6,8 +6,8 @@
 #ifndef PORT_RECIPROCAL_H
 #define PORT_RECIPROCAL_H
 
-/* the result's 12 bits of fraction, by the argument's top 10, for an odd and
-   for an even exponent field */
+/* Row 0 is for odd exponent fields, row 1 for even.
+   The top 10 input fraction bits select the column. */
 static const unsigned short port_reciprocal_root_table[2][1024] =
 {
 	{
@@ -144,7 +144,7 @@ static const unsigned short port_reciprocal_root_table[2][1024] =
 	}
 };
 
-/* the result's 12 bits of fraction, by the argument's top 11 */
+/* Index by the top 11 input fraction bits. */
 static const unsigned short port_reciprocal_table[2048] =
 {
 	4094, 4090, 4086, 4082, 4078, 4074, 4070, 4066, 4062, 4058, 4054, 4050, 4046, 4042, 4038, 4034,
@@ -292,7 +292,8 @@ static inline float port_reciprocal_real(unsigned int bits)
 }
 
 /* Both instructions quiet NaNs and treat subnormal inputs as signed
-   zeros. A negative nonzero input has no real reciprocal root. */
+   zeros. The reciprocal square root of a negative normal number or
+   negative infinity is a quiet NaN. */
 static inline float port_reciprocal_root(float x)
 {
 	unsigned int bits = port_reciprocal_bits(x);
@@ -309,6 +310,8 @@ static inline float port_reciprocal_root(float x)
 	if (bits >> 31)
 		return port_reciprocal_real(0xffc00000);
 
+	/* With a bias of 127, the result's exponent field is
+	   126 - floor((exponent - 127) / 2). The table handles the parity. */
 	return port_reciprocal_real(((380 - exponent) >> 1) << 23 |
 		(unsigned int)port_reciprocal_root_table[!(exponent & 1)][fraction >> 13] << 11);
 }
@@ -326,6 +329,8 @@ static inline float port_reciprocal(float x)
 	if (exponent >= 253)
 		return port_reciprocal_real(sign); /* flush a subnormal result to zero */
 
+	/* The table estimates twice the reciprocal of the significand.
+	   Subtract one from the biased reciprocal exponent, giving 2 * 127 - 1 - exponent. */
 	return port_reciprocal_real(sign | (253 - exponent) << 23 |
 		(unsigned int)port_reciprocal_table[fraction >> 12] << 11);
 }

@@ -1,83 +1,71 @@
 /* port/online/menu_pad.c: up to four gamepads that a script outside the
-   program presses while the program runs, for menu_run.py's runs of the whole game
-   through its menus. The runtime's scripted gamepad
-   (port/runtime/gamepad_script.c) reads its whole script at the start, so
-   its presses come at fixed times; a copy that the host's load slows down
-   then gets a press before its screen is there. Here the presses come when
-   the script outside decides, from what the copy shows.
+   program presses while the program runs. menu_run.py drives the whole game
+   through its menus with them. Each press comes when the script decides, from
+   what the copy shows; the runtime's scripted gamepad
+   (port/runtime/gamepad_script.c) reads its whole script at the start, so a copy
+   that the host's load slows down can get a press before its screen is there.
+   Without the setting PORT_ONLINE_MENU_PAD this file does nothing.
 
-   With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into
-   the runtime's first free port at the start and reads the lines added to
-   the file from then on (the file may not exist yet; it is read again
-   every 50 ms), each one press:
-
-       pad N plug             the gamepads 2 to N (4 at the most) are plugged
-                              in, each into the next free port, as a guest's
-                              gamepad is
-       pad N LINE             any of the lines below but "end", on gamepad N,
-                              which is plugged in first when it is not in yet;
-                              without "pad N" a line is the first gamepad's
+   With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into the
+   runtime's first free port at the start and reads the lines added to the file
+   from then on, every 50 ms. The file may not exist yet. Each line is one
+   press, and they are made one after another, in the file's order, whichever
+   gamepad each is on:
 
        press BUTTON HOLD      down at once, up HOLD seconds later
        tap BUTTON             down for one of the game's reads of the
                               gamepad (two for an analog button), then up
                               for one more before the next line
-       tap BUTTON BUTTON ...  (up to four) each down in turn
-                              for its reads, the next one going down at
-                              the very read the one before it is let go;
-                              then up for one more read
+       tap BUTTON BUTTON ...  (up to four) each down in turn for its reads,
+                              the next one going down at the very read the
+                              one before it is let go; then up for one more
        steer READS [BUTTON ...] [left X Y] [right X Y]
-                              the whole gamepad at once, for a
-                              player in a map: the buttons named are down
-                              and the sticks stand at X and Y (-1 to 1, up
-                              and right positive) from the game's next read
-                              for READS of its reads, then everything is
-                              let go. The line does not wait: the next
-                              steer line takes its place at once, so a
-                              script that steers a player from what the
-                              copy's memory shows can write one a frame,
-                              and a player whose script stops writing
-                              stands still
-       end                    the program ends itself, the way
-                              the host's Ctrl+C ends it (the runtime's
-                              port_host_interrupt): for a copy that the
-                              script outside must not signal (a Windows
-                              program under Wine)
+                              the whole gamepad at once, for a player in a
+                              map: from the game's next read the buttons named
+                              are down and the sticks stand at X and Y (-1 to
+                              1, up and right positive) for READS of its
+                              reads, then everything is let go. The line does
+                              not wait: the next steer line takes its place at
+                              once. So a script that steers a player from what
+                              the copy's memory shows can write one a frame,
+                              and a player whose script stops writing stands
+                              still
+       end                    the program ends itself, the way the host's
+                              Ctrl+C ends it (the runtime's
+                              port_host_interrupt): for a copy that the script
+                              must not signal (a Windows program under Wine)
 
-   A tap is for a list. The game's menus take a held dpad direction again
-   once it has been down 250 ms (controller_button_is_repeating), so on a slow
-   copy a hold of 0.8 s moved two or three items, and a list that wraps round
-   then ends on an item that looks like a lost move. A tap of two buttons is for
-   a move and a choice together: the system link browser takes its focus back to
-   the first item whenever its list of games changes, which at slow frames often
-   came in the three reads between a dpad tap and the A tap of the next line. A
-   tap counts the game's reads through the runtime's before-read call (the hook
-   a backend uses that reads its devices when asked), so it is taken only with
-   HALO2_PORT_GAMEPADS=0, where no device backend needs that call; otherwise, or
-   when the game does not read the gamepad for 30 s, a tap is a 0.1 s press.
-   With HALO2_PORT_GAMEPADS=0 the reads are counted from the start
-   (menu_pad_reads; menu_run.py reads it for the copy's frame times).
+       pad N LINE             any of the lines above but "end", on gamepad N, 1
+                              to 4; without "pad N" a line is the first
+                              gamepad's
+       pad N plug             plugs it in and presses nothing. A gamepad is
+                              plugged in by its first line too, and those
+                              before it first, each into the next free port, as
+                              a guest's gamepad is
 
-   BUTTON is one of the game's own button names (its text parser's list,
-   the order the runtime's input follows): a-button, b-button, x-button,
-   y-button, black-button, white-button, left-trigger, right-trigger
-   (analog, pressed fully), dpad-up, dpad-down, dpad-left, dpad-right,
-   start-button, back-button, left-thumb, right-thumb (digital). Presses
-   are made one after another, in the file's order, whichever gamepad each
-   is on; a press or a tap ends a steer line that its gamepad still holds. A
-   steer line needs the count of the game's reads, as a tap does
-   (HALO2_PORT_GAMEPADS=0); without it the line is reported once and left out.
-   Each press and release is written to the standard error as "port online: pad:
-   ..." with its time from the start. A line that does not read whole is
-   reported and left out. Without the variable it does nothing.
+   BUTTON is one of the names in menu_pad_buttons below. A press or a tap ends a
+   steer line that its gamepad still holds. Each press and release is written to
+   the standard error as "port online: pad: ..." with its time from the start,
+   and a line that does not read whole is reported and left out.
 
-   Host code, through the runtime's backend calls
-   (port/runtime/host_input.h), as a host input device would press them.
-   The thread is one this file starts itself, so its first call is the
-   runtime's port_host_fault_stack (port/runtime/host_faults.h): on Linux
-   that gives it an alternate signal stack, so a stack overflow on it is
-   reported as on the game's threads; on Windows the host layer's thread
-   start keeps the room already. */
+   Why there are taps. The game's menus take a held dpad direction again once it
+   has been down 250 ms (controller_button_is_repeating). On a slow copy a hold
+   of 0.8 s moved two or three items, and a list that wraps round then ends on
+   an item that looks like a lost move. A tap of two buttons is for a move and a
+   choice together: the system link browser takes its focus back to the first
+   item whenever its list of games changes, which at slow frames often came
+   between a tap of the dpad and one of A in the next line.
+
+   How the reads are counted. The runtime calls menu_pad_before_read before each
+   of the game's reads. That is the hook of a backend that reads its devices when
+   asked, so taps and steer lines need HALO2_PORT_GAMEPADS=0, where no such
+   backend runs. Otherwise a tap is a press of 0.1 s, as it is when the game does
+   not read the gamepad for 30 s, and a steer line is reported once and left out.
+   With the setting the reads are counted from the start (menu_pad_reads;
+   menu_run.py reads it for the copy's frame times).
+
+   Host code, through the runtime's backend calls (port/runtime/host_input.h),
+   as a host input device would press the buttons. */
 
 #ifndef _WIN32
 #define _GNU_SOURCE
@@ -96,7 +84,7 @@
 #define MENU_PAD_POLL_SECONDS 0.05
 #define MENU_PAD_STEER_POLL_SECONDS 0.01 /* while steer lines come: a line is read before the next frame */
 #define MENU_PAD_STEER_REST 2.0          /* so long after the last of them */
-#define MENU_PAD_LINE 256
+#define MENU_PAD_LINE 256      /* room for a line, its end included */
 #define MENU_PAD_TAP_WAIT 30.0 /* seconds a tap waits for the game's reads */
 
 struct menu_pad_button
@@ -171,15 +159,16 @@ struct menu_pad
 	struct menu_pad_steer_state steer;
 	int steer_new;     /* a line not taken up yet */
 	int steer_left;    /* reads it is held for still */
-	double steer_last; /* when the last line was read */
+	double steer_last; /* when the last steer line was read */
 	unsigned long steers; /* how many were */
 };
 static struct menu_pad menu_pads[MENU_PADS] = {{.port = -1}, {.port = -1}, {.port = -1}, {.port = -1}};
 static pthread_mutex_t menu_pad_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile unsigned long menu_pad_reads; /* the game's reads of the first gamepad: its frames */
 static double menu_pad_steer_last = -1e9;     /* when the last steer line of any gamepad was read */
-static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot */
+static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot; 0: not asked yet */
 
+/* one button down, or everything up */
 static void menu_pad_set(int port, const struct menu_pad_button *button, int down)
 {
 	unsigned char analog[8];
@@ -201,8 +190,8 @@ static int menu_pad_reads_of(const struct menu_pad_button *button)
 	return button->analog >= 0 ? 2 : 1;
 }
 
-/* the game's thread, before a read: the newest steer line set, or let go
-   once it has been held for its reads */
+/* on the game's thread, before a read: the newest steer line is set, or let
+   go once it has been held for its reads */
 static void menu_pad_steer_read(struct menu_pad *pad)
 {
 	static const unsigned char none[8];
@@ -498,13 +487,15 @@ static int menu_pad_plug(int last)
 		if (menu_pad_taps_counted())
 			port_gamepad_backend_calls(menu_pad_before_read, 0);
 		int port = port_gamepad_claim();
+		if (port < 0)
+		{
+			fprintf(stderr, "port online: pad: %sno port is free for the gamepad at %.2f s\n", menu_pad_who(&menu_pads[i]), menu_pad_now());
+			return 0;
+		}
 		pthread_mutex_lock(&menu_pad_lock);
 		menu_pads[i].port = port;
 		pthread_mutex_unlock(&menu_pad_lock);
-		fprintf(stderr, "port online: pad: %splugged into port %d at %.2f s\n", menu_pad_who(&menu_pads[i]),
-			menu_pads[i].port, menu_pad_now());
-		if (menu_pads[i].port < 0)
-			return 0;
+		fprintf(stderr, "port online: pad: %splugged into port %d at %.2f s\n", menu_pad_who(&menu_pads[i]), port, menu_pad_now());
 	}
 	return 1;
 }
@@ -569,7 +560,7 @@ static int menu_pad_whole_line(char *line)
 			return 0;
 		pad = &menu_pads[word[0] - '1'];
 		if (!menu_pad_plug(word[0] - '1'))
-			return 1;               /* which that has told of */
+			return 1;               /* menu_pad_plug has told of it */
 		word = menu_pad_word(&words);
 		if (word && strcmp(word, "plug") == 0)
 			return !menu_pad_word(&words);
@@ -588,6 +579,7 @@ static int menu_pad_whole_line(char *line)
 	return strcmp(word, "press") == 0 && menu_pad_press_line(pad, &words);
 }
 
+/* a line as it was read, its end included; one that is left out is told of */
 static void menu_pad_line(char *line)
 {
 	char whole[MENU_PAD_LINE];
@@ -597,13 +589,17 @@ static void menu_pad_line(char *line)
 		fprintf(stderr, "port online: pad: line left out: %s\n", whole);
 }
 
+/* reads the file's new lines, again and again, and makes each press before the next */
 static void *menu_pad_thread(void *unused)
 {
 	long offset = 0;
 	char line[MENU_PAD_LINE];
-	int longer = 0;
+	int longer = 0;             /* in the middle of a line that is too long */
 	(void)unused;
-	port_host_fault_stack(); /* first of all: a stack overflow here is reported too */
+	/* The first call of a thread of its own: on Linux it gives the thread a
+	   signal stack, so that a stack overflow on it is reported as on the
+	   game's threads. On Windows the runtime's thread start sees to that */
+	port_host_fault_stack();
 	if (!menu_pad_plug(0))
 		return 0;
 	for (;;)

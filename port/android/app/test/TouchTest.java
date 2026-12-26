@@ -1,3 +1,5 @@
+// Exercise the touch layout and input without an Android display.
+// Simulate timed drags and check the pad snapshots the game reads.
 package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;
@@ -88,35 +90,37 @@ final class TouchTest {
         touch.move(7, touch.places[A].x, touch.places[A].y);
         touch.move(0, 1920, 895);
         touch.sample(1f / 30);
-        int[] s = touch.snapshot(100);
-        assert s[10] == 32767 && s[11] > 9000 && s[12] > 9000;
-        assert s[3] == 255 && s[1] == 0;
+        int[] state = touch.snapshot(100);
+        assert state[10] == 32767 && state[11] > 9000 && state[12] > 9000;
+        assert state[3] == 255 && state[1] == 0;
         touch.up(7);
         touch.sample(1f / 30);
-        s = touch.snapshot(101);
-        assert s[3] == 0 && s[11] == 0 && s[12] == 0;
+        state = touch.snapshot(101);
+        assert state[3] == 0 && state[11] == 0 && state[12] == 0;
         touch.move(21, 2000, 900);
-        s = touch.snapshot(102);
-        assert s[9] == 32767 && s[10] == 0;
+        state = touch.snapshot(102);
+        assert state[9] == 32767 && state[10] == 0;
         assert !touch.missing((1 << 21) | 1);
         assert touch.missing(1);
         touch.cancel();
 
         for (int i = 0; i < touch.places.length; i++)
             press(touch, i, i);
+        // Every control has an owner. Extra fingers must leave FIRE
+        // pressed without contributing to the drag.
         for (int id = touch.places.length; id < 32; id++) {
             press(touch, id, FIRE);
             touch.move(id, 500, 800);
             touch.up(id);
         }
         touch.sample(1f / 30);
-        s = touch.snapshot(100);
-        assert s[0] == 255 && s[8] == 255 && s[11] == 0;
+        state = touch.snapshot(100);
+        assert state[0] == 255 && state[8] == 255 && state[11] == 0;
         touch.move(FIRE, 500, 800);
         touch.move(MOVE, 50, 800);
         touch.sample(1f / 30);
-        s = touch.snapshot(101);
-        assert s[11] == -32768 && s[9] == -32768;
+        state = touch.snapshot(101);
+        assert state[11] == -32768 && state[9] == -32768;
         touch.move(LOOK, 300, 200);
         touch.cancel();
         touch.move(FIRE, 500, 900);
@@ -133,8 +137,8 @@ final class TouchTest {
             Place p = touch.places[trigger];
             touch.move(5, p.x - 10, p.y + 20);
             touch.sample(1f / 30);
-            int[] s = touch.snapshot(1);
-            assert s[trigger == FIRE ? 8 : 7] == 255 && s[11] < -9000 && s[12] < -9000;
+            int[] state = touch.snapshot(1);
+            assert state[trigger == FIRE ? 8 : 7] == 255 && state[11] < -9000 && state[12] < -9000;
             assert slots.connect(9, "one") == 0 && !slots.touch();
             assert !touch.needsSample(1) && Arrays.equals(touch.snapshot(1), neutral);
             assert slots.connect(10, "two") == 1;
@@ -148,8 +152,9 @@ final class TouchTest {
         System.out.println("PASS aim on either trigger, handoff mid-drag and player two stays put");
     }
 
-    // Undo the game's axial dead zone and integrate the base yaw rate
-    // at sensitivity 5. Feed 240 positions/s, including the lift.
+    // Return the turn in degrees for a drag at speed mm/s, sampled at hz.
+    // Feed 240 positions/s and lift before the last sample. Apply the game's
+    // dead zone and the 160 degrees/s base rate for sensitivity 5.
     private static double yaw(int hz, int frames, float speed) {
         Touch touch = phone();
         touch.down(2, 1850, 800, 0);
@@ -183,7 +188,8 @@ final class TouchTest {
             assert Math.abs(yaw(hz, hz, 40) - 2 * turn) < .01;
             assert Math.abs(yaw(hz, hz / 2, 2) - 2) < .01;
             assert Math.abs(yaw(hz, hz / 2, 120) - 80) < .01;
-            System.out.printf("PASS %d Hz, 20 mm in 0.5 s gives %.3f base degrees, slow drag, cap and stop%n", hz, turn);
+            System.out.printf("PASS %d Hz, 20 mm in 0.5 s gives %.3f base degrees, slow drag, cap and stop%n",
+                    hz, turn);
         }
     }
 }

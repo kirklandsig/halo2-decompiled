@@ -1,19 +1,18 @@
-/* port/graphics/merge_test.cpp: draws next to each other with the same state made as one (vulkan/like_draws.h's
-   port_vk_held_takes). A scene of many small quads, each blended over what is under it, so the order they are
-   drawn in shows. Between two draws the state stays as it is (two times in three), or one part of it changes:
-   the viewport, the texture, its filter, the pixel program's constant, the blend's factors, its constant
-   colour, the depth test, the stencil test and its reference, the colour write mask; or something else comes
-   between them: a clear of a small rectangle, of all channels or of some, a draw into each of two textures of
-   one size, or a draw a visibility test counts. Each scene is drawn with the merging and again with every draw
-   its own command: the two pictures, the two depth and stencil buffers, the textures' pixels and the tests'
-   counts must be the same, and the draws added to the one before them must be exactly those that follow a draw
-   of the same state (counted here as they are given), none with the merging off. Last, more textures than the
-   backend keeps images for, each read by one draw: the ones let go to make room must still be there for the
-   draws that read them; one picture of 96 squares whose texel reads all differ, for the shaders that hold those
-   as constants; one of small triangles whose texels change with the last bits of their edges; and how many
-   render passes the backend takes for clears, draws and textures that come in between, with what each left.
-   test.py runs it on the Vulkan backend and there with the backend's check, where the memory's twin of each
-   draw is the software path's own and each presented frame is compared. */
+/* port/graphics/merge_test.cpp: test when Vulkan can merge adjacent draws
+   (port_vk_held_takes in vulkan/like_draws.h) or keep a render pass open.
+   test.py also runs these tests with each presented frame checked against
+   the software path.
+
+     scene_both_ways        Draw blended quads with merging on and off. Vary
+                            the state and insert clears, target changes and
+                            visibility tests. Compare colours, depths, stencil
+                            values and visibility counts.
+     textures_let_go        Fill the texture cache and check that every draw
+                            can still read its texture.
+     squares_and_triangles  Vary texture sampling on squares and test how
+                            edge precision affects texel choice on tiny triangles.
+     clears_and_passes      Count render passes and check the results of clears,
+                            draws, visibility tests and texture uploads. */
 
 #include "test_drawing.h"
 
@@ -21,11 +20,18 @@ enum
 {
 	WIDTH = 640, HEIGHT = 480,
 	DRAWS = 1500, SCENES = 3,
-	PARTS = 10,          /* the parts of the state that change */
-	SMALL = 64           /* the texture drawn into */
+	SMALL = 64,          /* a side of the textures drawn into */
+	ADDED = 0x301008     /* what the pixel program adds to a texel's colour */
 };
 
-/* a quad of the window's places, blended by its colour's alpha */
+/* the parts of the state that change, each one of two values */
+enum
+{
+	PART_VIEWPORT, PART_TEXTURE, PART_FILTER, PART_PROGRAM, PART_BLEND, PART_BLEND_COLOUR, PART_DEPTH_TEST,
+	PART_STENCIL_VALUE, PART_STENCIL_TEST, PART_CHANNELS, PARTS
+};
+
+/* Draw a quad in window coordinates using the current blend state. */
 static void quad(float x0, float y0, float x1, float y1, float z, DWORD color)
 {
 	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
@@ -39,8 +45,8 @@ static void quad(float x0, float y0, float x1, float y1, float z, DWORD color)
 	D3DDevice_End();
 }
 
-/* a quad anywhere, some of it always inside both viewports (part 0), so
-   that every quad is drawn */
+/* a quad anywhere, some of it always inside both viewports, so that every
+   quad is drawn */
 static void random_quad(void)
 {
 	float const x = (float)(20 + next() % 510), y = (float)(10 + next() % 410);
@@ -50,21 +56,13 @@ static void random_quad(void)
 static D3DTexture *textures[2], *small_texture[2];
 static D3DSurface *small_level[2], *back, *depth;
 
-static void sampler_states(DWORD filter)
+/* the texture's stage: read with this filter, to its edges */
+static void read_with(DWORD filter)
 {
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 3);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 3);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAGFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, filter);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPFILTER, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MIPMAPLODBIAS, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_MAXMIPLEVEL, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_COLORSIGN, 0);
-	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
+	stage_states(filter, D3DTADDRESS_CLAMP);
 }
 
-/* the state's parts, each 0 or 1 */
+/* one part of the state set to its first value or its second (0, 1) */
 static void set_part(int part, int value)
 {
 	/* the final combiner's sum: the texture's colour times the vertex
@@ -72,39 +70,39 @@ static void set_part(int part, int value)
 	static D3DPIXELSHADERDEF program[2];
 	switch (part)
 	{
-	case 0:
+	case PART_VIEWPORT:
 	{
 		D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f }, inner = { 40, 30, 500, 400, 0.0f, 1.0f };
 		D3DDevice_SetViewport(value ? &inner : &whole);
 		break;
 	}
-	case 1:
+	case PART_TEXTURE:
 		D3DDevice_SetTexture(0, textures[value]);
 		break;
-	case 3:
+	case PART_PROGRAM:
 		program[value].PSTextureModes = 1;
 		program[value].PSCombinerCount = 0x11100;
 		program[value].PSFinalCombinerInputsABCD = 0x08040001;
 		program[value].PSFinalCombinerInputsEFG = 0x1400;
-		program[value].PSFinalCombinerConstant0 = value ? 0xff081830 : 0xff301008;
+		program[value].PSFinalCombinerConstant0 = value ? 0xff081830 : 0xff000000 | ADDED;
 		D3DDevice_SetPixelShaderProgram(&program[value]);
 		break;
-	case 2:
-		sampler_states(value ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+	case PART_FILTER:
+		read_with(value ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 		break;
-	case 4:
-		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? 32769 : 770);
-		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 32770 : 771);
+	case PART_BLEND:
+		D3DDevice_SetRenderState(D3DRS_SRCBLEND, value ? D3DBLEND_CONSTANTCOLOR : D3DBLEND_SRCALPHA);
+		D3DDevice_SetRenderState(D3DRS_DESTBLEND, value ? 0x8002 /* one less that colour */ : D3DBLEND_INVSRCALPHA);
 		break;
-	case 5:
+	case PART_BLEND_COLOUR:
 		D3DDevice_SetRenderState(D3DRS_BLENDCOLOR, value ? 0x40a06020 : 0xc02060a0);
 		break;
-	case 6:
+	case PART_DEPTH_TEST:
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, value);
 		D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-		D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+		D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 		break;
-	case 7:
+	case PART_STENCIL_VALUE:
 		D3DDevice_SetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
 		D3DDevice_SetRenderState(D3DRS_STENCILFAIL, D3DSTENCILOP_KEEP);
 		D3DDevice_SetRenderState(D3DRS_STENCILZFAIL, D3DSTENCILOP_KEEP);
@@ -113,17 +111,17 @@ static void set_part(int part, int value)
 		D3DDevice_SetRenderState(D3DRS_STENCILWRITEMASK, 255);
 		D3DDevice_SetRenderState(D3DRS_STENCILREF, value ? 5 : 9);
 		break;
-	case 8:
+	case PART_STENCIL_TEST:
 		D3DDevice_SetRenderState(D3DRS_STENCILENABLE, value);
 		break;
-	default:
+	default:   /* PART_CHANNELS */
 		D3DDevice_SetRenderState(D3DRS_COLORWRITEENABLE, value ? 0x1000101 : 0x1010101);
 		break;
 	}
 }
 
-/* a draw a visibility test counts (frames_test.cpp's, as visibility_slots_draw
-   makes one), its pixels written like any other's */
+/* a draw a visibility test counts, begun with the two words that visibility_slots_draw puts into the push buffer (the
+   count cleared, the counting on); its pixels are written like any other's */
 static void counted_quad(DWORD index)
 {
 	DWORD **device = (DWORD **)D3D__pDevice;
@@ -149,8 +147,8 @@ static UINT count_of(DWORD index)
 	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
 }
 
-/* the scene; the draws that follow one of the same state with nothing
-   between them, and the sum over the visibility tests' counts */
+/* Replay the scene selected by number. Return how many draws can merge
+   with the preceding draw and store a hash of the visibility counts in *counted. */
 static int scene(DWORD number, DWORD *counted)
 {
 	int state[PARTS], alike = 0;
@@ -172,7 +170,7 @@ static int scene(DWORD number, DWORD *counted)
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	for (int part = 0; part < PARTS; part++)
 		set_part(part, state[part] = 0);
 	for (int i = 0; i < DRAWS; i++)
@@ -180,9 +178,10 @@ static int scene(DWORD number, DWORD *counted)
 		DWORD const what = next() % 64;
 		if (what < 20)
 		{
-			/* one part changes (the reference only while there is a
-			   stencil test: without one it is no part of the draw's) */
-			int const part = what % PARTS == 7 && !state[8] ? 8 : (int)(what % PARTS);
+			/* one part changes (the stencil's value only while there is a
+			   test of it: without one it is no part of the draw's) */
+			int const part = what % PARTS == PART_STENCIL_VALUE && !state[PART_STENCIL_TEST] ? PART_STENCIL_TEST :
+				(int)(what % PARTS);
 			set_part(part, state[part] ^= 1);
 			after = false;
 		}
@@ -192,13 +191,13 @@ static int scene(DWORD number, DWORD *counted)
 			D3DVIEWPORT8 view = { 60 + next() % 400, 50 + next() % 300, 24, 16, 0.0f, 1.0f };
 			D3DDevice_SetViewport(&view);
 			D3DDevice_Clear(0, NULL, what == 20 ? 0xf0 : 0x50, 0xff000000u | (next() >> 8), 1.0f, 0);
-			set_part(0, state[0]);
+			set_part(PART_VIEWPORT, state[PART_VIEWPORT]);
 			after = false;
 		}
 		else if (what == 22)
 		{
-			/* a draw into one texture, the same into another, and back:
-			   nothing but the target differs between the two */
+			/* Draw a different quad into each texture. Changing the target
+			   must prevent merging even when the other draw state matches. */
 			D3DVIEWPORT8 view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
 			for (int t = 0; t < 2; t++)
 			{
@@ -207,7 +206,7 @@ static int scene(DWORD number, DWORD *counted)
 				quad(8.0f + 4 * t, 8, 40, 40, 0.5f, 0x60000000u | (next() >> 8));
 			}
 			D3DDevice_SetRenderTarget(back, depth);
-			set_part(0, state[0]);
+			set_part(PART_VIEWPORT, state[PART_VIEWPORT]);
 			after = false;
 		}
 		else if (what == 23)
@@ -243,10 +242,10 @@ static DWORD checksum(D3DSurface *surface, int *drawn)
 	return sum;
 }
 
-/* count textures of one colour each, made anew, each read by one draw into
-   a square of two pixels of a small texture (from its square first on),
-   frame of them between two presents, with draws before them in each frame
-   that keep the host busy; whether every square has its texture's colour */
+/* Draw count single-colour textures, up to frame per present, into 2 by 2
+   squares of small_texture[target] starting at square first. Large draws
+   keep the host busy. Check the top-left pixel of each square against the
+   texture colour plus ADDED. */
 static bool many_textures(int target, int first, int count, int frame)
 {
 	enum { ACROSS = SMALL / 2 };
@@ -289,13 +288,8 @@ static bool many_textures(int target, int first, int count, int frame)
 	D3DTexture_LockRect(small_texture[target], 0, &locked, NULL, 0);
 	for (int i = 0; i < count; i++)
 	{
-		/* (small_texture is swizzled like every texture: its first two
-		   coordinates' bits taken in turn) */
 		DWORD const x = (DWORD)((first + i) % ACROSS * 2), y = (DWORD)((first + i) / ACROSS * 2);
-		DWORD at = 0;
-		for (int b = 0; b < 6; b++)
-			at |= (x >> b & 1) << 2 * b | (y >> b & 1) << (2 * b + 1);
-		right = right && ((DWORD *)locked.pBits)[at] == colors[i] + 0x301008u;
+		right = right && ((DWORD *)locked.pBits)[swizzled(x, y, SMALL, SMALL)] == colors[i] + ADDED;
 	}
 	D3DTexture_UnlockRect(small_texture[target], 0);
 	D3DDevice_SetTexture(0, textures[0]);
@@ -313,7 +307,8 @@ static DWORD random_texel(void)
 	return 0xff000000u | (next() & 0x7f7f7f);
 }
 
-/* the volume, the texture of four levels and the one of rows, every texel with a colour of its own */
+/* what the squares read, every texel of a colour of its own: a volume of
+   four levels, a texture of four, and one of plain rows */
 static D3DVolumeTexture *random_volume(void)
 {
 	D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(8, 8, 8, LEVELS, 0, D3DFMT_A8R8G8B8,
@@ -359,7 +354,7 @@ static D3DTexture *random_rows(void)
 static void square_sampler(int i, bool of_rows)
 {
 	static float const biases[3] = { 0.0f, 1.0f, -0.75f };
-	sampler_states(1);
+	read_with(D3DTEXF_POINT);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 1 + (i & 3));
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 1 + (i >> 2 & 3));
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSW, 1 + ((i >> 1 ^ i >> 3) & 3));
@@ -397,8 +392,9 @@ static void sampled_square(int i, bool of_rows)
 	D3DDevice_End();
 }
 
-/* whether each square shows more than a few colours */
-static bool squares_have_colours(void)
+/* Each square must have more than 60 pairs of horizontally adjacent pixels
+   that differ in colour. */
+static bool squares_have_transitions(void)
 {
 	D3DLOCKED_RECT locked;
 	bool right = true;
@@ -419,18 +415,15 @@ static bool squares_have_colours(void)
 	return right;
 }
 
-/* 96 squares, each with its own texel reads: every pair of the first two
-   address modes four times, on a texture of four levels (three times in four;
-   its filters, mip filter, level bias and largest level taken in turn) and on
-   one of rows whose sizes are no powers of two, then twice more on a volume of
-   four levels with a third address mode in turn; most lean into the depth, so
-   that the level changes from pixel to pixel and the shader works it out. Every
-   texel has a colour of its own, and every coordinate goes past both edges.
-   Presented, so that the backend's check compares the picture with the software
-   path's; whether each square shows more than a few colours */
+/* Draw 48 squares from a mipmapped texture, 16 from a 7 by 5 texture in
+   rows and 32 from a mipmapped volume. Exercise every pair of U and V
+   address modes and vary the filters, level bias and W address mode.
+   Most squares vary w across the screen so the shader computes the level
+   of detail per pixel. Check colour changes in each square and present
+   the frame for comparison with the software path. */
 static bool sampled_squares(void)
 {
-	/* the program of set_part's third part with a volume's texture mode */
+	/* (set_part's first pixel program, with a volume's texture mode) */
 	static D3DPIXELSHADERDEF volumes;
 	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
 	D3DVolumeTexture *volume = random_volume();
@@ -439,7 +432,7 @@ static bool sampled_squares(void)
 	volumes.PSCombinerCount = 0x11100;
 	volumes.PSFinalCombinerInputsABCD = 0x08040001;
 	volumes.PSFinalCombinerInputsEFG = 0x1400;
-	volumes.PSFinalCombinerConstant0 = 0xff301008;
+	volumes.PSFinalCombinerConstant0 = 0xff000000 | ADDED;
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	D3DDevice_SetViewport(&whole);
@@ -453,11 +446,11 @@ static bool sampled_squares(void)
 		D3DDevice_SetTexture(0, of_volume ? (D3DBaseTexture *)volume : of_rows ? rows : mipped);
 		sampled_square(i, of_rows);
 	}
-	bool const right = squares_have_colours();
+	bool const right = squares_have_transitions();
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
-	set_part(3, 0);
-	sampler_states(1);
+	set_part(PART_PROGRAM, 0);
+	read_with(D3DTEXF_POINT);
 	D3DDevice_SetTexture(0, textures[0]);
 	D3DResource_Release(mipped);
 	D3DResource_Release(rows);
@@ -465,13 +458,11 @@ static bool sampled_squares(void)
 	return right;
 }
 
-/* 3,072 triangles of a few pixels, each corner at a w of its own, with
-   coordinates that cross a texture of 64 by 64 random texels over a hundred
-   times, read unfiltered. A pixel's texel is right only where the shader's
-   edges are right to their last bits: on a triangle of three pixels the lowest
-   eight bits of an edge move the place by a texel and more. Presented, so that
-   the backend's check compares the picture with the software path's; whether
-   most triangles drew something */
+/* Draw 3,072 tiny triangles with random w and texture coordinates from
+   0 to just under 200. The 64 by 64 texture repeats, so a small error
+   in an edge can select a different texel. Present for comparison with
+   the software path. Return whether more than three quarters of the
+   triangles colour the centre of their cell. */
 static bool small_triangles(void)
 {
 	enum { ACROSS = 64, DOWN = 48, CELL = 10, TEXELS = 64 };
@@ -487,7 +478,7 @@ static bool small_triangles(void)
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000u, 1.0f, 0);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetTexture(0, noise);
-	sampler_states(1);
+	read_with(D3DTEXF_POINT);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, 1);
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSV, 1);
 	D3DDevice_Begin(D3DPT_TRIANGLELIST);
@@ -511,7 +502,7 @@ static bool small_triangles(void)
 	D3DSurface_UnlockRect(back);
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
-	sampler_states(1);
+	read_with(D3DTEXF_POINT);
 	D3DDevice_SetTexture(0, textures[0]);
 	D3DResource_Release(noise);
 	printf("small triangles: %d of %d drew their cell's middle\n", drawn, ACROSS * DOWN);
@@ -570,10 +561,11 @@ static void filled_and_passes(bool counts)
 	paint(coming[COUNT - 1], 0xff405060);
 	quad(0, 40, 20, 60, 0.5f, 0xffffffff);
 	for (int i = 0; i < COUNT; i++)
-		right = right && word_at(back, 20 * i + 10, 10) == 0xff301008 + 0x030201 * i;
+		right = right && word_at(back, 20 * i + 10, 10) == (0xff000000 | ADDED) + 0x030201 * i;
 	TEST_CHECK("merge", "thirty textures that come in a frame, each at its draw: one pass", right && (!counts || begun == 1));
 	TEST_CHECK("merge", "one written anew between two draws that read it: each has its own colour",
-		word_at(back, 10, 50) == 0xff301008 + 0x405060 && word_at(back, 20 * COUNT - 10, 10) == 0xff301008 + 0x030201 * (COUNT - 1));
+		word_at(back, 10, 50) == (0xff000000 | ADDED) + 0x405060 &&
+		word_at(back, 20 * COUNT - 10, 10) == (0xff000000 | ADDED) + 0x030201 * (COUNT - 1));
 	D3DDevice_SetTexture(0, textures[0]);
 	for (int i = 0; i < COUNT; i++)
 		D3DResource_Release(coming[i]);
@@ -635,7 +627,7 @@ static void clears_in_a_row(bool counts)
 
 	D3DDevice_Swap(0);
 	passes_since();
-	set_part(6, 0);
+	set_part(PART_DEPTH_TEST, 0);
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff111111, 1.0f, 0);
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff222222, 1.0f, 0);
 	D3DDevice_SetViewport(&part_view);
@@ -692,11 +684,11 @@ static void clears_of_other_targets(void)
 	quad(200, 200, 300, 300, 0.5f, 0xffffffff);
 	D3DDevice_SetTexture(0, textures[0]);
 	TEST_CHECK("merge", "a target cleared, drawn into by nothing and read as a texture: the clear's colour",
-		word_at(back, 250, 250) == 0xff000000 + 0x405060 + 0x301008);
+		word_at(back, 250, 250) == 0xff000000 + 0x405060 + ADDED);
 
 	/* a depth buffer larger than the target drawn with it */
 	D3DDevice_Swap(0);
-	set_part(6, 1);
+	set_part(PART_DEPTH_TEST, 1);
 	D3DDevice_Clear(0, NULL, 3, 0, 1.0f, 5);
 	D3DDevice_SetRenderTarget(small_level[0], depth);
 	D3DDevice_SetViewport(&little_view);
@@ -718,7 +710,7 @@ static void clears_and_passes(void)
 	D3DDevice_GetBackBuffer(0, D3DBACKBUFFER_TYPE_MONO, &back);
 	D3DDevice_SetRenderTarget(back, depth);
 	for (int i = 0; i < PARTS; i++)
-		set_part(i, i == 6);    /* (the depth test on) */
+		set_part(i, i == PART_DEPTH_TEST);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	clears_among_draws(counts);
 	clears_in_a_row(counts);
@@ -790,8 +782,9 @@ static void scene_both_ways(int number)
 	printf("merge %d: %lu draws in %lu commands, %lu added to the one before (%d follow a like one); %d pixels and %d "
 		"depths drawn; %08lx %08lx %08lx\n", number, every, given, added, alike, drawn[0][0], drawn[0][1],
 		(unsigned long)sums[0][0], (unsigned long)sums[0][1], (unsigned long)sums[0][2]);
-	TEST_CHECK("merge", "the same pixels (of the frame and of two textures), depths, stencils and visibility counts with the like draws made as one and "
-		"with every draw its own", sums[0][0] == sums[1][0] && sums[0][1] == sums[1][1] && sums[0][2] == sums[1][2] &&
+	TEST_CHECK("merge", "the same pixels (of the frame and of two textures), depths, stencils and visibility counts with "
+		"the like draws made as one and with every draw its own",
+		sums[0][0] == sums[1][0] && sums[0][1] == sums[1][1] && sums[0][2] == sums[1][2] &&
 		drawn[0][0] > WIDTH * HEIGHT / 2 && drawn[0][1] > WIDTH * HEIGHT / 2);
 	TEST_CHECK("merge", "each draw that follows one of the same state is added to it and no other, and none with the "
 		"switch at 0", added == (unsigned long)alike && given + added == every && added > DRAWS / 3 &&
@@ -801,7 +794,7 @@ static void scene_both_ways(int number)
 /* textures let go sooner and sooner after their draws */
 static void textures_let_go(void)
 {
-	enum { LETS = 7 /* the waits for everything, a texture let go */ };
+	enum { TEXTURE_DRAIN = 7 };   /* PORT_DRAIN_TEXTURE in vulkan/queries.h */
 	bool const vulkan = port_backend_name()[0] == 'v';
 	port_vulkan_waits before, after;
 	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
@@ -818,7 +811,7 @@ static void textures_let_go(void)
 		after.lets[2] - before.lets[2]);
 	TEST_CHECK("merge", "more textures than the backend keeps, each let go some frames after its draw: every draw has "
 		"its texture's colour, and the host is not waited for", right && (!vulkan || (after.lets[0] - before.lets[0] > 100 &&
-		after.lets[2] == before.lets[2] && after.drains[LETS] == before.drains[LETS])));
+		after.lets[2] == before.lets[2] && after.drains[TEXTURE_DRAIN] == before.drains[TEXTURE_DRAIN])));
 	before = after;
 	/* 254 and what the draws before them read fill the table, so the
 	   first let go in a frame is one the frame just given reads */

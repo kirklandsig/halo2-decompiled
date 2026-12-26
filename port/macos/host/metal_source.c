@@ -23,6 +23,7 @@
 typedef void (*metal_compile)(void *device, void *name, CFStringRef text, void *options, void *done);
 static metal_compile metal_compile_before;
 
+/* every place of the one text in the other's stead */
 static void metal_text_replace(CFMutableStringRef text, const char *from, const char *to)
 {
     CFStringRef old = CFStringCreateWithCString(NULL, from, kCFStringEncodingUTF8);
@@ -35,6 +36,7 @@ static void metal_text_replace(CFMutableStringRef text, const char *from, const 
         CFRelease(new);
 }
 
+/* a copy of a shader's text with the helpers inlined, for the caller to release; NULL when there is no memory */
 static CFStringRef metal_text_inlined(CFStringRef text)
 {
     static const char *const heads[3] = {"T spvFMul(T l, T r)\n{\n", "T spvFAdd(T l, T r)\n{\n", "T spvFSub(T l, T r)\n{\n"};
@@ -53,6 +55,7 @@ static CFStringRef metal_text_inlined(CFStringRef text)
     return changed;
 }
 
+/* what stands in the place of the device's own call */
 static void metal_compile_inlined(void *device, void *name, CFStringRef text, void *options, void *done)
 {
     CFStringRef changed = text ? metal_text_inlined(text) : NULL;

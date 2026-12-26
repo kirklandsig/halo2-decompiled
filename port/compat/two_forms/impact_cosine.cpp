@@ -1,4 +1,5 @@
-// port/compat/two_forms/impact_cosine.cpp: the cosine that an impact is held against, g_impact_matching_normal_cosine.
+// Check the threshold for combining contacts into one impact.
+// The x87 instruction takes the literal angle 45 in radians.
 // @part a agree: the cosine of an impact
 
 #include "../../../src/impacts.cpp"

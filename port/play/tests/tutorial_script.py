@@ -1,6 +1,5 @@
-"""tutorial.txt: the menus as campaign-timed.txt has them, then the second level's tests, its way to the lift, and the
-third level's first steps. The view turns by the run's seconds and the player walks by the game's ticks, so a look is
-timed in the one and a step in the other."""
+"""Check tutorial.txt from the campaign menus through the tutorial and lift ride to the third level's first steps.
+The script uses seconds to start the look tests and game ticks to time most movement."""
 import math
 import os
 
@@ -28,8 +27,8 @@ def at(s):
 
 
 class Tutorial:
-    """The script's steps by what they are for. walk is the walk test's step, wait the pause for the device test, mark
-    the next level's start."""
+    """Group the script's steps by task. walk starts the walk test, wait ends the pause before the device test,
+    and the first entry in marks starts play in the next level."""
 
     def __init__(self):
         path = os.path.join(pad_script.SCRIPTS, "tutorial.txt")
@@ -54,7 +53,7 @@ class Tutorial:
         self.next_level = [s for s in left if s["line"] > mark]
 
     def ticks(self, s):
-        """The +N of a step that is timed in ticks."""
+        """Read the tick delay N from the step's original +Nt token, even when its absolute time is unknown."""
         text = self.lines[s["line"] - 1].split()[0]
         assert s["clock"] == "ticks" and text.startswith("+") and text.endswith("t"), (at(s), text)
         return int(text[1:-1])
@@ -100,7 +99,8 @@ def tutorial_look_tests():
 
 @check
 def tutorial_moves():
-    """Every move is stopped before the next one begins, and from the walk test on is timed in ticks."""
+    """On each part of the tutorial route, pushes alternate with stops and end at rest.
+    After the first step of each part, all delays are in ticks."""
     t = Tutorial()
     for moves in (t.route, t.console, t.to_lift):
         assert moves and not pushed(moves[-1]), "the move stick left pushed"
@@ -120,9 +120,9 @@ def tutorial_way_to_the_console():
 
 @check
 def tutorial_device_test():
-    """A wait of 200 ticks or more, and only then the look stick, at half deflection or less, and the action button,
-    each press held for 4 ticks or more: the control takes a hold of several reads, not a tap. Up to the first press the
-    look is in seconds: at half deflection 155 ticks at 25 a second left the view 40 degrees short."""
+    """Wait at least 200 ticks before using the control. Limit each look axis to half deflection and time the
+    adjustments before the first X press in seconds. Hold X for at least four ticks so the game sees it
+    across several reads."""
     t = Tutorial()
     assert way(t.wait) == ["0", "0"] and t.ticks(t.wait) >= 200, at(t.wait)
     assert t.presses and all(s["line"] > t.wait["line"] for s in t.presses), "X before the route's end"
@@ -149,8 +149,8 @@ def tutorial_steps_along_the_console():
 
 @check
 def tutorial_way_to_the_lift():
-    """A step back off the console, moves left, forward and back, and a last full push forward and left into volume 0:
-    left at 0.6 or more, for with less a run stalled beside the guide."""
+    """Back away from the console and approach the lift. The final push into volume 0 needs at least 0.6 left
+    to clear the guide. The last two pushes in to_lift belong to the exit and are checked separately."""
     t = Tutorial()
     pushes = [way(s) for s in t.to_lift if pushed(s)][:-2]
     assert len(pushes) >= 3 and pushes[0] == BACK and all(p in (LEFT, FORWARD, BACK) for p in pushes[:-1]), pushes
@@ -160,9 +160,8 @@ def tutorial_way_to_the_lift():
 
 @check
 def tutorial_off_the_lift():
-    """2,500 ticks or more later, once the lift is up, a step right of 4 to 12 ticks on its top (about 0.5) and one back
-    off it of 45 to 70: 55 put the player 0.95 into volume 3's 1.74, whose wait wants the player and the second
-    character there at once."""
+    """Allow at least 2,500 ticks for the lift to rise. Step right for 4 to 12 ticks to clear the obstruction,
+    then back off the lift for 45 to 70 ticks. Volume 3 needs both the player and the second character inside."""
     t = Tutorial()
     right, stop, back, last = t.to_lift[-4:]
     assert [way(right), way(back)] == [RIGHT, BACK] and t.ticks(right) >= 2500, at(right)
@@ -171,9 +170,8 @@ def tutorial_off_the_lift():
 
 @check
 def tutorial_next_level():
-    """One `level5 mark` (the next level's play is the fifth level the runtime counts), and that level's walk in ticks
-    from it, begun 250 to 450 after its play's start, for the player can move from about tick 250 on. No press and no
-    look comes after the mark."""
+    """The runtime counts the third level's opening scene and playable start separately, as starts four and five.
+    After `level5 mark` only movement remains. It begins 250 to 450 ticks later, when the player can move."""
     t = Tutorial()
     assert len(t.marks) == 1 and (t.marks[0]["clock"], t.marks[0]["time"]) == ("levels", 5), t.marks
     mark, steps = t.marks[0]["line"], t.next_level
@@ -184,9 +182,8 @@ def tutorial_next_level():
 
 @check
 def tutorial_two_volumes():
-    """Full pushes forward and left (20 to 40 degrees, from the start's settled facing) into trigger volume 27, whose
-    near side is some 4.5 away and whose middle 9.4, and after 60 ticks or more (its test comes every 10, then two
-    devices and a sleep of 15) on into volume 28, whose middle is about 7.9 farther: at 0.055 to 0.067 a tick."""
+    """Two full pushes 20 to 40 degrees left of forward, with at least 60 ticks at rest between them.
+    The first reaches an edge. The second clears it and stops inside both trigger volumes 27 and 28."""
     t = Tutorial()
     first, stop, second, last = t.next_level[:4]
     assert [pushed(s) for s in (first, stop, second, last)] == [True, False, True, False], at(first)
@@ -198,8 +195,8 @@ def tutorial_two_volumes():
 
 @check
 def tutorial_after_the_device():
-    """The player stands in volume 28 until the device there is down, 357 to 460 ticks: what follows begins 450 ticks or
-    more after the stop, is full pushes, and ends stopped."""
+    """Wait at least 450 ticks in volume 28 for the device to lower. Use full pushes for the rest of the route
+    and finish with the stick centred."""
     t = Tutorial()
     rest = t.next_level[4:]
     assert rest and pushed(rest[0]) and t.ticks(rest[0]) >= 450 and not pushed(rest[-1]), rest[:1]

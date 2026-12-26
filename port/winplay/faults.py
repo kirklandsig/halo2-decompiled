@@ -19,7 +19,7 @@ STARTED_TEXT = "port windows: start-up done; calling main"
 TIME_STATUS, CRASH_STATUS = 5, 3    # the exit statuses of the time limit and of a crash
 TIME_RE = re.compile(r"port windows: still running after (\d+) s")
 CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
-                      r"0x([0-9a-f]+)\)(?:; (reading|writing) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+                      r"0x([0-9a-f]+)\)(?:; (reading|writing|running) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
 # a stand-in of the link's own (an image built with stand-ins)
 MISSING_RE = re.compile(r"port link: missing ([\w-]+): (.*) \[(.*)\]\nport link: called from "
                         r"0x([0-9a-f]{8}) \(image base 0x([0-9a-f]{8})\)")

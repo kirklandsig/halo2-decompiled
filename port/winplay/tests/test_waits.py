@@ -203,74 +203,94 @@ class StructureWorld(LevelWorld):
         return got
 
 
+# volumes where the level goes from one structure to another (0 is where it begins), and the table's rows for them. The third,
+# from 0 to 5, leads away and is the nearest
+STRUCTURE_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
+                   20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
+                   21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
+                   22: ((14.0, 9.0, 0.8), 20.0, (1.5, 1.5, 2.0), 0xffff),
+                   23: ((1.0, 5.5, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}
+STRUCTURE_TABLE = ((23, 0, 5), (20, 0, 1), (21, 1, 0), (22, 1, 2))
+
+
+def structure_world_run(limit=700.0, boxes=STRUCTURE_BOXES, table=STRUCTURE_TABLE, **world):
+    """level_world_run() with a StructureWorld: (the world, the level's answer)."""
+    w, a = level_world_run(limit=limit, boxes=boxes, waits=(9,), kind=StructureWorld, table=table, **world)
+    return w, a.level
+
+
+@check
+def structure_waits():
+    """The structure index a script waits for, from its thread's call, and the values read for the level's table of structure
+    changes."""
+    wanted = scripts_read.structure_wanted
+    assert wanted(("call", 13, None, [("call", 510, None, []), ("value", 5, 2)])) == 2
+    assert wanted(("call", 2, None, [("call", 13, None, [("value", 5, 3), ("call", 510, None, [])])])) == 3
+    assert wanted(("call", 34, None, [("value", 5, 9), ("call", 500, None, [])])) is None
+    specs, row = structures.structure_specs(), structures.STRUCTURE_ROWS
+    assert specs == ["g_scenario_loaded_structure:u16", "g_scenario->0x130:i32", "g_game_allegiance_globals->0xc6:u16"], specs
+    assert row % (structures.STRUCTURE_ROW * 3 + 4) == "g_scenario->0x134->0x2e:u16"
+    assert not memory.watch_specs(specs + [row % 0x2e])[1]
+    return "2 waits read and one that is none; 3 values and the rows"
+
+
 @check
 def level_structure():
     """--answer-level where the level changes its structure: once script 40's volume wait has passed it waits on the level's
     structure index at 2 or more. The answer reads the index (0) and the level's table of structure changes, takes the row of
     structure 0 that leads toward 2 (not the nearer row that leads away, nor the rows of another structure), walks into its
     volume, sees the index change, then takes the row from 1 to 2; the wait ends, and the report gives the table and each
-    change. A row whose volume changes nothing is left alone after STRUCTURE_INSIDE seconds and the next row tried. A script
-    that waits on the index from the level's start does not keep the answer from the volume waits. Without a table the answer goes on to the volume waits."""
-    boxes = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
-             20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),      # 0 -> 1
-             21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),      # 1 -> 0 (back)
-             22: ((14.0, 9.0, 0.8), 20.0, (1.5, 1.5, 2.0), 0xffff),    # 1 -> 2
-             23: ((1.0, 5.5, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}      # 0 -> 5 (away), the nearest
-    table = ((23, 0, 5), (20, 0, 1), (21, 1, 0), (22, 1, 2))
-    assert scripts_read.structure_wanted(("call", 13, None, [("call", 510, None, []), ("value", 5, 2)])) == 2 and \
-        scripts_read.structure_wanted(("call", 2, None, [("call", 13, None, [("value", 5, 3), ("call", 510, None, [])])])) \
-        == 3 and scripts_read.structure_wanted(("call", 34, None, [("value", 5, 9), ("call", 500, None, [])])) is None
-    assert structures.structure_specs() == ["g_scenario_loaded_structure:u16", "g_scenario->0x130:i32", "g_game_allegiance_globals->0xc6:u16"] and \
-        structures.STRUCTURE_ROWS % (structures.STRUCTURE_ROW * 3 + 4) == "g_scenario->0x134->0x2e:u16"
-    assert not memory.watch_specs(structures.structure_specs() + [structures.STRUCTURE_ROWS % 0x2e])[1]
-    w, a = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table)
-    lv = a.level
+    change."""
+    w, lv = structure_world_run()
     s = lv.summary()
     assert [p[0] for p in w.passed] == [9] and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (
         w.passed, w.changed, w.now, [r["what"] for r in lv.rows][-8:])
     hops = [(h["script"], h["index"], h.get("structure")) for h in lv.hops]
     assert hops == [(40, 9, None), (40, 20, [1, 0, 1]), (40, 22, [3, 1, 2])], hops
-    ch = s["structure changes"]
-    assert len(ch) == 2 and [c["became"] for c in ch] == [1, 2] and all(c["done at"] is not None for c in ch) and \
-        ch[0]["wanted"] == 2, ch
-    tb = s["structure tables"]
-    assert tb and tb[0]["now"] == 0 and tb[0]["rows"] == 4 and tb[0]["table"][1] == [20, 0, 1] and \
-        tb[0]["waiting"] == [40], tb
+    ch, tb = s["structure changes"], s["structure tables"]
+    assert [c["became"] for c in ch] == [1, 2] and all(c["done at"] is not None for c in ch) and ch[0]["wanted"] == 2, ch
+    assert tb and tb[0]["now"] == 0 and tb[0]["rows"] == 4 and tb[0]["table"][1] == [20, 0, 1] and tb[0]["waiting"] == [40], tb
     text = "\n".join(player_report.level_text(dict(s, rows=lv.rows)))
-    assert "The level's structure index read 0 at" in text and "its table of structure changes: 4 rows" in text and \
-        "A structure change gone for from" in text and "row 3, from 1 to 2 in volume 22; done at" in text and \
-        "Script 40's structure change in volume 20" in text, text
+    for words in ("The level's structure index read 0 at", "its table of structure changes: 4 rows",
+                  "A structure change gone for from", "row 3, from 1 to 2 in volume 22; done at",
+                  "Script 40's structure change in volume 20"):
+        assert words in text, (words, text)
     assert any("the level's structure index went from 0 to 1: the change is done" in r["what"] for r in lv.rows)
-    done = [c["done at"] for c in ch]
-    # a row whose volume changes nothing: left alone, the other row of the structure next (it leads away, and is taken all
-    # the same)
-    w2, a2 = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table, dead=(20,))
-    s2 = a2.level.summary()
-    assert [c[0] for c in w2.changed] == [0] and w2.now == 5 and [40, 20] in s2["left alone"] and \
-        s2["structure changes"][0]["left"] is not None and s2["structure changes"][1]["became"] == 5, (
-            w2.changed, s2["structure changes"], s2["left alone"])
-    assert any("the structure index still 0: this row is left alone" in r["what"] for r in a2.level.rows)
-    # a script that waits on the index from the level's start: the volume wait first, then the changes
-    w3, a3 = level_world_run(limit=700.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=table, early=True)
-    hops3 = [(h["script"], h["index"]) for h in a3.level.hops]
-    assert hops3[0] == (40, 9) and [c[0] for c in w3.changed] == [1, 3] and w3.now == 2, (hops3, w3.changed)
-    # no table (the index not read): no stand and nothing gone for
-    w4, a4 = level_world_run(limit=200.0, boxes=boxes, waits=(9,), kind=StructureWorld, table=())
-    assert [p[0] for p in w4.passed] == [9] and not w4.changed and not a4.level.summary()["structure changes"]
-    # After the change script 40's thread stays, finished, and another script waits for the index to be 0 again: no stand for
-    # the finished thread, and the row back (volume 21, 2 to 0) not gone for
-    back = {9: boxes[9], 20: boxes[20], 21: ((5.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}
-    w5, a5 = level_world_run(limit=500.0, boxes=back, waits=(9,), kind=StructureWorld,
-                             table=((20, 0, 2), (21, 2, 0)), finished=True, loop=True)
-    what5 = [r["what"] for r in a5.level.rows]
-    assert [c[0] for c in w5.changed] == [0] and w5.now == 2, (w5.changed, w5.now, what5[-8:])
-    assert any("no stand: script 40's thread has finished" in x for x in what5) and \
-        not any(x.startswith("script 40 goes on") for x in what5), what5[-12:]
-    assert any("row 1 (volume 21, 2 to 0) leads back to a structure the answer's own change left" in x
-               for x in what5), what5[-12:]
-    assert [(h["script"], h["index"]) for h in a5.level.hops] == [(40, 9), (40, 20)], a5.level.hops
-    return "volume 9, then the rows from 0 to 1 and from 1 to 2 (done at %s s); a dead row left alone; an early " \
-        "wait; no table; a finished thread and a row back left alone" % " and ".join("%.0f" % d for d in done)
+    return "volume 9, then the rows from 0 to 1 and from 1 to 2 (done at %.0f and %.0f s)" % tuple(c["done at"] for c in ch)
+
+
+@check
+def level_structure_choices():
+    """Which row of the structure table is gone for. One whose volume changes nothing is left alone after STRUCTURE_INSIDE
+    seconds and the next one tried, though it leads away. A script that waits on the index from the level's start does not
+    keep the answer from the volume waits. Without a table nothing is stood or gone for."""
+    w, lv = structure_world_run(dead=(20,))
+    s = lv.summary()
+    assert [c[0] for c in w.changed] == [0] and w.now == 5 and [40, 20] in s["left alone"] and \
+        s["structure changes"][0]["left"] is not None and s["structure changes"][1]["became"] == 5, (
+            w.changed, s["structure changes"], s["left alone"])
+    assert any("the structure index still 0: this row is left alone" in r["what"] for r in lv.rows)
+    w, lv = structure_world_run(early=True)
+    first = lv.hops[0]
+    assert (first["script"], first["index"]) == (40, 9) and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (first, w.changed)
+    w, lv = structure_world_run(limit=200.0, table=())
+    assert [p[0] for p in w.passed] == [9] and not w.changed and not lv.summary()["structure changes"]
+    return "a dead row left alone, the volumes before an early wait, and no table"
+
+
+@check
+def level_structure_back():
+    """After a structure change script 40's thread stays in the list, finished, and another script waits for the index to be 0
+    again: no stand for the finished thread, and the row back (volume 21, 2 to 0) is not gone for."""
+    boxes = {9: STRUCTURE_BOXES[9], 20: STRUCTURE_BOXES[20], 21: ((5.0, 3.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff)}
+    w, lv = structure_world_run(limit=500.0, boxes=boxes, table=((20, 0, 2), (21, 2, 0)), finished=True, loop=True)
+    said = [r["what"] for r in lv.rows]
+    assert [c[0] for c in w.changed] == [0] and w.now == 2, (w.changed, w.now, said[-8:])
+    assert any("no stand: script 40's thread has finished" in x for x in said) and \
+        not any(x.startswith("script 40 goes on") for x in said), said[-12:]
+    assert any("row 1 (volume 21, 2 to 0) leads back to a structure the answer's own change left" in x for x in said), said[-12:]
+    assert [(h["script"], h["index"]) for h in lv.hops] == [(40, 9), (40, 20)], lv.hops
+    return "the finished thread and the row back both left alone"
 
 
 class WaveWorld(StructureWorld):

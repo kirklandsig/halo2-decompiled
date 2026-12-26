@@ -1,13 +1,17 @@
 /* port/graphics/graphics_plan.h: what the files of the software drawing's pixel
    stage share with each other and with no one else:
 
-     graphics_pixel.c       a pixel's textures, colour program, tests and blend
-                            step by step, one pixel at a time: the plain way,
-                            which every shorter one is held against
-     graphics_plan.c        what is worked out once a draw, and the pixels of a
-                            draw side by side from it
-     graphics_combiners.c   a draw's colour program as machine code, or as a
-                            list of steps
+     graphics_pixel.c       a draw's state, and a pixel's texture stages, tests and
+                            blend step by step, one pixel at a time: the plain
+                            way, which every shorter one is held against; with
+     graphics_samplers.c    the stages' textures, read one place at a time, and
+     graphics_pixel_colour.c  the colour program, one pixel at a time
+     graphics_plan.c        what is worked out once a draw; its head names the
+                            files that take a draw's pixels through it
+     graphics_wide.c        a draw's pixels four or eight side by side
+     graphics_combiners.c   a draw's colour program as machine code for four
+                            pixels, and
+     graphics_combiners_eight.c  for eight, as code or as a list of steps
      graphics_kept.c        textures' levels kept worked out
      graphics_texels.c      a whole level as bytes, for the graphics card */
 
@@ -16,7 +20,7 @@
 
 #include "graphics_stages.h"
 
-/* ---- a texel's numbers (graphics_pixel.c) ---- */
+/* ---- a stage's texture and its texels (graphics_samplers.c) ---- */
 
 /* how a format's texel is read: the bytes it takes (or the block kind) and
    its channels */
@@ -216,9 +220,26 @@ void port_sample_cube(struct port_pixel_state const *state, DWORD stage, float c
 	float out[4]);
 void port_sample_flat(struct port_pixel_state const *state, struct port_sampler const *s, DWORD stage, float u,
 	float v, float out[4]);
+void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind);
+/* a state gathered ahead of its draw may never be drawn: while this is set, a note of
+   its textures is not written */
+extern int port_pixel_ahead;
+void port_pixel_note(char const *message);
+
+/* ---- a pixel, one at a time (graphics_pixel.c, graphics_pixel_colour.c) ---- */
+
+void port_combine(struct port_pixel_state const *state, float registers[16][4], float out[4]);
 float port_lookup_lod_with(struct port_pixel_state const *state, DWORD stage, DWORD mode,
 	float const vectors[PORT_TEXTURE_STAGES][3], float const numbers[8]);
 void port_dot_vector(float const texel[4], DWORD mapping, float out[3]);
+/* what a pixel's dot-product stages have worked out so far: each one's product, and
+   the vector it made of the texel it read (all 0 before the first) */
+struct port_dots
+{
+	float product[PORT_TEXTURE_STAGES], vector[PORT_TEXTURE_STAGES][3];
+};
+int port_dot_place(struct port_pixel_state const *state, DWORD stage, float const texture[4][4], float const texel[4],
+	float const third[4], struct port_dots *dots, float place[3]);
 void port_pixel_push(DWORD stage, float const texture[4], float const texel[4], float place[2]);
 
 extern float const port_spread_at[PORT_SPREAD_READS][8], port_spread_over[8];
@@ -356,7 +377,7 @@ typedef port_vec (*port_plan_reader)(struct port_plan_level const *l, float u, f
 	DWORD stage);
 
 /* four or eight pixels' reads of their levels as 32-bit words ("a span's
-   pixels side by side from end to end" in graphics_plan.c): each lane's four
+   pixels side by side from end to end" in graphics_wide.c): each lane's four
    texels together, a volume's second four PORT_WIDE_MOST_LANES further on;
    with POINT the first alone */
 #define PORT_WIDE_MOST_LANES 8
@@ -659,7 +680,66 @@ extern unsigned long port_code_draws_all, port_code_refused_all;
 void port_plan_last_report(void);   /* the last counts of the plan's and the code's checks */
 extern int port_plan_last_told;
 
-/* ---- a level's words (graphics_plan.c and graphics_kept.c read them) ---- */
+/* ---- what the plan's files share: graphics_plan.c, the graphics_plan_*.c and
+   graphics_wide.c ---- */
+
+extern struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
+extern struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
+
+/* port_whole_of a value from 0 to 255 or not a number: with both units
+   rounding to the nearest, the value added to 2^23 and taken off again is
+   the nearest whole number, ties to even */
+static inline __attribute__((always_inline)) long port_plan_whole_of(struct port_pixel_plan const *plan, float x)
+{
+	return plan->nearest && x == x ? (long)((x + 8388608.0f) - 8388608.0f) : port_whole_of(x);
+}
+
+static inline __attribute__((always_inline)) port_vec port_vselect(port_ivec take, port_vec a, port_vec b)
+{
+	return (port_vec)((take & (port_ivec)a) | (~take & (port_ivec)b));
+}
+
+/* four pixels' four parts (a vector a pixel) as four parts' pixels (a
+   vector a part), and back: moves only */
+static inline __attribute__((always_inline)) void port_span_turn(port_vec const in[4], port_vec out[4])
+{
+	port_vec t0 = __builtin_shufflevector(in[0], in[1], 0, 4, 1, 5);
+	port_vec t1 = __builtin_shufflevector(in[2], in[3], 0, 4, 1, 5);
+	port_vec t2 = __builtin_shufflevector(in[0], in[1], 2, 6, 3, 7);
+	port_vec t3 = __builtin_shufflevector(in[2], in[3], 2, 6, 3, 7);
+	out[0] = __builtin_shufflevector(t0, t1, 0, 1, 4, 5);
+	out[1] = __builtin_shufflevector(t0, t1, 2, 3, 6, 7);
+	out[2] = __builtin_shufflevector(t2, t3, 0, 1, 4, 5);
+	out[3] = __builtin_shufflevector(t2, t3, 2, 3, 6, 7);
+}
+
+/* graphics_plan.c */
+void port_plan_level_of(struct port_plan_level *l, struct port_sampler const *s, DWORD level);
+void port_plan_report_difference(char const *what, struct port_pixel_state const *state, float const plan_value[4],
+	float const reference[4]);
+
+/* graphics_plan_reads.c */
+void port_plan_readers_of(struct port_plan_level *l);
+float port_plan_cube_rho(float const point[3][4], float width, float height);
+void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_plan_band *bb,
+	struct port_pixel_state const *state, float const texture[4][4], port_vec *r);
+void port_plan_textures(struct port_pixel_plan const *plan, struct port_plan_band *bb,
+	struct port_pixel_state const *state, float const texture[4][4], port_vec *r);
+
+/* graphics_plan_colour.c */
+port_vec port_plan_color(DWORD word);
+void port_plan_program_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
+unsigned port_plan_registers_of(struct port_pixel_plan const *plan);
+void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4]);
+void port_span_combine(struct port_pixel_plan const *plan, port_vec (*s)[4], port_vec out[4]);
+
+/* graphics_wide.c */
+int port_pixel_wide_mode(void);
+void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
+void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state);
+void port_wide_band_begin(struct port_pixel_plan const *plan, unsigned band);
+
+/* ---- a level's words (graphics_wide.c and graphics_kept.c read them) ---- */
 
 /* a block's four colours and eight alphas as words */
 struct __attribute__((aligned(32))) port_wide_parts
@@ -802,7 +882,7 @@ static inline __attribute__((always_inline)) DWORD port_wide_bytes(int kind)
 /* a stage's OWN, from its PARTS */
 int port_wide_own(struct port_plan_texture const *t);
 
-/* ---- a draw's colour program (graphics_combiners.c) ---- */
+/* ---- a draw's colour program (graphics_combiners.c, graphics_combiners_eight.c) ---- */
 
 /* a step's work. A sum, a product or a bound with a number has the number in
    the step; one that is chosen or given out is put in a place first. Two

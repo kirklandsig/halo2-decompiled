@@ -1,33 +1,33 @@
-"""port/winplay/player/way_files.py: way files, what is known of a level before it is walked (ways/ has them).
+"""port/winplay/player/way_files.py: read the routes and rules for a level from a way file in ways/.
 
-A level's places do not move, so a way that has once been walked is kept, as places, and walked again. A file is lines of
-these kinds; # begins a comment. V and W are trigger volumes, by their number in the level, X Y Z a place in the player's
-start frame (X forward along the way the player first looks, Y to the left, Z up, from the unit's centre), G a script global:
+Each line begins with a keyword. A # begins a comment. V and W are trigger volume numbers and G is a script global.
+Unless the line specifies another frame, X Y Z are relative to the start frame, with X forward, Y left and Z up.
 
   level N                       the level it is for, by its count of trigger volumes
-  start X Y Z DEGREES           the player's start in the world, and the way it looks; without it, the run's first settled read
+  start X Y Z DEGREES           world origin and heading of the start frame. Defaults to the first settled player view
+                                and unit centre.
 
-  goals V V/W sN sN/V ..        the volumes the story leads through, in order; V/W: any of them; sN: the level's structure N come
-                                to; sN/V: come to in volume V. Only these are gone for then, by their order
-  once V ..                     a goal gone for once, whichever script asks for it again
-  over V  global G is|not N ..  a goal that is past once the globals read so, though a script asks for it
+  goals V V/W sN sN/V ..        pursue these goals in order. V/W accepts either volume. sN means reach structure N.
+                                sN/V requires the change to N through volume V.
+  once V ..                     skip V once the player passes it or a later goal
+  over V  global G is|not N ..  count V as passed when the tests succeed, even if a script still asks for it
   hold V  global G is|not N ..  [most SECONDS]
-                                the walk to V does not begin before the globals read so; the player stands
+                                stand until the tests succeed or the time limit expires
   after V  global G is|not N ..  [most SECONDS]
-                                V is not gone for before the globals read so, but other waits are
-  onward V W [SECONDS]          the way to W is walked in the stand after V's wait has passed, after so many seconds; with 0 it
-                                begins in V's box
+                                defer V until the tests succeed or time runs out. Pursue other eligible waits meanwhile.
+  onward V W [SECONDS]          start toward W this many seconds into the stand after V. The default is 40 seconds.
+                                Zero starts the way inside V, before the script need confirm the wait has passed.
 
   way V  X Y Z  X Y Z ..        the places to walk through to volume V
   or V N  X Y Z ..              its Nth other way, taken when a door on the way before it stays shut
   jump V X Y Z                  the leg to this place is a crouched jump from the place before it
-  leap V X Y Z [RUN]            the leg to it is a run from the place before it, with a jump after RUN of it: over a gap
-  run V                         its way is run: no stop, no fight but with what is in the way, no retreat
-  dash V                        the same, with the stick kept over from push to push
-  rest V X Y Z                  a place of a run way where the unit stands until its shield is whole
+  leap V X Y Z [RUN]            run from the previous place and jump after covering distance RUN
+  run V                         run toward V, bypassing fights and retreats where possible
+  dash V                        run with the move stick held between pushes
+  rest V X Y Z                  pause here on a run to let the shield recharge. A hit or a nearby enemy can end the pause.
   avoid V X Y R                 for the search and the planner nothing within R of (X, Y) can be walked
   hole X Y Z R                  a hole in a floor of height Z: a push that would lead over it is turned to pass it by
-  edges V ..                    on the way to V, and in the stand after it, there is nothing beside the floor
+  edges V ..                    treat ground away from known paths as unsafe on the way to V and during the stand after it
 
   stand V X Y Z                 where the player stands after V's wait has passed
   look V X Y Z                  what the view is kept on while V's wait is too early
@@ -40,10 +40,9 @@ start frame (X forward along the way the player first looks, Y to the left, Z up
                                 objects A to strike down before V, each beside object B; and where the blades for it lie
   board V X Y Z ..  and  fly V X Y Z ..
                                 where the vehicles stand that the way to V is flown in; and the flight's places
-  deck V X0 X1 Y0 Y1 Z0 Z1  and  deck V WORD X Y Z ..
-                                V lies on board of a great object: the box in its frame that counts as on board, and places
-                                there (DECK_LINES): where to fight from, the way down into V, where to call those below from,
-                                the roof a hurt unit goes to, and so on (deck.py)"""
+  deck V X0 Y0 Z0 X1 Y1 Z1      lower and upper corners of the box that counts as on board, in the carrier's frame
+  deck V WORD X Y Z ..          places in that same moving frame. WORD is one of DECK_LINES.
+                                Each deck needs a box, a "post" to fight from and a way "down" to V. See deck.py."""
 
 import os
 
@@ -183,6 +182,7 @@ def hole_line(got, words):
 
 def cover_line(got, words):
     vol, words = volume(words[0]), words[1:]
+    # Each following place takes three words. Four bounds leave a remainder of one, six leave none.
     size = 4 if len(words) % 3 == 1 else 6
     if len(words) < size + 3:
         raise ValueError
@@ -243,8 +243,8 @@ LINES = {"level": level_line, "start": start_line, "goals": goals_line, "once": 
 
 
 def read_ways(path):
-    """A way file as {kind: what its lines say}: a dictionary by volume, a set of volumes, or a list, as complete() has them;
-    "file" and "path" are where it is from, "changed" when it was last written. ValueError for what is no way file."""
+    """Parse PATH into the entries defined by complete(). Raise ValueError for invalid lines or missing required lines.
+    The result also records the file name, absolute path and modification time in nanoseconds."""
     name = os.path.basename(path)
     got = complete({"file": name, "path": os.path.abspath(path), "changed": os.stat(path).st_mtime_ns})
     with open(path, encoding="utf-8") as f:

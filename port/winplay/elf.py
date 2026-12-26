@@ -1,4 +1,4 @@
-"""port/winplay/elf.py: the tables of the host's own files: a shared library's parts and names, and a core file's notes."""
+"""port/winplay/elf.py: read ELF segments, function names from shared libraries and notes from core files."""
 
 import struct
 
@@ -8,7 +8,8 @@ MOST = 64 << 20                 # bytes read of one table at most
 
 
 class ElfFile:
-    """An open file F of the host's format, for either size of address. ValueError when it is none."""
+    """Read a little-endian 32-bit or 64-bit ELF file from the open binary stream F.
+    Raise ValueError if the initial header check fails."""
 
     def __init__(self, f):
         self.f = f
@@ -18,7 +19,8 @@ class ElfFile:
         self.wide = head[4] == 2
         self.kind, self.machine = struct.unpack_from("<HH", head, 16)
         self.word, self.step = ("<Q", 8) if self.wide else ("<I", 4)
-        self.parts_at, self.sections_at = struct.unpack_from("<QQ" if self.wide else "<II", head, 32 if self.wide else 28)
+        self.parts_at, self.sections_at = struct.unpack_from(
+            "<QQ" if self.wide else "<II", head, 32 if self.wide else 28)
         self.part_size, self.part_count, self.section_size, self.section_count = struct.unpack_from(
             "<HHHH", head, 54 if self.wide else 42)
 
@@ -42,7 +44,7 @@ class ElfFile:
         return got
 
     def notes(self):
-        """The file's notes: [(name, kind, bytes)]."""
+        """Yield (name, kind, bytes) for each note. The name and payload each occupy a multiple of four bytes."""
         for kind, _, at, _, filed, _ in self.parts():
             raw, p = self.read(at, filed) if kind == NOTES else b"", 0
             while p + 12 <= len(raw):
@@ -60,7 +62,8 @@ class ElfFile:
         return [(kind, at, size, link, each) for _, kind, _, _, at, size, link, _, _, each in rows]
 
     def functions(self, wanted, most):
-        """The functions that the file defines, by its tables of names of the kind WANTED: [(address, bytes, name)]."""
+        """Read up to MOST entries from each symbol table of type WANTED.
+        Return the distinct (address, size in bytes, name) tuples for defined functions, sorted by address."""
         got, sections = set(), self.sections()
         for kind, at, size, link, each in sections:
             if kind != wanted or not each or link >= len(sections):

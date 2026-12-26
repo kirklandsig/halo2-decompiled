@@ -1,8 +1,7 @@
-"""port/winplay/player/stands.py: where the unit stands, and where it looks, while the level goes on by itself.
+"""Choose where the unit waits and where it looks while a level script continues.
 
-After a passed wait its script goes on, and the player stands where the wait passed: the game moves only what is in the parts
-of the level the players can see. The way file may name a better place to stand at, or one to look at. A wait can also ask
-the player to be out of a box, or for the end of a squad that nobody is in sight of."""
+The way file can specify a place to stand or a point to watch. Some scripts need the unit outside
+a trigger volume. Others wait for a squad to die even when no enemy is visible."""
 
 import math
 
@@ -12,17 +11,17 @@ from winplay.player.common import (
 from winplay.player.pushes import held, reads_for
 from winplay.player.scripts_read import expr_calls
 
-# a long stand looks round: after so many seconds the view turns so many degrees, every so many seconds. What the level moves
-# may be waiting to be seen
+# Look around during a long stand to bring more of the level into view.
+# Initial delay in seconds, interval in seconds and angle per turn in degrees.
 LEVEL_STAND_LOOK, STAND_LOOK_EVERY, STAND_TURN = 75.0, 20.0, 40.0
 STAND_TURN_READS = 12           # the most reads of one such turn
 STAND_PUSHES = 6                # pushes at the most toward a stand place
 STOOD_KEPT = 40                 # the stand places the report keeps
-EDGE_STAND_FAR, EDGE_STAND_READS = 9.0, 8   # a stand place beside an edge is gone back to from so far, by so long a push
-OUT_NEAR = 2.0                  # out of a box: no nearer its side than this
-OUT_MOST = 900.0                # seconds stood out of one
-# An enemy behind something kills with one stroke as the unit comes round the corner. So on a way to one, with one so near on
-# this floor and out of sight, the unit stands with the view on it and lets it come, so long and so often for each
+EDGE_STAND_FAR, EDGE_STAND_READS = 9.0, 8   # maximum return distance and reads per push near an edge
+OUT_NEAR = 2.0                  # maximum distance from the box to start waiting unless the way out is complete
+OUT_MOST = 900.0                # maximum seconds to wait outside
+# Let a nearby hidden enemy come into view before rounding a corner.
+# Maximum distance, height difference, seconds per attempt and attempts per enemy.
 AMBUSH_NEAR, AMBUSH_HIGH, AMBUSH_FOR, AMBUSH_TIMES = 4.5, 1.5, 6.0, 2
 
 
@@ -67,9 +66,9 @@ class Stands:
             script, "" if vol is None else ", at volume %d's wait before," % vol), r)
 
     def count_saved(self, threads, tests, second, r):
-        """After a set back, or from a save, the waits passed before it are not known, and the way on after one begins only
-        once it has passed. So a volume with a way on, whose box holds the unit and that no script waits for, is counted as
-        passed by a script that waits for a squad's end; True when one is."""
+        """Recover a missing pass after a reset or a load so an "onward" way can begin.
+        If the unit is inside such a volume and no script waits for it, credit the pass to a script
+        waiting for a squad to die. Return True if a pass was recorded."""
         on = self.rules("onwards")
         u = r.get("unit centre") if r else None
         script = next((t[1] for t in threads or [] if self.for_the_living([t])), None)
@@ -86,7 +85,8 @@ class Stands:
         return False
 
     def note_nobody(self, second, threads):
-        """Since when a stand for the living has found nobody."""
+        """Track how long the unit has waited for a squad without contact or other activity.
+        The hunt uses this timer to widen its search. A longer wait can trigger a checkpoint reload."""
         script = self.stand_for[0] if self.stand_for is not None else None
         if script is None or self.target is not None or not self.for_the_living(threads, script) or self.flight_waited():
             self.nobody_from, self.nobody_for = None, None
@@ -152,10 +152,9 @@ class Stands:
         return True
 
     def edge_stand(self, view, pad, now, second, r):
-        """While nothing is asked for, or only waits that are too early: whether the unit stays at the stand place of the
-        wait that passed last, where the way file says that there are edges beside it (its "edges" line); a push back to it
-        when it is off it. Its height does not count on a floor that moves, nor in that wait's box, which may be a whole
-        shaft: a lift's plate goes down with the unit, and fights on it carry the unit to its rim."""
+        """Return True while keeping the unit at a stand place near an edge.
+        Walk back if displaced, otherwise look around or face the specified point.
+        Ignore height differences on a moving floor or inside the volume, which may span a lift shaft."""
         if not self.ways or self.ways_off or self.frame is None:
             return False
         u, edged = r["unit centre"], [v for v in self.ways["stands"] if v in self.ways["edges"]]
@@ -165,7 +164,8 @@ class Stands:
             return False
         goal = frame_to_world(self.frame, self.ways["stands"][vol])
         left = flat(u, goal)
-        if left > EDGE_STAND_FAR or abs(u[2] - goal[2]) > WAY_HIGH and not self.riding(u, second) and not self.in_box(vol, u):
+        if left > EDGE_STAND_FAR or \
+                abs(u[2] - goal[2]) > WAY_HIGH and not self.riding(u, second) and not self.in_box(vol, u):
             return False
         if left > WAY_AT:
             self.walk_to(view, pad, now, second, r, goal,
@@ -213,7 +213,8 @@ class Stands:
                        "the level: standing, a look round (a turn right %d reads)" % reads)
 
     def ambush_step(self, view, pad, now, second, r):
-        """On a way to an enemy, with one close by that cannot be seen: whether the unit stands and lets it come."""
+        """On a way with no target volume, pause for a nearby hidden enemy to appear.
+        Return True while waiting or when abandoning the way after a timeout."""
         k = self.kept
         if k is None or k["volume"] is not None or r.get("unit centre") is None or self.vital is None or \
                 not self.fight_on or self.unarmed() or self.retreat is not None or self.fight is not None:
@@ -244,7 +245,9 @@ class Stands:
     # ---- a wait that asks the player to be out of the volume
 
     def act_out(self, view, pad, now, second, r, inside, local):
-        """Out by the way file's way to its end, or by the box's nearest side; then the unit stands there."""
+        """Handle a wait that requires the unit outside the box. Follow the way out if available,
+        leave by the nearest side if still inside, and approach the box if too far away.
+        Once the way out is complete, the unit can wait farther away."""
         if self.retreat_step(view, pad, now, second, r):
             return
         if self.kept is not None:

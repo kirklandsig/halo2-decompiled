@@ -1,33 +1,24 @@
-/* port/graphics/graphics_record.c: an optional record of what the game
-   writes into the push buffer itself (not through a device call), so
-   that a drawing backend can be designed from what the game really
-   sends. Off unless HALO2_PORT_PUSH_RECORD names a file.
+/* port/graphics/graphics_record.c: record the methods the game writes
+   directly into the push buffer. HALO2_PORT_PUSH_RECORD names the output
+   file. Recording is off by default.
 
-   How it works: while recording, every pointer the device hands out
-   for the push buffer sits 0x80 words above the buffer's start and the
-   limit sits at the start. The game's own space checks then always ask
-   the device (immediate_primitive_end and immediate_draw_line_strip test the pointer against
-   the limit; push_buffer_reserve and the visibility tests in
-   render_filters_and_visibility.cpp need pointer + count + 1 < limit + 0x80 words), and
-   push_buffer_draw_vertices asks every time anyway. So each block of words the game
-   writes follows a space request, whose return address names the game
-   function that wrote it. The block is read when the next request comes,
-   at each presented frame and when the device goes.
+   To identify each writer, set the limit at the buffer's start and the
+   push pointer 0x80 words beyond it. This forces a space request even
+   for push_buffer_reserve, which allows writes past the limit. The return
+   address of the request identifies the caller in the image's symbols.
+   Read the words at the next request, at each present and on buffer release.
 
-   Each block is read as the graphics unit reads it: a header word (bits
-   0 and 1 clear) gives the method's address in bits 2 to 12, the
-   subchannel in bits 13 to 15, the number of data words in bits 18 to 28,
-   and in bit 30 that every data word goes to the same method (the game
-   writes that bit with its inline vertex array); the data words follow.
-   A word with bit 0, 1, 29 or 31 set is not a method header the game
-   writes, and the rest of the block is counted as unread.
+   A block can contain several headers, each followed by its data words.
+   Bits 2 to 12 give the method address, 13 to 15 the subchannel and
+   18 to 28 the data word count. Bit 30 sends every word to the same
+   method, as for an inline vertex array. If bit 0, 1, 29 or 31 is set,
+   or the data would run past the block, count the header and the rest
+   of the block as unread.
 
-   The file is a table, rewritten at most once a second and when the
-   device goes: one row per writer, method, subchannel and flag, with the
-   data word counts seen, how many times, in how many frames, and the
-   small values of one-word methods (a bit per value below 32). Writers
-   are code addresses in the running image; the image's symbols name the
-   functions. */
+   Each row groups headers by writer, starting method, subchannel and
+   bit 30. It counts occurrences, data words and frames, and records the
+   values of one-word writes below 32 as a bit mask. Write the table on
+   presents at most once per clock second, on buffer release and at exit. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -78,7 +69,7 @@ static void port_record_at_exit(void)
 		port_record_write();
 }
 
-/* at the push buffer's creation: the setting, read once */
+/* at each push buffer's creation. The recorder starts with the first one, and goes on with the later ones */
 void port_record_open(void)
 {
 	static int registered;
@@ -98,6 +89,8 @@ void port_record_open(void)
 	}
 }
 
+/* Find or create a row. METHOD includes the subchannel. If the table
+   is full, count the missed lookup and return NULL. */
 static struct port_record_row *port_record_row_for(uintptr_t writer, DWORD method, DWORD same_method)
 {
 	int i;
@@ -120,7 +113,8 @@ static struct port_record_row *port_record_row_for(uintptr_t writer, DWORD metho
 	return &port_record.row[port_record.rows++];
 }
 
-/* reads one block of the game's words */
+/* Count the headers and their data in [WORD, END) for WRITER.
+   The file header describes the bit fields. */
 static void port_record_read(uintptr_t writer, DWORD const *word, DWORD const *end)
 {
 	port_record.blocks++;
@@ -164,7 +158,8 @@ static void port_record_read(uintptr_t writer, DWORD const *word, DWORD const *e
 	}
 }
 
-/* the words written since the block began: the current writer's */
+/* Count the current writer's words up to the device's push pointer.
+   Advance BLOCK so the next flush cannot count them twice. */
 static void port_record_flush(void)
 {
 	struct port_device_words *device = port_device_words();
@@ -177,8 +172,8 @@ static void port_record_flush(void)
 	port_record.block = end;
 }
 
-/* a pointer with room for that many words, for the writer at that
-   return address; every later check of the game's asks again */
+/* Finish the previous block and reserve WORDS for the caller whose
+   return address is WRITER. Return the new push pointer or NULL. */
 DWORD *port_record_reserve(void *writer, DWORD words)
 {
 	struct port_device_words *device = port_device_words();
@@ -204,8 +199,7 @@ DWORD *port_record_reserve(void *writer, DWORD words)
 	return PORT_LOAD(DWORD *, device->push);
 }
 
-/* the push buffer has just been made: the first block starts at the
-   pointer, with no request seen yet (writer 0) */
+/* the push buffer has just been made: a block starts, with no request seen yet (writer 0) */
 void port_record_start(void)
 {
 	struct port_device_words *device = port_device_words();
@@ -233,7 +227,7 @@ void port_record_frame(void)
 	}
 }
 
-/* the device goes: the last words, and the table */
+/* Flush the buffer before it is freed. Keep the table for later buffers. */
 void port_record_close(void)
 {
 	if (!port_record.active)
@@ -243,29 +237,42 @@ void port_record_close(void)
 	port_record_write();
 }
 
-static void port_record_write(void)
+/* Write the table to FILE. Return 0 if any fprintf fails. */
+static int port_record_table(FILE *file)
 {
-	char temporary[1100];
-	FILE *file;
-	int i;
-	snprintf(temporary, sizeof temporary, "%s.new", port_record.path);
-	file = fopen(temporary, "w");
-	if (!file)
-		return;
-	fprintf(file, "# what the game wrote into the push buffer itself (port/graphics/graphics_record.c)\n");
-	fprintf(file, "# frames %lu, space requests %llu, blocks %llu, words read %llu, words not read %llu, rows dropped %lu\n",
-		port_record.frame, port_record.requests, port_record.blocks, port_record.words, port_record.unread_words,
-		port_record.dropped_rows);
-	fprintf(file, "writer\tmethod\tsubchannel\tsame_method\tcount_min\tcount_max\ttimes\tdata_words\tframes\t"
-		"most_in_a_frame\tsmall_values\tlarge_values\n");
+	int i, whole;
+	whole = fprintf(file, "# what the game wrote into the push buffer itself (port/graphics/graphics_record.c)\n") > 0;
+	whole &= fprintf(file, "# frames %lu, space requests %llu, blocks %llu, words read %llu, words not read %llu, "
+		"rows dropped %lu\n", port_record.frame, port_record.requests, port_record.blocks, port_record.words,
+		port_record.unread_words, port_record.dropped_rows) > 0;
+	whole &= fprintf(file, "writer\tmethod\tsubchannel\tsame_method\tcount_min\tcount_max\ttimes\tdata_words\tframes\t"
+		"most_in_a_frame\tsmall_values\tlarge_values\n") > 0;
 	for (i = 0; i < port_record.rows; i++)
 	{
 		struct port_record_row const *row = &port_record.row[i];
-		fprintf(file, "0x%08lx\t0x%04lx\t%lu\t%d\t%lu\t%lu\t%llu\t%llu\t%lu\t%lu\t0x%08lx\t%d\n",
+		whole &= fprintf(file, "0x%08lx\t0x%04lx\t%lu\t%d\t%lu\t%lu\t%llu\t%llu\t%lu\t%lu\t0x%08lx\t%d\n",
 			(unsigned long)row->writer, (unsigned long)(row->method & 0x1ffc), (unsigned long)((row->method >> 13) & 7),
 			row->same_method ? 1 : 0, (unsigned long)row->count_min, (unsigned long)row->count_max, row->times,
-			row->data_words, row->frames, row->most_in_frame, (unsigned long)row->small_values, row->large_values);
+			row->data_words, row->frames, row->most_in_frame, (unsigned long)row->small_values, row->large_values) > 0;
 	}
-	if (fclose(file) == 0)
-		port_file_replace(temporary, port_record.path);
+	return whole;
+}
+
+/* Write to a temporary file. Replace the previous table only if every
+   write and the close succeed. A full disk may show up only at close. */
+static void port_record_write(void)
+{
+	char beside[sizeof port_record.path + 8];
+	FILE *file;
+	int whole;
+	snprintf(beside, sizeof beside, "%s.new", port_record.path);
+	file = fopen(beside, "w");
+	if (file)
+	{
+		whole = port_record_table(file);
+		if (fclose(file) == 0 && whole && port_file_replace(beside, port_record.path))
+			return;
+		remove(beside);
+	}
+	port_graphics_note("graphics: the table of HALO2_PORT_PUSH_RECORD could not be written");
 }

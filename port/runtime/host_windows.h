@@ -276,6 +276,7 @@ void port_host_message(const char *text, int seconds);
    (player.c) */
 int port_host_own_log(const char *name, int *writes, int *reads);
 int port_host_unlink(const char *path);
+int port_host_chmod(const char *path, unsigned int mode);
 int port_host_mkdir(const char *path);
 int port_host_rmdir(const char *path);
 /* how much was written, less than SIZE where the disk filled up, or -1 */
@@ -312,6 +313,7 @@ static inline off_t lseek(int handle, off_t offset, int origin) { return _lseeki
 static inline int fsync(int handle) { return _commit(handle) ? port_host_io_failed(1) : 0; }
 static inline int ftruncate(int handle, off_t size) { return port_host_ftruncate(handle, size); }
 static inline int unlink(const char *path) { return port_host_unlink(path); }
+static inline int chmod(const char *path, unsigned int mode) { return port_host_chmod(path, mode); }
 static inline int mkdir(const char *path, int mode) { (void)mode; return port_host_mkdir(path); }
 static inline int rmdir(const char *path) { return port_host_rmdir(path); }
 

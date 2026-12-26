@@ -10,8 +10,9 @@ from driver.levels.later import LEVELS
 from planner.map_file import level_file
 from planner.search import Grid, Search, off_box, off_point
 
-# a step this high is walked up (a slope of 45 degrees rises 0.28 from one column to the next across a corner), and what
-# is solid below this height over a floor is taken for the slope's own next column
+# STEP is the greatest rise a unit can walk up. A 45-degree slope rises 0.28 across a diagonal.
+# When checking room for the body, ignore solid layers below CLEAR above the floor.
+# They may belong to the next column of the slope.
 STEP, CLEAR = 0.36, 0.52
 JUMP = 0.95             # so high a ledge a crouched jump comes onto
 DROP = 8.0              # so far down a way may go over an edge
@@ -69,8 +70,8 @@ class Region(menu_fight.Mesh):
         keep = [(corners, up) for corners, up in keep if len(corners) > 2]
         self.kept, lift = len(keep), 0.0
         if keep:
-            # (the reader puts all that is lower than its lowest layer into that one: a deep level is laid out higher
-            # up)
+            # The mesh reader puts everything below its lowest layer into that layer.
+            # Raise deep surfaces by whole layers, then restore the floor heights and layer origin.
             lowest = max(min(c[2] for corners, _ in keep for c in corners),
                          self.frame.world((0.0, 0.0, self.region[4]))[2])
             lift = max(0.0, menu_fight.LAYER * math.ceil((self.low + 1.0 - lowest) / menu_fight.LAYER))
@@ -88,6 +89,7 @@ class Region(menu_fight.Mesh):
         """A surface's part inside the region's four sides (some are hundreds of units long)."""
         for k in (0, 1):
             for limit, sign in ((self.region[2 * k], -1.0), (self.region[2 * k + 1], 1.0)):
+                # Positive distances lie outside this side. Insert a corner wherever an edge crosses it.
                 over = [sign * (self.frame.into(c)[k] - limit) for c in corners]
                 out = []
                 for i, (c, o) in enumerate(zip(corners, over)):
@@ -131,7 +133,7 @@ class Floors:
         got = []
         for i, (_, _, place, yaw, _) in enumerate(self.memory.machines()):
             if i in self.level.get("open", ()) or not self.memory.never_opens(i):
-                continue                    # (of "open" an actor was seen to go through)
+                continue                    # "open" lists doors that actors can pass through
             corners = [p for surface, _ in self.memory.shape(i) for p in surface]
             if not corners:
                 continue
@@ -147,10 +149,9 @@ class Floors:
     # ---- a structure's floors
 
     def region(self, st, extent=None):
-        """What the level's volumes take up, or a structure's own where the level names them, with a margin; the
-        few that lie far off do not count. With the structure's extent only the volumes inside that, where the
-        region gets smaller by it: nobody comes to the others in it, and where a level's structures lie far apart
-        the whole takes GB of memory."""
+        """Bound the grid around trigger volumes unattached to objects. Use the level's "near" list if given.
+        Otherwise start with all such volumes. If at least three have centres inside the structure's
+        extent, use their bounds when that gives a smaller grid."""
         free = [i for i, b in self.boxes.items() if b and self.memory.carrier(i) < 0]
         own = self.level.get("near", {}).get(st)
         whole = self.box_round(free if own is None else [i for i in free if i in own])
@@ -162,7 +163,8 @@ class Floors:
         return whole
 
     def box_round(self, volumes):
-        """What those volumes take up, with the margin."""
+        """Bound the volumes' corners on each axis. Trim one in every 200 values from each end
+        to exclude distant outliers, then add the margins."""
         at = [[], [], []]
         for b in (self.boxes[i] for i in volumes):
             for n in range(8):
@@ -182,7 +184,7 @@ class Floors:
             for i in [i for i, machine in enumerate(memory.machines()) if machine[1] == number]:
                 more += [([[p[k] + off[k] for k in range(3)] for p in corners], up) for corners, up in memory.shape(i)]
         laid = Region(memory, Frame((0.0, 0.0, 0.0), 0.0), lambda extent: self.region(st, extent), more)
-        # (the layers begin at the region's own floor: far shorter numbers)
+        # Drop solid-layer bits more than about five units below the region to keep the integers small.
         cut = max(0, int((laid.region[4] - 5.0 - laid.low) / menu_fight.LAYER))
         return {"floors": laid.floors, "solid": dict((k, v >> cut) for k, v in laid.solid.items() if v >> cut),
                 "low": laid.low + cut * menu_fight.LAYER}
@@ -202,7 +204,7 @@ class Floors:
         return path
 
     def grid(self, st):
-        """A structure's grid: the two used last stay in memory."""
+        """Return a structure's grid. Keep the two most recently loaded grids in memory."""
         for known, grid in self.grids:
             if known == st:
                 return grid
@@ -219,9 +221,9 @@ class Floors:
     # ---- the questions
 
     def answer(self, q):
-        """What a question asks for: "machines", those placed near a point; "ground", what is round one; else
-        the way from "at" to a "volume" or a "point": {"way": [[x, y, z, how]], "end": "there", "switch" or
-        "near", "to": volume}."""
+        """Answer a request for nearby machines, a grid of the ground, or a route from "at" to a volume or point.
+        A route gives "way" as [x, y, z, how] steps, "end" as "there", "switch" or "near", and "to" as the
+        volume number or None. An empty route ends with "no floor" or "no way"."""
         if "machines" in q:
             return {"machines": self.machines(q["machines"], q.get("reach", 4.0))}
         grid = self.grid(q["structure"])
@@ -254,8 +256,8 @@ class Floors:
         return search
 
     def first_way(self, search, start, goals, q):
-        """The way to the first of the goals that there is one to, or else as near as it goes to the first of them; None
-        where there is neither."""
+        """Try goals in order. Return the first complete route, or the partial route to the first goal.
+        Stop trying alternatives if that route ends less than four units short. Return None for no goals."""
         near = None
         for volume, end in goals:
             found, whole, short = search.way(start, off_point(q["point"], q.get("near", 0.5)) if volume is None

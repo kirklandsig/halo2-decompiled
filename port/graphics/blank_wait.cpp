@@ -1,11 +1,9 @@
-/* port/graphics/blank_wait.cpp: the game's wait for the display, in the place of the
-   game's own (main_time_wait_for_vblank, src/main_frame_timing.cpp; the link knows by
-   port/link/doubled_known.tsv that this one goes first). Built as a game file is.
+/* Sleep while waiting for the display's vertical blank. The game's own
+   loop keeps a processor busy. port_blank_wait counts the time asleep
+   as frame pacing.
 
-   The game's stands in a loop that calls nothing: in most pictures it is the longest
-   thing the game's thread does, a processor is busy with it, and nobody could tell its
-   time from work. This one does the same steps, but sleeps until the blank, and has the
-   time counted as the picture's pace. */
+   This file uses the game's build flags. port/link/doubled_known.tsv selects
+   this definition over main_time_wait_for_vblank in src/main_frame_timing.cpp. */
 
 #include "counters_storage.h"
 #include "main_frame_timing.h"
@@ -32,10 +30,13 @@ void main_time_wait_for_vblank(void)
 {
 	__int64 elapsed;
 
+	/* Wait until one blank before the target so the buffers can swap
+	   on the next blank. Both samples include that next blank. */
 	g_main_time_wait_begin_vblank_count = VBLANK_COUNT + 1;
 	port_blank_wait(&VBLANK_COUNT, LAST_FRAME_VBLANK_COUNT - 1);
 	g_main_time_wait_end_vblank_count = VBLANK_COUNT + 1;
-	/* in step with the display: the wait ended no later than the blank it was for */
+
+	/* A positive elapsed count means the next blank is already past the target. */
 	elapsed = g_main_time_wait_end_vblank_count - LAST_FRAME_VBLANK_COUNT;
 	g_frame_timing.frame_due = g_frame_timing.frame_interval > 0 && elapsed <= 0;
 }

@@ -24,12 +24,12 @@ from tests.made_up import FakeMemory
 
 @check
 def another_runner_can_leave_the_films_to_films_py():
-    """films.py's pass_films, which any runner of the game may call: it taps a film that may end, again while the game
-    has not taken the tap, waits for one that goes on and for the title, and gives up in the end. And films.py takes in
-    nothing of this folder but the reader of a game's memory."""
+    """Check that pass_films retries ignored taps, waits through unskippable films and times out if the title
+    never appears. Other runners can use films.py with just the memory reader from this folder."""
     base = 0x40
     for plan, taps, took in (
-            # (seconds from, to when nobody taps, the flags, how many taps the game lets go by)
+            # Each film gives (start second, end second without a tap, flags, taps ignored).
+            # Each case gives the film list, expected tap count and time limit in seconds (None for a timeout).
             ([(1.0, 60.0, 0x1c6, 0)], 1, 2.0), ([(1.0, 60.0, 0x1c6, 1)], 2, 4.0), ([(1.0, 9.0, 0x1c4, 0)], 0, 10.0),
             ([(0.5, 60.0, 0x1c6, 0), (3.0, 60.0, 0x1c6, 0)], 2, 4.0), ([], 0, 0.0),
             ([(1.0, 999.0, 0x1c4, 0)], 0, None)):
@@ -67,8 +67,9 @@ def another_runner_can_leave_the_films_to_films_py():
 
 
 def a_start(film, menu, title=None, music=None, end=30.0, black=0.0):
-    """opening.py's samples of a made-up start: the film's seconds, and when the menu's map, its title and its music
-    began (BLACK is how long the map had run by then)."""
+    """Sample a simulated startup every tenth of a second until END.
+    FILM is (start, end) or None. MENU, TITLE and MUSIC give their start times in seconds.
+    BLACK is the time already on the map's clock at MENU, in seconds."""
     title, music = menu if title is None else title, menu if music is None else music
     return [(t, {"film": bool(film) and film[0] <= t < film[1], "menu": t >= menu, "title": t >= title,
                  "music": t >= music, "since": int((t - menu + black) * 1000) if t >= menu else 0})
@@ -77,9 +78,9 @@ def a_start(film, menu, title=None, music=None, end=30.0, black=0.0):
 
 @check
 def the_opening_film_has_nothing_under_it():
-    """opening.py's judgement: the console's order is good, watched and skipped; a menu, a title or a music under the
-    film is named, and so are a menu that is not black after it, one that never comes, a fade cut off and a start with
-    no film."""
+    """The menu map, title and music must wait for the film, even when the player skips it.
+    Check that opening.judge reports a missing film, menu or music, a late start to the black screen
+    and an incomplete fade."""
     for good in (a_start((0.1, 18.6), 18.7), a_start((0.1, 6.0), 6.2)):
         assert opening.judge(good) == [], opening.judge(good)
     later = opening.judge(a_start((0.1, 18.6), 0.0, title=0.1, music=0.1))
@@ -100,9 +101,9 @@ def the_opening_film_has_nothing_under_it():
 
 @check
 def a_start_that_cannot_be_judged_says_why():
-    """opening.py's verdict: a start with no film says that the decoder or the data's films are missing, and is no fault
-    of the order; without such a line it is one; a program that was never read is neither; and a program without its map
-    file is named before it is started."""
+    """Check the three verdicts. A correct opening returns 0. An unexplained missing film or a timing fault
+    returns 1. No samples, a missing decoder or an unavailable film can leave the opening unjudgeable (2).
+    A missing or mismatched Windows map file also gives 2 before launch."""
     good, none = a_start((0.1, 6.0), 6.2), a_start(None, 0.5)
     file = "film: d:\\bink\\a.bik: "
     assert opening.verdict(good, []) == (0, "as on the console")
@@ -136,9 +137,8 @@ def a_start_that_cannot_be_judged_says_why():
 
 @check
 def the_opening_follows_a_program_that_starts_itself_again():
-    """opening.py's search: a process whose parent has gone, in a session of its own, as Wine leaves the one that a
-    Windows program starts, is found and its memory can be read; and a program that puts another in its own place, as on
-    Linux, is opened again."""
+    """Check both ways the game restarts. Under Wine the runner must find and read an orphan in a new session.
+    On Linux it must reopen the process's memory when the game replaces its own executable."""
     code = """if 1:
         import ctypes, os, subprocess, sys
         sys.path.insert(0, %r)
@@ -168,8 +168,7 @@ def the_opening_follows_a_program_that_starts_itself_again():
     assert done.returncode == 0, done.stderr
 
     class Program:
-        """A stand-in for opening.Linux: the first memory it gives stops giving anything, as that of a program that has
-        put itself in its own place does; the second shows the console's order."""
+        """Simulate a Linux restart. The first memory read fails. Reopening gives a normal startup."""
         command, opened = ["sleep", "60"], 0
 
         def settings(self, env, paths, most):
@@ -218,10 +217,10 @@ def the_opening_is_read_from_the_games_memory():
 
 @check
 def a_film_comes_when_nobody_presses():
-    """The film over an idle title: {film comes} is good when it opens after the game's own wait with the music over,
-    runs to its last picture and gives the screen and the music back; one that is early, plays under the music, is cut
-    off or leaves another screen is named, and so is none. {film ends BUTTON} makes one press and wants the screen left
-    alone; {film stays away} wants none. And while one is watched the runner's own tap stays away."""
+    """Check the three idle-film steps. {film comes} expects the idle delay, silence before playback,
+    the last picture and a return to the same screen with music. {film ends BUTTON} sends one press
+    and checks that the screen stays put. {film stays away} expects no film.
+    The runner suppresses its usual skip tap during these measurements."""
     assert "idle_time >= g_attract_mode_delay && idle_screen" in read_file(os.path.join(
             ROOT, "src", "user_interface_attract_mode.cpp"))
     at = {FILM: 0x100, MANAGER: 0x200, LAST_FILM: 0x140, IDLE_WAIT: 0x144}
@@ -271,6 +270,7 @@ def a_film_comes_when_nobody_presses():
     driver.prober = Probe(None, None, None)
     driver.end_film()
     assert len(lines) == 1
+    # The first call to done() starts the measurement, so the next end_film() must send no tap.
     driver.prober.done("film comes")
     driver.end_film()
     assert len(lines) == 1

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""port/online/headset_server_test.py: the sound headset (voice_sound.c)
-when the desktop's sound server starts after the game, and when it goes away
-and comes back, as at an update or a sign-out (headset_server_test.c, over a
-stand-in for the server's client library: no sound of this machine's is used).
-The headset must play and record each time, say what became of its devices,
-send nothing of a room in which nobody speaks, and leave no stream open at its
-end. Eight seconds.
+"""port/online/headset_server_test.py: test headset recovery when the sound
+server starts late, stops and restarts. headset_server_test.c uses a stand-in
+client library, so the test needs no sound device.
+
+Check that the headset plays and records both times, reports device changes,
+sends no voice frames for background noise and closes every stream.
+The test runs for about eight seconds.
 Output: build/port/headset-server/. Exit status 0 when it passes."""
 import os
 import subprocess
@@ -37,9 +37,9 @@ def main():
     p = subprocess.run([program], cwd=out, env=test_settings.fresh(PORT_ONLINE_HEADSET_LIBRARY=library), timeout=60,
                        capture_output=True, text=True)
     print(p.stdout + p.stderr, end="")
-    # the microphone and the earpiece each: none at first, there, gone, there again
-    said = [p.stderr.count(words) for words in ("no sound device now", "device stopped", "a sound device again")]
-    good = p.returncode == 0 and said == [2, 2, 4]
+    # Each device reports one initial absence, one stop and two recoveries.
+    counts = [p.stderr.count(words) for words in ("no sound device now", "device stopped", "a sound device again")]
+    good = p.returncode == 0 and counts == [2, 2, 4]
     print("headset server test: %s" % ("pass" if good else "FAIL"))
     return 0 if good else 1
 

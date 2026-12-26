@@ -1,16 +1,17 @@
-/* port/runtime/game_waits.h: what the runtime's own files tell of a wait
-   (game_waits.c); what others read of it is in host_waits.h. */
+/* port/runtime/game_waits.h: record the game thread's waits and the file
+   thread's current work. Other parts of the port read the totals through host_waits.h. */
 #ifndef PORT_GAME_WAITS_H
 #define PORT_GAME_WAITS_H
 
 #include "host_waits.h"
 
-/* one turn of a waiting loop of the game, at PLACE: gives up the processor */
+/* Yield the processor. On the game thread, count one turn of the wait
+   identified by the return address of the SwitchToThread call. */
 void port_wait_turn(const void *place);
 
-/* whether the game's thread stands in such a loop and has for some
-   milliseconds. For the file thread, which then gives up what it only waits
-   for itself */
+/* Return 1 if the game thread has been polling for at least two turns
+   and two milliseconds. The file thread can then stop waiting for a map
+   flush while the flush continues in the background (map_copies.c). */
 int port_game_waits_long(void);
 
 /* around a call that does file work (enum port_file_work). Nothing on the

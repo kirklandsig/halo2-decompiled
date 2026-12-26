@@ -1,0 +1,98 @@
+"""port/winplay/tests/rule_worlds.py: a stand-in driver for testing the boarding and hard stretch rules."""
+
+from types import SimpleNamespace
+
+from winplay.driver_rules import boarding, with_rules
+
+HERE = (0.0, 0.0, 0.0)
+CAR, HALL, OTHER_CAR, PLAIN, YARD = 1, 0, 2, 3, 4       # indexes into Driver.goals
+
+
+class Driver:
+    """What the rules find of the driver, and what they call."""
+    goals = [6089, boarding.GOAL, "board15", 6080, 10033]
+
+    def __init__(self):
+        self.s, self.said, self.calls, self.sent = {"later": 112, "goal": CAR, "restored": {"tick": 1}}, [], [], []
+
+    def log(self, line):
+        self.said.append(line)
+
+    def where(self, p):
+        return "(%.1f %.1f)" % p[:2]
+
+    def calm(self, tick):
+        return not self.s.get("hit")
+
+    def dry(self):
+        return bool(self.s.get("spent_all"))
+
+    def send(self, lines):
+        self.sent.append(list(lines))
+
+    def enemy(self, team):
+        return team == 3
+
+    def middle_of_actor(self, reads, a):
+        return reads.get(a[0], a[3])
+
+    def later_level(self):
+        return {"waits": {boarding.GOAL: (("board", (137,), ("global", 26)),),
+                          "board15": (("board", (60,), ("runs", 1)),)}}
+
+    def later_sample(self, seconds, tick, reads, scripts, pos, fw):
+        self.calls.append("sample")
+
+    def later_board(self, seconds, tick, reads, pos, fw, squads):
+        self.calls.append("board")
+
+    def fight(self, seconds, tick, pos, fw, stand=False):
+        self.calls.append("fight")
+        return True
+
+    def later_walk(self, seconds, tick, reads, pos, fw, goal):
+        self.calls.append("walk")
+
+    def later_go(self, seconds, tick, reads, pos, fw, key, to):
+        self.calls.append(("go", to["point"]))
+
+    def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
+        self.calls.append("hunt")
+        return True
+
+    def later_stop(self):
+        self.calls.append("stop")
+
+    def passed(self, seconds, tick, pos, why):
+        self.calls.append("passed")
+
+    def fight_end(self, tick, why):
+        self.s["fight"]["on"] = False
+        self.calls.append("end")
+
+    def shield(self, seconds, tick, pos, fw):
+        self.calls.append("back")
+        return True
+
+    def restored(self, seconds, tick, pos):
+        self.calls.append("stand")
+        return True
+
+    def take(self, tick, pos, fw):
+        self.calls.append("take")
+        return True
+
+
+def parts():
+    """Return fresh level lists so each test can let the rules change them."""
+    later = SimpleNamespace(LEVELS={112: {"goals": (6073, 6080, 6081, 6082, 6089), "waits": {}},
+                                    79: {"goals": (8000,)}},
+                            ALL_GOALS=())
+    return SimpleNamespace(levels=SimpleNamespace(later=later))
+
+
+def unit(*rules, **state):
+    """Return a driver with the given rules and override its initial state with the keyword arguments."""
+    d = with_rules(Driver, parts(), rules)()
+    d.s.update(state)
+    return d

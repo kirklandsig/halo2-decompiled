@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""port/online/online_host_test.py: two to four copies on one PC, each
-stopped between choosing its ports and binding them; a copy that tries
-for its ports again and again, which has to say so once and not at every
-try; the highest base a setting may name; and what a copy says of a headset
-that lacks its microphone or its earpiece. Nothing is sent. It runs in a
-network of its own (user namespaces), where no other program of this PC has a
-port.
+"""port/online/online_host_test.py: check how copies on one PC choose and
+reserve ports. Also check the highest allowed port base, the warnings for busy
+ports, for a list with parts that cannot be used and for missing headset
+devices, and the bases that the checks of online_native_test.cpp take.
+
+The test sends no packets. It runs in a private Linux network namespace
+so other programs on the PC cannot occupy its ports.
 
     python3 port/online/online_host_test.py
 """
@@ -26,6 +26,10 @@ PROGRAM = os.path.join(OUT, "online_host_test")
 
 @contextlib.contextmanager
 def copy(*words, **more):
+    """Start online_host_test.c with command arguments and extra settings.
+    Normally it prints its base, waits for a newline to bind the ports,
+    prints 'bound' and waits for another newline to exit. With 'again'
+    it retries until it binds the ports, then prints the base."""
     with subprocess.Popen([PROGRAM, *words], cwd=OUT, env=test_settings.fresh(PORT_ONLINE_ADDRESS="127.0.0.1", **more),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
         try:
@@ -83,12 +87,14 @@ def holds(port):
 
 
 def said(player, base):
-    """What a copy that tried again and again has said, a word a line, once it
-    has the ports from base."""
+    """Return None if the copy reports the wrong base. Otherwise return
+    its stderr lines in order, replacing known messages with short labels."""
     if player.stdout.readline() != "%d\n" % base:
         return None
     lines = player.communicate("\n")[1].splitlines()
-    kinds = {"cannot bind the game's port": "refused", " came free: this copy takes ": "free", "another program on this PC": "passed over"}
+    kinds = {"cannot bind the game's port": "refused",
+             " came free: this copy takes ": "free",
+             "another program on this PC": "passed over"}
     return [next((kind for words, kind in kinds.items() if words in line), line) for line in lines]
 
 
@@ -123,25 +129,43 @@ def refused_once():
 
 
 def last_base():
-    """The highest base whose ports are all ports, and one past it, which is
-    no base: the copy says so and chooses its own."""
+    """The highest game port is base + 1006, so the last valid base is
+    65535 - 1006. One higher must produce a warning and automatic selection."""
     good = []
     for setting, base, words in (("64529", "64529", []), ("64530", "30000", ["PORT_ONLINE_PORT_BASE"])):
         with copy(PORT_ONLINE_PORT_BASE=setting) as player:
             output, errors = player.communicate("\n\n")
             lines = errors.splitlines()
-            good.append(output == base + "\nbound\n" and len(lines) == len(words) and all(w in x for w, x in zip(words, lines)))
+            good.append(output == base + "\nbound\n" and len(lines) == len(words)
+                        and all(w in x for w, x in zip(words, lines)))
             if not good[-1]:
                 print("FAIL: PORT_ONLINE_PORT_BASE=%s: %r, %r" % (setting, output, errors))
     return good
 
 
-def headset_ends():
-    """What a copy says of a headset without a microphone or without an earpiece:
-    a line for each end that no setting names, once, though the copy reads its
-    settings more than once."""
+def lists_read():
+    """The two lists for broadcasts: a copy tells of the parts that it cannot use,
+    how many they are and not what stands in them, once, though it reads its
+    settings more than once. Nothing is said of a list that is whole."""
     good = []
-    for ends, words in (({}, ["no microphone", "no earpiece"]), ({"PORT_ONLINE_HEADSET_EARPIECE": "heard.wav"}, ["no microphone"])):
+    for setting, value, words in (("PORT_ONLINE_BROADCAST", "192.0.2.7,192.0.2.8,", []),
+                                  ("PORT_ONLINE_BROADCAST", "192.0.2.7, next door,192.0.2.8:31001", ["PORT_ONLINE_BROADCAST: 2 "]),
+                                  ("PORT_ONLINE_LINK_BASES", "30100,,30200", []),
+                                  ("PORT_ONLINE_LINK_BASES", "30100,seventy,70000,1x", ["PORT_ONLINE_LINK_BASES: 3 "])):
+        with copy(**{setting: value}) as player:
+            lines = player.communicate("\n\n")[1].splitlines()
+            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)) and "next door" not in "".join(lines))
+            if not good[-1]:
+                print("FAIL: %s=%s: %r" % (setting, value, lines))
+    return good
+
+
+def headset_ends():
+    """Check for one warning per missing headset device across repeated
+    reads of the settings."""
+    good = []
+    for ends, words in (({}, ["no microphone", "no earpiece"]),
+                        ({"PORT_ONLINE_HEADSET_EARPIECE": "heard.wav"}, ["no microphone"])):
         with copy(PORT_ONLINE_HEADSET="0", **ends) as player:
             lines = player.communicate("\n\n")[1].splitlines()
             good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)))
@@ -150,11 +174,29 @@ def headset_ends():
     return good
 
 
+def free_bases():
+    """The bases for online_native_test.cpp's checks, where few ports are free and
+    another program holds one: none of them has that port, and two in a row,
+    which are for two copies, share none."""
+    subprocess.run(["ip", "link", "set", "lo", "up"], check=True)
+    with open("/proc/sys/net/ipv4/ip_local_port_range", "w") as ports:
+        ports.write("40000 40030")
+    with holds(40015):
+        output = subprocess.run([PROGRAM, "bases"], cwd=OUT, capture_output=True, text=True).stdout
+    bases = [int(line) for line in output.split()]
+    good = [len(bases) == 40 and not any(base + 1000 <= 40015 <= base + 1006 for base in bases),
+            all(abs(one - other) > 6 for one, other in zip(bases, bases[1:]))]
+    for name, passed in zip(("a port that another program holds", "two that share a port"), good):
+        if not passed:
+            print("FAIL: the bases for a test: %s: %s" % (name, bases))
+    return good
+
+
 def main():
     if sys.argv[1:] != ["--alone"]:
         return subprocess.run(["unshare", "-Urn", sys.executable, os.path.abspath(__file__), "--alone"]).returncode
     test_settings.own(os.path.join(OUT, "root"))
-    sources = build_test.PORT_HOST_SOURCES + ("online_host_test.c",)
+    sources = build_test.HOST_SOURCES + ("online_host_test.c",)
     subprocess.run(build_test.RUNTIME_CC + [build_test.NATIVE_FLAG, "-pthread"] +
                    [os.path.join(HERE, name) for name in sources] +
                    [build_test.RUNTIME_FAULTS, "-o", PROGRAM, "-lm", "-ldl"], cwd=ROOT, check=True)
@@ -168,7 +210,8 @@ def main():
                 if not good:
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
-    passed += refused_once() + last_base() + headset_ends()
+    passed += refused_once() + last_base() + lists_read() + headset_ends()
+    passed += free_bases()      # the last: it changes which ports are free
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1
 

@@ -32,21 +32,23 @@ def fake_pad_library(path):
     return path
 
 
-@check
-def live_pad_pieces():
-    """--pad live's parts: port/runtime/test.py's table entry for the stand-in library (read, not run), the gamepad record's
-    layout and the button bits from the stand-in's source (and a source without a field refused), a script's steps in the
-    runtime's order (a press as a down and an up), each step on the record as gamepad_script.c makes it, with the runtime's
-    own note, and the records' address from a PE export table in memory."""
+def stand_in_layout():
+    """The gamepad record of port/runtime's stand-in library, by its source."""
     if not os.path.isfile(pad_library.PAD_SOURCE) or not os.path.isfile(pad_library.RUNTIME_TEST):
         raise Skip("port/runtime's stand-in gamepad library or its test is not here")
+    with open(pad_library.PAD_SOURCE) as f:
+        return pad_library.pad_layout(f.read())
+
+
+@check
+def live_pad_library():
+    """The stand-in gamepad library of --pad live: port/runtime/test.py's table entry for it (read, not run), and the gamepad
+    record's layout and the button bits from its source; a source without a field is refused."""
+    layout = stand_in_layout()
     entry = pad_library.pad_library_table()
     assert entry and entry[0].endswith(".dll") and pad_library.PAD_RECORDS in entry[2], entry
-    with open(pad_library.PAD_SOURCE) as f:
-        layout = pad_library.pad_layout(f.read())
     fields = layout["fields"]
-    assert fields["plugged_in"][0] == 0 and fields["buttons"] == (4, "<H") and fields["right_y"] == (14, "<h"), \
-        fields
+    assert fields["plugged_in"][0] == 0 and fields["buttons"] == (4, "<H") and fields["right_y"] == (14, "<h"), fields
     assert layout["size"] == 28 and layout["bits"]["START"] == 0x10 and layout["bits"]["A"] == 0x1000, layout
     try:
         pad_library.pad_layout("struct fake_gamepad\n{\n\tvolatile long plugged_in;\n};\n")
@@ -55,44 +57,55 @@ def live_pad_pieces():
         assert "buttons" in str(e), e
     with scratch_folder() as d:
         table = os.path.join(d, "table.py")
-        with open(table, "w") as f:
-            f.write("X = 1\nWINDOWS_TEST_LIBRARIES = {\"other_test.cpp\": (\"o.dll\", \"-DO\", {})}\n")
-        assert pad_library.pad_library_table(table) is None
-        with open(table, "w") as f:
-            f.write("import os\nWINDOWS_TEST_LIBRARIES = {\"gamepad_windows_test.cpp\": (\"p.dll\", \"-DP\", "
-                    "{\"port_fake_gamepads\": \"port_fake_gamepads,DATA\"})}\nos.exit(1)\n")
-        assert pad_library.pad_library_table(table) == ("p.dll", "-DP", {"port_fake_gamepads": "port_fake_gamepads,DATA"})
+        for text, want in (
+                ("X = 1\nWINDOWS_TEST_LIBRARIES = {\"other_test.cpp\": (\"o.dll\", \"-DO\", {})}\n", None),
+                ("import os\nWINDOWS_TEST_LIBRARIES = {\"gamepad_windows_test.cpp\": (\"p.dll\", \"-DP\", "
+                 "{\"port_fake_gamepads\": \"port_fake_gamepads,DATA\"})}\nos.exit(1)\n",
+                 ("p.dll", "-DP", {"port_fake_gamepads": "port_fake_gamepads,DATA"}))):
+            with open(table, "w") as f:
+                f.write(text)
+            assert pad_library.pad_library_table(table) == want, text
+    return "the record of %d bytes" % layout["size"]
+
+
+@check
+def live_pad_steps():
+    """--pad live: a script's steps in the runtime's order (a press as a down and an up), and each step on the record as
+    gamepad_script.c makes it, with the runtime's own note."""
+    layout = stand_in_layout()
+    with scratch_folder() as d:
         script = os.path.join(d, "s.txt")
         with open(script, "w") as f:
-            f.write("1 press start-button\n1 stick right 0 1\n2 press a-button 3\n2 down left-trigger 0.5\n"
-                    "3 release\n")
-        play = paths.load_play()
-        events = live_pad.pad_events(play.read_script(script)[0])
-        assert [(e[0], e[3], e[4][:1]) for e in events] == [
-            (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
-            (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []),
-            (5.0, "up", ["a-button"])], events
-        lines = []
-        pad = live_pad.LivePad(layout, events, lines)
-        notes = [pad.apply(e[3], e[4]) for e in events[:5]]
-        assert notes == ["start-button down", "right stick 0.00 1.00", "start-button up", "a-button down",
-                         "left-trigger down 0.50"], notes
-        assert pad.buttons == 0x1000 and pad.triggers == [128, 0] and pad.sticks == [0, 0, 0, 32767], \
-            (pad.buttons, pad.triggers, pad.sticks)
-        assert pad.apply("down", ["white-button"]) == "white-button down" and pad.buttons == 0x1100
-        assert pad.apply("stick", ["left", "-1", "0.5"]) == "left stick -1.00 0.50" and \
-            pad.sticks[:2] == [-32767, 16384], pad.sticks
-        assert pad.apply("release", []) == "release" and pad.buttons == 0 and pad.sticks == [0, 0, 0, 0]
-        image = fake_pad_library(os.path.join(d, "pad.dll"))
-        with open(image, "rb") as f:
+            f.write("1 press start-button\n1 stick right 0 1\n2 press a-button 3\n2 down left-trigger 0.5\n3 release\n")
+        events = live_pad.pad_events(paths.load_play().read_script(script)[0])
+    assert [(e[0], e[3], e[4][:1]) for e in events] == [
+        (1.0, "down", ["start-button"]), (1.0, "stick", ["right"]), (1.5, "up", ["start-button"]),
+        (2.0, "down", ["a-button"]), (2.0, "down", ["left-trigger"]), (3.0, "release", []), (5.0, "up", ["a-button"])], events
+    pad = live_pad.LivePad(layout, events, [])
+    notes = [pad.apply(e[3], e[4]) for e in events[:5]]
+    assert notes == ["start-button down", "right stick 0.00 1.00", "start-button up", "a-button down",
+                     "left-trigger down 0.50"], notes
+    assert pad.buttons == 0x1000 and pad.triggers == [128, 0] and pad.sticks == [0, 0, 0, 32767], (
+        pad.buttons, pad.triggers, pad.sticks)
+    assert pad.apply("down", ["white-button"]) == "white-button down" and pad.buttons == 0x1100
+    assert pad.apply("stick", ["left", "-1", "0.5"]) == "left stick -1.00 0.50" and pad.sticks[:2] == [-32767, 16384], pad.sticks
+    assert pad.apply("release", []) == "release" and pad.buttons == 0 and pad.sticks == [0, 0, 0, 0]
+    return "%d steps in the runtime's order" % len(events)
+
+
+@check
+def live_pad_exports():
+    """The address of the stand-in library's records, from a PE export table in memory."""
+    with scratch_folder() as d:
+        with open(fake_pad_library(os.path.join(d, "pad.dll")), "rb") as f:
             memory = b"\0" * 0x10000 + f.read()
-        def read(address, size):
-            return memory[address:address + size] if 0 <= address and address + size <= len(memory) else None
-        got = live_pad.pe_exports(read, 0x10000)
-        assert got == {"port_fake_gamepads": 0x10400, "port_fake_motor_hook": 0x10500}, got
-        assert live_pad.pe_exports(read, 0) == {} and live_pad.pe_exports(read, 0x10400) == {}
-    return "the record of %d bytes; %d steps in the runtime's order; the records at 0x10400" % (
-        layout["size"], len(events))
+
+    def read(address, size):
+        return memory[address:address + size] if 0 <= address and address + size <= len(memory) else None
+    got = live_pad.pe_exports(read, 0x10000)
+    assert got == {"port_fake_gamepads": 0x10400, "port_fake_motor_hook": 0x10500}, got
+    assert live_pad.pe_exports(read, 0) == {} and live_pad.pe_exports(read, 0x10400) == {}
+    return "the records at 0x10400"
 
 
 @check

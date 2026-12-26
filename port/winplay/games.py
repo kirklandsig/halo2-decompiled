@@ -34,8 +34,8 @@ from winplay.wine import default_prefix, ensure_prefix, prefix_problem, wine_env
 
 # how a game may end, in the order they are played when nothing else is asked
 ENDS = ("pause", "score", "time")
-# the settings of a game's variant (port/menus/measures/variant.py's numbers): the score to win by the kind of game (the setting's
-# number is the kind's own), and the time limit; with their places in the variant (game_variant_set_setting)
+# the settings of a game's variant, by port/menus/measures/variant.py's numbers: the score to win, whose number is that of the
+# kind of game, and the time limit; with their places in the variant (game_variant_set_setting)
 SCORE_AT, TIME_SETTING, TIME_AT, KIND_AT = 0x50, 0xa, 0x54, 0x44
 SCREEN_LOBBY, SCREEN_SQUAD, SCREEN_OPTIONS, SCREEN_VALUES = 0xe, 0x17, 0xde, 0xdf
 SCREEN_MAIN_MENU = 0x6
@@ -211,78 +211,86 @@ class Lobby:
             return None
 
 
-def with_options(mr, menus, seen):
-    """menu_run.py's Planner with one more step, ("options", SCORE, TIME): in the leader's lobby, the running variant's score
-    to win and time limit set through the squad settings' game options, every move checked in the copy's memory. SEEN: the
-    lobby readers by image, one for all copies."""
+class LobbyOptions:
+    """What stands before menu_run.py's Planner (with_options): one more step, ("options", SCORE, TIME). In the leader's lobby
+    the running variant's score to win and time limit are set through the squad settings' game options, every move checked in
+    the copy's memory."""
 
-    class Planner(mr.Planner):
-        options = None          # while they are set: [since, the last tap's second, settings given up]
-        menu_read = False       # whether the main menu's focus has been read
+    mr = menus = None       # port/online's menu_run.py and port/menus' run.py
+    lobbies = None          # the readers of the lobby by image, one for all copies
+    options = None          # while they are set: [since, the last tap's second, settings given up]
+    menu_read = False       # whether the main menu's focus has been read
 
-        def lobby(self):
-            image = self.copy.windows[0] if self.copy.windows else None
-            if image not in seen:
-                seen[image] = Lobby(mr, menus, image)
-            return seen[image]
+    def lobby(self):
+        image = self.copy.windows[0] if self.copy.windows else None
+        if image not in self.lobbies:
+            self.lobbies[image] = Lobby(self.mr, self.menus, image)
+        return self.lobbies[image]
 
-        def step(self, t, screens, history):
-            waits = screens is None or self.index >= len(self.steps) or t < self.wait_until
-            word = None if waits else self.steps[self.index][0]
-            if word == "options":
-                self.set_options(t, screens)
+    def step(self, t, screens, history):
+        waits = screens is None or self.index >= len(self.steps) or t < self.wait_until
+        word = None if waits else self.steps[self.index][0]
+        if word == "options":
+            self.set_options(t, screens)
+            return
+        if word == "menu" and not self.menu_read:
+            item = self.lobby().main_menu(self.copy)
+            if item is None:
                 return
-            if word == "menu" and not self.menu_read:
-                item = self.lobby().main_menu(self.copy)
-                if item is None:
-                    return
-                self.menu_read, self.focus = True, item
-            super().step(t, screens, history)
+            self.menu_read, self.focus = True, item
+        super().step(t, screens, history)
 
-        def set_options(self, t, screens):
-            """One look at the lobby's lists, and the next tap in them."""
-            if screens != self.shown:
-                self.shown, self.since = screens, t
-                self.note(t, "screens: " + (", ".join(screens) or "none"))
-            if self.options is None:
-                if mr.LOBBY_SCREEN not in (screens or ()) or t - self.since < mr.SETTLE:
-                    return
-                self.options = [t, t, set()]
-            since, last, given_up = self.options
-            view = self.lobby().read(self.copy) if t - last >= TAP_EVERY else None
-            if view is None:
+    def set_options(self, t, screens):
+        """One look at the lobby's lists, and the next tap in them."""
+        if screens != self.shown:
+            self.shown, self.since = screens, t
+            self.note(t, "screens: " + (", ".join(screens) or "none"))
+        if self.options is None:
+            if self.mr.LOBBY_SCREEN not in (screens or ()) or t - self.since < self.mr.SETTLE:
                 return
-            kind, points, limit = view["variant"]
-            wanted = {kind: self.steps[self.index][1], TIME_SETTING: self.steps[self.index][2]}
-            now = {kind: points, TIME_SETTING: limit}
-            wrong = [s for s in wanted if s not in given_up and now[s] != wanted[s]]
-            value_row = None
-            if view["top"] == SCREEN_VALUES and view["setting"] in wanted:
-                value_row = self.value_row(t, view, wanted[view["setting"]], given_up)
-            button = options_tap(view["top"], view["row"], view["rows"], wrong, value_row)
-            if button is None:
-                self.note(t, "the game's options: a score of %d to win, a time limit of %d s" % (points, limit))
-                self.options = None
-                self.wait_until = t + mr.MOVE_WAIT
-                self.index += 1
-            elif t - since > OPTION_SECONDS:
-                self.note(t, "the game's options were not set in %d s: the plan stops at step %d" % (
-                    OPTION_SECONDS, self.index + 1))
-                self.halt()
-            else:
-                self.tap(t, button, "step %d, the options, screen 0x%x, row %s" % (self.index + 1, view["top"], view["row"]))
-                self.options[1] = t
+            self.options = [t, t, set()]
+        since, last, given_up = self.options
+        view = self.lobby().read(self.copy) if t - last >= TAP_EVERY else None
+        if view is None:
+            return
+        kind, points, limit = view["variant"]
+        button = self.next_tap(t, view, given_up)
+        if button is None:
+            self.note(t, "the game's options: a score of %d to win, a time limit of %d s" % (points, limit))
+            self.options = None
+            self.wait_until = t + self.mr.MOVE_WAIT
+            self.index += 1
+        elif t - since > OPTION_SECONDS:
+            self.note(t, "the game's options were not set in %d s: the plan stops at step %d" % (OPTION_SECONDS, self.index + 1))
+            self.halt()
+        else:
+            self.tap(t, button, "step %d, the options, screen 0x%x, row %s" % (self.index + 1, view["top"], view["row"]))
+            self.options[1] = t
 
-        def value_row(self, t, view, value, given_up):
-            """The row of the value wanted, or the nearest one's, for which the setting then counts as set; None for none."""
-            at = nearest(view["values"], value)
-            if at is None or view["values"][at] != value:
-                self.note(t, "setting 0x%x offers %s: %s" % (
-                    view["setting"], view["values"], "left as it is" if at is None else view["values"][at]))
-                given_up.add(view["setting"])
-            return None if at is None else at + 1
+    def next_tap(self, t, view, given_up):
+        """The button to tap for what the lobby shows, or None once both limits are as the step wants them."""
+        kind, points, limit = view["variant"]
+        _, score, seconds = self.steps[self.index]
+        wanted, now = {kind: score, TIME_SETTING: seconds}, {kind: points, TIME_SETTING: limit}
+        wrong = [s for s in wanted if s not in given_up and now[s] != wanted[s]]
+        value_row = None
+        if view["top"] == SCREEN_VALUES and view["setting"] in wanted:
+            value_row = self.value_row(t, view, wanted[view["setting"]], given_up)
+        return options_tap(view["top"], view["row"], view["rows"], wrong, value_row)
 
-    return Planner
+    def value_row(self, t, view, value, given_up):
+        """The row of the value wanted, or the nearest one's, for which the setting then counts as set; None for none."""
+        at = nearest(view["values"], value)
+        if at is None or view["values"][at] != value:
+            self.note(t, "setting 0x%x offers %s: %s" % (
+                view["setting"], view["values"], "left as it is" if at is None else view["values"][at]))
+            given_up.add(view["setting"])
+        return None if at is None else at + 1
+
+
+def with_options(mr, menus):
+    """menu_run.py's Planner with the step "options"."""
+    return type("Planner", (LobbyOptions, mr.Planner), {"mr": mr, "menus": menus, "lobbies": {}})
 
 
 # ---- what came of it
@@ -345,7 +353,7 @@ def play(args, library, prefix):
             super().__init__(*rest)
             copies.append(self)
 
-    mr.Copy, mr.Planner = Copy, with_options(mr, menus, {})
+    mr.Copy, mr.Planner = Copy, with_options(mr, menus)
     mr.PLANS.update(plans(mr, args.ends, args.score, args.time_limit))
     name = args.name if len(args.libraries) == 1 else "%s-%s" % (args.name, library)
     out = os.path.join(OUT, name)

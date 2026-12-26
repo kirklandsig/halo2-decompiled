@@ -198,9 +198,6 @@ void port_drives_want_room(char drive, unsigned long blocks);
 /* how many saves a drive's folder has, and the bytes their files hold
    (save_folders.c) */
 unsigned long port_saves_count(const char *folder, uint64_t *bytes);
-/* the length the game gives the file of a map's copy, by its console path;
-   0 for any other file */
-unsigned long port_copy_length(const char *path);
 /* whether the disks have the room that all copies of the maps may still take */
 int port_copies_fit(void);
 /* the look at the drives' folders as the game starts; ends the program when
@@ -308,21 +305,11 @@ void port_file_abort(void *object);
 void port_writing_begin(int save);
 void port_writing_end(int save);
 
-/* ---- searches (files.c), shared with the saved-game search
-   (save_folders.c) ---- */
+/* a file's attributes for the game: a folder's or a normal file's */
+DWORD port_attributes_of(int is_folder);
 
-/* a save's folder on the host: the whole files a program that ended has left
-   beside the save's own put in their places (saves.c) */
-void port_save_settle(const char *folder);
-/* whether a file of a save is one the game would take: it ends in the
-   signature of the rest of it (save_signatures.c) */
-int port_save_file_whole(const char *host_path);
-/* a file of a save was written, and is on the disk: an old save that waited
-   for this one goes (save_folders.c) */
-void port_save_file_done(const char *host_path);
-/* room for one more campaign on the disk of the saves, kept for the day the
-   disk is full (saves.c) */
-void port_save_room_keep(const char *host_root);
+/* ---- searches (file_search.c), shared with the searches for saved games
+   and map packs (save_search.c, map_packs.c) ---- */
 
 /* a search of a console pattern ("u:\\*" and the like), with its first
    name; NULL (last error set) when the folder is missing or nothing

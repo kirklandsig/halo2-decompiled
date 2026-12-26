@@ -1,18 +1,16 @@
 /* port/graphics/graphics_meets.c: which memory a queued draw reads and
    writes, and which earlier draws it therefore has to wait for.
 
-   A draw meets an earlier one that is still being drawn when it reads (a
-   stage's texture or palette) what the other writes (its target or depth
-   buffer), writes what the other reads, or writes what the other writes laid
-   out another way: with another start or pitch, or in the swizzled order, a
-   pixel of the one is not the pixel of the other at the same place, and may be
-   in another band. Draws that write the same rows laid out alike do not meet:
-   a row is the same band's in both, and a band draws them in their order. Nor
-   do two draws that only test the same depth buffer, which is then read and
-   not written.
+   Two draws meet if one reads memory the other writes, or if they write
+   overlapping memory with different layouts. A different start, pitch or
+   swizzle can put the same bytes in different bands.
 
-   Nearly all draws that meet wait for the whole of the earlier one. The
-   passes over the whole screen are the exception, below. */
+   Writes to the same rows in the same layout need no wait. Each band
+   draws its rows in order. Two draws that only test the same depth
+   buffer need no wait either.
+
+   Usually the later draw waits for the earlier one to finish. Some
+   full-screen passes can wait for individual bands instead. */
 
 #define _GNU_SOURCE
 
@@ -45,35 +43,29 @@ static void port_pipe_write_of(struct port_pipe_draw *d, BYTE const *bits, DWORD
    draw, the bands would run dry at the end of every such pass until its
    last band was done.
 
-   Such a read's rows are known beforehand: a flat read (mode 1) of a
-   texture in rows with one level, by triangles that are flat (the same w
-   and the same q at their corners), takes its row from a plane over the
-   screen. For each band of the draw port_pipe_sources works out the rows
-   its pixels may read (over the triangle's whole width, a pixel more at
-   every side, two rows more at both ends, so the filter's second row and
-   the rounding are inside), and from them the bands that wrote them. The
-   draw then goes to the bands at once, and each of its bands waits only
-   until those bands are past the earlier draw (port_pipe_behind); a write
-   to memory an earlier pass reads waits for the bands that read its rows
-   the same way, the table read the other way round.
+   For a flat texture read (mode 1) with one level, constant q and no
+   perspective correction, the texture row varies linearly across the
+   triangle. port_pipe_sources finds the rows each band may read across
+   the triangle's full width. It allows an extra pixel on each side and
+   two extra rows at each end for rounding and filtering.
 
-   Every pixel is read after the last draw before that wrote it, and
-   written after the last draw before that reads it; a band waits for
-   earlier draws alone, so the earliest draw not done can always go on.
-   Everything else (a texture read another way, memory laid out another
-   way) waits for the whole earlier draw.
+   Each band waits for the bands that wrote those rows (port_pipe_behind).
+   If the earlier pass reads what the later one writes, we reverse the
+   lookup. Each writing band waits for the bands that read its rows.
 
-   A swizzled texture with one level, read the same way after the copy of a
-   swizzled target's rows back into its memory (port_raster_swizzled_close),
-   goes so too. Its coordinate is a fraction of its height, so the rows are
-   that times the height; the copy's bands write the texels of their own
-   rows (port_pipe_sourced).
+   This works for textures in rows and for swizzled targets copied back
+   by port_raster_swizzled_close. Each band of the copy writes its own
+   rows. Swizzled coordinates are fractions of the texture's dimensions.
 
-   A triangle weighed through 1/w has no such plane: its draw waits for the
-   whole earlier one. (Its rows can be told from its corners and edges, and
-   that spares a third of the hand-over's waits; but with processors free
-   the frame waits for the device's thread, not for these, and with fewer
-   every band found waiting is one more thread asking for a processor.)
+   Other reads and incompatible layouts require the whole earlier draw
+   to finish. Bands wait only for earlier draws, so the earliest unfinished
+   draw can always proceed.
+
+   With perspective correction (1/w), the texture row no longer lies on
+   a plane. Finding its bounds from the edges and corners saves a third
+   of the waits at hand-over, but the device thread still limits the frame
+   when processors are free. With fewer processors, checking waiting bands
+   adds work for the drawing threads.
 
    HALO2_PORT_RASTER_PASSES=0: every such draw waits for the whole one
    before it. The bands' check (HALO2_PORT_RASTER_PIPE=check) compares a
@@ -114,23 +106,26 @@ static unsigned long long port_pipe_source_bands(long first, long last, long hei
 	return port_raster_rows_bands(first, last, bands);
 }
 
-/* the bands each band of the draw may read through a stage, into its
-   SOURCES; 0 when they are not known beforehand (above) */
+/* Fill sources[stage][band] with a bit for each band whose texture rows
+   this band may read. Return 0 if the rows cannot be bounded in advance. */
 static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 {
 	struct port_raster_queued const *q = d->q;
 	struct port_sampler const *s = &q->pixel.samplers[stage];
 	unsigned long long *sources = d->sources[stage];
 	/* a swizzled texture's coordinate is a fraction of its height
-	   (graphics_pixel.c's reads multiply it out at level 0, the only level
+	   (graphics_samplers.c's reads multiply it out at level 0, the only level
 	   here); a texture in rows has it in texels */
 	double scale = s->linear ? 1.0 : (double)s->height;
 	unsigned t, i;
 	if (!port_pipe_passes() || !q->count || q->count > PORT_PIPE_SOURCE_TRIANGLES ||
-		q->pixel.texture_modes[stage] != 1 || !s->linear == !s->swizzled || s->cube || s->volume || s->mip_levels != 1 ||
+		q->pixel.texture_modes[stage] != 1 || !s->linear == !s->swizzled ||
+		s->cube || s->volume || s->mip_levels != 1 ||
 		s->format == PORT_SHADOW_FORMAT || !s->height || s->height > 8192 || !d->y1 || q->y0 >= d->y1)
 		return 0;
 	memset(sources, 0, sizeof(d->sources[stage]));
+	/* for each triangle: its corners with the texture's row at each, the plane those
+	   rows lie in, and then the rows each of the draw's bands reads */
 	for (t = 0; t < q->count; t++)
 	{
 		struct port_triangle const *triangle = &q->triangles[t];
@@ -174,7 +169,11 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 			top = (long)q->y0;
 		if (bottom >= (long)d->y1)
 			bottom = (long)d->y1 - 1;
-		for (block = top / PORT_RASTER_BAND_ROWS; top <= bottom && block <= bottom / PORT_RASTER_BAND_ROWS; block++)
+
+		/* Bound the texture rows over each block of screen rows.
+		   Successive blocks go to the bands in turn. */
+		for (block = top / PORT_RASTER_BAND_ROWS;
+			top <= bottom && block <= bottom / PORT_RASTER_BAND_ROWS; block++)
 		{
 			double a = v[0] + gy * ((double)(block * PORT_RASTER_BAND_ROWS - 1) - y[0]);
 			double b = v[0] + gy * ((double)((block + 1) * PORT_RASTER_BAND_ROWS + 1) - y[0]);
@@ -190,12 +189,10 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 	return 1;
 }
 
-/* a read whose rows are known against a write in rows from the same start
-   with the same pitch: a row's band is the same in both. And a swizzled
-   texture's read whose rows are known against the copy of a swizzled
-   target's rows back into that memory, of the same size: each
-   band of the copy writes the texels of its own rows
-   (port_pipe_rows_done), so a texel's band is its row's there too */
+/* Can the read's source bands identify the bands that write those rows?
+   Both ranges must start together. Linear rows need the same pitch.
+   A swizzled read needs a copy back of the same width and height,
+   since port_pipe_rows_done copies each band's own texels. */
 static int port_pipe_sourced(struct port_pipe_range const *read, struct port_pipe_range const *write)
 {
 	if (!read->sourced || read->from != write->from)
@@ -233,7 +230,9 @@ static void port_pipe_swizzle_ranges(struct port_pipe_draw *d)
 {
 	struct port_raster_queued const *q = d->q;
 	struct port_target const *t = &q->target;
-	/* (the rows are laid out as the draws into them have them) */
+	/* Use the same format tag as draws into this target's row copy
+	   (port_pipe_ranges_of). First describe both sides as writes,
+	   then move the source of the copy to reads[0]. */
 	DWORD const format = t->format ^ 0x80000000u;
 	port_pipe_write_of(d, t->bits, t->pitch, t->width, t->height, format, PORT_RANGE_SWIZZLED, 1);
 	port_pipe_write_of(d, q->rows, t->pitch, t->width, t->height, format, PORT_RANGE_TARGET, 1);
@@ -284,7 +283,8 @@ void port_pipe_ranges_of(struct port_pipe_draw *d)
 		struct port_pixel_state const *p = &q->pixel;
 		if (p->depth_bits)
 		{
-			port_pipe_write_of(d, p->depth_bits, p->depth_pitch, p->depth_width, p->depth_height, 0, PORT_RANGE_DEPTH, 0);
+			port_pipe_write_of(d, p->depth_bits, p->depth_pitch, p->depth_width, p->depth_height,
+				0, PORT_RANGE_DEPTH, 0);
 			/* (a band stores a depth word only with depth writes on, or the
 			   stencil: port_raster_pixel_out, port_raster_tests_word) */
 			d->writes[d->write_count - 1].tested_only = !(p->depth && p->writes_depth) && !p->stencil;
@@ -314,10 +314,10 @@ static int port_pipe_banded(struct port_pipe_range const *read, struct port_pipe
 	return 1;
 }
 
-/* whether two writes lie alike, so that a row is the same band's in both:
-   memory in rows with the same start and pitch, whatever the two sizes and
-   formats (a clear writes rows of whole words); a swizzled target's own with
-   all of it the same */
+/* Do both writes assign the same bytes to the same band?
+   The start and pitch must match. That suffices for two linear writes
+   or when either range is PORT_RANGE_CLEARED. Otherwise the kind,
+   dimensions and format must match too. */
 static int port_pipe_alike(struct port_pipe_range const *a, struct port_pipe_range const *b)
 {
 	if (a->from != b->from || a->pitch != b->pitch)
@@ -336,19 +336,21 @@ static void port_pipe_needs_begin(unsigned long long *needs, int *passes)
 	*passes = 1;
 }
 
-/* whether draw N must wait for the whole of draw M: 1 their writes are laid
-   out differently, 2 M reads what N writes, 3 N reads what M writes; else 0.
+/* Return the reason N must wait for all of the earlier draw M.
+   1   Their writes overlap with different layouts.
+   2   M reads what N writes.
+   3   N reads what M writes.
+   0   No whole-draw wait. Individual bands may still have to wait.
 
-   (The wait of kind 3 is for the whole memory M writes, not for the
-   rectangle M draws against the texels N can reach: nearly all such waits
-   are for a whole target just drawn, one full-screen pass after the
-   other, so the finer test would spare one in a hundred.)
+   Pass NULL for NEEDS to disable waits by band. Otherwise start *PASSES
+   at 0. If the result is 0 and *PASSES is 1, NEEDS[band] has a bit for
+   each band of M that this band of N depends on.
 
-   NEEDS, when given, takes the bands of M that each band of N waits for
-   where a stage's rows are known (port_pipe_sources), and *PASSES says
-   that it did; such a meeting is no other's reason to wait for the whole
-   of M */
-int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const *m, unsigned long long *needs, int *passes)
+   For case 3 we compare whole memory ranges. Nearly all such draws read
+   a whole target just drawn. Comparing the drawn rectangle with the
+   reachable texels would save about one wait in a hundred. */
+int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const *m,
+	unsigned long long *needs, int *passes)
 {
 	unsigned i, j, band;
 	for (i = 0; i < n->write_count; i++)
@@ -372,7 +374,8 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 			if (!needs || !sourced || !port_pipe_sourced(r, w))
 				return 2;
 			port_pipe_needs_begin(needs, passes);
-			/* M's band BAND reads the rows of these bands of N */
+			/* Reverse M's source masks. Each band of N must wait for
+			   every band of M that reads the rows it will overwrite. */
 			for (band = 0; band < port_pipe_band_count; band++)
 			{
 				unsigned long long read = m->sources[sourced - 1][band];
@@ -396,8 +399,9 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 	return 0;
 }
 
-/* a draw's SAME_WRITES, worked out as it is handed over: the one of the draw
-   before it when both write alike */
+/* Give consecutive draws with identical write ranges and layouts the
+   same nonzero number for port_pipe_apart. Leave it at 0 if the draw's
+   own write ranges overlap. */
 void port_pipe_same_writes(struct port_pipe_draw *d, struct port_pipe_draw const *before)
 {
 	static unsigned long last;

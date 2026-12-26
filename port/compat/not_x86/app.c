@@ -152,8 +152,8 @@ struct port_progress port_status(void)
 	return progress;
 }
 
-/* The game acknowledges a pause at a frame boundary. Stop can wake
-   either side while this request is pending. */
+/* The host serializes control calls. Wait for the frame boundary
+   unless the game requests a stop or ends on its own. */
 static int set_paused(int pause)
 {
 	pthread_mutex_lock(&app.lock);
@@ -187,7 +187,8 @@ int port_stop(void)
 		{
 			/* A failed worker can strand a mutex. Never unload live code. */
 			struct timespec until = port_monotonic_time();
-			until.tv_sec += 3;
+			enum { shutdown_timeout_seconds = 3 };
+			until.tv_sec += shutdown_timeout_seconds;
 			while (app.progress.state != PORT_ENDED)
 				if (pthread_cond_clockwait(&app.changed, &app.lock, CLOCK_MONOTONIC, &until))
 				{

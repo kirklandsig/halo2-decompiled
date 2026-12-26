@@ -14,16 +14,19 @@ from .port_files import one_name_in_two
 
 
 class Renames:
-    """What the copies change beside the '@' of Microsoft's names, which both linkers read as a version mark (GNU ld would make
-    one symbol of every class's f). The steps before the copy fill it in:
+    """Symbol changes planned before copying the objects, in addition to replacing '@' in Microsoft names.
 
-    data    {Microsoft name: the Linux name the game asks for}, everywhere (linux_names.py)
-    calls   {object: {name: another definition's}}: the game's C library calls (runtime_calls.py)
-    counted {object: {name: the counting entry's}}: the game's sound work call; the lists keep the game's own name
-    weak    {object: names}: a game file's definitions that a port object takes the place of (replacements.py)
-    local   {object: names}: definitions only their own file sees: a file's own copy of another file's function
-            (own_copies.py), and Microsoft-named ones that step aside for the Linux name's (linux_names.py)
-    own     {object: {name: another}}: the names of those copies, each another than the function's"""
+    data maps Microsoft data names to Linux names in every object (linux_names.py).
+
+    Three maps give {object: {name: new name}}.
+    calls    Redirect the game's C library calls to the port's definitions (runtime_calls.py).
+    counted  Redirect the sound work call to its counter. Reports keep the original name.
+    own      Give each file's private copy of a function a distinct name (own_copies.py).
+
+    Two maps give {object: names}.
+    weak     Weaken game definitions that the port replaces (replacements.py).
+    local    Hide private copies and superseded Microsoft definitions from other objects
+             (own_copies.py and linux_names.py)."""
 
     def __init__(self):
         self.data = {}
@@ -33,15 +36,17 @@ class Renames:
     def of_one_object(self):
         """{object: {name: new name}} of calls, counted and own together."""
         kinds = self.calls, self.counted, self.own
-        return dict((obj, dict(pair for kind in kinds for pair in kind.get(obj, {}).items())) for obj in set().union(*kinds))
+        return dict((obj, dict(pair for kind in kinds for pair in kind.get(obj, {}).items()))
+                    for obj in set().union(*kinds))
 
 
 LINK_NAME_CHARS = ".~#"
 
 
 def link_name_map(tables):
-    """({name: link name}, {link name: name}) for every name with '@' in the objects' symbol tables: '@' replaced by the first
-    of LINK_NAME_CHARS that no name uses ({} when every one is used)."""
+    """Return the forward and reverse maps for names containing '@', which linkers read as a version mark.
+    Replace '@' with the first character in LINK_NAME_CHARS absent from all names. Return two empty maps
+    if none is available."""
     names = set(n for syms in tables.values() for n, t, s in syms)
     ch = next((c for c in LINK_NAME_CHARS if not any(c in n for n in names)), None)
     if ch is None:
@@ -51,9 +56,9 @@ def link_name_map(tables):
 
 
 class Copy(collections.namedtuple("Copy", "source path record renames weak local made_by")):
-    """The copy of one object that the linkers take: the object; the copy's path, None where nothing in it changes; its record,
-    a file whose text (made_by) tells --reuse what the copy was made of; the renames for objcopy; and the names made weak and
-    those made local."""
+    """Plan for copying one object with objcopy. A path of None means the linker can use the source object.
+    renames holds the symbol map as text. weak and local list the definitions to change.
+    With --reuse, the record file must match made_by for an existing copy to be kept."""
 
     def kept(self):
         """Whether an earlier link's copy is of the same object with the same names."""
@@ -91,10 +96,12 @@ def plan_copy(number, source, change, weak, local, outdir):
 
 
 def rename_objects(objs, keys, tables, mapping, outdir, jobs, weaken=None, own_maps=None, aside=None, reuse=False):
-    """Copies of the objects (objs, each with its key in tables) in outdir, with their symbols renamed by mapping and, in one
-    object only, by own_maps ({key: {name: new name}}); the definitions weaken names made weak and those aside names made
-    local ({key: names}): ([paths], note). An object that objcopy cannot copy is linked as it is. reuse: a copy an earlier link
-    made of the same object with the same names is kept."""
+    """Return (paths, summary) in input order, using copies in outdir where symbols change.
+    keys pairs each object in objs with its symbol table. mapping applies to all objects.
+    own_maps[key] overrides it for one object. weaken[key] and aside[key] list definitions
+    to make weak and local respectively.
+
+    With reuse, keep matching copies from an earlier link. If objcopy fails, use the original object."""
     tool = find_tool("objcopy") or "objcopy"
     weaken, own_maps, aside, kept = weaken or {}, own_maps or {}, aside or {}, []
     if outdir.exists() and not reuse:
@@ -145,7 +152,7 @@ def delete_others(outdir, copies):
 
 
 def read_objects(link):
-    """Reads every object's symbols. Two port files that define one name stop the link: the linker would keep the first."""
+    """Read every object's symbols. Stop if two port files both define the same name strongly."""
     link.paths = [ROOT / key for key in link.keys()]
     link.tables = dict(zip(link.keys(), symbols_of(link.paths, link.args.jobs)))
     clash = one_name_in_two([(r["file"], link.tables[r["object"]]) for r in link.port_built])
@@ -154,8 +161,8 @@ def read_objects(link):
 
 
 def name_for_the_linkers(link):
-    """The names as the copies will have them. A datum the port defines under its Microsoft name takes the Linux name the game
-    asks for."""
+    """Build the linker's name map and its inverse for reports.
+    Keep Linux data names in reports too, so remove their Microsoft names from the inverse map."""
     link.link_names, link.unlink = link_name_map(link.tables)
     for microsoft, linux in link.renames.data.items():
         link.unlink.pop(link.link_names.get(microsoft, microsoft), None)
@@ -181,7 +188,8 @@ def assembled(link, source, text):
 
 
 def copy_objects(link):
-    """Makes the copies the linkers take, and writes the changes into the tables the lists are made from."""
+    """Make the object copies and update the symbol tables used for reports.
+    Reports keep the original names for private copies, counted calls and names containing '@'."""
     renames, tables, keys, before = link.renames, link.tables, link.keys(), link.paths
     own_maps = renames.of_one_object()
     if not (link.link_names or renames.weak or own_maps or renames.local):
@@ -196,9 +204,12 @@ def copy_objects(link):
 
     for key in copied & set(renames.local):
         aside = renames.local[key]
-        change(key, lambda n, t, s: (n, OWN_TYPES.get(t, t.lower()) if n in aside and t in STRONG_TYPES | WEAK_TYPES else t, s))
+        change(key, lambda n, t, s: (n, OWN_TYPES.get(t, t.lower())
+                                     if n in aside and t in STRONG_TYPES | WEAK_TYPES else t, s))
+
+    # If copying failed, the game definition stays strong. Withdraw the replacement from the report.
     for key in [key for key in renames.weak if key not in copied]:
-        del renames.weak[key]           # such an object keeps its definition, the first the linker meets
+        del renames.weak[key]
         for row in link.replaced:
             if row[3] == link.file_of(key) and row[5].startswith("replaced"):
                 row[5] = "not replaced: objcopy could not copy the game file's object"

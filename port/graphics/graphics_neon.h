@@ -1,19 +1,19 @@
 /* port/graphics/graphics_neon.h: the four-lane steps of the software drawing
    on 64-bit ARM, in its own vector instructions (NEON).
 
-   The drawing is written in the names a PC's compiler has for its vector
-   steps. For another processor port/compat/not_x86/emmintrin.h has those the
-   whole port uses, in plain C, and a compiler makes good code of most of them.
-   Here are the others: those that plain C can only say a lane at a time, and
-   those that graphics_halves.h takes from SSE4.1, which that header leaves out.
-   With them the form of eight pixels by halves runs on a phone as it does on a
-   PC without AVX2, from the same source.
+   The software renderer uses x86 intrinsics. port/compat/not_x86/emmintrin.h
+   supplies the common ones in C. This header supplies the SSE4.1 operations
+   that graphics_halves.h needs and replaces some lane-by-lane operations
+   with NEON instructions. The same code processes eight pixels in two
+   groups of four on 64-bit ARM and on PCs without AVX2.
 
-   Every step gives the PC's bits for every operand, with one exception that
-   the drawing never sees: the sign of a "not a number" that a step makes
-   itself. port/speed/host/vector_steps_test.c compares the two processors' answers.
-   32-bit ARM does not come here: its vector unit takes very small numbers for
-   0, which no PC does. */
+   For the inputs the renderer uses, the results match x86 bit for bit
+   except for the sign of a NaN produced by an operation. The renderer
+   ignores that sign. port/speed/host/vector_steps_test.c computes the
+   checksums that port/speed/tests/drawing_pixels.py compares.
+
+   The 32-bit ARM vector unit treats very small numbers as zero, so
+   graphics_stages.h enables this header only on 64-bit ARM. */
 
 #ifndef PORT_GRAPHICS_NEON_H
 #define PORT_GRAPHICS_NEON_H
@@ -28,9 +28,10 @@ typedef long long __m256i __attribute__((__vector_size__(32), __aligned__(32), _
 
 /* ---- to whole numbers and back ----
 
-   ARM gives the nearest number it has for a float out of range and 0 for one
-   that is no number; a PC gives the lowest number for all of these. Below the
-   range the two agree. */
+   For an out-of-range float or a NaN, x86 returns the minimum signed
+   32-bit integer. ARM already gives that result below the range. Replace
+   its result for values at or above 2^31 and for NaNs. Both fail the
+   comparison with 2^31. */
 PORT_NEON __m128i port_neon_in_range(int32x4_t whole, float32x4_t v)
 {
 	uint32x4_t const fits = vcltq_f32(v, vdupq_n_f32(2147483648.0f));
@@ -40,7 +41,7 @@ PORT_NEON __m128i port_neon_cvttps_epi32(__m128 v)
 {
 	return port_neon_in_range(vcvtq_s32_f32((float32x4_t)v), (float32x4_t)v);
 }
-/* (rounded as the control word says first, which the conversion does not ask) */
+/* cvttps truncates. For cvtps, round in the current rounding mode first. */
 PORT_NEON __m128i port_neon_cvtps_epi32(__m128 v)
 {
 	return port_neon_in_range(vcvtq_s32_f32(vrndiq_f32((float32x4_t)v)), (float32x4_t)v);
@@ -68,7 +69,7 @@ PORT_NEON __m128i port_neon_mulhi_epu16(__m128i a, __m128i b)
 	return (__m128i)vuzp2q_u16((uint16x8_t)vmull_u16(vget_low_u16((uint16x8_t)a), vget_low_u16((uint16x8_t)b)),
 		(uint16x8_t)vmull_high_u16((uint16x8_t)a, (uint16x8_t)b));
 }
-/* moved up by the number in COUNT, 0 to 31 here */
+/* Shift every 32-bit lane left by COUNT's first lane, here 0 to 31. */
 PORT_NEON __m128i port_neon_sll_epi32(__m128i v, __m128i count)
 {
 	return (__m128i)vshlq_u32((uint32x4_t)v, vdupq_laneq_s32((int32x4_t)count, 0));
@@ -84,8 +85,8 @@ PORT_NEON __m128i port_neon_cvtepu8_epi32(__m128i v)
 
 /* ---- choosing ---- */
 
-/* the bytes of V that ORDER names by their low four bits, 0 where its top bit
-   is set (ARM gives 0 for any number past 15) */
+/* Each byte of ORDER selects a byte of V with its low four bits.
+   Keep bit 7 too, so a set bit gives an index above 15 and NEON returns 0. */
 PORT_NEON __m128i port_neon_shuffle_epi8(__m128i v, __m128i order)
 {
 	return (__m128i)vqtbl1q_u8((uint8x16_t)v, vandq_u8((uint8x16_t)order, vdupq_n_u8(0x8f)));

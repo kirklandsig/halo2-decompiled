@@ -1,5 +1,8 @@
-/* port/graphics/vulkan/reads.h: a target's image read back, compared, forgotten */
+/* port/graphics/vulkan/reads.h: a target's image read back, compared with the memory, or dropped with it. Each call takes
+   the backend's lock. graphics_vulkan.h says what the callers rely on. */
 
+/* Upload any changes from memory and wait for the device before a read.
+   Return 0 if the target has no active image or either step fails. */
 int port_vulkan_sync(struct port_target const *target)
 {
 	struct port_vulkan_image *image;
@@ -12,6 +15,9 @@ int port_vulkan_sync(struct port_target const *target)
 	return synced;
 }
 
+/* Copy the image as it stands into pixels, width * 4 bytes per row.
+   Call port_vulkan_sync first to include changes from memory.
+   Return 1 on success. */
 int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 {
 	struct port_vulkan_image *image;
@@ -24,10 +30,9 @@ int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 	return read;
 }
 
-/* with the check, each image of a swizzled target against the
-   memory (unswizzled), at a presented frame: what the game wrote goes to
-   the image first, as for the frame's own image; counted (graphics_test_calls.h),
-   and the first few differences noted */
+/* what the game wrote goes to each image first, as for the frame's own. The
+   images compared, those a step apart and those further off are counted
+   (port_target_counts), and the first eight of the last named in the log */
 void port_vulkan_check_swizzled(void)
 {
 	int i;
@@ -70,6 +75,8 @@ void port_vulkan_check_swizzled(void)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* The resource is about to be freed. Drop every active or parked image
+   covering physical and discard the carried bytes for each image. */
 void port_vulkan_forget(DWORD physical)
 {
 	struct port_vulkan_image *image;
@@ -79,18 +86,18 @@ void port_vulkan_forget(DWORD physical)
 	{
 		while ((image = port_vk_image_at(physical)) != NULL)
 		{
-			port_vk_ranges_remove(&port_vk_carried, image->physical, image->physical + image->pitch * image->height);
+			port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
 			port_vk_image_destroy(image);
 		}
-		/* and the parked images over that address, with what
-		   was carried for their memory */
+		/* and the parked images over that address, with what is
+		   carried for their memory */
 		for (i = 0; i < PORT_VULKAN_IMAGES; i++)
 		{
 			image = &port_vulkan_images[i];
 			if (image->used && image->parked && physical >= image->physical &&
 				physical - image->physical < image->pitch * image->height)
 			{
-				port_vk_ranges_remove(&port_vk_carried, image->physical, image->physical + image->pitch * image->height);
+				port_vk_carry_drop(image->physical, image->physical + image->pitch * image->height);
 				port_vk_image_destroy(image);
 			}
 		}

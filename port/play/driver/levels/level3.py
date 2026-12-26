@@ -12,25 +12,29 @@ from driver.look import floats
 NAME = "third"
 THOUSAND = 0                                # (its goals' numbers are its volumes')
 VOLUMES = 52
-# The order its scripts ask for (script functions, by number): - 337 waits for volumes 27 and 28, the device, 12, 13, 7
-# and 8, and then for structure 2, which the game loads for a unit in volume 0. 338 waits for 9 and 10 meanwhile, and
-# only then gives power to device 417 on the way there. - 341 begins its waves in volume 15, a box 0.2 to 0.4 inside
-# volume 0's, and waits for 45 after them; 344 for 16, 46 and its waves there. - 387 waits for structure 0 again
-# (volume 2) and then for structure 3 (volume 4). - Between those two 346 waits for 43 and 42 and unlocks devices 445
-# and 446; 349 for 17, 41, 40, 39 and 18; 366 for 24, 19 and 20; 369 for 32 (it shuts device 440 behind the player and
-# opens 439), 34 and 35. - In structure 3 script 373 waits for 29 and a group's fall and opens 424, the door before 21;
-# 376 shuts it, opens 425 beyond, and waits for 31, for a player within 4 of 427, and for 26, the lift's floor (410),
-# which goes down; 380 waits for 22 at its lower end and places the last group, whose fall ends the level. Volume 48,
-# under the way to 21, kills.
+# The scripts determine the order of the goals.
+# 337 waits for volumes 27 and 28, the device, then 12, 13, 7 and 8. Entering 0 loads structure 2.
+# 338 waits for 9 and 10 before powering device 417.
+# 341 starts its waves in 15, a box 0.2 to 0.4 inside volume 0, then waits for 45.
+# 344 waits for 16, 46 and the waves there.
+#
+# 387 waits for structure 0 at volume 2, then structure 3 at volume 4. Between those switches,
+# 346 waits for 43 and 42 and unlocks devices 445 and 446.
+# 349 waits for 17, 41, 40, 39 and 18. Script 366 waits for 24, 19 and 20.
+# 369 shuts device 440 behind the player and opens 439 at volume 32, then waits for 34 and 35.
+#
+# In structure 3, script 373 opens door 424 after volume 29 and the defeat of a group.
+# Volume 48 below the route to 21 kills the player.
+# 376 shuts 424, opens 425 and waits for 31, a player within 4 of 427, then 26 on the descending lift (410).
+# 380 places the last group at volume 22 at the bottom of the lift. Defeating it ends the level.
 GOALS = (27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39, 18, 24, 19, 20,
          32, 34, 35, 4, 29, 21, 31, 26, 22, "last", "end")
 # ticks to stand in each once it is reached
 DWELL = {27: 120, 28: 30, 12: 90, 13: 12, 7: 30, 8: 30, 9: 5, 10: 5, 0: 300, 15: 5, 45: 5, 16: 5, 46: 5, 2: 5,
          43: 5, 42: 5, 17: 5, 41: 5, 40: 5, 39: 5, 18: 5, 24: 5, 19: 5, 20: 5, 32: 5, 34: 5, 35: 5, 4: 5, 29: 5,
          21: 60, 31: 5, 26: 300, 22: 5}
-# The ways to them. A place with a height is stood at within 0.6 of it; one marked "jump" is jumped up to from the
-# place before it. Places over a floor or a stair have heights, so that a unit that fell off takes the way up again
-# from where it can walk to it.
+# Each waypoint gives x and y, optionally a height and "jump". Jump from the preceding waypoint.
+# A height must match within 0.6. This lets the driver find the way back up after a fall.
 WAYS = {
     12: [(12.9, 9.0), (15.8, 9.0), (15.8, 9.85), (19.2, 9.85)],
     13: [(22.4, 4.6), (23.35, 1.5), (23.2, 0.05), (23.86, 0.15), (24.97, 2.33), (26.2, 0.7), (27.25, 0.2)],
@@ -252,16 +256,16 @@ ARMS = {45: ((((25.13, -11.02, -2.0),), (24.6, 26.4, -11.9, -10.0)),), 2: ARMS_2
         42: ARMS_43, 17: ARMS_17 + ARMS_43, 41: ARMS_17, 40: ARMS_17, 39: ARMS_18, 18: ARMS_18, 24: ARMS_18,
         19: ARMS_20, 20: ARMS_20,
         32: ARMS_32, 34: ARMS_32, 4: ARMS_4, 29: ARMS_4, 21: ARMS_4, 31: ARMS_31, "last": ARMS_LAST}
-# rounds in both weapons under which the unit goes there, for goals where the option arms_under is too few
+# Seek a weapon at or below these combined round counts. The default is weapons.py's ARMS_UNDER.
 ARMS_UNDER = {46: 300, 31: 250, "last": 250}
-# goals that wait for a script's waves to be beaten
 RIDES, RIDE_SIZE = {}, {}   # no vehicle is driven here
-FRIENDS = (2,)              # the team that is no enemy here, nor in the fourth and the fifth level
+FRIENDS = (2,)              # friendly team in levels 3, 4 and 5
+# Goals that wait for the defeat of successive waves of enemies.
 WAVES = (45, 46)
 # how near an enemy begins a fight with no hit, where one is placed in sight (elsewhere the option fight_near)
 NEAR = {43: 7.0, 42: 5.5, 17: 5.5, 45: 6.0, 46: 6.0}
-# goals gone to past enemies that stand more than the first number above the unit, turning back under the second
-# number's shield: the two above the landing's edge are out of reach from below
+# Each goal gives (maximum enemy height above the unit, shield fraction below which to retreat).
+# The two enemies above the landing's edge are out of reach from below.
 DASH = {43: (9.0, 0.7), 42: (1.5, 0.12), 17: (1.0, 0.6)}
 # goals run for from this far off (to the box's middle, flat): no fight and no way back until the unit is inside
 RUSH = {4: 10.0, 29: 10.0, 31: 29.5, 26: 23.0}
@@ -282,14 +286,15 @@ UNDYING, UNDYING_SQUADS = (43, 42, 17), (61, 62)
 AMBUSH = {41: (18.6, 22.0, -46.4, -43.9, -4.6, -3.4)}
 # volumes in which the scripts wait for all players (365, 369, 372, 373, 376, 380)
 FOR_BOTH = (21, 22, 23, 24, 26, 32)
-# the scripts whose waits are written to the log, and what else is read of the level: flags and structure switches
+# Scripts whose current calls and termination the driver logs (LevelState.threads).
 WATCHED_SCRIPTS = (334, 337, 338, 341, 344, 346, 349, 366, 369, 373, 376, 387)
 # the middles of two boxes far apart, by which a run from a kept save finds the start's frame
 FRAME_BY = ((12, (24.060, 4.309, -2.100)), (4, (20.704, -80.274, -3.525)))
 
 
 def level5_ticks(text):
-    """The ticks the script's own next-level steps take from its `level5 mark` line, or None without one."""
+    """Sum the script's tick delays after the last `level5` line, or return None without one.
+    The runtime counts the menus and opening scene separately, so campaign level 3's play is its fifth start."""
     total, on = 0, False
     for raw in text.split("\n"):
         l = raw.split("#")[0].strip()
@@ -339,7 +344,8 @@ def door21(driver):
     return door is None or door >= 0.5, None, "device 424 shut (%d ticks)", 1
 
 
-DOORS = {2: door2, 17: door17, 21: door21}      # (see Goals.hold)
+# Goals.hold reads each result as (open or unknown, maximum wait in ticks, log format, tick rounding interval).
+DOORS = {2: door2, 17: door17, 21: door21}
 # the stand on the ramp before volume 13, and its ticks at the most after global 21
 STAND13, STAND13_MOST = (18.8, 9.9), 3000
 DOOR_SHUTS = (2, 32)        # goals past which a door shuts behind the player: no retreat back along the trail to it
@@ -418,8 +424,8 @@ class Level3:
         return b is None or inside(pos, b)
 
     def device_goal(self, seconds, tick, reads, pos):
-        """The control after volume 28, which is used by standing before it: passed once its value has
-        fallen, or after 900 ticks."""
+        """Stand at the control after volume 28 for at least 300 ticks.
+        Pass when its value is at most 0.1, or unconditionally after 900 ticks."""
         s, since = self.s, tick - self.s["passed"][-1][1]
         value = floats(reads.get(watches.DEVICE_VALUE), 2)
         value = value and value[0]
@@ -445,9 +451,9 @@ class Level3:
             self.rest(fw, tick)
 
     def stand13(self, seconds, tick, pos, fw):
-        """Before volume 13, whose door is breached under fire: a stand on the ramp inside volume 12 until script
-        335's waves there are over (global 21 set, and global 19, or 37 clear), or for STAND13_MOST ticks after global
-        21. True while standing."""
+        """Hold the ramp in volume 12 while script 335's waves attack.
+        Once global 21 is set, leave when global 19 is set, global 37 is clear or STAND13_MOST ticks pass.
+        Return True while moving to the stand or holding it."""
         s = self.s
         g21, g37, g19 = (self.script_global(n) for n in (21, 37, 19))
         if g21 is None and g37 is None:
@@ -476,9 +482,9 @@ class Level3:
         return True
 
     def head_of_stair(self, tick, pos, fw, goal):
-        """Before volume 17, at the head of the stair: no farther while one of the two that cannot die yet is by the
-        doorway, its view there; until 300 ticks without a fight are over, or 2,500 in all. (The volume places twelve
-        more before the doorway.)"""
+        """Hold the stair before volume 17 and face the nearest enemy from the two undying squads.
+        Entering the volume brings twelve more enemies to the doorway. Stop waiting after 300 ticks without
+        a fight or 2,500 ticks in all. Return True while holding the stair."""
         s, at = self.s, self.frame(pos)
         foes = [a for a in s.get("actors") or () if self.enemy(a[2]) and a[1] in UNDYING_SQUADS and
                 math.dist(a[3], pos) <= 9.0 and abs(a[3][2] - pos[2]) <= 1.0]

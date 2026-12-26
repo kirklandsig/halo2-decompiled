@@ -30,76 +30,11 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def main():
-    parser = argparse.ArgumentParser(description="the table for the processor's approximate reciprocals")
-    parser.add_argument("all", nargs="?", choices=["all"], help="hold all of the 2^32 arguments against the instruction")
-    parser.add_argument("--windows", action="store_true", help="as Windows programs, under Wine")
-    args = parser.parse_args()
-    more = ["all"] if args.all else []
-    if args.windows:
-        return windows(more)
-    with tempfile.TemporaryDirectory() as folder:
-        program = str(Path(folder) / "reciprocal_test")
-        build = ["clang", "--target=i686-linux-gnu", "-O2", "-msse2", "-mfpmath=sse", "-I", str(ROOT / "port/compat"),
-                 "-o", program, str(ROOT / "port/compat/reciprocal_test.c"), "-lm"]
-        made = subprocess.run(build, capture_output=True, text=True)
-        if made.returncode:
-            print(made.stdout + made.stderr)
-            print("FAIL: the test program was not built")
-            return 1
-        ran = subprocess.run([program] + more, capture_output=True, text=True)
-        print(ran.stdout, end="")
-        return 1 if ran.returncode or setting(folder) or blocks(folder) else 0
-
-
+COMPAT = ROOT / "port" / "compat"
 SETTING = "HALO2_PORT_RECIPROCAL"
 ASKS = "extern int port_reciprocal_by_table;\nint main(void) { return port_reciprocal_by_table ? 7 : 3; }\n"
-
-
-def setting(folder):
-    """the runtime reads the setting before main: 0 when it does, as said"""
-    source, runtime, program = (str(Path(folder) / name) for name in ("asks.c", "runtime.o", "asks"))
-    Path(source).write_text(ASKS)
-    host = ["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"]
-    for build in (host + ["-std=c99", "-O1", "-c", str(ROOT / "port/compat/msvc_runtime.c"), "-o", runtime],
-                  host + ["-no-pie", source, runtime, "-o", program, "-lm"]):
-        made = subprocess.run(build, capture_output=True, text=True)
-        if made.returncode:
-            print(made.stdout + made.stderr)
-            print("FAIL: the program that asks the runtime was not built")
-            return 1
-    return setting_read([program])
-
-
-def setting_read(command):
-    """runs the program that asks the runtime, with the setting and without: 0 when every answer is right"""
-    clean = {name: value for name, value in os.environ.items() if name != SETTING}
-    wrong = 0
-    for value, expected in ((None, 3), ("table", 7), ("1", 3), ("", 3)):
-        env = dict(clean) if value is None else dict(clean, **{SETTING: value})
-        wrong += subprocess.run(command, env=env).returncode != expected
-    print("%s: the runtime turns the table on with %s=table only" % ("FAIL" if wrong else "ok", SETTING))
-    return wrong
-
-
-def blocks(folder):
-    """the routines the game's assembly blocks call, with the runtime setting() built: 0 when every check passes"""
-    runtime, program = (str(Path(folder) / name) for name in ("runtime.o", "blocks"))
-    build = ["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-no-pie", "-I", str(ROOT / "port/compat"),
-             str(ROOT / "port/compat/reciprocal_block_test.c"), runtime, "-o", program, "-lm"]
-    made = subprocess.run(build, capture_output=True, text=True)
-    if made.returncode:
-        print(made.stdout + made.stderr)
-        print("FAIL: the test of the assembly blocks' routines was not built")
-        return 1
-    clean = {name: value for name, value in os.environ.items() if name != SETTING}
-    ran = subprocess.run([program], env=clean, capture_output=True, text=True)
-    print(ran.stdout, end="")
-    if ran.returncode:
-        print("FAIL: the assembly blocks' routines (exit status %d)" % ran.returncode)
-    return ran.returncode
+# the three programs: the optimiser's level and the source (None: ASKS); the first alone needs no runtime
+PROGRAMS = {"table": ("-O2", "reciprocal_test.c"), "asks": ("-O1", None), "blocks": ("-O1", "reciprocal_block_test.c")}
 
 
 def run(command):
@@ -107,7 +42,7 @@ def run(command):
 
 
 def made(what, command):
-    """whether a part of the Windows programs was built; what went wrong is printed"""
+    """whether a part of the programs was built; what went wrong is printed"""
     done = run(command)
     if done.returncode:
         print(done.stdout + done.stderr)
@@ -115,42 +50,66 @@ def made(what, command):
     return not done.returncode
 
 
-# the three Windows programs: the optimiser's level and the source (None: ASKS); the first alone needs no runtime
-PROGRAMS = {"table": ("-O2", "reciprocal_test.c"), "asks": ("-O1", None), "blocks": ("-O1", "reciprocal_block_test.c")}
-
-
-def windows_objects(probe, folder):
-    """{part: its object} of the programs and of the runtime, or None"""
-    compat = str(ROOT / "port/compat")
-    cc = ["clang", "--target=i686-pc-windows-msvc", "-w"] + probe.HOST_FP_FLAGS + ["-I", compat]
-    host = [word for d in probe.host_include_dirs() for word in ("-idirafter", d)]
+def built(folder, compiler, headers, runtime):
+    """{part: its object} of the programs and of the runtime, or None. runtime: the command that makes the object it is
+    given."""
     (folder / "asks.c").write_text(ASKS)
     objects = {part: folder / (part + ".obj") for part in ["runtime", *PROGRAMS]}
-    if not made("the runtime", probe.windows_runtime_command(probe.settings(compat=compat), objects["runtime"])):
+    if not made("the runtime", runtime(objects["runtime"])):
         return None
     for part, (optimise, source) in PROGRAMS.items():
-        source = Path(compat, source) if source else folder / "asks.c"
-        if not made("the program %s" % part, cc + [optimise, "-c", source, "-o", objects[part]] + host):
+        source = COMPAT / source if source else folder / "asks.c"
+        if not made("the program %s" % part, compiler + [optimise, "-I", COMPAT, "-c", source, "-o", objects[part]] + headers):
             return None
     return objects
 
 
-def windows_checks(wine, programs, more):
-    """runs the three programs of one C library: how many of them fail"""
-    failed, clean = 0, {name: value for name, value in os.environ.items() if name != SETTING}
+def parts_of(part, objects):
+    return [objects[part]] + ([] if part == "table" else [objects["runtime"]])
+
+
+def setting_read(command):
+    """runs the program that asks the runtime, with the setting and without: whether every answer is right"""
+    clean = {name: value for name, value in os.environ.items() if name != SETTING}
+    wrong = 0
+    for value, expected in ((None, 3), ("table", 7), ("1", 3), ("", 3)):
+        env = dict(clean) if value is None else dict(clean, **{SETTING: value})
+        wrong += subprocess.run(command, env=env).returncode != expected
+    print("%s: the runtime turns the table on with %s=table only" % ("FAIL" if wrong else "ok", SETTING))
+    return not wrong
+
+
+def checks(before, programs, more):
+    """runs the three programs, each behind the words BEFORE: whether all pass"""
+    good, clean = True, {name: value for name, value in os.environ.items() if name != SETTING}
     for part, arguments in (("table", more), ("blocks", [])):
-        ran = subprocess.run([wine, str(programs[part])] + arguments, env=clean, capture_output=True, text=True,
+        ran = subprocess.run(before + [str(programs[part])] + arguments, env=clean, capture_output=True, text=True,
                              errors="replace", stdin=subprocess.DEVNULL)
         text = ran.stdout.replace("\r", "")
         print(text, end="")
         if ran.returncode or "ok: " not in text:
             print("FAIL: the program %s (exit status %d)" % (part, ran.returncode))
-            failed += 1
-    return failed + (setting_read([wine, str(programs["asks"])]) != 0)
+            good = False
+    return setting_read(before + [str(programs["asks"])]) and good
 
 
-def windows(more):
-    """the three programs as Windows programs, with each C library: 0 when every check of every one passes"""
+def linux(folder, more):
+    """the three programs as Linux programs: the exit status"""
+    compiler = ["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-mstackrealign"]
+    objects = built(folder, compiler, [], lambda made_object: compiler + [
+        "-std=c99", "-O1", "-c", COMPAT / "msvc_runtime.c", "-o", made_object])
+    if not objects:
+        return 1
+    programs = {part: folder / part for part in PROGRAMS}
+    for part, program in programs.items():
+        if not made("the program %s" % part, ["clang", "--target=i686-linux-gnu", "-no-pie", *parts_of(part, objects),
+                                              "-o", program, "-lm"]):
+            return 1
+    return 0 if checks([], programs, more) else 1
+
+
+def windows(folder, more):
+    """the three programs as Windows programs, with each C library: the exit status"""
     sys.path.insert(0, str(ROOT / "port"))
     import probe
 
@@ -162,31 +121,40 @@ def windows(more):
     os.environ["WINEDEBUG"] = "-all"
     for name in ("DISPLAY", "WAYLAND_DISPLAY"):
         os.environ.pop(name, None)
-    with tempfile.TemporaryDirectory() as name:
-        folder, failed = Path(name), 0
-        objects = windows_objects(probe, folder)
-        if not objects:
-            return 1
-        start, bad = probe.windows_start_objects(folder, run)
-        if not start:
-            print("FAIL: the start-up's %s was not built" % bad)
-            return 1
-        libraries = probe.windows_import_libraries(tools, dll_dir, folder, run)
-        system = probe.windows_decorated_libraries(tools, dll_dir, folder, run, list(start.values()))[0]
-        for library in probe.WINDOWS_C_LIBRARIES:
-            if library not in libraries:
-                print("not run: no %s.dll in %s" % (library, dll_dir))
-                return 2
-            programs = {part: folder / ("%s-%s.exe" % (part, library)) for part in PROGRAMS}
-            for part, program in programs.items():
-                parts = [objects[part]] + ([] if part == "table" else [objects["runtime"]])
-                if not made("the program %s with %s" % (part, library), [tools["lld"]] + probe.WINDOWS_LINK_FLAGS +
-                            ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:%s" % program] + parts +
-                            [start["start"], start[library], libraries[library][0]] + system):
-                    return 1
-            print("with %s.dll:" % library)
-            failed += windows_checks(wine, programs, more)
-        return 1 if failed else 0
+    objects = built(folder, ["clang", "--target=i686-pc-windows-msvc", "-w"] + probe.HOST_FP_FLAGS,
+                    [word for d in probe.host_include_dirs() for word in ("-idirafter", d)],
+                    lambda made_object: probe.windows_runtime_command(probe.settings(compat=str(COMPAT)), made_object))
+    if not objects:
+        return 1
+    start, bad = probe.windows_start_objects(folder, run)
+    if not start:
+        print("FAIL: the start-up's %s was not built" % bad)
+        return 1
+    libraries = probe.windows_import_libraries(tools, dll_dir, folder, run)
+    system = probe.windows_decorated_libraries(tools, dll_dir, folder, run, list(start.values()))[0]
+    good = True
+    for library in probe.WINDOWS_C_LIBRARIES:
+        if library not in libraries:
+            print("not run: no %s.dll in %s" % (library, dll_dir))
+            return 2
+        programs = {part: folder / ("%s-%s.exe" % (part, library)) for part in PROGRAMS}
+        for part, program in programs.items():
+            if not made("the program %s with %s" % (part, library), [tools["lld"]] + probe.WINDOWS_LINK_FLAGS +
+                        ["/ENTRY:" + probe.WINDOWS_ENTRY, "/OUT:%s" % program] + parts_of(part, objects) +
+                        [start["start"], start[library], libraries[library][0]] + system):
+                return 1
+        print("with %s.dll:" % library)
+        good = checks([wine], programs, more) and good
+    return 0 if good else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description="the table for the processor's approximate reciprocals")
+    parser.add_argument("all", nargs="?", choices=["all"], help="hold all of the 2^32 arguments against the instruction")
+    parser.add_argument("--windows", action="store_true", help="as Windows programs, under Wine")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as folder:
+        return (windows if args.windows else linux)(Path(folder), ["all"] if args.all else [])
 
 
 if __name__ == "__main__":

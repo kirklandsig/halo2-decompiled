@@ -6,17 +6,16 @@ from driver import watches
 from driver.geometry import SPEED, flat
 from driver.levels.level5 import LEDGE
 
-# On board, as places of the platform's own frame: its upper floor, where the unit comes down; the way down the
-# slope in its middle to its lower floor's back end, which is volume 85 (corner, extent); and how far from the
-# ledge the crossing is tried
+# In the platform's frame, DECK gives opposite corners of the upper landing area.
+# DECK_DOWN follows the central slope to volume 85 on the lower floor. LOWER_FLOOR gives its corner and extent.
+# ACROSS is the horizontal distance to the landing area used when approaching the ledge.
 DECK = ((-4.6, -2.2, 3.2), (6.0, 2.2, 3.2))
 DECK_DOWN = [(4.0, 0.0, 2.96), (2.0, 0.0, 2.96), (-0.6, 0.0, 2.96), (-1.2, 0.0, 2.88), (-2.6, 0.0, 2.04),
              (-4.0, 0.0, 1.2)]
 LOWER_FLOOR = ((-4.91, -1.74, 1.18), (1.98, 3.41, 1.84))
 ACROSS = 4.7
-# the stand at the upper floor's front, and the way there: the slope's head opens into a passage 0.8 wide that runs
-# straight to it, so that whoever comes up does so one at a time. So many ticks without a fight, there and at the
-# ledge's rim, before the unit goes on
+# The passage from the slope to the front is 0.8 wide, so enemies come one at a time.
+# QUIET is the wait in ticks at the front after arrival, a fight or a hit. The rim has a separate wait.
 DECK_FRONT = [(0.8, 1.6, 2.96), (3.4, 1.5, 2.96), (3.7, 0.6, 2.96), (4.0, 0.0, 2.96)]
 QUIET = 900
 # those on the lower floor stand with their eyes elsewhere, so they are called up: from the slope's head a grenade or
@@ -37,10 +36,10 @@ class Platform:
     # ---- the platform itself
 
     def platform(self, tick, reads, pos):
-        """Where the platform is (script object 102, the level's first type of machine), looked up in the pool every 60
-        ticks, in s["platform"]: its "place" and its "body" (the first of its nodes: the ways forward, left and up, and
-        a place), and since when it stands "still". The boxes of volumes 84, 85, 86 and 116 are places of its body's
-        frame (src/trigger_volumes.cpp)."""
+        """Refresh s["platform"] every 60 ticks. Find script object 102 by the level's first machine type.
+        "place" is the object's position. "body" is its first node's (forward, left, up, origin) in world space.
+        "still" is the tick from which successive body positions differ by less than 0.3.
+        Volumes 84, 85, 86 and 116 use the body's frame (src/trigger_volumes.cpp)."""
         s, p = self.s, self.s.get("platform")
         if p and p["tick"] <= tick < p["tick"] + 60:
             return
@@ -103,8 +102,8 @@ class Platform:
         return got
 
     def deck(self, seconds, tick, pos):
-        """Whether the unit is on board, in s["on_deck"] (the tick it came there). What it walked before is no way back
-        from there. The roof over the slope, 4.3 up, is a part of it once the unit has come down on it."""
+        """Set s["on_deck"] to the boarding tick or None. Discard the old trail and route on either transition.
+        The roof counts as part of the platform only after boarding."""
         s, at = self.s, self.body_frame(pos)
         on = at is not None and self.goal == "aboard5" and \
             -6.0 <= at[0] <= 7.0 and abs(at[1]) <= 2.9 and 0.6 <= at[2] <= (3.9 if s.get("on_deck") is None else 5.3)
@@ -143,9 +142,8 @@ class Platform:
         return False
 
     def at_rim(self, seconds, tick, pos, fw):
-        """At the ledge: the crossing, once the platform has stood still for 120 ticks and nobody was on its
-        upper floor for a while; whoever is up there is fought from the rim first, 4 to 7 off, but for a last
-        one, who is met up there."""
+        """Move to the rim, fight from there if needed, then cross to the upper floor.
+        Return False while the platform is out of reach or has stood still for fewer than 120 ticks."""
         s, at = self.s, self.body_frame(pos)
         if not 0 <= tick - s.get("crew_said", -10 ** 6) < 150:
             s["crew_said"] = tick
@@ -179,8 +177,9 @@ class Platform:
                   "rim", pace=0.5)
 
     def fights_from_rim(self, seconds, tick, pos, fw, to):
-        """The stand at the rim while somebody is on the upper floor (the fight itself begins by the fight's
-        rules). True while it lasts."""
+        """Hold the rim for up to 4 * QUIET ticks while enemies remain above. With one left and the shield
+        nearly full, cross after 200 ticks. Once the deck clears, allow 150 ticks after the last sighting or fight.
+        Return True while holding the rim."""
         s, up = self.s, []
         for a in self.foes():
             q = self.body_frame(a[3])
@@ -224,9 +223,9 @@ class Platform:
             self.send(["+0 stick left 0 0"])
 
     def on_board(self, seconds, tick, pos, fw):
-        """The order of things there: a hurt unit's stay on the roof; to the front whenever that is due; those on the
-        lower floor called up; after QUIET ticks down to volume 85 inside, back up to the front, and after as long a
-        time again to those who are left."""
+        """Recover on the roof if needed, then hold the front and draw enemies up the slope.
+        After QUIET ticks, visit volume 85, return to the front and wait again before hunting survivors.
+        "fronts" counts completed visits to the front. "due" is the number required."""
         s, high = self.s, self.body_frame(pos)[2]
         if self.burster(tick):
             self.change_weapon(tick)
@@ -329,7 +328,8 @@ class Platform:
         return s["roof5"] is not None
 
     def on_roof(self, seconds, tick, pos, fw):
-        """The way to the roof (refuge) and the stay there until the shield is full. True while it lasts."""
+        """Return True on the way to the roof and while recovering there.
+        Leave with at least 95% shield and 150 quiet ticks on the roof."""
         s, roof = self.s, self.s.get("roof5")
         if not roof:
             return False
@@ -350,8 +350,8 @@ class Platform:
         return False
 
     def lure(self, tick, pos):
-        """Once one of those on the lower floor sees the unit on its way down, or after a call: back up to the front
-        with no fight, for 360 ticks at most, so that they follow it there one at a time. True while it goes."""
+        """When a nearby enemy sees the unit low on the slope or after a shot or throw, lead it back to the front.
+        Return True to suppress fighting on the way back for up to 360 ticks."""
         s, at, since = self.s, self.body_frame(pos), self.s.get("lured")
         if s.get("on_deck") is None or at is None:
             return False
@@ -371,8 +371,8 @@ class Platform:
         return True
 
     def burster(self, tick):
-        """With a weapon in hand that bursts and rounds in the other one: that one is to be taken in hand, for between
-        the walls here the unit's own shots would kill it. True once in 60 ticks."""
+        """Return True to switch away from an explosive weapon on the enclosed deck.
+        The other weapon must have ammunition and the last switch must be at least 60 ticks ago."""
         s = self.s
         if s.get("on_deck") is None or s.get("weapon") is None or s.get("blast", -1) != s["weapon"] or \
                 not (s.get("rounds") or (0, 0))[1] or tick - s.get("swapped", -1000) < 60:

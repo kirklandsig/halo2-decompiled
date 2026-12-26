@@ -1,0 +1,107 @@
+"""Check campaign saves, restarts and changes of level against samples from the running game.
+See README.md, "A campaign, held against the game's own rules"."""
+
+from person.reading import CAMPAIGN
+
+STORE = "g_allocator_storage"       # Begins with s_game_state_globals (include/game_state_memory.h).
+STORE_SAVED, STORE_TIME = 0x2, 0x2518
+
+
+def last_save(memory):
+    """(whether the level has a save, the game time it was made at), from the game's memory."""
+    store = memory.at(STORE)
+    return (memory.word(store + STORE_SAVED, "<B"), memory.word(store + STORE_TIME, "<i")) if store else (None, None)
+
+
+class Look:
+    """One sample. SECONDS measures elapsed run time, WHERE identifies the map and TICK is game time.
+    SAVED indicates a valid save and AT is its game tick."""
+
+    def __init__(self, seconds, state, where, tick, saved, at):
+        self.seconds, self.state, self.where, self.tick, self.saved, self.at = seconds, state, where, tick, saved, at
+
+
+class Progress:
+    """Compare successive samples passed to look(). Log campaign events and mark violations with FAULT."""
+
+    def __init__(self, note):
+        self.note, self.last, self.counts, self.faults = note, None, {}, 0
+        self.out = None             # Expected on resume (map, tick to resume at, whether a save existed).
+        self.back = None            # Pending tick decrease (report, fault, map, tick before the decrease).
+
+    def tell(self, what, words, fault=None):
+        self.counts[what] = self.counts.get(what, 0) + 1
+        self.note("%s: %s%s" % (what, words, "; FAULT " + fault if fault else ""))
+        self.faults += bool(fault)
+
+    def look(self, seconds, state, where, tick, saved, at):
+        if state is None or tick is None or at is None:
+            return
+        was, now = self.last, Look(seconds, state, where, tick, saved, at)
+        self.last = now
+        if was is None:
+            return
+        left = self.set_back(was, now)
+        if state != CAMPAIGN:
+            if was.state == CAMPAIGN and self.out is None:
+                self.leaves(was)
+        elif self.out is not None:
+            if tick:                        # (0 until a saved level is read back)
+                self.comes_back(was, now)
+        elif was.state != CAMPAIGN:
+            self.tell("BEGAN", "map %s at tick %s" % (where, tick))
+        elif where != was.where:
+            self.tell("NEW LEVEL", "map %s at tick %s, the one before was left at %s" % (where, tick, left))
+        else:
+            self.goes_on(was, now)
+
+    @staticmethod
+    def room(was, now):
+        """The ticks that can have passed since the last look, at the most."""
+        return (now.seconds - was.seconds) * 60 + 15
+
+    def set_back(self, was, now):
+        """Resolve a tick decrease from the previous sample. At a level boundary the tick can reset
+        one sample before the map changes. In that case return the tick before the reset.
+        Otherwise report the setback, if any, and return the previous sample's tick."""
+        if not self.back:
+            return was.tick
+        words, wrong, there, left_at = self.back
+        self.back = None
+        if now.state == CAMPAIGN and now.where != there:
+            return left_at
+        self.tell("SET BACK", words, wrong)
+        return was.tick
+
+    def leaves(self, was):
+        """Record the tick game_state_save_to_profile keeps. It uses the last save if one exists,
+        otherwise the current tick."""
+        self.out = was.where, was.at if was.saved else was.tick, bool(was.saved)
+        self.tell("LEFT", "map %s at tick %s, its last save at %s" % (
+            was.where, was.tick, was.at if was.saved else "none yet"))
+
+    def comes_back(self, was, now):
+        """Compare the first nonzero tick on return with the expected resume tick.
+        A different map or a zero expected tick counts as a new campaign."""
+        place, kept, had = self.out
+        self.out = None
+        if now.where != place or not kept:
+            self.tell("BEGAN", "map %s at tick %s" % (now.where, now.tick))
+            return
+        latest = kept + self.room(was, now) + (0 if had else 90)
+        self.tell("WENT ON", "map %s at tick %s, the profile had %s" % (now.where, now.tick, kept),
+                  None if kept <= now.tick <= latest else "the game went on at %s" % now.tick)
+
+    def goes_on(self, was, now):
+        """Check two samples of the same level for a restart, a return to a save or a new save."""
+        if now.tick < was.tick:
+            if not now.saved:               # (a level read anew has no save: g_allocator_storage's has_valid_save)
+                self.tell("BEGUN AGAIN", "map %s from tick %s to %s, with no save" % (now.where, was.tick, now.tick))
+                return
+            wrong = None if was.at <= now.tick <= was.at + self.room(was, now) else "the save is of tick %s" % was.at
+            self.back = "map %s from tick %s to %s, the save at %s: %d ticks lost" % (
+                now.where, was.tick, now.tick, was.at, was.tick - now.tick), wrong, now.where, was.tick
+        if now.at != was.at or (now.saved and not was.saved):
+            wrong = None if min(was.tick, now.tick) - 1 <= now.at <= now.tick else \
+                "the game time was %s to %s" % (was.tick, now.tick)
+            self.tell("SAVED", "map %s, the save's time %s, now at tick %s" % (now.where, now.at, now.tick), wrong)

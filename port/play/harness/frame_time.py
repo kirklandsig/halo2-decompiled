@@ -23,7 +23,7 @@ def is_game(p):
 
 
 def frames_at(progress, second):
-    """The frames presented by a run second."""
+    """Return the cumulative frame count at or before second, or None if the frame column is missing."""
     column = frames_column(progress)
     if column is None:
         return None
@@ -36,8 +36,8 @@ def frames_at(progress, second):
 
 
 def call_into_port(chain, game):
-    """The game's call into the port that a sample is in: the innermost game function with its offset, and the
-    port function it called."""
+    """Return a label for the call from game to port and the named stack entries inside that call,
+    innermost first. game is the innermost game entry, or None if the stack has none."""
     if game is None:
         return "no game function on the stack", [p for p in chain if "function" in p]
     port = [p for p in chain[:chain.index(game)] if "function" in p]
@@ -48,10 +48,10 @@ def call_into_port(chain, game):
 
 
 def frame_time(samples, progress, start, end=None):
-    """The main thread's time between two run seconds: the frames, the seconds, and for each group the share of its
-    samples and the milliseconds a frame that this is. The groups: what the thread was doing; each game function
-    that a sample is in or under; the game's call into the port; and the innermost port function. None where there
-    are no samples or no frames."""
+    """Estimate milliseconds per frame from main-thread samples between start and end seconds.
+    Group samples by activity, enclosing game function, call into the port and innermost port function.
+    Each group's share of samples estimates its share of elapsed time. Return None without samples,
+    elapsed time or a positive frame count."""
     rows = [r for r in samples if "(main)" in r.get("thread", "")]
     if end is None:
         end = float(rows[-1]["seconds"]) if rows else 0.0
@@ -63,6 +63,7 @@ def frame_time(samples, progress, start, end=None):
     for r in rows:
         at, chain = place(r.get("at", "")), chain_places(r.get(CALLS, ""))
         chain = ([at] if "function" in at else []) + chain
+        # Count each game function once per sample, keeping its innermost occurrence for the depth calculation.
         names = {}
         for i, p in enumerate(chain):
             if is_game(p):
@@ -81,7 +82,8 @@ def frame_time(samples, progress, start, end=None):
     def table(counts):
         return [{"name": k, "samples": v, "share": round(100.0 * v / n, 1), "ms per frame": round(a_frame * v / n, 1)}
                 for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP]]
-    # (the frame loop's own callers are in nearly every sample: named once)
+
+    # List functions present in at least 95% of samples separately, outermost first.
     always = sorted((k for k, v in under.items() if v >= 0.95 * n), key=lambda k: depth[k])
     for k in always:
         del under[k]
@@ -92,7 +94,7 @@ def frame_time(samples, progress, start, end=None):
 
 
 def frame_time_text(ft):
-    """That for the report."""
+    """Format the result of frame_time as a list of report lines."""
     lines = ["time per frame (the main thread's samples from %.1f to %.1f s of the run: %d frames in %.1f s, %.2f a "
              "second, %.1f ms each; %d samples):" % (
         ft["from"], ft["to"], ft["frames"], ft["seconds"], ft["frames per second"], ft["ms per frame"], ft["samples"])]
@@ -123,8 +125,8 @@ def note_counts(path):
 
 
 def work_per_frame(notes, start, end=None):
-    """The device's work per frame between the first and the last of the kept frames' notes from one run second to
-    another: each counter that moved. notes: [(run second, path)]."""
+    """Estimate each changed device counter's increase per frame from the first and last notes in the interval.
+    notes contains (run second, path) pairs. Return None without two readable frame numbers in increasing order."""
     inside = sorted((s, p) for s, p in notes if s >= start and (end is None or s <= end))
     if len(inside) < 2:
         return None

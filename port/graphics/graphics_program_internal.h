@@ -18,6 +18,40 @@ extern DWORD port_program_memory[PORT_PROGRAM_SLOTS][4];
 extern DWORD port_program_loaded;
 extern DWORD port_program_start;
 
+/* an instruction's two operations, by the numbers its fields give them, on its operands A, B and C; each part of the
+   result from the same part of the operands where nothing else is said. Any other number is an operation the vertex
+   stage does not know */
+enum port_vector_operation
+{
+	PORT_VECTOR_NONE,
+	PORT_VECTOR_MOVE,                /* A */
+	PORT_VECTOR_MULTIPLY,            /* A * B */
+	PORT_VECTOR_ADD,                 /* A + C */
+	PORT_VECTOR_MULTIPLY_ADD,        /* A * B + C */
+	PORT_VECTOR_DOT3,                /* the dot product of the first three parts, in every part; */
+	PORT_VECTOR_DOT_POINT,           /* the same with A's fourth part taken as 1; */
+	PORT_VECTOR_DOT4,                /* and of all four */
+	PORT_VECTOR_DISTANCE,            /* 1, A's y * B's y, A's z, B's w */
+	PORT_VECTOR_LEAST,               /* the smaller of A and B */
+	PORT_VECTOR_MOST,                /* the larger */
+	PORT_VECTOR_BELOW,               /* 1 where A < B, else 0 */
+	PORT_VECTOR_NOT_BELOW,           /* 1 where A >= B, else 0 */
+	PORT_VECTOR_ADDRESS              /* A's x, to the address register alone */
+};
+/* The scalar one reads C. Up to PORT_SCALAR_OVER_ROOT four vertices are worked out at once; the others call the C
+   library for each */
+enum port_scalar_operation
+{
+	PORT_SCALAR_NONE,
+	PORT_SCALAR_MOVE,                /* C */
+	PORT_SCALAR_OVER,                /* one over C's x, in every part; */
+	PORT_SCALAR_OVER_HELD,           /* the same held within the console's range (port_rcc) */
+	PORT_SCALAR_OVER_ROOT,           /* one over the square root of C's x without its sign, in every part */
+	PORT_SCALAR_POWER,               /* 2 to the power of C's x: of its whole part, its fraction, of all of it, 1 */
+	PORT_SCALAR_LOGARITHM,           /* C's x to the base 2: the exponent, the mantissa, the logarithm, 1 */
+	PORT_SCALAR_LIGHT                /* 1, the diffuse and the specular light by C's x, y and w, 1 */
+};
+
 /* where an operand comes from, as the instruction's field gives it (0: nowhere, zeros) */
 enum port_operand_kind { PORT_OPERAND_NONE, PORT_OPERAND_TEMPORARY, PORT_OPERAND_INPUT, PORT_OPERAND_CONSTANT };
 struct port_program_operand
@@ -35,7 +69,8 @@ struct port_program_operand
 struct port_program_step
 {
 	struct port_program_operand operand[3];     /* A, B, C */
-	unsigned char scalar_op, vector_op, input;
+	unsigned char scalar_op, vector_op;         /* an enum port_scalar_operation and port_vector_operation */
+	unsigned char input;
 	unsigned char vector_mask, result_temporary, scalar_mask, output_mask;
 	unsigned char output_is_register, output_from_scalar, indexed, last;
 	unsigned char reads;             /* the operands its operations read: A 1, B 2, C 4 */
@@ -146,11 +181,11 @@ void port_program_rows_forget(void);
 int port_program_run_rows(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
 	struct port_vertex_out *const outs[], int groups);
 
-/* Whether a step takes only the exponents of its exponential or logarithm (scalar operations 5 and 6; PARTS: x 8 to w 1):
+/* Whether a step takes only the exponents of its exponential or logarithm (PARTS: x 8 to w 1):
    2 to the power of floor(X), or floor(log2 |X|), in x, what is left over in y, 1 in w; not the real power in z */
 static inline int port_row_exponent_only(int scalar_op, unsigned parts)
 {
-	return (scalar_op == 5 || scalar_op == 6) && !(parts & 2u);
+	return (scalar_op == PORT_SCALAR_POWER || scalar_op == PORT_SCALAR_LOGARITHM) && !(parts & 2u);
 }
 
 /* That step for a group of X: the numbers are X's own exponent and its other bits, so four are made at once with no call
@@ -163,7 +198,7 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 {
 	__m128 const one = _mm_set1_ps(1.0f), sign = _mm_set1_ps(-0.0f), below_all = _mm_set1_ps(-INFINITY);
 	__m128i const bias = _mm_set1_epi32(127);
-	if (scalar_op == 5)
+	if (scalar_op == PORT_SCALAR_POWER)
 	{
 		__m128 const nothing = parts & 4u ? _mm_setzero_ps() : _mm_cmpeq_ps(x, below_all);
 		__m128 const inside = _mm_and_ps(_mm_cmpge_ps(x, _mm_set1_ps(-126.0f)), _mm_cmplt_ps(x, _mm_set1_ps(128.0f)));

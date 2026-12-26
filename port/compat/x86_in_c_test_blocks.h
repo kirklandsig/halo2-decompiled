@@ -1,10 +1,8 @@
-/* port/compat/x86_in_c_test_blocks.h: a function around each of the game's
-   assembly blocks, for x86_in_c_test.cpp, which includes this twice: once with
-   the blocks of the game's source (CALLED 0), and once with what
-   port/compat/not_x86/source.py puts in their place (CALLED 1).
-   x86_in_c_test.py writes the files that IN names. The names of variables and
-   labels in them are this file's, not the source's: its BLOCKS gives each block
-   and call the ones that stand here. */
+/* Wrap each assembly block and its replacement in matching functions.
+   x86_in_c_test.cpp includes this header for the replacements on every
+   processor and for the assembly on 32-bit x86. IN selects the generated
+   .call or .inc file. CALLED selects the corresponding wrapper for product.
+   The local names must match BLOCKS in x86_in_c_test.py. */
 
 BLOCK long real_to_long(real value)
 {
@@ -92,6 +90,7 @@ BLOCK dword pixel32(real t, dword second, dword first)
 }
 BLOCK dword checksum(void const *buffer, dword count)
 {
+	enum { ahead = 0x108 };
 	byte seed[8];
 #include IN(checksum)
 }
@@ -101,6 +100,7 @@ BLOCK real dot9(real const *a, real const *b)
 #include IN(dot9)
 	return result;
 }
+/* Both forms return the squared distance between two 3D points. */
 BLOCK real distance(real const *a, real const *b)
 {
 	real squared;
@@ -112,7 +112,8 @@ BLOCK long points(real const *matrix, long count, real const *source, real *dest
 {
 #include IN(points)
 }
-/* the block is a whole function without a frame: it ends itself */
+/* The assembly reads its arguments from the __fastcall registers and stack
+   and ends with ret 4. It needs a naked wrapper. The replacement does not. */
 #if CALLED
 BLOCK long product(real const *a, real const *b, real *result)
 #else

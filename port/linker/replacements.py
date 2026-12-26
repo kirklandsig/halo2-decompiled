@@ -1,4 +1,4 @@
-"""The game objects a port object takes the place of (port/link/member_tables.cpp)."""
+"""Find the functions and globals the port replaces and check which definitions the linked program keeps."""
 
 import collections
 
@@ -12,16 +12,15 @@ from .objects import (
 REPLACES_PREFIX = "port_link_replaces_"
 
 
-# The game's source builds a few objects' tables of virtual functions by hand, of functions with Microsoft's standard call.
-# A link with Linux names makes the PC's own member call, which passes the object otherwise, so it cannot call through them.
-# port/link/member_tables.cpp gives each such object a twin of the same name whose entries take the PC's call and pass it on,
-# and marks the name; the game file's definition is made weak in the link's copy of its object, and every reference reaches
-# the twin.
+# Some hand-built virtual function tables expect Microsoft's calling convention. A Linux member call passes
+# the object on the stack, so port/link/member_tables.cpp supplies tables that forward the calls correctly.
+# It marks each replacement with PORT_LINK_REPLACES. The linker gets a copy of the game's object file
+# with that definition made weak, so all references go to the port's definition.
 
 def port_replacements(tables, built, port_built):
-    """The names a port object marks as its own (a constant named REPLACES_PREFIX + name beside its definition of name): (rows,
-    weaken). rows are [name, the port file, its size there, the game file whose definition steps aside, its size there,
-    status]; weaken is {game object: names to make weak in its copy}."""
+    """Find symbols marked by a constant named REPLACES_PREFIX + name in a port object. Return (rows, weaken).
+    Each row gives the name, port file and size, game file and size, and replacement status.
+    weaken maps each game object file to the names to make weak in its copy."""
     port_objs = dict((r["object"], r["file"]) for r in port_built)
     game_objs = dict((r["object"], r["file"]) for r in built)
     marks = []
@@ -57,9 +56,9 @@ def port_replacements(tables, built, port_built):
 
 
 def replaced_in_image(image, rows, tables, port_built, unlink):
-    """What the program holds for each replaced name, written into the row's last two columns; returns how many of them are the
-    port's. A function's code is held to the port object's, without the addresses the linker fills in; of an object, which is
-    a pointer to a table, the name its first word points at is one the port's object defines."""
+    """Append the location and verdict to each row. Return the number of replacements the image keeps.
+    For a function, compare its bytes with the port's object file, ignoring the words the linker fills in.
+    For a table pointer, check that its first word points into a symbol defined by the port's object file."""
     port_of = dict((r["file"], r["object"]) for r in port_built)
     dsyms = data_symbols(image)
     addr_of = {}
@@ -115,7 +114,7 @@ def mark_replaced(link):
 
 
 def list_replaced(link, image):
-    """replaced.tsv: what the program holds for each replaced name; none in a link that replaces nothing."""
+    """Write replaced.tsv for all marked names, including failed replacements. Remove the file if none are marked."""
     path, rows, link.record["replaced"] = link.out / "replaced.tsv", link.replaced, []
     if not rows:
         path.unlink(missing_ok=True)

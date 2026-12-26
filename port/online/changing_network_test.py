@@ -7,27 +7,29 @@ stranger and a flood of datagrams do to the native networking
     python3 port/online/changing_network_test.py --only gap,gone
     python3 port/online/changing_network_test.py --online DIR   # the folder's files from DIR
 
-The parts, each a run of its own in a network of its own (unshare), so
-that nothing leaves the machine and nothing of its is changed:
-- which card is taken: cards (a virtual machine's first), tunnel (the
-  system sends everything through a private network's tunnel);
-- when it changes: cable (a better one comes while a session is on), late
-  (a better one comes in the menus), tunnel-later (a private network is
-  started after the game), moved (the card gets another address), gap,
-  long-gap, gap-after-a-wait and gone (the network is away for 1.5, 8, 1.5
-  and 13 seconds with a session on), none (no card at first);
-- ports: taken (every set of them, until one comes free), robbed (another
-  program takes one of the copy's while the network is away);
-- what comes twice, or to the wrong machine, or from another state of the
-  port: doubles;
-- what is told, and to whom: others (the PC's address on its other network),
-  nobody (a session that names everybody's address, or the PC's own);
-- what a stranger sends: flood (5,000 and 10,000 datagrams a second beside
-  a member's), drown (all four ports, as fast as four senders can), probes
-  (one machine asks for a session's data again and again).
-The last three measure time, so they run one after another; the others,
-which mostly wait, run beside them. Needs Linux with user namespaces, the
-ip command and the port's compiler. Output: build/port/changing-network/.
+Each part runs in its own network namespace (unshare). Traffic stays on
+this machine and the host's network settings stay unchanged.
+
+- cards and tunnel test which card the game chooses when a virtual card
+  comes first or a VPN carries the default route.
+- cable and late bring up a preferred card during a session or in the menus.
+  tunnel-later starts a VPN after the game. moved changes the card's address.
+  none starts without a card, then adds IPv6 and finally IPv4.
+- gap cuts the network twice for 1.5 seconds. long-gap cuts it for 8 seconds.
+  gap-after-a-wait cuts it for 1.5 seconds after 12 seconds without a network
+  update. gone cuts it for 13 seconds.
+- taken occupies every set of ports until one comes free. robbed takes a
+  port while the network is down.
+- doubles sends repeated datagrams, datagrams for another machine and
+  datagrams with a different protocol signature.
+- others checks who receives the PC's other address. nobody checks that
+  the game sends no probes to a broadcast or loopback address.
+- flood sends 5,000 and 10,000 datagrams a second alongside a member's traffic.
+  drown floods all four ports at once. probes repeatedly requests session data.
+
+The last three measure time and run one at a time. The others run alongside
+them. Needs Linux with user namespaces, the ip command and the port's compiler.
+Output goes to build/port/changing-network/.
 Exit status 0 when every part passes."""
 import argparse
 import concurrent.futures
@@ -41,7 +43,9 @@ sys.path.insert(0, HERE)
 sys.path.append(os.path.join(ROOT, "port"))
 import build_test  # noqa: E402
 import test_settings  # noqa: E402  (port/test_settings.py)
-WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "moved", "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles",
+
+WAITING = ["cards", "tunnel", "tunnel-later", "cable", "late", "moved",
+           "gap", "long-gap", "gap-after-a-wait", "gone", "none", "doubles",
            "others", "nobody", "taken", "robbed"]
 MEASURING = ["flood", "drown", "probes"]
 HOST_SIDE = build_test.PORT_HOST_SOURCES + ("changing_network_test_host.c",)
@@ -49,7 +53,8 @@ PART_SECONDS = 120
 
 
 def build(online, out):
-    """The test program, built as build_test.py builds the native test."""
+    """Build the test in out and return its path. Take the networking
+    sources from online and the changing_network test files from here."""
     probe = build_test.load_probe(ROOT)
     like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
     os.makedirs(out, exist_ok=True)
@@ -102,9 +107,11 @@ def run(program, part):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--online", default=HERE, metavar="DIR", help="the folder whose files are tested (default: this one)")
+    ap.add_argument("--online", default=HERE, metavar="DIR",
+                    help="the folder whose files are tested (default: this one)")
     ap.add_argument("--only", default=None, metavar="PART,PART", help="these parts alone")
-    ap.add_argument("--tag", default="changing-network", help="output folder under build/port (default: changing-network)")
+    ap.add_argument("--tag", default="changing-network",
+                    help="output folder under build/port (default: changing-network)")
     args = ap.parse_args()
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"))
     if subprocess.run(["unshare", "-Urn", "ip", "link", "show", "lo"], capture_output=True).returncode:

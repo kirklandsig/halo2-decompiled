@@ -1,11 +1,16 @@
 /* port/graphics/vulkan/channel_clear.h: a clear of some channels of a colour
-   target */
+   target, drawn as a rectangle. A card's clear writes all four channels
+   (clears.h has those); a pipeline's write mask names the ones to write, so
+   the target's pixels need not go through the memory. */
 
-static unsigned long port_vk_clear_some_count;   /* those done */
+static unsigned long port_vk_clear_some_count;   /* those done, for the notes */
 
-/* the clear's rectangle as two triangles in the corners' buffer, a place over
-   the viewport's half size (the card multiplies it back exactly) and the
-   clear's colour a corner; the buffer's byte they start at */
+/* a rectangle's room in the corners' buffer: two triangles */
+#define PORT_VK_CLEAR_CORNER_BYTES (6 * PORT_VULKAN_CORNER_FLOATS * sizeof(float))
+
+/* the clear's rectangle in the corners' buffer. Each corner has its place over
+   the viewport's half size, which the card multiplies back exactly, and the
+   clear's colour. Returns the buffer's byte they start at */
 static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
 {
 	static unsigned char const right[6] = { 0, 1, 1, 0, 1, 0 }, below[6] = { 0, 0, 1, 0, 1, 1 };
@@ -25,17 +30,15 @@ static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD h
 		corner[6] = (float)(color & 0xff) / 255.0f;
 		corner[7] = (float)(color >> 24) / 255.0f;
 	}
-	port_vk_vertex_used += 6 * PORT_VULKAN_CORNER_FLOATS * sizeof(float);
+	port_vk_vertex_used += PORT_VK_CLEAR_CORNER_BYTES;
 	return at;
 }
 
-/* a clear of some channels (mask: the colour word's bytes it writes, not all
-   four) on the target's image, so that its pixels need not go through the
-   memory. A card's clear writes all four, so the rectangle is drawn, through
-   the pipeline of that write mask. Its corners are whole pixels and the
-   scissor is the rectangle, so it covers just the pixels the software clear
-   writes. No visibility test counts it. Returns as port_vulkan_clear: 0 not
-   done, 1 done, 2 done with the check (the caller clears the memory too) */
+/* Clear selected colour channels. Convert the selected bytes of mask into
+   Vulkan write bits 1, 2, 4 and 8 for red, green, blue and alpha respectively.
+   Integer corners and a matching scissor give the software clear's coverage.
+   Visibility tests ignore this draw. Return 0 if the caller must clear in
+   software, 1 if done, or 2 if the caller must also clear memory for the check. */
 int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color)
 {
@@ -48,8 +51,9 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 	pthread_mutex_lock(&port_vulkan_lock);
 	port_time_enter(PORT_TIME_RECORD);
 	image = port_vulkan_state > 0 ? port_vk_image_of(target, 1) : NULL;
+	/* the shaders and the pipeline, the memory's newer pixels, and room for the corners */
 	if (image && port_vk_drawing_ready() && port_vk_pipeline(write) && port_vk_bring_memory(image) && port_vk_begin() &&
-		(port_vk_vertex_limit() - port_vk_vertex_used >= 6 * PORT_VULKAN_CORNER_FLOATS * sizeof(float) ||
+		(port_vk_vertex_limit() - port_vk_vertex_used >= PORT_VK_CLEAR_CORNER_BYTES ||
 			(port_vk_ring_turn() && port_vk_begin())))
 	{
 		float const half = (float)PORT_HOST_VIEWPORT_HALF;
@@ -64,6 +68,7 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 		scissor.extent.height = height;
 		port_vk_layout(image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 		port_vk_pass_on(image, NULL);
+		/* Record any pending draw before the clear changes its pipeline and viewport. */
 		port_vk_held_give();
 		vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pipeline(write));
 		port_vk_state_forget();
