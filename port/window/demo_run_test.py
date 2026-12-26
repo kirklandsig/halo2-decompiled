@@ -213,7 +213,7 @@ def demo_end(log, env, data, fake):
 
 
 # whether the window opens (docs/demo.md, "Whether the window
-# opened"): the window library's name and setting (window_library.c), and a
+# opened"): the window library's name and setting (window_library_calls.c), and a
 # stand-in for the link in a made-up tree that starts a "game" (a copy of
 # the system's sleep program, with the interrupt ignored, as port/link.py
 # does) and writes the window's state file as the

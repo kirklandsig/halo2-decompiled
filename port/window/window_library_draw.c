@@ -1,0 +1,590 @@
+/* port/window/window_library_draw.c: a frame in the window on Linux
+   (window_library.h), one of two ways (HALO2_PORT_WINDOW_RENDERER, docs/picture.md,
+   "Two ways to draw"):
+
+   - by the library's 2-D renderer. It takes the frame at its own size into a
+     texture, and the graphics card scales that to the picture's place;
+   - into the library's surface of the window's pixels, each of them by
+     window_draw.c.
+
+   The picture's filter is the renderer's scaling of the texture, nearest or
+   linear. For the sharp filter the renderer first draws the frame's texture into a
+   second one, each pixel repeated, and that one linear to the picture. */
+
+#ifndef _WIN32
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "window_library.h"
+
+/* pixels of 32 bits whose bytes in memory are blue, green, red and an unused byte
+   (the first), as the graphics device has them, or alpha (the second) */
+#define PORT_LIBRARY_XRGB32 0x16161804u
+#define PORT_LIBRARY_ARGB32 0x16362004u
+
+/* the start of the library's record of a pixel format, and of a surface */
+struct port_library_format
+{
+	uint32_t format;
+	void *palette;
+	uint8_t bits_per_pixel;
+	uint8_t bytes_per_pixel;
+};
+
+struct port_library_surface
+{
+	uint32_t flags;
+	struct port_library_format *format;
+	int width, height;
+	int pitch;
+	void *pixels;
+};
+
+/* a display's mode; the refresh rate is 0 when it is not known */
+struct port_library_mode
+{
+	uint32_t format;
+	int width, height;
+	int refresh_rate;
+	void *driver_data;
+};
+
+/* the kinds of renderer: on the processor, on the graphics card, waiting for the
+   display's refresh at the hand-over, and able to draw into a texture */
+#define PORT_LIBRARY_RENDER_SOFTWARE 0x1u
+#define PORT_LIBRARY_RENDER_ACCELERATED 0x2u
+#define PORT_LIBRARY_RENDER_REFRESH 0x4u
+#define PORT_LIBRARY_RENDER_TARGETS 0x8u
+
+struct port_library_renderer_info
+{
+	const char *name;
+	uint32_t kinds;
+	uint32_t format_count;
+	uint32_t formats[16];
+	int largest_width, largest_height;
+};
+
+/* a texture: written often by the program, or drawn into by the renderer; not
+   blended with what is under it; scaled by the nearest texel or linear */
+#define PORT_LIBRARY_TEXTURE_STREAMING 1
+#define PORT_LIBRARY_TEXTURE_TARGET 2
+#define PORT_LIBRARY_BLEND_NONE 0
+#define PORT_LIBRARY_SCALE_NEAREST 0
+#define PORT_LIBRARY_SCALE_LINEAR 1
+
+struct port_library_texture
+{
+	void *texture;
+	unsigned width, height;
+};
+
+/* the renderer, and what it draws with */
+static struct
+{
+	void *renderer; /* NULL: the window's surface draws */
+	char name[24];
+	int software; /* it draws on the processor */
+	int targets;  /* it draws into textures, as the sharp filter needs it */
+	int waits;    /* its hand-over waits for the display's refresh */
+	struct port_library_texture frame, sharp;
+	int frame_linear; /* how the frame's texture is scaled */
+	int lost;         /* the textures are to be made again */
+} port_library_drawing;
+
+/* ---- the renderer chosen ---- */
+
+/* the hand-over waits for the display's refresh, where the renderer can; else a note says that it does not */
+static void port_library_wait_for_refresh(void)
+{
+	struct port_library_renderer_info info;
+	struct port_library_mode mode;
+	char text[200];
+	int hertz = 0;
+	memset(&info, 0, sizeof(info));
+	if (port_library.refresh_wait)
+		port_library_drawing.waits = port_library.refresh_wait(port_library_drawing.renderer, 1) == 0;
+	else
+		port_library_drawing.waits = port_library.renderer_info(port_library_drawing.renderer, &info) == 0 &&
+			(info.kinds & PORT_LIBRARY_RENDER_REFRESH);
+	if (!port_library_drawing.waits)
+	{
+		snprintf(text, sizeof(text), "the window library's renderer cannot wait for the display's refresh (%s); "
+			"the frames are shown as they come", port_library.refresh_wait ? port_library.error() :
+			"it did not take the wait");
+		port_window_note(text);
+		return;
+	}
+	memset(&mode, 0, sizeof(mode));
+	if (port_library.window_display && port_library.display_mode &&
+		port_library.display_mode(port_library.window_display(port_library_window), &mode) == 0 &&
+		mode.refresh_rate > 0 && mode.refresh_rate < 1000)
+		hertz = mode.refresh_rate;
+	port_window_on_refresh_wait(1, hertz);
+}
+
+/* what HALO2_PORT_WINDOW_RENDERER asks for; NULL for auto */
+static const char *port_library_renderer_asked(void)
+{
+	const char *how = port_window_setting("HALO2_PORT_WINDOW_RENDERER");
+	if (!how || strcmp(how, "auto") == 0)
+		return NULL;
+	if (strcmp(how, "accelerated") == 0 || strcmp(how, "software") == 0 || strcmp(how, "surface") == 0)
+		return how;
+	port_window_note("HALO2_PORT_WINDOW_RENDERER is not auto, accelerated, software or surface; auto");
+	return NULL;
+}
+
+/* the renderer made: with auto one on the graphics card, else the one HOW names. Where there is none the window's
+   surface draws; a note says so only to a player who asked for a renderer */
+static int port_library_make_renderer(const char *how)
+{
+	const int software = how && strcmp(how, "software") == 0;
+	char text[200];
+	if (!port_library_take_renderer())
+	{
+		if (how)
+			port_window_note("the window library has no 2-D renderer; the window's surface draws the frames");
+		return 0;
+	}
+	/* The wait for the display's refresh is set once the renderer is made, since the library's software renderer takes it
+	   only so; a version without that call takes it here */
+	port_library_drawing.renderer = port_library.create_renderer(port_library_window, -1,
+		(software ? PORT_LIBRARY_RENDER_SOFTWARE : PORT_LIBRARY_RENDER_ACCELERATED) |
+		(port_window_refresh_wanted() && !port_library.refresh_wait ? PORT_LIBRARY_RENDER_REFRESH : 0u));
+	if (!port_library_drawing.renderer && how)
+	{
+		snprintf(text, sizeof(text), "the window library made no %s renderer (%s); the window's surface draws "
+			"the frames", how, port_library.error());
+		port_window_note(text);
+	}
+	return port_library_drawing.renderer != NULL;
+}
+
+void port_library_choose_drawing(void)
+{
+	const char *how = port_library_renderer_asked();
+	struct port_library_renderer_info info;
+	if ((how && strcmp(how, "surface") == 0) || !port_library_make_renderer(how))
+	{
+		if (port_window_refresh_wanted())
+			port_window_note("the window's surface cannot wait for the display's refresh (only the window library's "
+				"renderer can: HALO2_PORT_WINDOW_RENDERER); the frames are shown as they come");
+		return;
+	}
+	if (port_window_refresh_wanted())
+		port_library_wait_for_refresh();
+	memset(&info, 0, sizeof(info));
+	snprintf(port_library_drawing.name, sizeof(port_library_drawing.name), "%s",
+		port_library.renderer_info(port_library_drawing.renderer, &info) == 0 && info.name ? info.name : "(unnamed)");
+	port_library_drawing.software = (info.kinds & PORT_LIBRARY_RENDER_SOFTWARE) != 0;
+	port_library_drawing.targets = port_library.render_target && (info.kinds & PORT_LIBRARY_RENDER_TARGETS);
+	if (!port_library_drawing.targets && strcmp(port_window_filter_name(), "sharp") == 0)
+		port_window_note("the window library's renderer cannot draw into a texture; the sharp filter is linear there");
+}
+
+/* A driver that draws on the processor counts as accelerated for the library; its own name tells (Mesa's, which every
+   Linux desktop has, by these three) */
+#define PORT_LIBRARY_DRIVER_NAME 0x1f01u
+int port_library_card_draws(void)
+{
+	static const char *const processors[] = {"llvmpipe", "softpipe", "Software Rasterizer"};
+	const unsigned char *(*text)(unsigned what) = NULL;
+	const char *driver;
+	size_t i;
+	if (!port_library_drawing.renderer || port_library_drawing.software)
+		return 0;
+	if (strncmp(port_library_drawing.name, "opengl", 6) == 0 && port_library.driver_call)
+		*(void **)&text = port_library.driver_call("glGetString");
+	driver = text ? (const char *)text(PORT_LIBRARY_DRIVER_NAME) : NULL;
+	for (i = 0; driver && i < sizeof(processors) / sizeof(processors[0]); i++)
+		if (strstr(driver, processors[i]))
+			return 0;
+	return 1;
+}
+
+const char *port_window_library_renderer(void)
+{
+	return port_library_drawing.renderer ? port_library_drawing.name : NULL;
+}
+
+/* ---- the renderer's textures ---- */
+
+static void port_library_drop(struct port_library_texture *texture)
+{
+	if (texture->texture)
+		port_library.destroy_texture(texture->texture);
+	texture->texture = NULL;
+}
+
+/* a texture of 32-bit pixels made: 1, or 0. A version without the call that sets a texture's scaling gives it the
+   library's setting for that, as it is when the texture is made */
+static int port_library_make_texture(struct port_library_texture *made, int access, unsigned width, unsigned height,
+	int linear)
+{
+	port_library.set("SDL_RENDER_SCALE_QUALITY", linear ? "linear" : "nearest");
+	made->texture = port_library.create_texture(port_library_drawing.renderer, PORT_LIBRARY_XRGB32, access, (int)width,
+		(int)height);
+	made->width = width;
+	made->height = height;
+	if (!made->texture)
+		return 0;
+	port_library.texture_blend(made->texture, PORT_LIBRARY_BLEND_NONE);
+	if (port_library.texture_scale)
+		port_library.texture_scale(made->texture, linear ? PORT_LIBRARY_SCALE_LINEAR : PORT_LIBRARY_SCALE_NEAREST);
+	return 1;
+}
+
+/* the texture the sharp filter draws into, made where there is none of that size: 1; 0 when it could not be made */
+static int port_library_ready_sharp(unsigned width, unsigned height)
+{
+	struct port_library_texture *const sharp = &port_library_drawing.sharp;
+	if (width != sharp->width || height != sharp->height)
+		port_library_drop(sharp);
+	return sharp->texture || port_library_make_texture(sharp, PORT_LIBRARY_TEXTURE_TARGET, width, height, 1);
+}
+
+/* the frame's texture, scaled linear or by the nearest texel: 1; 0 when it could not be made */
+static int port_library_ready_frame(unsigned width, unsigned height, int linear)
+{
+	struct port_library_texture *const frame = &port_library_drawing.frame;
+	const int rescaled = linear != port_library_drawing.frame_linear;
+	if (port_library_drawing.lost || width != frame->width || height != frame->height ||
+		(rescaled && !port_library.texture_scale))
+		port_library_drop(frame);
+	if (!frame->texture)
+	{
+		if (!port_library_make_texture(frame, PORT_LIBRARY_TEXTURE_STREAMING, width, height, linear))
+			return 0;
+	}
+	else if (rescaled)
+		port_library.texture_scale(frame->texture, linear ? PORT_LIBRARY_SCALE_LINEAR : PORT_LIBRARY_SCALE_NEAREST);
+	port_library_drawing.frame_linear = linear;
+	port_library_drawing.lost = 0;
+	return 1;
+}
+
+void port_library_stop_drawing(void)
+{
+	if (port_library_drawing.waits)
+		port_window_on_refresh_wait(0, 0);
+	port_library_drawing.waits = 0;
+	port_library_drop(&port_library_drawing.frame);
+	port_library_drop(&port_library_drawing.sharp);
+	if (port_library_drawing.renderer)
+		port_library.destroy_renderer(port_library_drawing.renderer);
+	port_library_drawing.renderer = NULL;
+}
+
+void port_library_device_lost(void)
+{
+	port_library_drawing.lost = 1;
+}
+
+/* ---- a renderer that fails ---- */
+
+/* A renderer that has drawn can fail for a while and then draw again: a graphics
+   card's device is lost while the screen is locked or a question of the system's
+   covers it, when the PC wakes, or when its driver is started anew. So a frame it
+   fails is left out and the next one tried with textures made again, until it has
+   failed for PORT_LIBRARY_PATIENCE seconds of the window's having the focus
+   (behind a locked screen it has none, however long that lasts); then it is given
+   up. */
+#define PORT_LIBRARY_PATIENCE 3.0
+#define PORT_LIBRARY_PATIENCE_STEP 0.1 /* the most one frame counts for: a PC's sleep is no failing */
+static struct
+{
+	int drew;    /* it has drawn a frame */
+	int failing; /* it has failed every frame since the last one it drew */
+	double last, lasted;
+} port_library_trouble;
+
+/* whether a renderer that failed a frame may yet draw the next */
+static int port_library_try_later(void)
+{
+	const double now = port_window_clock(), step = now - port_library_trouble.last;
+	if (!port_library_trouble.drew)
+		return 0;
+	port_library_trouble.last = now;
+	port_library_drawing.lost = 1;
+	if (!port_library_trouble.failing)
+	{
+		port_library_trouble.failing = 1;
+		port_library_trouble.lasted = 0;
+	}
+	else if (port_library.window_flags(port_library_window) & PORT_LIBRARY_INPUT_FOCUS)
+		port_library_trouble.lasted += step < PORT_LIBRARY_PATIENCE_STEP ? step : PORT_LIBRARY_PATIENCE_STEP;
+	return port_library_trouble.lasted < PORT_LIBRARY_PATIENCE;
+}
+
+/* the renderer failed a frame: 0 while it may draw again (the frame is left out); -1 when it is let go, and the
+   window's surface draws from now on */
+static int port_library_renderer_failed(const char *what)
+{
+	char text[240];
+	/* a sharp filter's pass that failed half way leaves the renderer drawing into that texture, whose size it would then
+	   tell as the window's at the next frame */
+	if (port_library_drawing.targets)
+		port_library.render_target(port_library_drawing.renderer, NULL);
+	if (port_library_try_later())
+		return 0;
+	snprintf(text, sizeof(text), "the window library's renderer could not %s (%s); the window's surface draws the "
+		"frames from now on%s", what, port_library.error(),
+		port_library_drawing.waits ? ", with no wait for the display's refresh" : "");
+	port_window_note(text);
+	port_library_stop_drawing();
+	return -1;
+}
+
+/* ---- a frame by the renderer ---- */
+
+/* for a test (port_window_library_keep_drawn): each frame the renderer draws, read back */
+static struct
+{
+	int wanted;
+	unsigned char *pixels;
+	size_t room;
+	unsigned width, height;
+} port_library_kept;
+
+/* read back before the hand-over, after which the renderer's buffer may hold anything */
+static void port_library_read_back(unsigned width, unsigned height)
+{
+	const size_t bytes = (size_t)width * height * 4;
+	if (bytes > port_library_kept.room)
+	{
+		unsigned char *more = realloc(port_library_kept.pixels, bytes);
+		if (more)
+		{
+			port_library_kept.pixels = more;
+			port_library_kept.room = bytes;
+		}
+	}
+	port_library_kept.width = port_library_kept.height = 0;
+	if (bytes <= port_library_kept.room && port_library.read_pixels(port_library_drawing.renderer, NULL,
+			PORT_LIBRARY_XRGB32, port_library_kept.pixels, (int)width * 4) == 0)
+	{
+		port_library_kept.width = width;
+		port_library_kept.height = height;
+	}
+}
+
+void port_window_library_keep_drawn(int on)
+{
+	port_library_kept.wanted = on;
+	port_library_kept.width = port_library_kept.height = 0;
+}
+
+const unsigned char *port_window_library_drawn(unsigned *width, unsigned *height)
+{
+	*width = port_library_kept.width;
+	*height = port_library_kept.height;
+	return port_library_kept.width ? port_library_kept.pixels : NULL;
+}
+
+/* how the picture is made from the frame (port_window_smoothing), with the sharp filter's texture ready where it is
+   needed; -1 to leave this frame out, as the renderer fails for a moment. A renderer that cannot make that texture
+   draws linear from then on */
+static int port_library_smoothing(unsigned width, unsigned height, const struct port_window_picture *picture)
+{
+	unsigned factor_x = 1, factor_y = 1;
+	char text[200];
+	const int smooth = port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y);
+	if (smooth != PORT_WINDOW_SHARP)
+		return smooth;
+	if (!port_library_drawing.targets)
+		return PORT_WINDOW_LINEAR;
+	if (port_library_ready_sharp(width * factor_x, height * factor_y))
+		return smooth;
+	if (port_library_try_later())
+		return -1;
+	snprintf(text, sizeof(text), "the window library's renderer could not make the sharp filter's texture "
+		"of %u x %u (%s); the sharp filter is linear from now on", width * factor_x, height * factor_y, port_library.error());
+	port_window_note(text);
+	port_library_drawing.targets = 0;
+	return PORT_WINDOW_LINEAR;
+}
+
+/* the frame's texture drawn into the sharp filter's, each pixel repeated: 1, or 0 */
+static int port_library_draw_sharp(void)
+{
+	void *const renderer = port_library_drawing.renderer;
+	return port_library.render_target(renderer, port_library_drawing.sharp.texture) == 0 &&
+		port_library.copy(renderer, port_library_drawing.frame.texture, NULL, NULL) == 0 &&
+		port_library.render_target(renderer, NULL) == 0;
+}
+
+/* a texture drawn at the picture's place, and the rest of the inside black: 1, or 0 */
+static int port_library_draw_picture(void *texture, const struct port_window_picture *picture)
+{
+	void *const renderer = port_library_drawing.renderer;
+	const struct port_library_rect to = {(int)picture->x, (int)picture->y, (int)picture->width, (int)picture->height};
+	/* A picture without bars covers the whole inside. On the processor the clear before it would then only cost time; a
+	   graphics card that draws in tiles reads the old picture back in where a frame starts without one (docs/scripts_and_counts.md,
+	   "The window's own cost") */
+	const int covered = to.x == 0 && to.y == 0 && picture->width == picture->area_width &&
+		picture->height == picture->area_height;
+	port_library.viewport(renderer, NULL);
+	if (!covered || !port_library_drawing.software)
+	{
+		port_library.draw_colour(renderer, 0, 0, 0, 255);
+		if (port_library.clear(renderer) != 0)
+			return 0;
+	}
+	return to.width <= 0 || to.height <= 0 || port_library.copy(renderer, texture, NULL, &to) == 0;
+}
+
+/* the hand-over to the display. With the wait for its refresh its time is counted apart as well */
+static void port_library_hand_over(void)
+{
+	const double began = port_window_clock();
+	double seconds;
+	port_library.present(port_library_drawing.renderer);
+	seconds = port_window_clock() - began;
+	if (port_library_drawing.waits)
+		port_window_on_waited(seconds);
+	port_window_on_part(PORT_WINDOW_PART_HANDOVER, seconds);
+	port_library_trouble.drew = 1;
+	port_library_trouble.failing = 0;
+}
+
+/* a frame by the renderer: 1; 0 where it is left out; -1 when the renderer gave up, and the surface has to draw it */
+static int port_library_render(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture)
+{
+	int out_width = 0, out_height = 0, smooth;
+	double began, copied;
+	/* the inside's size in the display's pixels, which need not be the window's units */
+	if (port_library.output_size(port_library_drawing.renderer, &out_width, &out_height) != 0)
+		return port_library_renderer_failed("tell the window's size");
+	if (out_width <= 0 || out_height <= 0)
+		return 0;
+	port_window_fit(width, height, (unsigned)out_width, (unsigned)out_height, picture);
+	if (port_library_drawing.lost)
+		port_library_drop(&port_library_drawing.sharp);
+	smooth = port_library_smoothing(width, height, picture);
+	if (smooth < 0)
+		return 0;
+	if (!port_library_ready_frame(width, height, smooth == PORT_WINDOW_LINEAR))
+		return port_library_renderer_failed("make a texture of the frame's size");
+	began = port_window_clock();
+	if (port_library.update_texture(port_library_drawing.frame.texture, NULL, pixels, (int)pitch) != 0)
+		return port_library_renderer_failed("take the frame");
+	copied = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
+	if (smooth == PORT_WINDOW_SHARP && !port_library_draw_sharp())
+		return port_library_renderer_failed("draw the sharp filter's pass");
+	if (!port_library_draw_picture(smooth == PORT_WINDOW_SHARP ? port_library_drawing.sharp.texture :
+			port_library_drawing.frame.texture, picture))
+		return port_library_renderer_failed("draw the picture");
+	port_window_on_part(PORT_WINDOW_PART_DRAW, port_window_clock() - copied);
+	if (port_library_kept.wanted)
+		port_library_read_back((unsigned)out_width, (unsigned)out_height);
+	port_library_hand_over();
+	return 1;
+}
+
+/* ---- a frame by the window's surface ---- */
+
+/* room for the inside's pixels where the surface has another format than the frame's; NULL when it cannot be had */
+static unsigned char *port_library_scratch(size_t bytes)
+{
+	static unsigned char *scratch;
+	static size_t room;
+	if (bytes > room)
+	{
+		unsigned char *more = realloc(scratch, bytes);
+		if (!more)
+			return NULL;
+		scratch = more;
+		room = bytes;
+	}
+	return scratch;
+}
+
+/* a frame drawn into the window's surface: 1, or 0. The surface is asked for at each frame, since the library makes
+   a new one when the window changes its size */
+static int port_library_draw_surface(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture)
+{
+	struct port_library_surface *const surface = port_library.window_surface(port_library_window);
+	uint32_t format;
+	unsigned char *target;
+	size_t target_pitch;
+	int direct, updated;
+	double began, copied, drawn;
+	if (!surface || !surface->pixels || !surface->format || surface->width <= 0 || surface->height <= 0)
+		return 0;
+	port_window_fit(width, height, (unsigned)surface->width, (unsigned)surface->height, picture);
+	format = surface->format->format;
+	direct = format == PORT_LIBRARY_XRGB32 || format == PORT_LIBRARY_ARGB32;
+	target_pitch = direct ? (size_t)surface->pitch : (size_t)surface->width * 4;
+	target = direct ? surface->pixels : port_library_scratch(target_pitch * (size_t)surface->height);
+	if (!target)
+		return 0;
+	began = port_window_clock();
+	port_window_draw(target, target_pitch, pixels, width, height, pitch, picture);
+	copied = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_COPY, copied - began);
+	if (!direct && port_library.convert(surface->width, surface->height, PORT_LIBRARY_XRGB32, target, (int)target_pitch,
+			format, surface->pixels, surface->pitch) != 0)
+		return 0;
+	drawn = port_window_clock();
+	port_window_on_part(PORT_WINDOW_PART_DRAW, drawn - copied);
+	updated = port_library.update_surface(port_library_window) == 0;
+	port_window_on_part(PORT_WINDOW_PART_HANDOVER, port_window_clock() - drawn);
+	return updated;
+}
+
+/* The surface took a frame, or did not. One it does not take now and then, as the window changes its size, is no
+   matter; but a window that takes none for PORT_LIBRARY_SURFACE_QUIET seconds stands still, and one line has to say
+   why */
+#define PORT_LIBRARY_SURFACE_QUIET 1.0
+static void port_library_surface_took(int took)
+{
+	static double failing_since;
+	static int failing, said;
+	char text[240];
+	double now;
+	if (took || said)
+	{
+		failing = 0;
+		return;
+	}
+	now = port_window_clock();
+	if (!failing)
+	{
+		failing = 1;
+		failing_since = now;
+	}
+	else if (now - failing_since >= PORT_LIBRARY_SURFACE_QUIET)
+	{
+		said = 1;
+		snprintf(text, sizeof(text), "the window's surface has taken no frame for a second (%s); the window shows "
+			"none until it does", port_library.error());
+		port_window_note(text);
+	}
+}
+
+/* ---- a frame ---- */
+
+int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
+	struct port_window_picture *picture)
+{
+	int drawn = -1;
+	/* nobody sees a hidden or minimised window; the first frame after it comes back is drawn whole */
+	if (port_library.window_flags(port_library_window) & (PORT_LIBRARY_HIDDEN | PORT_LIBRARY_MINIMISED))
+		return 0;
+	if (port_library_drawing.renderer)
+		drawn = port_library_render(pixels, width, height, pitch, picture);
+	if (drawn < 0)
+	{
+		drawn = port_library_draw_surface(pixels, width, height, pitch, picture);
+		port_library_surface_took(drawn);
+	}
+	return drawn;
+}
+
+#endif

@@ -263,8 +263,8 @@ class ArmLink:
         if self.args.android:
             own.update(android_window="port/android/host/window.c", aaudio="port/sound/android/aaudio.c",
                        pads="port/android/host/pads.c")
-            omit |= {"port__sound__alsa", "port__sound__pulse", "port__window__window_library"}
-            omit |= {stem for stem in own if stem.startswith("port__runtime__gamepad_evdev")}
+            omit |= {"port__sound__alsa", "port__sound__pulse"}
+            omit |= {stem for stem in own if stem.startswith(("port__runtime__gamepad_evdev", "port__window__window_library"))}
         return {stem: f for stem, f in own.items() if stem not in omit}, omit
 
     # ---- the objects ----

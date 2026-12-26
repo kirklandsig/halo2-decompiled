@@ -181,6 +181,41 @@ static void part_size_while_minimised(void)
 		"them", library.width == width / 2 && library.height == height / 2);
 }
 
+/* a display of twice the scale: the picture's pixels for each of the window's units, by what draws it (its driver's
+   name; NULL: a renderer that is no OpenGL one; or the window's surface), and how many windows were made for it */
+static void scaled(int surface, const char *driver_of, unsigned pixels, int made, const char *what)
+{
+	struct port_window_status status;
+	int width, height;
+	library.no_renderer = surface;
+	library.driver_of = driver_of;
+	library.density = 2;
+	present();
+	width = library.width;
+	height = library.height;
+	port_window_read_status(&status);
+	check("scaled", what, status.picture_width == pixels * (unsigned)width && status.width == status.picture_width &&
+		status.picture_height == pixels * (unsigned)height && library.made == made);
+	full_screen_and_back();
+	check("scaled", "and the window's size stays in the desktop's units", library.width == width && library.height == height);
+}
+static void part_scaled(void)
+{
+	scaled(0, NULL, 2, 1, "a display of twice the scale: the picture is drawn in the display's own pixels");
+}
+static void part_scaled_card(void)
+{
+	scaled(0, "a card", 2, 1, "and so by OpenGL, where a graphics card draws");
+}
+static void part_scaled_processor(void)
+{
+	scaled(0, "llvmpipe (LLVM 20.1.2, 256 bits)", 1, 2, "where the processor draws, the desktop enlarges the picture");
+}
+static void part_scaled_surface(void)
+{
+	scaled(1, NULL, 1, 2, "and so on the window's surface");
+}
+
 /* Check the driver attempts on a Wayland desktop, optionally with an
    environment setting. Each pair of brackets holds the driver hint for
    one attempt. Empty brackets leave the choice to the library. */

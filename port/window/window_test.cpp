@@ -347,133 +347,101 @@ static bool open_window_and_pad(int expect_port)
 #include "window_test_counts.h"
 #include "window_test_close.h"
 
+/* whether the library makes an accelerated 2-D renderer on this
+   host's driver (SDL_VIDEODRIVER, test.py), for a hidden window of
+   its own (0x8: hidden), asked here without the window's code */
+static bool library_accelerates()
+{
+	void *(__cdecl *start)(unsigned int) = 0, *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
+	void *(__cdecl *renderer)(void *, int, unsigned int) = 0;
+	void *made = 0;
+	if (load_library())
+	{
+		*(void **)&start = host_dlsym(g_library, "SDL_Init");
+		*(void **)&create = host_dlsym(g_library, "SDL_CreateWindow");
+		*(void **)&renderer = host_dlsym(g_library, "SDL_CreateRenderer");
+	}
+	if (start && create && renderer && ((int (__cdecl *)(unsigned int))start)(0x20) == 0)
+	{
+		void *window = create("accelerates", 0, 0, 64, 48, 0x8);
+		made = window ? renderer(window, -1, 0x2) : 0;
+	}
+	return made != 0;
+}
+
+/* the modes that take no word */
+static const struct
+{
+	const char *name;
+	void (*run)();
+} g_modes[] = {
+	{"frames", mode_frames}, {"input", mode_input}, {"late-input", mode_late_input},
+	{"script-missing", mode_script_missing}, {"changes", mode_changes}, {"map", mode_map}, {"aim-map", mode_aim_map},
+	{"map-file", mode_map_file}, {"beside-four", mode_beside_four}, {"beside-first", mode_beside_first},
+	{"beside", mode_beside}, {"cost", mode_cost}, {"events", mode_events}, {"identical", mode_identical},
+	{"renderer", mode_renderer}, {"lost", mode_lost}, {"filter", mode_filter}, {"vsync", mode_vsync},
+	{"rate", mode_rate}, {"title", mode_title}, {"summary", mode_summary}, {"resize", mode_resize},
+	{"fullscreen", mode_fullscreen}, {"fullscreen-start", mode_fullscreen_start},
+	{"fullscreen-key", mode_fullscreen_key}, {"answer", mode_answer}};
+
+/* a mode by its name and its words; false: there is none of that name */
+static bool run_mode(const char *mode, int words, char **word)
+{
+	for (unsigned i = 0; i < sizeof(g_modes) / sizeof(g_modes[0]); i++)
+		if (test_same(mode, g_modes[i].name))
+		{
+			g_modes[i].run();
+			return true;
+		}
+	if (test_same(mode, "frame-file") && words > 0)
+		mode_frame_file(word[0]);
+	else if (test_same(mode, "script") || test_same(mode, "script-first"))
+		mode_script(test_same(mode, "script-first"));
+	else if (test_same(mode, "keys"))
+		mode_keys(words > 0 ? word[0] : "0");
+	else if (test_same(mode, "walk") && words > 1)
+		mode_walk(word[0], word[1]);
+	else if (test_same(mode, "aim") && words > 0)
+		mode_aim(test_same(word[0], "1"));
+	else if (test_same(mode, "scale-auto") && words > 1)
+		mode_scale_auto(word[0], word[1]);
+	else if (test_same(mode, "close") || test_same(mode, "quit"))
+		mode_close(test_same(mode, "quit"));
+	else if (test_same(mode, "close-handler") || test_same(mode, "quit-handler"))
+		mode_close_handler(test_same(mode, "quit-handler"));
+	else if (test_same(mode, "interrupt") || test_same(mode, "terminate"))
+		mode_signal(test_same(mode, "interrupt") ? 2 : 15);
+	else
+		return false;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
-	if (test_same(mode, "library"))
+	if (test_same(mode, "library") || test_same(mode, "accelerates"))
 	{
-		/* whether this host has the window library at all */
-		printf("LIBRARY %s\n", load_library() ? "yes" : "no");
+		/* what this host has, for test.py */
+		const bool library = test_same(mode, "library");
+		printf("%s %s\n", library ? "LIBRARY" : "ACCELERATES", (library ? load_library() : library_accelerates()) ? "yes" : "no");
 		return 0;
 	}
-	if (test_same(mode, "accelerates"))
-	{
-		/* whether the library makes an accelerated 2-D renderer on this
-		   host's driver (SDL_VIDEODRIVER, test.py), for a hidden window of
-		   its own (0x8: hidden), asked here without the window's code */
-		void *(__cdecl *start)(unsigned int) = 0, *(__cdecl *create)(const char *, int, int, int, int, unsigned int) = 0;
-		void *(__cdecl *renderer)(void *, int, unsigned int) = 0;
-		void *made = 0;
-		if (load_library())
-		{
-			*(void **)&start = host_dlsym(g_library, "SDL_Init");
-			*(void **)&create = host_dlsym(g_library, "SDL_CreateWindow");
-			*(void **)&renderer = host_dlsym(g_library, "SDL_CreateRenderer");
-		}
-		if (start && create && renderer && ((int (__cdecl *)(unsigned int))start)(0x20) == 0)
-		{
-			void *window = create("accelerates", 0, 0, 64, 48, 0x8);
-			made = window ? renderer(window, -1, 0x2) : 0;
-		}
-		printf("ACCELERATES %s\n", made ? "yes" : "no");
-		return 0;
-	}
+	/* (these three are about a host without the library) */
 	if (test_same(mode, "off"))
 		mode_off();
 	else if (test_same(mode, "no-library"))
 		mode_without("without the window library the frame is not shown, and the run goes on");
 	else if (test_same(mode, "no-display"))
 		mode_without("without a display the frame is not shown, and the run goes on");
-	else
+	else if (!load_library())
 	{
-		if (!load_library())
-		{
-			printf("FAIL test the window library cannot be loaded by the test\n");
-			return 1;
-		}
-		if (test_same(mode, "frames"))
-			mode_frames();
-		else if (test_same(mode, "frame-file") && argc > 2)
-			mode_frame_file(argv[2]);
-		else if (test_same(mode, "input"))
-			mode_input();
-		else if (test_same(mode, "late-input"))
-			mode_late_input();
-		else if (test_same(mode, "script"))
-			mode_script(false);
-		else if (test_same(mode, "script-first"))
-			mode_script(true);
-		else if (test_same(mode, "script-missing"))
-			mode_script_missing();
-		else if (test_same(mode, "keys"))
-			mode_keys(argc > 2 ? argv[2] : "0");
-		else if (test_same(mode, "walk") && argc > 3)
-			mode_walk(argv[2], argv[3]);
-		else if (test_same(mode, "changes"))
-			mode_changes();
-		else if (test_same(mode, "map"))
-			mode_map();
-		else if (test_same(mode, "aim") && argc > 2)
-			mode_aim(test_same(argv[2], "1"));
-		else if (test_same(mode, "aim-map"))
-			mode_aim_map();
-		else if (test_same(mode, "map-file"))
-			mode_map_file();
-		else if (test_same(mode, "beside-four"))
-			mode_beside_four();
-		else if (test_same(mode, "beside-first"))
-			mode_beside_first();
-		else if (test_same(mode, "beside"))
-			mode_beside();
-		else if (test_same(mode, "cost"))
-			mode_cost();
-		else if (test_same(mode, "events"))
-			mode_events();
-		else if (test_same(mode, "identical"))
-			mode_identical();
-		else if (test_same(mode, "renderer"))
-			mode_renderer();
-		else if (test_same(mode, "lost"))
-			mode_lost();
-		else if (test_same(mode, "filter"))
-			mode_filter();
-		else if (test_same(mode, "vsync"))
-			mode_vsync();
-		else if (test_same(mode, "rate"))
-			mode_rate();
-		else if (test_same(mode, "title"))
-			mode_title();
-		else if (test_same(mode, "summary"))
-			mode_summary();
-		else if (test_same(mode, "resize"))
-			mode_resize();
-		else if (test_same(mode, "fullscreen"))
-			mode_fullscreen();
-		else if (test_same(mode, "fullscreen-start"))
-			mode_fullscreen_start();
-		else if (test_same(mode, "scale-auto") && argc > 3)
-			mode_scale_auto(argv[2], argv[3]);
-		else if (test_same(mode, "fullscreen-key"))
-			mode_fullscreen_key();
-		else if (test_same(mode, "close"))
-			mode_close(false);
-		else if (test_same(mode, "quit"))
-			mode_close(true);
-		else if (test_same(mode, "close-handler"))
-			mode_close_handler(false);
-		else if (test_same(mode, "answer"))
-			mode_answer();
-		else if (test_same(mode, "quit-handler"))
-			mode_close_handler(true);
-		else if (test_same(mode, "interrupt"))
-			mode_signal(2);
-		else if (test_same(mode, "terminate"))
-			mode_signal(15);
-		else
-		{
-			printf("FAIL test no such mode: %s\n", mode);
-			return 1;
-		}
+		printf("FAIL test the window library cannot be loaded by the test\n");
+		return 1;
+	}
+	else if (!run_mode(mode, argc - 2, argv + 2))
+	{
+		printf("FAIL test no such mode: %s\n", mode);
+		return 1;
 	}
 	printf("done %d\n", test_failures);
 	return test_failures ? 1 : 0;

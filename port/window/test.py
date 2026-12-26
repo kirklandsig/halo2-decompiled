@@ -15,6 +15,7 @@ Output: build/port/window/ (the objects, the programs, each mode's output, summa
 
 import argparse
 import concurrent.futures
+import fnmatch
 import importlib.util
 import os
 import re
@@ -44,7 +45,7 @@ RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g", "-mst
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 GAME_STD = "gnu++11"
 LIBRARY = "libSDL2-2.0.so.0"
-# the library's names, none of which an object may import: window_library.c
+# the library's names, none of which an object may import: window_library_calls.c
 # loads the library where it is there
 LOADED_NAME_RE = re.compile(r"^(?:__imp_)?_?(SDL_\w+)(?:@\d+)?$")
 # the system's calls that window_system_calls.c looks up while it runs, all of them
@@ -169,8 +170,10 @@ def window_sources():
 
 
 def window_files(*without):
-    """the same for a compiler's command, but for these, which a test has in a file of its own"""
-    return ["port/window/" + p.name for p in window_sources() if p.name not in without]
+    """the same for a compiler's command, but for these (names or patterns), which a test has in a file of its own or does
+    without"""
+    return ["port/window/" + p.name for p in window_sources()
+            if not any(fnmatch.fnmatch(p.name, pattern) for pattern in without)]
 
 
 def build(log):
@@ -550,7 +553,7 @@ def made_up_runs(window_objs, log):
         "map": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_MAP, "port/window/window_map.c"],
         "room": RUNTIME_CC + ["-Werror", "-no-pie", "port/window/" + TEST_ROOM, "port/window/window_room.c"],
         "walk": RUNTIME_CC + ["-std=gnu99", "-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_WALK] +
-        window_files("window.c", "window_library.c"),
+        window_files("window.c", "window_library*"),
         "library_walk": RUNTIME_CC + ["-Werror", "-Wno-unused-function", "-no-pie", "port/window/" + TEST_LIBRARY_WALK] +
         window_objs + ["-Wl,--wrap=" + name for name in TEST_LIBRARY_WRAPPED],
         "library_threads": detector + ["port/window/" + TEST_LIBRARY] + window_files() +
@@ -645,10 +648,10 @@ def screen_checks(window_objs, win_objs, checks):
     checks.append(("PASS" if not heard else "FAIL", "screen",
                    "no file asks the system for keys outside the window (%s)" % (", ".join(heard) or "none")))
     checks.append(names_check())
-    foreign = sorted({s.lstrip("_") for obj in window_objs if os.path.exists(obj)
-                      for s in symbols(obj, False, weak=False) if not s.lstrip("_").startswith("port_window_")})
-    checks.append(("PASS" if not foreign else "FAIL", "screen",
-                   "every name the window defines begins with port_window_ (others: %s)" % (", ".join(foreign) or "none")))
+    foreign = sorted({s for obj in window_objs if os.path.exists(obj) for s in symbols(obj, False, weak=False)
+                      if not re.match(r"port_(window_|library(_|$))", s.lstrip("_"))})
+    checks.append(("PASS" if not foreign else "FAIL", "screen", "every name the window defines begins with port_window_ or "
+                   "port_library (others: %s)" % (", ".join(foreign) or "none")))
     # (a sign in a name is the compiler's: its texts, its numbers, its weak names)
     foreign = sorted({s.lstrip("_") for obj in win_objs if os.path.exists(obj) for s in symbols(obj, False, weak=False)
                       if not re.match(r"port_(window_|system(_|$))|.*[^\w]", s.lstrip("_"))})

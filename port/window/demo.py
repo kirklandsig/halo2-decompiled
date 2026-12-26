@@ -98,7 +98,7 @@ FIRST_STEPS = [
     "typed; Escape there takes the name offered. To leave a game press Escape and take the",
     "last line of the menu that opens. The main menu has no line that ends the program:",
     "close the window there."]
-# the window's ways to draw (window_library.c, HALO2_PORT_WINDOW_RENDERER)
+# the window's ways to draw (window_library_draw.c, HALO2_PORT_WINDOW_RENDERER)
 RENDERERS = ("auto", "accelerated", "software", "surface")
 # the picture's filters (window_draw.c, HALO2_PORT_WINDOW_FILTER)
 FILTERS = ("nearest", "linear", "sharp")

@@ -276,20 +276,11 @@ static bool text_has(const char *text, const char *part)
 	return false;
 }
 
-/* Check which renderer the driver and HALO2_PORT_WINDOW_RENDERER select,
-   then check its pixels. test.py sets WINDOW_TEST_RENDERER to a name,
-   "none" for the surface or "accelerated" for any hardware renderer.
-
-   Start at scale 4 and keep later sizes within 1280 x 960. The off-screen
-   driver's accelerated drawing buffer keeps its initial size. Read the
-   renderer's pixels before display, or read the window's surface directly. */
-static void mode_renderer()
+/* the first frames, and frames of another format and size */
+static void renderer_frames()
 {
 	struct port_window_status status;
-	library_mode mode;
 	const char *expect = host_getenv("WINDOW_TEST_RENDERER");
-	port_window_library_keep_drawn(1);
-	start_input();
 	/* the device's form: rows with room after them, the fourth byte set */
 	unsigned int pitch = 320 * 4 + 64;
 	make_frame(320, 240, pitch, 5);
@@ -325,7 +316,11 @@ static void mode_renderer()
 	present(320, 240, 8);
 	TEST_CHECK("renderer", "and the first size again (1280 x 960)", window_is(1280, 960) &&
 		shown_right(320, 240, 320 * 4, true));
-	/* the player's sizes: the picture fitted with bars */
+}
+
+/* the player's sizes: the picture fitted with bars */
+static void renderer_player_sizes()
+{
 	g_set_size(test_window(), 1000, 500);
 	present(320, 240, 9);
 	TEST_CHECK("renderer", "the player's 1000 x 500: the picture keeps its shape, black bars at the sides",
@@ -345,7 +340,12 @@ static void mode_renderer()
 	g_set_size(test_window(), 1001, 777);
 	present(320, 240, 14);
 	TEST_CHECK("renderer", "an odd size (1001 x 777)", window_is(1001, 777) && shown_right(320, 240, 320 * 4, false));
-	/* a change of size in a frame's events: the frame again at once */
+}
+
+/* a change of size in a frame's events: the frame again at once */
+static void renderer_drawn_again()
+{
+	struct port_window_status status;
 	port_window_read_status(&status);
 	unsigned long frames = status.frames, redraws = status.redraws;
 	push_window(LIBRARY_SIZE_CHANGED);
@@ -371,7 +371,13 @@ static void mode_renderer()
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "its drawing targets lost: the same", status.redraws == redraws + 3 &&
 		shown_right(320, 240, 320 * 4, false));
-	/* full screen, and back */
+}
+
+/* full screen, and back */
+static void renderer_fullscreen()
+{
+	struct port_window_status status;
+	library_mode mode;
 	test_fill(&mode, 0, sizeof(mode));
 	g_desktop_mode(0, &mode);
 	g_set_size(test_window(), 640, 480);
@@ -393,10 +399,15 @@ static void mode_renderer()
 	port_window_read_status(&status);
 	TEST_CHECK("renderer", "F11 again: the window as before", status.fullscreen == 0 && window_is(640, 480) &&
 		shown_right(320, 240, 320 * 4, true));
-	/* many frames: the window keeps up, the drawing unchanged */
+}
+
+/* many frames: the window keeps up, the drawing unchanged */
+static void renderer_keeps_up()
+{
+	struct port_window_status status;
 	port_window_library_keep_drawn(0);
 	port_window_read_status(&status);
-	frames = status.frames;
+	unsigned long frames = status.frames;
 	for (int i = 0; i < 200; i++)
 		present_test_frame();
 	port_window_library_keep_drawn(1);
@@ -420,8 +431,27 @@ static void mode_renderer()
 	}
 	else
 		TEST_CHECK("renderer", "the library's calls to hide and show a window are there", false);
+}
+
+/* Check which renderer the driver and HALO2_PORT_WINDOW_RENDERER select,
+   then check its pixels. test.py sets WINDOW_TEST_RENDERER to a name,
+   "none" for the surface or "accelerated" for any hardware renderer.
+
+   Start at scale 4 and keep later sizes within 1280 x 960. The off-screen
+   driver's accelerated drawing buffer keeps its initial size. Read the
+   renderer's pixels before display, or read the window's surface directly. */
+static void mode_renderer()
+{
+	port_window_library_keep_drawn(1);
+	start_input();
+	renderer_frames();
+	const bool drew = port_window_library_renderer() != 0;
+	renderer_player_sizes();
+	renderer_drawn_again();
+	renderer_fullscreen();
+	renderer_keeps_up();
 	TEST_CHECK("renderer", "the renderer, if any, drew to the end (no fall back to the surface on the way)",
-		(port_window_library_renderer() != 0) == (name != 0));
+		(port_window_library_renderer() != 0) == drew);
 	printf("NOTE renderer: %ld picture pixels whose centre lies on an edge between two frame pixels came from the "
 		"other side of it\n", g_near);
 }

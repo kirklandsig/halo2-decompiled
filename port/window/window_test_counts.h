@@ -218,19 +218,12 @@ static unsigned long events_kind(const struct port_window_status &a, const struc
 	return b.messages[source][kind] - a.messages[source][kind];
 }
 
-/* Check event counts and times at frames and gamepad reads, first with
-   an empty queue and then with known events. Check the resulting gamepad
-   state and the title during play and a pause in frame presentation. */
-static void mode_events()
+/* the game's rhythm, a frame and then a read, with nothing waiting */
+static void events_in_rhythm()
 {
 	enum { FRAMES = 80 };
 	struct port_window_status a, b;
 	double frame_parts[PORT_WINDOW_EVENT_PARTS], read_parts[PORT_WINDOW_EVENT_PARTS];
-	start_input();
-	if (!open_window_and_pad(0))
-		return;
-	read_pad(g_pad);
-	/* the game's rhythm with nothing waiting: a frame, then a read */
 	port_window_read_status(&a);
 	for (int i = 0; i < FRAMES; i++)
 	{
@@ -265,10 +258,15 @@ static void mode_events()
 		read_parts[3] / FRAMES * 1e6, read_parts[4] / FRAMES * 1e6,
 		events_kind(a, b, 0, 0) + events_kind(a, b, 0, 1) + events_kind(a, b, 0, 2),
 		events_kind(a, b, 1, 0) + events_kind(a, b, 1, 1) + events_kind(a, b, 1, 2));
+}
 
-	/* each kind pushed, taken at a read: W, D and the left button down and
-	   a motion (input), the window uncovered (the window's own), an event
-	   of a kind the window does not know (other) */
+/* each kind pushed, taken at a read: W, D and the left button down and
+   a motion (input), the window uncovered (the window's own), an event
+   of a kind the window does not know (other) */
+static void events_at_a_read()
+{
+	struct port_window_status a, b;
+	double read_parts[PORT_WINDOW_EVENT_PARTS];
 	port_window_read_status(&a);
 	push_key(KEY_W, true);
 	push_key(KEY_D, true);
@@ -292,7 +290,12 @@ static void mode_events()
 	TEST_CHECK("events", "the read gives W, D and the left button as the input mode does: the left stick up and "
 		"right, the right trigger", sticks_are(32767, 32767, g_state.Gamepad.sThumbRX, g_state.Gamepad.sThumbRY) &&
 		g_state.Gamepad.bAnalogButtons[7] == 255);
-	/* let go, taken by a frame this time, then a read gives nothing held */
+}
+
+/* let go, taken by a frame this time, then a read gives nothing held */
+static void events_at_a_frame()
+{
+	struct port_window_status a, b;
 	port_window_read_status(&a);
 	push_key(KEY_W, false);
 	push_key(KEY_D, false);
@@ -306,9 +309,14 @@ static void mode_events()
 	read_pad(g_pad);
 	TEST_CHECK("events", "the next read: nothing held", analog_is(0, 0, 0, 0, 0, 0, 0, 0) &&
 		g_state.Gamepad.wButtons == 0 && g_state.Gamepad.sThumbLX == 0 && g_state.Gamepad.sThumbLY == 0);
-	/* a pause with answers every 20 ms (docs/picture.md "While the game loads"):
-	   after a rate or two the title says that the game loads, and is then
-	   left alone until frames come */
+}
+
+/* a pause with answers every 20 ms (docs/picture.md "While the game loads"):
+   after a rate or two the title says that the game loads, and is then
+   left alone until frames come */
+static void events_in_a_pause()
+{
+	struct port_window_status a, b;
 	port_window_read_status(&a);
 	double began = host_seconds(HOST_CLOCK_STEADY), said = 0;
 	struct port_window_status first = a;
@@ -335,6 +343,21 @@ static void mode_events()
 	kept = g_get_title ? g_get_title(g_window_from_id(b.window_id)) : NULL;
 	TEST_CHECK("events", "with the next frames it is the window's own again", events_ends_with(b.title, "(native port)") &&
 		kept && test_same(kept, b.title));
+}
+
+/* Check event counts and times at frames and gamepad reads, first with
+   an empty queue and then with known events. Check the resulting gamepad
+   state and the title during play and a pause in frame presentation. */
+static void mode_events()
+{
+	start_input();
+	if (!open_window_and_pad(0))
+		return;
+	read_pad(g_pad);
+	events_in_rhythm();
+	events_at_a_read();
+	events_at_a_frame();
+	events_in_a_pause();
 }
 
 /* With HALO2_PORT_WINDOW_COUNTS=30, test.py compares each reported rate

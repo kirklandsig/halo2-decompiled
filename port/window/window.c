@@ -709,7 +709,6 @@ int PORT_WINDOW_CALL port_window_answer(void)
 void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 {
 	struct port_window_script_counts script;
-	unsigned width, height;
 	memset(status, 0, sizeof(*status));
 	pthread_mutex_lock(&port_window_lock);
 	port_window_ask();
@@ -728,11 +727,6 @@ void PORT_WINDOW_CALL port_window_read_status(struct port_window_status *status)
 	status->refresh_hertz = port_window.refresh_hertz;
 	status->hidden_at_close = port_window.hidden_at_close;
 	snprintf(status->backend, sizeof(status->backend), "%s", port_window.describe);
-	if (status->state == PORT_WINDOW_OPEN || status->state == PORT_WINDOW_CLOSED)
-	{
-		port_window_natural_size(status->frame_width, status->frame_height, status->scale, &width, &height);
-		status->player_sized = !status->fullscreen && (status->width != width || status->height != height);
-	}
 	pthread_mutex_unlock(&port_window_lock);
 	if (status->state == PORT_WINDOW_OPEN || status->state == PORT_WINDOW_CLOSED)
 		status->window_id = port_window.backend->window_id();

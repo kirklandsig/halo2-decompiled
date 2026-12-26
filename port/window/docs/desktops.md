@@ -10,8 +10,11 @@ On Windows it calls the system directly.
 - **The display stays on** while the window is open, since a gamepad does not count as the
   user's input for a screen saver.
 - **Scaled displays.** On Windows the program is marked aware of each display's scale, so
-  sizes are the display's own pixels and the picture is not softened. On Linux the library's
-  units count.
+  sizes are the display's own pixels and the picture is not softened. On a Wayland
+  desktop the window's sizes are in the desktop's units, and a graphics card draws the
+  picture in the display's own pixels. Where the processor draws, that would take four
+  times as long at a scale of 200 %, so there the desktop enlarges the picture, which
+  softens it.
 - **Signals.** The library's handlers for the interrupt and the termination signal are off. A
   handler the program sets for the interrupt is run by the close as Ctrl+C would run it.
 - **One read of each gamepad.** Only the library's video part is started, never its gamepad
@@ -113,14 +116,15 @@ What a desktop does to a player of keyboard and mouse, and what the window does 
 | What happens | What the window does | Test |
 | --- | --- | --- |
 | the way back from full screen puts an X window lower by its title bar's height each time | the place from before is kept, and a shift of at most 100 pixels undone | `place` |
-| a Wayland desktop holds the pointer only for a mouse that was there when it was taken | the first motion after a second without one takes the mouse again | `late-mouse` |
+| a Wayland desktop holds the pointer only for a mouse that was there when it was taken | the mouse is taken again at the first motion after the capture, after a new size of the window and after a minute without one, and once in every rest of two seconds. It is not taken at a motion after a short rest, as that loses some hundredths of a second of the hand's way | `late-mouse` |
+| at each switch to full screen and back a Wayland desktop tells the captured pointer's new place with the mouse's next motion. The library makes a motion of hundreds of pixels of it, and the view leaps aside | after a new size no motion counts until that place has been told: the first one 0.3 s later or more, and what comes in one go with it | `placed-pointer` |
 | the click that brings the window back would fire a shot | a press within 50 ms of the focus coming back is left out; Windows is told to drop it | `return-click`, `pc` |
 | a Wayland desktop puts the window back at its old place after full screen, also when that display was unplugged meanwhile: nobody can reach it | with fewer displays than when full screen began, the window is hidden and shown once, and the desktop gives it a new place | `unplugged` |
 | a display is unplugged or goes to sleep on Wayland. SDL 2.30.0 can read the freed display record and free it again | from that event until the next check for events, the window delays freeing memory on that thread and ignores a second request to free the same block | `display-gone` |
 | after full screen the X window's pointer is left outside the window on a Wayland desktop | on a Wayland desktop a library from version 2.30 on is asked for its Wayland driver first (`HALO2_PORT_WINDOW_DRIVER=x11` goes back) | `wayland` |
 
-Known and left: with the library's Wayland driver a mouse taken out and put in a second time is
-not followed, and a key held through Alt+Tab and back has to be pressed again. When the
-display's scale is changed under a full-screen window, GNOME's desktop answers nobody while it
-draws itself anew, some seconds where the processor draws, and no program's window gets a frame
-through meanwhile.
+Known and left: with the library's Wayland driver the view can turn aside once when keyboard
+and mouse were gone and come back together, as behind a switch for two PCs, and a key held
+through Alt+Tab and back has to be pressed again. When the display's scale is changed under a
+full-screen window, GNOME's desktop answers nobody while it draws itself anew, some seconds
+where the processor draws, and no program's window gets a frame through meanwhile.

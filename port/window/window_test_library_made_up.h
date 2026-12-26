@@ -4,6 +4,7 @@
 
 #define FLAG_SHOWN 0x4u
 #define FLAG_FOCUS 0x200u
+#define FLAG_OWN_PIXELS 0x2000u
 #define XRGB32 0x16161804u
 #define THE_LIBRARY ((void *)(uintptr_t)0x10)
 #define THE_WINDOW ((void *)(uintptr_t)0x20)
@@ -46,6 +47,9 @@ static struct
 	uint32_t events[64][14], flags;
 	unsigned first, last;
 	int width, height, textures;
+	int density; /* a scaled display's: its own pixels for each of the window's units, each way */
+	const char *driver_of; /* the renderer draws by OpenGL, and this is its driver's name */
+	int made;              /* how many windows were */
 	struct { int width, height; } texture[256];
 	unsigned target;    /* the texture drawn into, 0: the window */
 	struct place drawn; /* the last copy into the window */
@@ -70,12 +74,12 @@ static struct
 	long uses;
 	void *real;
 	intptr_t failure;
-} library = {.fails_for = -1};
+} library = {.fails_for = -1, .density = 1};
 /* set by the random walk (window_test_library_walk.c): its own surface and
    its own way in and out of full screen */
 static struct surface *(*other_surface)(void);
 static void (*other_fullscreen)(int on);
-static unsigned char surface_pixels[1024 * 768 * 4];
+static unsigned char surface_pixels[2 * 1024 * 2 * 768 * 4]; /* a full screen of twice the scale */
 
 static int my_start(uint32_t parts)
 {
@@ -116,8 +120,14 @@ static void *my_window(const char *title, int x, int y, int width, int height, u
 		usleep(30000);
 	library.width = width;
 	library.height = height;
-	library.flags = FLAG_SHOWN | (library.no_focus ? 0 : FLAG_FOCUS);
+	library.made++;
+	library.flags = FLAG_SHOWN | (flags & FLAG_OWN_PIXELS) | (library.no_focus ? 0 : FLAG_FOCUS);
 	return THE_WINDOW;
+}
+/* the display's own pixels for each of the window's units, where the window was asked for in them */
+static int density(void)
+{
+	return library.flags & FLAG_OWN_PIXELS ? library.density : 1;
 }
 static void my_set_size(void *window, int width, int height)
 {
@@ -136,6 +146,11 @@ static void my_get_size(void *window, int *width, int *height)
 	}
 	*width = library.width;
 	*height = library.height;
+}
+static void my_size_in_pixels(void *window, int *width, int *height)
+{
+	*width = library.width * density();
+	*height = library.height * density();
 }
 static void my_minimum(void *window, int width, int height)
 {
@@ -184,9 +199,9 @@ static struct surface *my_surface(void *window)
 	if (other_surface)
 		return other_surface();
 	surface.format = &format;
-	surface.width = library.width;
-	surface.height = library.height;
-	surface.pitch = library.width * 4;
+	surface.width = library.width * density();
+	surface.height = library.height * density();
+	surface.pitch = surface.width * 4;
 	surface.pixels = surface_pixels;
 	return &surface;
 }
@@ -310,15 +325,23 @@ static void my_let_go(void *renderer)
 }
 static int my_renderer_info(void *renderer, struct renderer_info *info)
 {
-	info->name = "made-up";
+	info->name = library.driver_of ? "opengl" : "made-up";
 	info->flags = 0x2u | 0x8u; /* accelerated, and draws into textures */
 	return 0;
+}
+static const char *my_driver_text(unsigned what)
+{
+	return what == 0x1f01u ? library.driver_of : NULL;
+}
+static void *my_driver_call(const char *name)
+{
+	return library.driver_of && strcmp(name, "glGetString") == 0 ? (void *)my_driver_text : NULL;
 }
 /* Report the size of the current render target, either a texture or the window. */
 static int my_output_size(void *renderer, int *width, int *height)
 {
-	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width;
-	*height = library.target ? library.texture[library.target - A_TEXTURE].height : library.height;
+	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width * density();
+	*height = library.target ? library.texture[library.target - A_TEXTURE].height : library.height * density();
 	return 0;
 }
 static void *my_texture(void *renderer, uint32_t format, int access, int width, int height)
@@ -424,7 +447,8 @@ static const struct
 	{"SDL_EnableScreenSaver", (void *)my_saver_on, 0, 0}, {"SDL_DisableScreenSaver", (void *)my_saver_off, 0, 0},
 	{"SDL_ShowWindow", (void *)my_show, 0, 0}, {"SDL_GetNumVideoDisplays", (void *)my_displays, -1, 0},
 	{"SDL_GetMemoryFunctions", (void *)my_memory, 0, 0}, {"SDL_SetMemoryFunctions", (void *)my_memory_set, -1, 0},
-	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}};
+	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}, {"SDL_DestroyWindow", (void *)my_let_go, 0, 0},
+	{"SDL_GetWindowSizeInPixels", (void *)my_size_in_pixels, 0, 0}, {"SDL_GL_GetProcAddress", (void *)my_driver_call, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 
 /* The loader substitutes failing_call for the selected SDL call. Outside

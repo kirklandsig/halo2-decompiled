@@ -144,13 +144,13 @@ struct port_window_status
 	int state; /* one of the four above */
 
 	/* ---- the picture ---- */
-	unsigned width, height;                 /* the window's inside in pixels, as the last frame was drawn into it */
+	unsigned width, height;                 /* the window's inside in the display's pixels, as the last
+	                                           frame was drawn into it */
 	unsigned scale;                         /* the whole factor from the frame to the window's first size */
 	unsigned frame_width, frame_height;     /* the last frame's size */
 	unsigned picture_x, picture_y;          /* the picture's place in the window's inside (the rest is bars) */
 	unsigned picture_width, picture_height; /* and its size */
 	int fullscreen;                         /* 1 while the window covers the display */
-	int player_sized;                       /* 1 when the window no longer has the size the frames gave it */
 	unsigned long switches;                 /* full-screen switches made (on and off) */
 	unsigned long redraws; /* frames shown again at once, as the window changed size or was uncovered */
 	unsigned long refits;  /* full screen put over its display again, which had changed its size, or which the window

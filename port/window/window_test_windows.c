@@ -479,6 +479,43 @@ static void *test_moments(void *unused)
 	return unused;
 }
 
+/* the modes that take no word */
+static const struct
+{
+	const char *name;
+	void (*run)(void);
+} test_modes[] = {
+	{"frames", mode_frames}, {"input", mode_input}, {"resize", mode_resize}, {"wide", mode_wide},
+	{"scale-auto", mode_scale_auto}, {"fullscreen-display", mode_fullscreen_display}, {"display", mode_display},
+	{"close-stuck", mode_close_stuck}, {"answer", mode_answer}, {"no-display", mode_no_display},
+	{"script", mode_script}, {"display-fail", mode_display_fail}, {"display-none", mode_display_none},
+	{"cut", mode_cut}, {"filter", mode_filter}, {"title", mode_title}, {"events", mode_events}, {"keys", mode_keys},
+	{"changes", mode_changes}, {"pc", mode_pc}, {"pc-old", mode_pc_old}, {"pc-refused", mode_pc_refused},
+	{"session-end", mode_session_end}};
+
+/* a mode by its name, and the word after it, or NULL: 1, or 0 when there is none of that name */
+static int run_mode(const char *mode, const char *word)
+{
+	size_t i;
+	for (i = 0; i < sizeof(test_modes) / sizeof(test_modes[0]); i++)
+		if (strcmp(mode, test_modes[i].name) == 0)
+		{
+			test_modes[i].run();
+			return 1;
+		}
+	if (strcmp(mode, "close") == 0)
+		mode_close(word != NULL);
+	else if (strcmp(mode, "text-window") == 0)
+		mode_text_window(word ? word : "front");
+	else if (strcmp(mode, "held") == 0)
+		mode_held(word != NULL);
+	else if (strcmp(mode, "walk") == 0)
+		mode_walk(word ? word : "20883");
+	else
+		return 0;
+	return 1;
+}
+
 int main(int argc, char **argv)
 {
 	const char *mode = argc > 1 ? argv[1] : "";
@@ -497,61 +534,7 @@ int main(int argc, char **argv)
 	settles = getenv("PORT_WINDOW_TEST_SETTLE") != NULL;
 	if (settles)
 		port_window_system_stand_in("GetMessageA", (void *)settling_wait);
-	if (strcmp(mode, "frames") == 0)
-		mode_frames();
-	else if (strcmp(mode, "input") == 0)
-		mode_input();
-	else if (strcmp(mode, "resize") == 0)
-		mode_resize();
-	else if (strcmp(mode, "wide") == 0)
-		mode_wide();
-	else if (strcmp(mode, "scale-auto") == 0)
-		mode_scale_auto();
-	else if (strcmp(mode, "fullscreen-display") == 0)
-		mode_fullscreen_display();
-	else if (strcmp(mode, "display") == 0)
-		mode_display();
-	else if (strcmp(mode, "close") == 0)
-		mode_close(argc > 3);
-	else if (strcmp(mode, "close-stuck") == 0)
-		mode_close_stuck();
-	else if (strcmp(mode, "answer") == 0)
-		mode_answer();
-	else if (strcmp(mode, "no-display") == 0)
-		mode_no_display();
-	else if (strcmp(mode, "script") == 0)
-		mode_script();
-	else if (strcmp(mode, "display-fail") == 0)
-		mode_display_fail();
-	else if (strcmp(mode, "display-none") == 0)
-		mode_display_none();
-	else if (strcmp(mode, "cut") == 0)
-		mode_cut();
-	else if (strcmp(mode, "filter") == 0)
-		mode_filter();
-	else if (strcmp(mode, "title") == 0)
-		mode_title();
-	else if (strcmp(mode, "events") == 0)
-		mode_events();
-	else if (strcmp(mode, "keys") == 0)
-		mode_keys();
-	else if (strcmp(mode, "changes") == 0)
-		mode_changes();
-	else if (strcmp(mode, "pc") == 0)
-		mode_pc();
-	else if (strcmp(mode, "pc-old") == 0)
-		mode_pc_old();
-	else if (strcmp(mode, "pc-refused") == 0)
-		mode_pc_refused();
-	else if (strcmp(mode, "session-end") == 0)
-		mode_session_end();
-	else if (strcmp(mode, "text-window") == 0)
-		mode_text_window(argc > 3 ? argv[3] : "front");
-	else if (strcmp(mode, "held") == 0)
-		mode_held(argc > 3);
-	else if (strcmp(mode, "walk") == 0)
-		mode_walk(argc > 3 ? argv[3] : "20883");
-	else
+	if (!run_mode(mode, argc > 3 ? argv[3] : NULL))
 	{
 		test_line("FAIL", "test", "no such mode");
 		return 1;
