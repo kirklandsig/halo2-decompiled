@@ -59,5 +59,6 @@
 /* the network */
 #define LOG_PORT_TAKEN "cannot bind the game's port"
 #define LOG_OTHER_PORTS "port online: another program on this PC has the ports "
+#define LOG_OTHER_BUILD " was built from another state of the port: "
 
 #endif

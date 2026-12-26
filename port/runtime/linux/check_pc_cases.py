@@ -104,7 +104,9 @@ BAD_LOG = GAME_LOG + "graphics: Vulkan backend on (llvmpipe (LLVM 20.1.2, 256 bi
     "port runtime: drives: the game may not write in /made/up, so it can keep no profile\n" \
     "port runtime: drives: the folder /made/up is no longer there: its drive was unplugged, or its network is down.\n" \
     "sound: music: the game's music is silent: the 32-bit libavcodec is not installed.\n" \
-    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n" + 2 * KEYS_LINE + KEYS_FILE_LINE
+    "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n" \
+    "port online: ERROR: the copy of the game at 192.0.2.7 was built from another state of the port: the two cannot play together. " \
+    "Everybody needs the same one.\n" + 2 * KEYS_LINE + KEYS_FILE_LINE
 SOUND_LOST = "sound: pulse output: no sound device now, silence until one opens. Plug in or switch on speakers or headphones: the sound comes by itself\n"
 SOUND_BACK = "sound: pulse output: a sound device opened, playing on it\n"
 
@@ -280,6 +282,7 @@ CASES = [
         ("DID NOT PASS", "The disk ran full in the last game."), ("DID NOT PASS", "The last game could not write in the folder"),
         ("DID NOT PASS", "In the last game a disk went away or failed"), ("DID NOT PASS", "The last game had no music."),
         ("to know", "The last game took other network ports"),
+        ("to know", "The last game met a copy of the game on your network that is of another build"),
         ("to know", "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use (parts of "
                     "the line: 2)."),
         ("to know", "The last game could use nothing of your file of keys")], None),

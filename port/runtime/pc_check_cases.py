@@ -127,11 +127,14 @@ CASES = [
         "on it\nsound: windows output: no sound device now, silence until one opens\n" +
         "port online: ERROR: cannot bind the game's port 1001 (the host's port 31001): taken\n" * 3 +
         "port online: another program on this PC has the ports 31000 to 31006; this copy takes 31100 to 31106\n"
+        "port online: ERROR: the copy of the game at 192.0.2.7 was built from another state of the port: the two cannot play together. "
+        "Everybody needs the same one.\n"
         "sound: music: the game's music is silent: no decoder\n"},
      ["The game's program is not the one of test build 5, which play.cmd here belongs to. One of the two",
       "The last game could open no window", "The processor drew the last game",
       "The last game had no sound device at its end (it was without one 2 times, and found one again 1 time).",
       "to know:The last game could not have all of its network ports (it was refused one 3 times)", "to know:The last game took other network ports",
+      "to know:The last game met a copy of the game on your network that is of another build of the port",
       "The last game had no music"], []),
     ("a last game whose sound went and came back", {
         "window": "open: 640 x 480\n", "log": LOG_START + LOG_CARD + "sound: windows output: no sound device now, silence until one opens\n"

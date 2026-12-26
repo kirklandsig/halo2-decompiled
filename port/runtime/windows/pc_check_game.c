@@ -290,10 +290,11 @@ static int count_lines(const char *own, const char *name, const char *const *wor
    which has the same log (launch_windows.c) */
 enum { BEGAN, FAULT, BY_CARD, BY_PROCESSOR, LOST_SOUND, SOUND_BACK, PORT_TAKEN, DISK_FULL, NOT_WRITABLE,
 	FOLDER_GONE, DISK_FAILS, STARTED_AGAIN, NO_PLACE, OTHER_PORTS, NO_MUSIC, FRAMES, BY_SOFTWARE,
-	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, LOG_KINDS };
+	SILENT, SILENT_BY_ITSELF, KEYS, KEYS_FILE, OTHER_BUILD, LOG_KINDS };
 static const char *const log_words[] = {LOG_BEGAN, LOG_CRASH, LOG_BY_CARD, LOG_BY_PROCESSOR, LOG_LOST_SOUND, LOG_SOUND_BACK,
 	LOG_PORT_TAKEN, LOG_DISK_FULL, LOG_NOT_WRITABLE, LOG_FOLDER_GONE, LOG_DISK_FAILS, LOG_STARTED_AGAIN, LOG_NO_PLACE,
-	LOG_OTHER_PORTS, LOG_NO_MUSIC, LOG_FRAMES, LOG_BY_SOFTWARE, LOG_SILENT, LOG_SILENT_BY_ITSELF, LOG_KEYS, LOG_KEYS_FILE};
+	LOG_OTHER_PORTS, LOG_NO_MUSIC, LOG_FRAMES, LOG_BY_SOFTWARE, LOG_SILENT, LOG_SILENT_BY_ITSELF, LOG_KEYS, LOG_KEYS_FILE,
+	LOG_OTHER_BUILD};
 
 /* whether its window opened, and whether it stopped at a fault or for want of
    a place in memory */
@@ -382,6 +383,9 @@ static void tell_sound_and_network(const unsigned long *log)
 	if (log[OTHER_PORTS])
 		result(TO_KNOW, "The last game took other network ports than the usual ones, which another program or a second copy of the "
 			"game had. That is no fault.");
+	if (log[OTHER_BUILD])
+		result(TO_KNOW, "The last game met a copy of the game on your network that is of another build of the port: the two cannot "
+			"play together. Everybody needs a folder of the same build.");
 	if (log[KEYS])
 		result(TO_KNOW, "Your own keys, HALO2_PORT_WINDOW_MAP in settings.txt, have something that the last game could not use "
 			"(%lu part%s of the line). log.txt, beside this program, names it and what would be right: look there for "

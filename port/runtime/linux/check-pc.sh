@@ -894,6 +894,8 @@ look_at_last_game()
 	tell_last_settings
 	told "^port online: another program on this PC has the ports " &&
 		to_know "The last game took other network ports than the usual ones, which another program or a second copy of the game had. That is no fault."
+	told " was built from another state of the port: " &&
+		to_know "The last game met a copy of the game on your network that is of another build of the port: the two cannot play together. Everybody needs a folder of the same build."
 }
 
 # the map packs, by the program's look at them ($words): how many there are, and
