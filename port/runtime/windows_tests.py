@@ -163,7 +163,7 @@ RUNS = {
 # pass: with no addresses above 2 GB, as on a 32-bit Windows; and in places_test.cpp a new process with something in a
 # place from its making, a start by a shortcut's key, and a process that cannot be put into a second job
 LOW_MODES = ("low",)
-STOPPED_MODES = ("stopped", "lacking", "key", "one-job")
+STOPPED_MODES = ("stopped", "lacking", "lacking-first", "key", "one-job")
 # A folder's name with a space and letters outside ASCII and outside the old Western code page. Wine reads the names of the
 # host's files by the host's locale, so these runs have one with UTF-8; a real Windows needs no such setting.
 LETTERS = "with a space \u0418\u0433\u0440\u044b"

@@ -1,25 +1,14 @@
-/* port/runtime/memory_test.cpp: tests of the memory calls through the
-   game's declarations: VirtualAlloc's zero-filled pages and VirtualFree's
-   result (render_device.cpp, bitmap_pixels.cpp), the physical memory map
-   at 0x80061000 (physical_memory_reserve_game_range, physical_memory_malloc_low) and its
-   range held from the start, protection
-   changes (game_state_lifecycle.cpp), the free memory Bink reads
-   (bink_update_memory_available), the default heap (xmemalloc_overrides.cpp),
-   and the port's own twin views (host_memory.h) where the graphics memory
-   has them, right above the physical memory. The test gives the runtime
-   the call through which XPhysicalProtect tells host code of memory with
-   a new user (port_host_physical_protect_call, host_memory.h) and counts
-   the calls it makes. Last, memory for instructions written at run time
-   (port_host_code_memory, host_memory.h): the test writes small functions
-   into it and runs them, on one thread while another writes more. As a
-   Windows program it runs once more with HALO2_PORT_TEST_MODE=crash: a
-   written function reads address 0x10, and test.py reads the start-up's
-   report of that crash, which names the block; and once more with "low", in
-   a build of the program that gets no address above 2 GB, as a 32-bit
-   Windows gives none (windows/strict_system.c): the game's memory cannot be
-   had there, and the runtime says why and ends the program (status 2). How
-   the program gets its places where something sits in them is
-   places_test.cpp's. */
+/* port/runtime/memory_test.cpp: tests of the memory calls through the game's
+   declarations (memory.c), of the block that is seen at two addresses, and of the
+   memory for instructions written at run time (code_memory.c; host_memory.h has
+   both). How the program gets its fixed places is places_test.cpp's.
+
+   As a Windows program it runs twice more, by HALO2_PORT_TEST_MODE:
+   - crash: a function written at run time reads address 0x10, and the start-up's
+     report of that names the block it is in (output_checks.py);
+   - low: the system gives no address above 2 GB, as a 32-bit Windows
+     (windows/strict_system.c). The runtime says that the game cannot run there,
+     and ends the program with status 2. */
 
 #include "test.h"
 #include "test_root.h"
@@ -171,11 +160,6 @@ enum { HOST_PAGE_WRITES = 1, HOST_PAGE_RUNS = 2 };
 static int host_page_rights(DWORD address);
 
 #ifdef __ELF__
-/* Linux's map of the process: whether the mapping that holds an address
-   is shown under a name, "[anon:NAME]" (1 or 0; -1 when the map could not
-   be read or has no such mapping), and whether the kernel keeps names for
-   anonymous mappings at all (the call that sets one, tried on a page of
-   the test's own) */
 extern "C" int __cdecl open(const char *path, int flags, ...);
 extern "C" long __cdecl read(int fd, void *buffer, unsigned long size);
 extern "C" int __cdecl close(int fd);
@@ -183,6 +167,8 @@ extern "C" int __cdecl prctl(int option, ...);
 #define HOST_PR_SET_VMA 0x53564d41
 #define HOST_PR_SET_VMA_ANON_NAME 0
 
+/* whether the kernel keeps names for anonymous mappings at all: the call that
+   sets one, tried on a page of the test's own */
 static bool host_names_mappings()
 {
 	void *page = mmap(NULL, 0x1000, HOST_PROT_READ | HOST_PROT_WRITE, HOST_MAP_PRIVATE | HOST_MAP_ANONYMOUS, -1, 0);
@@ -215,19 +201,26 @@ static bool host_hex(const char **text, DWORD *value)
 	return true;
 }
 
-static int host_page_rights(DWORD address)
+/* Linux's map of the process as a text, NULL where it cannot be read */
+static const char *host_map()
 {
 	static char map[0x40000];
 	long length = 0, got;
 	int fd = open("/proc/self/maps", 0 /* O_RDONLY */);
 	if (fd < 0)
-		return -1;
+		return NULL;
 	while (length < (long)sizeof(map) - 1 && (got = read(fd, map + length, sizeof(map) - 1 - (unsigned long)length)) > 0)
 		length += got;
 	close(fd);
 	map[length] = 0;
+	return map;
+}
+
+static int host_page_rights(DWORD address)
+{
+	const char *map = host_map();
 	/* each line: start-end, a space, "rwxp" */
-	for (const char *line = map; *line;)
+	for (const char *line = map; line && *line;)
 	{
 		const char *at = line;
 		DWORD first = 0, past = 0;
@@ -239,19 +232,13 @@ static int host_page_rights(DWORD address)
 	return -1;
 }
 
+/* whether the mapping that holds an address is shown under a name,
+   "[anon:NAME]": 1 or 0; -1 where there is no such mapping */
 static int host_map_shows(DWORD address, const char *name)
 {
-	static char map[0x40000];
-	long length = 0, got;
-	int fd = open("/proc/self/maps", 0 /* O_RDONLY */);
-	if (fd < 0)
-		return -1;
-	while (length < (long)sizeof(map) - 1 && (got = read(fd, map + length, sizeof(map) - 1 - (unsigned long)length)) > 0)
-		length += got;
-	close(fd);
-	map[length] = 0;
+	const char *map = host_map();
 	/* each line: start-end, the rights, three more words, then the name */
-	for (const char *line = map; *line;)
+	for (const char *line = map; line && *line;)
 	{
 		const char *at = line, *end = line;
 		DWORD first = 0, past = 0;
@@ -278,11 +265,8 @@ static int host_map_shows(DWORD address, const char *name)
 	}
 	return -1;
 }
-#endif
-
-#ifndef __ELF__
+#else
 extern "C" __declspec(dllimport) unsigned long __stdcall VirtualQueryEx(void *process, const void *address, DWORD *place, unsigned long size);
-extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 
 static int host_page_rights(DWORD address)
 {
@@ -291,9 +275,7 @@ static int host_page_rights(DWORD address)
 		return -1;
 	return (place[5] & 0xcc ? HOST_PAGE_WRITES : 0) | (place[5] & 0xf0 ? HOST_PAGE_RUNS : 0);
 }
-#endif
 
-#ifndef __ELF__
 extern "C" char *__cdecl getenv(const char *name);
 
 /* the crash way: a function written at byte 0x1230 of a block, whose only
