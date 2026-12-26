@@ -324,10 +324,12 @@ static void check_silent_pad_waits_for_a_port()
 	switch_pad_in(0);
 	const DWORD start = GetTickCount();
 	XInitDevices(3, g_device_types);
-	const bool waits = nothing_changes(5000);
-	printf("NOTE a pad that says nothing was sent %ld reports in 5 s\n", one.writes);
-	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on", waits &&
-		one.writes >= 4 && one.writes <= 9 && one.asked == 0 && one.wrong == 0);
+	switch_count_reaches(one.writes, 4);
+	const bool waits = nothing_changes(2000);
+	const long greetings = one.writes, waited = (long)(GetTickCount() - start);
+	printf("NOTE a pad that says nothing was sent %ld reports in %ld ms\n", greetings, waited);
+	TEST_CHECK("XGetDeviceChanges", "a pad on a cable that does not answer is in no port, and is greeted on, once a second at most after "
+		"the first ones", waits && greetings >= 4 && greetings <= 4 + waited / 1000 && one.asked == 0 && one.wrong == 0);
 }
 
 /* Check that the wired pad gets a port as soon as it answers. */
@@ -346,7 +348,8 @@ static void check_wireless_commands_get_three_attempts()
 	fake_switch_pad &two = g_switch_pads[1];
 	two.wireless = two.mute = 1;
 	switch_pad_in(1);
-	const bool waits = nothing_changes(5500);
+	switch_count_reaches(two.asked, 12);
+	const bool waits = nothing_changes(1500);
 	TEST_CHECK("WriteFile", "one without a cable that answers no order is asked three times for each", waits && two.asked == 12 && two.wrong == 0);
 }
 
@@ -370,6 +373,7 @@ static void check_short_reports_give_buttons(HANDLE pad)
 static void check_lamp_commands_stop_after_three_attempts()
 {
 	fake_switch_pad &two = g_switch_pads[1];
+	switch_count_reaches(two.lamp_orders, 3);
 	Sleep(1200);
 	TEST_CHECK("WriteFile", "its lamps are asked for three times too, and no more", two.lamp_orders == 3 && two.wrong == 0);
 }

@@ -61,6 +61,7 @@ enum
 
 #include "test.h"
 #include "test_root.h"
+#include "test_clock.h"
 #include "host_input.h"
 
 /* the host's own calls (kernel32.dll and the C library; none is a name
@@ -86,8 +87,8 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 	{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 };
 
-/* What has to happen is waited for this long, in milliseconds: a wait ends when it has happened, and only
-   a test that stands still comes to the end of the time */
+/* What has to happen is waited for this long, in milliseconds: a wait ends when
+   it has happened, and only a test that stands still comes to the end of the time */
 enum { TEST_STANDS_STILL = 60000 };
 
 /* Collects insertions and removals in *seen_in and *seen_out until all
@@ -113,25 +114,18 @@ static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD millisecon
 	}
 }
 
-/* the same until the ports WANTED_IN have a gamepad, and for so long after it: who else comes */
-static void wait_and_watch(DWORD wanted_in, DWORD milliseconds, DWORD *seen_in, DWORD *seen_out)
-{
-	DWORD later_in, later_out;
-	wait_for_changes(wanted_in, 0, TEST_STANDS_STILL, seen_in, seen_out);
-	wait_for_changes(0, 0, milliseconds, &later_in, &later_out);
-	*seen_in |= later_in;
-	*seen_out |= later_out;
-}
-
-/* whether in so long the ports of these bits get a gamepad, and nothing else
-   changes */
+/* whether the ports of these bits get a gamepad, however long that takes, and
+   nothing else changes until so long after it */
 static bool just_these_come(DWORD wanted_in, DWORD milliseconds)
 {
-	DWORD seen_in, seen_out;
-	wait_for_changes(0, 0, milliseconds, &seen_in, &seen_out);
-	return seen_in == wanted_in && seen_out == 0;
+	DWORD seen_in = 0, seen_out = 0, later_in, later_out;
+	if (wanted_in)
+		wait_for_changes(wanted_in, 0, TEST_STANDS_STILL, &seen_in, &seen_out);
+	wait_for_changes(0, 0, milliseconds, &later_in, &later_out);
+	return (seen_in | later_in) == wanted_in && (seen_out | later_out) == 0;
 }
 
+/* whether no port gets or loses a gamepad in so long */
 static bool nothing_changes(DWORD milliseconds)
 {
 	return just_these_come(0, milliseconds);
@@ -362,18 +356,23 @@ static int run_with_others(const char *mode, void *library)
 
 /* ---- short presses between two of the game's reads ---- */
 
-/* what the stand-in library's slow answers take, in milliseconds: for a
-   number with no gamepad, and for motor speeds */
-static volatile long g_slow_empty, g_slow_motors;
-static volatile long g_game_calls;
+/* the library's calls, as port_fake_slow_hook is told of them: about a number
+   with no gamepad, for motor speeds, and for a gamepad's state */
+enum { CALL_NONE = -1, CALL_EMPTY = 0, CALL_MOTORS = 1, CALL_READ = 2 };
 
-/* the library's calls (port_fake_slow_hook) of this kind do not come back while g_held_call names it; how many wait so */
-enum { CALL_EMPTY = 0, CALL_MOTORS = 1, CALL_READ = 2, CALL_NONE = -1 };
+/* what the stand-in library's slow answers take, in milliseconds */
+static volatile long g_slow_empty, g_slow_motors;
+static volatile long g_game_calls; /* how many the game's own thread made */
+
+/* the kind of call that does not come back while it is named here, and how many
+   wait so now */
 static volatile long g_held_call = CALL_NONE, g_held;
 
-/* when the backend read a gamepad last, and the shortest time between two reads since the test set it */
+/* when the backend read a gamepad last, and the shortest time between two reads
+   since the test set it */
 static volatile DWORD g_read_last, g_read_shortest;
 
+/* what the stand-in library does before each of its answers */
 static void __cdecl slow_library(int call)
 {
 	if (thread_id() == g_main_thread)
@@ -391,31 +390,33 @@ static void __cdecl slow_library(int call)
 	if (call != g_held_call)
 		return;
 	__sync_add_and_fetch(&g_held, 1);
-	for (DWORD start = GetTickCount(); call == g_held_call && GetTickCount() - start < TEST_STANDS_STILL;)
+	while (call == g_held_call)
 		Sleep(1);
 	__sync_add_and_fetch(&g_held, -1);
 }
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
-/* sets the pad's buttons for that long, and until the backend has read them: when its second read from now on begins,
-   the first one is over */
-static void buttons_until_read(unsigned short buttons, DWORD milliseconds)
+/* sets the pad's buttons until the backend has read them, and for so long after
+   that: when its second read from now on begins, the first one is over. Tells
+   whether it read them. (The game sees a press that lasts a picture or longer,
+   counted from that read: port_input_console_looks) */
+static bool buttons_until_read(unsigned short buttons, DWORD milliseconds)
 {
 	set_buttons(TAP_NUMBER, buttons);
 	const long from = g_fake[TAP_NUMBER].state_calls;
 	const DWORD start = GetTickCount();
-	Sleep(milliseconds);
-	while (g_fake[TAP_NUMBER].state_calls < from + 2 && GetTickCount() - start < 5000)
+	while (g_fake[TAP_NUMBER].state_calls < from + 2 && GetTickCount() - start < TEST_STANDS_STILL)
 		Sleep(1);
+	Sleep(milliseconds);
+	return g_fake[TAP_NUMBER].state_calls >= from + 2;
 }
 
 /* Counts short presses of Start and A together between reads that appear
-   on the next read and are gone on the following one. HELD: the library's
-   call that does not come back during a press, else CALL_NONE. The first
-   press that is lost is the last one. A frame of
-   more than a second drops a press (input.c), and a busy PC can make one:
-   such a press is made again */
+   on the next read and are gone on the following one, up to the first that is
+   lost. HELD: the library's call that does not come back during a press, else
+   CALL_NONE. A frame of more than a second drops a press (input_presses.h), and a
+   busy PC can make one: such a press is made again. */
 static int taps_kept(HANDLE pad, int held)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -429,15 +430,14 @@ static int taps_kept(HANDLE pad, int held)
 			Sleep(1);
 		const DWORD frame = GetTickCount();
 		read_state(pad);
-		buttons_until_read(FAKE_START | FAKE_A, 50);
-		buttons_until_read(0, 0);
+		const bool seen = buttons_until_read(FAKE_START | FAKE_A, 50) && buttons_until_read(0, 0);
 		const bool pressed = read_state(pad) && buttons_are(0x10, 0, 0xff);
 		const bool slow_frame = GetTickCount() - frame > 900;
 		const bool over = read_state(pad) && buttons_are(0, -1, 0);
-		if (slow_frame && slow_frames++ < 20 * TAPS)
+		if (seen && slow_frame && slow_frames++ < 20 * TAPS)
 			i--;
 		else
-			kept += pressed && over && (held == CALL_NONE || g_held);
+			kept += seen && pressed && over && (held == CALL_NONE || g_held);
 		g_held_call = CALL_NONE;
 		while (g_held)
 			Sleep(1);
@@ -477,24 +477,24 @@ static void check_quick_frames(HANDLE pad)
 	TEST_CHECK("XInputGetState", "with quick frames every read gives the latest sample", same);
 }
 
-/* Slow frames see each short press once, with a library that answers at once
-   and with one that is slow about empty numbers or about motor speeds. (A busy
-   host may keep the backend's thread from running for a whole press: one of
-   the twenty may go.) */
+/* Slow frames see each short press once, with a library that answers at once and
+   with one that does not come back from a question about an empty number or from
+   motor speeds during the press. */
 static void check_short_presses(HANDLE pad)
 {
-	const int quick = taps_kept(pad, false);
-	g_slow_empty = 100;
-	const int empty = taps_kept(pad, false);
-	g_slow_empty = 0;
-	g_slow_motors = 100;
-	const int motors = taps_kept(pad, true);
-	g_slow_motors = 0;
-	printf("NOTE presses of 50 ms between two reads, of %d: %d kept; %d with a library slow about empty numbers; "
-		"%d with one slow about motors\n", (int)TAPS, quick, empty, motors);
-	TEST_CHECK("XInputGetState", "a press that begins and ends between two reads is in the next one, once", quick >= TAPS - 1);
-	TEST_CHECK("XInputGetState", "and so with a library that takes 100 ms to say a number has no gamepad", empty >= TAPS - 1);
-	TEST_CHECK("XInputGetState", "and so with a library that takes 100 ms for motor speeds", motors >= TAPS - 1);
+	g_read_last = 0;
+	g_read_shortest = TEST_STANDS_STILL;
+	const int quick = taps_kept(pad, CALL_NONE);
+	const int empty = taps_kept(pad, CALL_EMPTY);
+	const int motors = taps_kept(pad, CALL_MOTORS);
+	printf("NOTE presses between two reads, of %d: %d kept; %d with a library that does not answer about an empty number; "
+		"%d with one that does not come back from motor speeds; the shortest time between two reads of the backend's: %lu ms\n",
+		(int)TAPS, quick, empty, motors, g_read_shortest);
+	TEST_CHECK("XInputGetState", "a press that begins and ends between two reads is in the next one, once", quick == TAPS);
+	TEST_CHECK("XInputGetState", "and so while the library does not answer whether a number has a gamepad", empty == TAPS);
+	TEST_CHECK("XInputGetState", "and so while the library does not come back from motor speeds", motors == TAPS);
+	/* (the shortest of all: a busy PC makes many of them longer and none shorter) */
+	TEST_CHECK("XInputGetState", "the backend reads a pad again soon enough for a press of 50 ms", g_read_shortest <= 25);
 }
 
 /* how often the library was asked about each number since the test's START */
