@@ -1,25 +1,45 @@
 # Cloth
 
-A cloth has room for 128 vertices, four words of pin bits and six attachments.
-`cloth_choose_attachments` sorts markers along z, or x with flag bit 1, and pairs them with the
-first column. Before sorting, the six entries of `order` are `{0, 1, 2, 3, 0, 0}`.
+A cloth has room for 128 vertices and six attachments. Four 32-bit integers hold one bit per
+vertex to mark which vertices follow attachment points on the object, called markers.
+`cloth_choose_attachments` sorts the markers by increasing z, or by increasing x with bit 1
+of the cloth definition's `flags` set. It pairs them with vertices in the first column.
+Before sorting, the six entries of `order` are `{0, 1, 2, 3, 0, 0}`.
 The indices move with the markers during sorting. The vertices paired with the fifth and
 sixth original markers therefore follow the first original marker.
 
-The rest shape settles for five steps. During play `cloths_update` takes one step per frame
-with positive elapsed game time. A jump over 0.4 units carries the whole grid along and
-cancels its motion. At object speed 1.5 or higher loose vertices also lose their own motion.
-Below that speed, the difference between current and previous positions carries motion forward
-with damping, gravity and wind.
+Placement fails without a marker. Otherwise `cloth_place_on_object` places the rest shape
+at the center of the object's bounds. It calls `cloth_solve_links` five times to settle
+the grid. Each link holds two vertices a fixed distance apart.
 
-`cloth_solve_links` adds three passes per unit of object speed to the tag's `iterations`,
-drops the fractional part and limits the initial count to 1 through 15. A free endpoint takes twice the
-correction when its partner is pinned. A correction over two units before doubling resets the
-cloth and adds a pass.
+During play `cloths_update` takes one step per frame with positive elapsed game time.
+It solves the links, moves the vertices, updates their normals and checks whether to
+delete the cloth. The step size does not depend on the elapsed time.
 
-Wind direction is shared. It can turn by up to 0.15 radians per render frame and stays at
-least 20 degrees from vertical. Each vertex adds the new triangle normals to its normal from
-the previous frame update. The back face draws with reversed normals. The wearer does not see
-the cloth in first person.
+`cloth_follow_object` runs before the first pass over the links and after each pass.
+If the center of the object's bounds moves more than 0.4 world units, the whole grid
+moves with it and loses its own motion. The function reads the linear speed of the root
+object at the top of the parent chain and pins the attached vertices to their markers.
+
+At a root speed of 1.5 world units per second or higher, `cloth_move_vertices` sets every
+vertex's previous position to its current position. Below that speed, loose vertices
+carry forward the damped difference between those positions and add gravity and wind.
+
+`cloth_solve_links` adds three times the root speed to `iterations` in the cloth definition.
+It drops the fractional part and limits the initial pass count to 1 through 15.
+A free endpoint takes twice the correction when its partner is pinned. If the magnitude
+of the correction before doubling exceeds two world units, the solver restores the rest
+shape, reattaches the cloth and adds a pass.
+
+All cloths share the wind direction and strength. Once per new render frame, `cloth_get_wind`
+rotates the direction by up to 0.15 radians about a random axis. It then keeps the direction
+at least 20 degrees from straight up or down. Each call adjusts the shared strength and
+scales the wind for that cloth.
+
+A normal is a vector perpendicular to a surface. `cloth_update_normals` adds each triangle's
+unit normal to the stored normals of its three vertices without clearing them first.
+It normalizes each sum and uses the forward direction if the sum has zero length.
+The back face draws with reversed normals. In first person, the cloth is hidden if its
+root object is a biped controlled by the local player viewing it.
 
 [game_loop.cpp](../../src/game_loop.cpp) · [object_widgets.cpp](../../src/object_widgets.cpp) · [flexible_surface.cpp](../../src/flexible_surface.cpp) · [cloth_pool.cpp](../../src/cloth_pool.cpp)

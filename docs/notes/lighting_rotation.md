@@ -1,8 +1,9 @@
 # Rotating directional lighting
 
 `spherical_harmonics_rotate` takes the result first, then the rotation, coefficients and order.
-Each colour rotates separately. The constant coefficient at index 0 survives unchanged. The
-remaining coefficients mix only with others of the same band.
+The renderer calls it separately for red, green and blue. Each coefficient weights a
+function of direction. Functions of the same degree form a band. The constant coefficient
+at index 0 survives unchanged. The remaining coefficients mix only within their band.
 
 | Band | Indices | Matrix | When applied |
 | --- | --- | --- | --- |
@@ -10,11 +11,12 @@ remaining coefficients mix only with others of the same band.
 | 2 | 4 to 8 | 5 by 5 | Order above 2 |
 | 3 | 9 to 15 | 7 by 7 | Order above 3 |
 
-Order 3 therefore takes nine values per colour. Even at order 1, the input and output each
+The renderer uses order 3, which takes nine values per color. Even at order 1, the input and output each
 need room for four values. Orders above 4 use the same 16 values as order 4.
 
-Read the rotation as nine successive values `r0` through `r8`. The first band uses these rows in
-the basis of `spherical_harmonics_evaluate_direction`.
+Read the forward, left and up axes as nine successive values `r0` through `r8`. Band 1
+uses the order -y, z, -x from `spherical_harmonics_evaluate_direction`. Its matrix has
+these rows.
 
 ```
  r4  -r7   r1

@@ -1,36 +1,72 @@
 # Aim and gaze
 
-`actor_resolve_direction` calculates where to look or aim. For a recent sighting of the
-current target, the actor looks at a player's eyes or another target's sight point. An
-explicit request to look at a unit uses its eyes or head.
+`actor_resolve_direction` calculates where to look or aim. For a current target in sight
+or just lost, the actor looks at a player-controlled unit's eyes or another target's sight
+point. It aims at a marker on the target's root object or, failing that, the torso.
+
+An explicit request to look at a unit uses its eyes if a player controls it and its head
+otherwise. A direct object request bypasses the actor's observations. A request through a
+prop reference, the actor's record of an object, uses this rule only for a recent sighting.
+
+For an older observation, aim uses the last recorded position if a sample exists. Gaze
+predicts the head position for a unit and uses the center of the bounds for another object.
+An explicit prop reference also needs a state of at least `_prop_perceived`.
 
 To aim at a point, the actor tries the active weapon's first barrel. If that fails, it aims
-straight at the point from the weapon origin. An unseen target can supply its last known
-position.
+straight from the origin supplied by `actor_get_aim_origin`. This can be the muzzle, the
+unit's eyes or its recorded head position. Gaze and unarmed aim start at the actor's head.
 
-Without character looking settings, `actor_update_looking` leaves both directions forward. For
-aim it considers cover, firing, an eligible override and the aiming mode in that order. A gaze
-override can still apply while firing or at activity state 4 and above. An aim outside the
-cone usually falls back to `reference_vector`. An actor peeking from cover can keep the aim in
-modes 2 through 4 and request a change of pose.
+For an actor outside a swarm, `actor_run_behavior_tick` calls `actor_update_looking` after
+movement and before weapon fire. Without character looking settings, both directions stay
+forward.
 
-Idle aim and gaze renew when their timers expire or their directions leave the look limits. When
-the path ahead is blocked within 1.25 units, `actor_find_open_direction` compares eight rays up
-to 5 units long. It favours openings near the facing direction, but only reports a turn beyond
-about 45 degrees.
+In cover, the actor takes its horizontal aim from the head marker and looks along its aim.
+Otherwise a burst at a target takes priority unless the actor ignores the firing direction.
+Next comes a temporary override below activity mode 4, then the aiming mode.
+
+An override needs time left on its timer. In aiming mode 4 or higher it also needs priority
+1 or higher. Outside cover it can direct gaze even during a burst or at activity mode 4
+and above.
+
+The aiming cone limits the angle from the actor's forward direction. Only flying actors
+include pitch in this test. Free turns, resolved aim overrides and default path aim bypass
+it. A missing or rejected aim falls back to `reference_vector`, the facing reference.
+A peeking actor with a resolved aim in modes 2 through 4 keeps it even outside the 45° cone.
+It then requests an exit from the pose if the animation allows a new action.
+
+Airborne actors, bipeds in vertical animation and actors whose animation blocks a new action
+cannot choose idle directions. Neither can moving actors at activity mode 4 or above.
+
+An idle update renews aim when its timer expires or its direction exceeds the applicable
+yaw or pitch limit by more than 0.01 radians. A free turn skips the limit test. Renewing
+aim also resets both timers and copies aim to gaze. A gaze update can then renew gaze
+alone if its timer expires or it fails the limit test.
+
+Before these tests, an idle aim update can turn both directions toward an opening. The
+actor must be free to turn and able to update its path. `actor_find_open_direction` needs
+a grounded actor outside a vehicle, a valid path sector and a horizontal facing direction.
+If the path ahead is blocked within 1.25 units, it compares eight rays up to 5 units long.
+It favors openings near the facing direction, but only reports a turn beyond about 45°.
 
 In default looking mode (0) at alert state 3 or higher, `actor_is_looking_at_target` returns
-the result of `actor_is_aiming_at_target`. In requested looking mode (2), the actor must
-look at the current target (direction type 2) or name its prop reference explicitly
-(direction type 1 with `looking_prop_ref_index` equal to `prop_ref_index`).
+the result of `actor_is_aiming_at_target`. That test requires active aim in aiming mode 2
+or higher. The aim must request the current target (direction type 2) or its prop reference
+(type 1 with `aiming_prop_ref_index` equal to `prop_ref_index`).
 
-`actor_reset_idle_directions` gives both timers one second in ticks and sets both
-directions to forward with type 4. A driver can take the aiming limit from the character's
-vehicle settings. A passenger uses the wider side of the seat's yaw range. Activity state
-4 selects the moving angles for idle aim and gaze.
+In requested looking mode (2), the gaze test checks the request directly. It accepts type 2
+or type 1 with `looking_prop_ref_index` equal to `prop_ref_index`. All other cases return
+false.
+
+When looking settings exist but neither direction uses an idle choice,
+`actor_reset_idle_directions` gives both timers one second in ticks and sets both idle
+directions to forward with type 4 (a vector).
+
+A driver can take the aiming limit from the character's vehicle settings. A passenger
+with a seat index uses the wider side of the seat's yaw range. Only activity mode 4
+selects the moving angles for idle aim and gaze.
 
 The three mutable angular limits `g_actor_idle_look_pitch_limit`,
 `g_actor_idle_look_yaw_range`, and `g_actor_idle_look_pitch_range` start at 10°, 10° and 5°,
 stored in radians.
 
-[actor_aim_and_gaze.cpp](../../src/actor_aim_and_gaze.cpp)
+[actor_aim_and_gaze.cpp](../../src/actor_aim_and_gaze.cpp) · [actor_lifecycle.cpp](../../src/actor_lifecycle.cpp) · [character_animation_tracking.cpp](../../src/character_animation_tracking.cpp) · [actor_unit_management.cpp](../../src/actor_unit_management.cpp)

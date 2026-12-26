@@ -1,42 +1,79 @@
 # Channel bandwidth
 
 A channel has three limits. Its budget is in bits per second, its burst in bytes and its packet
-rate in packets per second. The send rate counts all bytes sent. The delivery rate counts
-only acknowledged bytes. Sending more packets can raise the send rate without improving
-delivery.
+rate in packets per second. The burst limits how many bytes can be in flight at once.
 
-`network_observer_update_channel_budgets` divides the budget equally among established
-channels whose connections have a simulation callback. An inactive callback limits the
-rate to one packet every two frames. For a nonnegative budget the burst
-covers the average round trip plus twice its deviation. Multiply that time in milliseconds by
-the budget and divide by 8000 to get bytes. The configured minimum still applies. Probes and
-cuts use a separate set of limits for each channel.
+The observer measures send and delivery rates in bits per second over a measurement cycle.
+The send rate counts all bytes sent. The delivery rate counts only acknowledged bytes.
+Sending more packets can raise the send rate without improving delivery.
+
+At each budget update, `network_observer_update_channel_budgets` clears the shared limits.
+With bandwidth control enabled, it divides the shared budget equally among established
+channels whose connections have a simulation callback. An inactive callback caps the
+packet rate at one packet every two frames.
+
+For a nonnegative share, the burst covers the average round trip plus twice its deviation.
+Both times come from the acknowledgement stream. Both are zero unless the connection
+is established and has that stream. Multiply the combined time in milliseconds by the
+channel's share in bits per second and divide by 8000 to get bytes. The configured minimum
+still applies.
+
+Once the observer starts measuring a connection, the channel uses its own limits.
+The observer can try higher limits in a trial called a probe or cut the limits.
 
 ## Trying a higher limit
 
-A sustained constraint moves a channel from idle to ready. A longer wait raises priority and a
-larger budget lowers it. `network_observer_channel_start_probe` tries burst, budget and packet
-rate in that order. A false return can mean the channel must wait. Only `exhausted_out` says
-none can rise.
+At the end of a cycle, a channel with a positive send rate records which limits held it
+back. A recorded limit counts in subsequent cycles until a trial starts. By default, three
+constrained cycles make an idle channel ready, provided at least eight seconds have passed
+since its last reset. A channel with no previous reset skips the wait.
+
+The observer tries higher priorities first. A ready channel gets the maximum wait bonus
+until its first chance to probe. After that the bonus grows with time since the last chance,
+up to the maximum. The growth rate defaults to zero. A larger budget lowers priority.
+
+A ready channel waits for backoff and any loss penalty to end. Backoff is a temporary
+reduction in limits after packet loss. Excessive delay counts as a failure before a trial
+can start.
+
+`network_observer_channel_start_probe` needs a free trial slot and a measurement cycle
+at least `probe_readiness_time` old. It picks the first limit that can rise and is holding
+traffic back, in order of burst, budget and packet rate. A faster packet rate can also
+require a larger budget, and a larger budget can raise the burst. A false return can mean
+the channel must wait. Only `exhausted_out` says none of the three limits can rise.
 
 | Result of `network_observer_channel_judge_probe` | Action |
 | --- | --- |
-| 0 | Keep the improvement in delivery at acceptable delay |
-| 1 | Undo the trial, even if it was too short |
-| 2 | Cut the budget because delay has grown too far |
+| 0 | Keep the higher limits if delivery improves at acceptable delay |
+| 1 | Undo the trial, even if the measurement cycle was too short |
+| 2 | Undo the trial and cut the budget, possibly on the busiest channel too |
 
-The observer measures elapsed time from the start of its measurement cycle. Before
-`probe_readiness_time` elapses, result 1 does not count as a failure. After that, result 1
-counts as a failure only if the smoothed round trip time minus the smoothed interval
-between acknowledgements exceeds the baseline plus the allowed tolerance. Repeated
-failures can raise the baseline or cut the budget below its saved value.
+Before the measurement cycle reaches `probe_readiness_time`, the judge returns 1 without
+counting a failure. After that it first compares the smoothed round trip time with the
+value saved at the start of the trial. An increase beyond the tolerance gives result 2.
 
-A new low round trip time resets the baseline and failure count. A cut during backoff also
-lowers the saved limits, so restoring them cannot undo the cut. Only a sufficiently long sample
-without loss penalties contributes to peak delivery.
+For the other results, the judge subtracts the smoothed interval between acknowledgements
+from the smoothed round trip time. If the difference exceeds the baseline delay plus the
+tolerance, the judge counts a failure and returns 1. Otherwise it returns 0 if delivery
+beats the saved rate and 1 if it does not. The simulation callback determines which
+tolerance applies.
 
-In `packet_acknowledged` the arguments after the connection index are size, then delay.
-The observer adds the size to the receive statistics even for an inactive channel. An
-active channel also gets a sample with both the packet delay and a separate stream delay.
+By default, the third failure cuts the budget and resets the count. If the configured
+threshold for raising the baseline comes first, each failure from that threshold onward
+raises the baseline instead.
+
+At the end of a cycle, a smoothed round trip time below the baseline replaces it and
+clears the failure count. A cut during backoff also updates the limits saved for recovery,
+so restoring them cannot undo the cut.
+
+The observer skips the delivery sample when a cut requires it to undo outstanding trials.
+Otherwise the cycle must last at least `rate_measurement_time` and no active channel may
+have a loss penalty. The sum of the active channels' delivery rates can then raise the peak.
+
+The link calls `packet_acknowledged` with the connection index, packet size in bytes and
+round trip time in milliseconds, in that order. The observer adds the size to the receive
+statistics even for an inactive channel. An active channel also gets a sample with the
+packet delay and the acknowledgement stream's average round trip time. The latter is zero
+unless the connection is established and has an acknowledgement stream.
 
 [session_channel_observer.cpp](../../src/session_channel_observer.cpp)

@@ -1,9 +1,10 @@
 # Switches and light fixtures
 
-The scenario numbers HUD string overrides from 1, with 0 for none.
-`control_place_from_scenario` subtracts one to get the control's index.
+The scenario numbers text overrides for the heads-up display from 1, with 0 for none.
+`control_place_from_scenario` subtracts one to get the text index, so -1 means no override.
 `control_touched_by_unit` activates controls whose trigger is 0 (touch). A control without a
-target group makes no request.
+position group makes no request. A toggle tests the group's target value even while the
+device is moving.
 
 | Control | Requested group value |
 | --- | --- |
@@ -12,11 +13,15 @@ target group makes no request.
 | Off | 0 |
 | Call | The definition's `call_value` |
 
-Exactly half counts as off. A successful request plays the on effect only above half. A rejected
-request plays the denial effect.
+The group clamps the request to the range 0 to 1. It rejects an unchanged value or a second
+change to a group limited to one change per reset.
 
-`light_fixture_place_from_scenario` copies the colour, intensity, falloff angle and cutoff angle
-in order. The colour starts at `0x3c` in the placement and `0x1cc` in the fixture. The callback
+On success the control selects the on effect for a request above half and the off effect
+otherwise. On rejection it selects the denial effect. Each can be an effect, a sound or
+nothing.
+
+`light_fixture_place_from_scenario` copies the color, intensity, falloff angle and cutoff angle
+in order. The color starts at `0x3c` in the placement and `0x1cc` in the fixture. The callback
 does no group lookup.
 
 [device_control.cpp](../../src/device_control.cpp) · [scenario_light_fixtures.cpp](../../src/scenario_light_fixtures.cpp)

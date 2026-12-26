@@ -1,23 +1,37 @@
 # Finding games
 
-The first caller of `session_search_open` chooses the capacity and allocator. It also chooses
-between online and system link. Successful opens share the list. A failed start can leave the
-allocated list for the next open. `session_search_set_running(false)` frees the list but
-keeps the caller count and allocator. The last close also releases the allocator reference.
+When the caller count is zero, `session_search_open` takes the capacity, allocator and choice
+of online or system link search from its caller. Only a successful open increments the count.
+Successful opens share the list. A failed start can leave the allocated list for the next
+open, even if that caller supplies a different capacity or allocator.
 
-A new system link search picks a random identifier. `system_link_search_update` broadcasts on
-port 1001 after more than 1500 milliseconds and removes hosts silent for more than 2000
-milliseconds. Exactly at either threshold it waits.
+`session_search_set_running(false)` stops the search and frees the list but keeps the caller
+count and search settings. The last close also clears the capacity and allocator pointer.
 
-`system_link_search_store_reply` compares the 36 address bytes at reply offset `0x7c` with entry
+A new system link search picks a random nonzero identifier and sets the last query time to
+zero. `system_link_search_update` queues a broadcast on port 1001 when the network clock
+is more than 1500 milliseconds past the last query time. It then removes hosts whose last
+reply is more than 2000 milliseconds old. Exactly at either threshold it waits.
+
+The reply handler checks the version and search identifier against the active search.
+`system_link_search_store_reply` compares the 36 host address bytes at reply offset `0x7c` with entry
 offset `0xe0`. A matching host wins over an empty slot. Otherwise the first free slot wins. In a
 full list a public game with nonzero state can replace the last entry with a higher state.
 
-Each entry occupies `0x784` bytes. A change in the `0x714` bytes copied to `0x70` sets the
-change flag at `0x6c`. An identical reply still refreshes the time at offset 4.
+Each entry occupies `0x784` bytes. The search clears a new or replacement entry before
+comparing descriptions. If any of the `0x714` bytes differ, it copies the description to
+offset `0x70` and sets both the entry's change flag at `0x6c` and the list's change flag.
+An identical reply still refreshes the time at offset 4.
 
-Online searches pair each result with a probe at the same index. Probe status 2 gives partial
-results and 5 a complete reply. The description must be decoded before releasing the probes
-because they own the reply data.
+When the online search finishes, `online_search_update` puts each host at the same index
+in the result list and the list of hosts to probe for connection quality.
+
+The search reads measurements when a host's probe status changes to 2 (partial) or 5
+(answered). Both count as replies, as does 4 (disabled). A partial result can lack usable
+measurements. A disabled host keeps any earlier measurements.
+
+If the measurements are valid and include data, the search tries to decode the session
+description before releasing the probes, which own the data. Only a successful decode
+replaces the description and sets its change flag.
 
 [session_search_lists.cpp](../../src/session_search_lists.cpp)
