@@ -400,18 +400,20 @@ static void port_player_message(char *message, size_t size, const char *text)
 		message[0] = (char)(message[0] - 'a' + 'A');
 }
 
+/* what the player is to send, by the script START that makes it. The log itself has names of the player's folders */
+#define PORT_ASK_WITH(start) "the game stopped at a fault and has ended. To ask for help, " start " before you play twice more: it " \
+	"puts what a helper needs into one file, report.txt, without your name or your folders."
+
 void port_player_crashed(void)
 {
-	static char message[PORT_PLAYER_PATH + 320];
+	static char message[PORT_PLAYER_PATH + 384];
 	static int said;
 	if (__atomic_load_n(&port_player_lines, __ATOMIC_ACQUIRE) == PORT_LINES_READ || __atomic_exchange_n(&said, 1, __ATOMIC_ACQ_REL))
 		return;
 	port_player_keep();
-	port_player_message(message, sizeof(message), port_player_report ? "the game stopped at a fault and has ended. To ask for help, "
-		"start make-report.sh, beside the game's program, before you play twice more: it puts what a helper needs into one file, "
-		"report.txt, without your name or your folders." :
-		"the game stopped at a fault and has ended. Its log says where: send that file "
-		"when you ask for help. The next start keeps it as log-before.txt; the one after that writes over it.");
+	port_player_message(message, sizeof(message), port_player_report ?
+		PORT_ASK_WITH("start make-report.sh, beside the game's program,") :
+		PORT_ASK_WITH("run sh check-pc.sh --report in a terminal (from the game's download, or port/runtime/linux of its source)"));
 	port_player_show(message);
 }
 

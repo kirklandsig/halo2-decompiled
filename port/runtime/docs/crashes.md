@@ -51,7 +51,8 @@ For a call to an address that holds no code WHAT names the address, what called 
 callers further up are the program's own alone.
 
 If `make-report.cmd` is beside the program the line ends with the file to send. Linux does the same with
-`make-report.sh`. The Windows game process ends with status 3.
+`make-report.sh`, and its message window names `check-pc.sh --report` where that file is missing. The Windows game
+process ends with status 3.
 
 A separate thread writes the list because the thread that crashed may hold a lock. The program allows 10 seconds
 for the list. After a stack overflow the reporting thread gets another 5 seconds to write the first line too.
