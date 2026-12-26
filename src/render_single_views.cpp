@@ -193,8 +193,8 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	frame.effects.unknown28 = false;
 #if GAME_BUILD
 	/* The console leaves both fields unset. The fog flag reads as true, so the empty fog state clears
-	   the previous view's fog. The PC sets it explicitly and disables scaling. On the console the
-	   first model on a page can also trigger a full-screen clear through the scaling flag. */
+	   the previous view's fog. The PC sets it explicitly and disables scaling. With the scaling flag
+	   set, the shaders get no copy of the screen. */
 	frame.effects.sets_fog = true;
 	frame.scaled = false;
 #endif

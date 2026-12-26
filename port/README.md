@@ -194,6 +194,9 @@ bytes.
 The optimised x86 build has an extra step to [round floats as on the console](compat/docs/float_rounding.md).
 [ARM builds](compat/not_x86/docs/same_answers.md) leave it out, so the last digits can differ.
 
+[Faults of the original game](../docs/notes/original_faults.md) lists what the game itself does wrong, and which of
+that the port mends.
+
 ## Settings
 
 You need no settings to play. On Linux and Windows the first start writes `settings.txt` in [the folder of the

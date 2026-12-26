@@ -205,7 +205,8 @@ void main_request_profile_save(void)
 }
 
 // The game alternates between two checkpoint slots. In a campaign the completion message
-// replaces the save notice for every active local player.
+// replaces the save notice for every active local player, whether or not the write was started
+// or succeeds.
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {

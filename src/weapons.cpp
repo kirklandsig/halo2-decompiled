@@ -4000,7 +4000,8 @@ bool __stdcall weapon_tick(long weapon_index)
 				weapon_trigger_set_charged(weapon_index, i);
 			break;
 
-		// A replicated charge ends silently when the remote input stops.
+		// A replicated charge ends silently when the remote input stops. Without a release delay, letting go
+		// sets the timer to zero, so the test for an expired charge passes on the same tick.
 		case _trigger_charged:
 			if (!trigger->is_replicated_charge)
 			{

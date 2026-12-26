@@ -3147,7 +3147,8 @@ struct s_voice_route_choice
 };
 
 // Plays a talker on the headsets and speakers that the routes chosen for the local players ask for. On the
-// speakers an even mix wins over a position, and among positions the nearest listener counts.
+// speakers an even mix wins over a position, and among positions the nearest listener counts. A distance
+// of -1 for an unknown position counts as the nearest.
 // @retail 0x57eb0
 void voice_talker_apply_routes(s_voice_player_settings *settings, long talker,
 	const s_voice_route_choice *choices, long count)

@@ -656,7 +656,8 @@ void __stdcall sound_listener_update_environments(real elapsed)
 				}
 			}
 
-			// Clear any previous cue tag. The requests above never fill tags, so only an exit cue can play.
+			// Clear any previous cue tag. The requests above never fill tags, and the stored tags
+			// start as NONE, so neither cue ever plays.
 			long tag = tags[listener];
 			long *current = &g_object_looping_sound_globals->indices[
 				listener * k_ambient_indices_per_listener + k_listener_environment_slot];

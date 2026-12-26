@@ -1208,6 +1208,7 @@ void hs_thread_frame_pop(long thread_index)
 
 /* Finished threads ignore wake requests. Waking a thread restores an overridden wait if one exists.
    Otherwise it clears the sleep timer and pops through the first condition wait in the top two frames.
+   The mark of an override stays when its sleep runs out, so a later wake can restore an old wait.
    The index test also matches a call to scenario script 21. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)

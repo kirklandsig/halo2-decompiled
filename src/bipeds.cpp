@@ -3245,7 +3245,9 @@ PRIVATE inline void biped_matrix_transform(transform4x3f const *matrix, point3f 
 
 /* Moves a body inside solid geometry or one whose parent moved. The root goes below point
    by the sphere radius less the clearance. A child follows its constraint pivot
-   and turns toward point if still inside solid geometry. Returns whether the body moved. */
+   and turns toward point if still inside solid geometry. havok_constraint_pivots_get gives the pivot
+   on the joint's first body for both ends, so the child is placed by the wrong point unless the two
+   agree. Returns whether the body moved. */
 // @retail 0xe1c40
 bool __stdcall biped_ragdoll_place_body(long biped_object_index, point3f const *point, real radius, long rigid_body_index,
 	long constraint_index, long parent_body_index, bool parent_moved)
@@ -4252,7 +4254,9 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index)
 		velocity.k += biped->up.k * kick;
 	}
 
-	// Let an actor replace the jump velocity, then add platform motion; actor_apply_jump_velocity always returns true.
+	// velocity still includes platform motion. Adding it again below is right only if the actor replaced the
+	// velocity. Without a saved launch velocity the platform counts twice. actor_apply_jump_velocity always
+	// returns true.
 	if (biped->actor_index != NONE)
 	{
 		long name = ((s_animation_state *)state)->current_set;

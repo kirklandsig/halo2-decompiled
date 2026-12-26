@@ -310,7 +310,8 @@ void game_state_restore_last_save(dword revert_flags)
 					else
 						callback_flags &= ~k_load_keep_cinematic_music_flag;
 
-					// Retry until the loaded header matches, regardless of the read result.
+					// Retry until the header in memory matches, regardless of the read result. It matches before
+					// the read too, so a read that fails without touching it ends the loop.
 					game_state_modules_call_before_load(callback_flags);
 					for (;;)
 					{

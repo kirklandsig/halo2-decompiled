@@ -613,6 +613,7 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 				collision_flags &= ~k_collision_biped_flag;
 			if (collision_flags & (k_collision_biped_flag | k_collision_vehicle_flag | k_collision_scenery_flag))
 				collision_flags |= k_collision_with_objects_flag;
+			// This skips the trace for particles set to hit only vehicles or bipeds.
 			if (!(collision_mode & k_particles_hit_level_flag) && !hits_structure &&
 				!(collision_mode & k_particles_hit_fog_planes_flag) && !(collision_mode & k_particles_hit_scenery_flag))
 			{
