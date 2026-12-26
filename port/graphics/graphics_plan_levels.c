@@ -35,7 +35,7 @@ static inline __attribute__((always_inline)) port_vec port_vlog2(port_vec x)
 }
 
 /* Compare the pixel's levels, coordinates and changes bit for bit with
-   the interpreter's results on its own copy of the state. */
+   the plain way's results on its own copy of the state. */
 static inline __attribute__((always_inline)) void port_plan_lods_check(unsigned band,
 	struct port_pixel_state const *state, struct port_lod_planes const *planes, float column, float row,
 	float const lods[PORT_TEXTURE_STAGES])
@@ -500,13 +500,6 @@ static inline __attribute__((always_inline)) float port_size(float a)
 	return __builtin_fabsf(a);
 }
 
-/* Bound the changes in a texture coordinate P/Q over the box, where
-   Q is the plane of 1/w. The change across is (p1 Q - q1 P) / Q^2.
-   Its numerator is independent of the column, so its greatest magnitude
-   is on the top or bottom row. For the change down, use the left and
-   right columns. Q reaches its minimum at a corner. The factor k
-   allows for rounding. */
-
 /* Return 1 if the cube map's squared change in texels stays within the limit (most) both across and
    down throughout the box. For a face coordinate u/a, a is the largest absolute direction component, so
    the change is bounded by (|u'| + |a'|) / a. The largest component change bounds |a'| for both
@@ -566,7 +559,14 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
    inclusive of its edges. Either the level makes no difference
    (any_level) or the bound rules out minification. Flat stages use
    bit stage and cube maps use bit stage + PORT_LOD_NEAR_CUBES.
-   A clear bit leaves the decision to the per-pixel calculation. */
+   A clear bit leaves the decision to the per-pixel calculation.
+
+   How the changes are bounded: a texture coordinate is P/Q, where Q is
+   the plane of 1/w. Its change across is (p1 Q - q1 P) / Q^2. The
+   numerator is independent of the column, so its greatest magnitude is
+   on the top or bottom row; for the change down it is on the left or
+   right column. Q reaches its minimum at a corner. The factor k allows
+   for rounding. */
 DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes,
 	long left, long right,
 	long top, long bottom)
