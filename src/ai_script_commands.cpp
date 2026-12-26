@@ -1232,7 +1232,7 @@ void ai_create_team_alliance(short team_a, short team_b)
 			real decay_seconds[4] = { 10.0f, 15.0f, 40.0f, 90.0f };
 			long difficulty;
 
-			if (g_current_game->game_type == 1)
+			if (g_current_game->game_type == _game_state_campaign)
 				difficulty = g_current_game->difficulty;
 			else
 				difficulty = 1;

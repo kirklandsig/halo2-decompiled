@@ -258,6 +258,12 @@ void __fastcall simulation_unit_remove_player(long index);
 
 void __fastcall simulation_weapon_mark_ammunition_changed(long index);
 
+enum
+{
+	_control_fallback_driver = 0,
+	_control_fallback_gunner = 1
+};
+
 /* Gets the player who controls a biped or vehicle in a network game: its own or, when it has none, that of
    its driver (which is 0) or gunner (which is 1). False when there is no player. */
 bool __fastcall simulation_unit_get_controlling_player(long index, long fallback_seat, long *player_out);

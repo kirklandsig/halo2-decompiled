@@ -18,6 +18,7 @@
 #include "actor_shared_records.h"
 
 #include "actor_behavior_vehicle_crew.h"
+#include "actor_vehicle_slots.h"
 #include "actor_behavior_vehicle_enter.h"
 #include "object_queries.h"
 #include "unit_requests.h"
@@ -107,18 +108,6 @@ trigger:
 done:
 	return g_actor_behavior_result_none;
 }
-
-struct s_vehicle_collect_slot
-{
-	s_slot_header header;
-	real unknown0c;
-	long ally_index;
-	bool is_initialized;
-	bool can_change_target;
-	bool unknown16;
-	bool has_started_approach;
-	byte unknown18[0x40 - 0x18];
-};
 
 inline real distance3d_fast(point3f const *from, point3f const *to)
 {

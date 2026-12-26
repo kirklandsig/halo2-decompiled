@@ -584,7 +584,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 
 	if (settings)
 	{
-		short difficulty = g_current_game->game_type == 1 ? g_current_game->difficulty : 1;
+		short difficulty = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : 1;
 		s_combat_ramp *ramp;
 
 		switch (difficulty)
@@ -736,7 +736,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 			real rate = values.firing_rate;
 
 			/* Campaign modifier 13 doubles the primary fire rate for enemies of team 1. */
-			if (g_current_game->game_type == 1 && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
+			if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[13] && team_is_enemy(1, actor->team))
 				rate = values.firing_rate * 2.0f;
 			if (actor->special_pending)
 			{

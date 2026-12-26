@@ -13,17 +13,29 @@
 
 enum
 {
+	_goal_none = 0,
+	_goal_hold_position = 1,
+	_goal_point = 2,
+	_goal_direct_point = 3,
 	_goal_firing_position = 4,
 	_goal_direct_firing_position = 5,
-	_goal_perch = 6
+	_goal_perch = 6,
+	_goal_prop = 7
 };
 
 enum
 {
+	k_route_none = 0,
 	k_route_following = 1,
 	k_route_arrived = 2,
 	k_route_failed = 3,
 	k_route_incomplete = 4
+};
+
+enum
+{
+	k_movement_perch_flag = 0x10,
+	k_movement_flight_flag = 0x20
 };
 
 /* The path holds up to four points spaced 0x1c bytes apart. */
@@ -188,8 +200,8 @@ bool actor_start_directional_move(long actor_index, point3f const *point, vector
 bool actor_get_movement_override(long actor_index, vector3f *normal);
 
 /* actor_path_planning.cpp */
-bool actor_is_following_path(long index);
-void actor_reset_movement_goal(long index);
+bool actor_is_following_path(long actor_index);
+void actor_reset_movement_goal(long actor_index);
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing);
 
 #endif

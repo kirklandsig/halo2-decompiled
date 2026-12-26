@@ -34,8 +34,6 @@ enum
 	k_game_memory_stage_callback_count = 8,
 	k_texture_cache_initial_frame_index = 4,
 
-	_game_state_campaign = 1,
-	_game_loop_state_main_menu = 3,
 	_simulation_distributed_client = 4,
 	_simulation_distributed_authority = 5,
 

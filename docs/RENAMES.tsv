@@ -17663,6 +17663,10 @@ field	s_controller.unknownb82	team_roster_entry
 field	s_controller_settings.flag0	invert_look
 field	s_controller_settings.flag2	invert_flight_controls
 field	s_corrected_object_view.flags_134	unit_flags
+field	s_game_results_machine.data	hardware_address
+field	s_counter_group_update.first	statistics
+field	s_counter_group_update.second	medals
+field	s_game_results_team_entry.unknown04	matchmaking_level
 field	s_counter_group_update.flag0	has_statistic_changes
 field	s_counter_group_update.flag1	has_medal_changes
 field	s_cover_facing_components.field_0	components
@@ -24588,6 +24592,8 @@ field	s_slot_owner_entry.path_status	route_status
 field	s_movement_actor.should_pass_through	can_pass_through
 field	s_actor_moving.unknown4b8	goal_target
 field	s_actor_flight_request.arrival_facing	goal_facing
+field	s_actor_view.goal_object_index	goal_prop_ref_index
+field	s_actor_view.goal_object_salt	goal_position_block_or_type
 field	s_actor_path_plan.mode	goal_type
 field	s_actor_path_plan.unknown04	pass_through_speed
 field	s_actor_path_plan.unknown08	speed_scale
@@ -29271,3 +29277,13 @@ field	s_player_profile.unknown128	hint_progress
 identifier	k_biped_checkpoint_blocked	k_biped_airborne_flag
 field	s_unit_seat_definition.unknown3c	squad_seat_type
 field	s_unit_actions.melee_flags	suppress_melee_hit_damage
+identifier	s_slot_59_view	s_vehicle_collect_slot
+identifier	s_slot_4c_request	s_vehicle_entry_slot
+identifier	s_vehicle_element_59	s_tag_element
+identifier	s_vehicle_reach_view	s_object_common_datum
+identifier	s_vehicle_flip_request	s_vehicle_flip_slot
+identifier	s_slot_5d	s_vehicle_flip_slot
+identifier	s_5d_element	s_vehicle_flip_joint
+identifier	s_vehicle_flip_effort	s_vehicle_flip_side
+identifier	s_5d_object_tag	s_vehicle_tag_definition
+identifier	s_trace_path_globals	s_evasion_structure

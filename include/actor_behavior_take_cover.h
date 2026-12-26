@@ -4,6 +4,12 @@
 #ifndef ACTOR_BEHAVIOR_TAKE_COVER_H
 #define ACTOR_BEHAVIOR_TAKE_COVER_H
 
+enum
+{
+	k_cover_marker_capacity = 32,
+	k_invalid_sector_index = 0xffff
+};
+
 union point3f;
 struct s_object_marker;
 struct s_slot_handler_2;

@@ -61,7 +61,7 @@ bool __fastcall actor_can_evade_along_direction(
 	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
 	s_path_trace_result *trace);
 
-/* Modes 0 through 3 test left, right, forward and back relative to heading. */
+/* Test left, right, forward or back relative to heading. Mode 4 tries either side. */
 bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
 	bool *vertical_out, s_path_trace_result *trace);
@@ -69,12 +69,11 @@ bool __fastcall actor_choose_evasion_direction(
 // Consume the pending jump, writing its velocity only when the actor is on foot.
 bool __fastcall actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused);
 
-/* Remembers for five seconds the object at which the actor made or tried a special move; the path settings
-   pass it on to the path searches. */
+// Pass the last attempted obstacle to path searches for five seconds.
 void __fastcall actor_remember_transition_object(long actor_index, long object_index);
 
 // Play a single animation on foot, optionally facing a horizontal direction.
-bool __fastcall actor_request_animation(long actor_index, long animation, long const *target);
+bool __fastcall actor_request_animation(long actor_index, long animation, long const *facing);
 
 /* Probe backward during vertical movement or perching, or toward an unexpired perch while airborne. */
 bool __fastcall actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction);

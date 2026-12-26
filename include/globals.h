@@ -72,9 +72,17 @@ enum { k_game_cluster_mask_words = 16 };
 /* The build of this game. Sessions, map caches and saved results of another build are not used. */
 enum { k_game_build_number = 0x2651 };
 
+/* The kind of game that runs (g_current_game->game_type). The main menu is a game too. */
+enum e_game_loop_state
+{
+	_game_state_campaign = 1,
+	_game_state_multiplayer = 2,
+	_game_loop_state_main_menu = 3
+};
+
 /* The game in progress: its options, which game_options_apply fills in from offset 8 on, and what goes on
-   in it. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main menu. simulation_mode is 2 to 5 in a
-   game that runs over the network, and 4 on a client that leaves the outcome of events to the host. id_a
+   in it. simulation_mode is 2 to 5 in a game that runs over the network,
+   and 4 on a client that leaves the outcome of events to the host. id_a
    and id_b together are the random id of the game, campaign_id and map_id identify the level.
    difficulty goes from 0 to 3. focus_type tells whether the game focuses on nothing (0), an object (1) or a
    cluster. */

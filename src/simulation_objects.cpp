@@ -88,8 +88,6 @@ enum
 	_unit_hit_lethal_region_bit = 27,
 	_unit_smooth_acceleration_bit = 28,
 	k_unit_smooth_acceleration = 1 << _unit_smooth_acceleration_bit,
-	_control_fallback_driver = 0,
-	_control_fallback_gunner = 1,
 	k_placement_keep_inactive = 2,
 	k_placement_skip_adjustment = 0x10
 };

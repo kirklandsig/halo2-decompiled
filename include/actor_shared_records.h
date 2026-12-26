@@ -68,11 +68,21 @@ struct s_firing_position_search
 	bool unknown19;
 	byte unknown1a[0x59 - 0x1a];
 	bool allows_perches;
-	byte unknown5a[0x70 - 0x5a];
+	byte unknown5a[0x64 - 0x5a];
+	s_object_marker *cover_markers;
+	byte unknown68[0x70 - 0x68];
 	long sphere_count;
 	s_firing_position_exclusion_sphere spheres[32];
-	byte unknown274[0x758 - 0x274];
+	byte unknown274[0x698 - 0x274];
+	bool uses_flag_bonus;
+	byte unknown699;
+	short preferred_flags;
+	byte unknown69c[0x758 - 0x69c];
 };
+CHECK_SIZE(s_firing_position_search, 0x758);
+CHECK_OFFSET(s_firing_position_search, cover_markers, 0x64);
+CHECK_OFFSET(s_firing_position_search, uses_flag_bonus, 0x698);
+CHECK_OFFSET(s_firing_position_search, preferred_flags, 0x69a);
 
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 bool path_estimate_distance(byte *buffer, long unknown, s_actor_point_target const *target, real *distance, long a, long b);

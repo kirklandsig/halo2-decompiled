@@ -363,7 +363,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 			if (weapon)
 			{
 				s_weapon_difficulty_entry_0b *entry;
-				short difficulty_level = g_current_game->game_type == 1 ? g_current_game->difficulty : 1;
+				short difficulty_level = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : 1;
 
 				switch (difficulty_level)
 				{

@@ -9,8 +9,15 @@
 #include "transport_random.h"
 #include "main_frame_timing.h"
 
-/* The options of a game, 0x1118 bytes. game_type is 1 for a campaign, 2 for a multiplayer game and 3 for the main
-   menu. challenge_level is the difficulty. */
+#include "game_loop.h"
+
+enum
+{
+	k_fallback_refresh_rate_hz = 60,
+	k_refreshes_per_game_tick = 2,
+	k_initial_random_seed = 0x78a8
+};
+
 struct s_game_options
 {
 	long game_type;
@@ -26,11 +33,14 @@ struct s_game_options
 	byte unknown125[0x128 - 0x125];
 	byte unknown128;
 	byte unknown129;
-	short challenge_level;
+	short difficulty;
 	byte unknown12c[0x134 - 0x12c];
 	s_game_variant variant;
 	byte unknown_end[0x1118 - 0x134 - sizeof(s_game_variant)];
 };
+
+CHECK_SIZE(s_game_options, 0x1118);
+CHECK_OFFSET(s_game_options, difficulty, 0x12a);
 
 /* the game globals (g_current_game), which hold the options from offset 8 on */
 struct s_game_globals_options_view
@@ -62,38 +72,38 @@ void game_options_apply(s_game_options const *options)
 
 	GAME_GLOBALS->options = **options_reference;
 	GAME_GLOBALS->options.unknown124 = false;
-	if (GAME_GLOBALS->options.game_type == 2 || g_current_game->engine_index)
+	if (GAME_GLOBALS->options.game_type == _game_state_multiplayer || g_current_game->engine_index)
 	{
 		game_variant_validate_or_reset(&GAME_GLOBALS->options.variant);
 	}
 	g_random_seeds->deterministic_seed = GAME_GLOBALS->options.initial_random_state;
 	GAME_GLOBALS->is_revert_pending = false;
 	GAME_GLOBALS->has_finish_countdown_started = false;
-	GAME_GLOBALS->focus_type = 0;
+	GAME_GLOBALS->focus_type = _game_focus_none;
 	GAME_GLOBALS->active_ragdoll_count = 0;
 }
 
-// Fills in the options of a campaign game at difficulty 1, without a network session and with no campaign
+// Fills in the options of a campaign game at normal difficulty, without a network session and with no campaign
 // or map chosen yet. The tick rate is half the display refresh rate (30 at 60 Hz, 25 at 50 Hz).
 // A nonpositive refresh rate defaults to 60 Hz. The random seed stays fixed, but the random id is new.
 // @retail 0x138110
 void game_options_set_defaults(s_game_options *options)
 {
-	long ticks;
+	long refresh_rate;
 
 	memset(options, 0, sizeof(*options));
-	options->game_type = 1;
+	options->game_type = _game_state_campaign;
 	options->unknown128 = g_510c49;
-	options->simulation_mode = 1;
-	options->network_session_kind = 0;
+	options->simulation_mode = _simulation_local;
+	options->network_session_kind = 0; /* none; else one more than the session's e_network_session_type */
 	/* Read through a const pointer to match the original's code. */
-	ticks = *(short const *)&g_video_refresh_rate;
-	if (ticks <= 0)
-		ticks = 60;
-	options->challenge_level = 1;
-	options->ticks_per_second = (short)(ticks / 2);
+	refresh_rate = *(short const *)&g_video_refresh_rate;
+	if (refresh_rate <= 0)
+		refresh_rate = k_fallback_refresh_rate_hz;
+	options->difficulty = _game_difficulty_normal;
+	options->ticks_per_second = (short)(refresh_rate / k_refreshes_per_game_tick);
 	options->campaign_id = NONE;
 	options->map_id = NONE;
 	transport_get_random_bytes(sizeof(options->random_id), options->random_id);
-	options->initial_random_state = 0x78a8;
+	options->initial_random_state = k_initial_random_seed;
 }

@@ -9,19 +9,18 @@
 union vector3f;
 
 /* Checks whether the actor has a path, including one just completed. */
-byte __fastcall actor_has_valid_route(long index);
+byte __fastcall actor_has_valid_route(long actor_index);
 
-bool __fastcall actor_has_arrived(long index);
+bool __fastcall actor_has_arrived(long actor_index);
 
 /* Checks whether the last attempt to reach the movement goal failed. */
-bool __fastcall actor_has_failed_to_arrive(long index);
+bool __fastcall actor_has_failed_to_arrive(long actor_index);
 
 /* Returns the length of the path that is left, from the actor through the remaining points, or 0 when the
    actor is not on its way. */
 real __fastcall actor_get_remaining_path_length(long actor_index);
 
-/* Writes a unit vector with the direction of vector in the frame of forward: i along it, j to the left, k
-   up. Without full_frame only the horizontal parts count and k is 0. */
+// Express the direction relative to forward. A planar frame discards the vertical component.
 void __stdcall actor_get_local_movement_direction(
 	bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out);
 

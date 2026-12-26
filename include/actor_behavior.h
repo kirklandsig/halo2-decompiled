@@ -94,6 +94,7 @@ enum
 	_behavior_vehicle_melee = 0x7c,
 	_behavior_hold_formation = 0x7e,
 	_behavior_provoke_ally = 0x7f,
+	_behavior_path_recovery = 0x81,
 	_behavior_deploy_weapon = 0x82
 };
 

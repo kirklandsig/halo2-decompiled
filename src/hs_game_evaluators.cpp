@@ -7432,7 +7432,7 @@ void __stdcall hs_game_difficulty_clamped(short function_index, long thread_inde
 {
 	long result = 0;
 	s_current_game *options = g_current_game;
-	if (options->game_type == 1)
+	if (options->game_type == _game_state_campaign)
 	{
 		long difficulty = options->difficulty;
 		*(short *)&result = (short)difficulty;
@@ -7451,7 +7451,7 @@ void __stdcall hs_evaluate_game_difficulty(short function_index, long thread_ind
 {
 	long result = 0;
 	s_current_game *options = g_current_game;
-	if (options->game_type == 1)
+	if (options->game_type == _game_state_campaign)
 		*(short *)&result = options->difficulty;
 	else
 		*(short *)&result = 1;
@@ -8145,7 +8145,7 @@ void __stdcall hs_game_is_campaign_shared(short function_index, long thread_inde
 {
 	long result = 0;
 	s_current_game *options = g_current_game;
-	*(bool *)&result = options->game_type == 1 && options->is_cooperative;
+	*(bool *)&result = options->game_type == _game_state_campaign && options->is_cooperative;
 	hs_thread_return_value(thread_index, result);
 }
 

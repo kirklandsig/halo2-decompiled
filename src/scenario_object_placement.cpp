@@ -34,7 +34,6 @@ typedef long string_handle;
 /* Values of g_current_game->game_type and g_current_game->simulation_mode. */
 enum
 {
-	_game_state_multiplayer = 2,
 	_simulation_distributed_client = 4
 };
 

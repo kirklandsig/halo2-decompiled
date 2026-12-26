@@ -20,12 +20,6 @@ enum
 	k_maximum_game_allegiances = 8
 };
 
-enum
-{
-	_game_mode_campaign = 1,
-	_game_mode_multiplayer = 2
-};
-
 /* incidents counts the acts of one ally against the other. At incident_threshold the alliance breaks, and
    every incident_decay_ticks one incident is forgotten; NONE turns either off. The provokes flags tell
    which of the two teams can cause incidents. */
@@ -110,7 +104,7 @@ bool game_is_team_hostile(short team_a, short team_b)
 
 	long mode = g_current_game->game_type;
 
-	if (mode == _game_mode_campaign)
+	if (mode == _game_state_campaign)
 	{
 		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 		{
@@ -118,7 +112,7 @@ bool game_is_team_hostile(short team_a, short team_b)
 			result = !bit_vector_has_bit(g_game_allegiance_globals->peace_bits, bit);
 		}
 	}
-	else if (mode == _game_mode_multiplayer)
+	else if (mode == _game_state_multiplayer)
 	{
 		result = game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -140,7 +134,7 @@ bool game_has_team_alliance(short team_a, short team_b)
 
 	long mode = g_current_game->game_type;
 
-	if (mode == _game_mode_campaign)
+	if (mode == _game_state_campaign)
 	{
 		if (team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 		{
@@ -148,7 +142,7 @@ bool game_has_team_alliance(short team_a, short team_b)
 			result = bit_vector_has_bit(g_game_allegiance_globals->ally_bits, bit);
 		}
 	}
-	else if (mode == _game_mode_multiplayer)
+	else if (mode == _game_state_multiplayer)
 	{
 		result = !game_engine_is_opposing_team(team_a, team_b);
 	}
@@ -168,7 +162,7 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 	if (team_a == NONE || team_b == NONE || team_a == team_b)
 		return false;
 
-	if (g_current_game->game_type == _game_mode_campaign &&
+	if (g_current_game->game_type == _game_state_campaign &&
 		team_a >= 0 && team_a < k_maximum_game_teams && team_b >= 0 && team_b < k_maximum_game_teams)
 	{
 		if (!bit_vector_has_bit(g_game_allegiance_globals->ally_bits, team_a * k_maximum_game_teams + team_b) ||
@@ -185,7 +179,7 @@ bool game_allegiance_has_hostile_allies(short team_a, short team_b)
 void game_allegiance_set(short team_a, short team_b, bool team_b_provokes, bool team_a_provokes,
 	short incident_threshold, short incident_decay_ticks)
 {
-	if (g_current_game->game_type != _game_mode_campaign)
+	if (g_current_game->game_type != _game_state_campaign)
 		return;
 
 	s_game_allegiance_globals *globals = g_game_allegiance_globals;
@@ -228,7 +222,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 {
 	bool result = false;
 
-	if (g_current_game->game_type == _game_mode_campaign)
+	if (g_current_game->game_type == _game_state_campaign)
 	{
 		s_team_alliance *allegiance = g_game_allegiance_globals->allegiances;
 
@@ -256,7 +250,7 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
 	bool alliance_broken = false;
-	if (g_current_game->game_type == _game_mode_campaign)
+	if (g_current_game->game_type == _game_state_campaign)
 	{
 		s_game_allegiance_globals *globals = g_game_allegiance_globals;
 		s_team_alliance *allegiance = globals->allegiances;
@@ -312,7 +306,7 @@ done:
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
-	if (g_current_game->game_type != _game_mode_campaign)
+	if (g_current_game->game_type != _game_state_campaign)
 		return;
 
 	s_team_alliance *allegiance = g_game_allegiance_globals->allegiances;

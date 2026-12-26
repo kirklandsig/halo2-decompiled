@@ -9,14 +9,6 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
-/* The kind of game that runs (g_current_game->game_type). The main menu is a game too. */
-enum e_game_loop_state
-{
-	_game_state_campaign = 1,
-	_game_state_multiplayer = 2,
-	_game_loop_state_main_menu = 3
-};
-
 enum
 {
 	_simulation_local = 1,

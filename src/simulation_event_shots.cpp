@@ -1,15 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sends the shots of weapons and the hits of projectiles to the other machines of a distributed network
-   game. */
+// Replicate weapon fire and projectile impacts in distributed games.
 
 #include "object_kinds.h"
-#include "simulation_aim_target.h"
+#include "weapons.h"
+#include "weapon_definition.h"
+#include "simulation_control_packets.h"
 #include "base_definitions.h"
 #include "collision_result.h"
 #include "unit_record.h"
 #include "network_configuration_records.h"
 #include "globals.h"
-#include "game_engine_events.h"
 #include "mouse_aim.h"
 #include <string.h>
 #include "simulation_event_shots.h"
@@ -20,17 +20,26 @@
 #include "actor_behavior_vehicle_enter.h"
 #include "game_loop.h"
 
-/* Whether this machine sends the events that only the host sends: not in the client modes 2 and 4. */
+enum
+{
+	k_item_carried_flag = 1,
+	_barrel_tracks_stored_target_bit = 13,
+	_collision_result_object = 4,
+	k_shot_object_count = 2,
+	k_impact_object_count = 1
+};
+
+// Clients leave impact events to the host.
 PRIVATE inline bool event_mode_sends(long mode)
 {
-    switch (mode)
-    {
-    case 2:
-    case 4:
-        return false;
-    default:
-        return true;
-    }
+	switch (mode)
+	{
+	case _simulation_synchronous_client:
+	case _simulation_distributed_client:
+		return false;
+	default:
+		return true;
+	}
 }
 
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
@@ -40,189 +49,232 @@ PRIVATE inline bool event_mode_sends(long mode)
    own, the gunner's player is used instead. NONE means no machine is excluded. */
 PRIVATE __forceinline long event_player(s_object_header_datum const *headers, long index, long mode)
 {
-    long player = NONE;
-    if (4 <= mode && 5 >= mode)
-    {
-        s_unit_record *object = (s_unit_record *)headers[index & 0xffff].object;
-        if ((1 << object->object_type) & k_object_unit_mask)
-        {
-            player = object->controlling_player;
-            if (player == NONE && object->gunner_index != NONE)
-                player = ((s_unit_record *)headers[object->gunner_index & 0xffff].object)->controlling_player;
-        }
-    }
-    return player;
+	long player = NONE;
+	if (_simulation_distributed_client <= mode && _simulation_distributed_authority >= mode)
+	{
+		s_unit_record *object = (s_unit_record *)headers[index & 0xffff].object;
+		if ((1 << object->object_type) & k_object_unit_mask)
+		{
+			player = object->controlling_player;
+			if (player == NONE && object->gunner_index != NONE)
+				player = ((s_unit_record *)headers[object->gunner_index & 0xffff].object)->controlling_player;
+		}
+	}
+	return player;
 }
 
 /* The data of the event for a projectile that hits the world. */
 struct s_collision_event_data
 {
-    long definition;
-    real first_scale;
-    real second_scale;
-    vector3f direction;
-    point3f point;
-    vector3f normal;
-    short material;
-    short unknown32;
-    s_collision_event_data() { memset(&first_scale, 0, 44); }
+	long definition_index;
+	real first_effect_scale;
+	real second_effect_scale;
+	vector3f direction;
+	point3f point;
+	vector3f normal;
+	short material;
+	short unknown32;
+
+	s_collision_event_data()
+	{
+		// The sender supplies the definition and material. Clear only the scales and vectors.
+		memset(&first_effect_scale, 0,
+			offsetof(s_collision_event_data, material) - offsetof(s_collision_event_data, first_effect_scale));
+	}
 };
+CHECK_SIZE(s_collision_event_data, 0x34);
 
 /* The same for a hit on an object, with the node that was hit. */
 struct s_collision_target_event_data : s_collision_event_data
 {
-    bool flag;
-    byte unknown35[3];
-    long node;
-    s_collision_target_event_data() { memset(&flag, 0, 8); }
-};
+	bool has_stopped;
+	byte unknown35[3];
+	long node_index;
 
-// The host or the firing player's client reports a shot. index identifies the weapon and group the barrel.
-// A barrel setting of 1 at +0x34 uses local projectiles without an event. For an immediate attachment,
-// target identifies the object and point is relative to its node. Otherwise target is NONE.
+	s_collision_target_event_data()
+	{
+		memset(&has_stopped, 0, sizeof(s_collision_target_event_data) - sizeof(s_collision_event_data));
+	}
+};
+CHECK_SIZE(s_collision_target_event_data, 0x3c);
+
+// The host or the firing player's client reports the shot. For immediate attachment,
+// the point is relative to the target node. Other shots have no attachment target.
 // @retail 0xa7d50
-void simulation_event_send_weapon_fire(long index, long group, long target, long node, point3f const *point)
+void simulation_event_send_weapon_fire(
+	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5)
-    {
-        s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-        s_object_common_datum *object = headers[index & 0xffff].object;
-        byte *definition = g_tag_instances[object->definition_index & 0xffff].bytes;
-        byte *entry = *(byte **)(definition + 0x2d4) + group * 0xec;
-        if (*(short *)(entry + 0x34) != 1)
-        {
-            long parent = NONE;
-            if (((byte *)object)[0x12c] & 1)
-                parent = *(long *)((byte *)object + 0x154);
-            long slot = weapon_get_inventory_slot(index);
-            long objects[2] = {NONE, NONE};
-            long source = NONE;
-            if (parent != NONE)
-            {
-                if (slot >= 0 && slot < 4)
-                {
-                    long linked = ((s_unit_record *)headers[parent & 0xffff].object)->gunner_index;
-                    objects[0] = parent;
-                    source = linked != NONE ? linked : parent;
-                }
-            }
-            else if (slot == NONE)
-                objects[0] = index;
-            long subject = objects[0];
-            s_object_header_datum *header = &headers[subject & 0xffff];
-            if (header->type == _object_kind_vehicle)
-            {
-                long linked = ((s_unit_record *)header->object)->gunner_index;
-                if (linked == NONE || ((s_unit_record *)headers[linked & 0xffff].object)->controlling_player == NONE)
-                    subject = vehicle_get_outermost(subject);
-            }
-            if (subject != NONE)
-            {
-                long player;
-                bool send = true;
-                if (mode != 4)
-                    player = event_player(headers, subject, mode);
-                else
-                {
-                    send = simulation_unit_is_local_on_client(subject, 1);
-                    player = NONE;
-                }
-                if (send)
-                {
-                    s_weapon_fire_event_data data;
-                    memset(&data, 0, sizeof(data));
-                    data.slot = slot;
-                    data.definition_index = object->definition_index;
-                    data.barrel = group;
-                    data.relevance.primary_strength = 0;
-                    data.relevance.secondary_strength = 0;
-                    data.relevance.entity_identifier = NONE;
-                    data.relevance.marker_index = NONE;
-                    data.direction = *g_real_math_forward3d;
-                    if (target != NONE)
-                    {
-                        objects[1] = target;
-                        data.node = (short)node;
-                        data.point = *point;
-                        data.has_relative_aim_point = true;
-                    }
-                    if (source != NONE)
-                    {
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
+	{
+		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
+		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & 0xffff].object;
+
+		// Local projectiles are fired from the trigger state in the control packet.
+		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
+		// Keep the byte stride to preserve the original stack layout.
+		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_control_barrel_definition);
+		if (((s_control_barrel_definition *)barrel)->projectile_mode != _control_projectile_local)
+		{
+			// Report a carried weapon by its owner and slot, and a loose weapon by its own index.
+			long owner_index = NONE;
+			if (weapon->item_flags & k_item_carried_flag)
+				owner_index = weapon->unit_index;
+			long slot = weapon_get_inventory_slot(weapon_index);
+			long object_indices[k_shot_object_count] = {NONE, NONE};
+			long aim_unit_index = NONE;
+			if (owner_index != NONE)
+			{
+				if (slot >= 0 && slot < k_unit_weapon_slot_count)
+				{
+					long gunner_index = ((s_unit_record *)headers[owner_index & 0xffff].object)->gunner_index;
+					object_indices[0] = owner_index;
+					aim_unit_index = gunner_index != NONE ? gunner_index : owner_index;
+				}
+			}
+			else if (slot == NONE)
+				object_indices[0] = weapon_index;
+
+			// If no player controls the gunner, check the outermost vehicle.
+			long control_object_index = object_indices[0];
+			s_object_header_datum *header = &headers[control_object_index & 0xffff];
+			if (header->type == _object_kind_vehicle)
+			{
+				long gunner_index = ((s_unit_record *)header->object)->gunner_index;
+				if (gunner_index == NONE || ((s_unit_record *)headers[gunner_index & 0xffff].object)->controlling_player == NONE)
+					control_object_index = vehicle_get_outermost(control_object_index);
+			}
+			if (control_object_index != NONE)
+			{
+				// A client sends only local shots. The host skips the firing player when forwarding.
+				long excluded_player;
+				bool send = true;
+				if (mode != _simulation_distributed_client)
+					excluded_player = event_player(headers, control_object_index, mode);
+				else
+				{
+					send = simulation_unit_is_local_on_client(control_object_index, _control_fallback_gunner);
+					excluded_player = NONE;
+				}
+				if (send)
+				{
+					// Start with no aim target or lock. A loose weapon uses the default forward direction.
+					s_weapon_fire_event_data shot;
+					memset(&shot, 0, sizeof(shot));
+					shot.slot = slot;
+					shot.definition_index = weapon->definition_index;
+					shot.barrel = barrel_index;
+					shot.relevance.primary_strength = 0;
+					shot.relevance.secondary_strength = 0;
+					shot.relevance.entity_identifier = NONE;
+					shot.relevance.marker_index = NONE;
+					shot.direction = *g_real_math_forward3d;
+
+					// Immediate attachments need the hit point in the target node's coordinates.
+					if (target_index != NONE)
+					{
+						object_indices[1] = target_index;
+						shot.node = (short)node_index;
+						shot.point = *point;
+						shot.has_relative_aim_point = true;
+					}
+
+					// Use the gunner's aim when the weapon belongs to a turret.
+					if (aim_unit_index != NONE)
+					{
 #if GAME_BUILD
-                        s_unit_record *unit = EVENT_UNIT(source);
-                        s_object_relevance_source *aim = (s_object_relevance_source *)&unit->aim_target;
-                        if (shot_target_is_sent(unit->controlling_player, entry, aim))
-                            send_shot_target(unit->controlling_player, aim, &data.relevance);
+						s_unit_record *unit = EVENT_UNIT(aim_unit_index);
+						s_object_relevance_source *aim = (s_object_relevance_source *)&unit->aim_target;
+						if (shot_target_is_sent(unit->controlling_player, barrel, aim))
+							send_shot_target(unit->controlling_player, aim, &shot.relevance);
 #else
-                        simulation_aim_target_to_entity((s_object_relevance_source *)&EVENT_UNIT(source)->aim_target, &data.relevance);
+						simulation_aim_target_to_entity((s_object_relevance_source *)&EVENT_UNIT(aim_unit_index)->aim_target,
+							&shot.relevance);
 #endif
-                        unit_get_aim_direction(source, &data.direction);
-                    }
-                    if ((bool)((*(dword *)entry >> 13) & 1))
-                    {
-                        long linked = *(long *)((byte *)object + 0x194);
-                        if (linked != NONE)
-                        {
-                            long identifier = game_is_distributed_client() ? simulation_object_get_received_entity(linked) : simulation_object_get_owned_entity(linked);
-                            if (identifier != NONE)
-                            {
-                                data.target_entity_index = identifier;
-                                data.target_marker_index = *(signed char *)((byte *)object + 0x177);
-                                data.has_lock_target = true;
-                            }
-                        }
-                    }
-                    simulation_event_send_excluding_player(player, _simulation_event_weapon_fire, 2, (long)objects, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_weapon_fire].send_timeout);
-                }
-            }
-        }
-    }
+						unit_get_aim_direction(aim_unit_index, &shot.direction);
+					}
+
+					// A stored weapon lock is independent of the aim target.
+					if ((bool)((((s_control_barrel_definition *)barrel)->flags >> (long)_barrel_tracks_stored_target_bit) & 1))
+					{
+						long lock_target_index = weapon->target_object_index;
+						if (lock_target_index != NONE)
+						{
+							long target_entity_index = game_is_distributed_client() ?
+								simulation_object_get_received_entity(lock_target_index) :
+								simulation_object_get_owned_entity(lock_target_index);
+							if (target_entity_index != NONE)
+							{
+								shot.target_entity_index = target_entity_index;
+								shot.target_marker_index = *(signed char *)&weapon->target_marker_index;
+								shot.has_lock_target = true;
+							}
+						}
+					}
+					simulation_event_send_excluding_player(excluded_player, _simulation_event_weapon_fire,
+						k_shot_object_count, (long)object_indices, sizeof(shot), &shot,
+						g_network_configuration.simulation_event_settings[_simulation_event_weapon_fire].send_timeout);
+				}
+			}
+		}
+	}
 }
 
-// The host reports impacts only for projectiles with an entity. A hit on an object with an entity
-// includes the hit node and flag, which indicates whether the projectile stopped. Other hits use
-// the world impact event.
+// Only a replicated projectile can report a hit. Without a replicated target,
+// send the world impact with no reference to the object that was struck.
 // @retail 0xa85c0
-void simulation_event_send_projectile_impact(long index, vector3f const *direction,
-    s_collision_test_result const *collision, bool flag, real first_scale, real second_scale)
+void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
+	s_collision_test_result const *collision, bool has_stopped, real first_effect_scale, real second_effect_scale)
 {
-    long mode = g_current_game->simulation_mode;
-    if (mode >= 4 && mode <= 5 && event_mode_sends(mode))
-    {
-        s_object_common_datum *object = EVENT_OBJECT(index);
-        if (object->replication_entity_index != NONE)
-        {
-            long target;
-            if (collision->type == 4 && (target = collision->struck_object_index) != NONE && EVENT_OBJECT(target)->replication_entity_index != NONE)
-            {
-                struct { long target; s_collision_target_event_data data; } packet;
-                s_collision_target_event_data &data = packet.data;
-                packet.target = target;
-                data.definition = object->definition_index;
-                data.direction = *direction;
-                data.first_scale = first_scale;
-                data.second_scale = second_scale;
-                data.normal = collision->plane.n;
-                data.point = collision->point;
-                data.material = collision->material_type;
-                data.node = collision->node_index;
-                data.flag = flag;
-                simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact, 1, (long)&packet.target, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);
-            }
-            else
-            {
-                struct { long target; s_collision_event_data data; } packet;
-                s_collision_event_data &data = packet.data;
-                data.definition = object->definition_index;
-                data.first_scale = first_scale;
-                data.second_scale = second_scale;
-                data.direction = *direction;
-                data.normal = collision->plane.n;
-                data.point = collision->point;
-                data.material = collision->material_type;
-                simulation_event_send_excluding_player(NONE, _simulation_event_projectile_impact, 0, 0, sizeof(data), &data, g_network_configuration.simulation_event_settings[_simulation_event_projectile_impact].send_timeout);
-            }
-        }
-    }
+	long mode = g_current_game->simulation_mode;
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode))
+	{
+		s_object_common_datum *projectile = EVENT_OBJECT(projectile_index);
+		if (projectile->replication_entity_index != NONE)
+		{
+			long target_index;
+			if (collision->type == _collision_result_object && (target_index = collision->struck_object_index) != NONE &&
+				EVENT_OBJECT(target_index)->replication_entity_index != NONE)
+			{
+				struct
+				{
+					long target_index;
+					s_collision_target_event_data impact;
+				} packet;
+				s_collision_target_event_data &impact = packet.impact;
+				packet.target_index = target_index;
+				impact.definition_index = projectile->definition_index;
+				impact.direction = *direction;
+				impact.first_effect_scale = first_effect_scale;
+				impact.second_effect_scale = second_effect_scale;
+				impact.normal = collision->plane.n;
+				impact.point = collision->point;
+				impact.material = collision->material_type;
+				impact.node_index = collision->node_index;
+				impact.has_stopped = has_stopped;
+				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_object_impact,
+					k_impact_object_count, (long)&packet.target_index, sizeof(impact), &impact,
+					g_network_configuration.simulation_event_settings[_simulation_event_projectile_object_impact].send_timeout);
+			}
+			else
+			{
+				struct
+				{
+					long target_index;
+					s_collision_event_data impact;
+				} packet;
+				s_collision_event_data &impact = packet.impact;
+				impact.definition_index = projectile->definition_index;
+				impact.first_effect_scale = first_effect_scale;
+				impact.second_effect_scale = second_effect_scale;
+				impact.direction = *direction;
+				impact.normal = collision->plane.n;
+				impact.point = collision->point;
+				impact.material = collision->material_type;
+				simulation_event_send_excluding_player(NONE, _simulation_event_projectile_impact,
+					0, 0, sizeof(impact), &impact,
+					g_network_configuration.simulation_event_settings[_simulation_event_projectile_impact].send_timeout);
+			}
+		}
+	}
 }

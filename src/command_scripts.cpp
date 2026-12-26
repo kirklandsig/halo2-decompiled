@@ -6,6 +6,7 @@
 #include "angles.h"
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "actor_movement.h"
 #include "actor_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -160,7 +161,6 @@ enum
 	_actor_aim_requested_movement = 3,
 	_actor_look_requested = 2,
 	_actor_route_failed = 3,
-	_actor_steer_unit = 0,
 	_actor_firing_override_forced = 2,
 	_actor_alert_baseline = 1,
 	_actor_alert_alerted = 2,

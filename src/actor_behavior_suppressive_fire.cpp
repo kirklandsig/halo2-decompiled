@@ -234,7 +234,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 		if (weapon)
 		{
 			s_weapon_difficulty_entry *entry;
-			short difficulty_level = g_current_game->game_type == 1 ? g_current_game->difficulty : 1;
+			short difficulty_level = g_current_game->game_type == _game_state_campaign ? g_current_game->difficulty : 1;
 
 			switch (difficulty_level)
 			{

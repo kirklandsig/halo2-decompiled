@@ -60,7 +60,7 @@ static void port_test(void)
 		definitions[hand].trigger_count = definitions[hand].barrel_count = 1;
 		definitions[hand].triggers = &trigger;
 		definitions[hand].barrels = (s_weapon_barrel_definition *)&barrels[hand];
-		barrels[hand].projectile_mode = _weapon_projectile_local;
+		barrels[hand].projectile_mode = _control_projectile_local;
 	}
 	s_object_relevance_source aim = {};
 	aim.object_index = 2;

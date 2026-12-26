@@ -17,7 +17,6 @@
 
 enum
 {
-	_game_loop_state_main_menu = 3,
 	k_minimum_vblank_interval = 2,
 	k_default_video_refresh_rate = 60
 };

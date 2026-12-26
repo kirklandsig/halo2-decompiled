@@ -168,7 +168,6 @@ enum
 	_body_depleted_bit = 2,
 	k_placement_allow_no_cluster = 4,
 	_projectile_seat_grenade_bit = 10,
-	_control_fallback_gunner = 1,
 	k_grenade_creation_tick = 2,
 	_cover_from_pose = 0,
 	_cover_variant_1 = 1,

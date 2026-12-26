@@ -1,11 +1,14 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Plans an actor's path to its movement goal, on the ground or through the air, and keeps track of how
-   the move goes. The route status is 0 without a path, 1 on the way, 2 arrived, 3 failed, and 4 at the
-   end of a path that stops short of the goal. */
+
+// Resolve the movement goal, choose a ground or flight path and record arrival or failure.
+
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
-#include "ai_clumps.h"
+#include "actor_path_planning.h"
+#include "unit_requests.h"
+#include "unit_record.h"
+#include "props.h"
 #include "globals.h"
 #include "slot_handler.h"
 #include "actor_path_movement.h"
@@ -13,7 +16,6 @@
 #include "actor_shared_records.h"
 #include "actor_path_settings.h"
 #include <math.h>
-#include <string.h>
 #include "vocalization_selection.h"
 #include "character_tag_accessors.h"
 #include "path.h"
@@ -26,109 +28,105 @@
 #include "object_queries.h"
 #include "actor_flight_paths.h"
 
+enum
+{
+	_route_sectors = 0,
+	_route_flight = 1,
+	_route_direct_perch = 2,
+	_unit_variant_0 = 0,
+	k_firing_position_standing_flag = 0x40,
+	k_link_penalty_alertness = 3,
+	k_link_penalty_threat = 3
+};
+
+#define k_firing_position_arrival_margin 0.2
+#define k_arrival_recheck_scale 3.0f
+#define k_normal_link_penalty 5.0f
+#define k_threatened_link_penalty 1.0f
+#define k_hazard_avoidance_weight 10.0f
+
 #define OWNER_STATE(index) ((s_slot_owner_entry *)(g_actors->data + ((index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
 // Checks whether the actor has a path, including one just completed.
 // @retail 0x1f8640
-byte actor_has_valid_route(long index)
+byte actor_has_valid_route(long actor_index)
 {
-	return OWNER_STATE(index)->has_valid_path;
+	return OWNER_STATE(actor_index)->has_valid_path;
 }
 
 // Checks whether the actor has a valid path and is still moving along it.
 // @retail 0x1f8660
-bool actor_is_following_path(long index)
+bool actor_is_following_path(long actor_index)
 {
 	bool result = false;
-	s_slot_owner_entry *s = OWNER_STATE(index);
-	byte flag = s->has_valid_path;
-	if (flag && s->route_status == 1)
+	s_slot_owner_entry *actor = OWNER_STATE(actor_index);
+	byte has_path = actor->has_valid_path;
+	if (has_path && actor->route_status == k_route_following)
 		result = true;
 	return result;
 }
 
 // Clears the movement goal, path status, obstacle target and saved link exclusions.
 // @retail 0x1f86a0
-void actor_reset_movement_goal(long index)
+void actor_reset_movement_goal(long actor_index)
 {
-	s_slot_owner_entry *s = OWNER_STATE(index);
-	s->has_valid_path = 0;
-	s->blocking_object_index = NONE;
-	s->obstacle_action = NONE;
-	s->path_exclusion_mask = 0;
-	s->saved_link_count = 0;
-	s->goal_type = 0;
-	s->route_status = 0;
+	s_slot_owner_entry *actor = OWNER_STATE(actor_index);
+	actor->has_valid_path = 0;
+	actor->blocking_object_index = NONE;
+	actor->obstacle_action = NONE;
+	actor->path_exclusion_mask = 0;
+	actor->saved_link_count = 0;
+	actor->goal_type = _goal_none;
+	actor->route_status = k_route_none;
 }
 
 /* Checks whether the actor has arrived at its goal. It is inline to match the original, where
    actor_behavior_cover_wait_evaluate contains it. */
 // @retail 0x1f86f0
-inline bool actor_has_arrived(long index)
+inline bool actor_has_arrived(long actor_index)
 {
-	return OWNER_STATE(index)->route_status == 2;
+	return OWNER_STATE(actor_index)->route_status == k_route_arrived;
 }
 
 // Checks whether the last attempt to reach the movement goal failed.
 // @retail 0x1f8720
-bool actor_has_failed_to_arrive(long index)
+bool actor_has_failed_to_arrive(long actor_index)
 {
-	return OWNER_STATE(index)->route_status == 3;
+	return OWNER_STATE(actor_index)->route_status == k_route_failed;
 }
 
 // Counts a failed route attempt, discards the path and marks the move as failed.
 // @retail 0x1f8750
-void actor_record_path_failure(long index)
+void actor_record_path_failure(long actor_index)
 {
-	s_slot_owner_entry *s = OWNER_STATE(index);
-	s->path_failure_count++;
-	s->has_valid_path = 0;
-	s->route_status = 3;
+	s_slot_owner_entry *actor = OWNER_STATE(actor_index);
+	actor->path_failure_count++;
+	actor->has_valid_path = 0;
+	actor->route_status = k_route_failed;
 }
 
-/* An arriving unit uses face to land and turn to perch. */
-struct s_moving_unit_request
-{
-	long type;
-	union
-	{
-		struct
-		{
-			point3f point;
-			vector3f facing;
-		} face;
-		struct
-		{
-			short perch_pose;
-			byte unknown6[2];
-			point3f point;
-			vector3f vector;
-		} turn;
-	};
-};
-
-/* Marks arrival. Cover goals count as reached, as do squad firing positions within the radius plus 0.2.
-   With allow_flight_landing set, a flying biped requests a perch (goal 6) or, if allowed, a landing (goal 4,
-   position flag 0x40). Failure to find the target or dispatch the request changes arrival to failure. */
+// Arrival can still fail if a flying biped cannot start the required perch or landing pose.
 // @retail 0x1f8780
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	long type = 0;
+	long physics_mode = 0;
 
 	actor->has_valid_path = true;
-	actor->route_status = 2;
+	actor->route_status = k_route_arrived;
+
+	// Count squad positions within the extra margin and cover goals reached by another route.
 	if (!actor->has_reached_firing_position)
 	{
 		short goal = actor->goal_type;
 
-		if ((goal == 4 || goal == 6 || goal == 5) &&
+		if ((goal == _goal_firing_position || goal == _goal_perch || goal == _goal_direct_firing_position) &&
 			squad_has_firing_position(actor_index, actor->firing_position_reference, false))
 		{
 			real radius = actor_get_arrival_radius(actor_index);
 
 			s_path_node_position *firing_position = (s_path_node_position *)firing_position_resolve_reference(actor->firing_position_reference);
-			if (path_point_world_distance(firing_position, &actor->position) <= radius + 0.2)
+			if (path_point_world_distance(firing_position, &actor->position) <= radius + k_firing_position_arrival_margin)
 				actor->has_reached_firing_position = true;
 		}
 		else if (actor->is_cover_goal)
@@ -137,45 +135,47 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 		}
 	}
 
+	// Only flying bipeds need an action to finish the approach.
 	if (allow_flight_landing)
 	{
 		s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[actor->unit_index & 0xffff];
 
 		if (header->type == _object_kind_biped)
-			type = header->object[0x3dc];
-		switch (type)
+			physics_mode = ((s_biped_record *)header->object)->physics_mode;
+		switch (physics_mode)
 		{
-		case 2:
+		case _biped_physics_flying:
 		{
-			s_moving_unit_request request;
+			s_unit_request request;
 
-			if (actor->goal_type == 6)
+			if (actor->goal_type == _goal_perch)
 			{
 				request.type = _unit_request_perch_pose;
-				request.turn.perch_pose = 0;
-				if (!firing_position_get_perch_target(actor->firing_position_reference, &request.turn.point, &request.turn.vector))
+				request.perch_pose.animation_variant = _unit_variant_0;
+				if (!firing_position_get_perch_target(actor->firing_position_reference, &request.perch_pose.point, &request.perch_pose.vector))
 					goto request_failed;
 			}
-			else if (actor->goal_type == 4)
+			else if (actor->goal_type == _goal_firing_position)
 			{
-				long character = character_general_settings_get(actor->tag_index);
+				long general_settings = character_general_settings_get(actor->tag_index);
 
-				if (!character || (*(byte *)character & 2) ||
-					!(firing_position_resolve_reference(actor->firing_position_reference)->flags & 0x40))
+				if (!general_settings || (*(byte *)general_settings & k_character_flying_flag) ||
+					!(firing_position_resolve_reference(actor->firing_position_reference)->flags & k_firing_position_standing_flag))
 				{
 					break;
 				}
 				request.type = _unit_request_land;
-				if (!firing_position_get_landing_target(actor->firing_position_reference, &request.face.point, &request.face.facing))
+				if (!firing_position_get_landing_target(actor->firing_position_reference, &request.positioned_pose.point, &request.positioned_pose.facing))
 					goto request_failed;
-				request.face.facing = actor->forward;
+				// Keep the actor's heading on landing even if the target supplied a different facing.
+				request.positioned_pose.facing = actor->forward;
 			}
 			else
 			{
 				break;
 			}
 
-			if (unit_request_dispatch(actor->unit_index, (s_unit_request *)&request))
+			if (unit_request_dispatch(actor->unit_index, &request))
 			{
 				actor->has_reached_firing_position = true;
 				break;
@@ -183,7 +183,7 @@ void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 request_failed:
 			{
 				actor->has_valid_path = false;
-				actor->route_status = 3;
+				actor->route_status = k_route_failed;
 			}
 			break;
 		}
@@ -202,17 +202,17 @@ real actor_get_remaining_path_length(long actor_index)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	real length = 0.0f;
 
-	if (actor->has_valid_path && actor->route_status == 1)
+	if (actor->has_valid_path && actor->route_status == k_route_following)
 	{
 		real total = 0.0f;
 		point3f previous = actor_moving_get(actor_index)->position;
-		short i = actor->path_index;
+		short step = actor->path_index;
 
-		if (i < actor->path_count)
+		if (step < actor->path_count)
 		{
 			do
 			{
-				s_actor_path_point *point = &actor->path[i];
+				s_actor_path_point *point = &actor->path[step];
 				point3f position;
 
 				if (point->node.output_index == NONE ||
@@ -228,9 +228,9 @@ real actor_get_remaining_path_length(long actor_index)
 				squared += offset.j * offset.j;
 				total += (real)sqrt(squared);
 				previous = position;
-				i++;
+				step++;
 			}
-			while (i < actor->path_count);
+			while (step < actor->path_count);
 			length = total;
 		}
 	}
@@ -239,13 +239,7 @@ real actor_get_remaining_path_length(long actor_index)
 }
 #pragma function(_ReadWriteBarrier)
 
-/* The character can specify a separate clearance radius for each vehicle. */
-struct s_path_radius_element
-{
-	byte unknown00[0x14];
-	real radius;
-};
-
+// This inline copy sets the origin without a call under /Ob1.
 static inline void path_source_set_point(s_path_source *source, s_path_node_position const *point, long start_sector_index)
 {
 	source->has_point = true;
@@ -262,24 +256,24 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 	s_actor_moving *actor = actor_moving_get(actor_index);
 	real radius = ((s_path_radius_block *)character_movement_settings_get(actor->tag_index))->radius;
 	long object_index = actor->unit_index;
-	real unknown4c;
+	real link_penalty;
 
 	if (actor->is_driver)
 	{
-		s_path_radius_element *element;
+		s_tag_element *vehicle_settings;
 
-		element = (s_path_radius_element *)actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->vehicle_index)->tag_index);
+		vehicle_settings = actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->vehicle_index)->tag_index);
 		object_index = actor->vehicle_index;
-		if (element && element->radius > 0.0f)
-			radius = element->radius;
+		if (vehicle_settings && vehicle_settings->clearance_radius > 0.0f)
+			radius = vehicle_settings->clearance_radius;
 	}
 
-	if (actor->alert_state >= 3 && actor->threat_level >= 3)
-		unknown4c = 1.0f;
+	if (actor->alert_state >= k_link_penalty_alertness && actor->threat_level >= k_link_penalty_threat)
+		link_penalty = k_threatened_link_penalty;
 	else
-		unknown4c = 5.0f;
+		link_penalty = k_normal_link_penalty;
 
-	path_source_initialize(source, radius, actor->can_cross_broken_surfaces, object_index, unknown4c);
+	path_source_initialize(source, radius, actor->can_cross_broken_surfaces, object_index, link_penalty);
 	if (actor->is_flying)
 	{
 		s_path_node_position point;
@@ -295,8 +289,7 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 	}
 }
 
-/* Writes a unit vector with the direction of vector in the frame of forward: i along it, j to the left, k up.
-   Without full_frame only the horizontal parts count and k is 0. */
+// Express the direction relative to forward. A planar frame discards the vertical component.
 // @retail 0x1f8510
 void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out)
 {
@@ -325,122 +318,89 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
-/* This view starts at goal_type and includes the destination derived from the goal. */
-struct s_actor_path_plan
-{
-	short goal_type;
-	byte unknown02[2];
-	real pass_through_speed;
-	real speed_scale;
-	union
-	{
-		s_path_node_position point;
-		s_reference reference;
-		long index;
-	} goal_target;
-	long goal_sector_index;
-	real arrival_radius_override;
-	real prop_radius;
-	byte unknown28[0x38 - 0x28];
-	long target_object_index;
-	byte unknown3c[4];
-	s_path_node_position destination;
-	long destination_node;
-	real destination_radius;
-};
-
-struct s_actor_move_request;
-struct s_path_result_view;
-struct s_actor_flight_request;
-struct s_flight_reachability_cache;
-struct s_flight_path_result;
 /* The pose mode uses a struct to match the original's code. */
 struct s_unit_action_state
 {
 	short value;
-	s_unit_action_state(short state) : value(state) {}
+	s_unit_action_state(short state) : value(state)
+	{
+	}
 };
 
-struct s_actor_path_plan_view
-{
-	byte unknown00[0x4ac];
-	s_actor_path_plan frame;
-};
-
-/* Resolves points (2, 3), firing positions (4, 5), perches (6) and props (7) into destinations.
-   Types 3 and 5 force flight. A perch keeps the old destination if movement bit 0x10 is clear.
-   Otherwise bit 0x20 forces flight, and a ground approach may use a direct step. */
+// Resolve the destination before searching. A direct goal forces flight, even for a ground actor.
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
 {
-	switch (((s_actor_path_plan_view *)actor)->frame.goal_type)
+	switch (actor->goal_type)
 	{
-	case 2:
-		((s_actor_path_plan_view *)actor)->frame.destination = ((s_actor_path_plan_view *)actor)->frame.goal_target.point;
-		((s_actor_path_plan_view *)actor)->frame.destination_node = ((s_actor_path_plan_view *)actor)->frame.goal_sector_index;
-		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
+	case _goal_point:
+		actor->destination = actor->goal_target;
+		actor->destination_node = actor->goal_sector_index;
+		actor->destination_radius = 0.0f;
 		break;
-	case 3:
-		((s_actor_path_plan_view *)actor)->frame.destination = ((s_actor_path_plan_view *)actor)->frame.goal_target.point;
-		((s_actor_path_plan_view *)actor)->frame.destination_node = NONE;
-		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
+	case _goal_direct_point:
+		actor->destination = actor->goal_target;
+		actor->destination_node = NONE;
+		actor->destination_radius = 0.0f;
 		*direct = true;
 		break;
-	case 4:
+	case _goal_firing_position:
 	{
-		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.goal_target.reference);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(actor->firing_position_reference);
 		if (!target)
 			return false;
-		((s_actor_path_plan_view *)actor)->frame.destination = *(s_path_node_position *)target;
-		((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)target + 0x14);
-		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
+		actor->destination = *(s_path_node_position *)target;
+		actor->destination_node = target->sector_index;
+		actor->destination_radius = 0.0f;
 		break;
 	}
-	case 5:
+	case _goal_direct_firing_position:
 	{
-		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.goal_target.reference);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(actor->firing_position_reference);
 		if (!target)
 			return false;
-		((s_actor_path_plan_view *)actor)->frame.destination = *(s_path_node_position *)target;
-		((s_actor_path_plan_view *)actor)->frame.destination_node = NONE;
-		((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
+		actor->destination = *(s_path_node_position *)target;
+		actor->destination_node = NONE;
+		actor->destination_radius = 0.0f;
 		*direct = true;
 		break;
 	}
-	case 6:
+	case _goal_perch:
 	{
-		s_firing_position_definition_view *target = firing_position_resolve_reference(((s_actor_path_plan_view *)actor)->frame.goal_target.reference);
+		s_firing_position_definition_view *target = firing_position_resolve_reference(actor->firing_position_reference);
 		if (!target)
 			return false;
-		byte *movement = (byte *)character_movement_settings_get(actor->character_index);
+		s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 		if (!movement)
 			return false;
-		if (*movement & 0x10)
+		// Without perch movement the previous destination stays in effect.
+		if (movement->flags & k_movement_perch_flag)
 		{
-			((s_actor_path_plan_view *)actor)->frame.destination = *(s_path_node_position *)target;
-			((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)target + 0x14);
-			((s_actor_path_plan_view *)actor)->frame.destination_radius = 0.0f;
-			if (*movement & 0x20)
+			actor->destination = *(s_path_node_position *)target;
+			actor->destination_node = target->sector_index;
+			actor->destination_radius = 0.0f;
+			if (movement->flags & k_movement_flight_flag)
 				*direct = true;
-			else if (*route_mode == 0 && actor_can_approach_perch_directly(actor_index, ((s_actor_path_plan_view *)actor)->frame.goal_target.reference))
-				*route_mode = 2;
+			else if (*route_mode == _route_sectors && actor_can_approach_perch_directly(actor_index, actor->firing_position_reference))
+				*route_mode = _route_direct_perch;
 		}
 		break;
 	}
-	case 7:
+	case _goal_prop:
 	{
-		long prop_ref_index = ((s_actor_path_plan_view *)actor)->frame.goal_target.index;
+		long prop_ref_index = actor->goal_prop_ref_index;
 		s_prop_node_view *node = prop_node_get(prop_ref_index);
 		prop_update_path_location(prop_ref_index);
 		s_prop_state_view *state = prop_node_state(node);
-		if (*route_mode == 1)
+		// Flying actors aim for the torso. Ground actors need the prop's path location.
+		if (*route_mode == _route_flight)
 		{
-			((s_actor_path_plan_view *)actor)->frame.destination.point = *(point3f *)((byte *)state + 0x10);
-			((s_actor_path_plan_view *)actor)->frame.destination.output_index = NONE;
+			actor->destination.point = ((s_actor_object_observation *)state)->torso_marker_point;
+			actor->destination.output_index = NONE;
 		}
 		else
-			((s_actor_path_plan_view *)actor)->frame.destination = state->location;
-		((s_actor_path_plan_view *)actor)->frame.destination_node = *(long *)((byte *)state + 0x44);
-		((s_actor_path_plan_view *)actor)->frame.destination_radius = ((s_actor_path_plan_view *)actor)->frame.prop_radius;
+			actor->destination = state->location;
+		actor->destination_node = state->sector_index;
+		actor->destination_radius = actor->prop_radius;
 		break;
 	}
 	default:
@@ -449,9 +409,7 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 	return true;
 }
 
-/* Passengers lose their goal and return false. Stopping, having no goal or confirming arrival
-   with triple the usual radius can return true without a search. existing_search supplies an existing
-   search or is 0. Route modes 0, 1 and 2 use sectors, flight and a direct perch step respectively. */
+// Passengers give up their goals. Other actors may reuse a search or start one from their current position.
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long existing_search)
 {
@@ -464,14 +422,15 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 	else
 	{
 		s_actor_view *actor = actor_get(actor_index);
-		if (*((byte *)actor + 0x480))
+		// Stopping and confirming an earlier arrival need no new path.
+		if (actor->stop_moving_flag)
 			result = true;
-		else if (actor->route_status == 2 && actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * 3.0f))
+		else if (actor->route_status == k_route_arrived && actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * k_arrival_recheck_scale))
 		{
 			actor_on_path_arrival(actor_index, false);
 			result = true;
 		}
-		else if (actor->goal_type == 0 || actor->goal_type == 1)
+		else if (actor->goal_type == _goal_none || actor->goal_type == _goal_hold_position)
 		{
 			actor_reset_movement_goal(actor_index);
 			result = true;
@@ -484,20 +443,22 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 				/* A perched unit that can take off switches to flight. */
 				if (unit_action_get_pose_mode(actor->unit_index).value == _unit_pose_perch)
 				{
-					byte *properties = (byte *)character_general_settings_get(actor->character_index);
-					byte *movement = (byte *)character_movement_settings_get(actor->character_index);
-					if (properties && !(*properties & 2) && movement && (*movement & 0x20))
-						route_mode = 1;
+					byte *general_flags = (byte *)character_general_settings_get(actor->character_index);
+					s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
+					if (general_flags && !(*general_flags & k_character_flying_flag) && movement && (movement->flags & k_movement_flight_flag))
+						route_mode = _route_flight;
 				}
 			}
+
+			// Discard the old path and obstacle before resolving the new goal.
 			{
 				s_actor_view *reset = actor_get(actor_index);
 				reset->has_valid_path = false;
 				reset->blocking_object_index = NONE;
 				reset->obstacle_action = NONE;
 			}
-			actor->route_status = 0;
-			*((bool *)actor + 0x5d2) = false;
+			actor->route_status = k_route_none;
+			actor->has_reached_waypoint = false;
 			s_path_search_state *path = (s_path_search_state *)existing_search;
 			bool direct = false;
 			if (!goal_from_target_kind(actor_index, actor, &route_mode, &direct))
@@ -506,16 +467,17 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 			}
 			else
 			{
+				// A ground route needs a sector unless a radius lets it stop short.
 				if (direct)
-					route_mode = 1;
+					route_mode = _route_flight;
 				long route = route_mode;
 				bool valid;
-				if (route != 0)
-					valid = route > 0 && route <= 2;
-				else if (((s_actor_path_plan_view *)actor)->frame.destination_radius != 0.0f)
+				if (route != _route_sectors)
+					valid = route > _route_sectors && route <= _route_direct_perch;
+				else if (actor->destination_radius != 0.0f)
 					valid = true;
 				else
-					valid = ((s_actor_path_plan_view *)actor)->frame.destination_node != NONE;
+					valid = actor->destination_node != NONE;
 				if (!valid)
 				{
 					route_found = false;
@@ -524,34 +486,37 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 				{
 					switch (route)
 					{
-					case 2:
-						route_found = actor_build_direct_perch_path(actor_index, ((s_actor_path_plan_view *)actor)->frame.goal_target.reference, (s_actor_move_request *)((byte *)actor + 0x50c));
+					case _route_direct_perch:
+						// A clear approach needs only the final perch step.
+						route_found = actor_build_direct_perch_path(actor_index, actor->firing_position_reference, (s_actor_move_request *)&actor->has_valid_path);
 						break;
-					case 1:
+					case _route_flight:
 					{
+						// Pass the firing position or target root to the flight search.
 						s_reference reference = g_firing_position_none;
 						long root_index = NONE;
-						if (((s_actor_path_plan_view *)actor)->frame.goal_type == 4 || ((s_actor_path_plan_view *)actor)->frame.goal_type == 5 || ((s_actor_path_plan_view *)actor)->frame.goal_type == 6)
-							reference = ((s_actor_path_plan_view *)actor)->frame.goal_target.reference;
-						else if (((s_actor_path_plan_view *)actor)->frame.goal_type == 7)
-							root_index = object_get_root(prop_node_get(((s_actor_path_plan_view *)actor)->frame.goal_target.index)->object_index);
-						if (((s_actor_path_plan_view *)actor)->frame.target_object_index != NONE)
-							root_index = ((s_actor_path_plan_view *)actor)->frame.target_object_index;
+						if (actor->goal_type == _goal_firing_position || actor->goal_type == _goal_direct_firing_position || actor->goal_type == _goal_perch)
+							reference = actor->firing_position_reference;
+						else if (actor->goal_type == _goal_prop)
+							root_index = object_get_root(prop_node_get(actor->goal_prop_ref_index)->object_index);
+						if (actor->target_object_index != NONE)
+							root_index = actor->target_object_index;
 						point3f position;
 						if (actor->vehicle_index != NONE)
-						ai_object_get_position(actor->vehicle_index, &position);
-					else
-						ai_object_get_position(actor->unit_index, &position);
-						s_flight_reachability_cache *context = path ? (s_flight_reachability_cache *)((byte *)path + 0x140d4) : NULL;
-						route_found = path_build_flight_route((s_actor_flight_request *)&((s_actor_path_plan_view *)actor)->frame, actor_index, &position, &((s_actor_path_plan_view *)actor)->frame.destination,
-							reference, context, root_index, (s_flight_path_result *)((byte *)actor + 0x50c));
+							ai_object_get_position(actor->vehicle_index, &position);
+						else
+							ai_object_get_position(actor->unit_index, &position);
+						s_flight_reachability_cache *context = path ? (s_flight_reachability_cache *)path->flight_points : NULL;
+						route_found = path_build_flight_route((s_actor_flight_request *)&actor->goal_type, actor_index, &position, &actor->destination,
+							reference, context, root_index, (s_flight_path_result *)&actor->has_valid_path);
 						break;
 					}
-					case 0:
+					case _route_sectors:
+						// An existing sector search only needs the destination and final route.
 						if (path)
 						{
-							path_set_destination(path, &((s_actor_path_plan_view *)actor)->frame.destination, ((s_actor_path_plan_view *)actor)->frame.destination_node, ((s_actor_path_plan_view *)actor)->frame.destination_radius);
-							route_found = path_finalize_actor_route(actor_index, path, (s_path_result_view *)((byte *)actor + 0x50c));
+							path_set_destination(path, &actor->destination, actor->destination_node, actor->destination_radius);
+							route_found = path_finalize_actor_route(actor_index, path, (s_path_result_view *)&actor->has_valid_path);
 						}
 						else
 						{
@@ -560,23 +525,25 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							route_found = false;
 							actor_initialize_path_source(actor_index, &source);
 							/* Ignore the target object and avoid unattached hazards. */
-							if (((s_actor_path_plan_view *)actor)->frame.target_object_index != NONE)
-								source.ignored_object_index = ((s_actor_path_plan_view *)actor)->frame.target_object_index;
-							if (actor->hazard_type > 0 && !actor->is_hazard_attached)
-								path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, 10.0f, true);
+							if (actor->target_object_index != NONE)
+								source.ignored_object_index = actor->target_object_index;
+							if (actor->hazard_type > _hazard_none && !actor->is_hazard_attached)
+								path_source_configure_influence(&source, &actor->hazard_position, actor->hazard_radius, actor->hazard_object_index, k_hazard_avoidance_weight, true);
+
+							// Run a fresh search and retain its link exclusions on failure.
 							actor_build_path_settings(actor_index, &settings);
 							byte *buffer = ai_scratch_buffer_get();
 							s_path_search_state *state = (s_path_search_state *)buffer;
-							path_search_initialize(state, (s_path_location *)((byte *)actor + 0x5b4), &settings, &source, 0);
-							path_set_destination(state, &((s_actor_path_plan_view *)actor)->frame.destination, ((s_actor_path_plan_view *)actor)->frame.destination_node, ((s_actor_path_plan_view *)actor)->frame.destination_radius);
+							path_search_initialize(state, (s_path_location *)&actor->path_exclusion_mask, &settings, &source, 0);
+							path_set_destination(state, &actor->destination, actor->destination_node, actor->destination_radius);
 							if (path_search_run(buffer))
 							{
-								route_found = path_finalize_actor_route(actor_index, state, (s_path_result_view *)((byte *)actor + 0x50c));
-								if (!route_found && actor->is_goal_obstructed[0] && ((s_actor_path_plan_view *)actor)->frame.goal_type == 4)
-									actor_remember_firing_position(actor_index, ((s_actor_path_plan_view *)actor)->frame.goal_target.reference, false);
+								route_found = path_finalize_actor_route(actor_index, state, (s_path_result_view *)&actor->has_valid_path);
+								if (!route_found && actor->is_goal_obstructed[0] && actor->goal_type == _goal_firing_position)
+									actor_remember_firing_position(actor_index, actor->firing_position_reference, false);
 							}
 							else
-								*(s_path_location *)((byte *)actor + 0x5b4) = *(s_path_location *)(buffer + 0x70);
+								*(s_path_location *)&actor->path_exclusion_mask = ((s_path_search_state *)buffer)->location;
 							ai_scratch_buffer_release(buffer);
 						}
 						break;
@@ -587,9 +554,11 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 					actor->has_attempted_path_search = true;
 				}
 			}
+
+			// Only a usable route clears the isolated search count.
 			if (route_found)
 			{
-				actor->route_status = 1;
+				actor->route_status = k_route_following;
 				actor->isolated_search_count = 0;
 			}
 			else

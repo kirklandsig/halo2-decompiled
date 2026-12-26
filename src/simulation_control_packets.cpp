@@ -35,7 +35,6 @@ enum
 {
 	_replicate_fire_request = 1,
 	_replicate_charge = 2,
-	_weapon_projectile_local = 1,
 	k_trigger_requesting_fire = 0x20,
 	k_barrel_unreported_dry_fire = 0x80,
 	k_barrel_clear_unreported_dry_fire = 0xff7f,
@@ -153,17 +152,6 @@ return_validity:
 	return valid;
 }
 
-// The barrel tag determines whether a fire request needs a separate shot event.
-struct s_control_barrel_definition
-{
-	byte flags_low;
-	byte unknown01[0x34 - 1];
-	short projectile_mode;
-	byte unknown36[0xec - 0x36];
-};
-CHECK_OFFSET(s_control_barrel_definition, projectile_mode, 0x34);
-CHECK_SIZE(s_control_barrel_definition, 0xec);
-
 // Each hand has two trigger flags for held or charging weapons. The packet reports a dry fire
 // once per hand, even if both triggers share a barrel.
 // @retail 0x82d20
@@ -234,7 +222,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 						// The receiving machine fires these projectiles locally without a shot event.
 						if ((trigger_state->flags_low & k_trigger_requesting_fire) && trigger->barrel_index != NONE &&
 							((s_control_barrel_definition *)definition->barrels)[trigger->barrel_index].projectile_mode
-								== _weapon_projectile_local)
+								== _control_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
 #if GAME_BUILD

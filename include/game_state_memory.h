@@ -6,6 +6,15 @@
 #define GAME_STATE_MEMORY_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+enum
+{
+	k_checkpoint_slot_count = 2,
+	k_game_state_cpu_bytes = 0x3be000,
+	k_game_state_video_bytes = 0x40000,
+	k_game_state_size = k_game_state_cpu_bytes + k_game_state_video_bytes
+};
 
 /* the header at the start of the game state (0x1288 bytes) */
 struct s_arena_header
@@ -21,6 +30,9 @@ struct s_arena_header
 	byte unknown124a[0x1288 - 0x124a];
 };
 
+CHECK_SIZE(s_arena_header, 0x1288);
+CHECK_OFFSET(s_arena_header, loaded_level_part, 0x1248);
+
 /* The globals of the game state (game_state_globals, 0x2540 bytes): the two saves and the allocator. */
 struct s_game_state_globals
 {
@@ -30,7 +42,7 @@ struct s_game_state_globals
 	bool has_previous_save;
 	short slot;                        /* The fifth quick revert switches the selected slot (0 or 1). */
 	short unknown6;
-	s_arena_header saved_headers[2];   /* the header of the save in each slot */
+	s_arena_header saved_headers[k_checkpoint_slot_count];   /* the header of the save in each slot */
 	dword time;                        /* the game time of the last save, in ticks */
 	short counter;                     /* the quick reverts to that save (game_state_count_quick_reverts) */
 	byte *base_address;

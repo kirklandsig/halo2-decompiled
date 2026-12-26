@@ -7,7 +7,6 @@
 
 enum
 {
-	_game_state_campaign = 1,
 	k_campaign_map_path_length = 256
 };
 

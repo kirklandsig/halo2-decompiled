@@ -58,10 +58,8 @@
 
 enum
 {
-	_goal_direct_point = 3,
 	k_movement_suppress_aim_flag = 2,
 	k_movement_jump_to_goal_flag = 8,
-	k_movement_flight_flag = 0x20,
 	k_resume_flight_from_perch_flag = 2,
 	k_obstacle_transition_mask = 0x1803,
 	k_leap_marker_mask = 0xe0,

@@ -4,6 +4,20 @@
 #define SIMULATION_CONTROL_PACKETS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
+
+enum { _control_projectile_local = 1 };
+
+// The barrel tag determines whether a fire request needs a separate shot event.
+struct s_control_barrel_definition
+{
+	union { dword flags; byte flags_low; };
+	byte unknown04[0x34 - 4];
+	short projectile_mode;
+	byte unknown36[0xec - 0x36];
+};
+CHECK_OFFSET(s_control_barrel_definition, projectile_mode, 0x34);
+CHECK_SIZE(s_control_barrel_definition, 0xec);
 
 struct s_player_object_motion;
 struct s_object_relevance_source;

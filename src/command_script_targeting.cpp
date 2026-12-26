@@ -5,6 +5,7 @@
 
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "actor_movement.h"
 #include "x87_round.h"
 #include "globals.h"
 #include "command_scripts.h"
@@ -56,13 +57,6 @@ enum
 {
 	k_command_script_animation_mode_count = 7,
 	k_command_script_formation_count = 6
-};
-
-// Steering modes read from s_actor_vehicle_speed_view::steering_mode (actor_lifecycle.cpp).
-enum
-{
-	_actor_steer_strafing_vehicle = 3,
-	_actor_steer_by_arc = 5
 };
 
 /* Starts following the nearest player within the acquisition radius and resumes the script on finding one. */

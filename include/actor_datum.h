@@ -39,8 +39,10 @@ enum
 {
 	_activity_inactive = 0,
 	_activity_low = 1,
+	_activity_default_stance = 2,
 	_activity_intermediate = 3,
-	_activity_alert = 4
+	_activity_alert = 4,
+	_activity_retreat = 5
 };
 
 enum
@@ -377,7 +379,7 @@ struct s_actor_view
 		byte steering_overrides[8];
 		struct { bool ignores_obstacles; byte unknown479[3]; real turn_scale; };
 	};
-	bool should_stop_moving;
+	union { bool should_stop_moving; byte stop_moving_flag; };
 	byte should_weave;
 	bool can_flight_boost;
 	bool uses_half_throttle;
@@ -413,8 +415,9 @@ struct s_actor_view
 	union
 	{
 		s_path_node_position goal_target;
-		long goal_object_index;
-		struct { word unknown4b8; word goal_object_salt; };
+		s_reference firing_position_reference;
+		long goal_prop_ref_index;
+		struct { word unknown4b8; word goal_position_block_or_type; };
 	};
 	long goal_sector_index;
 	real arrival_radius_override;
@@ -425,9 +428,11 @@ struct s_actor_view
 	vector3f goal_facing;
 	long target_object_index;
 	bool is_cover_goal;
-	byte unknown4e9[0x4fc - 0x4e9];
+	byte unknown4e9[0x4ec - 0x4e9];
+	// The goal resolves to this destination before the search builds the path.
+	s_path_node_position destination;
 	long destination_node;
-	byte unknown500[4];
+	real destination_radius;
 	short route_status;
 	bool has_attempted_path_search;
 	byte unknown507[0x50c - 0x507];
@@ -787,12 +792,16 @@ CHECK_OFFSET(s_actor_view, horizontal_jump_speed, 0x470);
 CHECK_OFFSET(s_actor_view, vertical_jump_speed, 0x474);
 CHECK_OFFSET(s_actor_view, ignores_obstacles, 0x478);
 CHECK_OFFSET(s_actor_view, turn_scale, 0x47c);
+CHECK_OFFSET(s_actor_view, stop_moving_flag, 0x480);
 CHECK_OFFSET(s_actor_view, allows_idle_animation, 0x484);
 CHECK_OFFSET(s_actor_view, allows_moving_idle_animation, 0x485);
-CHECK_OFFSET(s_actor_view, goal_object_index, 0x4b8);
-CHECK_OFFSET(s_actor_view, goal_object_salt, 0x4ba);
+CHECK_OFFSET(s_actor_view, goal_prop_ref_index, 0x4b8);
+CHECK_OFFSET(s_actor_view, goal_position_block_or_type, 0x4ba);
 CHECK_OFFSET(s_actor_view, has_facing_override, 0x4d5);
 CHECK_OFFSET(s_actor_view, goal_facing, 0x4d8);
+CHECK_OFFSET(s_actor_view, firing_position_reference, 0x4b8);
+CHECK_OFFSET(s_actor_view, destination, 0x4ec);
+CHECK_OFFSET(s_actor_view, destination_radius, 0x500);
 CHECK_OFFSET(s_actor_view, destination_node, 0x4fc);
 CHECK_OFFSET(s_actor_view, has_valid_path, 0x50c);
 CHECK_OFFSET(s_actor_view, path_entries, 0x53c);

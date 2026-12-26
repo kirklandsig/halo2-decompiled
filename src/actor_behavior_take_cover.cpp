@@ -61,13 +61,11 @@ enum
 	_vehicle_trick_roll_left = 1,
 	_vehicle_trick_roll_right = 2,
 	k_cover_object_capacity = 20,
-	k_cover_marker_capacity = 32,
 	k_marker_word_shift = 5,
 	k_marker_bit_mask = 31,
 	k_search_collidable_objects = 1,
 	k_object_has_cover_flag = 4,
-	_dynamic_firing_points_cover = 1,
-	k_invalid_sector_index = 0xffff
+	_dynamic_firing_points_cover = 1
 };
 
 #define k_peek_duration_scale_seconds 2.0f

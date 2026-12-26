@@ -18,6 +18,24 @@ struct s_character_block
 };
 CHECK_SIZE(s_character_block, 8);
 
+// The general settings can mark a character as flying regardless of its current physics mode.
+enum { k_character_flying_flag = 2 };
+
+// The path search uses radius for clearance and arrival_radius to stop at the goal.
+struct s_character_movement_view
+{
+	byte flags;
+	byte unknown01[3];
+	real radius;
+	real arrival_radius;
+	byte unknown0c[0x1a - 0xc];
+	short jump_height_class;
+};
+CHECK_SIZE(s_character_movement_view, 0x1c);
+CHECK_OFFSET(s_character_movement_view, radius, 4);
+CHECK_OFFSET(s_character_movement_view, arrival_radius, 8);
+CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
+
 /* The limits for difficulty 3 also enter the average for difficulty 2. Times are in seconds. */
 struct s_character_vitality_settings
 {
