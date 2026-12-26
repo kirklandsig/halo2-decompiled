@@ -2,14 +2,10 @@
    the close. Each other subject has a file of its own (window_parts.h names them),
    and README.md says what a player sees of all of it.
 
-   The graphics device hands each presented frame to port_window_present (window.h).
-   With HALO2_PORT_WINDOW=1 the first one opens a window of the frame's size times
-   HALO2_PORT_WINDOW_SCALE through the system's backend (window_backend.h):
-   window_library.c on Linux, window_system.c on Windows. Without the setting nothing
-   is loaded and the call returns at once. With no library or no display one line of
-   the log says so, and the run goes on without a window. The file of
-   HALO2_PORT_WINDOW_STATE_FILE tells a script that runs the game which of the two it
-   was (port_window_state_write).
+   The graphics device hands each presented frame to port_window_present (window.h). The
+   first one opens the window through the system's backend (window_backend.h):
+   window_library.c on Linux, window_system.c on Windows. With no library or no display
+   one line of the log says so, and the run goes on without a window.
 
    Threads. The backends' calls are made on the thread that presents, since the window
    belongs to it. A read of the game's on that thread takes the waiting events first; on
@@ -37,6 +33,10 @@ extern __typeof__(port_host_player_no_window) port_host_player_no_window __attri
 #define PORT_WINDOW_ANSWER_EVERY 0.050
 /* the largest window that the frames' size and the scale give, each way (pixels) */
 #define PORT_WINDOW_LARGEST 8192
+/* the largest scale that can be asked for or chosen */
+#define PORT_WINDOW_SCALE_MOST 16
+/* so many of the last notes are known again */
+#define PORT_WINDOW_NOTES 32
 
 /* ---- settings ---- */
 
@@ -62,22 +62,21 @@ int port_window_setting_is_on(const char *name, const char *otherwise)
 
 static pthread_mutex_t port_window_note_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* Each different text once. The last ones are kept and not the first: a map can bring any
+   number of its own, and a text said for each frame must still be known after them */
 void port_window_note(const char *text)
 {
-	/* each different text once. The last 32 are kept: a map can bring any
-	   number of its own, and a text said for each frame must still be known
-	   after them */
-	static char *said[32];
+	static char *said[PORT_WINDOW_NOTES];
 	static unsigned count;
 	unsigned i;
 	int again = 0;
 	pthread_mutex_lock(&port_window_note_lock);
-	for (i = 0; i < 32 && said[i]; i++)
+	for (i = 0; i < PORT_WINDOW_NOTES && said[i]; i++)
 		again |= strcmp(said[i], text) == 0;
 	if (!again)
 	{
-		free(said[count % 32]);
-		said[count++ % 32] = strdup(text);
+		free(said[count % PORT_WINDOW_NOTES]);
+		said[count++ % PORT_WINDOW_NOTES] = strdup(text);
 	}
 	pthread_mutex_unlock(&port_window_note_lock);
 	if (!again)
@@ -119,11 +118,12 @@ static struct
 	   its neighbours, window.h) */
 	int asked, wanted, state;
 	const struct port_window_backend *backend;
-	port_window_thread thread; /* that presents */
+	port_window_thread thread; /* the one that presents */
 	char describe[96];         /* the backend's words for the way it draws */
 	double opened_at;
-	/* the window's size in frames, or the largest that fits (auto): the first frame's
-	   size while the window opens, and the free room the backend told (0: not known) */
+	/* the window's size in frames, and whether it is to be the largest that fits (auto).
+	   For the opening: the first frame's size, and the free room the backend told (0: not
+	   known) */
 	unsigned scale;
 	int scale_auto;
 	unsigned opening_width, opening_height, free_width, free_height;
@@ -144,9 +144,9 @@ static struct
 	int hidden_at_close;
 } port_window;
 
-/* 1 while the window is open, set and cleared with the state (under the lock) and read by
-   port_window_answer before anything else, so that with no window (off, failed, closed) an
-   answer costs one load: no clock read and no lock */
+/* 1 while the window is open: set and cleared with the state, under the lock, and read by
+   port_window_answer without it. So with no window (off, failed, closed) an answer costs one
+   load, no clock read and no lock */
 static int port_window_answerable;
 
 double port_window_clock(void)
@@ -208,8 +208,9 @@ void port_window_on_switch(void)
 
    A frame's events are left to the game's next read when a read took them since the last
    frame and the system's queue holds nothing now: the pump would take nothing, and the
-   read's own taking comes within the next frame (docs/scripts_and_counts.md, "Where the events' time
-   goes"). The mouse's speed is measured all the same, so every read's answer is the same */
+   read's own taking comes within the next frame (docs/scripts_and_counts.md, "Where the
+   events' time goes"). The mouse's speed is measured all the same, so every read's answer
+   is the same */
 static void port_window_events(int source)
 {
 	int pump = 1;
@@ -288,16 +289,14 @@ void port_window_on_loop(int begins)
 
 /* ---- the close ---- */
 
-/* The window closed: the run ends as Ctrl+C ends it, through the runtime's
-   port_host_interrupt (host_faults.h). On Linux that is the interrupt signal, with its
-   default action while the port sets no handler for it (port/link/start.cpp,
-   port/runtime/docs/crashes.md), or the program's own handler if it sets one (the call then
-   returns); on Windows the start-up's Ctrl+C way (exit on a thread of its own, the status
-   the system's default gives, the exit-time functions run while the game's threads go on).
-   Since the program may so go on for a while after the close, the window is done with
-   first: the mouse let go, the window hidden at once, and its gamepad left plugged in with
-   nothing held, which the game reads until the end, since no event is taken and no frame
-   shown after the close */
+/* The window closed: the run ends as Ctrl+C ends it, by the runtime's port_host_interrupt
+   (host_faults.h). On Linux that is the interrupt signal, whose default action ends the
+   program at once, as neither the port nor the window library sets a handler for it. On
+   Windows the program exits on a thread of its own while the game's threads go on.
+
+   So the program may live for a while yet, and the window is done with first: the mouse let
+   go, the window hidden, and its gamepad left plugged in with nothing held, for the game's
+   reads until the end. No event is taken and no frame shown after the close */
 void port_window_end(void)
 {
 	int hidden, closed;
@@ -322,11 +321,10 @@ void port_window_end(void)
 	port_host_interrupt();
 }
 
-/* the player's close (the title bar's cross, Alt and F4, the desktop's
-   menu): a campaign level is left first, which saves it, and so is a
-   session with other machines, so that they are told (window_room.c,
-   docs/closing.md "Closed in a campaign level"); a second close, and one anywhere
-   else, ends the run at once */
+/* The player's close (the title bar's cross, Alt and F4, the desktop's menu). A campaign
+   level is left first, which saves it, and so is a session with other machines, so that they
+   are told (window_room.c; docs/closing.md, "Closed in a campaign level"). A second close,
+   and one anywhere else, ends the run at once */
 void port_window_on_close(void)
 {
 	if (!port_window_close_waits(port_window_clock()))
@@ -360,7 +358,7 @@ static void port_window_ask_scale(void)
 	if (value && !port_window.scale_auto)
 	{
 		const long scale = strtol(value, &end, 10);
-		if (*end || scale < 1 || scale > 16)
+		if (*end || scale < 1 || scale > PORT_WINDOW_SCALE_MOST)
 			port_window_note("HALO2_PORT_WINDOW_SCALE is not auto or a whole number from 1 to 16; the scale is 1");
 		else
 			port_window.scale = (unsigned)scale;
@@ -374,7 +372,7 @@ static void port_window_ask(void)
 	if (port_window.asked)
 		return;
 	port_window.asked = 1;
-#ifdef __ANDROID__
+#ifdef __ANDROID__ /* on unless it is told off (README.md) */
 	port_window.wanted = !wanted || strcmp(wanted, "0") != 0;
 #else
 	port_window.wanted = wanted && strcmp(wanted, "1") == 0;
@@ -399,8 +397,8 @@ int PORT_WINDOW_CALL port_window_wanted(void)
 	return wanted;
 }
 
-/* the largest scale up to the one asked for that keeps the window's
-   natural size for this frame within PORT_WINDOW_LARGEST pixels each way */
+/* the scale made smaller until the window's natural size for this frame is within
+   PORT_WINDOW_LARGEST pixels each way */
 static void port_window_limit_scale(unsigned width, unsigned height)
 {
 	unsigned window_width, window_height;
@@ -413,10 +411,8 @@ static void port_window_limit_scale(unsigned width, unsigned height)
 	}
 }
 
-/* the window's first size (a backend's open asks, with the display's
-   free room): the first frame's size times the scale; with auto, the
-   largest scale up to 16 whose window fits the free room (1 when the room
-   is not known) */
+/* The window's first size: the first frame's size times the scale. With auto that is the
+   largest one whose window fits the display's free room (1 when the room is not known) */
 void port_window_first_size(unsigned free_width, unsigned free_height, unsigned *width, unsigned *height)
 {
 	unsigned frame_width = port_window.opening_width, frame_height = port_window.opening_height;
@@ -424,7 +420,7 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 	port_window.free_height = free_height;
 	if (port_window.scale_auto)
 	{
-		port_window.scale = free_width && free_height ? 16 : 1;
+		port_window.scale = free_width && free_height ? PORT_WINDOW_SCALE_MOST : 1;
 		port_window_limit_scale(frame_width, frame_height);
 		for (;;)
 		{
@@ -438,12 +434,10 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 	port_window_natural_size(frame_width, frame_height, port_window.scale, width, height);
 }
 
-/* the window's state at its opening, for a script that runs the game and
-   cannot read its standard error while it runs (HALO2_PORT_WINDOW_STATE_FILE,
-   which demo.py sets: docs/demo.md, "Whether the window opened"): one line,
-   "open: " and the opening line's words, or "none: " and why there is no
-   window. Written once, at the first frame, whether the window opened or
-   not; with the window off (no HALO2_PORT_WINDOW=1) never */
+/* The window's state at the first frame, for a script that runs the game and cannot read
+   its standard error meanwhile: the file that HALO2_PORT_WINDOW_STATE_FILE names, which
+   demo.py sets (docs/demo.md, "Whether the window opened"). It gets one line, "open: " and
+   the opening line's words, or "none: " and why there is no window */
 static void port_window_state_write(const char *kind, const char *text)
 {
 	const char *name = port_window_setting("HALO2_PORT_WINDOW_STATE_FILE");
@@ -485,9 +479,8 @@ static int port_window_open_backend(char *why, size_t room)
 	return 0;
 }
 
-/* there is no window, or none that anybody sees: the script that reads the
-   state is told so, and the player, and where nobody could see the game it ends
-   here (host_player.h) */
+/* there is no window, or none that anybody sees: the script that reads the state is told so,
+   and the player. Where nobody could see the game it ends here (host_player.h) */
 static void port_window_no_window(const char *why)
 {
 	port_window_state_write("none", why);
@@ -510,8 +503,7 @@ static void port_window_opening_line(char *text, size_t size)
 		snprintf(room, sizeof(room), ", as the display's free room is not known");
 	if (strcmp(port_window_filter_name(), "nearest") != 0)
 		snprintf(filter, sizeof(filter), ", filter %s", port_window_filter_name());
-	/* the wait for the display's refresh, when the backend's drawing has it
-	   (asked for and not had: the backend said why) */
+	/* (asked for and not had: the backend said why) */
 	if (port_window.refresh_wait && port_window.refresh_hertz)
 		snprintf(refresh, sizeof(refresh), ", waiting for the display's refresh (%d Hz)", port_window.refresh_hertz);
 	else if (port_window.refresh_wait)
@@ -523,8 +515,7 @@ static void port_window_opening_line(char *text, size_t size)
 #endif
 }
 
-/* the window opened for frames of this size, and all that belongs to it; 0 when
-   there is none */
+/* the window opened for frames of this size, and all that belongs to it: whether there is one */
 static int port_window_open(unsigned width, unsigned height)
 {
 	char why[200], text[480];
@@ -591,9 +582,9 @@ static int port_window_begin(unsigned width, unsigned height)
 	return 1;
 }
 
-/* a frame of another size than the last: the window follows while it still has
-   the size the frames gave it, not after the player gave it another, nor in full
-   screen (the picture is fitted there instead) */
+/* a frame of another size than the last: the window follows while it still has the size the
+   frames gave it, not after the player gave it another, nor in full screen (the picture is
+   fitted there instead) */
 static void port_window_follow(unsigned width, unsigned height)
 {
 	unsigned old_width, old_height, new_width, new_height, now_width = 0, now_height = 0;
@@ -606,9 +597,8 @@ static void port_window_follow(unsigned width, unsigned height)
 		if (new_width != old_width || new_height != old_height)
 			port_window.backend->resize(new_width, new_height);
 	}
-	/* a window with no inside now (minimised on Windows) cannot say whether the
-	   size it had was the frames': asked again at the next frame, until it is
-	   shown */
+	/* a window with no inside now (minimised on Windows) cannot say whether the size it had
+	   was the frames': it is asked again at each frame until it is shown */
 	if (port_window.fullscreen || (now_width && now_height))
 	{
 		pthread_mutex_lock(&port_window_lock);

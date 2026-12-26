@@ -34,10 +34,11 @@ static void mode_vsync()
 	TEST_CHECK("vsync", waits ? "the window's drawing waits for the display's refresh" :
 		"the window's drawing does not wait for the display's refresh", status.refresh_wait == (waits ? 1 : 0));
 	/* the rate the library gives for the window's display, asked here
-	   apart from the window's code (0 where it knows none) */
+	   apart from the window's code (0 where it knows none). The tests'
+	   drivers have one display, whose mode nothing changes */
 	library_mode display;
 	test_fill(&display, 0, sizeof(display));
-	int rate = g_window_mode && g_window_mode(test_window(), &display) == 0 && display.rate > 0 &&
+	int rate = g_desktop_mode && g_desktop_mode(0, &display) == 0 && display.rate > 0 &&
 		display.rate < 1000 ? display.rate : 0;
 	printf("NOTE vsync: the library gives the window's display a refresh rate of %d Hz (0: none)\n", rate);
 	TEST_CHECK("vsync", "the refresh rate the window tells is the library's for the window's display, and only "

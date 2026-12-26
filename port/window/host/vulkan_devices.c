@@ -1,23 +1,20 @@
-/* port/window/host/vulkan_devices.c: a small program of demo.py's that
-   lists the graphics devices the host's Vulkan loader gives a 32-bit
-   program, so a player hears before the build what will draw the game
-   (docs/demo.md, "Which graphics card draws").
+/* port/window/host/vulkan_devices.c: lists the graphics devices that a 32-bit
+   program gets on this PC. demo.py builds and runs it before the game, so a
+   player hears what will draw the picture (docs/demo.md, "Which graphics card
+   draws"). The game is a 32-bit program, and many 64-bit desktops lack the
+   32-bit form of their card's driver: only a program of the same kind can tell.
+   It draws nothing, opens no window and is no part of the game.
 
-   The game is a 32-bit x86 program: it gets its Vulkan drivers in their
-   32-bit form, which many 64-bit desktops lack for their graphics card,
-   and then a software driver, or none, is what is left. Only a program of
-   the same kind can ask, so demo.py builds this one with the port's clang
-   command for the 32-bit Linux host and runs it in the run's own
-   environment. It loads the loader's library as the graphics device does
-   (port/graphics/graphics_vulkan.c), makes an instance, and prints a line
-   for each device in the loader's order: "device", its place, its type's
-   number (the specification's: 1 a card in the processor's package, 2 a
-   card of its own, 3 a virtual machine's, 4 the processor, 0 another
-   kind) and its name, with tabs between them. Without a device it prints
-   one line, "none" and why. It draws nothing, opens no window and makes
-   no device. The link leaves it out of the game (a folder of its own).
+   usage: vulkan_devices [the loader's library]
 
-   usage: vulkan_devices [the loader's library] */
+   It prints a line for each device in the loader's order, with tabs between the
+   words:
+
+       device  PLACE  TYPE  NAME
+
+   TYPE is the specification's number: 1 a card in the processor's package, 2 a
+   card of its own, 3 a virtual machine's, 4 the processor, 0 another kind. With
+   no device it prints one line, "none" and why. */
 
 #include <dlfcn.h>
 #include <stdio.h>
@@ -25,8 +22,9 @@
 
 #include "../../graphics/vulkan_api.h"
 
-#define MOST_DEVICES 16         /* the most the graphics device looks at */
+#define MOST_DEVICES 16 /* the most the graphics device looks at (port/graphics/graphics_vulkan.c) */
 
+/* the line for no device, and the program's exit status then */
 static int none(const char *why)
 {
 	printf("none\t%s\n", why);
@@ -50,6 +48,7 @@ int main(int count, char **words)
 	char text[160];
 	VkResult result;
 
+	/* the loader, as the graphics device takes it */
 	if (!library)
 		return none("the host has no Vulkan loader a 32-bit program can load");
 	*(void **)&create = dlsym(library, "vkCreateInstance");
@@ -57,6 +56,8 @@ int main(int count, char **words)
 	*(void **)&properties_of = dlsym(library, "vkGetPhysicalDeviceProperties");
 	if (!create || !list || !properties_of)
 		return none("the Vulkan loader lacks a call the game needs");
+
+	/* an instance, which needs a driver */
 	memset(&application, 0, sizeof(application));
 	application.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
 	application.pApplicationName = "halo2-port";
@@ -71,13 +72,17 @@ int main(int count, char **words)
 			(long)result);
 		return none(text);
 	}
+
+	/* its devices. With more than MOST_DEVICES the second call has a warning, a
+	   number above 0, and the first of them: no error, in the graphics device too */
 	if (list(instance, &devices_count, NULL) != VK_SUCCESS || devices_count == 0)
 		return none("the Vulkan drivers a 32-bit program can load give no device");
 	if (devices_count > MOST_DEVICES)
 		devices_count = MOST_DEVICES;
-	/* a list cut short is not an error, as in the graphics device */
 	if (list(instance, &devices_count, devices) < 0 || devices_count == 0)
 		return none("the Vulkan devices could not be listed");
+
+	/* a line for each; a tab or a line's end within a name would break it */
 	for (i = 0; i < devices_count; i++)
 	{
 		memset(&properties, 0, sizeof(properties));
@@ -88,7 +93,7 @@ int main(int count, char **words)
 				properties.deviceName[at] = ' ';
 		printf("device\t%lu\t%lu\t%s\n", (unsigned long)i, (unsigned long)properties.deviceType, properties.deviceName);
 	}
-	/* the instance is left to the program's end: a driver's own fault in
-	   taking it down would lose nothing but this list's exit status */
+	/* the instance goes with the program: a driver that faults as it is taken
+	   down would spoil the exit status of a list that is right */
 	return 0;
 }

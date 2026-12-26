@@ -6,7 +6,7 @@
 
 #include "mouse_look.cpp"
 
-static s_mouse_look_player g_test_player;
+static s_player_datum g_test_player;
 static s_record_pool g_test_pool;
 static s_player_control_globals_view g_test_control;
 static s_game_time_globals g_test_time;
@@ -46,7 +46,7 @@ void aim_test_stun(real amount, real most)
 void aim_test_player(long port)
 {
 	memset(&g_test_player, 0, sizeof(g_test_player));
-	g_test_player.gamepad_index = port;
+	g_test_player.controller_index = port;
 	g_test_pool.data = (byte *)&g_test_player;
 	memset(&g_test_control, 0, sizeof(g_test_control));
 	g_test_control.entries[0].desired_zoom_level = NONE;

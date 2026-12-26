@@ -1,8 +1,8 @@
-/* port/window/window_counts.c: what the window did and what that cost, added up by part
-   (docs/scripts_and_counts.md, "The window's own cost"), so that a measurement of the frame rate can leave
-   the window out. port_window_read_status gives the sums since the window opened, and
-   with HALO2_PORT_WINDOW_COUNTS=N the log has them every N frames, as they grew since the
-   last such lines.
+/* port/window/window_counts.c: what the window did and what that cost, added up by part, so
+   that a measurement of the frame rate can leave the window out
+   (docs/scripts_and_counts.md, "The window's own cost"). port_window_read_status gives the
+   sums since the window opened. With HALO2_PORT_WINDOW_COUNTS=N the log has them every N
+   frames, as they grew since the last such lines.
 
    The window's other files and the system's calls tell what happened, on any thread. All
    of it is under the lock. */
@@ -275,8 +275,8 @@ unsigned long port_window_reads(void)
 
 /* ---- the lines of the log (lock held) ---- */
 
-/* how much a time grew since the last lines, for each of COUNT, in parts of a second
-   (1e3, 1e6) */
+/* how much a time grew since the last lines, for each of COUNT frames or reads, in parts of
+   a second (1e3: milliseconds, 1e6: microseconds) */
 static double port_window_each(double now, double last, unsigned long count, double parts)
 {
 	return count ? (now - last) * parts / count : 0.0;
@@ -306,8 +306,9 @@ static void port_window_line_frames(double since, int port)
 		now->open_time + now->show_time + now->events_time + now->read_time, waiting);
 }
 
-/* the events by part, at the frames in milliseconds a frame and at the reads in
-   microseconds a read (docs/scripts_and_counts.md, "Where the events' time goes") */
+/* the events by part, at the frames in milliseconds a frame and at the reads in microseconds
+   a read (docs/scripts_and_counts.md, "Where the events' time goes"). The numbers of both
+   stand at PORT_WINDOW_AT_FRAME (0) and PORT_WINDOW_AT_READ (1) */
 static void port_window_line_events(void)
 {
 	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;
@@ -378,8 +379,8 @@ static void port_window_line_picture(const struct port_window_picture *picture, 
 		fullscreen ? " (full screen)" : "", now->switches, now->redraws, now->refits, now->undrawn);
 }
 
-/* the frame itself: LIT, its pixels whose three colour bytes are not all zero, and the
-   sum of its colours */
+/* the frame itself: its pixels that are not black (LIT) and the checksum of its colours
+   (port_window_frame_sum), which tell what screen the game is at */
 static void port_window_line_frame(const struct port_window_frame *frame, unsigned long lit, unsigned long sum, double at)
 {
 	fprintf(stderr, "port window: frame %lu, %.2f s after the window opened: %u x %u, %lu of %lu pixels not black, "
@@ -387,11 +388,10 @@ static void port_window_line_frame(const struct port_window_frame *frame, unsign
 		frame->height, lit, (unsigned long)frame->width * frame->height, sum);
 }
 
-/* a checksum of every pixel's colour bytes in the order of the rows (blue, green, red; the
-   fourth left out, as the window leaves it out), and in *LIT the pixels that are not black.
-   It is the 32-bit FNV-1a sum, which starts at 2166136261 and for each byte is xor-ed with
-   it and then multiplied by 16777619: two frames with the same sum are the same picture for
-   every purpose here */
+/* A checksum of every pixel's colour bytes in the order of the rows (blue, green, red; the
+   fourth is not shown), and in *LIT the pixels that are not black. Two frames with the same
+   sum are the same picture for every purpose here. It is the 32-bit FNV-1a sum: it starts at
+   2166136261, and each byte is xor-ed into it before it is multiplied by 16777619 */
 static unsigned long port_window_frame_sum(const struct port_window_frame *frame, unsigned long *lit)
 {
 	unsigned long sum = 2166136261ul;
@@ -414,12 +414,13 @@ static unsigned long port_window_frame_sum(const struct port_window_frame *frame
 void port_window_counts_lines(const struct port_window_frame *frame, const struct port_window_picture *picture,
 	int fullscreen)
 {
-	const int port = port_window_player_port();
 	unsigned long lit, sum;
 	double now;
+	int port;
 	/* (the frames are counted on this thread alone) */
 	if (!port_window_counted.every || port_window_counted.now.frames % port_window_counted.every != 0)
 		return;
+	port = port_window_player_port();
 	sum = port_window_frame_sum(frame, &lit);
 	now = port_window_clock();
 	pthread_mutex_lock(&port_window_counts_lock);
