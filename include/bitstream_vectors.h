@@ -46,7 +46,7 @@ real vector3f_build_perpendicular_axes(vector3f const *direction, vector3f *firs
 real direction_get_roll_angle(vector3f const *forward, vector3f const *up);
 
 /* Rotates the first perpendicular axis by angle radians. Returns its length before normalization. */
-real direction_roll_to_up_vector(vector3f const *axis, real angle, vector3f *out);
+real direction_roll_to_forward_vector(vector3f const *axis, real angle, vector3f *out);
 
 /* Quantizes a value between positive bounds lo and hi in equal steps of its logarithm. Does not clamp. */
 void bitstream_write_logarithmic_real(s_bitstream *stream, real value, real lo, real hi, long bits);

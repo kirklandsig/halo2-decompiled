@@ -1366,7 +1366,7 @@ void c_weapon_type::v31(long object_index, long flags, long state_size, long sta
 			s_weapon_magazine_definition const *limits = ((s_weapon_definition const *)tag)->magazines;
 			short loaded = update->loaded_round_count;
 			short reserve = update->reserve_round_count;
-			if (loaded <= limits->rounds_loaded_maximum && reserve <= limits->rounds_total_maximum)
+			if (loaded <= limits->rounds_loaded_maximum && reserve <= limits->rounds_unloaded_maximum)
 			{
 				object->loaded_round_count = loaded;
 				object->reserve_round_count = update->reserve_round_count;

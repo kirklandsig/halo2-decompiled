@@ -946,9 +946,9 @@ void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, po
 
 			/* An early interruption blends the throw with a slower toss along the aim.
 			   The closer the throw is to release, the more of its intended velocity it keeps. */
-			if (interrupted && actions->grenade_throw_maximum > 0)
+			if (interrupted && actions->grenade_release_ticks > 0)
 			{
-				real ratio = (real)actions->grenade_throw_count / (real)actions->grenade_throw_maximum;
+				real ratio = (real)actions->grenade_throw_count / (real)actions->grenade_release_ticks;
 
 				if (1.0f > ratio)
 				{
@@ -1115,14 +1115,14 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 
 			actions->grenade_state = _grenade_waiting;
 			actions->grenade_throw_count = 0;
-			actions->grenade_throw_maximum = 0;
+			actions->grenade_release_ticks = 0;
 			// A network start event sets cancel to show the grenade in hand and leave the throw to the release event.
 			actions->grenade_cancelled = request->throw_grenade.cancel;
 
 			real event_time = channel->get_event_time();
 
 			if (event_time >= 0.0f)
-				actions->grenade_throw_maximum = (char)game_time_seconds_to_ticks(event_time);
+				actions->grenade_release_ticks = (char)game_time_seconds_to_ticks(event_time);
 			if (unit->parent_index == NONE)
 			{
 				unit_action_face_aim(unit_index);
@@ -1160,7 +1160,7 @@ bool __stdcall unit_action_throw_grenade_update(long unit_index, long request_ty
 			unit_action_create_held_grenade(unit_index);
 		break;
 	case _grenade_in_hand:
-		if (count >= actions->grenade_throw_maximum)
+		if (count >= actions->grenade_release_ticks)
 			unit_action_release_grenade(unit_index, false, NULL, NULL);
 		break;
 	case _grenade_released:
@@ -1426,7 +1426,7 @@ bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_t
 			if (weapon_index != NONE)
 			{
 				weapon_notify_player_view(weapon_index, _first_person_idle);
-				weapon_return_from_stowed_state(weapon_index);
+				weapon_cancel_stowing(weapon_index);
 			}
 		}
 		result = false;
@@ -2082,9 +2082,9 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 				else
 					actions->melee_damage_ticks = NONE;
 				if (next_attack_frame != NONE)
-					actions->melee_end_ticks = (char)game_time_seconds_to_ticks(next_attack_frame * k_animation_frame_seconds);
+					actions->melee_next_attack_ticks = (char)game_time_seconds_to_ticks(next_attack_frame * k_animation_frame_seconds);
 				else
-					actions->melee_end_ticks = NONE;
+					actions->melee_next_attack_ticks = NONE;
 				real seconds = frame_count * k_animation_frame_seconds;
 
 				actions->melee_ticks = unit_action_round_ticks(seconds * (real)g_game_time_globals->ticks_per_second);
@@ -2106,7 +2106,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 					biped_set_melee_target(unit_index, lunge_target_index, true);
 			}
 			actions->melee_damage_ticks = NONE;
-			actions->melee_end_ticks = NONE;
+			actions->melee_next_attack_ticks = NONE;
 			actions->melee_ticks = unit_action_round_ticks((real)g_game_time_globals->ticks_per_second * k_melee_lunge_timeout_seconds);
 			result = true;
 		}
@@ -2164,7 +2164,7 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	if ((TEST_FIELD_BIT((current->state_flags >> _unit_ride_acceleration_bit) & 1)) || TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_throw_grenade)))
 		can_melee = false;
 	if (!(TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(current), _unit_request_melee_attack)) &&
-		(actions->melee_end_ticks == NONE || actions->melee_counter < actions->melee_end_ticks)) && can_melee)
+		(actions->melee_next_attack_ticks == NONE || actions->melee_counter < actions->melee_next_attack_ticks)) && can_melee)
 	{
 		unit_action_interrupt(unit_index, _unit_request_weapon_switch);
 		unit_action_interrupt(unit_index, _unit_request_offhand_weapon_switch);
@@ -4297,7 +4297,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 		}
 	}
 	// Mark the attempt complete even if creation failed. The finish handler must not try again.
-	actions->weapon_planted = true;
+	actions->weapon_deployment_attempted = true;
 }
 
 // Starts deployment and turns toward the requested horizontal direction.
@@ -4311,7 +4311,7 @@ bool __stdcall unit_action_plant_weapon(long unit_index, s_unit_request *request
 		_animation_plant_weapon, k_long_blend_seconds, false, k_animation_no_lookup_flags))
 	{
 		actions->active[1] |= k_unit_request_plant_weapon_flag;
-		actions->weapon_planted = false;
+		actions->weapon_deployment_attempted = false;
 		if (request->weapon_deployment.has_vector)
 		{
 			point2f facing = *(point2f *)&request->weapon_deployment.vector;
@@ -4354,7 +4354,7 @@ bool __stdcall unit_action_plant_weapon_update(long unit_index, long request_typ
 // @retail 0xedf60
 void __stdcall unit_action_plant_weapon_finished(long unit_index, long request_type)
 {
-	if (!UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->weapon_planted)
+	if (!UNIT_ACTIONS_GET(UNIT_RECORD_AT(unit_index))->weapon_deployment_attempted)
 		unit_action_place_deployed_weapon(unit_index);
 }
 

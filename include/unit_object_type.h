@@ -322,7 +322,7 @@ real __fastcall unit_camouflage_get_spent_fraction(long unit_index);
 void __fastcall unit_follow_network_controller(long unit_index);
 
 /* Test the primary trigger in each hand for a charge in progress or a full charge. */
-bool __fastcall unit_is_charging_weapon(long unit_index);
+bool __fastcall unit_has_charging_or_charged_weapon(long unit_index);
 
 /* Advance from level (NONE before the first) or return NONE after the last. Prefer the primary weapon's
    levels. A weapon without a sight may still block the unit's own zoom. */

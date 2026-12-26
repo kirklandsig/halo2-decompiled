@@ -35,11 +35,11 @@ struct s_friction_point_definition;
 struct c_physics_model_sphere_set;
 
 /* Both speed limits are magnitudes. Forward or left reaches maximum, reverse or right reaches
-   -minimum. Acceleration and deceleration give the change per second away from zero and back. */
+   -negative_limit. Acceleration and deceleration give the change per second away from zero and back. */
 struct s_vehicle_rates
 {
 	real maximum;
-	real minimum;
+	real negative_limit;
 	real acceleration;
 	real deceleration;
 };
@@ -112,7 +112,7 @@ struct s_vehicle_physics_definition
 };
 
 /* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
-   per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_impulse and the
+   per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_gravity and the
    lift that opposes it in flight. */
 /* Vehicle entry uses s_vehicle_tag_view for the seat pointer and individual flag bits. */
 struct s_vehicle_tag_definition : s_unit_definition
@@ -160,7 +160,7 @@ struct s_vehicle_tag_definition : s_unit_definition
 
 CHECK_SIZE(s_vehicle_rates, 0x10);
 CHECK_OFFSET(s_vehicle_rates, maximum, 0x0);
-CHECK_OFFSET(s_vehicle_rates, minimum, 0x4);
+CHECK_OFFSET(s_vehicle_rates, negative_limit, 0x4);
 CHECK_OFFSET(s_vehicle_rates, acceleration, 0x8);
 CHECK_OFFSET(s_vehicle_rates, deceleration, 0xc);
 CHECK_SIZE(s_vehicle_physics_definition, 0x54);
@@ -184,7 +184,7 @@ CHECK_OFFSET(s_vehicle_tag_definition, flags, 0x1ec);
 CHECK_OFFSET(s_vehicle_tag_definition, type, 0x1f0);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_mode, 0x1f2);
 CHECK_OFFSET(s_vehicle_tag_definition, speed.maximum, 0x1f4);
-CHECK_OFFSET(s_vehicle_tag_definition, speed.minimum, 0x1f8);
+CHECK_OFFSET(s_vehicle_tag_definition, speed.negative_limit, 0x1f8);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_angles, 0x204);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_angles.lo, 0x204);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_angles.hi, 0x208);
@@ -196,7 +196,7 @@ CHECK_OFFSET(s_vehicle_tag_definition, hint_type, 0x21a);
 CHECK_OFFSET(s_vehicle_tag_definition, flip_prompt, 0x21c);
 CHECK_OFFSET(s_vehicle_tag_definition, steering_scale, 0x220);
 CHECK_OFFSET(s_vehicle_tag_definition, slide.maximum, 0x22c);
-CHECK_OFFSET(s_vehicle_tag_definition, slide.minimum, 0x230);
+CHECK_OFFSET(s_vehicle_tag_definition, slide.negative_limit, 0x230);
 CHECK_OFFSET(s_vehicle_tag_definition, flip_rate.lo, 0x23c);
 CHECK_OFFSET(s_vehicle_tag_definition, flip_rate.hi, 0x240);
 CHECK_OFFSET(s_vehicle_tag_definition, ai_hazard_rank, 0x244);

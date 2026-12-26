@@ -794,7 +794,7 @@ struct s_vehicle_definition_view
 	struct
 	{
 		dword : 6;
-		dword riders_can_fall : 1;
+		dword can_damage_falling_riders : 1;
 	} flags;
 };
 
@@ -864,7 +864,7 @@ bool __stdcall players_find_ungrounded_unit(long *unit_index)
 #pragma inline_depth()
 
 			if (vehicle &&
-				TEST_FIELD_BIT(((s_vehicle_definition_view *)g_tag_instances[vehicle->definition_index & 0xffff].bytes)->flags.riders_can_fall) &&
+				TEST_FIELD_BIT(((s_vehicle_definition_view *)g_tag_instances[vehicle->definition_index & 0xffff].bytes)->flags.can_damage_falling_riders) &&
 				vehicle->airborne_ticks > 0)
 			{
 				*unit_index = unit_object->parent_index;
@@ -1000,7 +1000,7 @@ bool players_any_is_fully_camouflaged(void)
 
 // Returns whether the flashlight on any player unit has reached full brightness.
 // @retail 0x14ed80
-bool players_any_flashlight_is_on(void)
+bool players_any_flashlight_is_at_full_brightness(void)
 {
 	s_record_pool_iterator iterator;
 	s_player_datum *player;

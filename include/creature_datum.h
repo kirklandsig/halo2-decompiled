@@ -23,8 +23,8 @@ struct s_creature_flags
 			word is_controlled : 1;
 			word is_playing_request : 1;
 			word keeps_request_active : 1; /* keep the request when the animation ends */
-			word death_animation_finished : 1;
-			word has_animation_motion : 1;
+			word death_animation_frozen : 1;
+			word has_input_motion : 1;
 			word is_airborne : 1; /* changes after sustained contact or loss of contact, immediately on launch */
 			word was_pushed : 1;
 			word : 9;

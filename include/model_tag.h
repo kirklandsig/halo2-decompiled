@@ -105,7 +105,7 @@ struct s_damage_info_permutation
 	long seat_name;
 	real skip_chance;
 	long child_attachment_marker;
-	real body_threshold;
+	real damage_threshold;
 };
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 CHECK_OFFSET(s_damage_info_permutation, effect_index, 0x34);

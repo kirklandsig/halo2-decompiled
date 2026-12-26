@@ -516,7 +516,7 @@ void unit_animation_stop_overlays(long unit_index)
 
 // Tells whether the first action overlay is one of four that keep either overlay from being cleared at its end.
 // @retail 0x110fc0
-bool unit_animation_overlay_holds_end(long unit_index)
+bool unit_animation_keeps_overlays_at_end(long unit_index)
 {
 	s_unit_animation_object *unit = UNIT_ANIMATION_OBJECT(unit_index);
 	bool result = false;
@@ -2722,7 +2722,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 					if ((bool)((first_overlay->flags >> _channel_scripted_bit) & 1))
 						unit_end_scripted_animation(unit_index, state->active_stance);
 					unit_action_on_animation_end(unit_index, first_name, NULL, NULL);
-					if (first_overlay->set_id == first_name && !unit_animation_overlay_holds_end(unit_index))
+					if (first_overlay->set_id == first_name && !unit_animation_keeps_overlays_at_end(unit_index))
 					{
 						first_overlay->clear();
 						if (((s_object_common_datum *)unit_data)->object_type != _object_kind_vehicle)
@@ -2749,7 +2749,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 			{
 				unit_action_on_animation_end(unit_index, second_name, NULL, NULL);
 				// The first overlay also decides whether to keep the second one.
-				if (second_overlay->set_id == second_name && !unit_animation_overlay_holds_end(unit_index))
+				if (second_overlay->set_id == second_name && !unit_animation_keeps_overlays_at_end(unit_index))
 				{
 					second_overlay->clear();
 					if (((s_object_common_datum *)unit_data)->object_type != _object_kind_vehicle)
@@ -2790,7 +2790,7 @@ const long g_unit_animation_hit_reaction_table[k_indexed_hit_set_count] =
 };
 
 /* the channel's position in the clip in seconds, at 30 frames per second, or 0 when it plays nothing */
-static inline real channel_elapsed_seconds(c_animation_channel const *channel)
+static inline real channel_position_seconds(c_animation_channel const *channel)
 {
 	real elapsed = 0.0f;
 
@@ -2824,7 +2824,7 @@ bool unit_animation_play_hit_reaction(long unit_index, long type, short side, sh
 		overlay = NULL;
 		// A hard flinch past its interrupt time bypasses the seat, pose, airborne and set checks.
 		if (type < _unit_death_grounded &&
-			(state->current_set != _animation_hard_flinch || !(channel_elapsed_seconds(&state->channels[_animation_channel_base]) >
+			(state->current_set != _animation_hard_flinch || !(channel_position_seconds(&state->channels[_animation_channel_base]) >
 				definition->unit.hard_ping_interrupt_time)))
 		{
 			if (!unit_animation_can_change_to(unit_index, set, true) || unit_get_seat_definition(unit_index))

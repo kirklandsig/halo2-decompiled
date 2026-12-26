@@ -137,7 +137,7 @@ bool c_breakable_surface_damage_event_definition::v11(long entity_count, long co
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;
 #if GAME_BUILD /* The surface has to be there, as for a melee hit below. */
-		if (!breakable_surface_has_slot(event->instance_index, event->collision_surface_index, event->breakable_index))
+		if (!breakable_surface_matches_index(event->instance_index, event->collision_surface_index, event->breakable_index))
 			return false;
 #endif
 		if (*g_breakable_surface_state && damage.definition_index != NONE)
@@ -159,7 +159,7 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
 	long breakable_slot = event->breakable_index;
 	long instance_index = event->instance_index;
 	long surface_index = event->collision_surface_index;
-	if (breakable_slot != NONE && !breakable_surface_has_slot(instance_index, surface_index, breakable_slot))
+	if (breakable_slot != NONE && !breakable_surface_matches_index(instance_index, surface_index, breakable_slot))
 	{
 		breakable_slot = NONE;
 		instance_index = NONE;

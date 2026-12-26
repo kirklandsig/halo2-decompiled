@@ -1605,7 +1605,7 @@ void __stdcall first_person_user_animate_weapons(long user_index)
 				weapon->animation.blend_counters_update();
 
 				// A random idle variation needs no aim target score, zoom request, recoil or sway.
-				if (player_control_get_aim_score(user_index) == 0.0f && player_control_current_magnification_index(user_index) == NONE &&
+				if (player_control_get_aim_score(user_index) == 0.0f && player_control_requested_magnification_index(user_index) == NONE &&
 					weapon->indices.recoil_weight == 0.0f && user->sway.forward == 0.0f &&
 					user->sway.left == 0.0f && user->sway.yaw == 0.0f &&
 					user->sway.pitch == 0.0f)

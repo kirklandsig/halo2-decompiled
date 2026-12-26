@@ -1883,7 +1883,7 @@ long actor_find_player_to_watch(long actor_index)
 }
 
 // A zeroed request returns a peeking unit to the corresponding cover pose.
-PRIVATE inline bool unit_request_default_cover(long unit_index)
+PRIVATE inline bool unit_request_cover_from_peek(long unit_index)
 {
 	s_unit_request request;
 	memset(&request, 0, sizeof(request));
@@ -1899,7 +1899,7 @@ bool ai_request_cover_pose(long ai_index)
 	long actor_index = ai_index_resolve_actor(ai_index);
 	if (actor_index != NONE)
 	{
-		result = unit_request_default_cover(actor_datum_get(actor_index)->unit_index);
+		result = unit_request_cover_from_peek(actor_datum_get(actor_index)->unit_index);
 	}
 	return result;
 }
@@ -2299,7 +2299,7 @@ void command_script_stop_animation(void)
 	{
 		s_actor_datum *actor = actor_datum_get(g_command_script_current_actor_index);
 		long unit_index = *(volatile long *)&actor->unit_index;
-		if (unit_is_playing_scripted_animation(unit_index))
+		if (unit_has_scripted_base_animation(unit_index))
 			unit_end_scripted_animation(unit_index, _string_id_current);
 	}
 }
@@ -2372,7 +2372,7 @@ void command_script_teleport_actor(long point_reference, long facing_point_refer
 			long object_index = object_get_root(unit_index);
 			object_set_position_and_axes(object_index, &pose.destination, &pose.forward,
 				&pose.facing_point_or_up.up, NULL, false);
-			object_reset_after_teleport(object_index);
+			object_reset_for_teleport(object_index);
 			actor_hold_position(g_command_script_current_actor_index);
 		}
 	}

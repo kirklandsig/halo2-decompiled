@@ -1230,15 +1230,15 @@ void unit_follow_network_controller(long unit_index)
 				simulation_unit_set_player(unit_index, player_index);
 			}
 		}
-		if (unit->actor_slot_index != unit->replicated_actor_index)
+		if (unit->actor_slot_index != unit->replicated_actor_slot_index)
 		{
 			if (unit->actor_slot_index != NONE)
 			{
 				simulation_unit_release_actor_slot(unit_index);
 			}
-			if (unit->replicated_actor_index != NONE)
+			if (unit->replicated_actor_slot_index != NONE)
 			{
-				simulation_unit_assign_actor_slot(unit_index, unit->replicated_actor_index);
+				simulation_unit_assign_actor_slot(unit_index, unit->replicated_actor_slot_index);
 			}
 		}
 	}
@@ -1310,7 +1310,7 @@ long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_
 
 // Only the first trigger of each weapon counts.
 // @retail 0xcc0c0
-bool unit_is_charging_weapon(long unit_index)
+bool unit_has_charging_or_charged_weapon(long unit_index)
 {
 	s_record_pool *objects = g_object_headers;
 	bool result = false;
@@ -5167,7 +5167,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 	unit->replicated_parent_index = NONE;
 	unit->replicated_seat_index = NONE;
 	unit->replicated_player_index = NONE;
-	unit->replicated_actor_index = NONE;
+	unit->replicated_actor_slot_index = NONE;
 	unit->forced_button_ticks = 0;
 
 	// Clear remembered damage, vehicle interactions and the time of death.
@@ -6255,7 +6255,7 @@ bool __stdcall unit_update_weapon_control(long unit_index)
 			}
 			flags.bits = TEST_FIELD_BIT((control >> _unit_input_third_bit) & 1) ?
 				flags.bits | k_weapon_control_third : (word)(flags.bits & (word)~k_weapon_control_third);
-			flags.bits = block_fire ? flags.bits | k_weapon_control_held : (word)(flags.bits & (word)~k_weapon_control_held);
+			flags.bits = block_fire ? flags.bits | k_weapon_control_block_fire : (word)(flags.bits & (word)~k_weapon_control_block_fire);
 			flags.bits = unit->current_zoom_level != NONE ? flags.bits | k_weapon_control_zoom : (word)(flags.bits & (word)~k_weapon_control_zoom);
 			real trigger_pull = primary ? *(real *)&unit->primary_trigger_pull : *(real *)&unit->secondary_trigger_pull;
 			weapon_set_control_input(weapon_index, flags, trigger_pull);

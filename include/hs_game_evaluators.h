@@ -855,7 +855,7 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 void __stdcall new_hud_fade_start(real target_opacity, real seconds);
 
 /* The light must have reached full brightness. */
-bool players_any_flashlight_is_on(void);
+bool players_any_flashlight_is_at_full_brightness(void);
 bool players_any_is_fully_camouflaged(void);
 
 /* Return false if projectiles, detonations, effects, unit actions or enemies block a checkpoint. */

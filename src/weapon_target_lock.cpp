@@ -135,7 +135,7 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 
 // Test the first trigger's hold action and, unless asked to skip it, the current charge.
 // @retail 0x106400
-bool weapon_has_charged_shot(long object_index, bool ignore_charge_state)
+bool weapon_charges_on_hold(long object_index, bool ignore_charge_state)
 {
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(object_index);
 	s_weapon_definition *definition = (s_weapon_definition *)TAG_DATA(weapon->definition_index);

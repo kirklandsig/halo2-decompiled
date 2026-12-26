@@ -392,7 +392,7 @@ int __cdecl aim_assist_candidate_compare(s_sort_element const *a, s_sort_element
 
 // Tells whether the player's unit sits in a seat of its parent; also true when there is no unit.
 // @retail 0x1a6d30
-bool __fastcall player_is_seated(long player_index)
+bool __fastcall player_is_seated_or_has_no_unit(long player_index)
 {
 	bool result = true;
 	long unit_index = ((s_aim_player *)g_player_records->data)[player_index & 0xffff].unit_index;
@@ -2422,7 +2422,7 @@ bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *ma
 			{
 				scale_vector_by_double(&result_direction, 1.0f / sqrt(length_squared), &result_direction);
 			}
-			if (player_is_seated(player_index))
+			if (player_is_seated_or_has_no_unit(player_index))
 			{
 				accepted = !vector3f_limit_to_cone(&result_direction, direction, direction, (real)sin(weights.outer_angle), (real)cos(weights.outer_angle));
 			}

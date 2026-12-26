@@ -382,7 +382,7 @@ bool c_unit_type::v32(long object_index)
 	object->replicated_parent_index = NONE;
 	object->replicated_seat_index = NONE;
 	object->replicated_player_index = NONE;
-	object->replicated_actor_index = NONE;
+	object->replicated_actor_slot_index = NONE;
 	return true;
 }
 

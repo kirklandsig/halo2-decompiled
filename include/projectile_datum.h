@@ -21,11 +21,11 @@ enum e_projectile_flag_bit
 	_projectile_combined_bit = 6,
 	_projectile_attachment_limit_reached_bit = 7,
 	_projectile_speed_override_bit = 8,
-	_projectile_played_material_effects_bit = 9,
+	_projectile_skips_material_effects_bit = 9,
 	_projectile_seat_grenade_bit = 10,
 	_projectile_hit_bit = 11,
 	_projectile_detonated_bit = 12,
-	_projectile_stuck_target_bit = 13,
+	_projectile_saved_hit_target_bit = 13,
 	_projectile_resting_on_platform_bit = 14,
 	_projectile_rotates_with_platform_bit = 15
 };
@@ -144,11 +144,11 @@ struct s_projectile
 				dword was_combined : 1;
 				dword attachment_limit_reached : 1;
 				dword has_speed_override : 1;
-				dword has_played_material_effects : 1;
+				dword skips_material_effects : 1;
 				dword is_seat_grenade : 1;
 				dword has_hit : 1;
 				dword has_detonated : 1;
-				dword has_stuck_target : 1;
+				dword has_saved_hit_target : 1;
 				dword is_resting_on_platform : 1;
 				dword rotates_with_platform : 1;
 				dword : 16;
@@ -189,7 +189,7 @@ struct s_projectile
 			long ignore_object_index;
 			s_projectile_target target;
 			long attachment_index;
-			s_projectile_target stuck_to;  /* Valid when has_stuck_target is set. */
+			s_projectile_target saved_hit_target;  /* Valid when has_saved_hit_target is set. */
 			byte fuse_and_arming[0x168 - 0x158];
 			real distance_traveled;
 			real speed_scale;
@@ -332,7 +332,7 @@ CHECK_OFFSET(s_projectile, material_index, 0x132);
 CHECK_OFFSET(s_projectile, surface_normal, 0x134);
 CHECK_OFFSET(s_projectile, ignore_object_index, 0x140);
 CHECK_OFFSET(s_projectile, target, 0x144);
-CHECK_OFFSET(s_projectile, projectile.stuck_to, 0x150);
+CHECK_OFFSET(s_projectile, projectile.saved_hit_target, 0x150);
 CHECK_OFFSET(s_projectile, lifetime_fraction, 0x158);
 CHECK_OFFSET(s_projectile, lifetime_step, 0x15c);
 CHECK_OFFSET(s_projectile, arming_step, 0x164);

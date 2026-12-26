@@ -34,7 +34,7 @@ void object_interpolated_values_clear_all(long object_index)
 	if (object_index != NONE)
 	{
 		s_scripted_object *object = SCRIPTED_OBJECT_GET(object_index);
-		if (TEST_FIELD_BIT(object->has_interpolated_values))
+		if (TEST_FIELD_BIT(object->may_have_interpolated_values))
 		{
 			s_interpolated_values *values = &g_object_interpolated_values->table;
 			for (long index = 0; index < k_object_interpolated_value_count; index++)
@@ -42,7 +42,7 @@ void object_interpolated_values_clear_all(long object_index)
 				if (values->object_indices[index] == object_index)
 					values->object_indices[index] = NONE;
 			}
-			object->has_interpolated_values = false;
+			object->may_have_interpolated_values = false;
 		}
 	}
 }

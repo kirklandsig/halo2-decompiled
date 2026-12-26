@@ -197,7 +197,7 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 				camera->animation.start_time = g_game_time_globals->game_time;
 				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / k_camera_frames_per_second));
 				if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) &&
-					unit_is_playing_scripted_animation(unit_index))
+					unit_has_scripted_base_animation(unit_index))
 				{
 					camera->object_index = unit_index;
 				}
@@ -464,7 +464,7 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 		unit_index = g_camera_scripting_globals->object_index;
 		// Follow the unit's animation clock only while it still plays a scripted animation.
 		if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) &&
-			unit_is_playing_scripted_animation(unit_index))
+			unit_has_scripted_base_animation(unit_index))
 		{
 			s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
 			c_animation_channel *unit_animation = (c_animation_channel *)((byte *)unit + unit->animation_state_offset);

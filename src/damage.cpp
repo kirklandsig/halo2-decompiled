@@ -348,7 +348,7 @@ enum
 	k_damage_stage_vehicle_bit_3 = 0x2000,
 	k_damage_stage_reduce_acceleration = 0x4000,
 	k_damage_stage_halve_acceleration = 0x8000,
-	k_damage_stage_spare_campaign_riders = 0x10000,
+	k_damage_stage_spare_body_with_campaign_player = 0x10000,
 	k_damage_stage_detonate = 0x20000,
 	k_damage_stage_deplete_variant_children = 0x80000,
 	_damage_stage_unattached_effect_bit = 20,
@@ -394,14 +394,14 @@ CHECK_SIZE(s_damage_node, 0x10);
 
 struct s_object;
 
-/* damage_can_instant_kill_creature checks bit 1 of the tag flags for creatures. */
+/* damage_check_creature_hit checks bit 1 of the tag flags for creatures. */
 struct s_damage_object_definition
 {
 	byte unknown00[0xbc];
 	struct
 	{
 		dword unknown0 : 1;
-		dword can_be_instant_killed : 1;
+		dword takes_creature_only_damage : 1;
 	} flags;
 };
 
@@ -905,7 +905,7 @@ long damage_get_target_player(long object_index)
    A previous hit on this event or the survival roll can spare the creature.
    Other damage returns false and leaves eligible unchanged. */
 // @retail 0xd73c0
-bool damage_can_instant_kill_creature(long object_index, s_damage_event const *event, bool *eligible)
+bool damage_check_creature_hit(long object_index, s_damage_event const *event, bool *eligible)
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	s_damage_definition *definition = (s_damage_definition *)g_tag_instances[event->definition_index & 0xffff].bytes;
@@ -915,7 +915,7 @@ bool damage_can_instant_kill_creature(long object_index, s_damage_event const *e
 	{
 		*eligible = result;
 		if (((1 << object->type) & k_object_creature_flag) &&
-			TEST_FIELD_BIT(((s_damage_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags.can_be_instant_killed) &&
+			TEST_FIELD_BIT(((s_damage_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags.takes_creature_only_damage) &&
 			object_index != event->owner.object_index)
 		{
 			real chance = game_get_campaign_modifier(_campaign_creature_survival);
@@ -1060,7 +1060,7 @@ void __stdcall damage_apply_area_to_object(s_damage_event *event, long object_in
 {
 	s_damage_object *object = DAMAGE_OBJECT(object_index);
 	bool affects = damage_can_affect_object(object_index, event);
-	bool creature_hit = damage_can_instant_kill_creature(object_index, event, &affects);
+	bool creature_hit = damage_check_creature_hit(object_index, event, &affects);
 
 	if (affects)
 	{
@@ -1545,7 +1545,7 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 	return result;
 }
 
-/* Tests remaining zero-threshold stages with damage 1. Equality with body_threshold passes either test.
+/* Tests remaining zero-threshold stages with damage 1. Equality with damage_threshold passes either test.
    object_advance_timers rechecks delayed stages. Scheduling one first completes a different pending stage.
    The region ends at damage level 255 even if no stage qualifies. */
 // @retail 0xdae60
@@ -1570,9 +1570,9 @@ void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_d
 		if (permutation->skip_chance != 0.0f &&
 			permutation->skip_chance > (real)random_next(&g_random_seeds->deterministic_seed) * k_damage_random_fraction)
 			continue;
-		if (1.0f > permutation->body_threshold && (permutation->flags & k_damage_stage_at_most_threshold))
+		if (1.0f > permutation->damage_threshold && (permutation->flags & k_damage_stage_at_most_threshold))
 			continue;
-		if (permutation->body_threshold > 1.0f && !(permutation->flags & k_damage_stage_at_most_threshold))
+		if (permutation->damage_threshold > 1.0f && !(permutation->flags & k_damage_stage_at_most_threshold))
 			continue;
 
 		if ((accumulator->flags & k_damage_result_stage_selected) && (permutation->flags & k_damage_stage_excludes_selection))
@@ -1840,7 +1840,7 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 					destroy = false;
 					blocked = true;
 				}
-				if (damage > permutation->body_threshold)
+				if (damage > permutation->damage_threshold)
 				{
 					if (permutation->flags & k_damage_stage_at_most_threshold)
 					{
@@ -2346,7 +2346,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 			destroyed = true;
 		}
 	}
-	else if (permutation->flags & k_damage_stage_spare_campaign_riders)
+	else if (permutation->flags & k_damage_stage_spare_body_with_campaign_player)
 	{
 		if (g_current_game->game_type == _game_state_campaign && damage_object_has_riders(object_index, true, false))
 		{

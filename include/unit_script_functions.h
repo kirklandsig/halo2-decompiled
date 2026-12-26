@@ -86,7 +86,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name);
 real unit_scripted_animation_get_time_left(long unit_index);
 
 /* Check the base channel for a valid animation in the scripted set. */
-bool unit_is_playing_scripted_animation(long unit_index);
+bool unit_has_scripted_base_animation(long unit_index);
 
 /* Skip depleted bodies. Convert absolute values to fractions capped at 1, using zero for a
    nonpositive maximum. Crossing from positive to zero or below marks the meter depleted. */

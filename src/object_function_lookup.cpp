@@ -25,7 +25,7 @@ bool __stdcall object_find_named_value(long object_index, long name, real *value
 	s_object_header const *headers = (s_object_header const *)g_object_headers->data;
 	// As in the original, even a constant name reads the object before the NONE check.
 	s_object *object = headers[object_index & k_object_pool_index_mask].object;
-	if ((bool)(((dword)object->rigid_body_flags >> _object_has_interpolated_values_bit) & 1) &&
+	if ((bool)(((dword)object->rigid_body_flags >> _object_may_have_interpolated_values_bit) & 1) &&
 		object_interpolated_value_get(object_index, name, value, &blend_index))
 		return true;
 

@@ -102,7 +102,7 @@ void breakable_surface_forget_groups(void)
 
 // Check the breakable number on a collision face. NONE selects the structure itself.
 // @retail 0x183f50
-bool breakable_surface_has_slot(long instance_index, long surface_index, long breakable_index)
+bool breakable_surface_matches_index(long instance_index, long surface_index, long breakable_index)
 {
 	bool result = false;
 	s_bsp3d *list;

@@ -132,7 +132,7 @@ void __stdcall player_find_interaction_target(long, void *) {}
 static void unit_get_eye_position(long, point3f *eye) { memset(eye, 0, sizeof(*eye)); }
 static void player_control_point_view(long, vector3f const *) {}
 bool weapon_has_ammunition(long) { return true; }
-short player_control_current_magnification_index(long) { return NONE; }
+short player_control_requested_magnification_index(long) { return NONE; }
 
 /* ---- the full house test's own helpers ---- */
 

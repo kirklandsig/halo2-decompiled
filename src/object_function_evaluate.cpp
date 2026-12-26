@@ -35,7 +35,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 	bool periodic = function->curve.address[0] == _function_periodic;
 	long input_name = function->input_name;
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
-	if ((bool)(((dword)object->rigid_body_flags >> _object_has_interpolated_values_bit) & 1))
+	if ((bool)(((dword)object->rigid_body_flags >> _object_may_have_interpolated_values_bit) & 1))
 	{
 		long blend_index;
 		if (object_interpolated_value_get(object_index, input_name, output_value, &blend_index))

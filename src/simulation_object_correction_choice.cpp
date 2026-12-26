@@ -83,7 +83,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	{
 		real small_limit = k_small_error;
 		// Allow more drift for a dying or lethally hit biped.
-		if (biped_is_moving_freely(object_index))
+		if (biped_skips_steering(object_index))
 		{
 			s_unit_record *active = (s_unit_record *)OBJECT_DATUM_AT(object_index);
 			small_limit = field_bit_test(active->state_flags, _unit_hit_lethal_region_bit) ?

@@ -79,7 +79,7 @@ enum
 	_weapon_control_secondary_bit = 2,
 	_weapon_control_replicated_primary_bit = 3,
 	_weapon_control_replicated_secondary_bit = 4,
-	_weapon_control_held_bit = 5,
+	_weapon_control_block_fire_bit = 5,
 	_weapon_control_zoom_bit = 6,
 	_weapon_control_dry_fire_bit = 7,
 	_weapon_control_third_bit = 8
@@ -92,7 +92,7 @@ enum
 	k_weapon_control_secondary = 1 << _weapon_control_secondary_bit,
 	k_weapon_control_replicated_primary = 1 << _weapon_control_replicated_primary_bit,
 	k_weapon_control_replicated_secondary = 1 << _weapon_control_replicated_secondary_bit,
-	k_weapon_control_held = 1 << _weapon_control_held_bit,
+	k_weapon_control_block_fire = 1 << _weapon_control_block_fire_bit,
 	k_weapon_control_zoom = 1 << _weapon_control_zoom_bit,
 	k_weapon_control_dry_fire = 1 << _weapon_control_dry_fire_bit,
 	k_weapon_control_third = 1 << _weapon_control_third_bit
@@ -390,7 +390,7 @@ bool __fastcall weapon_change_state_and_animation(long weapon_index, long state,
 
 /* If the weapon is in _weapon_state_stowing, request idle and return true even if the animation
    fails. Otherwise return false. */
-bool __fastcall weapon_return_from_stowed_state(long weapon_index);
+bool __fastcall weapon_cancel_stowing(long weapon_index);
 
 /* Return false if the magazine is invalid or cannot start reloading. Success resets the triggers and,
    except for interruptible reloads, the barrels. */

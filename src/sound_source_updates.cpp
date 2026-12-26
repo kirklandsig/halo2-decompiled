@@ -176,7 +176,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 				/* For a unit in a scripted animation, the location is that of the sound itself. */
 				if ((1 << object_type) & k_object_unit_mask)
 				{
-					if (unit_is_playing_scripted_animation(object_index))
+					if (unit_has_scripted_base_animation(object_index))
 					{
 						location_find_for_position(&object_location, &location->spatial.position);
 					}

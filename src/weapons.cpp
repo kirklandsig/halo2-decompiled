@@ -270,7 +270,7 @@ struct s_weapon_barrel
 	word burst_shot_count;
 	word used_firing_effects;
 	short firing_effect_index;
-	short shots_remaining;
+	short firing_effect_attempts_remaining;
 	short shots_since_tracer;
 	real firing_level;
 	real shot_pulse;
@@ -287,7 +287,7 @@ struct s_weapon_barrel
 CHECK_OFFSET(s_weapon_barrel, flags, 0x4);
 CHECK_OFFSET(s_weapon_barrel, used_firing_effects, 0x8);
 CHECK_OFFSET(s_weapon_barrel, firing_effect_index, 0xa);
-CHECK_OFFSET(s_weapon_barrel, shots_remaining, 0xc);
+CHECK_OFFSET(s_weapon_barrel, firing_effect_attempts_remaining, 0xc);
 CHECK_OFFSET(s_weapon_barrel, shots_since_tracer, 0xe);
 CHECK_OFFSET(s_weapon_barrel, firing_level, 0x10);
 CHECK_OFFSET(s_weapon_barrel, shot_output, 0x18);
@@ -810,7 +810,7 @@ static inline s_weapon *weapon_get_unchecked(long weapon_index)
 	return headers[index].weapon;
 }
 
-// A positive charging_time starts a release timer. weapon_tick leaves the trigger in timed release
+// A positive release_time starts a release timer. weapon_tick leaves the trigger in timed release
 // even when the timer reaches zero. Otherwise request the charged barrel and reset.
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
@@ -819,9 +819,9 @@ void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	s_weapon_trigger_definition *trigger_settings = &definition->triggers[trigger_index];
 
-	if (trigger_settings->charging_time > 0.0f)
+	if (trigger_settings->release_time > 0.0f)
 	{
-		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->charging_time);
+		long ticks = real_to_long((real)g_game_time_globals->ticks_per_second * trigger_settings->release_time);
 		weapon = weapon_get_unchecked(weapon_index);
 		weapon->triggers[trigger_index].state = _trigger_timed_release;
 		weapon->triggers[trigger_index].timer = (short)ticks;
@@ -896,16 +896,16 @@ void weapon_merge_ammunition(long weapon_index, long other_index)
 			s_weapon_magazine *magazine = &weapon->magazines[i];
 			s_weapon_magazine *other_magazine = &other->magazines[i];
 
-			if (magazine->rounds_unloaded < magazine_definition->rounds_total_maximum && other_magazine->rounds_unloaded > 0)
+			if (magazine->rounds_unloaded < magazine_definition->rounds_unloaded_maximum && other_magazine->rounds_unloaded > 0)
 			{
-				long space = magazine_definition->rounds_total_maximum - magazine->rounds_unloaded;
+				long space = magazine_definition->rounds_unloaded_maximum - magazine->rounds_unloaded;
 				short count = (short)(other_magazine->rounds_unloaded <= space ? other_magazine->rounds_unloaded : space);
 				magazine->rounds_unloaded += count;
 				other_magazine->rounds_unloaded -= count;
 			}
-			if (magazine->rounds_unloaded < magazine_definition->rounds_total_maximum && other_magazine->rounds_loaded > 0)
+			if (magazine->rounds_unloaded < magazine_definition->rounds_unloaded_maximum && other_magazine->rounds_loaded > 0)
 			{
-				long space = magazine_definition->rounds_total_maximum - magazine->rounds_unloaded;
+				long space = magazine_definition->rounds_unloaded_maximum - magazine->rounds_unloaded;
 				short count = (short)(other_magazine->rounds_loaded <= space ? other_magazine->rounds_loaded : space);
 				magazine->rounds_unloaded += count;
 				other_magazine->rounds_loaded -= count;
@@ -1064,7 +1064,7 @@ static __forceinline void weapon_magazine_rounds_unloaded(s_weapon *weapon, long
 	if (infinite)
 	{
 		if (WEAPON_DEFINITION(weapon)->magazine_count > magazine_index)
-			rounds += WEAPON_DEFINITION(weapon)->magazines[magazine_index].rounds_total_maximum;
+			rounds += WEAPON_DEFINITION(weapon)->magazines[magazine_index].rounds_unloaded_maximum;
 	}
 	else
 	{
@@ -1087,7 +1087,7 @@ long weapon_get_reserve_rounds(long magazine_index, long weapon_index, bool weap
 		if (infinite)
 		{
 			if (WEAPON_DEFINITION(weapon)->magazine_count > magazine_index)
-				rounds += WEAPON_DEFINITION(weapon)->magazines[magazine_index].rounds_total_maximum;
+				rounds += WEAPON_DEFINITION(weapon)->magazines[magazine_index].rounds_unloaded_maximum;
 		}
 		else
 		{
@@ -1830,7 +1830,7 @@ bool weapon_change_state_and_animation(long weapon_index, long state, bool force
 
 // Requests idle only for a weapon being put away. Returns true if it was in the stowing state.
 // @retail 0x100350
-bool weapon_return_from_stowed_state(long weapon_index)
+bool weapon_cancel_stowing(long weapon_index)
 {
 	bool result = false;
 
@@ -2217,8 +2217,8 @@ void weapon_assign_ammunition_per_magazine(long weapon_index, short const *round
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[i];
 		magazine->rounds_loaded = magazine->rounds_loaded > rounds[i] ? rounds[i] : magazine->rounds_loaded;
 		long unloaded = rounds[i] - magazine->rounds_loaded;
-		magazine->rounds_unloaded = (short)(unloaded > magazine_definition->rounds_total_maximum ?
-			magazine_definition->rounds_total_maximum : unloaded);
+		magazine->rounds_unloaded = (short)(unloaded > magazine_definition->rounds_unloaded_maximum ?
+			magazine_definition->rounds_unloaded_maximum : unloaded);
 	}
 	simulation_weapon_mark_ammunition_changed(weapon_index);
 	object_wake_with_parents(weapon_index);
@@ -2240,8 +2240,8 @@ void weapon_set_ammunition_fraction(long weapon_index, real fraction)
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[_first_magazine];
 		long loaded = real_to_long(magazine_definition->rounds_loaded_maximum * fraction);
 		short unloaded = weapon->magazines[_first_magazine].rounds_unloaded - (short)loaded + weapon->magazines[_first_magazine].rounds_loaded;
-		weapon->magazines[_first_magazine].rounds_unloaded = unloaded < 0 ? 0 : (unloaded > magazine_definition->rounds_total_maximum ?
-			magazine_definition->rounds_total_maximum : unloaded);
+		weapon->magazines[_first_magazine].rounds_unloaded = unloaded < 0 ? 0 : (unloaded > magazine_definition->rounds_unloaded_maximum ?
+			magazine_definition->rounds_unloaded_maximum : unloaded);
 		weapon->magazines[_first_magazine].rounds_loaded = (short)loaded;
 	}
 	object_wake_with_parents(weapon_index);
@@ -2517,7 +2517,7 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 		status->magazines[i].loaded_round_count = WEAPON_GET(weapon_index)->magazines[i].rounds_loaded;
 		status->magazines[i].magazine_capacity = magazine->rounds_loaded_maximum;
 		status->magazines[i].reserve_round_count = (short)weapon_get_reserve_rounds(i, weapon_index, false);
-		status->magazines[i].reserve_capacity = magazine->rounds_total_maximum;
+		status->magazines[i].reserve_capacity = magazine->rounds_unloaded_maximum;
 	}
 
 	// A recent target can be available before the lock starts.
@@ -2657,8 +2657,8 @@ bool __stdcall weapon_initialize(long weapon_index, void *placement, bool *faile
 		magazine->rounds_loaded = magazine_definition->initial_rounds > magazine_definition->rounds_loaded_maximum ?
 			magazine_definition->rounds_loaded_maximum : magazine_definition->initial_rounds;
 		long remaining = magazine_definition->initial_rounds - magazine->rounds_loaded;
-		magazine->rounds_unloaded = remaining > magazine_definition->rounds_total_maximum ?
-			magazine_definition->rounds_total_maximum : remaining;
+		magazine->rounds_unloaded = remaining > magazine_definition->rounds_unloaded_maximum ?
+			magazine_definition->rounds_unloaded_maximum : remaining;
 	}
 	for (i = 0; i < definition->trigger_count; i++)
 		weapon->triggers[i].effect_index = NONE;
@@ -3145,7 +3145,7 @@ bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_
 	{
 		s_weapon_magazine *magazine = &weapon->magazines[i];
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[i];
-		short available = magazine_definition->rounds_total_maximum - magazine->rounds_unloaded;
+		short available = magazine_definition->rounds_unloaded_maximum - magazine->rounds_unloaded;
 		if (available > 0)
 		{
 			s_weapon_magazine *source = NULL;
@@ -3300,7 +3300,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	{
 		/* Each effect lasts for a fixed or random number of attempts. All entries are selected
 		   before the set of used effects is cleared. */
-		if (barrel->shots_remaining <= 0)
+		if (barrel->firing_effect_attempts_remaining <= 0)
 		{
 			short previous_effect = barrel->firing_effect_index;
 			short effect_index = previous_effect;
@@ -3322,13 +3322,13 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 				barrel->used_firing_effects |= (word)(1 << effect_index);
 				short lower = entry->minimum_attempts, upper = entry->maximum_attempts;
 				if (lower == upper)
-					barrel->shots_remaining = lower;
+					barrel->firing_effect_attempts_remaining = lower;
 				else
-					barrel->shots_remaining = (short)(lower + ((_random(&g_random_seeds->deterministic_seed, NULL,
+					barrel->firing_effect_attempts_remaining = (short)(lower + ((_random(&g_random_seeds->deterministic_seed, NULL,
 						0) * (upper - lower)) >> (long)k_random_result_shift));
-			} while (barrel->shots_remaining <= 0 && effect_index != previous_effect);
+			} while (barrel->firing_effect_attempts_remaining <= 0 && effect_index != previous_effect);
 		}
-		--barrel->shots_remaining;
+		--barrel->firing_effect_attempts_remaining;
 		s_weapon_firing_effect *entry = &barrel_tag->firing_effects[barrel->firing_effect_index];
 		/* A failure from battery use prevents projectile creation without refunding any rounds spent. */
 		if (definition->battery_failure_threshold > 0.0f && definition->battery_failure_threshold < 1.0f &&
@@ -3701,7 +3701,7 @@ bool __stdcall weapon_tick(long weapon_index)
 	pressed[_weapon_input_third] = (bool)(((word)weapon->input_commands >> _weapon_control_third_bit) & 1);
 	replicated_inputs[_weapon_input_third] = false;
 	s_weapon *updated = WEAPON_GET(weapon_index);
-	if ((bool)(((word)updated->input_commands >> _weapon_control_held_bit) & 1) || updated->state_ticks > 0 ||
+	if ((bool)(((word)updated->input_commands >> _weapon_control_block_fire_bit) & 1) || updated->state_ticks > 0 ||
 		(bool)((updated->status_flags >> _weapon_overheated_bit) & 1))
 	{
 		weapon->trigger_hold_ticks = 0;
@@ -4476,7 +4476,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 					if ((barrel_tag->flags_low & k_barrel_track_aim) && aim->object_index != NONE &&
 						((s_unit_state_tail *)aim)->primary_aim_strength > 0.0f)
 					{
-						if (!(weapon_has_charged_shot(weapon_index, true) && barrel_index == _weapon_barrel_1 &&
+						if (!(weapon_charges_on_hold(weapon_index, true) && barrel_index == _weapon_barrel_1 &&
 							!weapon_charged_shot_can_track((s_weapon_target_reference *)aim)))
 							{
 								target.object_index = aim->object_index;
@@ -4669,16 +4669,16 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 						if (send_fire_event && BARREL_SETTING(short, barrel_tag, projectile_mode) == _weapon_projectile_local_with_event &&
 							TEST_FIELD_BIT(projectile->flags.has_hit) &&
 							TEST_FIELD_BIT(projectile_tag_data->flag_bits.drifts) &&
-							TEST_FIELD_BIT(projectile->flags.has_stuck_target))
+							TEST_FIELD_BIT(projectile->flags.has_saved_hit_target))
 						{
 							/* Report the projectile's position after a hit in the struck node's local coordinates. */
-							long hit_object_index = projectile->projectile.stuck_to.object_index;
+							long hit_object_index = projectile->projectile.saved_hit_target.object_index;
 							s_object_common_datum const *hit_object = (s_object_common_datum const *)WEAPON_GET(hit_object_index);
 							if (hit_object->replication_entity_index != NONE)
 							{
 								long node_count = 0;
 								transform4x3f *matrices = object_nodes_get(hit_object_index, &node_count);
-								short node = projectile->projectile.stuck_to.node_index;
+								short node = projectile->projectile.saved_hit_target.node_index;
 								if (node >= 0 && node < node_count)
 								{
 									point3f point;

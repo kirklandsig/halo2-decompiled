@@ -35,8 +35,8 @@ CHECK_SIZE(s_interpolated_values, 0x300);
 struct s_scripted_object
 {
 	byte unknown000[0xc0];
-	word : _object_has_interpolated_values_bit;
-	word has_interpolated_values : 1; /* Clearing one value leaves this bit set. */
+	word : _object_may_have_interpolated_values_bit;
+	word may_have_interpolated_values : 1; /* Clearing one value leaves this bit set. */
 	word : 6;
 	byte unknown0c2[0xf4 - 0xc2];
 	real recent_shield_damage;

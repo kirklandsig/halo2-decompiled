@@ -108,7 +108,7 @@ struct s_weapon_selection_view
 	bool is_switch_blocked;
 	byte unknown90[0x94 - 0x90];
 
-	__forceinline void clear_flags()
+	__forceinline void reset_weapon_selection()
 	{
 		if (is_weapon_switch_held)
 			is_switch_blocked = true;
@@ -293,7 +293,7 @@ bool player_interaction_target_has_type(s_target_candidate *candidate, dword typ
 
 PRIVATE __forceinline void local_player_view_clear(s_weapon_selection_globals *views, short index)
 {
-	views->entries[index].clear_flags();
+	views->entries[index].reset_weapon_selection();
 }
 
 // Makes the controls of a local player take their weapon choice from the unit again.
@@ -698,7 +698,7 @@ static __forceinline void player_evaluate_vehicle_interaction(long object_index,
 		if (!vehicle_is_overturned(object_index))
 		{
 			long unit_index = player->unit_index;
-			if (!unit_is_charging_weapon(unit_index) && !(player->flags_word & k_player_vehicle_ban_flag))
+			if (!unit_has_charging_or_charged_weapon(unit_index) && !(player->flags_word & k_player_vehicle_ban_flag))
 			{
 				long target_index = NONE;
 				long seat_index = NONE;

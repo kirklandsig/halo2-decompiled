@@ -110,7 +110,7 @@ bool __fastcall object_is_seen_by_player(long object_index);
 bool __stdcall object_update_bounding_sphere(long object_index);
 
 /* Stops an object that was moved at once and builds its physics again at the new place. */
-void __fastcall object_reset_after_teleport(long object_index);
+void __fastcall object_reset_for_teleport(long object_index);
 
 /* Takes an object and its lights out of the clusters of the map. */
 void __stdcall object_remove_from_clusters(long object_index);

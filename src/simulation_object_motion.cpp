@@ -39,7 +39,7 @@ void simulation_object_correct_motion(long selection, long object_index, vector3
 		{
 			bool change_linear = linear != NULL;
 			bool change_angular = angular != NULL;
-			if (!biped_is_moving_freely(object_index) && (change_linear || change_angular))
+			if (!biped_skips_steering(object_index) && (change_linear || change_angular))
 			{
 				// Fill gaps in the target pose and velocities from the current object.
 				transform4x3f current;

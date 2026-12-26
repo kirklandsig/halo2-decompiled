@@ -460,7 +460,7 @@ struct s_creature_definition
 	dword flags;
 	short team;
 	byte unknownc2[2];
-	real max_angle; /* Turn rate in radians per second. Zero with zero acceleration faces the target at once. */
+	real max_turn_rate; /* Turn rate in radians per second. Zero with zero acceleration faces the target at once. */
 	real acceleration; /* Angular acceleration in radians per second squared. */
 	real speed_scale; /* Scales both turn limit and acceleration in scaled speed mode. */
 	byte unknownd0[4];
@@ -477,7 +477,7 @@ struct s_creature_definition
 CHECK_SIZE(s_creature_definition, 0x180);
 CHECK_OFFSET(s_creature_definition, flags, 0xbc);
 CHECK_OFFSET(s_creature_definition, team, 0xc0);
-CHECK_OFFSET(s_creature_definition, max_angle, 0xc4);
+CHECK_OFFSET(s_creature_definition, max_turn_rate, 0xc4);
 CHECK_OFFSET(s_creature_definition, acceleration, 0xc8);
 CHECK_OFFSET(s_creature_definition, speed_scale, 0xcc);
 CHECK_OFFSET(s_creature_definition, physics.flags, 0xd4);

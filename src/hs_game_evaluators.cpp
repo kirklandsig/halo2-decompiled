@@ -3966,7 +3966,7 @@ void __stdcall hs_unit_is_playing_animation(short function_index, long thread_in
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		result.boolean = unit_is_playing_scripted_animation(arguments[0].long_integer);
+		result.boolean = unit_has_scripted_base_animation(arguments[0].long_integer);
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
@@ -9319,7 +9319,7 @@ extern s_hs_builtin_signature const g_hs_player_look_only_signature =
 void __stdcall hs_player_has_flashlight_on(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = players_any_flashlight_is_on();
+	result.boolean = players_any_flashlight_is_at_full_brightness();
 	hs_thread_return_value(thread_index, result.bits);
 }
 

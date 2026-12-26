@@ -68,7 +68,7 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 		flag_forward.j = (real)sin(flag->yaw) * cos_pitch;
 		flag_forward.k = (real)sin(flag->pitch);
 		vector3f_get_up_for_forward(&flag_forward, &flag_up);
-		object_reset_after_teleport(object_index);
+		object_reset_for_teleport(object_index);
 		object_placement_restore_hidden(object_index);
 
 		// Units also track their aim and the controlling player's view.

@@ -2641,7 +2641,7 @@ void havok_component_step_velocities(s_havok_component *component)
 		object_request_late_update(component->object_index);
 		if (!TEST_FIELD_BIT(component->ignores_gravity) &&
 			((1 << ((s_component_transform_header *)g_object_headers->data)[component->object_index & 0xffff].type) & k_object_vehicle_flag))
-			vehicle_scale_impulse(component->object_index, &gravity_change);
+			vehicle_scale_gravity(component->object_index, &gravity_change);
 		for (long i = 0; i < component->rigid_bodies.size; i++)
 		{
 			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() != _havok_motion_kind_keyframed)

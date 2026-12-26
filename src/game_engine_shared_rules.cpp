@@ -369,7 +369,7 @@ void game_engine_return_objective(point3f const *point, long object_index)
 		if (TEST_FIELD_BIT(object->has_carrier))
 			unit_drop_weapon(object->unit_index, object_index, true);
 		object_set_position_and_axes(object_index, point, g_real_math_forward3d, g_real_math_up3d, NULL, false);
-		object_reset_after_teleport(object_index);
+		object_reset_for_teleport(object_index);
 		long cache_index = object_cached_state_acquire(object_index);
 		if (cache_index != NONE)
 			((s_object_drawing_state *)g_object_lighting_cache_pool->data)[cache_index & 0xffff].has_light = false;

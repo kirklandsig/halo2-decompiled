@@ -55,7 +55,7 @@ real __fastcall player_control_get_aim_score(long user_index);
 long __fastcall player_control_find_aimed_player(long user_index);
 
 /* Returns the requested zoom level, or NONE for no zoom or a NONE user. */
-short __fastcall player_control_current_magnification_index(long user_index);
+short __fastcall player_control_requested_magnification_index(long user_index);
 
 /* Makes the local players that aim at an object which is being deleted forget it. */
 void __fastcall player_control_on_object_deleted(long datum_index);
