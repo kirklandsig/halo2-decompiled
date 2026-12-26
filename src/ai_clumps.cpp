@@ -562,6 +562,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 			s_clump *clump = (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 			if (!team_is_enemy(clump->team, k_ai_player_team))
 			{
+				// Player gunfire delays friendly announcements for one second.
 				s_game_time_globals *game_time_globals = g_game_time_globals;
 				long game_time = game_time_globals->game_time;
 				s_data_datum_iterator players;
@@ -577,6 +578,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 						result = false;
 				}
 
+				// Members who just lost their targets still count as having contact.
 				if (result)
 				{
 					s_iterator actors;
@@ -598,6 +600,7 @@ bool clump_can_announce_search(long prop_index, long actor_index, long clump_ind
 				}
 			}
 			else
+				// Enemies check for other observers across their entire side.
 				result = !clump_side_has_other_observer(prop_index, actor_index, clump_index);
 		}
 	}
@@ -1845,6 +1848,7 @@ void clump_assign_active_actors(void)
 	s_actor_view *actor;
 	while ((actor = (s_actor_view *)actor_iterator_advance(&actors)) != NULL)
 	{
+		// Nonempty clumps within six units tie, so the first wins.
 		s_clump_datum_walk groups;
 		clump_datum_walk_new(&groups);
 		bool active = g_ai_shared_state->active;
@@ -1863,6 +1867,7 @@ void clump_assign_active_actors(void)
 				}
 			}
 		}
+		// An actor changing clumps brings the old clump's knowledge along.
 		if (selected != NONE)
 		{
 			if (selected != actor->clump_index)
@@ -1877,6 +1882,7 @@ void clump_assign_active_actors(void)
 		}
 		else
 		{
+			// An isolated actor can start a clump where it stands.
 			long created = clump_create(&actor->position, actor->team);
 			if (created != NONE)
 			{

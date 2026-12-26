@@ -462,6 +462,7 @@ void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_r
 			real far_range = settings->peripheral_range * scale;
 			real near_secondary = near_range * k_secondary_sight_scale;
 			real far_secondary = far_range * k_secondary_sight_scale;
+			// Clear peripheral sight extends at most 3.5 units.
 			if (far_secondary > k_peripheral_clear_limit)
 				far_secondary = k_peripheral_clear_limit;
 			if (angle > settings->far_angle)
@@ -471,6 +472,7 @@ void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_r
 			}
 			else
 			{
+				// The actor sees the full distance inside the near angle.
 				real near_angle = settings->near_angle;
 				real secondary_angle = near_angle * k_secondary_angle_scale;
 				if (angle < near_angle)
@@ -486,6 +488,7 @@ void actor_interpolate_sight_ranges(long actor_index, real angle, real forward_r
 						primary_range = (1.0f - fraction) * near_range + fraction * far_range;
 					}
 				}
+				// Clear sight starts to fade at a smaller angle.
 				if (angle < secondary_angle)
 					secondary_range = near_secondary;
 				else
@@ -636,6 +639,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 						primary = scaled_range;
 						secondary = scaled_range * k_secondary_sight_scale;
 					}
+					// Limited perception allows only a glimpse, even up close.
 					if (perception_mode == _perception_full && secondary * secondary > distance_squared)
 					{
 						if (distance_squared < k_close_detection_range_squared)
@@ -1106,6 +1110,7 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 			s_ai_player *player;
 			if (object->player_index != NONE && (player = ai_player_get(object->player_index)) != NULL)
 			{
+				// A player's last recorded shot counts for 2.5 seconds.
 				if (state->has_fired_recently)
 					result = true;
 				else
@@ -1118,6 +1123,7 @@ bool prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *
 						result = true;
 				}
 				unit_get_aim_direction(node->object_index, direction);
+				// Aim within 60 degrees of a known enemy also counts.
 				if (!result && actor->hostile_prop_count > 0)
 				{
 					s_iterator iterator;
@@ -1606,6 +1612,7 @@ real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, shor
 		case _prop_kind_5:
 		case _prop_enemy_body:
 		case _prop_ally_body:
+			// Enemies on foot and bodies use the same timing table.
 			switch (g_actor_prop_notice_rate_table[(short)actor_get_detection_tier(actor_index)][detection_level])
 			{
 			case k_notice_never:
@@ -1743,6 +1750,7 @@ void actor_assess_combat_situation(long actor_index)
 					s_actor_view *other = object->actor_index == NONE ? NULL : actor_get(object->actor_index);
 					bool close = false;
 					bool nearby = false;
+					// Distant allies fighting the same target also count as close.
 					if (node->distance < k_close_ally_distance)
 						close = true;
 					else if (state->has_combat_behavior && other &&
@@ -1756,6 +1764,7 @@ void actor_assess_combat_situation(long actor_index)
 				}
 			}
 		}
+		// A remembered enemy can still be the best target.
 		if (view && view->target_score > best_score)
 		{
 			best_target = index;

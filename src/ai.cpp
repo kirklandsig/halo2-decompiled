@@ -189,9 +189,9 @@ void ai_globals_initialize_for_new_map(void)
 	globals->vocalizations_enabled = true;
 	globals->last_spawned_index = NONE;
 	globals->last_player_shot_time = NONE;
-	globals->unknown24.clear();
-	globals->unknown2c.clear();
-	globals->unknown34.clear();
+	globals->unused_index_pair_a.clear();
+	globals->unused_index_pair_b.clear();
+	globals->unused_index_pair_c.clear();
 	ai_players_reset();
 	iterator.data = g_player_records;
 	iterator.index = NONE;

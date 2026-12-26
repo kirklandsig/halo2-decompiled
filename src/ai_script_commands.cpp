@@ -1069,6 +1069,7 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 	long unit_total = 0;
 	long actor_total = 0;
 	real total_vitality = 0.0f;
+	// A single actor needs a unit and counts in every mode.
 	if ((short)(ai_index_get_type(ai_index) & k_ai_type_low_bits) == _ai_index_type_actor ||
 		(short)(ai_index_get_type(ai_index) & k_ai_type_low_bits) == _ai_index_type_starting_location)
 	{
@@ -1088,6 +1089,7 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 		s_squad_datum *squad;
 		while ((squad = ai_squad_iterator_next(&iterator)) != NULL)
 		{
+			// The script can count swarm creatures separately or exclude them.
 			switch (population_mode)
 			{
 			case _population_all_units:
@@ -1101,6 +1103,7 @@ long ai_get_population_statistics(long ai_index, short population_mode, long *ac
 					0 : squad->unit_count - squad->swarm_creature_count;
 				break;
 			}
+			// Each swarm contributes once to average vitality in every mode.
 			actor_total += squad->actor_count;
 			total_vitality += squad->actor_count * squad->average_vitality;
 		}

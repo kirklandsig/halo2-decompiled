@@ -1915,9 +1915,10 @@ struct s_ai_globals
 	bool vocalizations_enabled;
 	byte unknown21;
 	short vocalization_silence_ticks;  /* Time left to suppress speech. */
-	s_ai_index_pair unknown24;
-	s_ai_index_pair unknown2c;
-	s_ai_index_pair unknown34;
+	/* Map startup sets all six indices to NONE. Nothing reads them. */
+	s_ai_index_pair unused_index_pair_a;
+	s_ai_index_pair unused_index_pair_b;
+	s_ai_index_pair unused_index_pair_c;
 	s_ai_projectile_event_history projectile_history;
 	bool grenades_enabled;
 	byte unit_list_storage[0x364 - 0x341];  /* s_ai_unit_list starts its count one byte in. */

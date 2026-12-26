@@ -162,6 +162,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 
 	if (*prop_reference != NONE)
 		node = prop_ref_get(*prop_reference);
+	// Deaf squads ignore even messages that bypass the hearing test.
 	bool blocked = false;
 	if (actor->squad_index != NONE)
 	{
@@ -186,6 +187,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 				observation->has_perception_update = true;
 				if (tracking)
 					tracking->object_priority = k_prop_high_priority;
+				// A stronger event keeps its own timer.
 				short *recent_event_type = &node->recent_event_type;
 				if (*recent_event_type == NONE || *recent_event_type <= _prop_event_fired)
 				{
@@ -193,6 +195,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 					node->event_remaining_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second);
 				}
 			}
+			// Gunfire ends a close approach even without a known shooter.
 			actor_on_hearing_gunfire(actor_index, *prop_reference, source_index);
 			break;
 		case _ai_stimulus_projectile_impact:

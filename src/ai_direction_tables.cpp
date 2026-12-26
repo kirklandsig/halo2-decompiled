@@ -24,7 +24,7 @@ enum
 
 struct s_ai_direction_sample
 {
-	real unknown00; // Always one in the forward cone and 0.7 on the radial rings.
+	real unused_sample_value; // The forward cone gets 1.0 and both rings get 0.7.
 	vector3f lateral_offset;
 	vector3f direction;
 };
@@ -85,7 +85,7 @@ void ai_initialize_direction_tables(void)
 #else
 		real cone_sine = (real)sin(cone_angle);
 #endif
-		g_ai_forward_direction_table[sample_index].unknown00 = 1.0f;
+		g_ai_forward_direction_table[sample_index].unused_sample_value = 1.0f;
 		g_ai_forward_direction_table[sample_index].lateral_offset.i = 0.0f;
 		g_ai_forward_direction_table[sample_index].lateral_offset.j =
 			sample_cosine * g_ai_direction_offset_scale_table[sample_index] * k_forward_sample_radius;
@@ -111,7 +111,7 @@ void ai_initialize_direction_tables(void)
 			g_ai_radial_vector_table[octant_index].i = 0.0f;
 			g_ai_radial_vector_table[octant_index].j = (real)cos(g_ai_octant_angle_table[octant_index]);
 			g_ai_radial_vector_table[octant_index].k = (real)sin(g_ai_octant_angle_table[octant_index]);
-			g_ai_radial_direction_table[octant_index][ring_index].unknown00 = 0.7f;
+			g_ai_radial_direction_table[octant_index][ring_index].unused_sample_value = 0.7f;
 			ai_scale_radial_vector(g_ai_octant_radius_table[ring_index], &g_ai_radial_vector_table[octant_index],
 				&g_ai_radial_direction_table[octant_index][ring_index].lateral_offset);
 			ai_scale_radial_vector(ring_sine, &g_ai_radial_vector_table[octant_index],

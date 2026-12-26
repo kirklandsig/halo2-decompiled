@@ -49,7 +49,7 @@ struct s_obstacle_list
 	short count;
 	short ignorable_count;
 	short destructible_count;
-	byte unknown08[4];
+	byte unknown08[4];  /* Only the first short is cleared. Neither half is read. */
 	s_obstacle obstacles[k_obstacle_list_capacity];
 };
 
