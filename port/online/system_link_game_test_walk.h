@@ -1,14 +1,15 @@
-/* port: the system link game test: the players walking in the map, and what
-   a client sees of the host's. full_house_test.cpp includes it too. */
+/* port: the system link game test: the players walking in the map. Where a
+   player's unit is, the samples that every copy takes of all of them in each
+   frame, what the samples say of a walk, and what the gamepads do.
+   full_house_test.cpp includes it too. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_WALK_H
 
-/* ---- in the map: the game time, the host's player walking, and what the
-   client sees of it ---- */
+#include "unit_record.h"
 
-/* the runtime's gamepad slots (port/runtime/host_input.h): the host plugs
-   a gamepad into the first port once its map is loaded and walks its
-   player with the left stick */
+/* the runtime's gamepad slots (port/runtime/host_input.h): each copy plugs a
+   gamepad into the first port once its map is loaded, and walks its own player
+   with the left stick */
 extern "C" {
 void __attribute__((cdecl)) port_gamepad_connect(int port);
 void __attribute__((cdecl)) port_gamepad_set_state(int port, unsigned short buttons, const unsigned char analog[8],
@@ -18,57 +19,55 @@ void __attribute__((cdecl)) port_gamepad_set_state(int port, unsigned short butt
 enum
 {
 	SAMPLED_PLAYERS = 4,	/* the first four player slots */
-	MAXIMUM_SAMPLES = 8192	/* one a frame: over four minutes at 30 a second */
+	MAXIMUM_SAMPLES = 8192	/* one a frame: four and a half minutes at 30 a second. A longer game is judged by its beginning */
 };
 
-/* each frame in the map: the game time and the position of each sampled
-   player's unit */
+/* where each sampled player's unit is in one frame in the map */
 struct s_player_sample
 {
-	long game_time;
+	long game_time;		/* in ticks, or by the clock (samples_by_clock) */
 	unsigned int clock;	/* the wall clock, in milliseconds, which every copy on a machine shares */
 	long unit_mask;		/* bit i: player i has a unit */
-	long seat_mask;		/* bit i: player i's unit rides in something (a vehicle's seat) */
+	long seat_mask;		/* bit i: player i's unit sits in a vehicle */
 	real position[SAMPLED_PLAYERS][3];
 };
 
-/* what the host hands the client after its frames in the map (the file
-   host-samples in the shared folder) */
+/* a copy's samples, as the host hands them to the clients after its frames in
+   the map (the file host-samples in the shared folder) */
 struct s_host_samples
 {
 	long count;
 	long walker;		/* the player whose unit the host's stick moved, or NONE */
-	long walker_on_ground;	/* how far (hundredths) it walked on the ground */
-	long second;		/* the player the client's stick moved on the host, or NONE */
-	long second_on_ground;	/* how far (hundredths) that one walked on the ground there */
+	long walker_on_ground;	/* how far it walked on the ground, in hundredths */
+	long second;		/* the player that a client's stick moved on the host, or NONE */
+	long second_on_ground;	/* how far that one walked on the ground there */
 	s_player_sample samples[MAXIMUM_SAMPLES];
 };
 
 static s_host_samples own_samples;
 static s_host_samples host_samples;
 
-/* the game's own calls for an object's place, as its teleporters use them
-   on a player's unit (teleporters.cpp): where an object is in the world,
-   also when it rides in another (0xb9dd0); taking it off what it stands
-   on (0xb9a50) and putting it somewhere (0xb75a0, with the world's up
-   vector g_real_math_up3d); and a local player's facing (0x1874b0) */
+/* the game's own calls that move a player's unit, as its teleporters use them
+   (teleporters.cpp): where an object is in the world, also when it rides in
+   another; taking it off what it stands on; putting it somewhere (upright with
+   g_real_math_up3d); and which way a local player faces */
 point3f *object_get_world_position(long object_index, point3f *result);
-void __stdcall object_detach_by_type(long unit_index);
+void __stdcall object_detach_by_type(long object_index);
 struct s_location;
 void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool unknown);
 void player_control_point_view(long player_index, vector3f const *forward);
 
-/* an object's own data (the header's pointer at 8), or NULL */
+/* an object's data (an s_object_common_datum, and more behind it by its kind),
+   or NULL */
 static byte *object_data(long object_index)
 {
 	byte *header = g_object_headers && object_index != NONE ? datum_get_inlined(g_object_headers, object_index) : NULL;
-	return header ? *(byte **)(header + 8) : NULL;
+	return header ? (byte *)((s_object_header_datum *)header)->object : NULL;
 }
 
-/* a player's unit, and what that unit rides in (the object's parent at
-   0x14, teleporters.h's s_teleporter_object: NONE unless it sits in a
-   vehicle's seat); NONE when the player slot is free or has no unit */
+/* a player's unit, or NONE when the player slot is free or has no unit; parent
+   gets the vehicle in which that unit sits, or NONE */
 static long player_unit(long player_index, long *parent)
 {
 	if (parent)
@@ -83,15 +82,13 @@ static long player_unit(long player_index, long *parent)
 	if (!object)
 		return NONE;
 	if (parent)
-		*parent = *(long *)(object + 0x14);
+		*parent = ((s_object_common_datum *)object)->parent_index;
 	return unit_index;
 }
 
-/* the position of a player's unit (the object's position at 0x64, as the
-   object code reads it: object_transforms.cpp; for a unit that rides in a
-   vehicle that field is its place in the vehicle's frame, and the game's
-   own call gives its place in the world); false when the player slot is
-   free or has no unit */
+/* where a player's unit is in the world; false when the player slot is free or
+   has no unit. The position a riding unit has of its own is its place in the
+   vehicle, so the game is asked for that one */
 static bool player_unit_position(long player_index, real *position)
 {
 	long parent = NONE;
@@ -107,28 +104,26 @@ static bool player_unit_position(long player_index, real *position)
 		position[2] = world.z;
 		return true;
 	}
-	memcpy(position, object_data(unit_index) + 0x64, sizeof(real) * 3);
+	memcpy(position, &((s_object_common_datum *)object_data(unit_index))->position, sizeof(real) * 3);
 	return true;
 }
 
-/* the game's collision ray (0x1697c0, as bipeds.cpp declares it); its
-   result starts with the kind of surface hit and the fraction of the ray,
-   then the point (s_biped_collision, bipeds.cpp) */
+/* the game's collision ray (0x1697c0). Its result begins with the kind of thing
+   hit, how far along the ray that is (0 to 1), and the point */
 struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);
 
-/* each player's unit when last sampled, to see a new one */
+/* each player's unit in the last sample, to see a new one */
 static long sampled_units[SAMPLED_PLAYERS] = {NONE, NONE, NONE, NONE};
-/* and how many units it had, one after another, since the samples began. A
-   long step alone is no new unit: a player who ran on while the network was
-   away is that much farther when the news comes */
+/* how many units each player had, one after another, since the samples began.
+   The units are counted and not the long steps: a player who ran on while the
+   network was away is a long step farther when the news comes */
 static long units_had[SAMPLED_PLAYERS];
 
-/* the ground under a player's new unit: a ray from half a unit above its
-   position to 20 below, with the flags of the biped's footstep probe
-   (0x84000d, bipeds.cpp) and, the unit left out, of its standing probe
-   (0x800001) */
+/* prints what lies under a player's new unit: a ray from 0.5 above its position
+   to 20 below, with the flags of the two probes a biped has for the ground, for
+   its footsteps and for standing (bipeds.cpp) */
 static void ground_under(long player_index, long unit_index, const real *position)
 {
 	static const long flags[2] = {0x84000d, 0x800001};
@@ -161,6 +156,8 @@ static void ground_under(long player_index, long unit_index, const real *positio
 	fflush(NULL);
 }
 
+/* takes this frame's sample, and says who has a new unit and who has lost one.
+   When there is no more room it says so, and takes no more */
 static void sample_players(void)
 {
 	if (own_samples.count >= MAXIMUM_SAMPLES)
@@ -190,8 +187,7 @@ static void sample_players(void)
 				ground_under(i, unit_index, sample->position[i]);
 			units_had[i] += unit_index != sampled_units[i] || units_had[i] == 0;
 		}
-		/* a unit lost: the player died; it has none until it
-		   comes back */
+		/* the player died, and has no unit until it comes back */
 		if (unit_index == NONE && sampled_units[i] != NONE && own_samples.count >= 2 &&
 			(own_samples.samples[own_samples.count - 2].unit_mask & (1 << i)))
 		{
@@ -201,16 +197,20 @@ static void sample_players(void)
 		}
 		sampled_units[i] = unit_index;
 	}
+	if (own_samples.count == MAXIMUM_SAMPLES)
+		printf("%sthe samples are full at game time %ld: what is checked of the players' walks and places ends here\n", who,
+			sample->game_time);
 }
 
+/* the distance between two places */
 static real separation(const real *a, const real *b)
 {
 	real dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
 	return (real)sqrt((double)(dx * dx + dy * dy + dz * dz));
 }
 
-/* how far a unit's position is above what the biped's footstep probe hits
-   under it (the ray of ground_under); false when the ray hits nothing */
+/* how far a unit's position is above the ground, by the footstep probe's ray
+   (ground_under); false when the ray hits nothing */
 static bool height_above_ground(long unit_index, const real *position, real *height)
 {
 	point3f start;
@@ -277,11 +277,10 @@ static void none_hangs(void)
 	check(hanging == 0, "no player hangs in the air (a unit that stood still for the last second has the ground within 0.5 under it)");
 }
 
-/* how far a player's unit went across: the length of its path in x and
-   y, from sample to sample, leaving out steps of more than half a unit (a
-   new unit, a spawn somewhere else) and gaps without a unit; on the ground
-   only, it counts only the steps that rise or drop no more than they go
-   across (as a walk up or down a slope does, not a fall) */
+/* how far a player's unit went across: the length of its path in x and y from
+   sample to sample. A step of more than 0.5 is left out, since it is a new unit
+   somewhere else. With on_ground a step counts only when it rises or drops no
+   more than it goes across: a slope does so, and a fall does not */
 static real walked(const s_host_samples *samples, long player_index, bool on_ground)
 {
 	const real *last = NULL;
@@ -308,9 +307,9 @@ static real walked(const s_host_samples *samples, long player_index, bool on_gro
 	return result;
 }
 
-/* how far a player's units fell in all (the drops in z from sample to
-   sample, under the same rule) and how many units it had (a new one after
-   a gap or a jump) */
+/* how far a player's units fell in all: the drops in z from sample to sample.
+   units gets how many units it seems to have had: one more after each gap and
+   after each step of more than 0.5 */
 static real fallen(const s_host_samples *samples, long player_index, long *units)
 {
 	const real *last = NULL;
@@ -334,9 +333,8 @@ static real fallen(const s_host_samples *samples, long player_index, long *units
 	return result;
 }
 
-/* how many of a player's samples have its unit in a seat, and how far it
-   went across while it sat (the steps between two such samples, of half a
-   unit at most, as walked counts them) */
+/* how many of a player's samples have its unit in a seat; rode gets how far it
+   went across while it sat, counted as walked does */
 static long seated_samples(const s_host_samples *samples, long player_index, real *rode)
 {
 	const real *last = NULL;
@@ -364,14 +362,14 @@ static long seated_samples(const s_host_samples *samples, long player_index, rea
 	return count;
 }
 
-/* where a player's unit is here and on the host: of this copy's samples in
-   which it has a unit, how many have one on the host within a quarter
-   second either side (8 ticks) and how many of those lie within 0.25 of
-   one of the host's positions in that window; the farthest such nearest
-   distance (a quarter second is 8 ticks of 1/30 s) */
+/* how well this copy's samples of a player agree with the host's. Each of them
+   is held against the host's samples of the same quarter second, before and
+   after, and the nearest place counts. common: how many of this copy's samples
+   have one of the host's to compare; near: how many of those are within 0.25;
+   worst: the farthest of all */
 static void compare_with_host(long player_index, long *common, long *near, real *worst)
 {
-	const long window = 8;
+	const long window = 8;	/* ticks: a quarter of a second */
 	*common = 0;
 	*near = 0;
 	*worst = 0.0f;
@@ -403,17 +401,12 @@ static void compare_with_host(long player_index, long *common, long *near, real 
 	}
 }
 
-/* the game time and the length of a tick (g_game_time_globals), and the simulation
-   world (g_simulation_shared_game, simulation_view_records.h): the game's mode
-   (g_current_game, 2/3 a synchronous client/host, 4/5 a distributed
-   client/host), the world's state (simulation_world_initialize 0x68c00 maps the
-   modes to 3, 2, 5, 4) and step (4 when it runs, simulation_is_running 0x68250),
-   the next block's number (expected_tick_sequence,
-   simulation_distribute_tick_update 0x684e0), the blocks a client has queued
-   from the host (simulation_world_update_queue_push 0x6ab90), the number of the
-   last one it queued (last_queued_update) and how many it has taken
-   (first_queued_update, simulation_world_update_queue_pop 0x6ac30), and each
-   view's type, state and whether it is established */
+/* one line on the game's world: its time and its objects; the mode (4 a client,
+   5 the host of a networked game); the world's state, and its step, which is 4
+   when it runs (simulation_is_running 0x68250); the blocks of ticks that a
+   client gets from the host: the next one's number, how many wait, the last one
+   that came and how many it has taken; the views, one for each other machine;
+   and where the players are */
 static void world_status(const char *label)
 {
 	c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
@@ -450,8 +443,13 @@ struct s_pad_state
 	short left_x, left_y, right_x, right_y;
 };
 
-/* the host's stick: still for the first second, then forward, right, back
-   and left, two seconds each, over and over */
+/* the places in analog */
+enum { PAD_A, PAD_B, PAD_X, PAD_Y, PAD_BLACK, PAD_WHITE, PAD_LEFT_TRIGGER, PAD_RIGHT_TRIGGER };
+/* a bit of buttons: the left stick pressed down */
+enum { PAD_LEFT_THUMB = 0x40 };
+
+/* the host's stick, milliseconds into the walk: still for the first second, then
+   forward, right, back and left, two seconds each, over and over */
 static void host_stick(unsigned int milliseconds, s_pad_state *pad)
 {
 	static const short directions[4][2] = {{0, 32767}, {32767, 0}, {0, -32767}, {-32767, 0}};
@@ -463,10 +461,10 @@ static void host_stick(unsigned int milliseconds, s_pad_state *pad)
 	}
 }
 
-/* the client's stick: still for the first second, then right,
-   forward, left and back, each pushed for one second and let go for one.
-   It pushes half the time the host's does, so the host's player stays the
-   one that goes farthest, and in another order, so the two paths differ */
+/* a client's stick: still for the first second, then right, forward, left and
+   back, each pushed for one second and let go for one. That is half the time
+   of the host's, whose player so goes farthest, and another order, so that the
+   paths differ */
 static void client_stick(unsigned int milliseconds, s_pad_state *pad)
 {
 	static const short directions[4][2] = {{32767, 0}, {0, 32767}, {-32767, 0}, {0, -32767}};
@@ -478,54 +476,43 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
 	}
 }
 
-/* the actions (PORT_TEST_ACTIONS, 0 by default): after the
-   first ten seconds, which are the walk, each stick is let go and its
-   gamepad goes through a cycle of sixteen seconds, over and over: the A
-   button, the right trigger held for two seconds (with the left stick
-   pushed forward and then back for 0.15 s each, half a second in), the
-   right stick down, the left trigger with the stick still down, the stick
-   back up, then B, X, Y, the right trigger again, the left stick's
-   button, and the white and black buttons. In the game's default layout
-   that is a jump, a burst of fire (and a step there and back), a grenade
-   at the player's own feet, a melee, a reload, the other weapon and a
-   burst from it, a crouch, and the two last buttons. The step is there
-   because a standing jump with a gamepad that does nothing else can stop at
-   its top: the physics library puts the player's island to sleep there (as on
-   the console: the island's listener swaps the game's deactivator, which keeps
-   a biped in the air awake, for the library's plain one after the player's
-   first rest), and nothing but the stick wakes it, as a thumb does.
-   milliseconds counts from the cycle's start */
+/* The plain actions (PORT_TEST_ACTIONS 1), after the ten seconds of the walk: a
+   cycle of sixteen seconds, over and over, with what each button does in the
+   game's default layout. milliseconds counts from the cycle's start.
+   The short step forward and back is for a player who hangs at the top of the
+   jump (README.md, "What can stop a game or a player"): the physics library has
+   put its body to sleep there, and only the stick wakes it, as a thumb would */
 static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 {
 	unsigned int c = milliseconds % 16000;
 	if (c < 300)
-		pad->analog[0] = 255;
+		pad->analog[PAD_A] = 255;	/* a jump */
 	if (c >= 1500 && c < 1650)
-		pad->left_y = 32767;
+		pad->left_y = 32767;		/* the step there */
 	if (c >= 1650 && c < 1800)
-		pad->left_y = -32767;
+		pad->left_y = -32767;		/* and back */
 	if (c >= 1000 && c < 3000)
-		pad->analog[7] = 255;
+		pad->analog[PAD_RIGHT_TRIGGER] = 255;	/* a burst of fire */
 	if (c >= 3000 && c < 6000)
-		pad->right_y = -32767;
+		pad->right_y = -32767;		/* the look goes down */
 	if (c >= 4500 && c < 4800)
-		pad->analog[6] = 255;
+		pad->analog[PAD_LEFT_TRIGGER] = 255;	/* a grenade at the player's own feet */
 	if (c >= 6000 && c < 7500)
-		pad->right_y = 32767;
+		pad->right_y = 32767;		/* the look goes up again */
 	if (c >= 8000 && c < 8300)
-		pad->analog[1] = 255;
+		pad->analog[PAD_B] = 255;	/* a blow */
 	if (c >= 9000 && c < 9300)
-		pad->analog[2] = 255;
+		pad->analog[PAD_X] = 255;	/* a reload */
 	if (c >= 10000 && c < 10300)
-		pad->analog[3] = 255;
+		pad->analog[PAD_Y] = 255;	/* the other weapon */
 	if (c >= 11000 && c < 13000)
-		pad->analog[7] = 255;
+		pad->analog[PAD_RIGHT_TRIGGER] = 255;	/* a burst from it */
 	if (c >= 13000 && c < 13500)
-		pad->buttons |= 0x40;
+		pad->buttons |= PAD_LEFT_THUMB;	/* a crouch */
 	if (c >= 14000 && c < 14300)
-		pad->analog[5] = 255;
+		pad->analog[PAD_WHITE] = 255;
 	if (c >= 15000 && c < 15300)
-		pad->analog[4] = 255;
+		pad->analog[PAD_BLACK] = 255;
 }
 
 #endif

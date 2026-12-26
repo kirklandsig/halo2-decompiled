@@ -1,6 +1,7 @@
 /* port: a copy of the game as the system link game test and the full house
-   test run it, for both: the checks, the start-up, a frame of the main loop,
-   the state in words, the files the copies share and the sign-in */
+   test run it: its start-up, a frame of the game's main loop, the game's and
+   the session's state in words, the files by which the copies tell each other
+   how far they are, and the sign-in. Both tests include this file first. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_RUN_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_RUN_H
 
@@ -24,8 +25,10 @@
 #include "data_array.h"
 #include "network_voice.h"
 #include "kill_volumes.h"
-#include "program_lifecycle.h"
+#include "loading.h"
+#include "main_map_resources.h"
 #include "object_markers.h"
+#include "saved_preferences.h"
 #include "online_host.h"   /* the scripted headset's push to talk and what was heard */
 #include "system_link_test_host.h"
 #include "system_link_test_streams.h"
@@ -41,10 +44,8 @@ void physical_memory_reserve_game_range();
 void main_frame_timing_reset(void);
 void game_start_subsystems(void);
 
-/* one pass of the main loop: main_loop_run_frame's calls, as its file
-   declares them */
+/* one pass of the main loop: main_loop_run_frame's calls */
 void xbox_start_disc_demo_menu(void);
-void __stdcall main_menu_request(long reason);
 void main_perform_pending_map_change(void);
 bool main_start_player_revert(void);
 void main_perform_revert(void);
@@ -61,8 +62,6 @@ void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list
 void global_preferences_write_if_changed(void);
 void font_cache_update(void);
 long async_count_pending_tasks(void);
-bool cache_copy_advance(void);
-void map_load_request_update(void);
 real main_time_advance_frame(void);
 void __stdcall window_manager_update(real elapsed);
 void bink_playback_poll_frame_and_skip(bool synchronous);
@@ -83,19 +82,17 @@ void rumble_advance_gamepad_effects(real seconds);
 void sound_system_update(void);
 void simulation_flush_watcher_changes(void);
 void rumble_clear_all(void);
-extern long g_main_map_state;
 extern bool g_main_map_change_pending;
 extern void *g_saved_game_storage_cache;
-#include "saved_preferences.h"   /* global_preferences_globals.dirty */
 extern bool g_main_loop_suspended;
 extern bool g_network_subsystems_running;
 extern c_packet_link *g_network_packet_transport;
-#define g_async_pending_task_count (async_globals.tasks_added)
 
 /* how many machines the session has (PORT_TEST_MEMBERS, 2 by default: the
-   host and one client), and a client's name for its output and its files
-   in the shared folder ("client", "client2", ...) */
+   host and one client) */
 static long members_expected = 2;
+/* a client's name in its output and in its files in the shared folder:
+   "client", "client2" and so on */
 static const char *client_name = "client";
 static char client_name_buffer[16];
 static char who_buffer[32];
@@ -122,15 +119,16 @@ static void start_up(void)
 
 static bool streams_made;	/* the main menu's map is loaded, whose memory stage makes them */
 
-/* the end of a frame, as render_draw_and_present_frame 0x223240 ends it: the
-   vertical blank the frame asked for (main_time_advance_frame 0x12b0e0 keeps
-   it, one more than the wait's target, in g_main_time_last_frame_vblank_count);
-   sleeps until the blank count (g_counters_storage.current, which the port's
-   graphics device advances) is that close, then waits as the game does
-   (main_time_wait_for_vblank 0x12b2e0, which spins); at most 100 ms, after
-   which it does not wait */
 void main_time_wait_for_vblank(void);
 extern s_connection_counter g_main_time_last_frame_vblank_count;
+
+/* The end of a frame: waits for the vertical blank that the frame asked for,
+   as render_draw_and_present_frame 0x223240 does in the game.
+   g_main_time_last_frame_vblank_count holds that blank's number
+   (main_time_advance_frame 0x12b0e0), and the port's graphics device counts
+   the blanks in g_counters_storage.current. The game's own wait
+   (main_time_wait_for_vblank 0x12b2e0) spins, so this sleeps until the next
+   blank is the one. When the count stands still it gives up after 100 ms */
 static void pace(void)
 {
 	for (int i = 0; i < 50; i++)
@@ -146,16 +144,19 @@ static void pace(void)
 	}
 }
 
-/* main_loop_run_frame 0x12b450, in its order, without render_draw_and_present_frame */
+/* main_loop_run_frame 0x12b450, in its order, without its drawing
+   (render_draw_and_present_frame) */
 static void frame(void)
 {
-	if (main_globals.exit_requests[0])
+	/* what was asked of the main loop: another program, a map, a checkpoint */
+	if (main_globals.exit_requests[_main_exit_request_disc_demo])
 	{
-		main_globals.exit_requests[0] = false;
+		main_globals.exit_requests[_main_exit_request_disc_demo] = false;
 		xbox_start_disc_demo_menu();
 	}
-	if (g_main_map_state != 2 && g_main_map_state != 5 && !g_main_map_change_pending)
-		main_menu_request(0);
+	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only &&
+		!g_main_map_change_pending)
+		main_menu_request(0);	/* for no special reason */
 	main_perform_pending_map_change();
 	if (streams_made)
 		look_at_streams();	/* right after a map's load may have built them anew */
@@ -178,20 +179,26 @@ static void frame(void)
 	}
 	if (main_globals.profile_save_pending)
 		main_perform_profile_save();
+
+	/* the gamepads, the lists of saves, and the work beside the game */
 	input_update_all();
 	input_apply_layouts();
-	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & 1))
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
+		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
-		saved_game_storage_list_files(0, (s_saved_game_directory_list *)((byte *)g_saved_game_storage_cache + 0xbef8));
-		g_saved_game_storage_globals.refresh_flags &= ~1;
+		saved_game_storage_list_files(0,	/* the hard disk's */
+			(s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
+		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 	if (global_preferences_globals.dirty)
 		global_preferences_write_if_changed();
 	font_cache_update();
-	g_async_pending_task_count = async_count_pending_tasks();
+	async_globals.tasks_added = async_count_pending_tasks();
 	if (g_cache_copy_globals.done)
-		cache_copy_advance();
+		map_copy_advance_for_picture();
 	map_load_request_update();
+
+	/* the network, then the world's ticks */
 	if (!g_main_loop_suspended)
 	{
 		real elapsed = 0.0f;
@@ -229,15 +236,13 @@ static void frame(void)
 			network_send_frame_updates();
 			rumble_clear_all();
 		}
-		/* render_draw_and_present_frame (drawing, the vertical blank) left out */
+		/* here the game draws and waits for the vertical blank: pace does the waiting */
 		sound_system_update();
 	}
 }
 
-static unsigned int last_status;
-
-/* one line on the game's state: its options, the pending change, the
-   session states */
+/* one line on the game's state: its options, whether a map change is pending,
+   and the state the session manager is in */
 static void status(const char *label)
 {
 	s_current_game *options = g_current_game;
@@ -248,8 +253,10 @@ static void status(const char *label)
 	fflush(NULL);
 }
 
-/* frames, as many a second as the game asks for, for milliseconds, or
-   until done() says so */
+static unsigned int last_status;	/* when frames last told the state */
+
+/* frames at the game's own pace for so many milliseconds, or until done says
+   that it is enough: whether it does. Every two seconds a line of status */
 static bool frames(unsigned int milliseconds, bool (*done)(void))
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -314,20 +321,17 @@ long network_session_interface_get_members_status(long *progress);
 long map_location_get(char const *map_name);
 extern s_page_cache_allocator *g_texture_cache_physical_memory;
 long network_session_interface_get_map_load_status(long *percent);
-/* the pause menu's way to end a game for everyone (mp_pause_game.cpp's
-   quit, when the player leads the session): it asks the session for the
-   end, the host's in-game state then finishes the game (0x6ea20,
-   game_finish 0x1388e0), and when the finish countdown is done the
-   session goes to its post-game mode */
+/* what the pause menu calls when the session's leader ends the game for
+   everyone: the host's in-game state finishes the game (0x6ea20, game_finish
+   0x1388e0), and after the finish countdown the session is in its post-game mode */
 bool session_party_request_game_end(void);
-/* the post-game screens' way back to the lobby, for the session's leader
-   (postgame_statistics.cpp, network_session_screens.cpp): the session's mode
-   goes back to 1, and the post-game state (0x6f050) hands over to the pre-game
-   one */
+/* what the results screens call when the leader takes everybody back to the
+   lobby: the post-game state (0x6f050) hands over to the pre-game one */
 void session_party_return_to_lobby(void);
 void player_slot_send_session_record(long index);
 byte *network_session_interface_get_game_variant(void);
 
+/* the path of a file in the shared folder; out has 1,024 bytes */
 static void path(char *out, const char *directory, const char *name)
 {
 	sprintf(out, "%s/%s", directory, name);
@@ -340,25 +344,22 @@ static bool file_there(const char *directory, const char *name)
 	return port_link_test_read(file, data, sizeof(data)) >= 0;
 }
 
-/* which game of the run this is (the second one's files in the shared
-   folder end in -2) */
+/* which game of the run this is */
 static int game_number = 1;
 
-/* the machine that goes without a word in the middle of the game
-   (PORT_TEST_VANISH; vanish in
-   system_link_game_test_end.h): 0 none */
+/* the machine that goes without a word in the middle of the game, or 0 for
+   none (PORT_TEST_VANISH; vanish in system_link_game_test_end.h) */
 enum { VANISH_CLIENT = 1, VANISH_HOST = 2 };
 static long vanish_asked;
 /* the last client joins when the others are in the game already
    (PORT_TEST_LATE; late_comer_arrives in system_link_game_test_end.h) */
 static bool late_asked;
-/* the samples' times are the machine's clock in 30ths of a second, not the
-   game's ticks: a client that joins a game under way counts its ticks and
-   its world's blocks from 0, and the copies share the machine. The clock is
-   the one every copy shares, Windows programs under Wine too
-   (port_link_test_shared_milliseconds: the steady clocks of the two kinds
-   of program drift apart) */
+/* the times of the players' samples are the machine's clock in 30ths of a second,
+   and not the game's ticks: with a late client, which counts its ticks from 0.
+   The clock is the one that all copies share (port_link_test_shared_milliseconds) */
 static bool samples_by_clock;
+
+/* a file's name with the number of the game: the second one's end in "-2" */
 static const char *numbered(const char *name)
 {
 	static char buffer[4][64];
@@ -370,7 +371,7 @@ static const char *numbered(const char *name)
 	return out;
 }
 
-/* a client's file in the shared folder: its name and what happened */
+/* the name of a client's file in the shared folder: its own and what happened */
 static const char *client_file(const char *what)
 {
 	static char buffer[4][48];
@@ -380,21 +381,30 @@ static const char *client_file(const char *what)
 	return out;
 }
 
+/* leaves a file of that name in the shared folder, for which the other copies
+   wait. When it cannot be written, this copy says so: they would only say that
+   nothing came */
 static void tell(const char *directory, const char *name)
 {
 	char file[1024];
 	path(file, directory, name);
-	port_link_test_write(file, name, (int)strlen(name));
+	if (port_link_test_write(file, name, (int)strlen(name)) != 0)
+	{
+		printf("%sstop: the file %s cannot be written in the shared folder\n", who, name);
+		check(false, "this copy tells the others how far it is (a file in the shared folder)");
+	}
 }
 
-/* the session the session manager keeps first (g_session_lifecycle_state.party_session) */
+/* the session this copy is in, or NULL before the session manager's start */
 static c_network_game_session *session(void)
 {
 	return g_session_lifecycle_state.initialized ? (c_network_game_session *)g_session_lifecycle_state.party_session : NULL;
 }
 
-/* one line on the session: its state and type (the mode), members and
-   their map status, players, the countdown, the map and the kind */
+/* two lines on the session: its state and mode, the members and how far each is
+   with the map, the players, the countdown and the map; then how far this
+   machine is with the map (network_session_interface_update_map_status 0x65340),
+   the map's place in the cache (0x213f10), and the map copy's state and queue */
 static void session_status(const char *label)
 {
 	c_network_game_session *s = session();
@@ -402,7 +412,7 @@ static void session_status(const char *label)
 		return;
 	long first = NONE, second = NONE;
 	byte *name = NULL;
-	if (s->state > 2 && s->state <= 8)
+	if (SESSION_STATE_IS_LIVE(s->state))
 		s->get_map_selection(&first, &second, &name);
 	long progress = 0;
 	long members_status = network_session_interface_get_members_status(&progress);
@@ -413,10 +423,6 @@ static void session_status(const char *label)
 	printf("), all %ld at %ld%%, players %ld, countdown %d %ld, map %ld %ld '%.48s', kind %ld; owner state %ld\n",
 		members_status, progress, s->player_count, (int)s->is_countdown_active, s->countdown_time, first, second,
 		name ? (const char *)name : "", s->simulation_kind, g_session_lifecycle_state.state);
-	/* this machine's own map status
-	   (network_session_interface_update_map_status 0x65340 sets it each pass),
-	   the map's place in the cache (0x213f10), and the copy's state and queue
-	   (g_cache_copy_globals) */
 	long own_progress = 0;
 	long own = network_session_interface_get_map_load_status(&own_progress);
 	printf("%s%s: own map status %ld at %ld%%, location %ld; copy state %ld done %d result %ld task %ld '%.40s'; requests '%.40s' %ld, '%.40s' %ld\n",
@@ -433,8 +439,8 @@ static bool signed_in(void)
 	return network_session_interface_get_user_xuid(0, &xuid);
 }
 
-/* controller 0 signs in with a new guest profile, as the profile screens
-   do (player_profile_storage.cpp 0x1a07b0, player_slots.cpp 0x18fb34) */
+/* controller 0 signs in with a new guest profile, as on the profile screens
+   (player_profile_initialize 0x1a07b0, player_slot_set_profile 0x18fb34) */
 static void sign_in(void)
 {
 	static s_player_profile profile;

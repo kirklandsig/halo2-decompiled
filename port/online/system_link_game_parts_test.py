@@ -1,0 +1,94 @@
+#!/usr/bin/env python3
+"""port/online/system_link_game_parts_test.py: what the parts of the system
+link game test do without the game. Two things:
+
+- the frame that the whole-game tests run (frame in system_link_game_test_run.h)
+  makes the same calls in the same order as the game's own main loop
+  (main_loop_run_frame in src/main_loop_frame.cpp), but for its drawing;
+- when something goes wrong round a test, it says so and does not pass, in a
+  made-up world (system_link_game_parts_test.cpp).
+
+    python3 port/online/system_link_game_parts_test.py                # needs no game data, some seconds
+    python3 port/online/system_link_game_parts_test.py --online DIR   # the game test's files from DIR
+
+Needs Linux and the port's compiler. Output: build/port/system-link-game-parts/. Exit status 0 when every check passes."""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, HERE)
+sys.path.append(os.path.join(ROOT, "port"))
+import build_test  # noqa: E402
+NAME = "system_link_game_parts_test"
+# the game's drawing, which the tests leave out, and the look at the message streams that they add
+GAMES_ALONE, TESTS_ALONE = "render_draw_and_present_frame", "look_at_streams"
+KEYWORDS = ("if", "while", "for", "switch", "sizeof", "return")
+
+
+def calls_of(path, function):
+    """The names a function calls, in the order of its text, as the port's
+    compiler reads it (GAME_BUILD is 1); None when the file has no such function."""
+    with open(path) as f:
+        text = f.read()
+    text = re.sub(r"//[^\n]*", "", re.sub(r"/\*.*?\*/", "", text, flags=re.S))
+    text = re.sub(r"^#if GAME_BUILD\n(.*?)(?:^#else\n.*?)?^#endif\n", r"\1", text, flags=re.S | re.M)
+    body = re.search(r"^(?:static )?void %s\(void\)\n\{\n(.*?)^\}" % function, text, flags=re.S | re.M)
+    if body is None:
+        return None
+    return [name for name in re.findall(r"\b([A-Za-z_]\w*)\(", body.group(1)) if name not in KEYWORDS]
+
+
+def frame_is_the_games(online):
+    games = calls_of(os.path.join(ROOT, "src", "main_loop_frame.cpp"), "main_loop_run_frame")
+    tests = calls_of(os.path.join(online, "system_link_game_test_run.h"), "frame")
+    if not games or not tests:
+        print("FAIL: the frame of the %s is not found" % ("tests" if games else "game"))
+        return False
+    games = [name for name in games if name != GAMES_ALONE]
+    tests = [name for name in tests if name != TESTS_ALONE]
+    if games == tests:
+        print("the tests' frame makes the game's %d calls in the game's order" % len(games), flush=True)
+        return True
+    k = next((k for k, pair in enumerate(zip(games, tests)) if pair[0] != pair[1]), min(len(games), len(tests)))
+    print("FAIL: the tests' frame is not the game's: call %d is %s in the game and %s in the tests" % (
+        k + 1, (games + ["the end"])[k], (tests + ["the end"])[k]), flush=True)
+    return False
+
+
+def world_is_told(online, out):
+    """Builds the made-up world with the tests' files and runs it."""
+    os.makedirs(out, exist_ok=True)
+    # built from a copy: a file finds those beside it before any folder it is given
+    source = shutil.copy(os.path.join(HERE, NAME + ".cpp"), out)
+    like = argparse.Namespace(compiler="clang", target="msvc-elf", std="gnu++11", cc="fastcall", host_headers=False)
+    command = build_test.compile_command(build_test.load_probe(ROOT), like, source)
+    made, program = os.path.join(out, NAME + ".o"), os.path.join(out, NAME)
+    # DIR first, and this folder for what DIR lacks. No warnings: the parts hold more than the checks use
+    for step in (command[:-1] + [build_test.NATIVE_FLAG, "-iquote", online, "-iquote", HERE, "-w", command[-1], "-o", made],
+                 ["clang++", "--target=i686-linux-gnu", "-fuse-ld=bfd", "-no-pie", made, "-o", program, "-lm"]):
+        p = subprocess.run(step, cwd=ROOT, capture_output=True, text=True)
+        if p.returncode:
+            print(p.stderr[-3000:])
+            return False
+    return subprocess.run([program], timeout=60).returncode == 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--online", default=HERE, metavar="DIR", help="the folder whose files are tested (default: this one)")
+    ap.add_argument("--tag", default="system-link-game-parts",
+                    help="output folder under build/port (default: system-link-game-parts)")
+    args = ap.parse_args()
+    online = os.path.abspath(args.online)
+    same = frame_is_the_games(online)
+    told = world_is_told(online, os.path.join(ROOT, "build", "port", args.tag))
+    return 0 if same and told else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
