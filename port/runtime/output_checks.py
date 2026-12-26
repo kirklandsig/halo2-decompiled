@@ -130,11 +130,14 @@ DASHBOARD_PLAYER_LINE = r"port runtime: the game asked for the console's page fo
 
 
 def console_line_checks(output, errors, mode):
-    """a delete that fails and the dashboard's end say so on the standard error, the second once"""
+    """a delete that fails, a note of the game's and the dashboard's end say so on the standard error, the last two once"""
     lines = errors.replace("\r", "").splitlines()
     deleted = errors.partition("a delete that fails begins")[2].partition("a delete that fails is over")[0]
     return [("PASS" if DRIVES_PREFIX in deleted and "another program holds it" in deleted else "FAIL", "XDeleteSaveGame",
              "that cannot take the save's name away tells the player why"),
+            ("PASS" if [line for line in lines if line.startswith("port runtime: the game: ")] ==
+             ["port runtime: the game: a %s note of the test's" % n for n in ("first", "second")] else "FAIL", "port_game_note",
+             "what the game says of a level or a file is one line each, however often it says it"),
             ("PASS" if lines.count(DASHBOARD_LINE) == 1 else "FAIL", "XLaunchNewImage",
              "NULL (the dashboard) says so on the standard error, with the launch data's reason, context and "
              "parameters and the page the reason names"),

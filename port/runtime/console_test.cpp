@@ -13,6 +13,7 @@
 #include "test_root.h"
 #include "campaign_players.h"
 #include "split_screen_detail.h"
+#include "game_notes.h"
 
 /* setenv is test.h's */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
@@ -636,6 +637,15 @@ static void test_split_screen_detail()
 	TEST_CHECK("port_split_screen_full_detail", "and 0 the console's", !port_split_screen_full_detail());
 }
 
+/* what the game says in the log (include/game_notes.h): two texts, the first twice. output_checks.py looks for them */
+static void test_game_notes()
+{
+	static char const first[] = "a first note of the test's";
+	port_game_note(first);
+	port_game_note("a second note of the test's");
+	port_game_note(first);
+}
+
 /* launch data (launch_data_check_demo) */
 static void test_launch_data()
 {
@@ -885,6 +895,7 @@ int main()
 	test_region_and_logon();
 	test_campaign_players();
 	test_split_screen_detail();
+	test_game_notes();
 	test_launch_data();
 	test_sections();
 	test_float_state();

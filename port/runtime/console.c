@@ -142,6 +142,25 @@ long PORT_HOST_CALL port_split_screen_full_detail(void)
 	return port_setting_on("HALO2_PORT_SPLIT_SCREEN_DETAIL");
 }
 
+/* a line of the log for what the game has to say, once for each text (include/game_notes.h).
+   A text is known by its place, and past so many of them nothing more is said */
+void PORT_HOST_CALL port_game_note(const char *text)
+{
+	static const char *said[64];
+	size_t i;
+	for (i = 0; i < sizeof(said) / sizeof(said[0]); i++)
+	{
+		const char *before = NULL;
+		if (__atomic_compare_exchange_n(&said[i], &before, text, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))
+		{
+			fprintf(stderr, "port runtime: the game: %s\n", text);
+			return;
+		}
+		if (before == text)
+			return;
+	}
+}
+
 /* the game region: $HALO2_PORT_GAME_REGION, else North America (1) */
 PORT_EXPORT(XGetGameRegion, "_XGetGameRegion@0");
 DWORD WINAPI port_XGetGameRegion(void)

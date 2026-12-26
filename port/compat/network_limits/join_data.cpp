@@ -23,7 +23,10 @@ long __stdcall texture_cache_borrow_memory(long size, long, long, long)
 {
 	return (long)memory_before_a_wall(size);
 }
+/* the time that the unpacking takes, which nobody asks for here: on a PC's processor and on ARM */
 extern "C" void __cdecl port_time_stamp_in_place(void) {}
+extern "C" unsigned __int64 __cdecl port_time_stamp(void) PORT_C_LABEL("port_time_stamp");
+extern "C" unsigned __int64 __cdecl port_time_stamp(void) { return 0; }
 
 /* The pool in that block gives the decoder its working memory. */
 void loop_allocator_initialize(s_loop_allocator *, long, const char *, c_memory_source *) {}
