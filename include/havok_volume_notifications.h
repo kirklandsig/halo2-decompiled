@@ -23,8 +23,9 @@ struct s_havok_overlap_check_flag
 	}
 };
 
-/* Refiltering passes two independent options in this form. It can notify listeners
-   between removals and additions. Each addition requests a duplicate check. */
+/* Refiltering passes two independent options in this form. The first requests the
+   volume's overlaps_changed callback between removals and additions. The second
+   requests a duplicate check on each addition. */
 struct s_havok_refilter_flag
 {
 	bool value;
@@ -37,17 +38,18 @@ struct s_havok_refilter_flag
 
 class c_havok_volume_pair_body;
 
-/* The volume receives the other body on entry and exit. */
+/* The volume receives the other body on entry and exit. The first seven methods
+   stand in for c_reference_object's methods and the volume's kind and bounds queries. */
 class c_havok_volume_overlap_receiver
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
-	virtual void slot_6() {}
+	virtual void destructor_slot() {}
+	virtual void copy_name_slot() {}
+	virtual void set_name_slot() {}
+	virtual void get_type_descriptor_slot() {}
+	virtual void add_referenced_object_slot() {}
+	virtual void kind_slot() {}
+	virtual void get_bounds_slot() {}
 	virtual void pair_added(c_havok_volume_pair_body *other, s_havok_overlap_check_flag check_duplicates) {}
 	virtual void pair_removed(c_havok_volume_pair_body *other) {}
 };

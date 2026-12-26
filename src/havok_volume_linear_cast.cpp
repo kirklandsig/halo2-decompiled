@@ -13,7 +13,8 @@ struct s_havok_volume_cast_request
 	float tolerance;
 };
 
-// The first 16 bytes come from the world settings before the cast replaces the tolerance.
+// The world supplies the first four words of c_havok_linear_cast_path.
+// The cast then replaces the world's contact margin with its own tolerance.
 struct s_havok_world_cast_settings
 {
 	long dispatcher;
@@ -22,11 +23,15 @@ struct s_havok_world_cast_settings
 	long step_settings;
 };
 
+// The minimum approach starts at single-precision epsilon. The volume replaces it
+// with the requested value before testing any pairs.
+#define k_havok_cast_default_minimum_approach (1.0f / 8388608.0f)
+
 struct s_havok_pair_cast_input : c_havok_linear_cast_path
 {
 	s_havok_pair_cast_input()
 	{
-		*(float *)&minimum_approach = 1.0f / 8388608.0f;
+		*(float *)&minimum_approach = k_havok_cast_default_minimum_approach;
 	}
 };
 
@@ -41,6 +46,7 @@ typedef void (__cdecl *s_havok_volume_cast_callback)(void *collidable, s_havok_v
 
 struct s_havok_linear_cast_dispatcher
 {
+	enum { k_havok_cast_row_shift = 5 };
 	char unknown0[0x318c];
 	s_havok_volume_cast_callback functions[1];
 };
@@ -61,8 +67,9 @@ public:
 	void havok_transform_volume_linear_cast(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector);
 };
 
-// The cast places the volume at the start and expands its bounds along the path by the full displacement.
-// Both the world tolerance and the cast tolerance widen those bounds.
+// The cast tests the moving shape against bodies whose bounds overlap its path.
+// The volume must belong to a world. It stays at the start with its overlaps updated for the
+// full displacement. Both the world tolerance and the cast tolerance widen the swept bounds.
 // The collector receives hits along the path. The optional start_collector receives initial contacts.
 // @retail 0x30b810
 void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector,
@@ -98,12 +105,14 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 	{
 		s_havok_volume_cast_body **other = &bodies[i];
 		long other_kind = (long)(*other)->shape->kind();
-		dispatcher->functions[((long)shape_kind << 5) + other_kind](&body.shape, *other, &input, collector, start_collector);
+		dispatcher->functions[((long)shape_kind << s_havok_linear_cast_dispatcher::k_havok_cast_row_shift) + other_kind](
+			&body.shape, *other, &input, collector, start_collector);
 	}
 }
 
 void c_contact_query_transform_volume::cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast,
 	void *collector, void *start_collector)
 {
+	// The cast view exposes the body pointers and count in the volume's array.
 	((c_havok_linear_cast_volume *)this)->havok_transform_volume_linear_cast(start, cast, collector, start_collector);
 }

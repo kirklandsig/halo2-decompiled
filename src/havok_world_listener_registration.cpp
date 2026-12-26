@@ -89,7 +89,7 @@ void c_havok_world::havok_world_add_island_listener(c_havok_island_listener *isl
 // @retail 0x30caf0
 void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *contact_listener)
 {
-	pointers.append(contact_listener);
+	contact_listeners.append(contact_listener);
 }
 
 // Adds a listener for the end of the world. Destruction listeners run after the last body leaves and
@@ -97,7 +97,7 @@ void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *
 // @retail 0x30cb30
 void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *destruction_listener)
 {
-	pointers.append(destruction_listener);
+	destruction_listeners.append(destruction_listener);
 }
 
 // Turns the contact threshold on. The first call creates a listener that flags new contacts below the

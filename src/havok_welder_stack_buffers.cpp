@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The convex contact welder reserves a 256-byte shape buffer for each cached child agent.
-// Its collision agents also handle queries that put the wrapped tree first.
+// Its agents also handle overlap and closest point queries that put the wrapped tree first.
 #include "havok_weld_shape_arrays.h"
 #include "havok_referenced_objects.h"
 #include "havok_agent_queries.h"
@@ -22,13 +22,15 @@ inline void *havok_welder_stack_allocate(long size)
 	return block;
 }
 
+// Reserves one temporary child shape per agent on the allocator's stack.
 // The high bit of the capacity tells the base array that the initial block is borrowed.
 // @retail 0x2f9c10
 s_havok_part_buffer_stack::s_havok_part_buffer_stack(long capacity)
 {
-	void *block = havok_welder_stack_allocate((capacity * sizeof(s_havok_part_buffer) + 15) & ~15);
+	void *block = havok_welder_stack_allocate((capacity * sizeof(s_havok_part_buffer) + k_havok_stack_alignment_mask) &
+		~k_havok_stack_alignment_mask);
 	data = (s_havok_part_buffer *)block;
-	capacity_and_flags = capacity | 0x80000000;
+	capacity_and_flags = capacity | k_havok_array_unowned_flag;
 	stack_block = (s_havok_part_buffer *)block;
 	stack_capacity = capacity;
 }
@@ -38,7 +40,8 @@ s_havok_part_buffer_stack::s_havok_part_buffer_stack(long capacity)
 // @retail 0x2f9ca0
 s_havok_part_buffer_stack::~s_havok_part_buffer_stack()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_part_buffer) + 15) & ~15);
+	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_part_buffer) + k_havok_stack_alignment_mask) &
+		~k_havok_stack_alignment_mask);
 }
 
 // Uses the tree agent to test the convex body for overlap with the wrapped tree.

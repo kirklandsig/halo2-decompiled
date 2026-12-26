@@ -54,8 +54,9 @@ struct s_havok_block_header;
 /* Returns the block with its recorded size if construction fails. */
 void __cdecl havok_type_descriptor_free_block(s_havok_block_header *object);
 
-/* The descriptor shares its lists with the settings record. Items and members have separate indices.
-   Each list starts with inherited entries in order from the root, followed by this type's own entries. */
+/* The descriptor shares its lists with the settings record. Each list holds only this type's own
+   declarations. Items and members have separate indices. Lookup numbers inherited entries first,
+   starting at the root, then numbers this type's own entries. */
 class c_havok_type_descriptor : public c_havok_typed_reference_base
 {
 public:

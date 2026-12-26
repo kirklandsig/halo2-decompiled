@@ -27,6 +27,7 @@ inline void __cdecl havok_volume_dispatch_pair_changes(c_havok_overlap_dispatche
 	dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, removed.data, removed.size, listener);
 }
 
+// Updates the volume's bounds in the broad phase and reports overlaps that begin or end.
 // Only volumes in a world have a broad phase entry to update. The dispatcher needs both lists
 // sorted by endpoint keys so it can skip pairs that appear in both.
 // @retail 0x315a10
@@ -36,6 +37,8 @@ void c_havok_overlap_volume::havok_volume_update_overlaps(s_havok_query_volume_b
 	{
 		s_havok_stack_pair_array added(((s_havok_volume_overlap_world *)world)->pair_capacity);
 		s_havok_stack_pair_array removed(((s_havok_volume_overlap_world *)world)->pair_capacity);
+		// The collidable starts at body.shape. Conversion to its second base skips the body
+		// and reaches c_havok_world_object::handle.
 		s_havok_volume_broadphase_entry *handle = (s_havok_volume_collidable *)&body.shape;
 		((s_havok_volume_overlap_world *)world)->pair_finder->update_bounds((void **)&handle, bounds, 1, &added, &removed);
 		if (added.size != 0 || removed.size != 0)

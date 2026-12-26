@@ -23,7 +23,8 @@ void c_havok_volume_overlap_list::havok_volume_notify_body_removal(long body, s_
 	}
 }
 
-// The description needs an empty property list because havok_world_object_get_description
+// Copies the box corners, collision settings and properties into the description.
+// The caller supplies an empty property list because havok_world_object_get_description
 // appends the volume's properties to it.
 // @retail 0x30afc0
 void c_havok_bounds_volume_snapshot::havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const

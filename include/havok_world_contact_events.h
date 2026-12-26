@@ -1,5 +1,6 @@
-/* The physics world reports new contacts and world destruction. It calls listeners in reverse
-   registration order, skips cleared slots and closes the gaps after each event. */
+/* The world registers contact and destruction listeners and allows contact listeners to unregister.
+   It reports new contacts and world destruction in reverse registration order, skips cleared slots
+   and closes the gaps after each event. */
 
 #ifndef HAVOK_WORLD_CONTACT_EVENTS_H
 #define HAVOK_WORLD_CONTACT_EVENTS_H
@@ -25,7 +26,7 @@ class c_havok_boundary_world_view
 {
 public:
 	char unknown0[0x6c];
-	s_havok_world_pointer_list pointers;
+	s_havok_world_pointer_list destruction_listeners;
 
 	void havok_world_add_destruction_listener(void *destruction_listener);
 };
@@ -35,13 +36,13 @@ class c_havok_world_contact_subscription
 {
 public:
 	char unknown0[0xb4];
-	s_havok_world_pointer_list pointers;
+	s_havok_world_pointer_list contact_listeners;
 
 	void havok_world_add_contact_listener(void *contact_listener);
 };
 
-CHECK_OFFSET(c_havok_boundary_world_view, pointers, 0x6c);
-CHECK_OFFSET(c_havok_world_contact_subscription, pointers, 0xb4);
+CHECK_OFFSET(c_havok_boundary_world_view, destruction_listeners, 0x6c);
+CHECK_OFFSET(c_havok_world_contact_subscription, contact_listeners, 0xb4);
 
 class c_havok_world_contact_listener;
 
