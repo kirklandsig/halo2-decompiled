@@ -4,8 +4,8 @@
 
 #include "base_definitions.h"
 #include "actor_datum.h"
-#include "ai_actor.h"
-#include "actor_shared_records.h"
+#include "actor_behavior.h"
+#include "props.h"
 #include "actor_behavior_dive_trigger.h"
 #include "actor_unit_availability.h"
 #include "quaternion_and_segment_math.h"
@@ -14,103 +14,109 @@
 #include "character_tag_accessors.h"
 #include "random_fraction.h"
 
-/* The part of the character's evasion settings used here: the chance to retreat after a dive. */
-struct s_character_dive_settings
-{
-    byte field_0[0x10];
-    real retreat_chance;
-};
+enum { _dialogue_dive = 0x24 };
 
-// Tries a dive on foot if the unattached hazard threatens the actor over the next 1.5 seconds and
-// the hazard permits a dive. A successful request prompts a call (line 0x24) and may start retreat (0x38).
+#define k_no_predicted_impact 3.402823466e38f
+#define k_urgent_vehicle_impact_seconds 1.0f
+#define k_urgent_unit_seconds 1.0f
+#define k_urgent_explosion_seconds 0.66f
+#define k_imminent_impact_seconds 0.25f
+
+// Urgency can justify even a dive that leaves the actor in danger. A successful dive can start retreat.
 // @retail 0x1a8c30
 short __stdcall actor_behavior_dive_trigger(long actor_index, s_slot *slot)
 {
-    // The volatile result and the overwritten first value of is_in_path match the original's code.
-    volatile short result = g_actor_behavior_result_none;
-    s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
-    if (actor->hazard_type == 0 ||
-        ((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_ref_index & 0xffff].state < 1 || actor->is_hazard_attached)
-        return (short)result;
-    real reaction_range = actor->hazard_bounds_radius + 3.0f;
-    if (actor->hazard_midpoint_distance_squared > reaction_range * reaction_range || actor_has_uninterruptible_animation(actor_index) || actor->unit_index == NONE)
-        return (short)result;
-    vector3f hazard_path;
-    point3f *hazard_start = &actor->hazard_position;
-    hazard_path.i = actor->predicted_hazard_position.x - hazard_start->x;
-    hazard_path.j = actor->predicted_hazard_position.y - hazard_start->y;
-    hazard_path.k = actor->predicted_hazard_position.z - hazard_start->z;
-    real danger_radius = actor->hazard_radius;
-    real path_distance_squared = point_to_segment_distance_squared(&actor->position, hazard_start, &hazard_path);
-    bool is_in_path = path_distance_squared < danger_radius * danger_radius;
-    actor_check_threat_path(actor_index, 0.0f, NULL, &is_in_path, NULL);
-    if (is_in_path)
-    {
-        // A moving vehicle (3) is urgent under one second from impact. Other hazards must already
-        // reach the actor and have a known timer below one second for a unit (1), or below 0.66 seconds
-        // for a projectile (2) or a driverless vehicle with pending damage (4).
-        bool is_urgent = false;
-        real seconds_to_impact = ray_get_sphere_entry(&actor->hazard_position, &hazard_path, &actor->position, actor->hazard_radius);
-        if (seconds_to_impact < 3.402823466e38f)
-            seconds_to_impact *= 1.5f;
-        switch (actor->hazard_type)
-        {
-        case 2:
-            if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
-                0.66f > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
-                is_urgent = true;
-            break;
-        case 4:
-            if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
-                0.66f > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
-                is_urgent = true;
-            break;
-        case 1:
-            if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
-                1.0f > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
-                is_urgent = true;
-            break;
-        case 3:
-            if (1.0f > seconds_to_impact)
-                is_urgent = true;
-            break;
-        }
-        long dive_side;
-        real dive_distance;
-        point2f dive_heading;
-        bool is_over_drop;
-        bool clears_path = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
-        if ((short)dive_side != NONE && actor->can_dive && actor->vehicle_index == NONE)
-        {
-            // Without urgency, a unit must already be in reach and types 2 and 4 must be under 0.25
-            // seconds from impact. The dive must clear the path or beat the other available side.
-            // The drop test cannot help here because actor_choose_dive_side allows no drop.
-            bool is_worthwhile = false;
-            switch (actor->hazard_type)
-            {
-            case 2:
-            case 4:
-                is_worthwhile = (clears_path || is_over_drop) && 0.25f > seconds_to_impact;
-                break;
-            case 1:
-                if ((clears_path || is_over_drop) && seconds_to_impact <= 0.0f)
-                    is_worthwhile = true;
-                break;
-            case 3:
-                break;
-            default:
-                goto local_done;
-            }
-            if ((is_worthwhile || is_urgent) && actor_try_dive_animation(actor_index, &dive_heading, (short)dive_side, dive_distance, 0.0f))
-            {
-                s_character_dive_settings *evasion_settings = (s_character_dive_settings *)actor_get_character_evasion_settings(actor_index);
-                ai_dialogue_request_actor_line(0x24, actor_index, NULL, NONE, NONE);
-                if (evasion_settings && evasion_settings->retreat_chance > 0.0f &&
-                    evasion_settings->retreat_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))
-                    result = 0x38;
-            }
-        }
-    }
+	// The volatile result and the overwritten first value of is_in_path match the original's code.
+	volatile short result = g_actor_behavior_result_none;
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+	if (actor->hazard_type == _hazard_none ||
+		((s_prop_node_view *)g_prop_references->data)[actor->hazard_prop_ref_index & 0xffff].state < _prop_perceived || actor->is_hazard_attached)
+		return (short)result;
+	real reaction_range = actor->hazard_bounds_radius + k_hazard_reaction_margin;
+	if (actor->hazard_midpoint_distance_squared > reaction_range * reaction_range || actor_has_uninterruptible_animation(actor_index) ||
+		actor->unit_index == NONE)
+		return (short)result;
+
+	// Check the predicted path and discard hazards moving away fast enough.
+	vector3f hazard_path;
+	point3f *hazard_start = &actor->hazard_position;
+	hazard_path.i = actor->predicted_hazard_position.x - hazard_start->x;
+	hazard_path.j = actor->predicted_hazard_position.y - hazard_start->y;
+	hazard_path.k = actor->predicted_hazard_position.z - hazard_start->z;
+	real danger_radius = actor->hazard_radius;
+	real path_distance_squared = point_to_segment_distance_squared(&actor->position, hazard_start, &hazard_path);
+	bool is_in_path = path_distance_squared < danger_radius * danger_radius;
+	actor_check_threat_path(actor_index, 0.0f, NULL, &is_in_path, NULL);
+	if (is_in_path)
+	{
+		// Moving vehicles use time to impact. Other hazards must already overlap the actor
+		// and have little time remaining on their own timer.
+		bool is_urgent = false;
+		real seconds_to_impact = ray_get_sphere_entry(&actor->hazard_position, &hazard_path, &actor->position, actor->hazard_radius);
+		if (seconds_to_impact < k_no_predicted_impact)
+			seconds_to_impact *= k_hazard_prediction_seconds;
+		switch (actor->hazard_type)
+		{
+		case _hazard_projectile:
+			if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
+				k_urgent_explosion_seconds > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
+				is_urgent = true;
+			break;
+		case _hazard_damaged_vehicle:
+			if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
+				k_urgent_explosion_seconds > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
+				is_urgent = true;
+			break;
+		case _hazard_unit:
+			if (seconds_to_impact <= 0.0f && actor->hazard_ticks != NONE &&
+				k_urgent_unit_seconds > (real)actor->hazard_ticks * g_game_time_globals->seconds_per_tick)
+				is_urgent = true;
+			break;
+		case _hazard_moving_vehicle:
+			if (k_urgent_vehicle_impact_seconds > seconds_to_impact)
+				is_urgent = true;
+			break;
+		}
+
+		// The side selector writes only the low short of this stack slot.
+		long dive_side;
+		real dive_distance;
+		point2f dive_heading;
+		bool is_over_drop;
+		bool clears_path = actor_choose_dive_side(actor_index, (short *)&dive_side, &dive_distance, &dive_heading, &is_over_drop);
+		if ((short)dive_side != NONE && actor->can_dive && actor->vehicle_index == NONE)
+		{
+			// If there is time to wait, demand a useful dive and an imminent impact.
+			// The traces above allow no drop, so is_over_drop stays false.
+			bool is_worthwhile = false;
+			switch (actor->hazard_type)
+			{
+			case _hazard_projectile:
+			case _hazard_damaged_vehicle:
+				is_worthwhile = (clears_path || is_over_drop) && k_imminent_impact_seconds > seconds_to_impact;
+				break;
+			case _hazard_unit:
+				if ((clears_path || is_over_drop) && seconds_to_impact <= 0.0f)
+					is_worthwhile = true;
+				break;
+			case _hazard_moving_vehicle:
+				break;
+			default:
+				goto local_done;
+			}
+
+			// Only call out and consider retreat after the animation request succeeds.
+			if ((is_worthwhile || is_urgent) &&
+				actor_try_dive_animation(actor_index, &dive_heading, (short)dive_side, dive_distance, 0.0f))
+			{
+				s_character_evade_settings *evasion_settings = (s_character_evade_settings *)actor_get_character_evasion_settings(actor_index);
+				ai_dialogue_request_actor_line(_dialogue_dive, actor_index, NULL, NONE, NONE);
+				if (evasion_settings && evasion_settings->retreat_chance > 0.0f &&
+					evasion_settings->retreat_chance > random_draw_fraction(&g_random_seeds->deterministic_seed))
+					result = _behavior_retreat_group;
+			}
+		}
+	}
 local_done:
-    return (short)result;
+	return (short)result;
 }

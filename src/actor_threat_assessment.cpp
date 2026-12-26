@@ -1767,10 +1767,10 @@ void actor_assess_combat_situation(long actor_index)
 	memset(&actor->hostile_prop_count, 0, k_actor_threat_summary_bytes);
 	s_iterator iterator;
 	actor_prop_iterator_begin(actor_index, &iterator);
-	s_node_view *entry;
+	s_prop_datum *entry;
 	while ((entry = actor_advance_contact_walk(&iterator)) != NULL)
 	{
-		s_prop_datum *node = (s_prop_datum *)entry;
+		s_prop_datum *node = entry;
 		long index = iterator.index;
 		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
 		s_actor_object_observation *state = prop_state_get_from_ref(node);

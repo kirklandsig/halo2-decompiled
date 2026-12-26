@@ -243,27 +243,6 @@ struct s_combat_projectile_definition
 	real hazard_radius;
 };
 
-/* A firing pattern; actor_firing_patterns.cpp names the other fields. */
-struct s_combat_blend_values
-{
-	real firing_rate;
-	real tracking_fraction;
-	real lead_fraction;
-	real field_c;
-	real field_10;
-	real field_14;
-	real field_18;
-	real field_1c;
-	real field_20;
-	real field_24;
-	real field_28;
-	real field_2c;
-	real field_30;
-	real field_34;
-	real field_38;
-	real field_3c;
-};
-
 struct s_equipped_weapon_tag;
 struct s_combat_delay;
 struct s_combat_wait_range;

@@ -9,6 +9,7 @@
 
 enum
 {
+	k_maximum_actors = 0x100,
 	k_actor_behavior_depth = 4,
 	k_actor_path_step_count = 4,
 	k_actor_crouch_request_flag = 1,
@@ -27,6 +28,12 @@ enum
 	_actor_direction_vector = 4,
 	_actor_direction_hazard = 5,
 	_actor_direction_object = 6
+};
+
+enum
+{
+	_actor_firing_burst = 2,
+	_actor_firing_primary_only = 4
 };
 
 enum
@@ -116,6 +123,8 @@ struct s_actor_jump_parameters
 	real vertical_jump_speed;
 };
 CHECK_SIZE(s_actor_jump_parameters, 0x10);
+
+#define k_hazard_prediction_seconds 1.5f
 
 // A higher type takes precedence. For equal types the nearer object wins.
 enum
@@ -416,6 +425,11 @@ struct s_actor_view
 	{
 		s_path_node_position goal_target;
 		s_reference firing_position_reference;
+		struct
+		{
+			byte reference_bytes[sizeof(s_reference)];
+			byte is_final_perch_approach;
+		};
 		long goal_prop_ref_index;
 		struct { word unknown4b8; word goal_position_block_or_type; };
 	};
@@ -439,7 +453,7 @@ struct s_actor_view
 	bool has_valid_path;
 	byte unknown50d[0x510 - 0x50d];
 	s_path_node_position path_destination;
-	byte path_destination_sector_index[0x524 - 0x520];
+	long path_destination_sector_index;
 	real path_destination_gap;
 	byte path_start[0x539 - 0x528];
 	union { char path_count; signed char signed_path_count; };
@@ -573,7 +587,10 @@ struct s_actor_view
 	byte unknown738[0x20];
 	vector3f combat_direction;
 	real aim_distance;
-	byte unknown768[0x7ac - 0x768];
+	byte unknown768[0x79c - 0x768];
+	point3f aim_point;
+	byte ballistic_arc_flag;
+	byte unknown7a9[3];
 	real projectile_speed;
 	vector3f launch_direction;
 	real projectile_error;
@@ -798,6 +815,7 @@ CHECK_OFFSET(s_actor_view, allows_moving_idle_animation, 0x485);
 CHECK_OFFSET(s_actor_view, goal_prop_ref_index, 0x4b8);
 CHECK_OFFSET(s_actor_view, goal_position_block_or_type, 0x4ba);
 CHECK_OFFSET(s_actor_view, has_facing_override, 0x4d5);
+CHECK_OFFSET(s_actor_view, is_final_perch_approach, 0x4bc);
 CHECK_OFFSET(s_actor_view, goal_facing, 0x4d8);
 CHECK_OFFSET(s_actor_view, firing_position_reference, 0x4b8);
 CHECK_OFFSET(s_actor_view, destination, 0x4ec);
@@ -810,6 +828,7 @@ CHECK_OFFSET(s_actor_view, signed_path_index, 0x53a);
 CHECK_OFFSET(s_actor_view, path_index, 0x53a);
 CHECK_OFFSET(s_actor_view, blocking_object_index, 0x5ac);
 CHECK_OFFSET(s_actor_view, obstacle_action, 0x5b0);
+CHECK_OFFSET(s_actor_view, path_destination_sector_index, 0x520);
 CHECK_OFFSET(s_actor_view, path_exclusion_mask, 0x5b4);
 CHECK_OFFSET(s_actor_view, is_moving, 0x5d0);
 CHECK_OFFSET(s_actor_view, moving_flag, 0x5d0);
@@ -890,6 +909,8 @@ CHECK_OFFSET(s_actor_view, target_ticks, 0x734);
 CHECK_OFFSET(s_actor_view, combat_direction, 0x758);
 CHECK_OFFSET(s_actor_view, aim_distance, 0x764);
 CHECK_OFFSET(s_actor_view, projectile_speed, 0x7ac);
+CHECK_OFFSET(s_actor_view, aim_point, 0x79c);
+CHECK_OFFSET(s_actor_view, ballistic_arc_flag, 0x7a8);
 CHECK_OFFSET(s_actor_view, launch_direction, 0x7b0);
 CHECK_OFFSET(s_actor_view, projectile_error, 0x7bc);
 CHECK_OFFSET(s_actor_view, grenade_attempt_ticks, 0x7c4);

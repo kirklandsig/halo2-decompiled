@@ -39,11 +39,11 @@ struct s_actor_cover_marker;
 
 /* Sends the actor to the start of a cover animation (pose 1 to 3). */
 bool __fastcall actor_set_cover_pose_goal(
-	s_actor_cover_pose const *entries, long actor_index, s_reference reference,
-	s_actor_cover_marker const *source, bool alternate, s_path_node_position *pose_point_out,
+	s_actor_cover_pose const *pose, long actor_index, s_reference reference,
+	s_actor_cover_marker const *markers, bool peek, s_path_node_position *pose_point_out,
 	vector3f *direction_out, signed char *type_out, bool *available_out);
 
-/* Makes the actor stay where it is. A moving vehicle in forward flight (steering mode 4) gets its present
+/* Makes the actor stay where it is. A moving vehicle in forward flight gets its present
    position as a point to pass through instead. */
 bool __stdcall actor_hold_position(long actor_index);
 
@@ -51,10 +51,9 @@ bool __stdcall actor_hold_position(long actor_index);
 bool __fastcall actor_set_direct_point_goal(
 	long actor_index, s_path_node_position const *point, long target_object_index, bool can_pass_through);
 
-/* Makes a firing position the goal, of type 4, 5 or 6. scratch is a path search already made for this
-   actor, or NULL to make a new one. */
+// Pass the search that found the position, or NULL to plan a new route.
 bool __stdcall actor_set_firing_position_goal(
-	long actor_index, short type, s_reference reference, byte *scratch, bool can_pass_through);
+	long actor_index, short goal_type, s_reference reference, byte *search, bool can_pass_through);
 
 /* Estimates travel to a stop and travel while accelerating to top speed and then stopping. */
 void __fastcall actor_estimate_braking_travel(

@@ -12,8 +12,7 @@ union point3f;
 /* Tells whether the actor aims at its current target, named either as the target or by its prop. */
 bool __fastcall actor_is_aiming_at_target(long actor_index);
 
-/* Mode 0 counts as looking at the target only at alert state 3 or higher and while aiming at it. Mode 1
-   never counts. Mode 2 checks the requested target or prop. */
+// Only the default gaze can inherit the weapon target when alert enough.
 bool __fastcall actor_is_looking_at_target(long actor_index);
 
 real __fastcall actor_score_prop_interest(long actor_index, long prop_ref_index);

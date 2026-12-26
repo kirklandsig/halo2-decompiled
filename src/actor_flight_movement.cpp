@@ -21,6 +21,7 @@
 #include "actor_flight_turning.h"
 #include "actor_path_planning.h"
 #include "actor_path_following.h"
+#include "actor_path_movement.h"
 #include "unit_animation_control.h"
 #include "object_queries.h"
 #include "actor_state_and_controls.h"
@@ -332,8 +333,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 		}
 	}
 	/* Reaching any nonfinal waypoint for a perch sets is_final_perch_approach for the next route. */
-	if (*reached_waypoint && !is_last_waypoint && actor->goal_type == 6)
-		*(bool *)((byte *)actor + 0x4bc) = true;
+	if (*reached_waypoint && !is_last_waypoint && actor->goal_type == _goal_perch)
+		actor->is_final_perch_approach = true;
 	actor->flight_throttle = throttle;
 	*movement_axis_out = 0;
 	*facing_out = facing;

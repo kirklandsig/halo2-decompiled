@@ -1,11 +1,15 @@
 // @flags /O2 /Gr
-/* Finds where objects, actors and props stand for pathfinding: the sector and the point on the ground. The
-   location of an actor or a prop is kept until it is marked as out of date. */
+// Pathfinding stores a ground point and sector for each actor and each observation of a prop.
+// A point bound to a node moves with the object beneath it.
 
+#include <stddef.h>
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "slot_handler.h"
 #include "actor_shared_records.h"
+#include "actor_path_maneuvers.h"
+#include "object_datum.h"
+#include "props.h"
 #include "ai_path_locations.h"
 #include "bipeds.h"
 #include "vehicles.h"
@@ -15,67 +19,41 @@
 #include "ai_clump_iterators.h"
 #include "actor_object_lookup.h"
 
-/* The parent links lead to the root object whose ground contact determines the path location. */
-struct s_location_object
-{
-	byte unknown00[0x14];
-	long parent_index;
-	byte unknown18[0x30 - 0x18];
-	point3f center;
-	byte unknown3c[0xaa - 0x3c];
-	char type;
-};
-
-struct s_location_object_header
-{
-	byte unknown0[8];
-	s_location_object *object;
-};
-
-/* The loaded level section supplies the pathfinding data for ground probes. */
-struct s_location_structure_view
-{
-	byte unknown00[0xc4];
-	long pathfinding_count;
-	void *pathfinding;
-};
-
-#define LOCATION_OBJECT(index) (((s_location_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-
-// Finds the root object's sector (NONE if unknown) and optionally its ground point. Bipeds (0) and
-// vehicles (1) supply their own ground contact. Other types require pathfinding data for a downward
-// probe from half a unit above the center. Without that data the point is left untouched.
+// A biped or vehicle supplies its own ground contact. Other objects need a probe from
+// half a unit above the bounds center. Without pathfinding data that probe leaves the point untouched.
 // @retail 0x26bfa0
-void path_find_root_ground_point(long object_index, long *location_index, s_location_view *location)
+void path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location)
 {
-	long result;
-	long root = NONE;
-	long query_object;
-	long query_marker;
+	long sector;
+	long root_index = NONE;
+	long ground_object_index;
+	long ground_node;
 	point3f query_point;
 
+	// A rider takes its ground contact from the outermost parent.
 	while (object_index != NONE)
 	{
-		root = object_index;
-		object_index = LOCATION_OBJECT(object_index)->parent_index;
+		root_index = object_index;
+		object_index = OBJECT_DATUM_AT(object_index)->parent_index;
 	}
 
-	s_location_object *object = LOCATION_OBJECT(root);
+	s_object_common_datum *object = OBJECT_DATUM_AT(root_index);
 
-	result = NONE;
-	query_object = NONE;
-	query_marker = NONE;
+	sector = NONE;
+	ground_object_index = NONE;
+	ground_node = NONE;
 
-	switch (object->type)
+	// Bind a known contact to its node. With no sector, keep the world point.
+	switch (object->type_code)
 	{
 	case _object_kind_biped:
 	{
-		biped_get_ground_location(root, 0, &result, &query_point, &query_object, &query_marker);
+		biped_get_ground_location(root_index, 0, &sector, &query_point, &ground_object_index, &ground_node);
 		if (location)
 		{
-			if (result != NONE)
+			if (sector != NONE)
 			{
-				path_point_from_ground_contact(&query_point, query_object, query_marker, &location->point);
+				path_point_from_ground_contact(&query_point, ground_object_index, ground_node, &location->point);
 			}
 			else
 			{
@@ -87,12 +65,12 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 	}
 	case _object_kind_vehicle:
 	{
-		vehicle_get_ground_location(root, 0, &result, &query_point, &query_object, &query_marker);
+		vehicle_get_ground_location(root_index, 0, &sector, &query_point, &ground_object_index, &ground_node);
 		if (location)
 		{
-			if (result != NONE)
+			if (sector != NONE)
 			{
-				path_point_from_ground_contact(&query_point, query_object, query_marker, &location->point);
+				path_point_from_ground_contact(&query_point, ground_object_index, ground_node, &location->point);
 			}
 			else
 			{
@@ -104,59 +82,42 @@ void path_find_root_ground_point(long object_index, long *location_index, s_loca
 	}
 	default:
 		{
-			/* Written this way to match the original's code. */
-			point3f query_point;
-			s_location_structure_view *structure = (s_location_structure_view *)g_loaded_level_section;
+			/* The separate probe point and contact wrapper match the original's code. */
+			point3f probe_point;
+			s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
 
 			if (structure->pathfinding_count > 0 && structure->pathfinding)
 			{
-				struct { s_collision_test_result collision; } contact;
+				struct
+				{
+					s_collision_test_result collision;
+				} contact;
 
-				query_point = object->center;
+				probe_point = object->bounds_center;
 				contact.collision.surface_type_index = NONE;
-				result = path_probe_ground_along_axis(g_real_math_up3d, &query_point, (long *)location, &contact.collision);
+				sector = path_probe_ground_along_axis(g_real_math_up3d, &probe_point, (long *)location, &contact.collision);
 			}
 		}
 		break;
 	}
-	if (location_index)
-	{
-		*location_index = result;
-	}
+	if (sector_out)
+		*sector_out = sector;
 }
 
-/* location_valid marks the actor's cached path location as up to date. */
-struct s_actor_location_view
-{
-	byte unknown000[0x18];
-	long unit_index;
-	byte unknown01c[0x229 - 0x1c];
-	bool uses_flight_paths;
-	byte unknown22a[0x238 - 0x22a];
-	point3f position;
-	byte unknown244[0x26c - 0x244];
-	long vehicle_index;
-	byte unknown270[0x278 - 0x270];
-	bool location_valid;
-	byte unknown279[0x27c - 0x279];
-	s_location_view path_location;
-};
-
-// Caches the location until location_valid is cleared. Flight paths use the vehicle or unit position
-// without a sector. On foot, the actor keeps its own position without a sector if the root is an
-// airborne biped or creature in physics mode 1.
+// Start with the actor's own position. Flyers use the unit or vehicle position without a
+// sector. A walker in midair keeps the fallback until its root can report ground again.
 // @retail 0x26c180
 void actor_update_path_location(long actor_index)
 {
-	s_actor_location_view *actor = (s_actor_location_view *)actor_get(actor_index);
+	s_actor_view *actor = actor_get(actor_index);
 
-	if (!actor->location_valid)
+	if (!actor->has_cached_location)
 	{
 		actor->path_location.point.point = actor->position;
-		actor->location_valid = true;
+		actor->has_cached_location = true;
 		actor->path_location.point.output_index = NONE;
 		actor->path_location.sector_index = NONE;
-		if (actor->uses_flight_paths)
+		if (actor->flying)
 		{
 			long object_index = actor->vehicle_index;
 
@@ -182,95 +143,77 @@ void actor_update_path_location(long actor_index)
 	}
 }
 
-// Only an actor on foot with an airborne biped in physics mode 1 must defer the update.
+// Only a walking biped in midair must defer the update on foot.
 // @retail 0x26c120
 bool actor_can_update_path_location(long actor_index)
 {
-	s_actor_location_view *actor = (s_actor_location_view *)actor_get(actor_index);
-	if (!actor->uses_flight_paths && actor->vehicle_index == NONE)
+	s_actor_view *actor = actor_get(actor_index);
+	if (!actor->flying && actor->vehicle_index == NONE)
 	{
 		long object_index = actor->unit_index;
-		if (object_index != NONE && ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
+		if (object_index != NONE && object_header_get(object_index)->type == _object_kind_biped)
 			return biped_can_update_ground_location(object_index);
 	}
 	return true;
 }
 
-/* The observations of a prop (s_actor_object_observation). object_index is the vehicle that the object is
-   in. */
-struct s_location_target_view
-{
-	byte unknown00[0x3c];
-	long object_index;
-	byte unknown40[4];
-	long location_index;
-	s_location_view location;
-};
-
-// Finds the location of an object for the observations of a prop: that of its actor if it has one, else the
-// ground under its vehicle or under the object itself.
+// Prefer the controlling actor's cached location. Otherwise find the ground under the vehicle or object.
 // @retail 0x26c240
-void path_get_target_location(long object_index, s_location_target_view *target)
+void path_get_target_location(long object_index, s_actor_object_observation *target)
 {
 	long actor_index = actor_get_for_object(object_index);
 	if (actor_index != NONE)
 	{
-		s_actor_location_view *actor = (s_actor_location_view *)actor_get(actor_index);
+		s_actor_view *actor = actor_get(actor_index);
 		actor_update_path_location(actor_index);
-		target->location_index = actor->path_location.sector_index;
-		target->location.point = actor->path_location.point;
+		target->sector_index = actor->path_location.sector_index;
+		target->path_position = actor->path_location.point;
 	}
-	else if (target->object_index != NONE)
+	else if (target->vehicle_index != NONE)
 	{
-		path_find_root_ground_point(target->object_index, &target->location_index, &target->location);
+		path_find_root_ground_point(target->vehicle_index, &target->sector_index, (s_location_view *)&target->path_position);
 	}
 	else
 	{
-		path_find_root_ground_point(object_index, &target->location_index, &target->location);
+		path_find_root_ground_point(object_index, &target->sector_index, (s_location_view *)&target->path_position);
 	}
 }
 
-// For reference states 1 and 2, refresh from the object unless an airborne biped or creature in physics
-// mode 1 prevents a ground update and a cached location exists. Other states probe the last observed
-// position only when the cache is invalid. prop_ref_index is the actor's reference to the prop.
+// Perceived and just-lost props follow the object. Keep the last good contact in midair.
+// For older observations, probe the remembered position once.
 // @retail 0x26c2d0
 void __stdcall prop_update_path_location(long prop_ref_index)
 {
- s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (prop_ref_index & 0xffff) * 0x3c);
- struct s_prop_location_cache_view
- {
-  long unknown00;
-  point3f position;
-  byte unknown10[0x44 - 0x10];
-  long location_index;
-  s_path_node_position location;
-  bool valid;
- };
- s_prop_location_cache_view *state = (s_prop_location_cache_view *)prop_state_get_from_ref((s_prop_datum *)node);
- short kind = *(short *)((byte *)node + 0x24);
- if (kind >= 1 && kind <= 2)
- {
-  long object_index = *(long *)((byte *)node + 0x20);
-  if (path_can_update_root_location(object_index) || !state->valid)
-  {
-   path_get_target_location(object_index, (s_location_target_view *)state);
-   state->valid = true;
-  }
- }
- else if (!state->valid)
- {
-  s_location_structure_view *structure = (s_location_structure_view *)g_loaded_level_section;
-  struct
-  {
-   void *pathfinding;
-   s_collision_test_result collision;
-  } request;
-  request.pathfinding = 0;
-  if (structure->pathfinding_count > 0)
-   request.pathfinding = structure->pathfinding;
-  request.collision.surface_type_index = NONE;
-  state->location_index = path_probe_ground_along_axis(g_real_math_up3d, &state->position, (long *)&state->location, &request.collision);
-  state->valid = true;
- }
-}
+	s_prop_datum *node = (s_prop_datum *)(g_prop_references->data +
+		(prop_ref_index & 0xffff) * (long)sizeof(s_prop_datum));
+	s_actor_object_observation *observation = prop_state_get_from_ref(node);
+	// Keep the state read at two bytes. A direct field read also loads the detection levels.
+	short perception_state = *(short *)((byte *)node + (long)offsetof(s_prop_datum, state));
 
+	if (perception_state >= _prop_perceived && perception_state <= _prop_just_lost)
+	{
+		long object_index = node->object_index;
+		if (path_can_update_root_location(object_index) || !observation->is_path_location_valid)
+		{
+			path_get_target_location(object_index, observation);
+			observation->is_path_location_valid = true;
+		}
+	}
+	else if (!observation->is_path_location_valid)
+	{
+		s_evasion_structure *structure = (s_evasion_structure *)g_loaded_level_section;
+		// Keep the pathfinding pointer beside the collision result for the original stack layout.
+		struct
+		{
+			void *pathfinding;
+			s_collision_test_result collision;
+		} request;
+		request.pathfinding = NULL;
+		if (structure->pathfinding_count > 0)
+			request.pathfinding = structure->pathfinding;
+		request.collision.surface_type_index = NONE;
+		observation->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &observation->position,
+			(long *)&observation->path_position, &request.collision);
+		observation->is_path_location_valid = true;
+	}
+}

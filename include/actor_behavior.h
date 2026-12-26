@@ -23,10 +23,19 @@ enum
 	_actor_aim_to_fire = 4
 };
 
+// The start timer limits a child to the tick when its group began.
+enum
+{
+	k_reconsider_child_flag = 1,
+	_group_start_timer = -2
+};
+
 // Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
 enum
 {
 	k_any_alert_driver_mask = 0xbff,
+	k_any_alert_on_foot_mask = 0x7ff,
+	k_retreat_wait_states = 0x1ffc,
 	k_alert_on_foot_mask = 0x7fe,
 	k_vehicle_seat_capacity = 0x40
 };
@@ -40,34 +49,61 @@ enum
 	_behavior_command_script = 0x4,
 	_behavior_hold_position = 0x5,
 	_behavior_wait = 0x7,
+	_behavior_smash_obstacle = 0x8,
 	_behavior_cover_wait = 0xa,
+	_behavior_support_ally = 0xb,
 	_behavior_flee_projectile = 0xc,
 	_behavior_combat = 0xe,
 	_behavior_melee = 0x10,
 	_behavior_leap_melee = 0x11,
+	_behavior_stalk = 0x12,
+	_behavior_infantry_grenade = 0x13,
+	_behavior_vehicle_grenade = 0x14,
+	_behavior_squad_area_trigger = 0x16,
 	_behavior_lone_aggression = 0x18,
 	_behavior_threat_aggression = 0x19,
 	_behavior_joint_search = 0x1b,
 	_behavior_inspect_trigger = 0x1c,
+	_behavior_shoot_blocker = 0x1d,
+	_behavior_suppressive_fire = 0x1e,
 	_behavior_grenade_probe = 0x1f,
+	_behavior_blocker_leap = 0x20,
+	_behavior_target_search = 0x22,
 	_behavior_inspect = 0x23,
 	_behavior_track_target = 0x24,
+	_behavior_request_support = 0x28,
 	_behavior_cover_group = 0x2a,
 	_behavior_take_cover = 0x2b,
 	_behavior_peek = 0x2c,
+	_behavior_avoid_threat = 0x2d,
+	_behavior_evade_trigger = 0x2e,
 	_behavior_dive_trigger = 0x2f,
+	_behavior_crouch_trigger = 0x31,
 	_behavior_cover_regroup = 0x36,
 	_behavior_retreat_group = 0x38,
+	_behavior_retreat_grenade = 0x39,
 	_behavior_retreat = 0x3a,
+	_behavior_retreat_wait = 0x3b,
+	_behavior_retreat_shield = 0x3c,
+	_behavior_retreat_outmatched = 0x3d,
 	_behavior_retreat_leader = 0x3e,
 	_behavior_retreat_casualty = 0x3f,
+	_behavior_retreat_pressure = 0x40,
+	_behavior_retreat_proximity = 0x41,
 	_behavior_retreat_surprise = 0x43,
+	_behavior_retreat_overheat = 0x44,
+	_behavior_rally = 0x46,
+	_behavior_joint_rally = 0x47,
+	_behavior_rally_range = 0x48,
+	_behavior_rally_attention = 0x49,
+	_behavior_retreat_rally = 0x4a,
 	_behavior_vehicle_enter = 0x4c,
 	_behavior_player_vehicle = 0x4d,
 	_behavior_vehicle_reentry = 0x4e,
 	_behavior_vehicle_seek = 0x4f,
 	_behavior_vehicle_combat = 0x51,
 	_behavior_vehicle_reposition = 0x54,
+	_behavior_driver_evasion = 0x58,
 	_behavior_vehicle_collect = 0x59,
 	_behavior_vehicle_halt = 0x5a,
 	_behavior_vehicle_exit = 0x5b,
@@ -114,6 +150,23 @@ struct s_command_script_behavior_state
 	byte unknown13[0x40 - 0x13];
 };
 CHECK_SIZE(s_command_script_behavior_state, 0x40);
+
+// The retreat triggers supply a threat and may override the group's usual line.
+enum { _dialogue_retreat_default = 0x3d };
+
+struct s_retreat_group_slot
+{
+	s_slot_header header;
+	bool has_retreat_request;
+	byte unknown0d[3];
+	long threat_prop_ref_index;
+	short callout_type;
+	byte unknown16[0x40 - 0x16];
+};
+
+CHECK_SIZE(s_retreat_group_slot, sizeof(s_slot));
+CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
+CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
 // Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
 struct s_actor_retreat_route

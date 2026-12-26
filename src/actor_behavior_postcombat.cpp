@@ -37,7 +37,6 @@ enum
 	k_postcombat_callout_seconds = 8,
 	k_postcombat_child_count = 2,
 	k_allies_child_count = 3,
-	k_any_alert_on_foot_mask = 0x7ff,
 	k_postcombat_states = 0x1c0f,
 	k_inspect_states = 0x7fc,
 	k_probe_grenade_states = 0x7f0,
@@ -705,8 +704,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 		if (view && view->visibility_rating == k_probe_visibility_rating && view->last_seen_time >= 0)
 		{
 			s_character_grenade_settings *entry = (s_character_grenade_settings *)actor_get_current_grenade_settings(actor_index);
-			// A value of NONE also rules out a grenade during retreat.
-			if (entry && *(short *)entry->unknown06 != NONE &&
+			if (entry && entry->throw_setting != NONE &&
 				(actor->last_throw_time == NONE ||
 				 (g_game_time_globals->game_time - actor->last_throw_time) * g_game_time_globals->seconds_per_tick >= entry->throw_cooldown_time) &&
 				random_draw_fraction(&g_random_seeds->deterministic_seed) < entry->probe_throw_chance && actor->clump_index != NONE &&

@@ -13,7 +13,14 @@ struct s_prop_datum;
 struct s_prop_node_view;
 struct s_location;
 struct s_prop_motion_sample;
-struct s_actor_kind_definition;
+
+// Nearby loss of an actor of leader_type can prompt retreat. NONE means no such leader.
+struct s_actor_kind_definition
+{
+	char const *name;
+	short unknown4;
+	short leader_type;
+};
 
 /* Requests a line (0xc2) about an alliance change. The unit has to be within 15 units if it is hostile
    now, 10 if it faces the actor, else 3. A hostile unit that has just attacked the actor counts at any

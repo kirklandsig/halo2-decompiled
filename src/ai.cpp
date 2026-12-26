@@ -92,7 +92,6 @@ enum e_actor_firing_state
 
 enum
 {
-	k_maximum_actors = 0x100,
 	k_path_node_bindings_size = 0x640,
 	k_firing_position_owner_buckets = 0x400,
 	k_ai_trigger_latched_flags_size = 0x20,

@@ -178,7 +178,8 @@ struct s_character_grenade_settings
 {
 	byte unknown00[4];
 	short grenade_type;
-	byte unknown06[0xc - 0x6];
+	short throw_setting; // NONE rules out a throw at a target, during retreat or at a last sighting.
+	byte unknown08[0xc - 0x8];
 	real enemy_radius;
 	byte unknown10[0x14 - 0x10];
 	real throw_speed;
@@ -193,6 +194,7 @@ struct s_character_grenade_settings
 	short maximum_count;
 	real discard_chance;
 };
+CHECK_OFFSET(s_character_grenade_settings, throw_setting, 6);
 CHECK_OFFSET(s_character_grenade_settings, enemy_radius, 0xc);
 CHECK_OFFSET(s_character_grenade_settings, throw_speed, 0x14);
 CHECK_OFFSET(s_character_grenade_settings, minimum_distance, 0x18);

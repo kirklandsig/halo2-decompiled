@@ -28,7 +28,6 @@
 enum
 {
 	k_stationary_burst_flag = 1,
-	_actor_firing_burst = 2,
 	k_character_no_crouch_flag = 0x40,
 	k_last_path_exclusion_mask = 32,
 	k_isolated_search_limit = 5,

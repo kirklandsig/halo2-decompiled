@@ -4,7 +4,7 @@
 #ifndef GAME_ENGINE_AUTHORITY_TRANSFER_H
 #define GAME_ENGINE_AUTHORITY_TRANSFER_H
 
-/* Recreates missing entities for the 16 slots (type 6) and scores (type 7). */
+// The new host restores missing player and score entities before checking for a win.
 void __stdcall game_engine_on_authority_change(void *engine);
 
 #endif

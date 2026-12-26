@@ -38,12 +38,18 @@ CHECK_SIZE(s_character_melee_settings, 0x40);
    On a hit, surface_type_index holds the material type. */
 struct s_collision_test_result
 {
-	byte type_and_fraction[8];
+	union
+	{
+		byte type_and_fraction[8];
+		struct { long type; real t; };
+	};
 	point3f point;
 	byte unknown14[0x24 - 0x14];
 	short surface_type_index;
 	byte unknown26[0x5c - 0x26];
 };
+CHECK_OFFSET(s_collision_test_result, t, 4);
+CHECK_SIZE(s_collision_test_result, 0x5c);
 
 inline s_scenario_script_point *scenario_script_point_get(long reference)
 {

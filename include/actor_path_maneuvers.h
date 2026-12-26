@@ -7,6 +7,15 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+enum e_evasion_direction
+{
+	_evade_left = 0,
+	_evade_right = 1,
+	_evade_forward = 2,
+	_evade_back = 3,
+	_evade_either_side = 4
+};
+
 enum
 {
 	_movement_axis_forward = 0,
@@ -65,7 +74,7 @@ bool __fastcall actor_can_evade_along_direction(
 	long actor_index, point2f const *direction, real distance, real vertical_distance, bool *vertical_out,
 	s_path_trace_result *trace);
 
-/* Test left, right, forward or back relative to heading. Mode 4 tries either side. */
+// Try the requested direction relative to heading and return the chosen direction in mode.
 bool __fastcall actor_choose_evasion_direction(
 	point2f const *heading, long actor_index, real distance, short *mode, real vertical_distance,
 	bool *vertical_out, s_path_trace_result *trace);

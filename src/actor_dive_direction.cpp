@@ -3,6 +3,7 @@
 
 #include "base_definitions.h"
 #include "ai_actor.h"
+#include "object_tag_definitions.h"
 #include "path_sector_traces.h"
 #include "vector_products.h"
 #include "actor_dive_direction.h"
@@ -10,136 +11,150 @@
 #include "view_projection_and_weather.h"
 #include "actor_path_maneuvers.h"
 
-/* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start. */
+#define k_short_hazard_path_squared 0.0001f
+#define k_minimum_heading_length 0.0001f
+#define k_dive_heading_speed 1.0f
+#define k_dive_clearance_advantage 0.3f
+
+CHECK_OFFSET(s_unit_definition, unit.distance_of_dive_anim, 0x124);
+
+// Treat a nearly stationary hazard as a point. Keep the local order of the products.
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
-    real result;
-    if (length_sq3f(segment) > 0.0001f)
-    {
-        vector3f v;
-        vector3d_from_points3d(start, point, &v);
-        real t = dot3f(&v, segment) / length_sq3f(segment);
-        vector3f diff;
-        point_offset_along_vector((point3f const *)&v, segment, -(t < 0.0f ? 0.0f : (t > 1.0f ? 1.0f : t)), (point3f *)&diff);
-        result = length_sq3f(&diff);
-    }
-    else
-    {
-        vector3f u;
-        vector3d_from_points3d(point, start, &u);
-        result = length_sq3f(&u);
-    }
-    return result;
+	real result;
+	if (length_sq3f(segment) > k_short_hazard_path_squared)
+	{
+		vector3f offset;
+		vector3d_from_points3d(start, point, &offset);
+		real fraction = dot3f(&offset, segment) / length_sq3f(segment);
+		vector3f separation;
+		point_offset_along_vector((point3f const *)&offset, segment,
+			-(fraction < 0.0f ? 0.0f : (fraction > 1.0f ? 1.0f : fraction)), (point3f *)&separation);
+		result = length_sq3f(&separation);
+	}
+	else
+	{
+		vector3f to_start;
+		vector3d_from_points3d(point, start, &to_start);
+		result = length_sq3f(&to_start);
+	}
+	return result;
 }
 
-/* Normalizes the vector and returns its length. One shorter than 0.0001 stays as it is and counts as 0. */
-PRIVATE __forceinline real vector2f_normalize_get_length(point2f *v)
+// Preserve the y-first sum here. A short heading stays unchanged and counts as zero.
+PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 {
-    real length = (real)sqrt(v->y * v->y + v->x * v->x);
-    if (!(fabs(length) < 0.0001f))
-    {
-        real inverse_length = 1.0f / length;
-        v->x = inverse_length * v->x;
-        v->y = inverse_length * v->y;
-        return length;
-    }
-    return 0.0f;
+	real length = (real)sqrt(heading->y * heading->y + heading->x * heading->x);
+	if (!(fabs(length) < k_minimum_heading_length))
+	{
+		real inverse_length = 1.0f / length;
+		heading->x = inverse_length * heading->x;
+		heading->y = inverse_length * heading->y;
+		return length;
+	}
+	return 0.0f;
 }
 
-// Returns true if the chosen dive clears the hazard or one of two possible dives is better.
-// Side 0 means left, 1 right, 4 either and NONE neither. Neither trace allows a drop, so is_over_drop
-// stays false. A nonpositive dive distance in the unit tag leaves the heading undefined.
+// A feasible dive can still fall short. Return true for a clear landing or a decisive advantage
+// over the other feasible side. A nonpositive dive distance leaves the heading undefined.
 // @retail 0x1a83e0
 bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop)
 {
-    s_actor_view *actor = actor_get(actor_index);
-    byte *unit_tag = g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
-    bool clears_path = false;
-    bool ends_over_drop = false;
-    short dive_side = NONE;
-    real dive_distance = *(real *)(unit_tag + 0x124);
-    point2f dive_heading;
-    if (dive_distance > 0.0f)
-    {
-        /* Face against horizontal hazard motion. Below speed 1, face the hazard itself if possible. */
-        dive_heading.x = -actor->hazard_velocity.i;
-        dive_heading.y = -actor->hazard_velocity.j;
-        if (vector2f_normalize_get_length(&dive_heading) < 1.0f)
-        {
-            dive_heading.x = actor->hazard_position.x - actor->position.x;
-            dive_heading.y = actor->hazard_position.y - actor->position.y;
-            if (normalize2d(&dive_heading) == 0.0f)
-            {
-                dive_heading = *(point2f const *)&actor->forward;
-                if (normalize2d(&dive_heading) == 0.0f)
-                    dive_heading = *(point2f const *)g_real_math_unit_i2d;
-            }
-        }
-        vector3f hazard_path;
-        vector3d_from_points3d(&actor->hazard_position, (point3f const *)((byte *)actor + 0x388), &hazard_path);
-        point3f left_end;
-        point3f right_end;
-        vector3f left_direction;
-        vector3f right_direction;
-        left_direction.i = 0.0f - dive_heading.y;
-        left_direction.j = dive_heading.x;
-        left_direction.k = 0.0f;
-        right_direction.i = dive_heading.y;
-        right_direction.j = 0.0f - dive_heading.x;
-        right_direction.k = 0.0f;
-        point_offset_along_vector(&actor->position, &left_direction, dive_distance, &left_end);
-        point_offset_along_vector(&actor->position, &right_direction, dive_distance, &right_end);
-        bool is_left_over_drop;
-        bool is_right_over_drop;
-        s_path_trace_result trace;
-        bool can_dive_left = actor_can_evade_along_direction(actor_index, (point2f const *)&left_direction, dive_distance, 0.0f, &is_left_over_drop, &trace);
-        real left_clearance = (real)sqrt(point_segment_squared_distance(&left_end, &actor->hazard_position, &hazard_path));
-        bool is_left_clear = can_dive_left && left_clearance > actor->hazard_radius;
-        bool can_dive_right = actor_can_evade_along_direction(actor_index, (point2f const *)&right_direction, dive_distance, 0.0f, &is_right_over_drop, &trace);
-        real right_clearance = (real)sqrt(point_segment_squared_distance(&right_end, &actor->hazard_position, &hazard_path));
-        bool is_right_clear = can_dive_right && right_clearance > actor->hazard_radius;
-        if (can_dive_left)
-        {
-            if (can_dive_right)
-            {
-                /* Prefer a side that alone clears the hazard or gains over 0.3 units of clearance. */
-                real clearance_difference = left_clearance - right_clearance;
-                if (is_left_over_drop > is_right_over_drop || is_left_clear > is_right_clear || clearance_difference > 0.3f)
-                {
-                    dive_side = 0;
-                    ends_over_drop = is_left_over_drop;
-                    clears_path = true;
-                }
-                else if (is_right_over_drop > is_left_over_drop || is_right_clear > is_left_clear || clearance_difference < -0.3f)
-                {
-                    dive_side = 1;
-                    ends_over_drop = is_right_over_drop;
-                    clears_path = true;
-                }
-                else
-                {
-                    dive_side = 4;
-                    ends_over_drop = is_left_over_drop;
-                    clears_path = is_left_clear;
-                }
-            }
-            else
-            {
-                dive_side = 0;
-                ends_over_drop = is_left_over_drop;
-                clears_path = is_left_clear;
-            }
-        }
-        else if (can_dive_right)
-        {
-            dive_side = 1;
-            ends_over_drop = is_right_over_drop;
-            clears_path = is_right_clear;
-        }
-    }
-    *side = dive_side;
-    *distance = dive_distance;
-    *is_over_drop = ends_over_drop;
-    *heading = dive_heading;
-    return clears_path;
+	s_actor_view *actor = actor_get(actor_index);
+	s_unit_definition *unit_tag = (s_unit_definition *)g_tag_instances[ai_object_get(actor->unit_index)->definition_index & 0xffff].bytes;
+	bool clears_path = false;
+	bool ends_over_drop = false;
+	short dive_side = NONE;
+	real dive_distance = unit_tag->unit.distance_of_dive_anim;
+	point2f dive_heading;
+	if (dive_distance > 0.0f)
+	{
+		// Face into the hazard's motion. For slow hazards use the bearing or the actor's own heading.
+		dive_heading.x = -actor->hazard_velocity.i;
+		dive_heading.y = -actor->hazard_velocity.j;
+		if (vector2f_normalize_get_length(&dive_heading) < k_dive_heading_speed)
+		{
+			dive_heading.x = actor->hazard_position.x - actor->position.x;
+			dive_heading.y = actor->hazard_position.y - actor->position.y;
+			if (normalize2d(&dive_heading) == 0.0f)
+			{
+				dive_heading = *(point2f const *)&actor->forward;
+				if (normalize2d(&dive_heading) == 0.0f)
+					dive_heading = *(point2f const *)g_real_math_unit_i2d;
+			}
+		}
+
+		// Project both landing points perpendicular to the chosen heading.
+		vector3f hazard_path;
+		vector3d_from_points3d(&actor->hazard_position, &actor->predicted_hazard_position, &hazard_path);
+		point3f left_end;
+		point3f right_end;
+		vector3f left_direction;
+		vector3f right_direction;
+		left_direction.i = 0.0f - dive_heading.y;
+		left_direction.j = dive_heading.x;
+		left_direction.k = 0.0f;
+		right_direction.i = dive_heading.y;
+		right_direction.j = 0.0f - dive_heading.x;
+		right_direction.k = 0.0f;
+		point_offset_along_vector(&actor->position, &left_direction, dive_distance, &left_end);
+		point_offset_along_vector(&actor->position, &right_direction, dive_distance, &right_end);
+
+		// Both traces require walkable ground. Measure clearance from the entire predicted path.
+		bool is_left_over_drop;
+		bool is_right_over_drop;
+		s_path_trace_result trace;
+		bool can_dive_left = actor_can_evade_along_direction(actor_index, (point2f const *)&left_direction,
+			dive_distance, 0.0f, &is_left_over_drop, &trace);
+		real left_clearance = (real)sqrt(point_segment_squared_distance(&left_end, &actor->hazard_position, &hazard_path));
+		bool is_left_clear = can_dive_left && left_clearance > actor->hazard_radius;
+		bool can_dive_right = actor_can_evade_along_direction(actor_index, (point2f const *)&right_direction,
+			dive_distance, 0.0f, &is_right_over_drop, &trace);
+		real right_clearance = (real)sqrt(point_segment_squared_distance(&right_end, &actor->hazard_position, &hazard_path));
+		bool is_right_clear = can_dive_right && right_clearance > actor->hazard_radius;
+
+		// With two feasible dives, prefer a clear landing or a large gain in clearance.
+		if (can_dive_left)
+		{
+			if (can_dive_right)
+			{
+				real clearance_difference = left_clearance - right_clearance;
+				if (is_left_over_drop > is_right_over_drop || is_left_clear > is_right_clear || clearance_difference > k_dive_clearance_advantage)
+				{
+					dive_side = _evade_left;
+					ends_over_drop = is_left_over_drop;
+					clears_path = true;
+				}
+				else if (is_right_over_drop > is_left_over_drop || is_right_clear > is_left_clear || clearance_difference < -k_dive_clearance_advantage)
+				{
+					dive_side = _evade_right;
+					ends_over_drop = is_right_over_drop;
+					clears_path = true;
+				}
+				else
+				{
+					dive_side = _evade_either_side;
+					ends_over_drop = is_left_over_drop;
+					clears_path = is_left_clear;
+				}
+			}
+			else
+			{
+				dive_side = _evade_left;
+				ends_over_drop = is_left_over_drop;
+				clears_path = is_left_clear;
+			}
+		}
+		else if (can_dive_right)
+		{
+			dive_side = _evade_right;
+			ends_over_drop = is_right_over_drop;
+			clears_path = is_right_clear;
+		}
+	}
+	*side = dive_side;
+	*distance = dive_distance;
+	*is_over_drop = ends_over_drop;
+	*heading = dive_heading;
+	return clears_path;
 }

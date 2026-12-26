@@ -58,15 +58,6 @@
 #include "firing_position_geometry.h"
 #include "object_queries.h"
 
-enum e_evasion_direction
-{
-	_evade_left = 0,
-	_evade_right = 1,
-	_evade_forward = 2,
-	_evade_back = 3,
-	_evade_either_side = 4
-};
-
 enum
 {
 	k_evasion_bsp_mask = 0x1808c2d,

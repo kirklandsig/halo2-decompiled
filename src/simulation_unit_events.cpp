@@ -186,15 +186,6 @@ CHECK_SIZE(s_game_engine_player_update, 0x38);
 CHECK_OFFSET(s_game_engine_player_update, speed_multiplier, 0x14);
 CHECK_OFFSET(s_game_engine_player_update, connection_statistics, 0x26);
 
-/* A grenade release includes the grenade type, position and direction of travel but omits speed. */
-struct s_unit_grenade_release_event_data
-{
-	short type;
-	point3f position;
-	vector3f direction;
-};
-CHECK_SIZE(s_unit_grenade_release_event_data, 0x1c);
-
 c_breakable_surface_group_entity_definition g_simulation_entity_breakable_surface_group;
 c_breakable_surface_damage_event_definition g_simulation_event_breakable_surface_damage;
 c_damage_section_response_event_definition g_simulation_event_damage_section_response;
@@ -881,12 +872,6 @@ bool c_vehicle_trick_event_definition::v11(long entity_count, long const *entiti
 	}
 	return result;
 }
-
-/* The action specifies a melee strike (1 or 2) or a grenade type (0 or 1). */
-struct s_unit_action_event_data
-{
-	short type;
-};
 
 #define TYPED_OBJECT_HEADER(index) ((s_object_header_datum *)(((index) & 0xffff) * sizeof(s_object_header_datum) + g_object_headers->data))
 #define EVENT_UNIT_DEFINITION(object) ((s_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
@@ -1766,10 +1751,7 @@ bool c_breakable_surface_damage_event_definition::v10(long data_size, void *payl
 }
 
 #define k_damage_scale_factor 15.5f
-#define k_damage_scale_limit 2.0f
 #define k_quantized_body_damage_limit 127.0f
-#define k_body_damage_limit 9.0f
-#define k_shield_damage_limit 3.0f
 #define k_shield_damage_factor 21.0f
 
 enum
