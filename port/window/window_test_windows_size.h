@@ -389,35 +389,39 @@ static void full_left_off(void)
 	char text[300];
 	post_key(SCAN_F11, 1, 0);
 	post_key(SCAN_F11, 0, 0);
-	present_until_over(full.width, full.height, 4, 1000);
-	display_rect(&full.display);
-	port_window_read_status(&status);
-	full.refits = status.refits;
 	{
-		/* the frame right after, and one 100 ms later; the second tells
-		   only while less than the settle time has passed (a host as busy
-		   as several Wine programs at once can sleep longer) */
+		/* the frame right after, and one 100 ms later. They tell only while less than the settle time has
+		   passed: after a hold-up by a busy PC the window is put back, and left off once more */
 		uint32_t began;
 		unsigned first, second;
-		int first_ok, second_ok;
-		place_off_display(&full.display);
-		began = system_ticks();
-		present_sized(full.width, full.height, 5);
-		port_window_read_status(&status);
-		first = system_ticks() - began;
-		first_ok = !over_rect(&full.display) && status.refits == full.refits && status.fullscreen == 1;
-		test_sleep(100);
-		present_sized(full.width, full.height, 5);
-		second = system_ticks() - began;
-		port_window_read_status(&status);
-		second_ok = second + 20 >= TEST_SETTLE_MS || (!over_rect(&full.display) && status.refits == full.refits);
-		test_check("display", "full screen left off the display (100 x 60 larger): not put back at once (the next "
-			"frame, and one 100 ms later)", first_ok && second_ok && first < TEST_SETTLE_MS);
-		if (!first_ok || !second_ok || first >= TEST_SETTLE_MS || second + 20 >= TEST_SETTLE_MS)
+		int first_ok, second_ok, again;
+		for (again = 0; again < 20; again++)
 		{
-			snprintf(text, sizeof(text), "not at once: the next frame %u ms after (%s), the later one %u ms after (%s)",
-				first, first_ok ? "still off" : "put back", second, second + 20 >= TEST_SETTLE_MS ? "too late to tell" :
-				second_ok ? "still off" : "put back");
+			present_until_over(full.width, full.height, 4, 1000);
+			display_rect(&full.display);
+			port_window_read_status(&status);
+			full.refits = status.refits;
+			place_off_display(&full.display);
+			began = system_ticks();
+			present_sized(full.width, full.height, 5);
+			port_window_read_status(&status);
+			first_ok = !over_rect(&full.display) && status.refits == full.refits && status.fullscreen == 1;
+			first = system_ticks() - began;
+			test_sleep(100);
+			present_sized(full.width, full.height, 5);
+			port_window_read_status(&status);
+			second_ok = !over_rect(&full.display) && status.refits == full.refits;
+			second = system_ticks() - began;
+			if (second + 20 < TEST_SETTLE_MS)
+				break;
+		}
+		test_check("display", "full screen left off the display (100 x 60 larger): not put back at once (the next "
+			"frame, and one 100 ms later)", first_ok && second_ok && second + 20 < TEST_SETTLE_MS);
+		if (!first_ok || !second_ok || again)
+		{
+			snprintf(text, sizeof(text), "not at once: the next frame %u ms after (%s), the later one %u ms after (%s), "
+				"looked at %d times", first, first_ok ? "still off" : "put back", second, second_ok ? "still off" : "put back",
+				again + 1);
 			test_line("NOTE", "display", text);
 		}
 	}

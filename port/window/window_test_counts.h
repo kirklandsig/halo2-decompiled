@@ -106,7 +106,10 @@ static void mode_cost()
 	port_window_read_status(&before);
 	TEST_CHECK("cost", "the first frame opens the window; the opening's time is counted apart from the frames'",
 		shown == 1 && before.frames == 1 && before.open_microseconds > 0);
-	double wall = 0, cpu = 0;
+	double wall = 0, cpu = 0, accounted = 0;
+	/* each frame's account beside the time its call took: a busy host holds a few of them up outside the parts that
+	   the window counts */
+	int outside = 0, mostly = 0;
 	for (int i = 0; i < FRAMES; i++)
 	{
 		g_frame[(i * 4) % (640 * 4)] ^= 0xff; /* each frame differs from the last */
@@ -116,13 +119,18 @@ static void mode_cost()
 		took[i] = wall_after - wall_before;
 		wall += took[i];
 		cpu += cpu_after - cpu_before;
+		port_window_read_status(&after);
+		double account = (after.show_microseconds + after.events_microseconds) * 1e-6 -
+			(before.show_microseconds + before.events_microseconds) * 1e-6;
+		outside += account - accounted > took[i] + 5e-6;
+		mostly += account - accounted >= took[i] * 0.5;
+		accounted = account;
 	}
-	port_window_read_status(&after);
 	double show = (after.show_microseconds - before.show_microseconds) * 1e-6;
 	double events = (after.events_microseconds - before.events_microseconds) * 1e-6;
 	TEST_CHECK("cost", "every frame was shown", after.frames == before.frames + FRAMES);
 	TEST_CHECK("cost", "the window's account of its frames' time (showing and events) lies inside the time the calls "
-		"took, and is most of it", show + events <= wall + 0.001 && show + events >= wall * 0.5);
+		"took, and is most of it in most of the calls", !outside && mostly > FRAMES / 2);
 	TEST_CHECK("cost", "the longest frame of the account is no shorter than the mean one",
 		after.worst_frame_microseconds + 1 >= (unsigned long)((show + events) / FRAMES * 1e6));
 	/* the showing's parts (the frame's copy, the drawing, the
