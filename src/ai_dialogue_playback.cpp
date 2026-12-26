@@ -8,13 +8,12 @@
 #include "unit_record.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "squads.h"
 #include "ai_script_commands.h"
 #include "hs_game_evaluators.h"
 #include "ai_dialogue_playback.h"
 #include "sound_impulse_playback.h"
-
-#define k_tag_index_mask 0xffff
 
 // A line can have a different sound and playback label for each voice.
 struct s_vocalization_variant

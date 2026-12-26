@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): casts a segment against a box around the origin by clipping it with
 // each face that it crosses.
-#include <xmmintrin.h>
+#include "box_shape.h"
 #include "havok_shape_collection.h"
 
 #define k_havok_vector_xyz_mask 7
@@ -15,19 +15,10 @@ enum
 	k_havok_axis_x_mask = 1,
 	k_havok_axis_y_mask = 2,
 	k_havok_axis_z_mask = 4,
-	_havok_box_part_none = -1
+	_havok_box_key_none = -1
 };
 
 static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count] = {0x80000000, 0x80000000, 0x80000000, 0x80000000};
-
-// Whether a cast hit. It is a struct with a constructor to match the original's code, which returns it
-// through a hidden pointer.
-struct s_havok_box_cast_result
-{
-	char value;
-
-	s_havok_box_cast_result(bool value_) : value((char)value_) {}
-};
 
 struct s_havok_box_cast_segment
 {
@@ -35,19 +26,9 @@ struct s_havok_box_cast_segment
 	__m128 end;
 };
 
-// The cast uses the half extents of c_box_shape and ignores its rounding radius.
-class c_havok_box_ray_query
-{
-public:
-	char unknown0[0x10];
-	__m128 half_extents;
-
-	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const;
-};
-
 // Returns true and fills the hit on entry. A start strictly inside misses, but a start on a face
 // can hit at fraction zero when moving inward. Both endpoints on or beyond the same face miss.
-// A hit sets key to _havok_box_part_none because the box has no separate parts.
+// A hit sets key to _havok_box_key_none because the box has no separate parts.
 // @retail 0x2fe550
 s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const
 {
@@ -119,6 +100,6 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 	}
 	hit->normal = normal;
 	hit->fraction = enter;
-	hit->key = _havok_box_part_none;
+	hit->key = _havok_box_key_none;
 	return s_havok_box_cast_result(true);
 }

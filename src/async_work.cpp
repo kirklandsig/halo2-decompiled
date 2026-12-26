@@ -13,7 +13,7 @@ PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
 	return task->work.callback(task, task->work.parameters, task->work.parameters_size);
 }
 
-// If the parameters do not fit, the task stays unqueued and the return value is undefined.
+// As in the original, oversized parameters leave done untouched and return an uninitialized task number.
 // @retail 0x1a17d0
 long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority,
 	bool volatile *done)

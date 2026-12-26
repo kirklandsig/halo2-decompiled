@@ -20,7 +20,8 @@ struct s_collision_location
 
 /* Items read half indices in items.cpp. Projectiles use s_location and a separate normal in projectiles.cpp.
    A line query fills this record. Only a hit supplies a plane and material. A closer hit in
-   a cluster can shorten the segment without changing the last level leaf recorded. */
+   a cluster can shorten the segment without changing the last level leaf recorded.
+   s_biped_ground_collision reads the BSP key as signed and names the surface slot separately. */
 struct s_collision_test_result
 {
 	long type; /* e_collision_hit */

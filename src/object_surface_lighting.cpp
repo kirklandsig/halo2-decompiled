@@ -1252,7 +1252,7 @@ PRIVATE inline D3DTexture *surface_bitmap_cached(s_bitmap_data *bitmap)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
 	D3DTexture *texture = NULL;
-	if (view->last_frame > g_texture_cache_frame_index)
+	if (view->last_valid_frame > g_texture_cache_frame_index)
 		texture = view->texture;
 	return texture;
 }

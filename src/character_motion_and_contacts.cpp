@@ -68,8 +68,6 @@ struct s_flight_direction_result;
 struct s_tracking_result;
 struct s_tracking_source;
 struct s_tracking_target;
-struct s_unknown_object;
-struct s_unknown_output;
 
 struct s_biped_movement_input;
 struct s_biped_physics_input;
@@ -307,7 +305,7 @@ void character_physics_select_animation_direction(const byte *state, s_contact_d
 		case _biped_physics_ragdoll:
 			break;
 		case _biped_physics_lunge:
-			biped_lunge_set_step_direction((s_unknown_object *)movement_input, (s_unknown_output *)output);
+			biped_lunge_set_step_direction((s_biped_movement_input *)movement_input, (s_biped_physics_move *)output);
 			break;
 		case _biped_physics_animation:
 			character_physics_choose_vertical_direction((s_tracking_result *)output,
@@ -335,9 +333,10 @@ struct s_character_physics_component
 
 #include "animation_graph_lookups.h"
 
+// The mode setters write the lunge velocity and support direction of s_biped_movement_input as points.
 struct s_character_physics_motion_input
 {
-	long unknown00;
+	long mode;
 	byte enabled;
 	byte unknown05[0x27];
 	point3f physics_origin;
@@ -671,7 +670,7 @@ void character_physics_update_orientation(void *physics, vector3f const *forward
 		character_physics_orient_flyer((vector3f *)forward, (vector3f *)up, (byte *)movement_input, (long *)((byte *)physics + 0x10));
 		break;
 	case _biped_physics_ragdoll:
-		biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, (s_direction_rotation_input *)movement_input);
+		biped_ragdoll_align_to_ground((vector3f *)forward, (vector3f *)up, (s_biped_movement_input *)movement_input);
 		break;
 	case _biped_physics_animation:
 		break;

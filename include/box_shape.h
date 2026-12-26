@@ -49,4 +49,26 @@ struct c_box_shape : c_convex_shape
 CHECK_OFFSET(c_box_shape, half_extents, 0x10);
 CHECK_SIZE(c_box_shape, 0x20);
 
+// Whether a cast hit. It is a struct with a constructor to match the original's code, which returns it
+// through a hidden pointer.
+struct s_havok_box_cast_result
+{
+	char value;
+
+	s_havok_box_cast_result(bool value_) : value((char)value_) {}
+};
+
+struct s_havok_box_cast_segment;
+struct s_havok_collection_ray_hit;
+
+// The cast uses the half extents of c_box_shape and ignores its rounding radius.
+class c_havok_box_ray_query
+{
+public:
+	char unknown0[0x10];
+	__m128 half_extents;
+
+	s_havok_box_cast_result havok_box_cast_ray(s_havok_box_cast_segment const *segment, s_havok_collection_ray_hit *hit) const;
+};
+
 #endif

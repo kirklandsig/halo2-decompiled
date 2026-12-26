@@ -169,19 +169,19 @@ struct s_first_person_marker : s_object_marker
 {
 };
 
-// The sound callback reads only the low byte of the frame event flags.
+// The sound callback reads only the low byte of s_animation_frame_event::flags.
 struct s_first_person_event
 {
 	short category;
 	short frame;
-	long sound_tag_index;
+	long tag_index;
 	long type;
 	byte flags_low;
 };
 
 CHECK_SIZE(s_first_person_event, 0x10);
 CHECK_OFFSET(s_first_person_event, flags_low, offsetof(s_animation_frame_event, flags));
-CHECK_OFFSET(s_first_person_event, sound_tag_index, offsetof(s_animation_frame_event, tag_index));
+CHECK_OFFSET(s_first_person_event, tag_index, offsetof(s_animation_frame_event, tag_index));
 
 // A character can have its own model and graph for the same weapon.
 struct s_first_person_interface
@@ -635,7 +635,7 @@ void first_person_weapon_sound_event(long user_index, long equipped_slot_index, 
 
 	if (user && event->category == _animation_event_category_sound)
 	{
-		long sound_tag_index = event->sound_tag_index;
+		long sound_tag_index = event->tag_index;
 
 		if (sound_tag_index != NONE &&
 			(!camera_get_view_type(user_index) || !(event->flags_low & k_graph_entry_plays_only_in_first_person_flag)))

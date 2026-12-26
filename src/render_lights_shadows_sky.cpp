@@ -1387,12 +1387,13 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 }
 
 #include "quaternion_and_segment_math.h"
+#include "box3f_points_and_edges.h"
+
 struct c_entry_list;
 
 struct s_view;
 struct s_bounds3d { real x0, x1, y0, y1, z0, z1; };
-typedef point3f rectangle3d_edge[2];
-long box3f_get_edges(box3f const *rectangle, long maximum_edge_count, rectangle3d_edge edges[]);
+
 struct s_oriented_box
 {
 	transform4x3f matrix;
@@ -1403,9 +1404,8 @@ struct s_oriented_box
 #define CAMERA_QUERY_FIELD(type, context, field) \
 	(*(type *)((byte *)(context) + (long)(offsetof(s_visible_cluster_collection, cameras) + offsetof(s_planar_camera, field))))
 
-enum { k_box_edge_count = 12 };
-
-// Tests whether the bounds of the box's clipped and projected edges overlap the view rectangle.
+// Tests whether the bounds of the clipped and projected edges overlap the view rectangle.
+// Each edge contributes two endpoints before clipping.
 // @retail 0x320b0
 bool render_box_is_on_screen(s_oriented_box const *box)
 {
@@ -1418,10 +1418,10 @@ bool render_box_is_on_screen(s_oriented_box const *box)
 	bounds.z0 = 0.0f - box->radius.k;
 	bounds.z1 = box->radius.k;
 	// The two ends of each edge, in the world
-	rectangle3d_edge edges[k_box_edge_count];
-	point3f transformed[k_box_edge_count * 2];
-	box3f_get_edges(&bounds, k_box_edge_count, edges);
-	for (long edge = 0; edge < k_box_edge_count; ++edge)
+	rectangle3d_edge edges[k_box3f_edge_count];
+	point3f transformed[k_box3f_edge_count * 2];
+	box3f_get_edges(&bounds, k_box3f_edge_count, edges);
+	for (long edge = 0; edge < k_box3f_edge_count; ++edge)
 	{
 		{
 			long i = edge * 2;
@@ -1456,7 +1456,7 @@ bool render_box_is_on_screen(s_oriented_box const *box)
 	}
 	s_bounds3d projected;
 	bool visible = view_clip_and_project_segments((s_view *)context->cameras, CAMERA_QUERY_FIELD(real, context, near_distance), transformed,
-		k_box_edge_count * 2, NULL, NULL, &projected, true, false);
+		k_box3f_edge_count * 2, NULL, NULL, &projected, true, false);
 	visible &= projected.x1 >= context->cameras[0].volume.rectangle.x0 && context->cameras[0].volume.rectangle.x1 >= projected.x0 &&
 		projected.y1 >= context->cameras[0].volume.rectangle.y0 && context->cameras[0].volume.rectangle.y1 >= projected.y0;
 	return visible;

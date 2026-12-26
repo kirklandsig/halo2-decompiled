@@ -110,7 +110,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		long rounded;
 		rounded = real_to_long(ticks);
 		state->lunge_countdown = (byte)rounded;
-		biped_lunge_update_velocity((s_ease_input *)input, MODE_STATE(s_ease_state), (s_ease_output *)output);
+		biped_lunge_update_velocity((s_biped_movement_input *)input, MODE_STATE(s_ease_state), (s_biped_physics_move *)output);
 		break;
 	}
 	case _biped_physics_animation:

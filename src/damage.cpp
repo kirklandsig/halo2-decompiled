@@ -146,7 +146,7 @@ enum
 	k_blast_ray_count
 };
 
-// Only the armor pair of each global material enters the damage table.
+// The damage table needs only the armor pair in s_breakable_surface_material_view.
 struct s_damage_material
 {
 	byte unknown00[0x10];
@@ -314,7 +314,7 @@ CHECK_OFFSET(s_damage_object, ai_combat_flags, 0x19);
 /* A blast searches around position and measures distance from origin. The scale interpolates from the
    minimum at 0 to the rolled amount at 1. damage_multiplier scales that result. feedback_scale controls
    screen effects. Inside the bypass radius the body can take the full hit through a shield.
-   remaining_vitality records the shield or body fraction left after a hit. */
+   remaining_vitality holds the shield or body fraction left. s_surface_shatter_event stops at scale. */
 struct s_damage_event
 {
 	long definition_index;

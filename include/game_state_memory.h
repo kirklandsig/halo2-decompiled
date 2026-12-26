@@ -12,6 +12,7 @@
 /* The header and game data grow from the start of the block. Video allocations grow from the end. */
 enum
 {
+	k_state_alignment_mask = 3, /* CPU allocations round up to a dword. */
 	k_checkpoint_slot_count = 2,
 	k_game_state_cpu_bytes = 0x3be000,
 	k_game_state_video_bytes = 0x40000,

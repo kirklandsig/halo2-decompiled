@@ -280,19 +280,9 @@ struct s_path_links_data_view
 	s_path_surface_link_view *surfaces;
 };
 
-/* A step gives the point to reach and the link that leads there. Type NONE means walking. */
-struct s_path_step_view
-{
-	short type;
-	short unknown02;
-	long node_index;
-	short link_index;
-	short unknown0a;
-	s_path_node_position point;
-};
-
 // At s_actor_view::has_valid_path the sector search writes a signed count and an unsigned index.
 // s_flight_path_result and s_actor_move_request reset the index as a Boolean.
+// On an actor's route, blocking_object_index and obstacle_action identify a remaining obstacle and how to deal with it.
 struct s_path_result_view
 {
 	bool has_valid_path;
@@ -303,7 +293,7 @@ struct s_path_result_view
 	bool is_path_complete;
 	signed char path_count;
 	byte path_index;
-	s_path_step_view path_entries[k_actor_path_step_count];
+	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
 	short obstacle_action;
 	bool is_goal_obstructed;
@@ -502,7 +492,7 @@ bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target 
 // @retail 0x270d90
 PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *state,
 	s_path_result_view const *result, short node_index, short maximum_steps,
-	s_path_step_view *steps, bool *complete_out, short *link_count_out,
+	s_actor_point_entry *steps, bool *complete_out, short *link_count_out,
 	s_path_location_entry_view *links, short maximum_links)
 {
 	s_path_lookup_view *lookup = (s_path_lookup_view *)state;
@@ -519,7 +509,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 	{
 		edge_indices[i] = NONE;
 		steps[i].type = NONE;
-		steps[i].link_index = NONE;
+		steps[i].surface_index = NONE;
 		steps[i].unknown02 = 0;
 	}
 
@@ -571,7 +561,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			{
 				s_path_node_key_view *parent = &lookup->nodes[node->parent];
 				steps[node->depth - 1].type = node->target.type;
-				steps[node->depth - 1].link_index = (short)node->target.index;
+				steps[node->depth - 1].surface_index = (short)node->target.index;
 				// The end goes into the reserved step. The start replaces this node's entry point
 				// so the next pass through the loop copies it into the parent's step.
 				// The end goes into the reserved step. The start replaces this node's entry point
@@ -583,7 +573,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 			else if (node->target.type == _path_surface_vertical)
 			{
 				steps[node->depth - 1].type = node->target.type;
-				steps[node->depth - 1].link_index = (short)node->target.index;
+				steps[node->depth - 1].surface_index = (short)node->target.index;
 			}
 		}
 		previous_index = node_index;
@@ -709,7 +699,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 		if (index != NONE)
 		{
 			// Smooth the full route before fitting it into the actor's four steps.
-			s_path_step_view reconstructed_route[k_path_reconstructed_maximum_steps],
+			s_actor_point_entry reconstructed_route[k_path_reconstructed_maximum_steps],
 				simplified_route[k_actor_path_step_count], final_steps[k_actor_path_step_count];
 			s_path_location_entry_view links[k_path_maximum_collected_links];
 			short smoothed_count = 0, final_count = 0, link_count = 0;

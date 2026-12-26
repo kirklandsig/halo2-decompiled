@@ -51,7 +51,10 @@ struct s_async_insert_state
 	bool valid;
 };
 
-/* Bit 0 requests a flush when the write task ends. The structure matches the original's code. */
+/* Flush when the write task ends. */
+#define k_async_write_flush_flag 1
+
+/* The structure matches the original's code. */
 struct s_file_write_flags
 {
 	dword bits;

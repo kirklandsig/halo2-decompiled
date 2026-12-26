@@ -6,18 +6,13 @@
 #include "bitstream_vectors.h"
 #include "icosahedron_faces.h"
 
-enum
-{
-	k_icosahedron_face_count = 20
-};
-
 #define k_direction_coordinate_bits 6
 #define k_direction_coordinate_mask 0x3f
 #define k_direction_grid_max 63.f
 #define k_direction_face_inverse_edge_length 0.5f
 
 /* The planes of the faces, in the order of g_icosahedron_face_frames_table. */
-extern plane3f g_icosahedron_face_planes_table[k_icosahedron_face_count];
+extern plane3f g_icosahedron_face_planes_table[k_direction_face_count];
 
 /* Measures the point from the face origin along two perpendicular axes in the face and its normal.
    A face of scale 0 gives zeros. */

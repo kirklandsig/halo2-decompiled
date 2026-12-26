@@ -1280,23 +1280,12 @@ bool path_is_left_corner_preferred(point2f const *previous_point, point2f const 
 #include "path_point_positions.h"
 #include "path_sector_traces.h"
 
-/* A step gives the point to reach and the link that leads there. Type NONE means walking. */
-struct s_path_step_view
-{
-	short type;
-	short unknown02;
-	long node_index;
-	short link_index;
-	short unknown0a;
-	s_path_node_position point;
-};
-
 /* Skips intermediate walking steps where a straight path is clear and preserves special links.
    Accepts a corner waypoint if both legs trace clear. Stops at four steps or after
    emitting a step more than 20 units from the start. */
 // @retail 0x2c2060
-void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path_step_view const *points,
-	short *result_count, s_path_step_view *result, bool *complete)
+void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_actor_point_entry const *points,
+	short *result_count, s_actor_point_entry *result, bool *complete)
 {
 	/* Trace with the actor's radius. Leave an extra 0.05 units when rounding a corner.
 	   Written this way to match the original's code. */
@@ -1321,13 +1310,13 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
 				short link = NONE;
 				short type = NONE;
 				short output_index;
-				s_path_step_view const *step = &points[index];
+				s_actor_point_entry const *step = &points[index];
 
 				/* Preserve special links directly; for walking steps, scan ahead to the next special link. */
 				if (points[index].type != NONE)
 				{
 					next = index;
-					link = points[index].link_index;
+					link = points[index].surface_index;
 					type = points[index].type;
 				}
 				else
@@ -1380,7 +1369,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
 					/* Try routing around either boundary corner of the blocking edge. */
 					if (edge != k_invalid_pathfinding_index)
 					{
-						s_path_step_view const *next_step = &points[next];
+						s_actor_point_entry const *next_step = &points[next];
 						if (next_step->type == NONE)
 						{
 							point2f left_corner;
@@ -1456,7 +1445,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_path
 
 				/* Emit the smoothed step and stop if the step or distance limit is reached. */
 emit:
-				s_path_step_view *out = &result[emitted_count++];
+				s_actor_point_entry *out = &result[emitted_count++];
 				out->node_index = sector;
 				s_path_node_position *out_point = &out->point;
 				/* The smoothed step takes its height from the step where the scan began. */
@@ -1466,12 +1455,12 @@ emit:
 				if (type != NONE)
 				{
 					out->type = step->type;
-					out->link_index = link;
+					out->surface_index = link;
 				}
 				else
 				{
 					out->type = NONE;
-					out->link_index = NONE;
+					out->surface_index = NONE;
 				}
 				if (emitted_count >= k_maximum_smoothed_steps)
 				{

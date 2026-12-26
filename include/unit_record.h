@@ -365,7 +365,8 @@ struct s_biped_motion_flags
 };
 CHECK_SIZE(s_biped_motion_flags, 2);
 
-/* The biped keeps its last ground contact for movement, landing effects and pathfinding. */
+/* The common part of s_biped in bipeds.cpp, ending after the first dword of mode-specific storage.
+   It keeps the last ground contact for movement, landing effects and pathfinding. */
 struct s_biped_record : s_unit_record
 {
 	union

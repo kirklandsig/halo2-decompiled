@@ -15,7 +15,7 @@
 static bool places_surveyed;
 
 /* how long a trigger volume's box is along each of its axes. (The scenario keeps
-   0x44 bytes of each volume; s_trigger_volume in trigger_volumes.cpp has them) */
+   0x44 bytes of each volume; s_scenario_trigger_volume in trigger_volumes.h has them) */
 static const real *trigger_volume_extents(long volume)
 {
 	return (const real *)(g_scenario->trigger_volumes + volume * 0x44 + 0x30);

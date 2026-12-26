@@ -110,15 +110,7 @@ enum
 #define k_silent_line_seconds 1.5f
 #define k_sound_overlay_step 0.1f
 
-// Each fade has its own counter. The playback flags below can veto individual layers.
-enum
-{
-	k_fade_in = 1,
-	k_fade_finished = 2,
-	_fade_curve_cubic = 1,
-	_fade_curve_quintic = 2
-};
-
+// The playback flags can veto individual layers.
 enum
 {
 	k_ride_overlay_count = 3,
@@ -134,26 +126,12 @@ enum
 // The base animation chooses a set. A channel controls playback of the selected clip.
 enum
 {
-	k_animation_accept_names = 4,
-	k_animation_indexed_hit_lookup = 14,
-	k_animation_keep_fraction = 0x20,
-	k_animation_reverse_fraction = 0x40,
-	k_animation_weapon_change = 0x26,
-	k_animation_skip_transition = 0x200,
-	k_animation_allow_transition_wait = 0x401,
 	_animation_skip_blend_bit = 4,
 	k_animation_waiting_for_transition_event = 1,
 	k_animation_release_script = 0x100,
 	k_animation_interrupt_event = 0x10,
-	k_channel_enabled = 1,
-	k_channel_loop = 2,
-	k_channel_ending_looped_or_ended = 0xe,
-	k_channel_base_playback = 0x3f,
-	k_channel_overlay_playback = 0x803f,
-	k_channel_right_arm = 0x400,
-	k_channel_left_arm = 0x800,
-	k_channel_script_once = 0x4001,
-	k_channel_script_loop = 0x4003,
+	k_channel_script_once = k_channel_scripted | k_channel_plays_flag,
+	k_channel_script_loop = k_channel_script_once | k_channel_loops_flag,
 	_action_use_offhand_weapon = 1,
 	_action_use_primary_weapon = 2
 };
@@ -2638,7 +2616,7 @@ bool __stdcall unit_animation_advance_channels(long unit_index, long *animation_
 							if ((bool)((definition->flags >> _unit_destroy_without_death_animation_bit) & 1))
 							{
 								if (unit_animation_get_name(unit_index) != _animation_death_airborne ||
-									(((s_object_common_datum *)unit_data)->motion_state_flags & k_biped_at_rest))
+									(((s_object_common_datum *)unit_data)->motion_state_flags & k_motion_at_rest))
 									should_destroy = true;
 							}
 							if (!simulation_object_is_client_copy(unit_index) && should_destroy)

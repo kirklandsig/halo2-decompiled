@@ -8,7 +8,6 @@
 
 enum
 {
-	k_icosahedron_face_count = 20,
 	k_icosahedron_octant_count = 8,
 	k_icosahedron_octant_face_count = 4
 };
@@ -18,7 +17,7 @@ enum
 #define k_octant_nonpositive_z_flag 4
 
 /* The planes follow the same order as g_icosahedron_face_frames_table. */
-plane3f g_icosahedron_face_planes_table[k_icosahedron_face_count] =
+plane3f g_icosahedron_face_planes_table[k_direction_face_count] =
 {
 	{ 0.356822014f, 0.934171975f, 0.0f, 1.51152301f },
 	{ -0.356822014f, 0.934171975f, 0.0f, 1.51152301f },

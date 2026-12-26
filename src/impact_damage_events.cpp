@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "havok_components.h"
 #include "impact_damage_events.h"
 #include "breakable_surface_groups.h"
@@ -25,7 +26,6 @@ enum
 	_damage_collision = 2
 };
 
-#define k_tag_index_mask 0xffff
 #define k_surface_key_index_mask 0xffff
 #define k_surface_key_part_shift 16
 #define k_surface_key_part_mask 0x1fff

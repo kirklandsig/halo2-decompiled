@@ -36,10 +36,10 @@ enum e_animation_component
 	k_animation_component_count,
 };
 
-/* A node mask has one bit per node, rounded up to whole words. */
 enum
 {
-	k_animation_node_mask_words = 8,
+	k_animation_node_mask_words = 8, /* One bit per node, rounded up to whole words. */
+	k_animation_root_only_count = 1,
 };
 
 /* One set of callbacks for a codec. Each writes the current node component. */

@@ -27,7 +27,7 @@ PRIVATE __forceinline void animation_static_translation_copy(long channel_index,
 {
 	long offset = channel_index * (long)sizeof(vector3f);
 	offset += table->translation_offset;
-	output->translation = *(vector3f *)((byte *)table + offset);
+	output->position = *(vector3f *)((byte *)table + offset);
 }
 
 // @retail 0x28c4e0
@@ -116,7 +116,7 @@ void animation_codec_blend_screen_translation_interpolate()
 
 	current_translation = translations[g_sampling_settings.frame_index];
 	next_translation = translations[g_sampling_settings.next_frame_index];
-	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->translation);
+	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->position);
 }
 
 // The blend screen and quantized rotation codecs share this sampler. Keep the two scale loads as whole dwords before
@@ -153,7 +153,7 @@ void animation_codec_translation_sample()
 	s_animation_frame_table *table = g_sampling_settings.codec_data;
 	vector3f *source = (vector3f *)((byte *)table + (table->translation_stride * g_animation_translation_channel_index
 		+ g_sampling_settings.frame_index * (long)sizeof(vector3f) + table->translation_offset));
-	vector3f *destination = &g_animation_decode_output->translation;
+	vector3f *destination = &g_animation_decode_output->position;
 
 	*destination = *source;
 }
@@ -187,7 +187,7 @@ void animation_codec_quantized_translation_interpolate()
 
 	current_translation = translations[g_sampling_settings.frame_index];
 	next_translation = translations[g_sampling_settings.next_frame_index];
-	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->translation);
+	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->position);
 }
 
 /* _8byte_quantized_rotation_only_codec: the node's quantized rotation of the frame, normalized */
@@ -298,7 +298,7 @@ void animation_codec_byte_keyframe_translation_interpolate()
 
 	_mm_prefetch((char *)(keys + low), _MM_HINT_T0);
 	key = keys + low;
-	destination = &g_animation_decode_output->translation;
+	destination = &g_animation_decode_output->position;
 	*destination = *key;
 	frames += low;
 

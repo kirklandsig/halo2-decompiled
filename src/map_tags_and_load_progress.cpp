@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "async.h"
 #include "map_tags_and_load_progress.h"
 #include <xtl.h>
@@ -21,7 +22,6 @@
 #include "saved_preferences.h"
 
 #define k_physical_address_high_bit_mask 0x80000000
-#define k_tag_index_mask 0xffff
 
 enum
 {

@@ -55,11 +55,13 @@ enum
 
 struct s_bsp3d;
 
+// s_bsp_part in breakable_surface_effects.cpp uses a signed plane index, an array of sides
+// and a long for the first edge of a vertex. Here that edge occupies a word followed by padding.
 struct s_bsp_surface_boundary
 {
 	word plane_index;
 	word first_edge_index;
-	long field_4;
+	long flags_and_material;
 };
 
 /* An edge between two surfaces. Seen from the first it runs from endpoints[0] to endpoints[1], and from
@@ -83,9 +85,9 @@ struct s_bsp_surface_geometry
 {
 	byte field_0[0x2c];
 	s_bsp_surface_boundary *surfaces;
-	long field_30;
+	long edge_count;
 	s_bsp_surface_edge *edges;
-	long field_38;
+	long vertex_count;
 	s_bsp_surface_vertex *vertices;
 };
 

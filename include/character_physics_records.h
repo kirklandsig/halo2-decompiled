@@ -130,7 +130,8 @@ CHECK_OFFSET(s_biped_physics_result, contact_index, 0x8);
 CHECK_OFFSET(s_biped_physics_result, supporting_object_index, 0xc);
 
 /* Bipeds and creatures fill this for character_physics_compute_move. In addition to the masks
-   above, bit 1 means at rest and bit 4 means stunned. Each mode fills only its own fields. */
+   above, bit 1 means at rest and bit 4 means stunned. Each mode fills only its own fields.
+   s_character_physics_motion_input groups the animation indices and uses points for the mode setters. */
 struct s_biped_movement_input
 {
 	long mode;

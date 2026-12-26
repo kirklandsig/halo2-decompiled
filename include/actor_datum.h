@@ -128,17 +128,6 @@ struct s_actor_flags314
 	dword unknown : 30;
 };
 
-/* One step of the route the actor keeps from a path search. */
-struct s_actor_point_entry
-{
-	short type; /* NONE for a walking step. */
-	short unknown02;
-	long node_index;
-	short surface_index; /* The path search stores its link index here. */
-	short unknown0a;
-	s_path_node_position point;
-};
-
 /* The actor requests a jump in the horizontal direction with separate horizontal and vertical speeds. */
 struct s_actor_jump_parameters
 {

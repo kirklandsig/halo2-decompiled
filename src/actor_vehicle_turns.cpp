@@ -13,6 +13,7 @@
 #include "vector2f_products.h"
 #include "vector2f_normalize.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "slot_handler.h"
 #include "path_sector_traces.h"
 #include "path_obstacles_and_smoothing.h"
@@ -40,7 +41,6 @@ enum
 	k_turn_candidate_count = k_turn_circle_count * k_tangents_per_circle * k_turns_per_tangent
 };
 
-#define k_tag_index_mask 0xffff
 #define k_turn_pi 3.1415927410125732f
 #define k_turn_steps_per_radian 1.2732394933700562f
 #define k_quarter_turn_score 1.0f

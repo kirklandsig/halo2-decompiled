@@ -3,6 +3,7 @@
    and drag, collisions with the level and its objects, flocking, or wind. Every rule runs over the whole
    particle chain of an emitter and changes the velocities. */
 
+#include "square_root_estimate.h"
 #include <math.h>
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -100,7 +101,7 @@ void particle_add_alignment_force(s_particle_datum const *particle, s_particle_d
 PRIVATE __forceinline real particle_estimate_distance(real squared)
 {
 	real estimate;
-	*(long *)&estimate = (*(long *)&squared >> 1) + 0x1fc00000;
+	*(long *)&estimate = (*(long *)&squared >> 1) + k_square_root_exponent_bias;
 	return estimate;
 }
 

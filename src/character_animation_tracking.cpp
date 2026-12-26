@@ -73,7 +73,8 @@ struct s_tracking_location
 };
 
 /* The state of physics modes 4 and 5: the position of the body, an offset to apply once, and the velocity and
-   the animation of the last update. is_vertical is set in mode 5. */
+   the animation of the last update. is_vertical is set in mode 5. s_animation_driven_biped starts its
+   extension after point.x, which already lies in s_biped_record. */
 struct s_tracked_point
 {
 	point3f point;

@@ -1689,7 +1689,7 @@ void c_breakable_surface_damage_event_definition::v9(long data_size, void const 
 	stream_write_bit(stream, event->no_direction);
 	if (!event->no_direction)
 		bitstream_write_direction(stream, &event->direction);
-	real const *components = &event->position.i;
+	real const *components = &event->origin.i;
 	real const *const *components_reference = &components;
 	simulation_write_position(stream, *components_reference, k_surface_position_bits, false);
 	scenario_object_name_encode(event->damage_definition_index, stream);
@@ -1748,7 +1748,7 @@ bool c_breakable_surface_damage_event_definition::v10(long data_size, void *payl
 	}
 	else
 		event->direction = *g_real_math_up3d;
-	simulation_read_position(stream, &event->position.i, k_surface_position_bits);
+	simulation_read_position(stream, &event->origin.i, k_surface_position_bits);
 	long damage_definition_index = NONE;
 	long index = bitstream_read_number(stream, k_scenario_object_name_bits) - 1;
 	if (index != NONE)

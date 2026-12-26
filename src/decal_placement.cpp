@@ -998,7 +998,7 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	{
 		s_bitmap_predict_view *data = (s_bitmap_predict_view *)&preparation->bitmap->bitmaps[preparation->bitmap_index];
 		D3DTexture *texture = NULL;
-		if (data->last_frame > g_texture_cache_frame_index)
+		if (data->last_valid_frame > g_texture_cache_frame_index)
 			texture = data->texture;
 		if (!texture)
 		{

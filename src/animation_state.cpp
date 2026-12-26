@@ -35,7 +35,6 @@ struct s_graph_weapon_class_entry
 enum
 {
 	k_animation_root_node_mask = 1,
-	k_animation_root_only_count = 1,
 	k_animation_lookup_no_flags = 0,
 	k_channel_no_flags = 0
 };
@@ -72,9 +71,9 @@ void s_animation_state::reset()
 	pose_blend.duration_ticks = 0;
 	pose_blend.progress_ticks = 0;
 	pose_blend.blend_flags = 0;
-	unknown60.duration_ticks = 0;
-	unknown60.progress_ticks = 0;
-	unknown60.blend_flags = 0;
+	second_blend.duration_ticks = 0;
+	second_blend.progress_ticks = 0;
+	second_blend.blend_flags = 0;
 	active_stance = NONE;
 	current_set = NONE;
 	current_weapon_class = NONE;
@@ -1059,9 +1058,9 @@ bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, b
 		counter->progress_ticks = 0;
 		counter->blend_flags = 0;
 		counter->curve_type = _animation_blend_smoothstep;
-		unknown60.duration_ticks = 0;
-		unknown60.progress_ticks = 0;
-		unknown60.blend_flags = 0;
+		second_blend.duration_ticks = 0;
+		second_blend.progress_ticks = 0;
+		second_blend.blend_flags = 0;
 		transition_flags = 0;
 		movement_blend = 0.0f;
 		result = true;
@@ -1316,7 +1315,7 @@ bool s_animation_state::blend_counters_update()
 		counter->blend_flags = 0;
 	}
 	// The second counter advances independently and keeps its finished flag.
-	result |= animation_blend_counter_advance((s_blend_counter *)&unknown60);
+	result |= animation_blend_counter_advance((s_blend_counter *)&second_blend);
 	return result;
 }
 

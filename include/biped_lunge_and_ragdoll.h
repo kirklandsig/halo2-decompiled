@@ -8,14 +8,12 @@
 #include "real_math_types.h"
 
 struct s_ease_state;
-struct s_direction_rotation_input;
-struct s_ease_input;
-struct s_ease_output;
-struct s_unknown_object;
-struct s_unknown_output;
+struct s_biped_movement_input;
+struct s_biped_physics_move;
 
 /* A fallen biped keeps this state in the space used for a lunge. Contact updates track the ground
-   and any platform ride. Movement updates track speed and choose the collision sphere. */
+   and any platform ride. Movement updates track speed and choose the collision sphere.
+   s_fallen_biped extends the biped only through the contact counters. ground_normal.x lies in its base. */
 struct s_biped_ragdoll_state
 {
 	point3f ground_normal;
@@ -56,17 +54,17 @@ void __fastcall rotate_direction(vector3f *vector, const vector3f *axis, real si
 /* Rotates both axes to align up with the support normal. Nearly aligned or exactly opposite vectors leave
    the outputs unchanged. The keep-axes flag bypasses alignment and copies the input axes. */
 void __fastcall biped_ragdoll_align_to_ground(
-	vector3f *forward, vector3f *up, s_direction_rotation_input *input);
+	vector3f *forward, vector3f *up, s_biped_movement_input *input);
 
 /* Subtract the supporting platform's velocity from both the biped's and the target's velocities.
    Limit the target's relative speed to 2.5 units per second, step the lunge and add the platform's
    velocity back to the result. */
-void __fastcall biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output);
+void __fastcall biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_state *state, s_biped_physics_move *output);
 
 /* Sets the movement animation direction in s_biped_physics_move to forward if the input has a lunge
    target and the requested distance is at least 0.1 world units. Otherwise leaves it alone.
    For a melee target the distance is the horizontal gap between the nearest points on the bodies. */
-void __fastcall biped_lunge_set_step_direction(s_unknown_object *input, s_unknown_output *output);
+void __fastcall biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physics_move *output);
 
 /* Called when a biped enters the mode of a fallen body. The ground normal starts as straight up. */
 void __fastcall biped_ragdoll_reset(s_biped_ragdoll_state *state);
@@ -105,7 +103,7 @@ void kill_volumes_dispose(void);
 /* Every kill volume of a new map starts switched on. */
 void kill_volumes_begin_map(void);
 
-/* Clears the map's enabled flag. kill_volume_is_object_inside still checks the individual disable bits. */
+/* Clears the map's enabled flag. The containment test ignores this flag and checks the individual disable bits. */
 void kill_volumes_end_map(void);
 
 /* Enables the trigger's kill volume. Does nothing for NONE or a trigger without a kill volume. */

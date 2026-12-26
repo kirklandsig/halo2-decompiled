@@ -9,7 +9,8 @@
 #include "breakable_surface_state.h"
 
 // Round the allocation up to a dword. A map reset fills only the state itself.
-#define k_breakable_surface_state_allocation_size (((long)sizeof(s_breakable_surface_state) + 3) & ~3)
+#define k_breakable_surface_state_allocation_size \
+	(((long)sizeof(s_breakable_surface_state) + k_state_alignment_mask) & ~k_state_alignment_mask)
 #define k_all_surfaces_intact 0xff
 
 byte *g_breakable_surface_state;

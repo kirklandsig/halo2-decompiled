@@ -1264,14 +1264,6 @@ extern s_hs_builtin_signature const g_hs_enable_kill_volume_signature =
 	{ _hs_type_trigger_volume }
 };
 
-struct s_scenario_trigger_volume
-{
-	byte unknown00[0x40];
-	short kill_volume_index;
-	byte unknown42[2];
-};
-CHECK_SIZE(s_scenario_trigger_volume, 0x44);
-
 // @retail 0x2a0d70
 void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread_index, bool initialize)
 {
@@ -3131,7 +3123,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 		for (long i = 0; i < group->bitmap_count; i++)
 		{
 			s_bitmap_predict_view *bitmap = &group->bitmaps[i];
-			if (bitmap->last_frame <= g_texture_cache_frame_index || !bitmap->texture)
+			if (bitmap->last_valid_frame <= g_texture_cache_frame_index || !bitmap->texture)
 			{
 				_mm_prefetch((char const *)&bitmap->flags, _MM_HINT_T0);
 				_mm_prefetch((char const *)&bitmap->block_index_0, _MM_HINT_T0);

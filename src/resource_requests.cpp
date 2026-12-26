@@ -12,6 +12,7 @@
 #include "sound_permutation_timing.h"
 #include "tag_links.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "object_queries.h"
 #include "real_math_types.h"
 #include "geometry_cache.h"
@@ -47,8 +48,6 @@
 #include <stddef.h>
 #include "structure_geometry.h"
 #include "fog_records.h"
-
-#define k_tag_index_mask 0xffff
 
 enum { k_geometry_block_touch_only = 0 };
 

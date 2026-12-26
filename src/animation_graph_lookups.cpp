@@ -7,6 +7,7 @@
 #include "orientations_storage.h"
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "animation_graph_lookups.h"
 #include "animation_cache.h"
 #include "real_math_types.h"
@@ -14,8 +15,6 @@
 #include "matrix4x3.h"
 #include "matrix_products.h"
 #include "layout_checks.h"
-
-#define k_tag_index_mask 0xffff
 
 enum
 {

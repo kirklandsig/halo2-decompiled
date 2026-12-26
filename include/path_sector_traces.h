@@ -12,7 +12,7 @@
 struct s_path_node_position;
 struct s_obstacle_list;
 
-/* The trace records the blocking edge (0xffff for none) or obstacle and its group.
+/* The trace records the blocking edge (0xffff for none) or obstacle (NONE for none) and its group.
    The sector comes from the center line at the reported distance. */
 struct s_avoidance_trace
 {

@@ -4,6 +4,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "sound_cooldown.h"
 #include "sound_definition_records.h"
 #include "sound_permutations.h"
@@ -12,7 +13,6 @@
 #include "bitset.h"
 #include "animation_frame_motion.h"
 
-#define k_tag_index_mask 0xffff
 #define k_sound_cooldown_steps 31.0f
 
 // The timer occupies consecutive bits and can cross a word boundary.

@@ -168,34 +168,6 @@ void biped_lunge_reset(s_ease_state *state)
 	state->initial_aim = *g_real_math_forward3d;
 }
 
-// The lunge callback writes only the flags and velocity in s_biped_physics_move.
-struct s_ease_output
-{
-	dword flags;
-	long direction;
-	byte force_animation;
-	byte unknown09[3];
-	vector3f velocity;
-};
-CHECK_OFFSET(s_ease_output, direction, 0x4);
-CHECK_OFFSET(s_ease_output, force_animation, 0x8);
-CHECK_OFFSET(s_ease_output, velocity, 0xc);
-
-// character_physics_set_ragdoll_input supplies the ground normal or world up.
-struct s_direction_rotation_input
-{
-	byte unknown00[0x14];
-	dword flags;
-	byte unknown18[0xac - 0x18];
-	vector3f support_direction;
-	byte unknownb8[0xf4 - 0xb8];
-	vector3f forward;
-	vector3f up;
-};
-CHECK_OFFSET(s_direction_rotation_input, support_direction, 0xac);
-CHECK_OFFSET(s_direction_rotation_input, forward, 0xf4);
-CHECK_OFFSET(s_direction_rotation_input, up, 0x100);
-
 /* Rotates the vector about a unit axis using the sine and cosine of the angle. */
 PRIVATE __forceinline void rotate_direction(vector3f *vector, const vector3f *axis, real sine, real cosine)
 {
@@ -212,7 +184,7 @@ PRIVATE __forceinline void rotate_direction(vector3f *vector, const vector3f *ax
 // Rotates both axes to align up with the support normal. Nearly aligned or exactly opposite vectors
 // leave the outputs unchanged. The keep-axes flag bypasses alignment and copies the input axes.
 // @retail 0x1ecf50
-void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_rotation_input *input)
+void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_biped_movement_input *input)
 {
 	if (!(input->flags & k_movement_keep_axes))
 	{
@@ -245,42 +217,17 @@ void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_direction_
 	}
 }
 
-// character_physics_set_lunge_target fills the target fields in the movement input.
-struct s_ease_input
-{
-	byte unknown00[0xc];
-	long support_object_index;
-	byte unknown10[0xbc - 0x10];
-	bool has_lunge_target;
-	byte unknownbd[3];
-	point3f target_position;
-	vector3f target_velocity;
-	real target_distance;
-	byte unknowndc[0xe8 - 0xdc];
-	point3f position;
-	byte unknownf4[0x118 - 0xf4];
-	vector3f facing;
-	vector3f ground_velocity;
-};
-CHECK_OFFSET(s_ease_input, support_object_index, 0xc);
-CHECK_OFFSET(s_ease_input, has_lunge_target, 0xbc);
-CHECK_OFFSET(s_ease_input, target_position, 0xc0);
-CHECK_OFFSET(s_ease_input, target_velocity, 0xcc);
-CHECK_OFFSET(s_ease_input, target_distance, 0xd8);
-CHECK_OFFSET(s_ease_input, facing, 0x118);
-CHECK_OFFSET(s_ease_input, ground_velocity, 0x124);
-
 void biped_lunge_step(s_ease_state *state, bool has_target, vector3f *target_velocity, point3f *target_position,
-	s_ease_output *output, real target_distance, vector3f *facing, vector3f *velocity, point3f *position);
+	s_biped_physics_move *output, real target_distance, vector3f *facing, vector3f *velocity, point3f *position);
 
 // Subtract platform motion from both velocities before limiting the target speed.
 // Add it back only after the lunge has chosen the biped's velocity.
 // @retail 0x1eb6f0
-inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state, s_ease_output *output)
+inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_state *state, s_biped_physics_move *output)
 {
 	/* Written this way to match the original's code. */
 	s_ease_state *const *state_reference = &state;
-	vector3f target_velocity = input->target_velocity;
+	vector3f target_velocity = input->lunge_target_velocity;
 	vector3f biped_velocity = input->ground_velocity;
 	vector3f platform_velocity;
 	bool has_platform_velocity = platform_get_velocity(input->support_object_index, &platform_velocity);
@@ -302,11 +249,11 @@ inline void biped_lunge_update_velocity(s_ease_input *input, s_ease_state *state
 		target_velocity.j = (real)(target_velocity.j * scale);
 		target_velocity.k = (real)(target_velocity.k * scale);
 	}
-	biped_lunge_step(*state_reference, input->has_lunge_target, &target_velocity, &input->target_position,
-		output, input->target_distance, &input->facing, &biped_velocity, &input->position);
+	biped_lunge_step(*state_reference, input->has_lunge_target, &target_velocity, &input->lunge_target,
+		output, input->lunge_distance, &input->facing, &biped_velocity, &input->position);
 	if (has_platform_velocity)
 	{
-		s_ease_output *result = output;
+		s_biped_physics_move *result = output;
 		result->velocity.i += platform_velocity.i;
 		result->velocity.j += platform_velocity.j;
 		result->velocity.k += platform_velocity.k;
@@ -328,7 +275,7 @@ void biped_lunge_step(
 	bool has_target,
 	vector3f *target_velocity,
 	point3f *target_position,
-	s_ease_output *output,
+	s_biped_physics_move *output,
 	real target_distance,
 	vector3f *facing,
 	vector3f *velocity,
@@ -492,7 +439,7 @@ void biped_lunge_step(
 			}
 			else
 			{
-				// This branch leaves velocity in units per tick.
+				// As in the original, this step leaves velocity in units per tick and only updates ticks_left on a stop.
 				real brake = (state->braking_speed + residual_step) * (1.0f / k_lunge_braking_ticks);
 				vector3f_add_scaled(&displacement, &heading, 0.0f - MIN(brake, step_length), &output->velocity);
 				if (step_length - brake + k_lunge_minimum_step < residual_step)
@@ -515,10 +462,10 @@ void biped_lunge_step(
 
 // The animation and velocity callbacks receive the same movement records.
 // @retail 0x1ec3f0
-void biped_lunge_set_step_direction(s_unknown_object *input, s_unknown_output *output)
+void biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physics_move *output)
 {
-	if (((s_ease_input *)input)->has_lunge_target && ((s_ease_input *)input)->target_distance >= k_lunge_animation_distance)
-		((s_biped_physics_move *)output)->direction = _move_forward;
+	if (input->has_lunge_target && input->lunge_distance >= k_lunge_animation_distance)
+		output->direction = _move_forward;
 }
 
 /* Each set bit in bits disables the corresponding kill volume. */
@@ -554,16 +501,6 @@ void kill_volumes_end_map(void)
 {
 	g_kill_volume_globals->enabled = false;
 }
-
-// A trigger volume without a kill volume stores NONE.
-struct s_scenario_trigger_volume
-{
-	byte unknown00[0x40];
-	short kill_volume_index;
-	byte unknown42[2];
-};
-CHECK_OFFSET(s_scenario_trigger_volume, kill_volume_index, 0x40);
-CHECK_SIZE(s_scenario_trigger_volume, 0x44);
 
 // Switches on the kill volume that belongs to a trigger volume, for hs_evaluate_kill_volume_enable.
 // @retail 0x1ec4c0
@@ -924,6 +861,7 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	transform.m_rotation.m_col0.m_quad = _mm_setzero_ps();
 	transform.m_rotation.m_col1.m_quad = _mm_setzero_ps();
 	transform.m_rotation.m_col2.m_quad = _mm_setzero_ps();
+	// As in the original, the search assumes three spheres without checking the tag count.
 	for (long index = state->sphere_shape_index + 1; index < k_fallen_sphere_count; index++)
 	{
 		s_physics_transformed_sphere const *shape =

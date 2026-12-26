@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "sound_sources.h"
 #include "impacts.h"
 #include "main_messages.h"
@@ -83,7 +84,6 @@ enum
 
 #define k_material_effect_surface_offset 0.01f
 
-#define k_tag_index_mask 0xffff
 #define k_default_material_response_radius 10.0f
 #define k_medium_impact_radius 20.0f
 #define k_large_impact_radius 40.0f
@@ -148,7 +148,7 @@ struct s_globals_element
 	long key;
 	byte unknown04[4];
 	short parent_index;
-	byte unknown0a[0x38 - 0xa];
+	byte unknown0a[0x38 - 0xa]; /* s_breakable_surface_material_view names the armor pair and breakable surface tag. */
 	s_tag_reference sound_variants[k_material_variant_count];
 	s_tag_reference effect_variants[k_material_variant_count];
 	byte unknowna8[4];

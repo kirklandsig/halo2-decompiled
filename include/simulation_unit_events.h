@@ -164,7 +164,7 @@ struct s_surface_damage_event_data
 	bool no_direction; /* The sender omits zero and straight up. The receiver uses straight up for both. */
 	byte unknown15[3];
 	vector3f direction;
-	vector3f position; /* Origin of the damage, which can differ from the impact point. */
+	vector3f origin; /* Origin of the damage, which can differ from the impact point. */
 	long damage_definition_index;
 };
 CHECK_SIZE(s_surface_damage_event_data, 0x34);
@@ -175,7 +175,7 @@ CHECK_OFFSET(s_surface_damage_event_data, leaf_index, 0xc);
 CHECK_OFFSET(s_surface_damage_event_data, cluster_and_bsp, 0x10);
 CHECK_OFFSET(s_surface_damage_event_data, no_direction, 0x14);
 CHECK_OFFSET(s_surface_damage_event_data, direction, 0x18);
-CHECK_OFFSET(s_surface_damage_event_data, position, 0x24);
+CHECK_OFFSET(s_surface_damage_event_data, origin, 0x24);
 CHECK_OFFSET(s_surface_damage_event_data, damage_definition_index, 0x30);
 
 class c_breakable_surface_group_entity_definition;

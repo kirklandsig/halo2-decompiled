@@ -24,32 +24,12 @@ enum
 	k_trigger_volume_maximum_objects = 128
 };
 
-// Extents run from the position corner along the forward, left and up axes.
-// A named object places the box relative to one of its nodes.
-struct s_trigger_volume
-{
-	byte unknown00[4];
-	short object_name_index;
-	byte unknown06[2];
-	long node_name;
-	vector3f forward;
-	vector3f up;
-	point3f position;
-	vector3f extents;
-	real radius;
-	short kill_volume_index;
-	byte unknown42[2];
-};
-CHECK_OFFSET(s_trigger_volume, position, 0x24);
-CHECK_OFFSET(s_trigger_volume, kill_volume_index, 0x40);
-CHECK_SIZE(s_trigger_volume, 0x44);
-
 /* Gets the matrix from the volume's space to the world. Returns false when the object it is placed on does
    not exist or has no such node. The object is looked up twice to match the original's code. */
 // @retail 0x11c380
 bool trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix)
 {
-	s_trigger_volume *trigger_volume = &((s_trigger_volume *)g_scenario->trigger_volumes)[trigger_volume_index];
+	s_scenario_trigger_volume *trigger_volume = &g_scenario->trigger_volume_entries[trigger_volume_index];
 	bool result = false;
 
 	if (trigger_volume->object_name_index != NONE)
@@ -90,7 +70,7 @@ bool trigger_volume_contains_point(long trigger_volume_index, point3f const *poi
 
 	if (trigger_volume_get_matrix(trigger_volume_index, &matrix))
 	{
-		s_trigger_volume *trigger_volume = &((s_trigger_volume *)g_scenario->trigger_volumes)[trigger_volume_index];
+		s_scenario_trigger_volume *trigger_volume = &g_scenario->trigger_volume_entries[trigger_volume_index];
 		if (matrix.scale != 0.0f)
 		{
 			real x = point->x - matrix.position.x;
@@ -162,7 +142,7 @@ long trigger_volume_list_objects(long trigger_volume_index, long type_mask)
 
 	if (trigger_volume_get_matrix(trigger_volume_index, &matrix))
 	{
-		s_trigger_volume *trigger_volume = &((s_trigger_volume *)g_scenario->trigger_volumes)[trigger_volume_index];
+		s_scenario_trigger_volume *trigger_volume = &g_scenario->trigger_volume_entries[trigger_volume_index];
 		point3f center;
 		s_location location;
 

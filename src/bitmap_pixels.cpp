@@ -40,10 +40,10 @@ void bitmap_release_texture_and_memory(s_bitmap_element *bitmap)
 	if (bitmap)
 	{
 		texture_cache_bitmap_unload((s_bitmap_data *)bitmap);
-		if (bitmap->resource)
+		if (bitmap->texture)
 		{
-			D3DResource_Release(bitmap->resource);
-			bitmap->resource = NULL;
+			D3DResource_Release(bitmap->texture);
+			bitmap->texture = NULL;
 		}
 		if (bitmap->flags & k_bitmap_is_allocated_flag)
 		{

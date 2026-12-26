@@ -434,7 +434,7 @@ bool bitmap_create_texture(byte *data)
 {
 	s_bitmap_element *bitmap = (s_bitmap_element *)data;
 
-	bitmap->resource = NULL;
+	bitmap->texture = NULL;
 	short levels = bitmap_get_mipmap_count(bitmap->width, bitmap->height, bitmap->depth,
 		bitmap->format, (bitmap->flags & k_bitmap_linear_flag) != 0, bitmap->mipmap_count);
 	bitmap->mipmap_count = levels;
@@ -445,13 +445,13 @@ bool bitmap_create_texture(byte *data)
 		{
 		case _bitmap_type_flat:
 			return texture_create_2d(bitmap->format, (bitmap->flags & k_bitmap_linear_flag) != 0,
-				bitmap->width, bitmap->height, levels, 0, (D3DTexture **)&bitmap->resource);
+				bitmap->width, bitmap->height, levels, 0, (D3DTexture **)&bitmap->texture);
 		case _bitmap_type_volume:
 			return texture_build_volume(0, bitmap->format, bitmap->width, bitmap->height,
-				bitmap->depth, levels, (D3DVolumeTexture **)&bitmap->resource);
+				bitmap->depth, levels, (D3DVolumeTexture **)&bitmap->texture);
 		default:
 			return texture_build_cubemap(bitmap->width, bitmap->format, levels, 0,
-				(D3DCubeTexture **)&bitmap->resource);
+				(D3DCubeTexture **)&bitmap->texture);
 		}
 	}
 	return true;
@@ -675,7 +675,7 @@ PRIVATE inline D3DTexture *cached_bitmap_texture(s_bitmap_view *bitmap)
 {
 	s_bitmap_predict_view *view = (s_bitmap_predict_view *)bitmap;
 	D3DTexture *texture = NULL;
-	if (view->last_frame > g_texture_cache_frame_index)
+	if (view->last_valid_frame > g_texture_cache_frame_index)
 		texture = view->texture;
 	return texture;
 }

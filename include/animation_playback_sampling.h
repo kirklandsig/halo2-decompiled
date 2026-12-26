@@ -72,7 +72,8 @@ enum e_channel_source_kind
 struct real_quaternion_transform;
 struct s_animation_state;
 
-/* One event passed to the channel's callback as playback crosses its frame. */
+/* One event passed to the channel's callback as playback crosses its frame.
+   s_first_person_event reads only the low byte of flags and omits the marker. */
 struct s_animation_frame_event
 {
 	short category; /* e_animation_event_category */

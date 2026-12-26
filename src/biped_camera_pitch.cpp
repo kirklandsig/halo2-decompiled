@@ -15,11 +15,6 @@
 #include "orthonormal_vectors.h"
 #include "curve_tables.h"
 
-enum
-{
-	_camera_pitch_curve = 5  // _transition_curve_cosine eases the movement at both ends.
-};
-
 #define k_camera_pitch_straight_down 1.5707964f
 
 // The port uses this helper name to preserve the rounding of its return value.
@@ -84,7 +79,7 @@ void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3
 			blend = 0.0f;
 		else if (blend > 1.0f)
 			blend = 1.0f;
-		blend = curve_evaluate_transition(blend, _camera_pitch_curve);
+		blend = curve_evaluate_transition(blend, _transition_curve_cosine);
 
 		if (blend > 0.0f && biped->has_camera_offset)
 		{

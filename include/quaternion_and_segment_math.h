@@ -7,7 +7,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* A point is scaled and rotated first and then moved by the position. */
+/* A point is scaled and rotated first and then moved by the position.
+   The animation decoders use s_animation_output to treat the position as a vector. */
 struct real_quaternion_transform
 {
 	quaternionf rotation;

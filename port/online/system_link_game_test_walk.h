@@ -108,8 +108,9 @@ static bool player_unit_position(long player_index, real *position)
 	return true;
 }
 
-/* the game's collision ray (0x1697c0). Its result begins with the kind of thing
-   hit, how far along the ray that is (0 to 1), and the point */
+/* the game's collision ray (0x1697c0). Its result (s_collision_test_result,
+   collision_result.h) begins with the kind of thing hit, how far along the
+   ray that is (0 to 1), and the point */
 struct s_collision_test_result;
 bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f const *vector,
 	long ignore_object_index, long ignore_unit_index, s_collision_test_result *result);

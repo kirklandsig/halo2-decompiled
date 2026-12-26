@@ -252,6 +252,7 @@ void breakable_surface_build_groups()
 	long slot_count = 0;
 	bool group_used[k_breakable_word_count] = { false };
 
+	// As in the original, once group 7 has an identifier, slot 0xff makes unmapped surfaces look assigned.
 	// Reserve the first slots for the structure itself.
 	for (long i = 0; i < list->surface_count; ++i)
 	{

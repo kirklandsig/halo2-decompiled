@@ -24,6 +24,7 @@
 #include "real_math_types.h"
 #include <math.h>
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "render_view_storage.h"
 #include "vector_products.h"
 #include "matrix_transform.h"
@@ -94,7 +95,6 @@ enum
 #define k_ieee_float_implicit_bit 0x800000
 #define k_ieee_float_sign_shift 31
 
-#define k_tag_index_mask 0xffff
 #define k_random_lcg_multiplier 1664525
 #define k_random_lcg_increment 1013904223
 #define k_random_word_shift 16

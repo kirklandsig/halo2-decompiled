@@ -104,7 +104,7 @@ struct s_animation_node_orientation
 struct s_animation_state
 {
 	c_animation_channel channels[k_animation_state_channel_count];
-	s_animation_blend_counter unknown60; /* advances with pose_blend, but no pose reads its weight here */
+	s_animation_blend_counter second_blend; /* advances with pose_blend, but no pose reads its weight here */
 	s_animation_blend_counter pose_blend; /* the blend from the pose an earlier animation left */
 	long graph_tag_index; /* NONE after reset */
 	word flags;

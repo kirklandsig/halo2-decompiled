@@ -120,6 +120,7 @@ bool c_damage_section_response_event_definition::v11(long entity_count, long con
 	return result;
 }
 
+// The client fills the shatter fields of s_damage_event, keeping the message's vector form of origin.
 struct s_surface_break_parameters
 {
 	long definition_index;
@@ -127,13 +128,14 @@ struct s_surface_break_parameters
 	long leaf_index;
 	long cluster_and_bsp;
 	byte unknown24[0xc];
-	vector3f position;
+	vector3f origin;
 	vector3f direction;
 	byte unknown48[0x34];
 	short material_index;
 	byte unknown7e[10];
 };
 CHECK_SIZE(s_surface_break_parameters, 0x88);
+CHECK_OFFSET(s_surface_break_parameters, origin, 0x30);
 CHECK_OFFSET(s_surface_break_parameters, material_index, 0x7c);
 
 /* Plays the effects of a breakable surface that broke on the host. The surface itself is not changed here:
@@ -150,7 +152,7 @@ bool c_breakable_surface_damage_event_definition::v11(long entity_count, long co
 		memset(damage.unknown7e, 0, sizeof(damage.unknown7e));
 		damage.leaf_index = event->leaf_index;
 		damage.cluster_and_bsp = event->cluster_and_bsp;
-		damage.position = event->position;
+		damage.origin = event->origin;
 		damage.material_index = NONE;
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;

@@ -34,7 +34,7 @@ VOLUME_ROW_KEYS = ("run second", "what", "turned", "moved", "to the way point", 
 
 def volume_specs(index=VOLUME_INDEX, player=VOLUME_PLAYER, global_index=VOLUME_GLOBAL):
     """The watches the volume answer reads, by role: the scenario's trigger volume count and the volume's object name,
-    forward, up, position and extents (s_trigger_volume), the player's unit's centre, and the script global that begins the
+    forward, up, position and extents (s_scenario_trigger_volume), the player's unit's centre, and the script global that begins the
     walk (its record at 0x20ec + 8 N of the script globals' data, as the look counts')."""
     v = "g_scenario->0x10c->0x%x"
     at = 0x44 * index

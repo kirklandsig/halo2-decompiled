@@ -40,7 +40,7 @@ struct s_obstacle_list
 struct s_path_settings;
 struct s_obstacle_hit;
 struct s_path_search_state;
-struct s_path_step_view;
+struct s_actor_point_entry;
 
 /* Return the first circle containing point after expansion by radius, including the rim.
    Skip ignore_index and return NONE if no circle qualifies. */
@@ -82,7 +82,7 @@ void __fastcall obstacle_list_group(s_obstacle_list *list, real radius);
    units from the start. Supply at least one input step. Clears complete unless the last step is
    copied directly. Without pathfinding data it returns no steps and clears complete. */
 void __stdcall path_smooth_steps(
-	s_path_search_state *query, short count, s_path_step_view const *points, short *result_count,
-	s_path_step_view *result, bool *complete);
+	s_path_search_state *query, short count, s_actor_point_entry const *points, short *result_count,
+	s_actor_point_entry *result, bool *complete);
 
 #endif

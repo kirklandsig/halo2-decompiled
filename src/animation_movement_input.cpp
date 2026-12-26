@@ -3,6 +3,7 @@
 // far the movement control is pushed. The blend by real speed is animation_blend_by_speed in
 // src/animation_state.cpp.
 
+#include "square_root_estimate.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -53,7 +54,7 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
 			{
 				// Shifting the bits right and adjusting the exponent bias approximates the square root.
 				real approximate_length = control_length_squared;
-				*(long *)&approximate_length = (*(long *)&approximate_length >> 1) + 0x1fc00000;
+				*(long *)&approximate_length = (*(long *)&approximate_length >> 1) + k_square_root_exponent_bias;
 				real strength = approximate_length;
 				if (strength < 0.0f)
 					strength = 0.0f;

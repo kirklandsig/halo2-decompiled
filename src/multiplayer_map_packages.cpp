@@ -5,6 +5,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "cache_tag_instances.h"
 #include "data_array.h"
 #include "crc.h"
 #include "files.h"
@@ -17,7 +18,6 @@
 #include "render_device.h"
 #include "texture_cache_bitmaps.h"
 
-#define k_tag_index_mask 0xffff
 #define k_map_package_crc_seed 0xffffffff
 
 // Entry 13 of g_game_subsystem_callback_table manages both pools across map loads.
