@@ -82,11 +82,14 @@ enum e_hs_type
    the low half. A string occupies the slot as a pointer. */
 union script_value
 {
-	dword d;
-	real r;
-	short s;
-	word w;
-	byte b;
+	dword bits;
+	real real_value;
+	long long_integer;
+	short short_integer;
+	word word_value;
+	byte byte_value;
+	bool boolean;
+	char const *string;
 };
 
 /* The interpreter sets initialize on the first visit to a call and clears it when the call resumes. */

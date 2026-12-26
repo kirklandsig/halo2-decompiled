@@ -130,15 +130,15 @@ static void two_script_calls_reach_all_four_players()
 		reached = calls = 0;
 		for (long player = 0; player < 2; ++player)
 		{
-			arguments[0] = arguments[1] = 0;
-			arguments[mark ? 1 : 0] = HANDLE(player);
+			arguments[0].bits = arguments[1].bits = 0;
+			arguments[mark ? 1 : 0].long_integer = HANDLE(player);
 			script_calls(*actions[i]);
 		}
 		check(reached == 15 && calls == 4, "each player gets the script action once");
 	}
 	for (long player = 0; player < 2; ++player)
 	{
-		arguments[0] = HANDLE(player);
+		arguments[0].long_integer = HANDLE(player);
 		script_calls(g_hs_object_orientation_signature);
 	}
 	check(turned == 15 && !attempts, "and turns to a flag");

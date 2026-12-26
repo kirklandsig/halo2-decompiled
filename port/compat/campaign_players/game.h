@@ -40,7 +40,7 @@ extern long deleted;                  /* handle of the last unit requested for d
 extern long born;                     /* mask of players who try to spawn a new unit, even if the attempt fails */
 
 /* the four arguments that the next script call gets */
-extern long arguments[4];
+extern script_value arguments[4];
 
 /* Each test defines campaign_test(). A failed check makes the program fail. */
 void campaign_test();

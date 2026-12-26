@@ -17,9 +17,9 @@
 long __stdcall hs_cast_name_to_list(script_value object_name)
 {
 	long list_index = NONE;
-	if (object_name.s >= 0 && object_name.s < k_scenario_object_name_count)
+	if (object_name.short_integer >= 0 && object_name.short_integer < k_scenario_object_name_count)
 	{
-		long object_index = g_object_indices_by_name[object_name.s];
+		long object_index = g_object_indices_by_name[object_name.short_integer];
 		if (object_index != NONE)
 		{
 			list_index = object_list_create();

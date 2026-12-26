@@ -1784,7 +1784,8 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 	short types[k_hs_comparison_operands];
 	types[1] = type;
 	types[0] = type;
-	long *values = hs_evaluate_frame_collect_parameters(thread_index, k_hs_comparison_operands, types, initialize);
+	script_value *values = hs_evaluate_frame_collect_parameters(thread_index, k_hs_comparison_operands, types,
+		initialize);
 	if (values)
 	{
 		script_value result;
@@ -1793,8 +1794,8 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 		{
 		case _hs_type_real:
 		{
-			real left = (real)*(real *)&values[0];
-			real right = (real)*(real *)&values[1];
+			real left = (real)values[0].real_value;
+			real right = (real)values[1].real_value;
 			switch (function_index)
 			{
 			case _hs_function_greater:
@@ -1817,8 +1818,8 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 		}
 		case _hs_type_long_integer:
 		{
-			real left = (real)*(long *)&values[0];
-			real right = (real)*(long *)&values[1];
+			real left = (real)values[0].long_integer;
+			real right = (real)values[1].long_integer;
 			switch (function_index)
 			{
 			case _hs_function_greater:
@@ -1841,8 +1842,8 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 		}
 		default:
 		{
-			real left = (real)*(short *)&values[0];
-			real right = (real)*(short *)&values[1];
+			real left = (real)values[0].short_integer;
+			real right = (real)values[1].short_integer;
 			switch (function_index)
 			{
 			case _hs_function_greater:
@@ -1867,11 +1868,11 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 #if GAME_BUILD
 		/* The original sets only the low byte and leaves three bytes of stack data.
 		   The PC version clears them so every build returns the same 32-bit value. */
-		result.d = 0;
+		result.bits = 0;
 #endif
 
-		result.b = comparison;
-		hs_thread_return_value(thread_index, result.d);
+		result.byte_value = comparison;
+		hs_thread_return_value(thread_index, result.bits);
 	}
 }
 
@@ -1903,7 +1904,8 @@ void __stdcall hs_evaluate_compare_typed_values(short function_index, long threa
 	s_hs_expression_node *argument = hs_expression_get(name->next_node_index);
 	short types[k_hs_comparison_operands];
 	types[0] = types[1] = argument->type;
-	long *arguments = hs_evaluate_frame_collect_parameters(thread_index, k_hs_comparison_operands, types, initialize);
+	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index, k_hs_comparison_operands, types,
+		initialize);
 	if (arguments)
 	{
 		bool equal = memcmp(arguments, arguments + 1, g_hs_type_size_table[types[0]]) == 0;
@@ -1911,10 +1913,10 @@ void __stdcall hs_evaluate_compare_typed_values(short function_index, long threa
 			equal = !equal;
 #if GAME_BUILD
 		/* The PC version clears the three unused bytes for a consistent result across builds. */
-		result.d = 0;
+		result.bits = 0;
 #endif
-		result.b = equal;
-		hs_thread_return_value(thread_index, result.d);
+		result.byte_value = equal;
+		hs_thread_return_value(thread_index, result.bits);
 	}
 }
 
@@ -2184,8 +2186,8 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 	else
 	{
 		script_value returned;
-		returned.r = *result;
-		hs_thread_return_value(thread_index, returned.d);
+		returned.real_value = *result;
+		hs_thread_return_value(thread_index, returned.bits);
 	}
 }
 
@@ -2250,10 +2252,10 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 		script_value returned;
 #if GAME_BUILD
 		/* The PC version clears the three unused bytes for a consistent result across builds. */
-		returned.d = 0;
+		returned.bits = 0;
 #endif
-		returned.b = *result;
-		hs_thread_return_value(thread_index, returned.d);
+		returned.byte_value = *result;
+		hs_thread_return_value(thread_index, returned.bits);
 	}
 }
 
@@ -2698,7 +2700,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 		hs_global_refresh_external(index);
 		long index_long = index;
 		long slot = HS_GLOBAL_SLOT(index_long);
-		hs_thread_return_value(thread_index, ((s_hs_global_value *)g_hs_global_values->data)[slot].value.d);
+		hs_thread_return_value(thread_index, ((s_hs_global_value *)g_hs_global_values->data)[slot].value.bits);
 	}
 }
 
@@ -2745,7 +2747,7 @@ void hs_scheduler_map_begin(void)
 					hs_global_refresh_external((short)i);
 					long index = (short)i;
 					long value_slot = HS_GLOBAL_SLOT(index);
-					long list_index = ((s_hs_global_value *)values->data)[value_slot].value.d;
+					long list_index = ((s_hs_global_value *)values->data)[value_slot].value.bits;
 					if (list_index != NONE)
 					{
 						s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
@@ -2893,9 +2895,9 @@ void __stdcall hs_on_object_deleted(long object_index)
 				hs_global_refresh_external(global_index);
 				long index_long = global_index;
 				long slot = HS_GLOBAL_SLOT(index_long);
-				if (((s_hs_global_value *)globals.iterator.data->data)[slot].value.d == (dword)object_index)
+				if (((s_hs_global_value *)globals.iterator.data->data)[slot].value.bits == (dword)object_index)
 				{
-					globals.value->value.d = NONE;
+					globals.value->value.bits = NONE;
 					hs_global_commit_value(global_index);
 				}
 			}
@@ -2904,7 +2906,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 				hs_global_refresh_external(global_index);
 				long index_long = global_index;
 				long slot = HS_GLOBAL_SLOT(index_long);
-				long list_index = ((s_hs_global_value *)globals.iterator.data->data)[slot].value.d;
+				long list_index = ((s_hs_global_value *)globals.iterator.data->data)[slot].value.bits;
 				if (object_list_erase_reference(list_index, object_index))
 				{
 					if (list_index != NONE)
@@ -2920,7 +2922,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 							*(long *)(list + (long)offsetof(s_script_object_list, first_reference_index)));
 						record_pool_release(g_object_list_headers, list_index);
 					}
-					globals.value->value.d = NONE;
+					globals.value->value.bits = NONE;
 					hs_global_commit_value(global_index);
 				}
 			}

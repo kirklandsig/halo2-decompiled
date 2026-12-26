@@ -705,7 +705,7 @@ void hs_thread_return_value(long thread_index, long value);
 /* Set initialize on the first call only. If the next argument matches the expected type, the call
    evaluates that argument and returns NULL. Once the count is reached or a type differs, the call
    returns the frame's argument array. On a type mismatch only the preceding arguments have values. */
-long *__stdcall hs_evaluate_frame_collect_parameters(
+script_value *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
 /* Both zero and NONE select all types. With the vehicle bit set, including in NONE, first ask
