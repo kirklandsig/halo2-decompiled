@@ -434,7 +434,7 @@ struct s_match_player_rating_entry
 	   points, and the rating is NONE when it is not known. */
 	s_player_properties properties;
 	signed char standing;
-	byte unknowna1;
+	byte spare_result_byte;
 	short score;
 };
 CHECK_SIZE(s_match_player_rating_entry, 0xa4);

@@ -722,7 +722,7 @@ struct s_game_results_player_view
 	char team_index;
 	byte unknown8d[0x13];
 	char standing;  /* Zero for first place, NONE before the player has a standing. */
-	byte unknowna1;
+	byte spare_result_byte;
 	short score;  /* Low 16 bits of the score. */
 };
 CHECK_SIZE(s_game_results_player_view, 0xa4);

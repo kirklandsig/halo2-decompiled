@@ -121,7 +121,7 @@ struct s_pgd_source
 	byte unknown0e[2];
 	s_pcn_source configuration;
 	byte standing;
-	byte unknowna1;
+	byte spare_result_byte;  /* Full player updates carry this byte unchanged. */
 	short score;
 };
 
@@ -224,7 +224,7 @@ struct s_packed_pgd
 	s_result_unaligned_identity identity;
 	s_packed_pcn configuration;
 	byte standing;
-	byte unknowna9;
+	byte spare_result_byte;
 	short score;
 	dword end;
 };
@@ -369,7 +369,7 @@ void packed_pgd_write(s_pgd_source const *source, s_packed_pgd *packed)
 	packed->identity = source->identity;
 	packed_pcn_write(&source->configuration, &packed->configuration);
 	packed->standing = source->standing;
-	packed->unknowna9 = source->unknowna1;
+	packed->spare_result_byte = source->spare_result_byte;
 	packed->score = source->score;
 	packed->end = 'egpd';
 }
@@ -650,7 +650,7 @@ struct s_grs_mac_source
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	byte extra_machine_flag;
+	byte extra_machine_flag;  /* The host sends this bit after the two host flags. */
 };
 
 // Like s_match_player_rating_collection, the upload starts at g_game_results.valid.
@@ -680,10 +680,10 @@ struct s_grs_source
 	byte has_end_time;
 	byte unknown0379[3];
 	long end_time;
-	byte unknown0380;
-	byte unknown0381;
-	byte unknown0382;
-	byte unknown0383;
+	byte first_record_prefix_0;
+	byte first_record_prefix_1;
+	byte first_record_prefix_2;
+	byte first_record_prefix_3;  /* The upload omits this byte. */
 	s_pgd_source players[k_results_slot_count];
 	s_grs_entry_source teams[k_results_slot_count];
 	s_sta_source statistics;
@@ -735,9 +735,9 @@ struct s_packed_grs
 	long start_time;
 	byte has_end_time;
 	long end_time;
-	byte unknown02b9;
-	byte unknown02ba;
-	byte unknown02bb;
+	byte first_record_prefix_0;
+	byte first_record_prefix_1;
+	byte first_record_prefix_2;
 	s_packed_pgd players[k_results_slot_count];
 	s_packed_grs_entry teams[k_results_slot_count];
 	s_packed_sta statistics;
@@ -801,9 +801,9 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 
 	// The first player view starts four bytes into the first player record.
 	// The upload keeps the first three of those bytes and skips the fourth.
-	packed->unknown02b9 = source->unknown0380;
-	packed->unknown02ba = source->unknown0381;
-	packed->unknown02bb = source->unknown0382;
+	packed->first_record_prefix_0 = source->first_record_prefix_0;
+	packed->first_record_prefix_1 = source->first_record_prefix_1;
+	packed->first_record_prefix_2 = source->first_record_prefix_2;
 
 	// Keep every player and team slot so the statistics still refer to the same participants.
 	for (index = 0; index < k_results_slot_count; index++)

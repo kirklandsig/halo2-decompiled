@@ -607,6 +607,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	/* What the friend does, and whether the user can join. */
 	if (session->state == _friend_presence_in_menus)
 	{
+		// A privacy setting distinguishes a lobby from the menus.
 		if (session->lobby_privacy)
 		{
 			message.load((c_widget *)this, _player_text_in_lobby);
@@ -655,6 +656,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	}
 	else if (session->multiplayer_mode == _friend_plays_without_hopper)
 	{
+		// Custom games keep the lobby's rules for joining.
 		message.load((c_widget *)this, _player_text_in_multiplayer_game);
 		switch (session->lobby_privacy)
 		{
@@ -687,6 +689,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 	else if (session->multiplayer_mode == _friend_plays_in_limited_hopper ||
 		session->multiplayer_mode == _friend_plays_in_open_hopper)
 	{
+		// The menu marks every matchmaking game as unjoinable.
 		message.load((c_widget *)this, _player_text_in_hopper_game);
 		suffix.load((c_widget *)this, _player_text_not_joinable);
 		unicode_string_append(message.text, suffix.text, k_ui_text_capacity);
@@ -703,6 +706,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		status->is_visible = true;
 		status->widget_get_text_buffer()->set_text(message.text);
 	}
+	// A positive duration adds hours and minutes below the status.
 	if (time && y_menu_format_elapsed_time((s_friend_elapsed_time *)session, (c_widget *)this, message.text))
 	{
 		time->is_visible = true;
@@ -768,10 +772,12 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 		if (!text[i])
 			goto done;
 	}
+	// A pending search or connection test delays the next lookup.
 	if (task_index == NONE && qos_handle == NONE &&
 		g_window_manager_time_ms - session_refresh_time > k_session_refresh_milliseconds && in_session == true)
 		task_index =
 			online_match_session_find((XNKID const *)((byte const *)friend_ + offsetof(XONLINE_FRIEND, sessionID)));
+	// Party membership takes precedence over a shared session.
 	if (is_on_leader_machine)
 	{
 		text[0]->is_visible = true;
@@ -790,6 +796,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 	else
 	{
 		byte *details = (byte *)this;
+		// Presence supplies the details until the session reports its state.
 		if (!has_session_details || !friend_game_details.state)
 			update_friend_status(friend_, session);
 		else
@@ -842,6 +849,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 			}
 			else if (state == _session_manager_state_start_game || state == _session_manager_state_in_game)
 			{
+				// The slot count disappears during campaign play.
 				if (campaign)
 					message.load((c_widget *)this, _player_text_in_campaign);
 				else
@@ -865,6 +873,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 			}
 			else if (state == _session_manager_state_post_game || state == _session_manager_state_post_match)
 			{
+				// After a match, an invitation reveals openings in a private game.
 				short total;
 				short kind = friend_game_details.privacy;
 				if (kind == _network_session_privacy_public ||
@@ -1009,6 +1018,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 					}
 					else
 					{
+						// The comparison excludes teams outside the match.
 						long team = friend_game_details.player_teams[selected];
 						long best = 0;
 						long const *team_score = &DETAIL_AT(long, team_scores);

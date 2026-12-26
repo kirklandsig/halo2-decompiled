@@ -683,6 +683,7 @@ long online_task_get_logon_status(long task_index)
 	task = online_task_from_index(task_index);
 	if (!task)
 		return g_online_last_logon_status;
+	// User changes and failed logons keep their own status.
 	if (task->type == _online_task_type_change_users)
 		return task->result;
 	if (task->flag_bits.failed)
@@ -693,6 +694,7 @@ long online_task_get_logon_status(long task_index)
 		result = _online_logon_failed;
 		goto store_status;
 	}
+	// Without transport the game reports a lost connection immediately.
 	if (!transport_is_started())
 	{
 		task->flag_bits.failed = true;
@@ -700,6 +702,7 @@ long online_task_get_logon_status(long task_index)
 		result = _online_logon_connection_lost;
 		goto store_status;
 	}
+	// Only an established connection counts as a successful logon.
 	switch (XOnlineLogonTaskGetResults((XONLINETASK_HANDLE)handle))
 	{
 	case XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE:
@@ -921,6 +924,7 @@ bool online_notification_receive(long controller, s_channel_message *result)
 		found = XOnlineGetNotificationEx(controller, &notification, &state_flags) != FALSE;
 		if (found)
 		{
+			// Unrecognized notifications appear as plain messages.
 			switch (notification.bMessageType)
 			{
 			case _online_message_type_plain:
@@ -954,6 +958,7 @@ bool online_notification_receive(long controller, s_channel_message *result)
 			result->has_voice = (notification.dwNotifyFlags & _online_message_voice_flag) != 0;
 			result->has_service_bit_8 = (notification.dwNotifyFlags & _online_message_service_bit_8_flag) != 0;
 			result->has_service_high_flags = (notification.dwNotifyFlags & k_online_message_service_high_flags) != 0;
+			// The inbox supplies the message that matches the notification.
 			s_online_message_entry entries[k_maximum_messages];
 			long count = k_maximum_messages;
 			online_messages_enumerate(controller, entries, &count);
@@ -1101,6 +1106,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 		case _online_task_type_change_users:
 			online_change_logon_task_update(task);
 			break;
+		// The friends list restarts on errors other than disconnection.
 		case _online_task_type_friends:
 		{
 			HRESULT status = online_task_update(task);
@@ -1108,6 +1114,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 				online_friends_startup();
 		}
 			break;
+		// File transfers report their outcome to the waiting request.
 		case _online_task_type_storage_upload_from_memory:
 		case _online_task_type_storage_download_to_memory:
 		case _online_task_type_unused_43:
@@ -1130,6 +1137,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 			break;
 		}
 	}
+	// Tasks that close themselves wait one update.
 	if (task->flags & _online_task_finished_flag)
 	{
 		if (task->flags & _online_task_closes_itself_flag)

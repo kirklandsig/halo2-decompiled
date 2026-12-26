@@ -970,7 +970,7 @@ struct s_game_results_player
 		long rating_points;
 	} configuration;
 	char standing;
-	byte unknowna1;
+	byte spare_result_byte;
 	short score;
 };
 CHECK_SIZE(s_game_results_player, sizeof(s_game_results_player_view));
@@ -1349,7 +1349,7 @@ struct s_result_player_identity
 	byte unknown0e[2];
 	byte configuration[sizeof(s_player_settings_block)];
 	char standing;
-	byte unknowna1;
+	byte spare_result_byte;
 	short score;
 };
 
