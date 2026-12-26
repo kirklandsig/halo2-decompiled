@@ -1,9 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The rules of the ball game (Oddball) for its balls: placing them at their home markers, bringing back those
-   left lying too long, and the points for the player who holds one. game_engine_defaults.cpp has the other
-   rules of this mode. The balls are kept in the list of objective items under objective slots 0 to 2. */
+// Oddball uses objective slots zero through two. game_engine_defaults.cpp starts and
+// stops the scoring timer on pickup and drop. This file handles each second of possession.
 
 #include "object_placement_data.h"
+#include "object_datum.h"
+#include "object_lifecycle.h"
+#include "team_ball_scoring.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "multiplayer_mode_classes.h"
@@ -37,38 +39,38 @@ enum
 	_player_bonus_extra_damage = 2,
 	_player_bonus_damage_resistance = 3,
 	_notice_ball_carrier = 0xe,
-	_event_group_oddball = 4,
+	_spawn_ball_5 = 5,
+	_spawn_ball_6 = 6,
 	_oddball_event_spawned = 1,
 	_oddball_event_returned = 4,
 	_oddball_event_five_points = 5,
 	_result_objective_ball = 3,
-	_statistic_ball_time = 0x17,
-	_statistic_kills_as_ball_carrier = 0x19,
-	_statistic_ball_carrier_kills = 0x1a
+	_statistic_ball_time = 0x17
 };
 
 #define k_ball_return_seconds 40
-#define k_item_carried_flag 1
-#define k_object_in_clusters_bit 8
 #define k_ball_tally_announce_interval 5
 
-/* the state of the ball game, with the values of up to three balls */
+// Each ball has its own home marker, scoring streak and return timer.
 struct s_oddball_state
 {
 	byte unknown00[0xc];
-	long markers[k_maximum_balls]; /* the home markers, or NONE */
-	/* the ticks until the player who holds the ball gets the next point, or NONE while nobody holds it, and
-	   the points of this player since the ball was picked up */
-	char point_timers[k_maximum_balls];
-	char point_tallies[k_maximum_balls];
-	/* how long the ball has been lying away from its home marker */
+	long home_marker_indices[k_maximum_balls]; /* the home markers, or NONE */
+	// Pickup starts a one-second timer. Dropping the ball sets it to NONE.
+	char next_point_ticks[k_maximum_balls];
+	char point_tallies[k_maximum_balls]; // Scoring intervals since pickup.
+	// Only a loose ball away from home advances this timer.
 	short ticks_away[k_maximum_balls];
 };
+CHECK_OFFSET(s_oddball_state, home_marker_indices, 0xc);
+CHECK_OFFSET(s_oddball_state, next_point_ticks, 0x18);
+CHECK_SIZE(s_oddball_state, 0x24);
 
 c_ball_possession_engine g_ball_possession_engine_object;
-/* the pointer that is copied into g_game_engine_table when the game starts */
+// The game engine table uses this pointer at startup.
 c_game_engine *g_ball_possession_mode_engine = &g_ball_possession_engine_object;
 
+// Keep the marker lookup out of line in both the spawn and return paths.
 __declspec(noinline) bool oddball_get_home_position(point3f *position, long ball_index);
 
 // Tells whether a ball has a home marker, and copies the marker's position if position is given.
@@ -76,7 +78,7 @@ __declspec(noinline) bool oddball_get_home_position(point3f *position, long ball
 bool oddball_get_home_position(point3f *position, long ball_index)
 {
 	bool marker_found_flag = false;
-	long marker_index = ((s_oddball_state *)g_oddball_game_state)->markers[ball_index];
+	long marker_index = ((s_oddball_state *)g_oddball_game_state)->home_marker_indices[ball_index];
 
 	if (marker_index != NONE)
 	{
@@ -96,34 +98,36 @@ bool oddball_get_home_position(point3f *position, long ball_index)
 // @retail 0x2bcc10
 void c_ball_possession_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long)
 {
-	if (player_find_unit_item_of_type(victim, _weapon_objective_ball) != NONE && !suicide_or_betrayal && killer != NONE && killer != victim)
+	if (player_find_unit_item_of_type(victim, _weapon_objective_ball) != NONE &&
+		!suicide_or_betrayal && killer != NONE && killer != victim)
 	{
-		game_results_add_player_counter(killer, game_engine_is_team_game(), _statistic_ball_carrier_kills, 1);
+		game_results_add_player_counter(killer, game_engine_is_team_game(), _game_statistic_ball_carriers_killed, 1);
 	}
-	if (killer != NONE && !suicide_or_betrayal && killer != victim && player_find_unit_item_of_type(killer, _weapon_objective_ball) != NONE)
+	if (killer != NONE && !suicide_or_betrayal && killer != victim &&
+		player_find_unit_item_of_type(killer, _weapon_objective_ball) != NONE)
 	{
-		game_results_add_player_counter(killer, game_engine_is_team_game(), _statistic_kills_as_ball_carrier, 1);
+		game_results_add_player_counter(killer, game_engine_is_team_game(), _game_statistic_kills_as_ball_carrier, 1);
 	}
 }
 
 // Checks whether a ball carrier gets the requested bonus from the game options.
 // Other players use the general rules.
 // @retail 0x2bcc90
-bool c_ball_possession_engine::player_has_bonus(long player_index, long type)
+bool c_ball_possession_engine::player_has_bonus(long player_index, long bonus_type)
 {
 	bool result = false;
 
 	if (player_find_unit_item_of_type(player_index, _weapon_objective_ball) != NONE)
 	{
-		if (type == _player_bonus_extra_damage)
+		if (bonus_type == _player_bonus_extra_damage)
 			result = g_current_game->ball_carrier_damage == _variant_carrier_extra_damage;
-		else if (type == _player_bonus_camouflage)
+		else if (bonus_type == _player_bonus_camouflage)
 			result = g_current_game->flags22c_bits.bit1;
-		else if (type == _player_bonus_damage_resistance)
+		else if (bonus_type == _player_bonus_damage_resistance)
 			result = g_current_game->flags22c_bits.grants_combat_trait;
 	}
 	else
-		result = c_game_engine::player_has_bonus(player_index, type);
+		result = c_game_engine::player_has_bonus(player_index, bonus_type);
 	return result;
 }
 
@@ -171,7 +175,7 @@ void oddball_spawn_ball(long ball_index)
 				{
 					s_event event;
 
-					game_engine_event_initialize_inline(&event, _event_group_oddball, _oddball_event_spawned);
+					game_engine_event_initialize_inline(&event, _game_event_group_oddball, _oddball_event_spawned);
 					game_engine_event_send_inline(&event);
 				}
 				simulation_object_create_entities(object_index);
@@ -180,19 +184,7 @@ void oddball_spawn_ball(long ball_index)
 	}
 }
 
-struct s_oddball_object_header
-{
-	dword unknown00[2];
-	byte *object;
-};
-
-struct s_oddball_position_view
-{
-	byte unknown00[0x30];
-	point3f position;
-};
-
-// Adds two influences on the choice of spawn points, of types 6 and 5, around each ball of the game.
+// Both spawn weights use the center of the ball's bounds. The map can override each weight separately.
 // @retail 0x2bcd50
 void c_ball_possession_engine::add_spawn_influences(long unused, long list_pointer)
 {
@@ -203,17 +195,17 @@ void c_ball_possession_engine::add_spawn_influences(long unused, long list_point
 		if (entry && entry->object_index != NONE)
 		{
 			long object_index = entry->object_index;
-			s_oddball_position_view *object = (s_oddball_position_view *)((s_oddball_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-			spawn_influence_add_by_type(6, &object->position, (s_spawn_influence_list *)list_pointer);
-			spawn_influence_add_by_type(5, &object->position, (s_spawn_influence_list *)list_pointer);
+			spawn_influence_add_by_type(_spawn_ball_6, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
+			spawn_influence_add_by_type(_spawn_ball_5, &object->bounds_center, (s_spawn_influence_list *)list_pointer);
 		}
 	}
 }
 
 void oddball_award_carrier_point(long player_index);
 
-/* the ball as an object, as oddball_update_ball reads it */
+// The return test reads just the low byte of the item flags.
 struct s_oddball_return_view
 {
 	long definition_index;
@@ -225,7 +217,7 @@ struct s_oddball_return_view
 };
 
 /* Returns a loose ball after 40 seconds away from home or a fall below the kill plane.
-   A running carrier timer awards a point each second and announces every fifth point of the streak. */
+   The carrier can score once a second. Every fifth interval triggers an announcement. */
 // @retail 0x2bc990
 void __stdcall oddball_update_ball(long ball_index)
 {
@@ -234,10 +226,11 @@ void __stdcall oddball_update_ball(long ball_index)
 	if (entry && entry->object_index != NONE)
 	{
 		// Count how long a loose ball has been away from its home marker.
-		s_oddball_return_view *object = (s_oddball_return_view *)((s_oddball_object_header *)g_object_headers->data)[entry->object_index & 0xffff].object;
+		s_oddball_return_view *object = (s_oddball_return_view *)OBJECT_DATUM_AT(entry->object_index);
 		dword maximum_away_ticks = g_game_time_globals->ticks_per_second * k_ball_return_seconds;
 		point3f position;
 
+		// The return test queries the carried position but checks distance from home separately.
 		item_get_carried_position(entry->object_index, &position);
 		if (entry->carrier_player_index == NONE && ball_is_away_from_home(ball_index))
 		{
@@ -254,42 +247,50 @@ void __stdcall oddball_update_ball(long ball_index)
 
 		// Return an uncarried ball in clusters once the timeout expires or it falls below the kill plane.
 		/* The object is read a second time to match the original's code. */
-		s_oddball_return_view *current = (s_oddball_return_view *)((s_oddball_object_header *)g_object_headers->data)[entry->object_index & 0xffff].object;
+		s_oddball_return_view *current = (s_oddball_return_view *)OBJECT_DATUM_AT(entry->object_index);
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & 0xffff].bytes;
 
-		if (definition->objective_type == _weapon_objective_ball && !(object->item_flags & k_item_carried_flag) &&
-			((dword)((s_oddball_state *)g_oddball_game_state)->ticks_away[ball_index] >= maximum_away_ticks || item_is_below_kill_plane(entry->object_index)) &&
-			object->parent_index == NONE && (bool)((object->flags >> k_object_in_clusters_bit) & 1))
+		if (definition->objective_type == _weapon_objective_ball && !(object->item_flags & k_item_carried) &&
+			((dword)((s_oddball_state *)g_oddball_game_state)->ticks_away[ball_index] >= maximum_away_ticks ||
+				item_is_below_kill_plane(entry->object_index)) &&
+			object->parent_index == NONE && (bool)((object->flags >> (long)_object_in_clusters_bit) & 1))
 		{
 			s_event event;
 
-			game_engine_event_initialize_inline(&event, _event_group_oddball, _oddball_event_returned);
+			game_engine_event_initialize_inline(&event, _game_event_group_oddball, _oddball_event_returned);
 			game_engine_event_send(&event);
 			oddball_return_ball_home(ball_index);
 		}
-		// Tick down the carrier's scoring timer and award a point each second.
+
+		// Count possession even when the round state prevents a score.
 		/* The repeated state reads and timer pointers match the original's code. */
 		if (entry->carrier_player_index != NONE)
 		{
-			if (((s_oddball_state *)g_oddball_game_state)->point_timers[ball_index] != NONE)
+			if (((s_oddball_state *)g_oddball_game_state)->next_point_ticks[ball_index] != NONE)
 			{
-				char *timer = &((s_oddball_state *)g_oddball_game_state)->point_timers[ball_index];
+				char *timer = &((s_oddball_state *)g_oddball_game_state)->next_point_ticks[ball_index];
 
 				(*timer)--;
 				if (*timer <= 0)
 				{
-					game_results_record_objective_holder(entry->carrier_player_index, _result_objective_ball, entry->objective_slot);
+					game_results_record_objective_holder(entry->carrier_player_index, _result_objective_ball,
+						entry->objective_slot);
 					oddball_award_carrier_point(entry->carrier_player_index);
-					char *timer_slot = &((s_oddball_state *)g_oddball_game_state)->point_timers[ball_index];
-					*timer_slot = (char)g_game_time_globals->ticks_per_second;
+					char *restart_timer = &((s_oddball_state *)g_oddball_game_state)->next_point_ticks[ball_index];
+					*restart_timer = (char)g_game_time_globals->ticks_per_second;
 					((s_oddball_state *)g_oddball_game_state)->point_tallies[ball_index]++;
+
 					/* A successful award also increments _statistic_ball_time in oddball_award_carrier_point. */
-					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(), _statistic_ball_time, 1);
+					game_results_add_player_counter(entry->carrier_player_index, game_engine_is_team_game(),
+						_statistic_ball_time, 1);
+
+					// Announce a streak only while possession is uninterrupted.
 					if (((s_oddball_state *)g_oddball_game_state)->point_tallies[ball_index] % k_ball_tally_announce_interval == 0)
 					{
 						s_event event;
 
-						game_engine_event_initialize_inline(&event, _event_group_oddball, _oddball_event_five_points);
+						game_engine_event_initialize_inline(&event, _game_event_group_oddball,
+							_oddball_event_five_points);
 						game_engine_event_set_cause_player(entry->carrier_player_index, &event);
 						game_engine_event_send(&event);
 					}
@@ -309,7 +310,8 @@ void __stdcall oddball_update_ball(long ball_index)
 void oddball_award_carrier_point(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->round_state == _match_round_active &&
-		(g_current_game->simulation_mode == _simulation_distributed_client || g_multiplayer_match_state->requested_round_state == _match_round_active))
+		(g_current_game->simulation_mode == _simulation_distributed_client ||
+			g_multiplayer_match_state->requested_round_state == _match_round_active))
 	{
 		long old_score = game_engine_get_player_score(player_index);
 

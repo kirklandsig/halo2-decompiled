@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the cluster of the level just above a point, for the ai's choice of positions. */
+// The AI probes just above a position when choosing where to stand.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -8,6 +8,7 @@
 #include "structure_geometry.h"
 #include "structure_cluster_portals.h"
 
+// Unlike point_offset_along_vector, return the destination for the BSP query.
 __forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3f const *vector, real distance, point3f *result)
 {
 	result->x = vector->i * distance + point->x;
@@ -16,10 +17,10 @@ __forceinline point3f *point3d_offset_along_vector(point3f const *point, vector3
 	return result;
 }
 
+#define k_cluster_probe_height 0.1f
+
 // Kept from being inlined to match the original's code.
 #pragma auto_inline(off)
-/* How far above the point the cluster is looked for */
-#define k_cluster_probe_height 0.1f
 
 // Returns the cluster of the bsp leaf that lies a little above a point, or NONE outside the structure.
 // @retail 0x272af0
@@ -27,7 +28,8 @@ short __stdcall structure_find_cluster_above_point(s_structure_bsp_tag *structur
 {
 	short cluster_index = NONE;
 	point3f raised_point;
-	long leaf_index = bsp3d_find_leaf(structure->bsp, 0, point3d_offset_along_vector(point, g_real_math_up3d, k_cluster_probe_height, &raised_point));
+	long leaf_index = bsp3d_find_leaf(structure->bsp, 0,
+		point3d_offset_along_vector(point, g_real_math_up3d, k_cluster_probe_height, &raised_point));
 	if (leaf_index != NONE)
 		cluster_index = structure->leaves[leaf_index].cluster_index;
 	return cluster_index;

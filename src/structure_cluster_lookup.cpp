@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "structure_cluster_lookup.h"
 #include "structure_geometry.h"
+#include "ai_clumps.h"
 
 // Returns the cluster of a leaf, or NONE if the leaf is NONE.
 // @retail 0x11bff0
@@ -30,5 +31,6 @@ long structure_leaf_cluster_get(long leaf_index)
 bool structure_cluster_can_see_cluster(short row, short column)
 {
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
-	return (bsp->cluster_visibility[((bsp->cluster_count + 31) >> 5) * row + (column >> 5)] & (1 << (column & 31))) != 0;
+	return (bsp->cluster_visibility[((bsp->cluster_count + (long)k_cluster_bit_mask) >> (long)k_cluster_word_shift) * row +
+		(column >> (long)k_cluster_word_shift)] & (1 << (column & (long)k_cluster_bit_mask))) != 0;
 }

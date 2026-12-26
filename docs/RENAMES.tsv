@@ -31069,3 +31069,5 @@ identifier	s_structure_instance_lists_view	s_structure_bsp_tag
 identifier	s_trace_structure_view	s_evasion_structure
 field	s_replication_entity_block_info.creation_sizes	handler_indices
 field	s_replication_entity_block_info.update_values	update_masks
+field	s_swarm_spawn_slot.unknown4e	spawn_interval_ticks
+field	s_sound_send_parameters.unknown14	voice_gain

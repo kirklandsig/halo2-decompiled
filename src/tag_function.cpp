@@ -7,21 +7,54 @@
 #include "x87_round.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include <xmmintrin.h>
+#include "particle_properties.h"
 #include "tag_function.h"
 #include "curve_tables.h"
 #include "shader_pass_parameters.h"
 #include "color_conversion.h"
 #include "tag_function_data.h"
 
-/* A block of bytes in a tag: its size and its address. */
-struct s_tag_data
+// Range sizes count reals. A linear range starts with two points.
+enum
 {
-	long size;
-	byte *address;
+	k_square_root_exponent_bias = 0x1fc00000,
+	k_control_point_width = sizeof(point2f) / sizeof(real),
+	k_function_control_points = 4,
+	k_transition_parameters = 2,
+	k_periodic_parameters = 4,
+	k_linear_parameters = 6,
+	k_key_parameters = 20,
+	k_multi_key_parameters = 32,
+	k_multi_spline_parameters = 4,
+	k_spline_parameters = 12,
+	k_exponent_parameters = 3,
+	k_red_shift = 16,
+	k_green_shift = 8,
+	k_three_color_segments = 2,
+	k_four_color_segments = 3
 };
 
-/* Exponents, inputs and lengths of splines below this count as zero. */
+#define k_opaque_black 0xff000000
+#define k_opaque_white 0xffffffff
+#define k_color_channel_max 255.0f
+#define k_three_color_input_scale 2.0
+#define k_four_color_input_scale 3.0
+#define k_color_rounding_per_word 0x0001000100010001
+
+// The four key points are followed by the terms for three straight segments.
+struct s_function_linear_keys
+{
+	point2f points[k_function_control_points];
+	real starts[k_function_control_points];
+	real inverse_lengths[k_function_control_points];
+	real heights[k_function_control_points];
+};
+CHECK_SIZE(s_function_linear_keys, k_key_parameters * sizeof(real));
+
+// Keep the parameter pointer in units of reals when stepping to the second range.
+#define KEY_TERM(field, index) parameters[(long)offsetof(s_function_linear_keys, field) / (long)sizeof(real) + (index)]
+
+// The spline tests compare squared lengths against the same threshold as exponents and inputs.
 #define k_function_epsilon 0.0001f
 
 /* A spline with its first range: the four control points, then the coefficients of the cubic, highest power
@@ -29,20 +62,24 @@ struct s_tag_data
 struct s_function_spline
 {
 	s_function_header header;
-	point2f points[4];
+	point2f points[k_function_control_points];
 	real coefficients[4];
 };
+CHECK_SIZE(s_function_spline, sizeof(s_function_header) + k_spline_parameters * sizeof(real));
 
 /* The number of real parameters that each function type has per range. */
-extern byte const g_tag_function_parameter_count_table[k_number_of_function_types] = { 0, 1, 2, 4, 6, 20, 32, 12, 4, 3, 12 };
+extern byte const g_tag_function_parameter_count_table[k_number_of_function_types] =
+{
+	0, 1, k_transition_parameters, k_periodic_parameters, k_linear_parameters, k_key_parameters,
+	k_multi_key_parameters, k_spline_parameters, k_multi_spline_parameters, k_exponent_parameters, k_spline_parameters
+};
 
-/* Approximates sqrt(a) / sqrt(b): halves the exponent of a in its bits, and multiplies by the processor's
-   estimate of 1 / sqrt(b). */
-static __forceinline real square_root_ratio_approximate(real a, real b)
+// Halve the numerator's exponent and multiply by the reciprocal square root of the denominator.
+static __forceinline real square_root_ratio_approximate(real numerator, real divisor)
 {
 	real root;
-	*(long *)&root = (*(long *)&a >> 1) + 0x1fc00000;
-	real denominator = b;
+	*(long *)&root = (*(long *)&numerator >> 1) + k_square_root_exponent_bias;
+	real denominator = divisor;
 	real reciprocal;
 
 	__asm
@@ -57,14 +94,14 @@ static __forceinline real square_root_ratio_approximate(real a, real b)
 	return root * reciprocal;
 }
 
-static inline real length_squared_components(real a, real b)
+static inline real length_squared_components(real delta_x, real delta_y)
 {
-	return a * a + b * b;
+	return delta_x * delta_x + delta_y * delta_y;
 }
 
-static inline real interpolate_linear(real a, real b, real t)
+static inline real interpolate_linear(real first, real second, real fraction)
 {
-	return (1.0f - t) * a + b * t;
+	return (1.0f - fraction) * first + second * fraction;
 }
 
 // Finds a control point of one range of a function whose parameters start with points: the linear types and
@@ -76,7 +113,8 @@ point2f *tag_function_get_control_point(s_tag_data const *function, byte range_i
 	if (type >= _function_linear && (type <= _function_multi_spline || type == _function_spline2))
 	{
 		s_function_header *header = (s_function_header *)function->address;
-		return (point2f *)((real *)(header + 1) + g_tag_function_parameter_count_table[header->type] * range_index + point_index * 2);
+		return (point2f *)((real *)(header + 1) + g_tag_function_parameter_count_table[header->type] * range_index +
+			point_index * (long)k_control_point_width);
 	}
 	return NULL;
 }
@@ -95,11 +133,13 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 		s_function_header const *header = (s_function_header const *)tag_data->address;
 		real const *parameters = (real const *)(header + 1);
 
+		// Evaluate the first range, then blend in the second if the tag supplies one.
 		switch (header->type)
 		{
 		case _function_identity:
 			result = input;
 			break;
+
 		case _function_constant:
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
@@ -110,19 +150,22 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 				result = 0.0f;
 			}
 			break;
+
 		case _function_transition:
 		{
-			real x = curve_evaluate_transition(input, header->function_type[0]);
-			result = (parameters[1] - parameters[0]) * x + parameters[0];
+			// Each range selects its own transition between its endpoints.
+			real transition = curve_evaluate_transition(input, header->function_type[0]);
+			result = (parameters[1] - parameters[0]) * transition + parameters[0];
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
-				parameters += 2;
-				x = curve_evaluate_transition(input, header->function_type[1]);
-				real high = (parameters[1] - parameters[0]) * x + parameters[0];
+				parameters += (long)k_transition_parameters;
+				transition = curve_evaluate_transition(input, header->function_type[1]);
+				real high = (parameters[1] - parameters[0]) * transition + parameters[0];
 				result = interpolate_linear(result, high, range);
 			}
 			break;
 		}
+
 		case _function_exponent:
 		{
 			// An exponent near 0 gives 1, whatever the two end values are. So does an input near 0 with a
@@ -138,7 +181,7 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			}
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
-				parameters += 3;
+				parameters += (long)k_exponent_parameters;
 				real high;
 				exponent = parameters[2];
 				if (fabs(exponent) < k_function_epsilon || (0.0f > exponent && fabs(input) < k_function_epsilon))
@@ -153,61 +196,65 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 			}
 			break;
 		}
+
 		case _function_periodic:
 		{
-			real x = curve_evaluate_periodic(header->function_type[0], parameters[0] * input + parameters[1]);
-			result = (parameters[3] - parameters[2]) * x + parameters[2];
+			// Scale and offset the phase before mapping the wave to its output interval.
+			real wave = curve_evaluate_periodic(header->function_type[0], parameters[0] * input + parameters[1]);
+			result = (parameters[3] - parameters[2]) * wave + parameters[2];
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
-				parameters += 4;
-				x = curve_evaluate_periodic(header->function_type[1], parameters[0] * input + parameters[1]);
-				real high = (parameters[3] - parameters[2]) * x + parameters[2];
+				parameters += (long)k_periodic_parameters;
+				wave = curve_evaluate_periodic(header->function_type[1], parameters[0] * input + parameters[1]);
+				real high = (parameters[3] - parameters[2]) * wave + parameters[2];
 				result = interpolate_linear(result, high, range);
 			}
 			break;
 		}
+
 		case _function_linear:
 			// The parameters after the two points are the slope and the offset.
 			result = parameters[4] * input + parameters[5];
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
-				parameters += 6;
+				parameters += (long)k_linear_parameters;
 				result = interpolate_linear(result, parameters[4] * input + parameters[5], range);
 			}
 			break;
+
 		case _function_linear_key:
 		{
-			// After the four points come the start of each segment, the inverse of its length and its height.
-			// The result is the first height plus those of the other three as far as the input has passed
-			// them.
-			real value;
-			value = (input - parameters[9]) * parameters[13];
-			real t0 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
-			value = (input - parameters[10]) * parameters[14];
-			real t1 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
-			value = (input - parameters[11]) * parameters[15];
-			real t2 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
-			result = parameters[19] * t2 + parameters[18] * t1 + parameters[17] * t0 + parameters[16];
+			// Add each segment's rise to the starting height in proportion to the distance traveled.
+			real progress;
+			progress = (input - KEY_TERM(starts, 1)) * KEY_TERM(inverse_lengths, 1);
+			real first_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+			progress = (input - KEY_TERM(starts, 2)) * KEY_TERM(inverse_lengths, 2);
+			real second_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+			progress = (input - KEY_TERM(starts, 3)) * KEY_TERM(inverse_lengths, 3);
+			real third_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+			result = KEY_TERM(heights, 3) * third_fraction + KEY_TERM(heights, 2) * second_fraction +
+				KEY_TERM(heights, 1) * first_fraction + KEY_TERM(heights, 0);
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
-				parameters += 20;
-				value = (input - parameters[9]) * parameters[13];
-				t0 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
-				value = (input - parameters[10]) * parameters[14];
-				t1 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
-				value = (input - parameters[11]) * parameters[15];
-				t2 = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
-				real high = parameters[19] * t2 + parameters[18] * t1 + parameters[17] * t0 + parameters[16];
+				parameters += (long)k_key_parameters;
+				progress = (input - KEY_TERM(starts, 1)) * KEY_TERM(inverse_lengths, 1);
+				first_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+				progress = (input - KEY_TERM(starts, 2)) * KEY_TERM(inverse_lengths, 2);
+				second_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+				progress = (input - KEY_TERM(starts, 3)) * KEY_TERM(inverse_lengths, 3);
+				third_fraction = 0.0f > progress ? 0.0f : (progress > 1.0f ? 1.0f : progress);
+				real high = KEY_TERM(heights, 3) * third_fraction + KEY_TERM(heights, 2) * second_fraction +
+					KEY_TERM(heights, 1) * first_fraction + KEY_TERM(heights, 0);
 				result = interpolate_linear(result, high, range);
 			}
 			break;
 		}
+
 		case _function_spline:
 		case _function_spline2:
 		{
-			// The second kind of spline first bends the input: the ratio of the lengths of its first and last
-			// control segments is the exponent. A tiny last segment leaves t alone. Otherwise a tiny first
-			// segment gives 1 and nearly equal squared lengths leave t alone.
+			// The second spline type raises the input to the ratio of the first and last segment lengths.
+			// Skip the power for a tiny last segment or nearly equal lengths. A tiny first segment selects the end.
 			real t = input;
 			if (header->type == _function_spline2)
 			{
@@ -227,18 +274,20 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 					{
 						// The reference is there to match the original's code.
 						real const &ratio = square_root_ratio_approximate(start_length_squared, end_length_squared);
-						real value = (real)pow(input, ratio);
-						t = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
+						real adjusted = (real)pow(input, ratio);
+						t = 0.0f > adjusted ? 0.0f : (adjusted > 1.0f ? 1.0f : adjusted);
 					}
 				}
 			}
+
+			// Both spline types store the cubic coefficients after their control points.
 			real const *coefficients = ((s_function_spline const *)header)->coefficients;
 			real t2 = t * t;
 			real t3 = t2 * t;
 			result = coefficients[1] * t2 + coefficients[2] * t + coefficients[0] * t3 + coefficients[3];
 			if (header->flags & k_function_has_two_ranges_flag)
 			{
-				coefficients += 12;
+				coefficients += (long)k_spline_parameters;
 				// The second range inherits the first range's t unless it computes a new one.
 				if (header->type == _function_spline2)
 				{
@@ -257,8 +306,8 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 						else if (!(fabs(start_length_squared - end_length_squared) < k_function_epsilon))
 						{
 							real const &ratio = square_root_ratio_approximate(start_length_squared, end_length_squared);
-							real value = (real)pow(input, ratio);
-							t = 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
+							real adjusted = (real)pow(input, ratio);
+							t = 0.0f > adjusted ? 0.0f : (adjusted > 1.0f ? 1.0f : adjusted);
 						}
 					}
 					t2 = t * t;
@@ -275,8 +324,11 @@ real tag_function_evaluate_fraction(void const *function, real input, real range
 	}
 
 done:
+	// Clamp only after blending the two ranges.
 	return 0.0f > result ? 0.0f : (result > 1.0f ? 1.0f : result);
 }
+
+#undef KEY_TERM
 
 // Maps a value from 0 to 1 to the output bounds of the function. If the output is a color, the value is
 // returned as it is.
@@ -317,12 +369,11 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 
 extern real const g_tag_function_color_blend_scale = 16384.0f;
 
-/* Blends two packed colors channel by channel in fixed point, with rounding. t is 0 for the first and 1 for
-   the second. */
-static __forceinline dword pixel32_interpolate(real t, dword second, dword first)
+// Blend the four channels in fixed point. Each word gets a rounding bit before the final shift.
+static __forceinline dword pixel32_interpolate(real fraction, dword second, dword first)
 {
 	__int64 zero = 0;
-	__int64 rounding = 0x0001000100010001;
+	__int64 rounding = k_color_rounding_per_word;
 
 	__asm
 	{
@@ -330,7 +381,7 @@ static __forceinline dword pixel32_interpolate(real t, dword second, dword first
 		movd mm1, second
 		punpcklbw mm0, zero
 		punpcklbw mm1, zero
-		movss xmm2, t
+		movss xmm2, fraction
 		mulss xmm2, g_tag_function_color_blend_scale
 		cvtps2pi mm2, xmm2
 		pshufw mm2, mm2, 0
@@ -346,9 +397,6 @@ static __forceinline dword pixel32_interpolate(real t, dword second, dword first
 	}
 }
 
-/* A packed color without any red, green and blue: only the alpha in the top byte is set. */
-#define k_opaque_black 0xff000000
-
 /* The pragma keeps the frame pointer, to match the original's code. */
 #pragma optimize("y", off)
 // Maps a fraction to a packed color, or to gray for scalar output after the constant case below.
@@ -357,7 +405,7 @@ static __forceinline dword pixel32_interpolate(real t, dword second, dword first
 // @retail 0x13bc00
 dword tag_function_get_packed_color(s_tag_data const *function, real input)
 {
-	dword result = 0xffffffff;
+	dword result = k_opaque_white;
 	s_function_header const *header = (s_function_header const *)function->address;
 
 	if (header && function->size > 0)
@@ -372,57 +420,65 @@ dword tag_function_get_packed_color(s_tag_data const *function, real input)
 
 		input = 0.0f > input ? 0.0f : (input > 1.0f ? 1.0f : input);
 
+		// Scalar output uses equal RGB channels. Color output interpolates between adjacent stops.
 		switch (header->flags >> k_function_output_shift)
 		{
+
 		case _function_output_scalar:
 		{
-			byte intensity = (byte)real_to_long(input * 255.0f);
-			result = k_opaque_black | (intensity << 16) | (intensity << 8) | intensity;
+			byte intensity = (byte)real_to_long(input * k_color_channel_max);
+			result = k_opaque_black | (intensity << (long)k_red_shift) | (intensity << (long)k_green_shift) | intensity;
 			goto done;
 		}
+
 		case _function_output_color_constant:
 			result = header->colors[0];
 			goto done;
+
 		case _function_output_color_2:
 			result = pixel32_interpolate(input, header->colors[3], header->colors[0]);
 			goto done;
+
 		case _function_output_color_3:
 		{
-			input *= 2.0;
-			long index = real_floored_to_long(input);
-			input -= index;
-			dword a;
-			dword b;
-			if (index >= 2)
+			// The middle stop uses slot one. The last stop skips slot two.
+			input *= k_three_color_input_scale;
+			long segment = real_floored_to_long(input);
+			input -= segment;
+			dword start_color;
+			dword end_color;
+			if (segment >= k_three_color_segments)
 			{
 				input = 1.0f;
 				goto upper;
 			}
-			if (index == 0)
+			if (segment == 0)
 			{
-				a = header->colors[0];
-				b = header->colors[1];
+				start_color = header->colors[0];
+				end_color = header->colors[1];
 			}
 			else
 			{
 			upper:
-				a = header->colors[1];
-				b = header->colors[3];
+				start_color = header->colors[1];
+				end_color = header->colors[3];
 			}
-			result = pixel32_interpolate(input, b, a);
+			result = pixel32_interpolate(input, end_color, start_color);
 			goto done;
 		}
+
 		case _function_output_color_4:
 		{
-			input *= 3.0;
-			long index = real_floored_to_long(input);
-			input -= index;
-			if (index >= 3)
+			// At the upper endpoint use the end of the last segment.
+			input *= k_four_color_input_scale;
+			long segment = real_floored_to_long(input);
+			input -= segment;
+			if (segment >= k_four_color_segments)
 			{
 				input = 1.0f;
-				index = 2;
+				segment = k_four_color_segments - 1;
 			}
-			result = pixel32_interpolate(input, header->colors[index + 1], header->colors[index]);
+			result = pixel32_interpolate(input, header->colors[segment + 1], header->colors[segment]);
 			goto done;
 		}
 		}
@@ -433,7 +489,7 @@ done:
 }
 #pragma optimize("y", on)
 
-/* Opaque white. Here it is the color of a function without data. */
+// A missing color curve gives white.
 color4f const *g_color_argb_white = &g_color_opaque_white;
 
 // As tag_function_get_packed_color, but gives the color as three reals.

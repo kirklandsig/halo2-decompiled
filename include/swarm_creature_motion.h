@@ -15,8 +15,7 @@ bool __fastcall swarm_creature_solve_launch_velocity(
 	long object_index, point3f const *target_position, real speed, real maximum_speed,
 	vector3f *launch_velocity);
 
-/* Gives the movement that a command script asks of the creature: straight on along a direction (action
-   flag 0x1) or to a point (0x40), as long as the order goes on (its result at +0x2c is 0). */
+/* Follow a running script's direction or destination. Clear movement if neither supplies a direction. */
 bool __fastcall swarm_creature_get_script_movement(
 	long object_index, vector3f *forward, vector3f *movement_input);
 
@@ -29,7 +28,7 @@ void __fastcall swarm_creature_align_facing(long object_index, s_swarm_creature_
 void __fastcall swarm_creature_apply_wander(long actor_index, long object_index);
 
 /* Recounts the creatures of a swarm and averages their positions. Then clears what the swarm's actor
-   caches about its place and motion (0xbc bytes at +0x22c) and samples it anew from the first creature. */
+   caches about its place and motion and samples it anew from the first creature. */
 void __fastcall swarm_refresh_actor_motion(long swarm_handle);
 
 #endif

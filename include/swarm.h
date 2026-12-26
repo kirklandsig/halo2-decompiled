@@ -16,20 +16,25 @@ enum e_swarm_target_type
 	_swarm_target_type_actor
 };
 
-/* An effect can spawn a swarm at an object node. The slot is free when count, the delay in ticks,
-   is zero or negative. swarm_initialize_spawn_slot fills it through a more detailed view. */
+// An effect can spawn a swarm at an object node. The slot is free when count is zero or negative.
 struct s_swarm_spawn_slot
 {
 	long object_index;
-	byte unknown04[0x40 - 4];
+	short node_index;
+	byte unknown06[2];
+	transform4x3f transform;
+	long character_index;
 	real minimum_launch_speed;
 	real maximum_launch_speed;
 	long swarm_handle;
-	short count;
-	byte unknown4e[2];
+	short count; // Effect delay in ticks.
+	short spawn_interval_ticks;
 };
+CHECK_OFFSET(s_swarm_spawn_slot, transform, 0x8);
+CHECK_OFFSET(s_swarm_spawn_slot, character_index, 0x3c);
 CHECK_OFFSET(s_swarm_spawn_slot, minimum_launch_speed, 0x40);
 CHECK_OFFSET(s_swarm_spawn_slot, maximum_launch_speed, 0x44);
+CHECK_OFFSET(s_swarm_spawn_slot, spawn_interval_ticks, 0x4e);
 CHECK_SIZE(s_swarm_spawn_slot, 0x50);
 
 enum
@@ -39,6 +44,49 @@ enum
 
 /* the k_maximum_swarm_spawn_slots spawn slots, which are part of the game state */
 extern s_swarm_spawn_slot *g_swarm_spawn_slots;
+
+// The character tag sets the distances for steering and the timing of changes in direction.
+struct s_character_swarm_settings
+{
+	short scatter_killed_count;
+	byte unknown02[2];
+	real scatter_distance;
+	real scatter_duration_seconds;
+	real minimum_hold_distance;
+	real maximum_hold_distance;
+	real wander_strength;
+	real minimum_blend_time;
+	real maximum_blend_time;
+	real low_alert_threshold;
+	real high_alert_threshold;
+};
+CHECK_OFFSET(s_character_swarm_settings, scatter_distance, 0x4);
+CHECK_OFFSET(s_character_swarm_settings, scatter_duration_seconds, 0x8);
+CHECK_OFFSET(s_character_swarm_settings, wander_strength, 0x14);
+CHECK_OFFSET(s_character_swarm_settings, high_alert_threshold, 0x24);
+
+// Command scripts keep a separate order for each creature. A direction and a destination
+// share the same storage, selected by action_flags.
+struct s_swarm_script_order
+{
+	short ticks;
+	byte wait_flags;
+	byte action_flags;
+	short order_result;
+	byte unknown06[2];
+	union
+	{
+		struct
+		{
+			short facing_mode_or_ticks;
+			byte unknown0a[2];
+			vector3f direction;
+		};
+		s_path_node_position swarm_destination;
+	};
+	point3f origin;
+};
+CHECK_SIZE(s_swarm_script_order, 0x24);
 
 /* The swarm data of a creature. The files that steer the creatures read it through types of their own. */
 struct s_object_ai_data
@@ -55,7 +103,9 @@ struct s_object_ai_data
 	long prop_ref_index;
 	point3f position;
 	long index20;                     /* set to NONE when the actor drops what belongs to a structure bsp */
-	byte unknown24[0x4c - 0x24];
+	short steering_order;
+	short movement_mode_ticks;
+	s_swarm_script_order order;
 	short countdown;                  /* ticks until the creature may leap again */
 	byte unknown4e[2];
 	long goal_prop_ref;               /* the dead body that the creature goes to take over, or NONE */
@@ -75,6 +125,12 @@ struct s_object_ai_data
 	long pending_animation_name;
 	long pending_animation_mode;
 };
+CHECK_OFFSET(s_object_ai_data, steering_order, 0x24);
+CHECK_OFFSET(s_object_ai_data, order.action_flags, 0x2b);
+CHECK_OFFSET(s_object_ai_data, order.order_result, 0x2c);
+CHECK_OFFSET(s_object_ai_data, order.swarm_destination, 0x30);
+CHECK_OFFSET(s_object_ai_data, order.direction, 0x34);
+CHECK_OFFSET(s_object_ai_data, wander_duration, 0x64);
 CHECK_OFFSET(s_object_ai_data, goal_prop_ref, 0x50);
 CHECK_OFFSET(s_object_ai_data, pending_velocity, 0x58);
 CHECK_OFFSET(s_object_ai_data, forward, 0x80);

@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "ai_object_iterators.h"
 #include "path_point_positions.h"
+#include "vector_products.h"
 #include <string.h>
 #include "swarm_creature_motion.h"
 #include "simulation_entity_create.h"
@@ -25,17 +26,18 @@ enum
 	_character_physics_walking = 1,
 	_swarm_order_gather = 0,
 	k_swarm_wander_low_alert_limit = 1,
-	k_actor_motion_cache_size = 0xbc
+	k_actor_motion_cache_size = offsetof(s_actor_view, last_vehicle_index) - offsetof(s_actor_view, head_position)
 };
 
 #define k_swarm_launch_speed_margin 0.01f
-#define k_script_action_move_direction_flag 1
-#define k_script_action_move_to_point_flag 0x40
+#define k_cs_action_move_direction 1
+#define k_cs_action_swarm_go_to 0x40
 
 // Finds the velocity for a leap to the target. If the first attempt fails and the minimum speed is
 // positive and below maximum_speed, it retries at the minimum plus 0.01. The retry can exceed the limit.
 // @retail 0x2900b0
-bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed, vector3f *launch_velocity)
+bool swarm_creature_solve_launch_velocity(long object_index, point3f const *target_position, real speed, real maximum_speed,
+	vector3f *launch_velocity)
 {
 	point3f position;
 	vector3f direction;
@@ -58,33 +60,33 @@ bool swarm_creature_solve_launch_velocity(long object_index, point3f const *targ
 	return is_solved;
 }
 
-// Gives the movement that a command script asks of the creature: straight on along a direction (action flag
-// 0x1) or to a point (0x40), as long as the order goes on (its result at +0x2c is 0). Without either it stops
-// the creature and returns false. The volatile result matches the original's code.
+// A running script can supply a direction or a point to approach. Otherwise stop moving.
+// The volatile result matches the original's code.
 // @retail 0x28f290
 bool swarm_creature_get_script_movement(long object_index, vector3f *forward, vector3f *movement_input)
 {
 	volatile bool result = false;
 	s_handler_object_view *object = handler_object_get(object_index);
-	byte *creature;
+	s_object_ai_data *creature;
+	// Only swarm-controlled creatures carry a script order here.
 	if (!object->unit_flags)
-		creature = (byte *)object + object->ai_offset;
+		creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 	else
 		creature = NULL;
-	if (*(short *)(creature + 0x2c) == _script_order_running)
+	if (creature->order.order_result == _script_order_running)
 	{
-		if (creature[0x2b] & k_script_action_move_direction_flag)
+		if (creature->order.action_flags & k_cs_action_move_direction)
 		{
-			*forward = *(vector3f *)(creature + 0x34);
+			*forward = creature->order.direction;
 			*movement_input = *g_real_math_forward3d;
 			return true;
 		}
-		if (creature[0x2b] & k_script_action_move_to_point_flag)
+		if (creature->order.action_flags & k_cs_action_swarm_go_to)
 		{
 			point3f position;
 			vector3f point_direction;
 			object_get_world_position(object_index, &position);
-			path_point_vector_from_world(&position, (s_path_node_position const *)(creature + 0x30), &point_direction);
+			path_point_vector_from_world(&position, &creature->order.swarm_destination, &point_direction);
 			if (vector3f_normalize_get_length(&point_direction) > 0.0f)
 			{
 				*forward = point_direction;
@@ -97,46 +99,33 @@ bool swarm_creature_get_script_movement(long object_index, vector3f *forward, ve
 	return result;
 }
 
-// The swarm data of a creature. swarm.h has it as s_object_ai_data.
+// The steering code passes its own view of the creature. Only the facing axes are needed here.
 struct s_swarm_creature_motion
 {
-	byte field_0[0xc];
-	long next_creature_index;
-	long field_10;
-	point3f position;
-	long field_20;
-	byte field_24[0x5c];
+	byte unknown00[offsetof(s_object_ai_data, forward)];
 	vector3f forward;
 	vector3f up;
 };
+CHECK_OFFSET(s_swarm_creature_motion, up, 0x8c);
 
 // The object fields that tell whether a creature stands on the ground.
 struct s_swarm_creature_physics
 {
-	byte field_0[0x12c];
-	word field_12c : 5;
+	byte unknown00[0x12c];
+	word : 5;
 	word is_airborne : 1;
-	word field_12c_6 : 10;
-	byte field_12e[0x4e];
+	word : 10;
+	byte unknown12e[0x4e];
 	byte physics_mode;
-	byte field_17d[0x73];
+	byte unknown17d[0x73];
 	vector3f ground_normal;
 };
 
-// The cross product a x b. All of it is computed before out is written, so out may be an input.
-__forceinline void swarm_orientation_cross_product(vector3f const *a, vector3f const *b, vector3f *out)
-{
-	real k = a->i * b->j - a->j * b->i;
-	real j = a->k * b->i - a->i * b->k;
-	real i = a->j * b->k - a->k * b->j;
-	out->i = i;
-	out->j = j;
-	out->k = k;
-}
+CHECK_OFFSET(s_swarm_creature_physics, physics_mode, 0x17c);
+CHECK_OFFSET(s_swarm_creature_physics, ground_normal, 0x1f0);
 
-// Makes the forward and up vectors of a creature fit together. On the ground, up is the normal of the ground
-// and forward is turned into its plane; if that fails, both come from the object. Otherwise up follows from
-// forward.
+// Project facing onto the ground and use the ground normal as up. Fall back to the object's
+// axes if the projection fails. In the air, derive up from the forward direction.
 // @retail 0x28e600
 void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature)
 {
@@ -146,11 +135,11 @@ void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *cre
 		vector3f const *new_up = &object->ground_normal;
 		creature->up = *new_up;
 		vector3f left;
-		swarm_orientation_cross_product(&creature->up, &creature->forward, &left);
+		cross3f_staged(&creature->up, &creature->forward, &left);
 		if (vector3f_normalize_get_length(&left) > 0.0f)
 		{
 			vector3f *forward = &creature->forward;
-			swarm_orientation_cross_product(&left, &creature->up, forward);
+			cross3f_staged(&left, &creature->up, forward);
 			if (vector3f_normalize_get_length(forward) != 0.0f)
 				return;
 		}
@@ -160,35 +149,12 @@ void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *cre
 		vector3f_get_up_for_forward(&creature->forward, &creature->up);
 }
 
-// Wander blend times are in seconds. Horizontal components whose absolute value falls below the
-// selected threshold are set to zero.
-struct s_swarm_wander_settings
-{
-	byte field_0[0x14];
-	real strength;
-	real minimum_blend_time;
-	real maximum_blend_time;
-	real low_alert_threshold;
-	real high_alert_threshold;
-};
-
-__forceinline real real_clamp_signed_unit(real const &value)
-{
-	return value < -1.0f ? -1.0f : value > 1.0f ? 1.0f : value;
-}
-
+// Keep the order of the factors for each component.
 __forceinline void swarm_scale_wander_vector(vector3f *vector, real scale)
 {
 	vector->i = scale * vector->i;
 	vector->j = scale * vector->j;
 	vector->k = vector->k * scale;
-}
-
-__forceinline void swarm_add_wander_movement(vector3f const *movement, vector3f const *wander, vector3f *result)
-{
-	result->i = movement->i + wander->i;
-	result->j = movement->j + wander->j;
-	result->k = movement->k + wander->k;
 }
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
@@ -200,54 +166,55 @@ PRIVATE __forceinline void swarm_clamp_movement_input(vector3f *movement_input)
 	movement_input->k = PIN(movement_input->k, -1.0f, 1.0f);
 }
 
-// Adds wandering, a horizontal direction that keeps changing, to the movement of a creature. While
-// gathering (order 0 at +0x24) the creature turns to that direction and walks along it; with any other
-// order the direction is added to the movement it already has. Alert states above 1 select the high threshold.
+// While gathering, turn to follow the wander direction. Other orders add it to the current throttle.
 // @retail 0x28f3b0
 void swarm_creature_apply_wander(long actor_index, long object_index)
 {
 	s_handler_object_view *object = handler_object_get(object_index);
 	if (!object->unit_flags)
 	{
-		s_swarm_creature_motion *creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
+		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		if (creature)
 		{
-			s_swarm_wander_settings *settings = (s_swarm_wander_settings *)actor_get_character_swarm_settings(actor_index);
+			s_character_swarm_settings *settings =
+				(s_character_swarm_settings *)actor_get_character_swarm_settings(actor_index);
 			if (settings)
 			{
 				vector3f wander_direction = *g_real_math_zero_vector3d;
-				ai_update_wander_direction((s_ai_wander_state *)((byte *)creature + 0x64), true, 1.0f,
-					settings->minimum_blend_time, settings->maximum_blend_time, &wander_direction);
-				real threshold = actor_get(actor_index)->alert_state <= k_swarm_wander_low_alert_limit ? settings->low_alert_threshold : settings->high_alert_threshold;
+				ai_update_wander_direction(
+					(s_ai_wander_state *)((byte *)creature + (long)offsetof(s_object_ai_data, wander_duration)),
+					true, 1.0f, settings->minimum_blend_time, settings->maximum_blend_time, &wander_direction);
+
+				// Suppress small changes on each horizontal axis according to alertness.
+				real threshold = actor_get(actor_index)->alert_state <= k_swarm_wander_low_alert_limit ?
+					settings->low_alert_threshold : settings->high_alert_threshold;
 				if (threshold > fabs(wander_direction.i))
 					wander_direction.i = 0.0f;
 				if (threshold > fabs(wander_direction.j))
 					wander_direction.j = 0.0f;
-				vector3f *movement_input = &((s_object_ai_data *)creature)->throttle;
-				if (*(short *)((byte *)creature + 0x24) == _swarm_order_gather)
+				vector3f *movement_input = &creature->throttle;
+				if (creature->steering_order == _swarm_order_gather)
 				{
 					real magnitude = vector3f_normalize_get_length(&wander_direction);
 					if (magnitude > 0.0f)
 					{
 						creature->forward = wander_direction;
-						swarm_creature_align_facing(object_index, creature);
-						movement_input->i = settings->strength;
+						swarm_creature_align_facing(object_index, (s_swarm_creature_motion *)creature);
+						movement_input->i = settings->wander_strength;
 						movement_input->j = 0.0f;
 						movement_input->k = 0.0f;
 					}
 				}
 				else
 				{
-					swarm_scale_wander_vector(&wander_direction, settings->strength);
-					swarm_add_wander_movement(movement_input, &wander_direction, movement_input);
+					swarm_scale_wander_vector(&wander_direction, settings->wander_strength);
+					vector3f_add(movement_input, &wander_direction, movement_input);
 				}
 				swarm_clamp_movement_input(movement_input);
 			}
 		}
 	}
 }
-
-struct s_object_ai_data;
 
 // The order of the terms matches the original's code.
 __forceinline void swarm_add_creature_position(point3f const *sum, point3f const *position, point3f *result)
@@ -279,12 +246,12 @@ PRIVATE __forceinline void swarm_recompute_center(s_swarm *swarm)
 	while (object_index != NONE)
 	{
 		s_handler_object_view *object = handler_object_get(object_index);
-		s_swarm_creature_motion *creature;
+		s_object_ai_data *creature;
 		if (!object->unit_flags)
-			creature = (s_swarm_creature_motion *)((byte *)object + object->ai_offset);
+			creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
 		else
 			creature = NULL;
-		swarm_creature_reset_position(object_index, (s_object_ai_data *)creature);
+		swarm_creature_reset_position(object_index, creature);
 		swarm_add_creature_position(&swarm->position, &creature->position, &swarm->position);
 		swarm->creature_count++;
 		object_index = creature->next_creature_index;
@@ -306,6 +273,7 @@ void swarm_refresh_actor_motion(long swarm_handle)
 	{
 		s_actor_view *actor = actor_get(swarm->actor_index);
 		swarm_recompute_center(swarm);
+		// The previous vehicle and seat survive the refresh.
 		memset(&actor->head_position, 0, k_actor_motion_cache_size);
 		actor->vehicle_index = NONE;
 		actor->weapon_holder_index = NONE;

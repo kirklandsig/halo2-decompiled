@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "ai_object_iterators.h"
+#include "swarm.h"
 #include "swarm_perception.h"
 #include "actor_unit_management.h"
 
@@ -11,34 +11,15 @@
 #define k_swarm_attached_distance_squared_scale 2.25f
 #define k_swarm_tracked_distance_squared_scale 0.36000001430511475f
 
-// The swarm data of a creature. swarm.h has it as s_object_ai_data. Bit 0x1 of the flags is set while the
-// creature has a parent.
-struct s_swarm_perception_member
-{
-	word attachment_flags;
-	byte field_2[0xa];
-	long next_creature_index;
-	long field_10;
-	point3f position;
-};
-
+// prop_ref_update_tracking supplies the sight point and position of the observing actor.
 struct s_swarm_observer_context
 {
-	byte field_0[0xc];
+	point3f sight_point;
 	point3f position;
 };
+CHECK_OFFSET(s_swarm_observer_context, position, 0xc);
 
-__forceinline s_swarm_perception_member *swarm_get_perception_member(s_handler_object_view *object)
-{
-	s_swarm_perception_member *member;
-	if (!object->unit_flags)
-		member = (s_swarm_perception_member *)((byte *)object + object->ai_offset);
-	else
-		member = NULL;
-	return member;
-}
-
-// The inline form of swarm_creature_iterator_next.
+// Keep the link traversal inline here. swarm_creature_iterator_next is an out-of-line call.
 __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -46,8 +27,8 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 	{
 		object = handler_object_get(iterator->next_index);
 		iterator->index = iterator->next_index;
-		s_swarm_perception_member *member;
-		if (!object->unit_flags && (member = (s_swarm_perception_member *)((byte *)object + object->ai_offset)) != NULL)
+		s_object_ai_data *member;
+		if (!object->unit_flags && (member = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL)
 			iterator->next_index = member->next_creature_index;
 		else
 			iterator->next_index = NONE;
@@ -69,7 +50,7 @@ bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_ac
 	s_handler_object_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
-		s_swarm_perception_member *member = swarm_get_perception_member(object);
+		s_object_ai_data *member = object_ai_data_checked(object);
 		real offset_x = point->x - member->position.x;
 		real distance_squared = offset_x * offset_x;
 		real offset_y = point->y - member->position.y;
@@ -92,7 +73,12 @@ bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_ac
 
 __forceinline real swarm_target_distance_squared(point3f const *observer_position, point3f const *creature_position)
 {
-	vector3f offset = { observer_position->x - creature_position->x, observer_position->y - creature_position->y, observer_position->z - creature_position->z };
+	vector3f offset =
+	{
+		observer_position->x - creature_position->x,
+		observer_position->y - creature_position->y,
+		observer_position->z - creature_position->z
+	};
 	real distance_squared = offset.k * offset.k;
 	distance_squared += offset.i * offset.i;
 	distance_squared += offset.j * offset.j;
@@ -112,9 +98,9 @@ long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context c
 	s_handler_object_view *object;
 	while ((object = swarm_perception_iterator_next(&iterator)) != NULL)
 	{
-		s_swarm_perception_member *member = swarm_get_perception_member(object);
+		s_object_ai_data *member = object_ai_data_checked(object);
 		real distance_squared = swarm_target_distance_squared(&observer->position, &member->position);
-		if (member->attachment_flags & k_swarm_creature_attached_flag)
+		if (member->flags & k_swarm_creature_attached_flag)
 			distance_squared *= k_swarm_attached_distance_squared_scale;
 		else if (iterator.index == tracked_index)
 			distance_squared *= k_swarm_tracked_distance_squared_scale;
