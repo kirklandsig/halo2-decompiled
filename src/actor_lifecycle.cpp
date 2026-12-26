@@ -4,6 +4,7 @@
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
+#include "unit_request_ticks.h"
 #include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -150,7 +151,7 @@ real actor_get_arrival_radius(long actor_index)
 			}
 			else
 			{
-				s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->tag_index);
+				s_character_movement_view *movement = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 
 				if (movement)
 					radius = movement->arrival_radius;
@@ -309,7 +310,7 @@ bool actor_get_movement_direction(long actor_index, void *direction_out)
 	if (!actor->is_swarm)
 	{
 		if (actor->is_moving)
-			*direction = actor->steering_vector;
+			*direction = actor->path_direction;
 		else if (actor->has_valid_path)
 		{
 			const s_path_node_position *target = &actor->destination;
@@ -397,7 +398,7 @@ void actor_schedule_periodic_updates(long actor_index)
 real actor_get_jump_speed(long actor_index)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
-	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->tag_index);
+	s_character_movement_view *definition = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	short height_index = definition->jump_height_class;
 	real result;
 	if (height_index == k_unlimited_jump_class)
@@ -448,15 +449,6 @@ void actor_apply_unit_controls(long actor_index)
 	}
 }
 
-// The pose belongs to the action block at the unit's actions_offset.
-struct s_unit_pose_view
-{
-	byte unknown00[0x36];
-	short pose_mode;
-};
-CHECK_SIZE(s_unit_pose_view, 0x38);
-CHECK_OFFSET(s_unit_pose_view, pose_mode, 0x36);
-
 enum
 {
 	k_character_swarm_flag = 1,
@@ -486,12 +478,12 @@ void actor_refresh_movement_state(long actor_index)
 	else
 	{
 		// Sample the unit before checking which vehicle controls it.
-		byte *general_flags = (byte *)character_general_settings_get(actor->tag_index);
+		byte *general_flags = (byte *)character_general_settings_get(actor->character_index);
 		s_unit_record *object = (s_unit_record *)moving_object_get(actor->unit_index);
 		long parent_index = object->parent_index;
 		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
 		short type = object->type;
-		actor_sample_object_motion(actor->unit_index, (s_actor_object_sample *)&motion->head_position);
+		actor_sample_object_motion(actor->unit_index, (s_actor_perception_origin *)&motion->head_position);
 		point3f point;
 		unit_get_body_marker_position(actor->unit_index, &point);
 		motion->submerged_flag = location_point_in_zone_inline(&motion->object_location, &point, NULL);
@@ -586,7 +578,7 @@ void actor_refresh_movement_state(long actor_index)
 		{
 			s_biped_record *unit = (s_biped_record *)moving_object_get(actor->unit_index);
 			if (unit->airborne_ticks * g_game_time_globals->seconds_per_tick >= k_airborne_delay &&
-				((s_unit_pose_view *)((byte *)unit + unit->actions_offset))->pose_mode == _unit_pose_none)
+				((s_unit_actions *)((byte *)unit + unit->actions_offset))->pose_mode == _unit_pose_none)
 				actor->is_airborne = true;
 		}
 
@@ -1245,7 +1237,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	placement.output_index = NONE;
 	placement.yaw = 0.0f;
 	placement.pitch = 0.0f;
-	placement.spawn_flags = k_death_spawn_flags;
+	placement.flags = k_death_spawn_flags;
 	short requested_spawn_count = *creature_count_reference;
 	placement.creature_count = requested_spawn_count > 0 ? requested_spawn_count : k_default_swarm_size;
 	long previous = object->actor_index;
@@ -1477,9 +1469,9 @@ void actor_remove_and_adjust_drops(long actor_index)
 						short upper = (short)(weapon_options->maximum_rounds + 1);
 						short rounds[k_weapon_magazine_slots];
 						memset(rounds, 0, sizeof(rounds));
-						rounds[0] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> 16) + minimum);
+						rounds[_first_magazine] = (short)((((upper - minimum) * random_next(&g_random_seeds->deterministic_seed)) >> 16) + minimum);
 						if (g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[_campaign_modifier_half_ammunition])
-							rounds[0] = (short)(rounds[0] * 0.5f);
+							rounds[_first_magazine] = (short)(rounds[_first_magazine] * 0.5f);
 						weapon_assign_ammunition_per_magazine(weapons[hand], rounds);
 					}
 				}

@@ -16,9 +16,7 @@ enum
 {
 	_cover_pose_1 = 1,
 	_cover_pose_2 = 2,
-	_cover_pose_3 = 3,
-	_flight_point_access_untested = 0,
-	k_flight_group_mark_words = 2
+	_cover_pose_3 = 3
 };
 
 // Find the start of the cover or peek animation and test the horizontal path to it.
@@ -145,7 +143,7 @@ void path_collect_area_flight_points(s_flight_point_list *list, short zone_index
 			if (pathfinding && pathfinding->flight_table_count > 0)
 			{
 				s_flight_group_directory *directory = pathfinding->flight_tables;
-				dword marked_groups[k_flight_group_mark_words];
+				dword marked_groups[k_flight_group_mask_words];
 				memset(marked_groups, 0, sizeof(marked_groups));
 				s_firing_area_path_links *area = &zone->areas[area_index];
 				for (short link_index = 0; link_index < area->link_count; link_index++)

@@ -9,6 +9,7 @@
 #include "firing_position_ownership.h"
 
 #define k_dynamic_firing_point_limit 32
+#define k_dynamic_firing_set_index_mask 0x7fff
 
 struct s_record_motion_view;
 struct s_reference;

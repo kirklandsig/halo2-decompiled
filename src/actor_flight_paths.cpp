@@ -23,37 +23,17 @@
 
 enum
 {
-	_flight_point_access_clear = 1,
-	_flight_point_access_blocked = 2,
 	_walk_forward = 0,
 	_walk_backward,
 	k_walk_direction_count,
-	k_flight_point_cache_capacity = 30,
-	k_flight_group_mask_words = 2,
 	k_flight_point_mask_words = 1,
 	k_flight_point_word_shift = 5,
 	k_flight_point_bit_mask = 31,
-	k_last_path_exclusion_mask = 32,
 	k_firing_position_standing_flag = 0x40
 };
 
 #define k_maximum_real 3.402823466e38f
 #define k_perch_approach_distance 1.5f
-
-/* access_state is 0 untested, 1 clear and 2 blocked, as seen from the start of the route. */
-struct s_flight_point_reachability
-{
-	short group_index;
-	short point_index;
-	short access_state;
-};
-
-struct s_flight_reachability_cache
-{
-	s_flight_point_reachability points[k_flight_point_cache_capacity];
-	short point_count;
-};
-CHECK_SIZE(s_flight_reachability_cache, sizeof(s_flight_point_list));
 
 // The structure holds ordered groups of points. Each firing area links to points in those groups.
 struct s_flight_path_group
@@ -105,30 +85,31 @@ struct s_flight_path_zone
 	s_firing_area_flight_links *areas;
 };
 
-// actor_plan_path passes the part of the actor beginning at has_valid_path.
+// Flight writes the start point and output index separately. s_path_result_view writes the whole node.
+// Like s_actor_move_request, this view starts at s_actor_view::has_valid_path.
 struct s_flight_path_result
 {
-	bool is_valid;
+	bool has_valid_path;
 	byte unknown01[3];
-	s_path_node_position destination;
-	long destination_node_index;
-	real destination_distance;
-	point3f start;
-	short start_output_index;
+	s_path_node_position path_destination;
+	long path_destination_sector_index;
+	real path_destination_gap;
+	point3f path_start;
+	short path_start_output_index;
 	byte unknown2a[2];
-	bool is_complete;
-	char waypoint_count;
+	bool is_path_complete;
+	char path_count;
 	// The route starts at index zero. This writer resets the index as a Boolean.
-	bool current_waypoint_index;
+	bool path_index;
 	byte unknown2f;
-	s_actor_point_entry steps[k_actor_path_step_count];
+	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
 	short obstacle_action;
 	byte unknowna6[2];
 	s_path_location location;
 };
 
-CHECK_OFFSET(s_flight_path_result, steps, 0x30);
+CHECK_OFFSET(s_flight_path_result, path_entries, 0x30);
 CHECK_OFFSET(s_flight_path_result, blocking_object_index, 0xa0);
 CHECK_OFFSET(s_flight_path_result, location, 0xa8);
 CHECK_SIZE(s_flight_path_result, 0xc4);
@@ -165,7 +146,7 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 // point passed and on to the firing position. The shortest detour wins.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
-	s_flight_reachability_cache *reachability, s_flight_path_result *route_out)
+	s_flight_point_list *reachability, s_flight_path_result *route_out)
 {
 	short best_group = NONE;
 	short best_entry_point = NONE;
@@ -311,7 +292,7 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						short step_count = 0;
 						do
 						{
-							s_actor_point_entry *step = &route_out->steps[step_count];
+							s_actor_point_entry *step = &route_out->path_entries[step_count];
 							path_initialize_world_step(step, &chosen_group->points[point_index]);
 							++step_count;
 							if (point_index == best_exit_point)
@@ -321,13 +302,13 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 						/* The route is incomplete if all four steps go to flight points. */
 						if (step_count < k_actor_path_step_count)
 						{
-							path_initialize_world_step(&route_out->steps[step_count], &marker_position);
+							path_initialize_world_step(&route_out->path_entries[step_count], &marker_position);
 							++step_count;
-							route_out->is_complete = true;
+							route_out->is_path_complete = true;
 						}
 						else
-							route_out->is_complete = false;
-						route_out->waypoint_count = (byte)step_count;
+							route_out->is_path_complete = false;
+						route_out->path_count = (byte)step_count;
 						is_found = true;
 					}
 					else
@@ -359,14 +340,14 @@ CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 // The result says whether a route exists, even if the last step does not fit.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
-	s_path_node_position const *requested_point, s_reference reference, s_flight_reachability_cache *reachability,
+	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,
 	long target_root_index, s_flight_path_result *route)
 {
 	bool has_approach_point = false;
 	// Keep both actor lookups explicit for the original compiler, including the one on failure.
-	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * (long)sizeof(s_actor_view));
+	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 
-	// Ignore the root of the flying unit when testing flight clearance.
+	// Both the direct test and the detour search ignore the flying unit's root.
 	long own_root_index;
 	if (actor->unit_index != NONE)
 		own_root_index = object_get_root(actor->unit_index);
@@ -458,23 +439,23 @@ plan_route:
 	}
 	else
 		final_position = final_point.point;
-	route->start = *start_position;
-	route->destination = final_point;
-	route->start_output_index = NONE;
-	route->destination_node_index = NONE;
-	route->current_waypoint_index = false;
-	route->destination_distance = 0.0f;
+	route->path_start = *start_position;
+	route->path_destination = final_point;
+	route->path_start_output_index = NONE;
+	route->path_destination_sector_index = NONE;
+	route->path_index = false;
+	route->path_destination_gap = 0.0f;
 	bool is_found;
 
 	// A straight flight needs just the destination.
 	if (path_is_flight_segment_clear(start_position, &final_position, own_root_index, target_root_index))
 	{
-		route->steps[0].type = NONE;
-		route->steps[0].point = final_point;
-		route->steps[0].node_index = NONE;
-		route->steps[0].surface_index = NONE;
-		route->waypoint_count = 1;
-		route->is_complete = true;
+		route->path_entries[0].type = NONE;
+		route->path_entries[0].point = final_point;
+		route->path_entries[0].node_index = NONE;
+		route->path_entries[0].surface_index = NONE;
+		route->path_count = 1;
+		route->is_path_complete = true;
 		is_found = true;
 	}
 	else
@@ -486,54 +467,54 @@ plan_route:
 		else
 		{
 			// Reuse the search cache, or collect the flight points linked to this area.
-			s_flight_reachability_cache local_reachability;
+			s_flight_point_list local_reachability;
 			if (!reachability)
 			{
 				s_firing_position_definition_view *position_definition = firing_position_resolve_reference(reference);
 				reachability = &local_reachability;
 				local_reachability.point_count = 0;
-				path_collect_area_flight_points((s_flight_point_list *)&local_reachability,
+				path_collect_area_flight_points(&local_reachability,
 					reference.block_or_type, position_definition->area_index);
 			}
 			is_found = path_find_firing_position_detour(start_position, own_root_index, reference, reachability, route);
 
 			// Replace the firing marker with the chosen destination point when the route reaches it.
-			if (is_found && route->is_complete && route->waypoint_count > 0)
+			if (is_found && route->is_path_complete && route->path_count > 0)
 			{
-				route->steps[route->waypoint_count - 1].type = NONE;
-				route->steps[route->waypoint_count - 1].point = final_point;
-				route->steps[route->waypoint_count - 1].node_index = NONE;
-				route->steps[route->waypoint_count - 1].surface_index = NONE;
+				route->path_entries[route->path_count - 1].type = NONE;
+				route->path_entries[route->path_count - 1].point = final_point;
+				route->path_entries[route->path_count - 1].node_index = NONE;
+				route->path_entries[route->path_count - 1].surface_index = NONE;
 			}
 		}
 	}
 
 	// Insert the perch approach before the destination. Defer the final step if the route is full.
-	if (is_found && route->is_complete && has_approach_point)
+	if (is_found && route->is_path_complete && has_approach_point)
 	{
-		short last_step_index = route->waypoint_count - 1;
-		if (route->waypoint_count < k_actor_path_step_count)
+		short last_step_index = route->path_count - 1;
+		if (route->path_count < k_actor_path_step_count)
 		{
-			route->steps[route->waypoint_count] = route->steps[route->waypoint_count - 1];
-			++route->waypoint_count;
+			route->path_entries[route->path_count] = route->path_entries[route->path_count - 1];
+			++route->path_count;
 		}
 		else
-			route->is_complete = false;
-		s_actor_point_entry *approach_step = &route->steps[last_step_index];
+			route->is_path_complete = false;
+		s_actor_point_entry *approach_step = &route->path_entries[last_step_index];
 		approach_step->type = NONE;
 		approach_step->surface_index = NONE;
 		approach_step->point = approach_point;
 		approach_step->node_index = NONE;
 		approach_step->unknown02 = 0;
 	}
-	route->is_valid = is_found;
+	route->has_valid_path = is_found;
 	if (!is_found)
 	{
-		/* A failed route advances path_exclusion_mask, which wraps to zero after 32. */
-		short *path_exclusion_mask = (short *)(g_actors->data + (actor_index & 0xffff) * (long)sizeof(s_actor_view) +
+		// Clearing the route clears this mask too, so each failed flight leaves it at one as in the original.
+		short *path_exclusion_mask = (short *)(g_actors->data + (actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view) +
 			(long)offsetof(s_actor_view, path_exclusion_mask));
 		if (++*path_exclusion_mask > k_last_path_exclusion_mask)
 			*path_exclusion_mask = 0;
 	}
-	return route->is_valid;
+	return route->has_valid_path;
 }

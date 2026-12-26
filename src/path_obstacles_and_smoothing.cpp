@@ -339,7 +339,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         /* Bits 0, 1 and 2 enable the priority limits for ignoring, jumping over and smashing objects. */
         if (settings)
         {
-            if (TEST_FIELD_BIT(flags & (1 << 0))) ignore_priority = settings->max_ignore_priority;
+            if (TEST_FIELD_BIT(flags & k_obstacle_collect_ignore)) ignore_priority = settings->max_ignore_priority;
             if (TEST_FIELD_BIT(flags & (1 << 2))) block_priority = settings->max_smash_priority;
             if (TEST_FIELD_BIT(flags & (1 << 1)))
             {
@@ -1289,16 +1289,6 @@ struct s_path_step_view
 	short link_index;
 	short unknown0a;
 	s_path_node_position point;
-};
-
-/* The clearance test reports a blocking edge (0xffff for none) or an obstacle. */
-struct s_avoidance_trace
-{
-	real distance;
-	long sector;
-	long edge;
-	short obstacle;
-	short group;
 };
 
 /* Skips intermediate walking steps where a straight path is clear and preserves special links.

@@ -62,7 +62,7 @@ void actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte 
 	{
 		s_prop_node_view *node = prop_node_get(actor->target.target_prop_ref_index);
 
-		scatter = node->state < _prop_perceived || !node->visibility;
+		scatter = node->state < _prop_perceived || !node->visual_detection_level;
 	}
 
 	// Resolve a moving node before adding any scatter in world space.

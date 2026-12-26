@@ -280,6 +280,14 @@ CHECK_OFFSET(s_actor_datum, is_pursuing_aggressively, 0x225);
 CHECK_OFFSET(s_actor_datum, character_index, 0x54);
 CHECK_OFFSET(s_actor_datum, fire_inhibit_ticks, 0x620);
 
+/* A walk over g_squads. squad_index is the slot in the pool, without the identifier. */
+struct s_squad_pool_iterator
+{
+	s_squad_datum *squad;
+	s_record_pool_iterator records;
+	long squad_index;
+};
+
 /* A walk over the actors of a squad, or over the unassigned actors for NONE. It finds none while the AI is
    inactive. */
 struct s_squad_actor_iterator

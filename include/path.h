@@ -8,12 +8,14 @@
 #include <string.h>
 #include "real_math_types.h"
 #include "path_point_positions.h"
+#include "firing_position_approaches.h"
 
 enum
 {
 	k_path_search_maximum_nodes = 1024,
 	k_path_heap_root = 1,
 	k_path_saved_link_count = 3,
+	k_last_path_exclusion_mask = 32,
 	k_path_saved_link_size = 8
 };
 
@@ -131,9 +133,10 @@ struct s_path_search_state
 	path_heap_entry heap[k_path_search_maximum_nodes];
 	byte heap_tail_and_hash[0x140b8 - 0x120b2];
 	s_path_settings settings;
-	byte flight_points[0x14188 - 0x140d4]; /* Start of the flight reachability cache. */
-	short flight_point_count;
+	s_flight_point_list flight_point_cache;
 };
+CHECK_OFFSET(s_path_search_state, flight_point_cache, 0x140d4);
+CHECK_OFFSET(s_path_search_state, flight_point_cache.point_count, 0x14188);
 
 struct s_path_result_view;
 

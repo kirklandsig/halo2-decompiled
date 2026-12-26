@@ -7,6 +7,7 @@
 #include "slot_handler.h"
 #include "command_scripts.h"
 #include "actor_styles.h"
+#include "squads.h"
 #include "actor_path_settings.h"
 #include "character_tag_accessors.h"
 #include "ai_globals_definition.h"
@@ -103,7 +104,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	}
 	else if (actor->squad_index != NONE)
 	{
-		s_squad_style_view *squad = &((s_squad_style_view *)g_squads->data)[actor->squad_index & 0xffff];
+		s_squad_datum *squad = &((s_squad_datum *)g_squads->data)[actor->squad_index & 0xffff];
 		/* The volatile read matches the original's code. */
 		s_scenario_order *order = path_scenario_order_get(*(short const volatile *)&squad->order_index);
 
@@ -117,7 +118,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 			}
 			else
 			{
-				s_path_mask_tag *order_style = (s_path_mask_tag *)scenario_order_get_style((s_scenario_order_style *)order);
+				s_path_mask_tag *order_style = (s_path_mask_tag *)scenario_order_get_style(order);
 
 				if (!order_style || order_style->mask_count <= 0)
 				{

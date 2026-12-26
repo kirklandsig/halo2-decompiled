@@ -7,6 +7,7 @@
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "actor_movement.h"
+#include "actor_vehicle_slots.h"
 #include "actor_datum.h"
 #include "unit_record.h"
 #include "globals.h"
@@ -151,12 +152,6 @@ enum
 #define k_cs_action_jump_no_post_run 0x10
 #define k_cs_action_behavior_started 0x20
 #define k_cs_action_swarm_go_to 0x40
-
-/* Bits of s_cs_slot_4c::flags (matching s_vehicle_enter_slot in ai_script_commands.cpp). */
-#define k_vehicle_enter_check_reach 0x01
-#define k_vehicle_enter_can_change_seats 0x08
-#define k_vehicle_enter_has_target 0x20
-#define k_vehicle_enter_forced 0x40
 
 #define k_follow_arrival_radius_fraction 0.75f
 #define k_vocalization_silence_seconds 2.f
@@ -322,11 +317,12 @@ CHECK_OFFSET(s_actor_cs_view, order, 0x864);
 CHECK_OFFSET(s_actor_cs_view, order.order_result, 0x868);
 CHECK_SIZE(s_actor_cs_view, 0x888);
 
-/* What _script_order_enter_vehicle sets in the state of _behavior_vehicle_enter. */
+/* The prefix of s_vehicle_entry_slot used by _script_order_enter_vehicle. The command sets
+   both the scripted and range flags. s_vehicle_enter_slot in ai_script_commands.cpp sets them separately. */
 struct s_cs_slot_4c
 {
 	byte unknown00[0x1c];
-	long vehicle_index;
+	long object_index;
 	short seat_index;
 	byte flags;
 	byte unknown23[0x28 - 0x23];
@@ -2407,11 +2403,11 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 			s_cs_slot_4c *slot = (s_cs_slot_4c *)g_command_script_behavior_parameters;
 
 			slot->seat_index = NONE;
-			slot->vehicle_index = vehicle_index;
+			slot->object_index = vehicle_index;
 			slot->near_radius = k_vehicle_enter_script_radius;
 			slot->far_radius = k_vehicle_enter_script_radius;
-			slot->flags |= k_vehicle_enter_check_reach | k_vehicle_enter_can_change_seats | k_vehicle_enter_has_target;
-			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= k_vehicle_enter_can_change_seats | k_vehicle_enter_forced;
+			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
+			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
 			*(short *)g_command_script_behavior_result = _behavior_vehicle_enter;
 			done = false;

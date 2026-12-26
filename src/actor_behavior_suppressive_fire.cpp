@@ -120,7 +120,7 @@ short __stdcall actor_behavior_suppress_evaluate(long actor_index, s_slot *slot,
 		{
 			s_prop_node_view *node = (s_prop_node_view *)(g_prop_references->data + (actor->prop_ref_index & 0xffff) *
 				sizeof(s_prop_node_view));
-			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+			s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 
 			if (view)
 			{

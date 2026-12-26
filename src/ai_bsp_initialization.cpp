@@ -15,14 +15,7 @@
 #include "vocalization_selection.h"
 #include "scenario_flocks.h"
 
-struct s_ai_bsp_squad_iterator
-{
-	s_squad_datum *squad;
-	s_record_pool_iterator records;
-	long squad_index;
-};
-
-PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *iterator)
+PRIVATE inline void squad_walk_begin(s_squad_pool_iterator *iterator)
 {
 	if (g_ai_shared_state->active)
 	{
@@ -32,7 +25,7 @@ PRIVATE inline void squad_walk_begin(s_ai_bsp_squad_iterator *iterator)
 }
 
 /* Returns the next squad, or NULL at the end or while the AI is off. */
-PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_ai_bsp_squad_iterator *iterator)
+PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_squad_pool_iterator *iterator)
 {
 	s_squad_datum *result = NULL;
 	if (g_ai_shared_state->active)
@@ -40,7 +33,7 @@ PRIVATE __forceinline s_squad_datum *ai_bsp_next_squad(s_ai_bsp_squad_iterator *
 		s_squad_datum *datum = (s_squad_datum *)data_iterator_next_calling(&iterator->records);
 		if (datum)
 			result = datum;
-		iterator->squad_index = iterator->records.datum_index & 0xffff;
+		iterator->squad_index = iterator->records.datum_index & k_record_pool_index_mask;
 	}
 	iterator->squad = result;
 	return result;
@@ -54,7 +47,7 @@ void ai_reassign_squads_and_flocks()
 	{
 		// Only bound squads lose members whose locations cannot be updated. Unbound squads keep their members.
 		short current_bsp = g_scenario_loaded_structure;
-		s_ai_bsp_squad_iterator squad_walk;
+		s_squad_pool_iterator squad_walk;
 		s_squad_datum *squad;
 		squad_walk_begin(&squad_walk);
 		while ((squad = ai_bsp_next_squad(&squad_walk)) != NULL)

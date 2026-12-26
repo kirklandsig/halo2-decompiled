@@ -593,7 +593,7 @@ PRIVATE bool actor_sample_clear_direction(point3f const *origin, vector3f const 
 		if (test_collision)
 		{
 			s_collision_trace_buffer collision;
-			collision.result.surface_type_index = NONE;
+			collision.result.material_type = NONE;
 			vector3f ray;
 			vector3f_scale(&candidate, k_idle_ray_length, &ray);
 			clear = !collision_trace_line((k_collision_level_flag | k_collision_entering_solid_flag |

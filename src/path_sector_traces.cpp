@@ -450,17 +450,6 @@ struct s_obstacle_hit
 	short group;
 };
 
-/* The trace records the blocking edge (0xffff for none) or obstacle and its group.
-   The sector comes from the center line at the reported distance. */
-struct s_avoidance_trace
-{
-	real distance;
-	long sector;
-	long edge;
-	short obstacle;
-	short group;
-};
-
 // Finds the nearest blocking edge or obstacle across the width of the route. A missing start sector
 // always blocks. Unless skip_edge_checks is set, also require an upward-facing start and test the
 // center and both sides for edges. A side hit counts only if the center or the way from the hit to

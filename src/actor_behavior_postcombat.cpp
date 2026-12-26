@@ -693,7 +693,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		/* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
-		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 #pragma inline_depth()
 		if (view && view->visibility_rating == _sight_blocked_near_target && view->last_seen_time >= 0)
 		{

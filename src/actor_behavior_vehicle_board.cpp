@@ -29,8 +29,7 @@
 enum
 {
 	k_vehicle_board_states = 0x1ff0, // Alert states 4 through 9 on foot or in a vehicle.
-	k_vertical_boarding_flag = 1,
-	k_path_exclusion_mask_maximum = 0x20
+	k_vertical_boarding_flag = 1
 };
 
 #define k_boarding_abort_speed_scale 1.2f
@@ -92,7 +91,7 @@ short __stdcall actor_behavior_vehicle_board_priority(long actor_index)
 			{
 				s_prop_state_view *state = prop_node_state(node);
 
-				if (prop_view_get_from_node((s_prop_node *)node) && state->vehicle_index != NONE)
+				if (prop_view_get_from_node((s_prop_datum *)node) && state->vehicle_index != NONE)
 				{
 					s_slot_object_view *object = object_get(state->vehicle_index);
 
@@ -145,7 +144,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 	if (actor->prop_ref_index == state->boarding.prop_ref_index && state->boarding.vehicle_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_view_fields *view = vehicle_board_prop_view_get(node->view_index);
+		s_prop_view_fields *view = vehicle_board_prop_view_get(node->tracking_index);
 
 		if ((node->state >= _prop_perceived && node->state <= _prop_just_lost) ||
 			(view && view->threat_level >= _threat_recently_seen))
@@ -173,7 +172,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 					{
 						s_prop_state_view *prop_state = prop_node_state(node);
 
-						if (prop_view_get_from_node((s_prop_node *)node) && prop_state->vehicle_index != NONE)
+						if (prop_view_get_from_node((s_prop_datum *)node) && prop_state->vehicle_index != NONE)
 						{
 							s_slot_object_view *object = object_get(prop_state->vehicle_index);
 							real speed = character->maximum_boarding_speed * k_boarding_abort_speed_scale;
@@ -357,7 +356,7 @@ bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot)
 							has_path = actor_set_point_goal(actor_index, &destination, sector_index, is_detour ? NONE :
 								state->vehicle_index, false);
 					}
-					if (!has_path && (actor->is_flying || actor->path_exclusion_mask >= k_path_exclusion_mask_maximum))
+					if (!has_path && (actor->is_flying || actor->path_exclusion_mask >= k_last_path_exclusion_mask))
 						result = false;
 				}
 

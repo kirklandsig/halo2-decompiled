@@ -19,7 +19,10 @@ enum
 	_object_variant_child_bit = 26,
 	_unit_physics_active_bit = 6,
 	_unit_ride_acceleration_bit = 25,
-	_vitality_request_death_bit = 5
+	_vitality_request_death_bit = 5,
+	_vitality_request_silent_death_bit = 6, /* Suppress the normal damage reaction. */
+	k_vitality_request_death = 1 << _vitality_request_death_bit,
+	k_vitality_request_silent_death = 1 << _vitality_request_silent_death_bit
 };
 
 enum

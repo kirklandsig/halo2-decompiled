@@ -39,7 +39,7 @@ struct s_handler_object_view
 	long next_object_index; /* next sibling, or NONE */
 	long first_child_index; /* NONE if childless */
 	byte unknown014[0x19 - 0x14];
-	byte combat_restrictions;
+	byte ai_combat_flags;
 	byte unknown01a[0xaa - 0x1a];
 	byte type;
 	byte unknownab[0x134 - 0xab];

@@ -354,14 +354,14 @@ void item_update_spin(long item_index)
 	}
 }
 
-/* This trace view reads the low half of each instance and surface index. */
+/* This view reads only the low halves of the instance and surface indices in collision_result.h. */
 struct s_collision_test_result
 {
 	long type;
 	byte unknown04[0x24 - 4];
-	short surface_type_index;
+	short material_type;
 	byte unknown26[0x3c - 0x26];
-	short instance_index;
+	short geometry_instance_index;
 	byte unknown3e[0x50 - 0x3e];
 	short surface_index;
 	byte unknown52[0x58 - 0x52];
@@ -370,7 +370,7 @@ struct s_collision_test_result
 	byte unknown5a[2];
 };
 CHECK_SIZE(s_collision_test_result, 0x5c);
-CHECK_OFFSET(s_collision_test_result, instance_index, 0x3c);
+CHECK_OFFSET(s_collision_test_result, geometry_instance_index, 0x3c);
 CHECK_OFFSET(s_collision_test_result, surface_index, 0x50);
 CHECK_OFFSET(s_collision_test_result, breakable_surface_index, 0x59);
 
@@ -390,13 +390,13 @@ void __stdcall item_on_structure_loaded(long item_index)
 		vector.i = g_real_math_down3d->i * k_support_trace_depth;
 		vector.j = g_real_math_down3d->j * k_support_trace_depth;
 		vector.k = g_real_math_down3d->k * k_support_trace_depth;
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		if (collision_trace_line(k_collision_item_placement_mask, &item->object.position, &vector,
 			item->item.ignore_object_index, NONE, &collision) &&
 			(collision.type == _collision_hit_level || collision.type == _collision_hit_instance))
 		{
 			item->item.rest.surface.bsp_index = g_scenario_loaded_structure;
-			item->item.rest.surface.instance_index = collision.instance_index;
+			item->item.rest.surface.instance_index = collision.geometry_instance_index;
 			item->item.rest.surface.surface_index = collision.surface_index;
 			item->item.rest.surface.surface_flags = collision.surface_flags;
 			item->item.rest.surface.breakable_surface_index = collision.breakable_surface_index;

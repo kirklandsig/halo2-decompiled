@@ -21,7 +21,7 @@ union point3f;
 union vector3f;
 struct s_squad_starting_location;
 
-/* A temporary starting location for a spawn, laid out like s_squad_starting_location.
+/* Temporary spawns use the layout of s_squad_starting_location with a constructor and 32-bit flags.
    The constructor clears the first byte of the script name and sets unused indices to NONE. */
 struct s_actor_spawn_placement
 {
@@ -37,29 +37,31 @@ struct s_actor_spawn_placement
 			real yaw;
 			real pitch;
 		};
-		vector2f facing_angles; /* Yaw and pitch in radians. */
+		vector2f facing; /* Yaw and pitch in radians. */
 	};
-	long spawn_flags;
+	long flags;
 	short character_type_index;
-	short main_armament_index; /* Weapon palette indices of NONE defer to the squad. */
-	short backup_armament_index;
+	short primary_weapon_index; /* Weapon palette indices of NONE defer to the squad. */
+	short secondary_weapon_index;
 	byte unknown26[2];
 	short vehicle_type_index;
 	short vehicle_seat_mode;
 	short grenade_type; /* Choices start at one. Zero inherits the squad's choice. The constructor sets NONE. */
 	short creature_count;
-	long unit_variant;
+	long variant;
 	long vehicle_variant;
-	real initial_move_distance; /* Positive for an initial move straight ahead, in world units. */
+	real movement_distance; /* Positive for an initial move straight ahead, in world units. */
 	short placement_index; /* Placed vehicle the actor comes out of, or NONE. */
-	short initial_action; /* Starting movement mode. 1 requests climbing, 2 immediate flight. */
-	byte command_script_name; /* First byte of the name in the starting location. */
-	byte unknown41[0x60 - 0x41];
+	short movement_mode; /* Starting movement mode. 1 requests climbing, 2 immediate flight. */
+	byte command_script_name[32];
 	short command_script_index;
 };
 CHECK_SIZE(s_actor_spawn_placement, 0x64);
 CHECK_OFFSET(s_actor_spawn_placement, yaw, 0x14);
 CHECK_OFFSET(s_actor_spawn_placement, creature_count, 0x2e);
+CHECK_OFFSET(s_actor_spawn_placement, movement_mode, 0x3e);
+CHECK_OFFSET(s_actor_spawn_placement, command_script_name, 0x40);
+CHECK_OFFSET(s_actor_spawn_placement, command_script_index, 0x60);
 
 /* Returns the next actor within the radius and records its index and squared distance, or returns NULL
    when there is none left. The search skips clumps at least 6 units beyond the radius. */

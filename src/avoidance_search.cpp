@@ -51,7 +51,6 @@ enum
 #define k_obstacle_flag_leapable 0x100
 #define k_obstacle_flag_friendly_vehicle 0x200
 
-#define k_obstacle_collect_ignore 1
 #define k_obstacle_collect_jump 2
 #define k_obstacle_collect_smash 4
 #define k_obstacle_collect_vault 8
@@ -377,17 +376,6 @@ void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_su
 		}
 	}
 }
-
-/* What a trace along a line meets first: an edge of the sectors (edge, 0xffff for none) or an obstacle
-   (its index and group, NONE for none), and the distance and the sector it stops in. */
-struct s_avoidance_trace
-{
-	real distance;
-	long sector;
-	long edge;
-	short obstacle;
-	short group;
-};
 
 // Mark visits with a single OR. The shared setter also has a branch for clearing bits.
 static inline void avoidance_bit_set(dword *bits, long index)

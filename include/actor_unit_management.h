@@ -4,7 +4,7 @@
 #define ACTOR_UNIT_MANAGEMENT_H
 
 union point3f;
-struct s_actor_object_sample;
+struct s_actor_perception_origin;
 
 /* Try the gunner's weapon holder first, then the actor's own unit. Return NONE if neither has a weapon. */
 long __fastcall actor_find_active_weapon(long actor_index);
@@ -29,7 +29,7 @@ void __fastcall actor_neutralize_unit_controls(long unit_index);
 
 /* Sample the object's world position and forward direction, the unit's head if applicable,
    and the velocity and location of the outermost parent. */
-void __fastcall actor_sample_object_motion(long object_index, s_actor_object_sample *sample);
+void __fastcall actor_sample_object_motion(long object_index, s_actor_perception_origin *sample);
 
 /* Choose randomly among the character's least used variants. Return the model variant
    override, or zero when the character has no usable variant. */

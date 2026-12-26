@@ -4,6 +4,7 @@
 
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "damage.h"
 #include "slot_handler.h"
 #include "props.h"
 #include "ai_object_iterators.h"
@@ -39,8 +40,6 @@ enum
 #define k_swarm_scatter_completion_fraction 0.75f
 #define k_swarm_hold_distance_start_range 4.f
 #define k_swarm_hold_distance_stop_range 6.f
-#define k_combat_restriction_no_melee 1
-#define k_combat_restriction_no_firing 2
 #define k_swarm_maximum_distance_squared k_real_max
 
 // The timer runs only after the last creature clears the scatter threshold.
@@ -432,7 +431,7 @@ bool prop_ref_is_usable_body(long prop_ref_index)
 		s_object_common_datum *object = (s_object_common_datum *)object_get(prop->object_index);
 
 		if (object_body_is_depleted(object) && object->object_type == _object_kind_biped &&
-			(!(object->ai_combat_flags & k_combat_restriction_no_melee) ||
+			(!(object->ai_combat_flags & k_combat_restriction_restrict_melee) ||
 				!(object->ai_combat_flags & k_combat_restriction_no_firing)))
 		{
 			result = true;

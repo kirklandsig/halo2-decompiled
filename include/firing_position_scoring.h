@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "layout_checks.h"
+#include "actor_firing_position_request.h"
 
 /* A firing position, which starts with its point. s_firing_position_definition_view explains the flags. */
 struct s_firing_position_source_record
@@ -95,11 +96,10 @@ struct s_firing_position_search_context
 {
 	enum
 	{
-		k_maximum_exclusion_spheres = 0x20,
 		k_maximum_firing_lines = 0x20
 	};
 
-	byte type;
+	byte type; /* Low byte of the short in s_firing_position_request and s_firing_position_search. */
 	byte unknown01[3];
 	/* Repositioning distances share storage with the settings for seeking a lost target. */
 	union
@@ -146,11 +146,7 @@ struct s_firing_position_search_context
 	/* With any spheres, a position outside them all earns 10 points. Inside, the bonus falls
 	   toward zero at the center, using the smallest distance as a fraction of the sphere's radius. */
 	long sphere_count;
-	struct
-	{
-		real radius;
-		point3f center;
-	} spheres[k_maximum_exclusion_spheres];
+	s_firing_position_exclusion_sphere spheres[k_maximum_firing_position_exclusion_spheres];
 	/* Lines of fire from other actors in the group (type 0) and nonhostile players (type 1)
 	   count toward firing_line_count. Type 2 marks a line to avoid. Search preparation adds none. */
 	short line_count;

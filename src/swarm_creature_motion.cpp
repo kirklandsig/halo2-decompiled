@@ -279,6 +279,6 @@ void swarm_refresh_actor_motion(long swarm_handle)
 		actor->weapon_holder_index = NONE;
 		actor->path_location.sector_index = NONE;
 		actor->has_cached_location = false;
-		actor_sample_object_motion(swarm->first_creature_index, (s_actor_object_sample *)&actor->head_position);
+		actor_sample_object_motion(swarm->first_creature_index, (s_actor_perception_origin *)&actor->head_position);
 	}
 }

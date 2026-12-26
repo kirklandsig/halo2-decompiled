@@ -217,7 +217,7 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 		// The two bounds use separate short reads of the target's state to match the original's code.
 		if (*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
 			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
-			prop->visibility >= _detection_faint)
+			prop->visual_detection_level >= _detection_faint)
 			result = k_combat_priority;
 	}
 	return result;
@@ -285,7 +285,7 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 			next->hold.needs_new_position = true;
 			result = _behavior_hold_position;
 		}
-		else if (prop->visibility < _detection_clear &&
+		else if (prop->visual_detection_level < _detection_clear &&
 			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) ||
 				!actor_is_following_path(actor_index) || state->attack.needs_new_position))
 		{
@@ -394,7 +394,7 @@ void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *sl
 		actor->aiming_mode = _actor_aim_requested;
 		actor->aiming_direction_type = _actor_direction_target;
 		actor->wants_weapon_raised = true;
-		if (prop->visibility >= _detection_faint)
+		if (prop->visual_detection_level >= _detection_faint)
 		{
 			actor->wants_to_fire = true;
 			actor->aiming_mode = _actor_aim_to_fire;
@@ -503,7 +503,7 @@ short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f con
 		point3f base_position = *firing_position;
 
 		// Refresh the object index and header after sampling, but use the original parent link.
-		prop_sample_object_motion(target_object_index, (s_object_motion_view *)&target_motion);
+		prop_sample_object_motion(target_object_index, (s_prop_motion_sample *)&target_motion);
 		target_object_index = prop->object_index;
 		target_header = &((s_object_header_view *)g_object_headers->data)[target_object_index & 0xffff];
 		if (target_header->type == _object_kind_biped && target_object->parent_index != NONE)

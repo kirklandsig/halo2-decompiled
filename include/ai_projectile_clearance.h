@@ -6,6 +6,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+enum { k_maximum_friendly_fire_capsules = 32 };
+
 /* The thrower tests a capsule around each friendly biped. Its axis runs up from center by height
    world units. Zero height makes a sphere. */
 struct s_ai_capsule_view

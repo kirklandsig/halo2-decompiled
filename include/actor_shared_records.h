@@ -16,78 +16,11 @@
 #include "path.h"
 #include "actor_path_settings.h"
 #include "collision_queries.h"
+#include "collision_result.h"
 
-enum
-{
-	k_maximum_firing_position_exclusion_spheres = 32
-};
-
-/* The character tag sets melee ranges in world units and times in seconds.
-   The attack and leap probabilities are chances over one second. */
-struct s_character_melee_settings
-{
-	union
-	{
-		long unknown00;
-		byte flags;
-	};
-	real initiation_range;
-	real attack_probability;
-	real strike_range;
-	real pursuit_range;
-	union
-	{
-		long maximum_approach_time; /* Vehicle melee reads these bits as seconds. */
-		real maximum_pursuit_time;
-	};
-	real cooldown_time;
-	real minimum_leap_distance;
-	real maximum_leap_distance;
-	real leap_probability; /* A negative value rules out a leap even against a flying target. */
-	real launch_speed; /* World units per second. */
-	real maximum_launch_speed;
-	byte unknown30[4];
-	real leap_cooldown_time;
-	byte unknown38[4];
-	long flinch_weapon_index; /* Weapon tag to replace a non-melee primary after a flinch, or NONE. */
-};
-CHECK_OFFSET(s_character_melee_settings, strike_range, 0xc);
-CHECK_OFFSET(s_character_melee_settings, maximum_pursuit_time, 0x14);
-CHECK_OFFSET(s_character_melee_settings, launch_speed, 0x28);
-CHECK_OFFSET(s_character_melee_settings, leap_cooldown_time, 0x34);
-CHECK_OFFSET(s_character_melee_settings, flinch_weapon_index, 0x3c);
-CHECK_SIZE(s_character_melee_settings, 0x40);
-
-/* collision_trace_line needs a 0x5c-byte result. On a miss, point holds the line's end.
-   On a hit, surface_type_index holds the material type. */
-struct s_collision_test_result
-{
-	union
-	{
-		byte type_and_fraction[sizeof(long) + sizeof(real)];
-		struct
-		{
-			long type;
-			real t; /* Fraction of the traced line. */
-		};
-	};
-	point3f point;
-	byte unknown14[0x24 - 0x14];
-	short surface_type_index;
-	byte unknown26[0x5c - 0x26];
-};
-CHECK_OFFSET(s_collision_test_result, t, 4);
-CHECK_SIZE(s_collision_test_result, 0x5c);
-
-/* The firing position search penalizes candidates inside these spheres. */
-struct s_firing_position_exclusion_sphere
-{
-	real radius;
-	point3f center;
-};
-
-/* The behavior's view of s_firing_position_request. The search can reject flagged
-   positions, allow perches and give a bonus to positions with preferred flags. */
+/* Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
+   scores positions using its low byte. The search can reject flagged positions, allow perches
+   and give a bonus to positions with preferred flags. */
 struct s_firing_position_search
 {
 	short type;
@@ -122,7 +55,8 @@ inline s_scenario_script_point *scenario_script_point_get(long reference)
 {
 	s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
 
-	return &scenario->scripting_data->point_sets[(reference >> 16) & 0xffff].points[reference & 0xffff];
+	return &scenario->scripting_data->point_sets[(reference >> k_high_word_shift) & k_point_reference_mask]
+		.points[reference & k_point_reference_mask];
 }
 
 /* Use the controlled object's clearance and the actor's link penalty. Flyers start at their

@@ -135,7 +135,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 
 		// Pitch shifts the desired eye away from the point directly above the feet.
 		desired_eye = *position;
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		aim_or_backstep = unit->aim_direction;
 		{
 			vector3f up;

@@ -656,7 +656,7 @@ void __stdcall actor_behavior_vehicle_enter_control(long actor_index, s_slot *sl
 		{
 			actor->aiming_direction_type = _actor_direction_vector;
 			actor->aiming_mode = _actor_aim_while_moving;
-			actor->aiming_target.point = state->selection.entry_direction;
+			actor->aiming_target.vector = state->selection.entry_direction;
 			actor->requests_precise_facing = true;
 		}
 		else if (actor->alert_state >= k_actor_combat_alertness)
@@ -1582,7 +1582,7 @@ bool __stdcall actor_behavior_vehicle_enter_move(long actor_index, s_slot *slot,
 		return result;
 	}
 	vehicle_set_seat_reservation(selection->object_index, selection->seat_index, true);
-	selection->entry_direction = *(point3f *)&approach.direction;
+	selection->entry_direction = approach.direction;
 
 	// A sustained approach can trigger entry even before the actor faces the marker.
 	if (approach.approaching)

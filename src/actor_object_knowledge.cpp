@@ -101,7 +101,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 					*state = *source_state;
 					if (view)
 					{
-						s_prop_tracking_view *source_view = prop_view_get_from_node((s_prop_node *)source);
+						s_prop_tracking_view *source_view = prop_view_get_from_node(source);
 						if (source_view)
 							view->search_direction = source_view->search_direction;
 					}
@@ -115,7 +115,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 				// Without a report, sample the object at most once this tick.
 				s_prop_motion_sample motion;
 				s_actor_perception_origin sample;
-				prop_sample_object_motion(prop_ref->object_index, (s_object_motion_view *)&motion);
+				prop_sample_object_motion(prop_ref->object_index, &motion);
 				if (actor_get_perception_origin(actor_index, &sample, &prop_state_get_from_ref(prop_ref)->position))
 					prop_ref_update_tracking(actor_index, prop_ref_index, &sample, &motion, true);
 			}

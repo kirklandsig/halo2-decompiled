@@ -18,7 +18,8 @@ struct s_collision_location
 	short bsp_index;
 };
 
-/* A line query fills this record. Only a hit supplies a plane and material. A closer hit in
+/* Items read half indices in items.cpp. Projectiles use s_location and a separate normal in projectiles.cpp.
+   A line query fills this record. Only a hit supplies a plane and material. A closer hit in
    a cluster can shorten the segment without changing the last level leaf recorded. */
 struct s_collision_test_result
 {
@@ -53,6 +54,7 @@ struct s_collision_test_result
 CHECK_SIZE(s_collision_location, 0x8);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 CHECK_OFFSET(s_collision_test_result, type, 0x0);
+CHECK_OFFSET(s_collision_test_result, t, 4);
 CHECK_OFFSET(s_collision_test_result, point, 0x8);
 CHECK_OFFSET(s_collision_test_result, material_type, 0x24);
 CHECK_OFFSET(s_collision_test_result, plane.n, 0x28);

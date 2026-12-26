@@ -30,8 +30,7 @@
 enum
 {
 	_travel_strafe = 0,
-	_travel_forward = 1,
-	k_obstacle_collect_ignore = 1 // Apply the path's maximum ignore priority.
+	_travel_forward = 1
 };
 
 #define k_jump_traction_threshold 0.7f
@@ -85,7 +84,7 @@ void actor_vehicle_turn_toward(long actor_index, long object_index, real yaw_off
 
 	// Limit the change from the heading command at the start of this tick.
 	yaw_offset = desired_yaw - actor->previous_yaw;
-	yaw_limit = k_turn_two_pi;
+	yaw_limit = k_radians_per_turn;
 	if (limits->maximum_yaw_change > 0.0f)
 		yaw_limit = limits->maximum_yaw_change * k_radians_per_degree;
 	if (-yaw_limit > yaw_offset)

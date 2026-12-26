@@ -13,6 +13,15 @@ enum { k_maximum_firing_position_candidates = 0x200 };
 
 struct s_object_marker;
 
+enum { k_maximum_firing_position_exclusion_spheres = 32 };
+
+/* The firing position search penalizes candidates inside these spheres. */
+struct s_firing_position_exclusion_sphere
+{
+	real radius;
+	point3f center;
+};
+
 /* One entry in the search's list. The scorer reads the same bytes as s_firing_position_candidate
    in firing_position_scoring.h. */
 struct s_firing_position_candidate_view
@@ -33,15 +42,19 @@ struct s_firing_position_candidate_view
 	real target_distance_squared;
 	byte directions_and_scores[0x5c - 0x34];
 	short cover_side; /* 0 for no cover, 1 for right, 2 for left, 3 for center. */
-	byte cover_geometry[0x78 - 0x5e];
+	byte unknown5e[2];
+	point3f cover_point;
+	vector3f cover_normal;
 };
 CHECK_SIZE(s_firing_position_candidate_view, 0x78);
 CHECK_OFFSET(s_firing_position_candidate_view, reference, 4);
 CHECK_OFFSET(s_firing_position_candidate_view, visibility_rating, 8);
 CHECK_OFFSET(s_firing_position_candidate_view, cover_side, 0x5c);
+CHECK_OFFSET(s_firing_position_candidate_view, cover_point, 0x60);
+CHECK_OFFSET(s_firing_position_candidate_view, cover_normal, 0x6c);
 
 /* The behavior supplies the search rules. Preparation adds the target and route data in place.
-   s_firing_position_search and s_firing_position_search_context cover the same storage. */
+   Behaviors use s_firing_position_search. The scorer reads just the low byte of type in s_firing_position_search_context. */
 struct s_firing_position_request
 {
 	short type; /* Selects the scoring rules, from combat through the return after a search. */

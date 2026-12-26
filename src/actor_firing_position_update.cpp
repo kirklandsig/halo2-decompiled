@@ -97,7 +97,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 						else
 						{
 							/* Without a path, search again if the target approaches or tracking is missing. */
-							s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
+							s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)prop);
 							if (!target_view || target_view->is_approaching)
 								should_reposition = true;
 						}
@@ -122,7 +122,7 @@ bool __stdcall actor_behavior_ranged_attack_move(long actor_index, s_slot *slot)
 		}
 
 		/* Low visibility can clear the movement goal even when no new search is due. */
-		if (!actor->has_reached_firing_position && prop->visibility < _detection_clear)
+		if (!actor->has_reached_firing_position && prop->visual_detection_level < _detection_clear)
 			actor_reset_movement_goal(actor_index);
 		if (should_reposition)
 		{

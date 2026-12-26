@@ -209,10 +209,6 @@ enum
 {
 	_object_skip_physics_on_detach_bit = 7,
 	_object_force_open_bit = 10,
-	_unit_restrict_melee_bit = 0,
-	_unit_forbids_fire_bit = 1,
-	_object_request_kill_bit = 5,
-	_object_kill_without_reaction_bit = 6,
 	_object_cannot_die_bit = 14,
 	_unit_controlled_bit = 1,
 	_unit_alternate_camera_bit = 17,
@@ -3780,7 +3776,7 @@ void __stdcall hs_unit_request_kill(short function_index, long thread_index, boo
 		{
 			s_object_common_datum *unit = (s_object_common_datum *)object_get(unit_index);
 			word *flags = &unit->vitality_flags_word;
-			SET_FLAG(*flags, (long)_object_request_kill_bit, true);
+			SET_FLAG(*flags, (long)_vitality_request_death_bit, true);
 			object_wake_with_parents(unit_index);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -3806,7 +3802,7 @@ void __stdcall hs_unit_kill_without_reaction(short function_index, long thread_i
 		{
 			s_object_common_datum *unit = (s_object_common_datum *)object_get(unit_index);
 			word *flags = &unit->vitality_flags_word;
-			SET_FLAG(*flags, (long)_object_kill_without_reaction_bit, true);
+			SET_FLAG(*flags, (long)_vitality_request_silent_death_bit, true);
 			object_wake_with_parents(unit_index);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -10852,7 +10848,7 @@ void __stdcall hs_biped_request_ragdoll_death(short function_index, long thread_
 			if (object)
 			{
 				word *flags = &object->vitality_flags_word;
-				*flags |= FLAG((long)_object_kill_without_reaction_bit);
+				*flags |= FLAG((long)_vitality_request_silent_death_bit);
 				((s_unit *)object)->hit_on_lethal_region = true;
 				object_wake_with_parents(unit_index);
 			}

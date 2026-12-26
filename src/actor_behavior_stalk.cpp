@@ -130,7 +130,7 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 	else if (actor->clump_index != NONE && node)
 	{
 		target = prop_node_get(prop_ref_index);
-		if (target->visibility >= _detection_clear)
+		if (target->visual_detection_level >= _detection_clear)
 			priority = k_stalk_priority;
 	}
 	// Check speed and attention on the proposed target, but reachability on the current one.

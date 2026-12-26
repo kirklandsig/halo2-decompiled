@@ -26,8 +26,8 @@ enum e_prop_threat_level
 	k_prop_threat_level_count
 };
 
-struct s_object_motion_view;
-struct s_perception_origin_view;
+struct s_prop_motion_sample;
+struct s_actor_perception_origin;
 union point3f;
 struct s_location;
 union vector3f;
@@ -36,7 +36,7 @@ struct s_prop_datum;
 
 /* Gets the sight point (the head of a unit or creature) and the center of an object, and the location and
    velocity of its outermost parent. */
-void __fastcall prop_sample_object_motion(long object_index, s_object_motion_view *result);
+void __fastcall prop_sample_object_motion(long object_index, s_prop_motion_sample *result);
 
 /* Score enemies and enemy bodies by range, awareness and relative strength.
    Ignored, unnoticed or nonhostile props score zero. */
@@ -45,7 +45,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index);
 /* Return 0 for silence, 2 for audible sounds of types 1 and 2, or 3 for higher audible types.
    Type zero is silent. Both clusters must be known. Restricted perception reduces the hearing range. */
 short __fastcall actor_rate_audibility(
-	long actor_index, s_perception_origin_view const *origin, point3f const *point,
+	long actor_index, s_actor_perception_origin const *origin, point3f const *point,
 	s_location const *location, short sound_type, short perception_mode);
 
 /* Rate sight from 0 (unseen) to 1 (faint), 2 (clear) or 3 (clear within 6 units).

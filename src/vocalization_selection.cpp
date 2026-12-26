@@ -616,16 +616,6 @@ struct s_path_sector_tables_view
 	s_pair_table *table;
 };
 
-struct s_pathfinding_object
-{
-	byte unknown00[0xaa];
-	byte type;
-	byte unknownab[0x130 - 0xab];
-	short scenery_pathfinding_index;
-	byte unknown132[0x1d4 - 0x132];
-	short machine_pathfinding_index;
-};
-
 /* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
 struct s_output_entry
 {
@@ -1629,6 +1619,7 @@ void path_point_vector_from_world(point3f const *start, s_path_node_position con
 // @retail 0x210280
 void path_rebuild_node_bindings(void)
 {
+	// As in the original, a larger combined placement count makes the loop below read past objects.
 	long objects[k_path_placed_object_limit];
 	long count = path_collect_placed_objects((s_path_object_counts *)g_scenario, objects, k_path_placed_object_limit);
 	s_pair_table *table = NULL;
@@ -1728,7 +1719,7 @@ real vocalization_get_player_weight(long object_index)
 							weight = (pin_real(dot + 1.0f, 0.0f, 1.0f) + 1.0f) * weight * k_reduced_player_bonus;
 						}
 						long reference_index = actor_resolve_object_prop(unit_index, object->actor_index, false);
-						if (reference_index != NONE && (signed char)prop_node_get(reference_index)->visibility < 1)
+						if (reference_index != NONE && (signed char)prop_node_get(reference_index)->visual_detection_level < 1)
 							weight *= k_reduced_player_bonus;
 					}
 					result = weight * k_player_weight_range + k_minimum_player_weight;

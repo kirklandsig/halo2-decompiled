@@ -58,6 +58,7 @@
 #include "command_scripts.h"
 #include "ai_team_sides.h"
 #include "object_datum.h"
+#include "damage.h"
 #include "bitstream_vectors.h"
 
 enum
@@ -192,21 +193,10 @@ enum
 #define ASSESSMENT_FIELD(base, type, member) (*(type *)((base) + offsetof(s_actor_view, member)))
 #define WEAPON_RANGE(settings, member) (*(real *)((settings) + offsetof(s_character_weapon_settings, member)))
 
-/* Other actors look at point, which can differ from the object center. */
-struct s_object_motion_view
-{
-	point3f point;
-	point3f center;
-	byte unknown18[0xc];
-	long leaf_index;
-	long cluster_and_bsp;
-	vector3f velocity;
-};
-
 // Gets the sight point (the head of a unit or creature) and the center of an object, and the location and
 // velocity of its outermost parent.
 // @retail 0x2640c0
-void prop_sample_object_motion(long object_index, s_object_motion_view *result)
+void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 {
 	long const *object_reference = &object_index;
 	s_slot_object_view *object = object_get(object_index);
@@ -214,7 +204,7 @@ void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 	for (long index = object_index; index != NONE; index = object_get(index)->parent_index)
 		root_index = index;
 	s_slot_object_view *root = object_get(root_index);
-	object_get_world_position(object_index, &result->center);
+	object_get_world_position(object_index, &result->position);
 	result->velocity = root->velocity;
 	result->leaf_index = ((s_object_common_datum *)root)->leaf_index;
 	result->cluster_and_bsp = ((s_object_common_datum *)root)->cluster_and_bsp;
@@ -222,12 +212,12 @@ void prop_sample_object_motion(long object_index, s_object_motion_view *result)
 	{
 		s_object_marker marker;
 		object_find_markers(*object_reference, _marker_head, &marker, 1, false);
-		result->point = marker.matrix.position;
+		result->sight_point = marker.matrix.position;
 	}
 	else if (object->type == _object_kind_creature)
-		creature_get_head_position(*object_reference, &result->point);
+		creature_get_head_position(*object_reference, &result->sight_point);
 	else
-		result->point = result->center;
+		result->sight_point = result->position;
 }
 
 // Call out a repeated attacker once, while there are other enemies to choose from.
@@ -243,7 +233,7 @@ void actor_call_out_attacker(long actor_index)
 		long object_index = actor->unit_index;
 		if (object_index != NONE && actor->hostile_prop_count >= k_callout_enemy_count)
 		{
-			s_prop_node *node = (s_prop_node *)prop_ref_get(index);
+			s_prop_datum *node = prop_ref_get(index);
 			s_ai_prop *prop = prop_get(node->prop_index);
 			if (!prop->was_attacker_announced && prop->is_hostile && prop->damage_dealt >= k_attacker_callout_damage)
 			{
@@ -302,9 +292,9 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 	else if (!actor_can_fire(*actor_reference))
 	{
 		real attack_distance = 0.0f;
-		s_character_melee_range *settings = (s_character_melee_range *)actor_get_character_melee_settings(actor_index);
+		s_character_melee_settings *settings = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 		if (settings)
-			attack_distance = settings->attack_start_distance;
+			attack_distance = settings->initiation_range;
 		if (node->distance < k_point_blank_range && !(node->state == _prop_remembered && view && view->is_last_position_checked))
 			range_score = k_same_vehicle_or_melee_score;
 		else if (state->vehicle_index != NONE)
@@ -396,20 +386,11 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 	return ((real)(range_score + state_score) + (real)priority_bonus + rider_bonus) + distance_bonus + strength_bonus + current_bonus;
 }
 
-/* The listener uses this position, facing and cluster to judge a sound. */
-struct s_perception_origin_view
-{
-	point3f point;
-	byte unknown0c[0xc];
-	vector3f direction;
-	s_location location;
-};
-
 // Returns 0 for an inaudible sound, 3 for an audible type of 3 or higher and 2 for other audible sounds.
 // Type 0 is silent. Types 1 through 4 use 45%, 100%, 70% and 20% of hearing range, respectively.
 // Sounds behind the actor, activity modes 1 and 3, poor visibility and modes other than 0 or 1 cut range.
 // @retail 0x263ed0
-short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
+short actor_rate_audibility(long actor_index, s_actor_perception_origin const *origin, point3f const *point,
 	s_location const *location, short sound_type, short perception_mode)
 {
 	short const *type_reference = &sound_type;
@@ -420,10 +401,10 @@ short actor_rate_audibility(long actor_index, s_perception_origin_view const *or
 	if (settings && sound_type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
 	{
 		vector3f delta;
-		vector3d_from_points3d(&origin->point, point, &delta);
+		vector3d_from_points3d(&origin->sight_point, point, &delta);
 		real range = settings->hearing_range;
 		real distance_squared = length_sq3f(&delta);
-		if (dot3f(&origin->direction, &delta) < 0.0f)
+		if (dot3f(&origin->forward, &delta) < 0.0f)
 			range *= k_sound_behind_scale;
 		if (actor->activity_mode == _activity_intermediate)
 			range *= k_intermediate_hearing_scale;
@@ -814,9 +795,9 @@ PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_re
 {
 	s_prop_node_view *node = prop_node_get(prop_ref_index);
 	s_prop_tracking_view *result = NULL;
-	if (node->view_index != NONE)
+	if (node->tracking_index != NONE)
 	{
-		byte *base = g_prop_trackings->data + (node->view_index & 0xffff) * sizeof(s_prop_tracking);
+		byte *base = g_prop_trackings->data + (node->tracking_index & 0xffff) * sizeof(s_prop_tracking);
 		if (base)
 			result = &((s_prop_tracking *)base)->view;
 	}
@@ -925,30 +906,11 @@ short prop_update_threat_level(s_prop_datum *node)
 	return (short)result;
 }
 
-struct s_actor_prop_iterator
-{
-	long index;
-	long next;
-};
-
-PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_actor_prop_iterator *iterator)
-{
-	s_prop_node_view *node = NULL;
-	long index = iterator->next;
-	if (index != NONE)
-	{
-		node = prop_node_get(index);
-		iterator->index = index;
-		iterator->next = node->next_index;
-	}
-	return node;
-}
-
 // Recalculates the target score for every prop the actor tracks.
 // @retail 0x265cb0
 void actor_refresh_target_scores(long actor_index)
 {
-	s_actor_prop_iterator iterator;
+	s_iterator iterator;
 	iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	s_prop_node_view *node;
 	while ((node = actor_next_prop(&iterator)) != NULL)
@@ -963,7 +925,7 @@ void actor_refresh_target_scores(long actor_index)
 // @retail 0x265bb0
 void actor_clear_recent_attacker_flags(long actor_index)
 {
-	s_actor_prop_iterator iterator;
+	s_iterator iterator;
 	iterator.next = actor_get(actor_index)->first_prop_ref_index;
 	s_prop_node_view *node;
 	while ((node = actor_next_prop(&iterator)) != NULL)
@@ -1464,7 +1426,7 @@ void prop_update_enemy_attention(s_prop_tracking_view *view, s_prop_node_view co
 	real attention = 1.0f;
 	if (!view->is_recent_attacker)
 	{
-		if ((*node_reference)->visibility < _detection_clear || view->facing_category == _facing_away)
+		if ((*node_reference)->visual_detection_level < _detection_clear || view->facing_category == _facing_away)
 			attention = 0.0f;
 		else if (view->facing_category == _facing_sideways)
 			attention = k_sideways_attention;
@@ -1535,55 +1497,26 @@ void prop_ref_tick_timers(s_prop_datum *node)
 	}
 }
 
-/* The object stores damage responses in a list of eight-byte entries. */
-struct s_object_region_damage_view
-{
-	byte unknown00[0x10a];
-	word unknown10a_0 : 2;
-	word body_depleted : 1;
-	word unknown10a_3 : 13;
-	byte unknown10c[0x120 - 0x10c];
-	short response_bytes;
-	short responses_offset;
-};
-
-struct s_object_region_damage_entry
-{
-	byte unknown00[4];
-	union
-	{
-		word packed_ticks;
-		struct
-		{
-			word unknown04_0 : 3;
-			word remaining_ticks : 13;
-		};
-	};
-	byte unknown06[2];
-};
-
-CHECK_SIZE(s_object_region_damage_entry, 8);
-
 // Returns the first pending region response on a destroyed object and optionally its remaining ticks.
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {
-	s_object_region_damage_view *object = (s_object_region_damage_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 	bool result = false;
 	short remaining_ticks = NONE;
 	if (TEST_FIELD_BIT(object->body_depleted))
 	{
-		long count = (dword)(long)object->response_bytes / sizeof(s_object_region_damage_entry);
-		s_object_region_damage_entry *responses = (s_object_region_damage_entry *)((byte *)object + object->responses_offset);
+		long count = (dword)(long)object->region_flags_size / sizeof(s_object_region_state);
+		s_object_region_state *responses = (s_object_region_state *)((byte *)object + object->region_flags_offset);
 		remaining_ticks = k_maximum_prop_ticks;
 		for (short i = 0; i < count; i++)
 		{
-			s_object_region_damage_entry *response = &responses[i];
-			if ((response->packed_ticks & k_region_response_tick_mask) > 0)
+			s_object_region_state *response = &responses[i];
+			if ((response->pending & k_region_response_tick_mask) > 0)
 			{
-				if (response->remaining_ticks < (word)remaining_ticks)
+				if (response->pending_ticks < (word)remaining_ticks)
 				{
-					remaining_ticks = response->packed_ticks >> k_region_response_tick_shift;
+					remaining_ticks = response->pending >> k_region_response_tick_shift;
 					result = true;
 				}
 				break;
@@ -1780,7 +1713,7 @@ void actor_assess_combat_situation(long actor_index)
 	{
 		s_prop_datum *node = entry;
 		long index = iterator.index;
-		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 		s_actor_object_observation *state = prop_state_get_from_ref(node);
 		s_ai_prop *prop = prop_get(node->prop_index);
 		if (node->state >= _prop_perceived)
@@ -2009,7 +1942,7 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
 {
 	s_actor_view *actor = actor_get(actor_index);
 	if (*(byte *)&actor->is_swarm && actor->swarm_index != NONE)
-		return swarm_sample_nearest_creature(actor->swarm_index, point, (s_actor_object_sample *)sample);
+		return swarm_sample_nearest_creature(actor->swarm_index, point, sample);
 	memcpy(sample, (byte *)actor + offsetof(s_actor_view, head_position), sizeof(*sample));
 	return true;
 }

@@ -176,7 +176,8 @@ CHECK_SIZE(s_cs_state, 0x24);
 CHECK_OFFSET(s_cs_state, order_result, 0x4);
 
 /* One entry in g_actors. The squad code uses s_actor_datum in squads.h for the squad links
-   and packed status flags. Times are game ticks. NONE means the actor has no such reference. */
+   and packed status flags. Path following uses s_actor_moving to step between route points.
+   Times are game ticks. NONE means the actor has no such reference. */
 struct s_actor_view
 {
 	short salt;

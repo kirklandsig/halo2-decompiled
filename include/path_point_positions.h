@@ -15,6 +15,12 @@ struct s_path_node_position
 	short output_index;
 };
 
+enum
+{
+	k_high_word_shift = 16,
+	k_point_reference_mask = 0xffff
+};
+
 /* A point in a scenario point set. A script reference holds the set index in the high word
    and the point index in the low word. */
 struct s_scenario_script_point

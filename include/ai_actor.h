@@ -16,7 +16,7 @@ struct s_ai_object
 {
 	long definition_index;
 	byte unknown004[0x19 - 0x4];
-	byte attack_restrictions; /* Damage can restrict melee with bit 0 and block firing with bit 1. */
+	byte ai_combat_flags; /* Damage can restrict melee with bit 0 and block firing with bit 1. */
 	byte unknown01a[0x30 - 0x1a];
 	point3f position; /* Center of the object's bounding sphere. */
 	byte unknown03c[0x88 - 0x3c];
@@ -58,7 +58,7 @@ struct s_slot_type_bits
 
 inline s_ai_object *ai_object_get(long object_index)
 {
-	return ((s_ai_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	return ((s_ai_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].object;
 }
 
 #endif

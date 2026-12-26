@@ -82,8 +82,6 @@ enum
 {
 	k_ai_location_squad_mask = 0x3fff,
 	k_ai_type_low_bits = 3,
-	k_high_word_shift = 16,
-	k_point_reference_mask = 0xffff,
 	k_start_inactive_bit = 10,
 	k_death_protection_flag = 0x4000,
 	k_alliance_incident_limit = 5
@@ -1167,19 +1165,20 @@ struct s_vehicle_load_candidate
 };
 CHECK_SIZE(s_vehicle_load_candidate, 0xc);
 
-// State passed to the vehicle entry behavior.
+// The loader sets individual bits of s_vehicle_entry_slot. Unlike s_cs_slot_4c in command_scripts.cpp,
+// it skips the range check during the approach.
 struct s_vehicle_enter_slot
 {
 	short type;
 	byte unknown02[0x1c - 0x2];
-	long vehicle_index;
+	long object_index;
 	short seat_index;
 	byte requires_reach_check : 1;
 	byte unknown22_1 : 2;
 	byte can_change_seats : 1;
 	byte unknown22_4 : 1;
 	byte has_vehicle_target : 1;
-	byte is_entry_forced : 1;
+	byte is_scripted : 1;
 	byte unknown22_7 : 1;
 	byte unknown23[0x28 - 0x23];
 	real near_radius;
@@ -1188,7 +1187,7 @@ struct s_vehicle_enter_slot
 };
 
 CHECK_SIZE(s_vehicle_enter_slot, sizeof(s_slot));
-CHECK_OFFSET(s_vehicle_enter_slot, vehicle_index, 0x1c);
+CHECK_OFFSET(s_vehicle_enter_slot, object_index, 0x1c);
 CHECK_OFFSET(s_vehicle_enter_slot, near_radius, 0x28);
 
 // Return the first seat that can steer this vehicle, or NONE.
@@ -1338,11 +1337,11 @@ void ai_load_vehicle(long ai_index, long vehicle_index, long filter_range, bool 
 						walk.slot.seat_index = seat->seat_index;
 						walk.slot.near_radius = k_real_max;
 						walk.slot.far_radius = k_real_max;
-						walk.slot.vehicle_index = seat->object_index;
+						walk.slot.object_index = seat->object_index;
 						walk.slot.requires_reach_check = false;
 						walk.slot.can_change_seats = false;
 						walk.slot.has_vehicle_target = true;
-						walk.slot.is_entry_forced = true;
+						walk.slot.is_scripted = true;
 						success = actor_behavior_start_at_level(candidate->actor_index, _behavior_vehicle_enter,
 							(s_slot *)&walk.slot, k_vehicle_entry_level);
 					}
@@ -2764,11 +2763,11 @@ short __stdcall ai_board_squad_vehicles(long ai_index)
 			walk.enter_slot.seat_index = target_seat_index;
 			walk.enter_slot.near_radius = k_real_max;
 			walk.enter_slot.far_radius = k_real_max;
-			walk.enter_slot.vehicle_index = target_object_index;
+			walk.enter_slot.object_index = target_object_index;
 			walk.enter_slot.requires_reach_check = false;
 			walk.enter_slot.can_change_seats = false;
 			walk.enter_slot.has_vehicle_target = true;
-			walk.enter_slot.is_entry_forced = true;
+			walk.enter_slot.is_scripted = true;
 			if (actor_behavior_start_at_level(nearest_actor_index, _behavior_vehicle_enter,
 				(s_slot *)&walk.enter_slot, k_vehicle_entry_level))
 			{

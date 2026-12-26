@@ -90,8 +90,8 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		if (candidate.cover_side != 0 &&
 			position_definition->sector_index != NONE && position_definition->sector_index != k_invalid_sector_index)
 		{
-			has_pose_goal = actor_set_cover_pose_goal((s_actor_cover_pose const *)&candidate, actor_index, chosen_position,
-				(s_actor_cover_marker const *)usable_markers, true, &state->point, &state->cover_facing,
+			has_pose_goal = actor_set_cover_pose_goal(&candidate, actor_index, chosen_position,
+				usable_markers, true, &state->point, &state->cover_facing,
 				&state->cover_pose_type, &has_usable_pose);
 			if (has_pose_goal)
 			{

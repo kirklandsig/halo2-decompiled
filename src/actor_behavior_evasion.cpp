@@ -484,7 +484,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 		long target_prop_ref_index = actor->prop_ref_index;
 		s_prop_node_view *target = prop_node_get(target_prop_ref_index);
 		real pressure_threshold = settings->minimum_pressure;
-		if (target_prop_ref_index != NONE && target->visibility >= _detection_faint &&
+		if (target_prop_ref_index != NONE && target->visual_detection_level >= _detection_faint &&
 			!actor->entering_player_firing_line && !actor->in_player_firing_line &&
 			(pressure_threshold > g_math_real_zero && actor->smoothed_threat > pressure_threshold ||
 				settings->proximity_threshold > target->distance))

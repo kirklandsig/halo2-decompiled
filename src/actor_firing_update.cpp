@@ -322,7 +322,7 @@ void __stdcall actor_update_weapon_fire(long actor_index)
 					long prop_ref_index = actor->target.target_prop_ref_index;
 					s_prop_datum *prop = prop_ref_get(prop_ref_index);
 					s_actor_object_observation *target_state = prop_state_get_from_ref(prop);
-					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_node *)prop);
+					s_prop_tracking_view *target_view = prop_view_get_from_node((s_prop_datum *)prop);
 
 					actor->target_distance = prop->distance;
 					actor_get_prop_aim_point(actor_index, prop_ref_index, &aim_position, &actor->aim_position);

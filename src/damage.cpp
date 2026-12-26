@@ -118,8 +118,6 @@ enum
 
 enum
 {
-	_restrict_melee_bit = 0,
-	_block_firing_bit = 1,
 	_combat_restriction_2_bit = 2,
 	_drop_both_weapons_bit = 3,
 	_vehicle_damage_0_bit = 0,
@@ -2447,9 +2445,9 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 
 	// Copy the combat restrictions and carry the stage selection into later tests.
 	if (permutation->flags & k_damage_stage_restrict_melee)
-		byte_flags_set(&object->ai_combat_flags, _restrict_melee_bit, true);
+		byte_flags_set(&object->ai_combat_flags, _unit_restrict_melee_bit, true);
 	if (permutation->flags & k_damage_stage_block_firing)
-		byte_flags_set(&object->ai_combat_flags, _block_firing_bit, true);
+		byte_flags_set(&object->ai_combat_flags, _unit_forbids_fire_bit, true);
 	if (permutation->flags & k_damage_stage_combat_restriction_2)
 		byte_flags_set(&object->ai_combat_flags, _combat_restriction_2_bit, true);
 	if (permutation->flags & k_damage_stage_drop_both_weapons)

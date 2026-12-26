@@ -9,6 +9,8 @@
 
 enum { k_obstacle_list_capacity = 64 };
 
+#define k_obstacle_collect_ignore 1 /* Apply the path's maximum ignore priority. */
+
 /* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the attractor.
    A retry can reassign bit 0 to destructible objects (bit 3) in one group. Bit 1 marks overlap with
    the goal. Bits 4 through 8 allow smashing, jumping over, vaulting, climbing and leaping onto the

@@ -760,7 +760,7 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 			prop_ref_index = actor->prop_ref_index;
 		if (prop_ref_index != NONE)
 		{
-			s_prop_node *node = (s_prop_node *)prop_node_get(prop_ref_index);
+			s_prop_datum *node = (s_prop_datum *)prop_node_get(prop_ref_index);
 			s_actor_object_observation *state = prop_state_get_from_ref(node);
 #pragma inline_depth(0)
 			s_prop_tracking_view *tracking = prop_view_get_from_node(node);
@@ -884,9 +884,9 @@ weapon_done:
 		if (avoids_firing_lines)
 		{
 			s_iterator iterator;
-			s_prop_node *node;
+			s_prop_datum *node;
 			actor_prop_iterator_begin(actor_index, &iterator);
-			while (context->line_count < k_maximum_firing_lines && (node = (s_prop_node *)actor_advance_contact_walk(&iterator)) != NULL)
+			while (context->line_count < k_maximum_firing_lines && (node = actor_advance_contact_walk(&iterator)) != NULL)
 			{
 				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				s_ai_prop *prop = prop_get(node->prop_index);

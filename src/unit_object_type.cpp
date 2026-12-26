@@ -214,8 +214,7 @@ enum
 	_object_placement_hidden_bit = 7,
 	_unit_uncapped_toss_bit = 1,
 	k_machine_open_on_melee = 0x20,
-	k_unit_body_depleted = 4,
-	k_vitality_request_death = 1 << _vitality_request_death_bit
+	k_unit_body_depleted = 4
 };
 
 enum

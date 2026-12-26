@@ -453,7 +453,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->aiming_target.vector = state->facing;
 				actor->requests_precise_facing = true;
 			}
-			else if (node->visibility >= k_visible_target ||
+			else if (node->visual_detection_level >= k_visible_target ||
 				k_fire_after_sighting_seconds >
 					(g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick)
 			{
@@ -505,7 +505,7 @@ bool actor_cover_is_exposed(long actor_index, s_prop_node_view *prop)
 		if (k_perch_exposure_distance > prop->distance)
 			result = true;
 	}
-	else if (prop->visibility >= k_visible_target)
+	else if (prop->visual_detection_level >= k_visible_target)
 	{
 		result = true;
 	}
@@ -932,7 +932,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 // to it.
 // @retail 0x1ac9e0
 bool actor_move_to_cover_position(long actor_index, s_reference reference, s_firing_position_candidate_view const *candidate,
-	byte *scratch, bool path_found, long previous_owner_index, s_actor_cover_marker const *markers, s_actor_cover_state *destination)
+	byte *scratch, bool path_found, long previous_owner_index, s_object_marker const *markers, s_actor_cover_state *destination)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
@@ -945,7 +945,7 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 		firing_position->sector_index != NONE &&
 		firing_position->sector_index != k_invalid_sector_index)
 	{
-		result = actor_set_cover_pose_goal((s_actor_cover_pose const *)candidate, actor_index, reference,
+		result = actor_set_cover_pose_goal(candidate, actor_index, reference,
 			markers, false, &destination->point, &destination->facing, &destination->signed_pose_type, &pose_available);
 		if (result)
 		{
@@ -1055,7 +1055,7 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	}
 	else
 		result = actor_move_to_cover_position(actor_index, reference, &workspace.candidate,
-			scratch, path_found, previous_owner_index, (s_actor_cover_marker const *)cover_markers, state);
+			scratch, path_found, previous_owner_index, cover_markers, state);
 	ai_scratch_buffer_release(scratch);
 	return result;
 }

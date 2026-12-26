@@ -9,6 +9,15 @@ struct s_path_node_position;
 union point3f;
 union vector3f;
 
+enum { k_flight_group_mask_words = 2 };
+
+enum e_flight_point_access
+{
+	_flight_point_access_untested = 0,
+	_flight_point_access_clear = 1,
+	_flight_point_access_blocked = 2
+};
+
 /* One point in a firing position search, indexed within its flight group. */
 struct s_flight_point_candidate
 {

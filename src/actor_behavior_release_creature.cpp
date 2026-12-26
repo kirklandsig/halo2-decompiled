@@ -4,17 +4,12 @@
 
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "damage.h"
 #include "actor_behavior.h"
 #include "actor_path_maneuvers.h"
 #include "ai_object_iterators.h"
 #include "actor_behavior_release_creature.h"
 #include "actor_behavior_release_creature_spawn.h"
-
-enum
-{
-	k_combat_restriction_no_melee = 1,
-	k_combat_restriction_no_firing = 2
-};
 
 #define k_minimum_release_delay_seconds 2.f
 
@@ -57,8 +52,8 @@ short __stdcall actor_behavior_release_creature_priority(long actor_index)
 		s_handler_object_view *object = handler_object_get(actor->unit_index);
 
 		if (header->type == _object_kind_biped &&
-			(object->combat_restrictions & k_combat_restriction_no_melee) &&
-			(object->combat_restrictions & k_combat_restriction_no_firing))
+			(object->ai_combat_flags & k_combat_restriction_restrict_melee) &&
+			(object->ai_combat_flags & k_combat_restriction_no_firing))
 		{
 			result = k_actor_priority_high;
 		}

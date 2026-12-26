@@ -30,6 +30,7 @@
 #include "actor_object_knowledge.h"
 #include "ai_dialogue_requests.h"
 #include "actor_props.h"
+#include "actor_movement.h"
 #include "string_handles.h"
 #include "render_light_setup.h"
 #include "simulation_entity_create.h"
@@ -64,7 +65,6 @@ enum
 	k_full_hearing_modifier = 14,
 	k_full_volume = 2,
 	k_target_callout_alertness = 6,
-	k_steering_ignores_facing = 4,
 	k_close_enemy_surprise = 3,
 	k_attacker_surprise = 5,
 	k_squad_saw_player_flag = 8,
@@ -235,7 +235,7 @@ void prop_announce_allegiance_change(long prop_ref_index, long actor_index)
 
 		if (!prop_state_get_from_ref(datum)->has_depleted_body && prop->has_been_friendly && prop->is_allegiance_announcement_pending)
 		{
-			s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)datum);
+			s_prop_tracking_view *view = prop_view_get_from_node(datum);
 			real range;
 
 			if (prop->is_hostile)
@@ -771,7 +771,7 @@ s_prop_tracking_view *prop_view_get_by_index(long prop_ref_index)
 
 // Returns the tracking view linked from a prop node or null when the node is untracked.
 // @retail 0x25d740
-s_prop_tracking_view *prop_view_get_from_node(s_prop_node *node)
+s_prop_tracking_view *prop_view_get_from_node(s_prop_datum *node)
 {
 	s_prop_tracking_view *result = NULL;
 	if (node->tracking_index != NONE)
@@ -1280,7 +1280,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[source->tag_index & 0xffff].bytes;
 			short sound_type = g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_full_hearing_modifier] ?
 				k_full_volume : definition->unit.constant_sound_volume;
-			result = actor_rate_audibility(listener_index, (s_perception_origin_view const *)origin, (point3f const *)point, location, sound_type, perception_mode);
+			result = actor_rate_audibility(listener_index, (s_actor_perception_origin const *)origin, (point3f const *)point, location, sound_type, perception_mode);
 		}
 	}
 	return result;
@@ -1312,7 +1312,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 	else
 	{
 		bool use_facing = true;
-		if (actor_get(actor_index)->steering_mode == k_steering_ignores_facing ||
+		if (actor_get(actor_index)->steering_mode == _actor_steer_forward_flight ||
 			actor_get(actor_index)->behavior_class == _behavior_class_mounted_weapon ||
 			(!is_enemy && datum->type != _prop_projectile) ||
 			(datum->state >= _prop_perceived && datum->state <= _prop_just_lost) || actor_get(actor_index)->is_close_approach_enabled)
@@ -1397,7 +1397,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 		// Take a fresh sample only when the caller did not supply one.
 		if (!motion)
 		{
-			prop_sample_object_motion(object_index, (s_object_motion_view *)&sample.motion_sample);
+			prop_sample_object_motion(object_index, &sample.motion_sample);
 			motion = &sample.motion_sample;
 		}
 		state->sight_point = motion->sight_point;
@@ -1430,6 +1430,7 @@ bool prop_state_update_from_object(s_actor_object_observation *state, long objec
 			if (unit && parent->type == _object_kind_vehicle)
 			{
 				state->vehicle_index = ai_resolve_vehicle_parent(((s_slot_object_view *)unit)->parent_index);
+				// As in the original, the unit mask above admits only types 0 and 1, so type 15 cannot match.
 				state->is_vehicle_gunner = ((s_unit_record *)parent)->gunner_index == object_index || ((s_slot_object_view *)unit)->type == 15;
 				state->drives_collision_hazard = ((s_unit_record *)parent)->driver_index == object_index && vehicle_is_ai_collision_hazard(state->vehicle_index);
 			}
@@ -1520,7 +1521,7 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 		}
 		s_prop_motion_sample motion;
 		s_actor_perception_origin origin;
-		prop_sample_object_motion(datum->object_index, (s_object_motion_view *)&motion);
+		prop_sample_object_motion(datum->object_index, &motion);
 		if (actor_get_perception_origin(actor_index, &origin, &motion.position))
 			prop_ref_update_tracking(actor_index, prop_ref_index, &origin, &motion, false);
 		actor_on_prop_noticed(actor_index, prop_ref_index, was_unknown);
@@ -1615,7 +1616,7 @@ void actor_on_projectile_noticed(long actor_index, long prop_ref_index)
 			if (shooter_prop_ref_index != NONE)
 			{
 				s_prop_datum *shooter_datum = prop_ref_get(shooter_prop_ref_index);
-				s_prop_tracking_view *shooter_view = prop_view_get_from_node((s_prop_node *)shooter_datum);
+				s_prop_tracking_view *shooter_view = prop_view_get_from_node(shooter_datum);
 				bool is_out_of_date;
 				if (shooter_datum->state < _prop_perceived)
 					is_out_of_date = true;

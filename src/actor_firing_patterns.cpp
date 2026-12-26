@@ -385,7 +385,7 @@ void actor_scatter_aim_point(point3f *point, real distance)
 	vector3f direction;
 	vector3d_from_points3d(point, &start, &direction);
 	s_collision_test_result collision;
-	collision.surface_type_index = NONE;
+	collision.material_type = NONE;
 	if (collision_trace_line(k_collision_ai_sight_any_hit_mask, point, &direction, NONE, NONE,
 		&collision))
 		start = *point;

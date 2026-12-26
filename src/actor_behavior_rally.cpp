@@ -128,7 +128,7 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-		if (prop->visibility >= _detection_clear)
+		if (prop->visual_detection_level >= _detection_clear)
 		{
 			s_character_rally_settings *retreat = (s_character_rally_settings *)actor_get_character_retreat_settings(actor_index);
 			if (retreat && retreat->rally_distance >= prop->distance)
@@ -142,9 +142,9 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 PRIVATE __forceinline s_prop_tracking_view *prop_node_find_perception(s_prop_node_view *prop)
 {
 	s_prop_tracking_view *view = NULL;
-	if (prop->view_index != NONE)
+	if (prop->tracking_index != NONE)
 	{
-		byte *tracking = g_prop_trackings->data + (prop->view_index & 0xffff) * (long)sizeof(s_prop_tracking);
+		byte *tracking = g_prop_trackings->data + (prop->tracking_index & 0xffff) * (long)sizeof(s_prop_tracking);
 		if (tracking)
 			view = &((s_prop_tracking *)tracking)->view;
 	}
@@ -165,7 +165,7 @@ short __stdcall actor_behavior_rally_attention_trigger(long actor_index, s_slot 
 		{
 			s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
 			s_prop_tracking_view *view = prop_node_find_perception(prop);
-			if (view && prop->visibility > _detection_none && retreat->attention_threshold > view->enemy_attention)
+			if (view && prop->visual_detection_level > _detection_none && retreat->attention_threshold > view->enemy_attention)
 				result = _behavior_rally;
 		}
 	}

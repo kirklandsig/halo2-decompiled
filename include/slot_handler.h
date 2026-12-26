@@ -329,7 +329,6 @@ CHECK_OFFSET(s_tag_element, distance_grace_time, 0x9c);
 CHECK_OFFSET(s_tag_element, minimum_boost_distance, 0xa0);
 CHECK_SIZE(s_tag_element, 0xb4);
 
-struct s_prop_node;
 struct s_prop_datum;
 struct s_actor_object_observation;
 
@@ -341,13 +340,13 @@ struct s_prop_node_view
 	long actor_index;
 	long prop_index;
 	byte unknown0c[8];
-	long view_index; /* index in g_prop_trackings, or NONE */
+	long tracking_index; /* index in g_prop_trackings, or NONE */
 	short type;
 	byte tracking_priority_and_event[6];
 	long object_index;
 	short state;
 	char detection_level;
-	char visibility;
+	char visual_detection_level;
 	real distance;
 	long next_index; /* next reference, or NONE */
 	byte remaining_link_bytes[0x3c - 0x30];
@@ -412,13 +411,15 @@ CHECK_OFFSET(s_prop_state_view, location, 0x48);
 
 struct s_checkpoint_unit_view;
 
-/* An entry in g_object_headers points to the object data. */
+/* Behaviors use a byte pointer for the different object types. s_moving_object_header
+   in actor_path_movement.h has the same layout for path following. */
 struct s_object_header_view
 {
 	short salt;
 	byte flags;
 	byte type;
-	byte unknown04[4];
+	short cluster_index;
+	short size; /* Allocated bytes. */
 	byte *object;
 };
 
@@ -700,10 +701,24 @@ inline s_prop_node_view *prop_node_get(long prop_ref_index)
 		(prop_ref_index & k_record_pool_index_mask) * sizeof(s_prop_node_view));
 }
 
+/* Walk an actor's references through the behavior view. actor_advance_contact_walk returns the full datum. */
+PRIVATE __forceinline s_prop_node_view *actor_next_prop(s_iterator *iterator)
+{
+	s_prop_node_view *node = NULL;
+	long index = iterator->next;
+	if (index != NONE)
+	{
+		node = prop_node_get(index);
+		iterator->index = index;
+		iterator->next = node->next_index;
+	}
+	return node;
+}
+
 /* Return the tracking fields for this reference, or NULL if the actor is not tracking it. */
 inline s_prop_view_fields *prop_node_view(s_prop_node_view *node)
 {
-	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
+	return (s_prop_view_fields *)prop_view_get_from_node((s_prop_datum *)node);
 }
 
 /* Compare the two halves of an s_reference as one dword. */

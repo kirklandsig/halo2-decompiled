@@ -28,9 +28,7 @@
 
 enum
 {
-	k_combat_state_seconds = 20,
-	k_vitality_request_death = 1 << _vitality_request_death_bit,
-	k_vitality_request_silent_death = 0x40
+	k_combat_state_seconds = 20
 };
 
 #define k_location_sample_height 0.1f
@@ -88,9 +86,9 @@ bool actor_update_bsp_locations(long actor_index)
 		{
 			s_actor_object_observation *known_prop = prop_state_get_from_ref((s_prop_datum *)prop);
 			s_prop_tracking_view *view = NULL;
-			if (prop->view_index != NONE)
+			if (prop->tracking_index != NONE)
 			{
-				s_prop_tracking *tracking = tracking_get(prop->view_index);
+				s_prop_tracking *tracking = tracking_get(prop->tracking_index);
 				if (tracking)
 					view = &tracking->view;
 			}

@@ -118,7 +118,7 @@ bool __fastcall actor_can_play_animation(long actor_index, long name);
    aggressive pursuit and the actor's activity to choose a mode. */
 long __fastcall actor_choose_animation_mode(long actor_index);
 
-/* Writes one _path_step_perch straight from the actor to the perch without a search.
+/* Writes a one-step perch route beginning at s_actor_view::has_valid_path.
    Returns false and leaves request untouched when the reference names no position. */
 bool __fastcall actor_build_direct_perch_path(
 	long actor_index, s_reference reference, s_actor_move_request *request);

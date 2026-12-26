@@ -94,7 +94,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 				} contact;
 
 				probe_point = object->bounds_center;
-				contact.collision.surface_type_index = NONE;
+				contact.collision.material_type = NONE;
 				sector = path_probe_ground_along_axis(g_real_math_up3d, &probe_point, (long *)location, &contact.collision);
 			}
 		}
@@ -214,7 +214,7 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 		request.pathfinding = NULL;
 		if (structure->pathfinding_count > 0)
 			request.pathfinding = structure->pathfinding;
-		request.collision.surface_type_index = NONE;
+		request.collision.material_type = NONE;
 		observation->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &observation->position,
 			(long *)&observation->path_position, &request.collision);
 		observation->is_path_location_valid = true;

@@ -345,7 +345,7 @@ short __stdcall actor_behavior_cover_pressure_trigger(long actor_index, s_slot *
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
-			if (!(character->minimum_visible_distance > node->distance) || node->visibility < _detection_faint)
+			if (!(character->minimum_visible_distance > node->distance) || node->visual_detection_level < _detection_faint)
 			{
 				s_slot_handler *cover_handler = g_actor_behavior_handler_table[_behavior_cover_group];
 				if (cover_handler->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
@@ -624,7 +624,7 @@ short __stdcall actor_behavior_cover_melee_trigger(long actor_index, s_slot *slo
 		{
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 
-			if (node->visibility >= _detection_clear && character->melee_range > node->distance &&
+			if (node->visual_detection_level >= _detection_clear && character->melee_range > node->distance &&
 				prop_node_state(node)->vehicle_index == NONE)
 			{
 				long last_melee_time = actor->times[k_melee_timer];

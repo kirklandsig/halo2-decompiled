@@ -13,8 +13,16 @@ struct s_prop_motion_sample
 {
 	point3f sight_point;
 	point3f position;
-	byte unknown18[0xc];  /* prop_sample_object_motion leaves this space untouched. */
-	s_location location;
+	byte unknown18[0xc];  /* Only s_actor_perception_origin supplies a facing here. */
+	union
+	{
+		s_location location;
+		struct
+		{
+			long leaf_index;
+			long cluster_and_bsp; /* The sampler copies both shorts together. */
+		};
+	};
 	vector3f velocity;
 };
 CHECK_SIZE(s_prop_motion_sample, 0x38);
@@ -26,7 +34,7 @@ struct s_actor_perception_origin
 {
 	point3f sight_point;
 	point3f position;
-	byte forward[sizeof(vector3f)];  /* Facing copied by actor_sample_object_motion. */
+	vector3f forward;  /* Facing copied by actor_sample_object_motion. */
 	s_location location;
 	vector3f velocity;
 };

@@ -358,7 +358,7 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 
 			if ((actor->is_flying || !((s_actor_object_observation *)prop_node_state(prop))->is_flying) &&
 				(settings->charge_start_range == g_math_real_zero || settings->charge_start_range > prop->distance) &&
-				prop->visibility >= _detection_clear &&
+				prop->visual_detection_level >= _detection_clear &&
 				actor_vehicle_has_closing_room(actor_index, actor->prop_ref_index, &closing_distance) &&
 				actor_vehicle_has_charge_angle(actor_index, actor->prop_ref_index, settings, closing_distance, false))
 			{

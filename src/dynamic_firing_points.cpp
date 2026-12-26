@@ -48,7 +48,6 @@ enum
 	k_bits_per_dword_mask = 31
 };
 
-#define k_dynamic_firing_set_index_mask 0x7fff
 #define k_object_ai_allows_cover_flag 4
 #define k_firing_position_standing_flag 0x40
 #define k_firing_position_cover_flag 0x10

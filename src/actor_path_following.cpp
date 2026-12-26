@@ -63,14 +63,14 @@ void actor_path_update_direction(long actor_index)
 	point = &actor->path[actor->path_index];
 	if (point->node.output_index == NONE)
 	{
-		vector3d_from_points3d(&position, &point->node.point, &actor->steering_vector);
+		vector3d_from_points3d(&position, &point->node.point, &actor->path_direction);
 	}
 	else
 	{
 		point3f world;
 
 		path_point_get_world_position(&point->node, &world);
-		vector3d_from_points3d(&position, &world, &actor->steering_vector);
+		vector3d_from_points3d(&position, &world, &actor->path_direction);
 	}
 }
 

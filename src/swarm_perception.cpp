@@ -40,7 +40,7 @@ __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_
 // Choose by cached creature position, then sample the chosen object's current motion. An empty swarm leaves sample
 // untouched. The volatile pointer, which nothing reads, matches the original's code.
 // @retail 0x28fa60
-bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_actor_object_sample *sample)
+bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_actor_perception_origin *sample)
 {
 	s_ai_object_iterator iterator;
 	s_swarm *volatile swarm = swarm_get(swarm_handle);

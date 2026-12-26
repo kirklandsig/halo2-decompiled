@@ -11,7 +11,18 @@
 
 struct s_path_node_position;
 struct s_obstacle_list;
-struct s_avoidance_trace;
+
+/* The trace records the blocking edge (0xffff for none) or obstacle and its group.
+   The sector comes from the center line at the reported distance. */
+struct s_avoidance_trace
+{
+	real distance;
+	long sector;
+	long edge;
+	short obstacle;
+	short group;
+};
+
 struct s_collision_test_result;
 
 /* Callers provide this storage for a sector trace. Only the low byte of blocked is written.

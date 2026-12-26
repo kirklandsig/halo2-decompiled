@@ -46,8 +46,8 @@ struct s_actor_path_point
 	byte unknown10[0x1c - 0x10];
 };
 
-/* Path following reads this view of the actor in g_actors. The firing state is the upper
-   half of s_actor_view::weapon_status_flags. */
+/* Path following steps between the points inside s_actor_view::path_entries.
+   The firing state is the upper half of s_actor_view::weapon_status_flags. */
 struct s_actor_moving
 {
 	byte unknown000[0x7];
@@ -57,7 +57,7 @@ struct s_actor_moving
 	byte unknown01c[0x40 - 0x1c];
 	bool can_update_path;
 	byte unknown041[0x54 - 0x41];
-	long tag_index; /* Character tag. */
+	long character_index; /* Character tag. */
 	byte unknown058[0x86 - 0x58];
 	short alert_state;
 	byte unknown088[0x227 - 0x88];
@@ -130,7 +130,7 @@ struct s_actor_moving
 	byte unknown5d3[0x5d8 - 0x5d3];
 	bool is_stuck;
 	byte unknown5d9[0x5ec - 0x5d9];
-	vector3f steering_vector; /* World offset to the current waypoint. */
+	vector3f path_direction; /* World offset to the current waypoint. */
 	byte unknown5f8[0x605 - 0x5f8];
 	bool has_movement_override;
 	byte unknown606[0x608 - 0x606];
@@ -143,12 +143,13 @@ struct s_actor_moving
 	byte unknown623;
 	real jump_direction_x;
 	real jump_direction_y;
-	real horizontal_jump_speed; /* Launch speeds are in world units per second. */
-	real vertical_jump_speed;
+	real launch_horizontal_speed; /* Launch speeds are in world units per second. */
+	real launch_vertical_speed;
 	long perch_expiration_time; /* Game tick, or NONE once the unit accepts the perch. */
 	s_path_node_position perch_target;
 	vector3f perch_normal;
-	byte unknown654[0x6c0 - 0x654];
+	s_actor_vehicle_turn vehicle_turn; /* Shares steering history with flight and strafing in s_actor_view. */
+	byte unknown67c[0x6c0 - 0x67c];
 	bool idle_animation_allowed;
 	byte unknown6c1[0x6d1 - 0x6c1];
 	bool can_look_freely;
@@ -163,13 +164,22 @@ struct s_actor_moving
 	byte unknown85c[0x888 - 0x85c];
 };
 
-/* Each entry in g_object_headers points to the object. */
+CHECK_SIZE(s_actor_moving, sizeof(s_actor_view));
+CHECK_OFFSET(s_actor_moving, character_index, 0x54);
+CHECK_OFFSET(s_actor_moving, path_direction, 0x5ec);
+CHECK_OFFSET(s_actor_moving, launch_horizontal_speed, offsetof(s_actor_view, launch_horizontal_speed));
+CHECK_OFFSET(s_actor_moving, launch_vertical_speed, offsetof(s_actor_view, launch_vertical_speed));
+CHECK_OFFSET(s_actor_moving, vehicle_turn, 0x654);
+
+/* This is the same slot as s_object_header_view in slot_handler.h. Keeping it here lets
+   movement look up both units and vehicles without including the behavior headers. */
 struct s_moving_object_header
 {
 	short salt;
 	byte flags;
 	byte type;
-	byte unknown04[4];
+	short cluster_index;
+	short size; /* Allocated bytes. */
 	byte *object;
 };
 
@@ -183,7 +193,7 @@ struct s_moving_object
 
 inline s_actor_moving *actor_moving_get(long actor_index)
 {
-	return (s_actor_moving *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
+	return (s_actor_moving *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_moving));
 }
 
 inline s_moving_object *moving_object_get(long object_index)

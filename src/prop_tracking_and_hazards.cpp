@@ -586,7 +586,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 			}
 			if (has_sample)
 			{
-				prop_sample_object_motion(node->object_index, (s_object_motion_view *)&motion);
+				prop_sample_object_motion(node->object_index, &motion);
 				if (actor_get_perception_origin(actor_index, &sample, &motion.position))
 				{
 					if (full_sight_check && prop_ref_can_test_perception(node))
@@ -678,7 +678,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 				{
 					if (prop_ref_can_be_remembered(node))
 					{
-						s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
+						s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 						node->state = _prop_just_lost;
 						if (view)
 							view->lost_sight_grace_ticks =
@@ -738,7 +738,7 @@ void actor_refresh_sight_and_memory(long actor_index)
 			// A change of awareness can change the target even without a new sample.
 			if (old_state != node->state)
 			{
-				s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
+				s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 				if (view)
 					view->target_score = actor_score_target(actor_index, iterator.index);
 			}
@@ -860,14 +860,14 @@ void __stdcall actor_select_tracked_props(long actor_index)
 				s_prop_tracking *tracking = tracking_get(reference->tracking_index);
 				prop_state_initialize(&tracking->state);
 				prop_view_initialize(&tracking->view);
-				prop_sample_object_motion(reference->object_index, (s_object_motion_view *)&motion);
+				prop_sample_object_motion(reference->object_index, &motion);
 				s_actor_view *actor_record =
 					(s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 				// A swarm observes from its nearest creature.
 				bool sampled = true;
 				if (*(byte *)&actor_record->is_swarm && actor_record->swarm_index != NONE)
 					sampled = swarm_sample_nearest_creature(actor_record->swarm_index, &motion.position,
-						(s_actor_object_sample *)&sample);
+						&sample);
 				else
 					memcpy(&sample, &actor_record->head_position, sizeof(sample));
 				if (sampled)
@@ -936,7 +936,7 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 		if (driver_ref_index != NONE)
 		{
 			s_prop_datum *driver_ref = prop_ref_get(driver_ref_index);
-			s_prop_tracking_view *driver_view = prop_view_get_from_node((s_prop_node *)driver_ref);
+			s_prop_tracking_view *driver_view = prop_view_get_from_node((s_prop_datum *)driver_ref);
 			reference->detection_level = driver_ref->detection_level;
 			reference->visual_detection_level = driver_ref->visual_detection_level;
 			if (view)

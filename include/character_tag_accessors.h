@@ -115,14 +115,38 @@ CHECK_OFFSET(s_character_vitality_settings, minimum_range, 0x64);
 CHECK_OFFSET(s_character_vitality_settings, body_recharge_rate, 0x68);
 CHECK_OFFSET(s_character_vitality_settings, shield_recharge_rate, 0x6c);
 
-/* Target scoring uses the distance at which a melee attack can begin. */
-struct s_character_melee_range
+/* The character tag sets melee ranges in world units and times in seconds.
+   The attack and leap probabilities are chances over one second. */
+struct s_character_melee_settings
 {
-	byte flags;
-	byte unknown01[3];
-	real attack_start_distance;
+	union
+	{
+		long unknown00;
+		byte flags;
+	};
+	real initiation_range;
+	real attack_probability;
+	real strike_range;
+	real pursuit_range;
+	real maximum_pursuit_time;
+	real cooldown_time;
+	real minimum_leap_distance;
+	real maximum_leap_distance;
+	real leap_probability; /* A negative value rules out a leap even against a flying target. */
+	real launch_speed; /* World units per second. */
+	real maximum_launch_speed;
+	byte unknown30[4];
+	real leap_cooldown_time;
+	byte unknown38[4];
+	long flinch_weapon_index; /* Weapon tag to replace a non-melee primary after a flinch, or NONE. */
 };
-CHECK_OFFSET(s_character_melee_range, attack_start_distance, 4);
+CHECK_OFFSET(s_character_melee_settings, initiation_range, 4);
+CHECK_OFFSET(s_character_melee_settings, strike_range, 0xc);
+CHECK_OFFSET(s_character_melee_settings, maximum_pursuit_time, 0x14);
+CHECK_OFFSET(s_character_melee_settings, launch_speed, 0x28);
+CHECK_OFFSET(s_character_melee_settings, leap_cooldown_time, 0x34);
+CHECK_OFFSET(s_character_melee_settings, flinch_weapon_index, 0x3c);
+CHECK_SIZE(s_character_melee_settings, 0x40);
 
 /* Both delays run from the start of the player's stare. */
 struct s_player_stare_delays
@@ -299,6 +323,17 @@ CHECK_OFFSET(s_sight_range_settings, hearing_range, 0x18);
 CHECK_OFFSET(s_sight_range_settings, notice_durations, 0x24);
 CHECK_OFFSET(s_sight_range_settings, surprise_distance, 0x30);
 
+/* Actors balance model variants at spawn. Scenes match a variant to a speaking role. */
+struct s_actor_variant_entry
+{
+	long model_variant_override;
+	short model_variant_index;
+	short unknown06;
+	long dialogue_name;
+};
+CHECK_SIZE(s_actor_variant_entry, 0xc);
+CHECK_OFFSET(s_actor_variant_entry, dialogue_name, 8);
+
 /* The actor's character_index selects this tag. Each block can come from a different parent. */
 struct s_character_definition
 {
@@ -310,7 +345,8 @@ struct s_character_definition
 	long creature_definition_index;
 	byte unknown1c[0x28 - 0x1c];
 	long substitute_character_index;
-	byte unknown2c[0x34 - 0x2c];
+	long variant_count;
+	s_actor_variant_entry *variants;
 	s_character_block general_settings;      /* starts with flags */
 	s_character_block vitality_settings;
 	s_character_block difficulty_values;     /* for replacing the character, per difficulty */
@@ -333,6 +369,7 @@ struct s_character_definition
 CHECK_OFFSET(s_character_definition, unit_definition_index, 0x10);
 CHECK_OFFSET(s_character_definition, creature_definition_index, 0x18);
 CHECK_OFFSET(s_character_definition, substitute_character_index, 0x28);
+CHECK_OFFSET(s_character_definition, variants, 0x30);
 CHECK_OFFSET(s_character_definition, style_blocks, 0x64);
 CHECK_OFFSET(s_character_definition, weapons, 0xcc);
 CHECK_SIZE(s_character_definition, 0xec);

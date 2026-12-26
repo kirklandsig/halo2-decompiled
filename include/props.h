@@ -380,7 +380,8 @@ CHECK_OFFSET(s_ai_prop, was_enemy_seen, 0x30);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
 /* One of 1024 references in g_prop_references. Each belongs to two lists, one for the actor
-   and one for the shared prop. NONE ends each list or marks a detached reference. */
+   and one for the shared prop. NONE ends each list or marks a detached reference. Behaviors use
+   s_prop_node_view for the actor's list and the detection levels. */
 struct s_prop_datum
 {
 	short salt;
@@ -421,11 +422,6 @@ CHECK_OFFSET(s_prop_datum, next_index, 0x2c);
 CHECK_OFFSET(s_prop_datum, previous_index, 0x30);
 CHECK_OFFSET(s_prop_datum, next_for_prop, 0x34);
 CHECK_OFFSET(s_prop_datum, previous_for_prop, 0x38);
-
-/* The same record under the name that prop_view_get_from_node takes. */
-struct s_prop_node : s_prop_datum
-{
-};
 
 /* One of 100 records in g_prop_trackings. The actor can keep its own observation after losing sight. */
 struct s_prop_tracking

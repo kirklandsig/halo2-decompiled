@@ -48,7 +48,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	{
 		memset(&state->settings, 0, sizeof(state->settings));
 	}
-	state->flight_point_count = 0;
+	state->flight_point_cache.point_count = 0;
 }
 
 // Move cheaper entries toward the root. Each displaced node must still know its heap slot.

@@ -17,8 +17,7 @@
 enum
 {
 	k_standby_child_count = 5,
-	_firing_position_search_squad_area = 4,
-	k_last_path_exclusion_mask = 0x20
+	_firing_position_search_squad_area = 4
 };
 
 #define k_hold_position_radius_scale 2.0f

@@ -1879,7 +1879,7 @@ static __forceinline short target_sight_type(point3f const *origin, short origin
 	if (structure_cluster_is_potentially_visible(origin_cluster, target_cluster))
 	{
 		s_collision_test_result collision;
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		long flags = k_collision_ai_sight_any_hit_mask;
 		if (in_vehicle)
 		{

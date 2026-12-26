@@ -1954,8 +1954,8 @@ void clump_enroll_member(long clump_index, long actor_index)
 		else
 		{
 			clump_unlink_actor_reference((s_clump_link_view *)node);
-			if (node->view_index != NONE)
-				record_pool_release(g_prop_trackings, node->view_index);
+			if (node->tracking_index != NONE)
+				record_pool_release(g_prop_trackings, node->tracking_index);
 			record_pool_release(g_prop_references, nodes.index);
 		}
 	}

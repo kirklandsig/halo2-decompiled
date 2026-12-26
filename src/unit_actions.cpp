@@ -4237,7 +4237,7 @@ void __stdcall unit_action_place_deployed_weapon(long unit_index)
 				vector3f probe;
 				s_collision_test_result collision;
 
-				collision.surface_type_index = NONE;
+				collision.material_type = NONE;
 				position = marker.matrix.position;
 				forward = marker.matrix.forward;
 				up = marker.matrix.up;

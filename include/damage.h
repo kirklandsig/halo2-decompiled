@@ -9,6 +9,15 @@
 /* In the object vitality flags. The low-shield hint also checks this bit. */
 enum { _damage_object_flag_shield_recharging_bit = 9 };
 
+/* Damage and scripts can restrict melee and firing through the object's ai_combat_flags. */
+enum
+{
+	_unit_restrict_melee_bit = 0,
+	_unit_forbids_fire_bit = 1,
+	k_combat_restriction_restrict_melee = 1 << _unit_restrict_melee_bit,
+	k_combat_restriction_no_firing = 1 << _unit_forbids_fire_bit
+};
+
 /* Event flags travel with the hit. An unscored kill also skips notification of the parent. */
 enum
 {

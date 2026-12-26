@@ -5,25 +5,11 @@
 
 #include "layout_checks.h"
 
+struct s_scenario_order;
+
 enum
 {
 	k_actor_style_choice_count = 11
-};
-
-/* The squad in g_squads supplies the actor's current order, or NONE. */
-struct s_squad_style_view
-{
-	byte unknown00[0x2a];
-	short order_index;
-	byte unknown2c[0x98 - 0x2c];
-};
-
-/* An order names a style by its index in the scenario. */
-struct s_scenario_order_style
-{
-	byte unknown00[0x20];
-	short style_index;
-	byte unknown22[0x7c - 0x22];
 };
 
 /* The style tag selects character settings and a weapon range. Choices count from one.
@@ -44,7 +30,7 @@ CHECK_OFFSET(s_ai_style, minimum_alertness_index, 0x20);
 CHECK_OFFSET(s_ai_style, default_index, 0x24);
 
 /* Returns the order's style tag or NULL for a missing or out-of-range style. */
-void *scenario_order_get_style(s_scenario_order_style *order);
+void *scenario_order_get_style(s_scenario_order *order);
 
 /* Prefer the command script's override to the squad order. Return NULL if neither supplies a style. */
 void *actor_get_style(long actor_index);

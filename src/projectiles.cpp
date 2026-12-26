@@ -1082,15 +1082,15 @@ bool projectile_solve_launch_trajectory(long definition_index, real const *speed
 }
 
 // The hit lies a fraction t along the trace. A hit on an object also identifies the node and region.
-// This view keeps an s_location and allows both the normal and the full plane to share storage.
+// Unlike collision_result.h, this view uses s_location and exposes the plane normal on its own.
 struct s_collision_test_result
 {
 	long type;
 	real t;
 	point3f point;
 	byte unknown14[0x1c - 0x14];
-	s_location location;
-	short surface_type_index;
+	s_location end_location;
+	short material_type;
 	byte unknown26[2];
 	union
 	{
@@ -1103,15 +1103,15 @@ struct s_collision_test_result
 	};
 	byte unknown38[0x3c - 0x38];
 	long geometry_instance_index;
-	long object_index;
-	short hit_region_index;
+	long struck_object_index;
+	short region_index;
 	short node_index;
 	byte unknown48[0x50 - 0x48];
-	long hit_surface_index;
+	long surface_index;
 	byte unknown54[0x58 - 0x54];
-	byte hit_surface_flags;
-	byte breakable_bit_index;
-	short surface_material_index;
+	byte surface_flags;
+	byte breakable_surface_index;
+	short bsp_material_index;
 };
 
 /* Tests the center line first. If it misses and a player fired the projectile with a radius of at least
@@ -1827,11 +1827,11 @@ void __stdcall projectile_trigger_explosion(long projectile_index, bool advance_
 
 			vector.i = probe->i * probe_length;
 			vector.j = probe->j * probe_length;
-			collision.surface_type_index = NONE;
+			collision.material_type = NONE;
 			vector.k = probe->k * probe_length;
 			if (collision_trace_line(k_collision_shot_mask, &position, &vector, projectile_index, NONE, &collision))
 			{
-				material_index = c_surface_material_index(collision.surface_type_index);
+				material_index = c_surface_material_index(collision.material_type);
 				airburst = false;
 				break;
 			}
@@ -2011,7 +2011,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 				projectile->parent_object_index == NONE)
 		{
 			real step_start = remaining;
-			collision.surface_type_index = NONE;
+			collision.material_type = NONE;
 			bool moved = false;
 			real speed = magnitude3d(&projectile->linear_velocity);
 			real average_speed = speed;
@@ -2150,7 +2150,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 						bit_vector_set((dword *)&projectile->flags, _projectile_hit_bit, true);
 						if (collision.normal.k > k_floor_normal_threshold)
 							bit_vector_set((dword *)&projectile->flags, _projectile_hit_floor_bit, true);
-						ai_on_projectile_impact(projectile_index, collision.object_index);
+						ai_on_projectile_impact(projectile_index, collision.struck_object_index);
 						projectile->ignore_object_index = NONE;
 						collision_count += 1;
 						projectile_resolve_collision(&velocity, projectile_index, &collision, &end_point, bounce_velocity,
@@ -2184,7 +2184,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 					for (long listener = 0; listener < k_flyby_listener_count; listener++)
 					{
 						if (sound_play_projectile_flyby(listener, projectile->firing_player_index,
-							definition->flyby_sound_index, &collision.location,
+							definition->flyby_sound_index, &collision.end_location,
 							&projectile->position, &movement))
 						{
 							sound_started = true;
@@ -2226,7 +2226,7 @@ void projectile_advance_flight(long projectile_index, vector3f *bounce_velocity)
 						projectile->rotation_cosine);
 				}
 
-				object_set_position_and_axes(projectile_index, &end_point, &forward, &up, &collision.location, false);
+				object_set_position_and_axes(projectile_index, &end_point, &forward, &up, &collision.end_location, false);
 				object_store_velocities(projectile_index, &velocity, NULL, false);
 				havok_object_set_velocity(projectile_index, &velocity, NULL, true);
 				if (length_sq3f(&velocity) > k_real_epsilon)
@@ -2320,7 +2320,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 {
 	s_projectile *projectile = PROJECTILE_GET(projectile_index);
 	s_projectile_definition *definition = PROJECTILE_DEFINITION_GET(projectile->tag_index);
-	c_surface_material_index material_index(collision->surface_type_index);
+	c_surface_material_index material_index(collision->material_type);
 	vector3f direction = *velocity;
 	real first_effect_scale = 1.0f;
 	real second_effect_scale = 0.0f;
@@ -2358,9 +2358,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		collision->type == _collision_hit_object &&
 		field_bit_test(definition->projectile.flags, _projectile_drifts_bit) &&
 			!field_bit_test(projectile->projectile.flags, _projectile_stuck_target_bit) &&
-		collision->object_index != NONE && PROJECTILE_GET(collision->object_index)->simulation_index != NONE)
+		collision->struck_object_index != NONE && PROJECTILE_GET(collision->struck_object_index)->simulation_index != NONE)
 	{
-		projectile->projectile.stuck_to.object_index = collision->object_index;
+		projectile->projectile.stuck_to.object_index = collision->struck_object_index;
 		projectile->projectile.stuck_to.node_index = collision->node_index;
 		bit_vector_set(&projectile->projectile.flags, _projectile_stuck_target_bit, true);
 	}
@@ -2370,9 +2370,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	{
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 		{
-			if (collision->object_index != NONE)
+			if (collision->struck_object_index != NONE)
 			{
-				long object_index = collision->object_index;
+				long object_index = collision->struck_object_index;
 				s_projectile *object = PROJECTILE_GET(object_index);
 
 				if (object->object.shield_vitality > 0.0f &&
@@ -2413,8 +2413,8 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			damage.position = collision->point;
 			damage.direction = *velocity;
 			vector3f_normalize_get_length(&damage.direction);
-			damage_apply_to_object(&damage, collision->object_index, collision->node_index, collision->hit_region_index,
-				collision->surface_material_index,
+			damage_apply_to_object(&damage, collision->struck_object_index, collision->node_index, collision->region_index,
+				collision->bsp_material_index,
 				&collision->plane.normal);
 			if (global_material_get_by_index(damage.material_index))
 				material_index = damage.material_index;
@@ -2449,10 +2449,10 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 			speed <= response->potential.velocity.upper;
 	if (response->potential.flags & k_response_exclude_units)
 		use_alternate = use_alternate && !(collision->type == _collision_hit_object &&
-			TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & k_object_unit_mask));
+			TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->struck_object_index)) & k_object_unit_mask));
 	if (response->potential.flags & k_response_units_only)
 		use_alternate = use_alternate && collision->type == _collision_hit_object &&
-			TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->object_index)) & k_object_unit_mask);
+			TEST_FIELD_BIT((1 << COLLIDED_OBJECT_TYPE(collision->struck_object_index)) & k_object_unit_mask);
 	if (response->potential.chance_fraction < 1.0f)
 		use_alternate = use_alternate &&
 			random_draw_fraction(&g_random_seeds->deterministic_seed) < response->potential.chance_fraction;
@@ -2495,7 +2495,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 	// A breakable surface receives the impact as a separate damage event.
 	if (g_current_game->simulation_mode != _simulation_distributed_client && (collision->type == _collision_hit_level ||
-		collision->type == _collision_hit_instance) && field_bit_test(collision->hit_surface_flags, _surface_breakable_bit))
+		collision->type == _collision_hit_instance) && field_bit_test(collision->surface_flags, _surface_breakable_bit))
 	{
 		s_damage_event damage;
 
@@ -2506,16 +2506,16 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		damage.direction = *velocity;
 		vector3f_normalize_get_length(&damage.direction);
 		damage.attack_category = definition->projectile.damage_reporting_type & k_damage_reporting_mask;
-		damage.material_index = *(c_surface_material_index const *)&collision->surface_type_index;
+		damage.material_index = *(c_surface_material_index const *)&collision->material_type;
 		s_projectile_material_response *damage_response = projectile_get_material_response(definition,
-			*(c_surface_material_index const *)&collision->surface_type_index);
+			*(c_surface_material_index const *)&collision->material_type);
 
 		damage.material_response = damage_response;
-		damage.location = collision->location;
+		damage.location = collision->end_location;
 		damage.scale = damage_scale;
 		damage.shot_identifier = projectile->projectile.shot_id;
-		breakable_surface_try_shatter(collision->geometry_instance_index, collision->breakable_bit_index, &damage,
-			collision->hit_surface_index);
+		breakable_surface_try_shatter(collision->geometry_instance_index, collision->breakable_surface_index, &damage,
+			collision->surface_index);
 	}
 
 	*end_point = collision->point;
@@ -2538,7 +2538,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		else if (collision->type == _collision_hit_object)
 		{
 			vector3f_scale(velocity, 1.0f - response->penetration.initial_friction, velocity);
-			projectile->projectile.ignore_object_index = collision->object_index;
+			projectile->projectile.ignore_object_index = collision->struck_object_index;
 		}
 		else
 		{
@@ -2597,11 +2597,11 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 	if (speed_squared < k_stop_speed_squared)
 	{
 		bit_vector_set(&projectile->projectile.flags, _projectile_near_rest_bit, true);
-		if (collision->plane.normal.k > k_floor_normal_threshold && (collision->object_index == NONE ||
-			collision->object_index == projectile->object.platform_index))
+		if (collision->plane.normal.k > k_floor_normal_threshold && (collision->struck_object_index == NONE ||
+			collision->struck_object_index == projectile->object.platform_index))
 		{
 			vector3f_assign(velocity, 0.0f, 0.0f, 0.0f);
-			if (collision->object_index == projectile->object.platform_index)
+			if (collision->struck_object_index == projectile->object.platform_index)
 				bit_vector_set(&projectile->projectile.flags, _projectile_resting_on_platform_bit, true);
 			else
 				object_set_physics_at_rest(projectile_index, true);
@@ -2671,7 +2671,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 						if (collision->type == _collision_hit_object)
 						{
 							bit_vector_set(&parameters.flags, _effect_attached_bit, true);
-							parameters.object_index = collision->object_index;
+							parameters.object_index = collision->struck_object_index;
 							parameters.node_index = collision->node_index;
 						}
 						effect_new_from_parameters(&parameters);
@@ -2694,7 +2694,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 					if (collision->type == _collision_hit_object)
 					{
 						bit_vector_set(&parameters.flags, _effect_attached_bit, true);
-						parameters.object_index = collision->object_index;
+						parameters.object_index = collision->struck_object_index;
 						parameters.node_index = collision->node_index;
 					}
 					effect_new_from_parameters(&parameters);
@@ -2713,7 +2713,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 
 						position.compressed_forward = compressed_forward;
 						position.velocity = *g_real_math_zero_vector3d;
-						position.location = collision->location;
+						position.location = collision->end_location;
 						projectile_sound_start(&position, 1.0f, sound_index);
 						played = true;
 					}
@@ -2742,7 +2742,7 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 				if (collision->type == _collision_hit_object)
 				{
 					bit_vector_set(&parameters.flags, _effect_attached_bit, true);
-					parameters.object_index = collision->object_index;
+					parameters.object_index = collision->struck_object_index;
 					parameters.node_index = collision->node_index;
 				}
 				effect_new_from_parameters(&parameters);
@@ -2762,9 +2762,9 @@ void projectile_resolve_collision(vector3f *velocity, long projectile_index, s_c
 		break;
 	case _response_attach:
 		if (!projectile_is_replicated_on_client(projectile_index))
-			projectile_attach_at_impact(projectile_index, collision->type == _collision_hit_object ? collision->object_index :
+			projectile_attach_at_impact(projectile_index, collision->type == _collision_hit_object ? collision->struck_object_index :
 				NONE, collision->node_index, end_point,
-				(s_world_location const *)&collision->location);
+				(s_world_location const *)&collision->end_location);
 		break;
 	}
 }

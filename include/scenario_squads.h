@@ -13,7 +13,8 @@
 enum { k_squad_area_tail_words = 19 };
 
 /* One place the squad can spawn. NONE for a character, weapon or vehicle uses the squad's choice.
-   A placed vehicle can take over the spawn and release the actor later. */
+   A placed vehicle can take over the spawn and release the actor later. The scenario packs these
+   on two-byte boundaries. Temporary spawns use s_actor_spawn_placement. */
 #pragma pack(push, 2)
 struct s_squad_starting_location
 {

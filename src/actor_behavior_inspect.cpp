@@ -85,7 +85,7 @@ bool __stdcall actor_behavior_inspect_start(long actor_index, s_slot *slot)
 	bool result = false;
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visibility < _detection_clear)
+	if (actor->prop_ref_index != NONE && prop_node_get(actor->prop_ref_index)->visual_detection_level < _detection_clear)
 	{
 		s_inspection_slot *state = (s_inspection_slot *)slot;
 
@@ -341,8 +341,8 @@ bool __stdcall actor_behavior_inspect_move(long actor_index, s_slot *slot)
 					location->sector_index != NONE &&
 					location->sector_index != k_invalid_sector_index)
 				{
-					has_pose_goal = actor_set_cover_pose_goal((s_actor_cover_pose const *)&entry, actor_index, reference,
-						(s_actor_cover_marker const *)request_markers, true, &state->point, &state->facing,
+					has_pose_goal = actor_set_cover_pose_goal(&entry, actor_index, reference,
+						request_markers, true, &state->point, &state->facing,
 						(signed char *)&state->cover_pose_type, &pose_available);
 					if (has_pose_goal)
 					{

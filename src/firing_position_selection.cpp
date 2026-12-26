@@ -298,11 +298,12 @@ s_reference __stdcall firing_position_select_best_candidate(long actor_index, s_
 	if (!request->uses_flight_paths)
 		return result;
 
-	// The cache copy fills both flight_points and the flight_point_count immediately after it.
+	// The route search starts with the flight points already tested while choosing this position.
 	s_path_source source;
 	actor_initialize_path_source(actor_index, &source);
 	path_search_initialize((s_path_search_state *)scratch, NULL, NULL, &source, 0);
-	memcpy(((s_path_search_state *)scratch)->flight_points, &request->flight_point_cache, sizeof(request->flight_point_cache));
+	memcpy(&((s_path_search_state *)scratch)->flight_point_cache, &request->flight_point_cache,
+		sizeof(request->flight_point_cache));
 	*path_found = true;
 	return result;
 }

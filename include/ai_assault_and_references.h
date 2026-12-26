@@ -39,6 +39,24 @@ CHECK_OFFSET(s_ai_assault_state, last_casualty_time, 0xc);
 CHECK_OFFSET(s_ai_assault_state, speaker_delay_ticks, 0x12);
 CHECK_OFFSET(s_ai_assault_state, speaker_actor_indices, 0x18);
 
+/* The current BSP assigns a pathfinding owner to scenery and machines at different offsets.
+   The index selects the object's node table, or is NONE if there is no binding. */
+struct s_pathfinding_object
+{
+	long definition_index;
+	dword flags;
+	byte unknown08[0xaa - 8];
+	byte type;
+	byte unknownab[0x130 - 0xab];
+	short scenery_pathfinding_index;
+	byte unknown132[0x1d4 - 0x132];
+	short machine_pathfinding_index;
+};
+
+CHECK_OFFSET(s_pathfinding_object, type, 0xaa);
+CHECK_OFFSET(s_pathfinding_object, scenery_pathfinding_index, 0x130);
+CHECK_OFFSET(s_pathfinding_object, machine_pathfinding_index, 0x1d4);
+
 struct s_path_object_counts;
 struct s_record_pool;
 
@@ -51,9 +69,8 @@ long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *
    The reset leaves unseen_ticks and was_target_seen untouched. */
 void __fastcall ai_assault_reset(void);
 
-/* Allocate a pool for maximum_count references. record_size counts payload bytes only.
-   The pool adds a header for each entry. */
-s_record_pool *__fastcall reference_list_create_pool(char const *name, long record_size, long maximum_count);
+/* Allocate maximum_count references. Each stores size bytes of payload after an s_data_reference header. */
+s_record_pool *__fastcall reference_list_create_pool(char const *name, long size, long maximum_count);
 
 /* Return the object's index in the current BSP's pathfinding owner table, or NONE.
    Only scenery and machines have such an index. */

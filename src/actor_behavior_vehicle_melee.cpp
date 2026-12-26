@@ -181,9 +181,8 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			else
 			{
 				long current_time = g_game_time_globals->game_time;
-				// The same seconds value is called maximum_pursuit_time in ordinary melee.
 				if (current_time - state->approach_start_time >
-					game_time_seconds_to_ticks(*(real const *)&entry->maximum_approach_time))
+					game_time_seconds_to_ticks(entry->maximum_pursuit_time))
 				{
 					result = g_actor_behavior_result_none;
 				}
@@ -244,7 +243,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		vector3f probe;
 		s_collision_test_result collision;
 
-		collision.surface_type_index = NONE;
+		collision.material_type = NONE;
 		probe.i = g_real_math_down3d->i * k_vehicle_melee_trace_depth;
 		probe.j = g_real_math_down3d->j * k_vehicle_melee_trace_depth;
 		probe.k = g_real_math_down3d->k * k_vehicle_melee_trace_depth;

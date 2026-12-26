@@ -1302,21 +1302,21 @@ s_actor_spawn_placement::s_actor_spawn_placement() : location_name(0)
 	state->output_index = NONE;
 	state->yaw = 0.0f;
 	state->pitch = 0.0f;
-	state->spawn_flags = 0;
+	state->flags = 0;
 	state->character_type_index = NONE;
-	state->main_armament_index = NONE;
-	state->backup_armament_index = NONE;
+	state->primary_weapon_index = NONE;
+	state->secondary_weapon_index = NONE;
 	state->vehicle_type_index = NONE;
 	state->vehicle_seat_mode = NONE;
 	state->grenade_type = NONE;
 	state->creature_count = 0;
-	state->unit_variant = 0;
+	state->variant = 0;
 	state->vehicle_variant = 0;
-	state->initial_move_distance = 0.0f;
-	state->initial_action = 0;
+	state->movement_distance = 0.0f;
+	state->movement_mode = 0;
 	state->placement_index = NONE;
 	state->command_script_index = NONE;
-	state->command_script_name = 0;
+	state->command_script_name[0] = 0;
 }
 
 // Each balance tracks actual substitutions minus expected substitutions. Subtract the squad balance

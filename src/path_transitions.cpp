@@ -594,7 +594,7 @@ bool path_align_animation_starts(long actor_index, long mode, long set, long tar
 				unused_pathfinding = level_section->data;
 			}
 			s_transition_collision collision;
-			collision.prefix.surface_type_index = NONE;
+			collision.prefix.material_type = NONE;
 			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrices.local.position, location, &collision.prefix);
 			if (node_index)
 			{
@@ -639,7 +639,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 					unused_pathfinding = level_section->data;
 				}
 				s_transition_collision collision;
-				collision.prefix.surface_type_index = NONE;
+				collision.prefix.material_type = NONE;
 				long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, &matrix.position, location, &collision.prefix);
 				if (node_index)
 				{
@@ -669,7 +669,7 @@ bool path_get_animation_start_location(long actor_index, long mode, long set, po
 				unused_pathfinding = level_section->data;
 			}
 			s_transition_collision collision;
-			collision.prefix.surface_type_index = NONE;
+			collision.prefix.material_type = NONE;
 			long ground_sector_index = path_probe_ground_along_axis(g_real_math_up3d, *position_reference, location, &collision.prefix);
 			if (node_index)
 			{

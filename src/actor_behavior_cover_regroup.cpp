@@ -127,9 +127,9 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_node *)node);
+		s_prop_tracking_view *view = prop_view_get_from_node((s_prop_datum *)node);
 
-		if (node->visibility < _detection_faint && (!view || !view->is_recent_attacker))
+		if (node->visual_detection_level < _detection_faint && (!view || !view->is_recent_attacker))
 		{
 			// Once the final wait starts, let it run without polling the invitees again.
 			if (state->regroup_wait_ticks > 0)
