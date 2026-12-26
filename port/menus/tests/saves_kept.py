@@ -36,6 +36,7 @@ def kept_saves_go_from_one_path_to_the_next():
 
 # a 32-bit program that makes the steps it is told, one a line, in a folder
 STEPS_PROGRAM = r"""
+#define _GNU_SOURCE
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -71,6 +72,14 @@ int main(int count, char **words)
 			answer = rmdir(at);
 		else if ((file = open(at, O_WRONLY | O_CREAT, 0666)) < 0)
 			answer = -1;
+		else if (strcmp(what, "room") == 0)
+		{
+			/* a length and its room, as the runtime gives them to a save's file */
+			answer = ftruncate(file, 8192) != 0 || fallocate(file, 0, 0, 8192) != 0 ? -1 : 0;
+			n = errno;
+			close(file);
+			errno = n;
+		}
 		else
 		{
 			if (write(file, bytes, (size_t)half) != half || (half != size && write(file, bytes + half, 20) != 20))
@@ -92,7 +101,7 @@ def every_step_of_a_save_is_judged():
     """saves.py and disk_test_library.c on a small 32-bit program that makes a save, writes over it in place, gives it
     another name as the game does (a new one made, the old one deleted, and only then the new one's bytes) and deletes
     it: each step is seen, and those that would leave neither the old nor the new one are named; on a full disk a write
-    fails with its reason; a program told to stop is gone before its step."""
+    fails with its reason, and so does the room for a file's length; a program told to stop is gone before its step."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         def at(*parts):
             return os.path.join(d, *parts)
@@ -147,6 +156,11 @@ def every_step_of_a_save_is_judged():
         status, said = run("full", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_FULL="4")
         assert status == 0 and said[:2] == ["0", "0"] and said[2] == "No space left on device", said
         assert [s for s, _, _ in saves_in(at("full")).values()] == ["no file"], saves_in(at("full"))
+        # (the length itself takes none: only the room asked for after it is missing)
+        status, said = run("room", make("1", "name-a") + ["room 1/profile"], HALO2_MENUS_DISK_FULL="6")
+        assert status == 0 and said == ["0", "0", "No space left on device"], said
+        assert [(s[1], s[4]) for s in read_log(at("room.log"))[-4:]] == [
+            ("open or make", "0"), ("set length", "0"), ("take room", "No space left on device"), ("close", "0")]
         status, said = run("stop", make("1", "name-a") + ["whole 1/profile old"], HALO2_MENUS_DISK_STOP="6")
         assert status == -signal.SIGKILL and [s for s, _, _ in saves_in(at("stop")).values()] == ["damaged"], (
             status, said, saves_in(at("stop")))

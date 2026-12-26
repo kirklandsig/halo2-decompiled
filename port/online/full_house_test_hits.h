@@ -9,7 +9,7 @@
 
    With PORT_TEST_HITS 1 players of different machines meet in twos, again and
    again, up to four pairs at a time: the host puts one beside the other and
-   writes the plan into DIR/host-hits-plan, which every copy reads. The first
+   writes the plan into a file that every copy reads (hits_plan_file). The first
    aims at the other, where its own copy draws it, and from the plan's time on
    holds the trigger, for HITS_FIRE or until the other is dead there. The other
    faces it and stands still, or in every second meeting runs from side to
@@ -24,16 +24,16 @@
    the weapon the kind of game gives, 3 to 18 the one that number of the
    variant's setting for the first weapon gives (multiplayer_weapon_from_setting
    0x19eda0), and the numbers from HITS_BLOW on what hits_manner says of each.
-   For a blow or a sword the first walks up to the other. What has no rounds to
-   count began with the press.
+   For a blow or a sword the first walks up to the other. An attack that uses no
+   rounds counts from the press of its button.
 
-   Four ways aim a little beside the other. With the battle rifle, from the hip or
-   through its scope, the game's help with the aim bends the shots of a gamepad's
-   player so that they hit, and those of who aims with the mouse
-   (full_house_test_mouse.h) have to miss, but for a round now and then by the
-   rifle's own spread. Needles and a charged bolt fly after their target, so
-   everybody's have to hit. There one pair meets at a time, for a shot that misses
-   flies on. */
+   Four ways aim a little beside the other. Two are with the battle rifle, from the
+   hip and through its scope: the game's help with the aim bends the shots of a
+   gamepad's player so that they hit. Whoever aims with the mouse
+   (full_house_test_mouse.h) has no such help and has to miss, but for a round now
+   and then by the rifle's own spread. Needles and a charged bolt fly after their
+   target, so everybody's have to hit. In these ways one pair meets at a time, for a
+   shot that misses flies on. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
 
@@ -103,8 +103,16 @@ static bool hits_asked;			/* PORT_TEST_HITS */
 static long hits_full;			/* the most rounds seen in the magazine of who meets somebody */
 static s_hits_seen hits_seen[HITS_MEETINGS];
 static long hits_count;
-static s_hits_plan hits_plan;
+static s_hits_plan hits_plan;		/* the last one this copy read */
 static const char *hits_directory;
+
+/* the plans' file of this game: one name, whichever copy leads and writes it */
+static void hits_plan_file(char *file)
+{
+	char name[40];
+	sprintf(name, house_game > 1 ? "host-hits-plan-%ld" : "host-hits-plan", house_game);
+	path(file, hits_directory, name);
+}
 
 /* whether a shot from one player's eyes to where it would aim at another gets
    there: no wall, glass or crate is between them */
@@ -334,7 +342,7 @@ static void hits_host_frame(void)
 	plan.number = hits_plan.number + 1;
 	plan.from = now + HITS_AIM;
 	char file[1024];
-	path(file, hits_directory, house_file("hits-plan"));
+	hits_plan_file(file);
 	if (port_link_test_write(file, &plan, sizeof(plan)) == 0)
 	{
 		last = now;
@@ -360,7 +368,7 @@ static void hits_look(s_hits_seen *seen, unsigned int now)
 	if (loaded > hits_full)
 		hits_full = loaded;
 	real shield = 0.0f, body = 0.0f;
-	bool there = unit_vitality(unit, &shield, &body);
+	bool has_unit = unit_vitality(unit, &shield, &body);
 	if (!begun)
 	{
 		real at[3], there[3];
@@ -374,7 +382,7 @@ static void hits_look(s_hits_seen *seen, unsigned int now)
 	}
 	else if (seen->victim_unit != NONE && !seen->dead)
 	{
-		bool gone = !there || unit != seen->victim_unit || !voice_player_is_alive(seen->plan.victim);
+		bool gone = !has_unit || unit != seen->victim_unit || !voice_player_is_alive(seen->plan.victim);
 		if (gone || shield < seen->shield - 0.005f || body < seen->body - 0.005f)
 		{
 			seen->hurts++;
@@ -388,6 +396,7 @@ static void hits_look(s_hits_seen *seen, unsigned int now)
 	seen->body = body;
 }
 
+/* every copy, each frame: a new plan is read, and the meetings under way are looked at */
 static void hits_frame(void)
 {
 	if (!hits_asked)
@@ -400,10 +409,11 @@ static void hits_frame(void)
 	{
 		read_at = now;
 		s_hits_plan plan;
-		char file[1024], name[40];
-		sprintf(name, house_game > 1 ? "host-hits-plan-%ld" : "host-hits-plan", house_game);
-		path(file, hits_directory, name);
-		if (port_link_test_read(file, &plan, sizeof(plan)) == sizeof(plan) && plan.number > hits_plan.number)
+		char file[1024];
+		hits_plan_file(file);
+		/* told by its time: the numbers begin anew when somebody left or came
+		   back, and the file still holds the last plan from before */
+		if (port_link_test_read(file, &plan, sizeof(plan)) == sizeof(plan) && plan.from != hits_plan.from)
 		{
 			hits_plan = plan;
 			/* one that this copy hears of too late is not looked at */

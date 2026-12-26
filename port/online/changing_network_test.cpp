@@ -1,14 +1,16 @@
 /* port: tests of what a changing network, a stranger and a flood of
-   datagrams do to the native networking (online_native.h). Built as a
-   game file is built; each part is a run of its own, in a private network
-   where it changes one (changing_network_test.py). It makes the console's
-   calls in the game's order: a frame reads the four sockets until all are
-   empty (network_link_receive 0x92f80), then polls the link
-   (transport_update 0x8d7e0), and starts or stops the transport when the
+   datagrams do to the native networking (online_native.h). It is built as a
+   game file is, and each part is a run of its own in a private network
+   (changing_network_test.py).
+
+   It makes the console's calls in the game's order: a frame reads the four
+   sockets until all are empty (network_link_receive 0x92f80), then polls the
+   link (transport_update 0x8d7e0), and starts or stops the transport when the
    link's bit changes (transport_start_network_libraries 0x8d840,
-   transport_shutdown 0x8d970). The addresses are those set aside for documents. */
+   transport_shutdown 0x8d970). */
 #include "xhv.h"
 #include "online_host.h"
+#include "online_native.h"
 #include <stdio.h>
 #include <string.h>
 
@@ -30,6 +32,13 @@ int PORT_NET_CALL cn_socket_read(int s, unsigned char *data, int length);
 void PORT_NET_CALL cn_socket_close(int s);
 }
 
+/* The addresses of the networks made here are ones set aside for documents. */
+static const BYTE lan_address[4] = { 203, 0, 113, 5 };
+static const BYTE moved_address[4] = { 203, 0, 113, 70 };
+static const BYTE tunnel_address[4] = { 203, 0, 113, 130 };
+static const BYTE office_address[4] = { 198, 51, 100, 7 };
+static const BYTE this_machine[4] = { 127, 0, 0, 1 };
+
 static int failures;
 
 static void check(bool ok, const char *what)
@@ -40,6 +49,7 @@ static void check(bool ok, const char *what)
 	cn_flush();
 }
 
+/* an address in words; the last four stay */
 static const char *dotted(const void *bytes)
 {
 	static char text[4][20];
@@ -137,11 +147,9 @@ static void transport_frame(void)
 		own_address();
 }
 
-/* network_link_receive 0x92f80; each datagram read goes to take. How many
-   there were */
-static int receive_frame(void (*take)(int endpoint, const BYTE *data, int size, DWORD from))
+/* network_link_receive 0x92f80; each datagram read goes to take */
+static void receive_frame(void (*take)(int endpoint, const BYTE *data, int size, DWORD from))
 {
-	int count = 0;
 	bool received;
 	do
 	{
@@ -159,14 +167,12 @@ static int receive_frame(void (*take)(int endpoint, const BYTE *data, int size, 
 			if (read > 0 && address)
 			{
 				received = true;
-				count++;
 				if (take)
 					take(i, buffer, read, address);
 			}
 		}
 	}
 	while (received);
-	return count;
 }
 
 /* the game's frames for so long */
@@ -180,13 +186,16 @@ static void frames(int milliseconds)
 	}
 }
 
+/* a session is on: its key is made and registered */
 static void key_of(XNKID *kid, XNKEY *key)
 {
 	XNetCreateKey(kid, key);
 	XNetRegisterKey(kid, key);
 }
 
-/* a datagram's header as another copy of the port writes it */
+/* a datagram's header as another copy of the port writes it, at a host
+   address and with a port base; its length. The sender is an XNADDR as bytes:
+   the address, the base at 8, and the machine's name at 10, which is both */
 static int header(BYTE *out, int kind, const BYTE *host, unsigned base, const XNKID *kid)
 {
 	port_net_frame frame;
@@ -205,7 +214,7 @@ static int header(BYTE *out, int kind, const BYTE *host, unsigned base, const XN
 	return PORT_NET_FRAME_SIZE;
 }
 
-static const unsigned test_base = 30000;
+static const unsigned test_base = PORT_NET_PORT_BASE_DEFAULT;
 
 /* ---- cards: which of several network cards is taken ---- */
 
@@ -217,7 +226,7 @@ static void cards(void)
 		"ip route add default via 203.0.113.1");
 	transport_frame();
 	printf("  the port took %s\n", dotted(&own_kept));
-	check(own_known && !memcmp(&own_kept, "\xcb\0\x71\x05", 4), "the card the system sends from is taken, not a virtual machine's");
+	check(own_known && !memcmp(&own_kept, lan_address, 4), "the card the system sends from is taken, not a virtual machine's");
 }
 
 /* ---- tunnel: the system sends everything through a private network ---- */
@@ -233,9 +242,9 @@ static void tunnel(void)
 		"ip link add lan0 type dummy; ip addr add 203.0.113.5/26 brd 203.0.113.63 dev lan0; ip link set lan0 up");
 	transport_frame();
 	printf("  the port took %s\n", dotted(&own_kept));
-	check(own_known && !memcmp(&own_kept, "\xcb\0\x71\x05", 4),
+	check(own_known && !memcmp(&own_kept, lan_address, 4),
 		"the card that can broadcast is taken: a search for a game does not go through a tunnel");
-	check(!memcmp((const BYTE *)&own_kept + 0x10, "\xcb\0\x71\x82", 4), "and the others are told of the tunnel's address beside it");
+	check(!memcmp((const BYTE *)&own_kept + port_address_others, tunnel_address, 4), "and the others are told of the tunnel's address beside it");
 	const unsigned char member[4] = {198, 51, 100, 212}, stranger[4] = {198, 51, 100, 213};
 	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
 	/* a private network that joins its PCs one by one */
@@ -270,7 +279,7 @@ static void cable(void)
 	check(starts == 1 && stops == 0 && !memcmp(&now, &own_kept, sizeof(now)), "the address stays while its card is up");
 	XNetXnAddrToInAddr(&own_kept, &kid, &in);
 	printf("  the game's own address turns into %s\n", dotted(&in));
-	check(!memcmp(&in, "\x7f\0\0\x01", 4), "and is still this machine's own (127.0.0.1)");
+	check(!memcmp(&in, this_machine, 4), "and is still this machine's own (127.0.0.1)");
 }
 
 /* ---- late: in the menus, no session: the real network comes after another ---- */
@@ -289,7 +298,7 @@ static void late(void)
 		cn_sleep(100);
 	}
 	printf("  four seconds after the network came the game keeps %s (starts %d, stops %d)\n", dotted(&own_kept), starts, stops);
-	check(own_known && !memcmp(&own_kept, "\xcb\0\x71\x05", 4), "with no session on, as in the game's menus, the game goes over to the network that came");
+	check(own_known && !memcmp(&own_kept, lan_address, 4), "with no session on, as in the game's menus, the game goes over to the network that came");
 }
 
 /* ---- tunnel-later: a private network is started after the game ---- */
@@ -299,7 +308,7 @@ static bool tunnel_is_named(void)
 {
 	bool named = false;
 	for (int i = 0; i < PORT_NET_OTHERS; i++)
-		named = named || !memcmp((const BYTE *)&own_kept + 0x10 + 4 * i, "\xcb\0\x71\x82", 4);
+		named = named || !memcmp((const BYTE *)&own_kept + port_address_others + 4 * i, tunnel_address, 4);
 	return named;
 }
 
@@ -323,7 +332,7 @@ static void tunnel_later(void)
 	XNetUnregisterKey(&kid);
 	frames(3500);
 	printf("  back in the menus the game keeps %s (starts %d, stops %d)\n", dotted(&own_kept), starts, stops);
-	check(started && starts == 2 && !memcmp(&own_kept, "\xcb\0\x71\x05", 4) && tunnel_is_named(),
+	check(started && starts == 2 && !memcmp(&own_kept, lan_address, 4) && tunnel_is_named(),
 		"with none on, as in the game's menus, the others are told of its address too");
 	cn_system("ip link set tun0 down; ip addr flush dev tun0");
 	frames(2500);
@@ -349,10 +358,11 @@ static bool next_frame(int s, port_net_frame *frame)
 	return false;
 }
 
+/* whether a datagram names its sender's other addresses */
 static bool names_others(const port_net_frame *frame)
 {
 	static const BYTE none[PORT_NET_OTHERS * 4] = { 0 };
-	return memcmp(frame->sender + 0x10, none, sizeof(none)) != 0;
+	return memcmp(frame->sender + port_address_others, none, sizeof(none)) != 0;
 }
 
 /* a socket address as the game writes one */
@@ -369,7 +379,7 @@ static const unsigned far_base = 40000;    /* the base of the other machine that
 
 static void others(void)
 {
-	static const BYTE everybody[4] = { 255, 255, 255, 255 }, lan[4] = { 203, 0, 113, 5 };
+	static const BYTE everybody[4] = { 255, 255, 255, 255 };
 	XNKID kid;
 	XNKEY key;
 	IN_ADDR in;
@@ -382,13 +392,13 @@ static void others(void)
 	cn_setenv("PORT_ONLINE_LINK_BASES", "40000");
 	transport_frame();
 	key_of(&kid, &key);
-	check(started && memcmp((const BYTE *)&own_kept + 0x10, "\xc6\x33\x64\x07", 4) == 0, "a PC on two networks names its other address to the game");
+	check(started && memcmp((const BYTE *)&own_kept + port_address_others, office_address, 4) == 0, "a PC on two networks names its other address to the game");
 	int link = cn_socket("0.0.0.0", 1001 + (int)far_base), asker = cn_socket("203.0.113.5", 40999), member = cn_socket("203.0.113.5", 1000 + (int)far_base);
 	socket_address(address, everybody, 1001);
 	check(sendto(endpoints[3], "search", 6, 0, (const sockaddr *)address, 16) == 6 && next_frame(link, &frame) && frame.kind == PORT_NET_FRAME_PLAIN &&
 		!names_others(&frame), "a search, which everybody hears, does not");
 	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_ENABLE);
-	int length = header(probe, PORT_NET_FRAME_QOS_PROBE, lan, far_base, &kid);
+	int length = header(probe, PORT_NET_FRAME_QOS_PROBE, lan_address, far_base, &kid);
 	memset(probe + length, 0, 8);
 	cn_socket_send(asker, "203.0.113.5", 1002 + (int)test_base, probe, length + 8);
 	frames(50);
@@ -431,13 +441,13 @@ static int probes_to(const BYTE *host, int s)
 
 static void nobody(void)
 {
-	static const BYTE lan[4] = { 203, 0, 113, 5 }, lan_everybody[4] = { 203, 0, 113, 63 }, loopback[4] = { 127, 0, 0, 1 };
+	static const BYTE lan_everybody[4] = { 203, 0, 113, 63 };
 	cn_system("ip link set lo up; ip link add lan0 type dummy; ip addr add 203.0.113.5/26 brd 203.0.113.63 dev lan0; ip link set lan0 up");
 	transport_frame();
 	int s = cn_socket("0.0.0.0", 1002 + (int)far_base);
-	check(started && s >= 0 && probes_to(lan, s) == 1, "a second copy on this PC, at its own ports, is asked");
+	check(started && s >= 0 && probes_to(lan_address, s) == 1, "a second copy on this PC, at its own ports, is asked");
 	check(probes_to(lan_everybody, s) == 0, "a machine whose address is everybody's on the network is not: nobody is asked");
-	check(probes_to(loopback, s) == 0, "nor one whose address is every PC's own: no other program here is sent anything");
+	check(probes_to(this_machine, s) == 0, "nor one whose address is every PC's own: no other program here is sent anything");
 }
 
 /* ---- robbed: another program takes one of the copy's ports while the network is away ---- */
@@ -478,11 +488,11 @@ static void moved(void)
 		cn_sleep(100);
 	}
 	printf("  eight seconds later the game keeps %s (starts %d, stops %d)\n", dotted(&own_kept), starts, stops);
-	check(own_known && !memcmp(&own_kept, "\xcb\0\x71\x46", 4), "the game has the new address");
+	check(own_known && !memcmp(&own_kept, moved_address, 4), "the game has the new address");
 	key_of(&kid, &key);
 	XNetXnAddrToInAddr(&own_kept, &kid, &in);
 	printf("  the game's own address turns into %s\n", dotted(&in));
-	check(!memcmp(&in, "\x7f\0\0\x01", 4), "and it is this machine's own (127.0.0.1): it can host");
+	check(!memcmp(&in, this_machine, 4), "and it is this machine's own (127.0.0.1): it can host");
 }
 
 /* ---- gap: the network is away for a moment while a session is on ---- */
@@ -514,15 +524,12 @@ static void session_with_a_peer(void)
 	cn_system("ip link add lan0 type dummy; ip addr add 203.0.113.5/26 brd 203.0.113.63 dev lan0; ip link set lan0 up");
 	transport_frame();
 	key_of(&kid, &key);
+	/* another machine there, 203.0.113.9: its address, and its name's first four bytes */
 	peer = own_kept;
 	((BYTE *)&peer)[3] = 9;
-	((BYTE *)&peer)[13] = 9;
+	peer.abEnet[3] = 9;
 	XNetXnAddrToInAddr(&peer, &kid, &in);
-	memset(peer_address, 0, sizeof(peer_address));
-	peer_address[0] = AF_INET;
-	peer_address[2] = 1000 >> 8;
-	peer_address[3] = (BYTE)1000;
-	memcpy(peer_address + 4, &in, 4);
+	socket_address(peer_address, &in, 1000);
 }
 
 static const char card_out[] = "ip link set lan0 down";
@@ -601,7 +608,7 @@ static void none(void)
 
 /* ---- flood: somebody sends faster than the game reads ---- */
 
-static unsigned got[2], late_most, last_time[2], gap_most;
+static unsigned got[2], late_most;	/* read from the member, by port, and the latest one's microseconds */
 static bool counting;
 
 static void take_numbered(int endpoint, const BYTE *data, int size, DWORD from)
@@ -617,14 +624,11 @@ static void take_numbered(int endpoint, const BYTE *data, int size, DWORD from)
 	got[which]++;
 	if (now - sent > late_most)
 		late_most = now - sent;
-	if (last_time[which] && now - last_time[which] > gap_most)
-		gap_most = now - last_time[which];
-	last_time[which] = now;
 }
 
 /* a member sends 60 datagrams a second to the game's port and 60 to the
-   voice port; a stranger sends rate a second of its own kind */
-static void flood_at(int rate, int kind)
+   voice port; a stranger sends rate a second, with the port's header or not */
+static void flood_at(int rate, bool with_header)
 {
 	static const BYTE member[4] = { 127, 0, 0, 2 }, stranger[4] = { 127, 0, 0, 3 };
 	XNKID kid;
@@ -636,9 +640,9 @@ static void flood_at(int rate, int kind)
 	memcpy(real + length, "real", 4);
 	junk_length = header(junk, PORT_NET_FRAME_PLAIN, stranger, test_base, NULL);
 	memcpy(junk + junk_length, "junk", 4);
-	if (kind == 0)
+	if (!with_header)
 		junk[0] = 'x';               /* not the port's at all */
-	got[0] = got[1] = late_most = last_time[0] = last_time[1] = gap_most = 0;
+	got[0] = got[1] = late_most = 0;
 	receive_frame(NULL);
 	counting = true;
 	child[0] = cn_send("127.0.0.2", "127.0.0.1", 1000 + (int)test_base, real, length + 12, length + 4, 60, 4000, 0);
@@ -666,7 +670,7 @@ static void flood_at(int rate, int kind)
 		(unsigned)(rate ? cn_sent(2) / 4 : 0), read, sent, got[0], got[1], late_most / 1000, frames, busy / frames, longest / 1000);
 	char what[96];
 	sprintf(what, "nine of ten of a member's datagrams are read under %d a second %s", rate,
-		kind == 0 ? "that are not the port's" : "with the port's header");
+		with_header ? "with the port's header" : "that are not the port's");
 	check(read * 10 >= sent * 9 && sent > 100, what);
 	XNetUnregisterKey(&kid);
 }
@@ -675,19 +679,19 @@ static void flood(void)
 {
 	cn_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	transport_frame();
-	flood_at(0, 0);
-	flood_at(5000, 0);
-	flood_at(10000, 1);
+	flood_at(0, false);
+	flood_at(5000, false);
+	flood_at(10000, true);
 }
 
 /* ---- drown: all four ports at once, as fast as four senders can ---- */
 
-static unsigned members_read;
+static unsigned datagrams_read;
 
 static void take_any(int endpoint, const BYTE *data, int size, DWORD from)
 {
 	(void)endpoint; (void)data; (void)size; (void)from;
-	members_read++;
+	datagrams_read++;
 }
 
 static void drown(void)
@@ -721,7 +725,8 @@ static void drown(void)
 		sent += cn_sent(i);
 	}
 	printf("  %u sent to the four ports in 2.5 s, %u read; %u frames, the longest %u ms (%u ms of the processor)\n",
-		sent, members_read, frames, longest_clock / 1000, longest / 1000);
+		sent, datagrams_read, frames, longest_clock / 1000, longest / 1000);
+	check(sent > 0 && datagrams_read > 0, "what the four send comes to the game");
 	check(longest < 60000 && frames > 20, "a frame always ends, soon");
 }
 
@@ -738,8 +743,8 @@ static void probes(void)
 	transport_frame();
 	key_of(&kid, &key);
 	memset(data, 0x55, sizeof(data));
-	XNetQosListen(&kid, data, sizeof(data), 65536, 1);
-	XNetQosListen(&kid, data, sizeof(data), 65536, 4);
+	XNetQosListen(&kid, data, sizeof(data), 65536, XNET_QOS_LISTEN_ENABLE);
+	XNetQosListen(&kid, data, sizeof(data), 65536, 4);	/* and this is the session's data */
 	int length = header(probe, PORT_NET_FRAME_QOS_PROBE, stranger, test_base, &kid);
 	memset(probe + length, 0, 8);
 	/* its answers come back to a socket of the test's */
@@ -794,20 +799,21 @@ static void probes(void)
 	check(result && result->axnqosinfo[0].cProbesRecv == 8, "a lookup of a machine that is asked normally gets its 8 answers");
 	if (result)
 		XNetQosRelease(result);
-	XNetQosListen(&kid, NULL, 0, 0, 0x10);
+	XNetQosListen(&kid, NULL, 0, 0, XNET_QOS_LISTEN_RELEASE);
 }
 
 /* ---- doubles: a datagram that comes two ways, one for another machine, one of another state of the port ---- */
 
+/* how many of the datagrams the game reads that are sent so many times */
 static unsigned read_after(int s, const BYTE *data, int length, int times)
 {
-	members_read = 0;
+	datagrams_read = 0;
 	for (int i = 0; i < times; i++)
 		cn_socket_send(s, "127.0.0.1", 1001 + (int)test_base, data, length);
 	cn_sleep(50);
 	receive_frame(take_any);
 	transport_frame();
-	return members_read;
+	return datagrams_read;
 }
 
 static void doubles(void)
@@ -850,7 +856,7 @@ static void taken(void)
 	unsigned before = port_net_milliseconds();
 	cn_setenv("PORT_ONLINE_ADDRESS", "127.0.0.1");
 	for (int i = 0; i < 4; i++)
-		others[i] = cn_socket("0.0.0.0", 31001 + i * 100);
+		others[i] = cn_socket("0.0.0.0", 1001 + (int)test_base + i * PORT_NET_PORT_BASE_STEP);
 	while (port_net_milliseconds() - before < 3500)
 	{
 		transport_frame();

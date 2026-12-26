@@ -6,9 +6,7 @@
    heads for some other player at full speed, for another one every few
    seconds, backs off when it stands against something, and fires what the
    vehicle has for its driver. Whose vehicle lies on its roof gets out and turns
-   it over. Everybody else runs and shoots as in every full house. So people are
-   run over, shot and blown up in a crowd of vehicles, over whatever network the
-   script has made.
+   it over. Everybody else runs and shoots as in every full house.
 
    The copies write who sits where (full_house_test_board.h) and which vehicles
    jump on their screens (full_house_test_jumps.h), and the results of the game
@@ -42,7 +40,7 @@ static struct
 } drive_local[4];
 static long drive_frames;		/* frames of a player here with a wheel in its hands */
 static long drive_fires;		/* frames of these in which the vehicle's gun fired */
-static long drive_puts;
+static long drive_puts;			/* how often the host put somebody beside a vehicle */
 
 /* whether a player on foot may drive a vehicle: it stands on its wheels, has a
    seat for a driver, and nobody sits in it */
@@ -55,8 +53,8 @@ static bool drive_is_free(long vehicle)
 	return free;
 }
 
-/* the player somebody at a place aims at: the nearest one farther than so
-   much that sits in another vehicle or none, after skipping so many */
+/* whom a driver at a place heads for: the nearest opponent who is farther away
+   than so much and not in the same vehicle, after skipping so many; or NONE */
 static long drive_target(long player, const real *at, real farther, long skip)
 {
 	long mine = NONE, best = NONE;
@@ -88,6 +86,7 @@ static long drive_target(long player, const real *at, real farther, long skip)
 	return best;
 }
 
+/* the driver looks at its target, where the vehicle then goes; false without one */
 static bool drive_looks_at(long local, const real *at, long target)
 {
 	real there[3];
@@ -107,6 +106,7 @@ static bool drive_looks_at(long local, const real *at, long target)
 	return true;
 }
 
+/* the gamepad of a player who drives, or who gets into a vehicle beside it */
 static void drive_pad(long local, s_pad_state *pad)
 {
 	if (!drive_asked)
@@ -125,6 +125,8 @@ static void drive_pad(long local, s_pad_state *pad)
 		bool wheel = driven_by(player & 15) == parent;
 		pad->left_x = pad->left_y = pad->right_x = pad->right_y = 0;
 		memset(pad->analog, 0, sizeof(pad->analog));
+		if (drive_local[local].known)
+			drive_local[local].moved = now;		/* it has just got in */
 		drive_local[local].known = false;
 		drive_local[local].asked = 0;
 		drive_frames += wheel;
@@ -132,7 +134,6 @@ static void drive_pad(long local, s_pad_state *pad)
 		if (!drive_local[local].heads || now - drive_local[local].heads >= DRIVE_HEADS)
 		{
 			drive_local[local].heads = marked(now);
-			drive_local[local].moved = now;
 			drive_local[local].target = drive_target(player & 15, at, DRIVE_FAR, (now / 1000 + local) % 3);
 		}
 		/* out of one on its roof, or of another seat than the driver's */
