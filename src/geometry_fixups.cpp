@@ -103,7 +103,8 @@ PRIVATE inline bool fixup_element_is_busy(s_fixup_element *element)
 	return busy;
 }
 
-// A single busy vertex buffer keeps the entire block in the cache.
+// Tells whether the graphics device still uses any of the block's vertex buffers.
+// A single busy buffer keeps the entire block in the cache.
 // @retail 0x223d80
 bool fixup_group_is_busy(s_fixup_group *group, byte *base)
 {

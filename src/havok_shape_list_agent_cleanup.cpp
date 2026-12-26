@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Slot 5 cleans up each child agent. The shared empty agent ignores that call.
-// Slot 0 then destroys the list agent and frees its storage.
+// The shape list agent cleans up each child agent before destroying itself and freeing its storage.
+// The shared empty agent ignores the cleanup call.
 
 #include "havok_shape_list_agent.h"
 

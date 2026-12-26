@@ -35,8 +35,9 @@ PRIVATE inline vector3f *vehicle_vector_to_local(transform4x3f const *matrix,
 	return result;
 }
 
-// A vehicle needs a main body and an enabled physics step. Steering and wheel speeds
-// come from the drive after setup.
+// Fills the vehicle's physics state with its motion, controls and the positions and condition of its points.
+// Returns false if the vehicle lacks a physics component or main body, or its physics step is disabled.
+// The drive sets steering and wheel speeds afterward.
 // @retail 0x205be0
 bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, long vehicle_index)
 {

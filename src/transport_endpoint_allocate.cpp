@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A transport endpoint can exist before it opens its socket.
+// Creates the transport endpoints through which the network link sends and receives packets.
+// Each endpoint starts without an open socket.
 
 #include "globals.h"
 #include "network_socket.h"
@@ -33,7 +34,8 @@ PRIVATE s_transport_endpoint *transport_endpoint_allocate()
 	return endpoint;
 }
 
-// The protocol is used later by transport_endpoint_open_for_type.
+// Creates an endpoint without a socket and saves the protocol for transport_endpoint_open_for_type.
+// Returns null if the transport layer has not started or the allocation fails.
 // @retail 0xb4d50
 s_transport_endpoint *transport_endpoint_allocate(word protocol)
 {

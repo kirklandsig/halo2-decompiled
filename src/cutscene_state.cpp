@@ -247,8 +247,8 @@ static inline s_player_slot_view *subtitle_slot_get(long index)
 	return index != NONE ? (s_player_slot_view *)&g_player_slots[index] : NULL;
 }
 
-// One signed-in player is enough. On always requests subtitles. Default requests them when the
-// game and map languages differ. The map language defaults to English.
+// Returns whether any signed-in player wants subtitles. On always requests them. Default requests them
+// when the game and map languages differ. The map language defaults to English.
 // get_current_language initializes g_game_language if it is still NONE.
 // @retail 0x13cbf0
 bool cutscene_subtitles_are_wanted(void)

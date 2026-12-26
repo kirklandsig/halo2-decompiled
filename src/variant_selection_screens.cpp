@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The screen that lists the variants of one game type, saved and built in, and its list. The screen has three
-   modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps. */
+   modes: to edit variants, to choose one for the lobby, and to choose one and go on to the maps.
+   Start at c_saved_variant_menu::handle_item for what happens when the player chooses a variant. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -227,7 +228,8 @@ void c_custom_game_profile_screen::before_load()
 // @retail 0x2c9f55 deleting c_saved_variant_menu
 // @retail 0x2c9e69 destructor c_saved_variant_menu
 
-// The list's data has room for all variants and the item that makes a new one.
+// Sets up the variant list and registers the handler for the player's choice.
+// The list has room for all variants and the item that makes a new one.
 // @retail 0x2c9eb4
 c_saved_variant_menu::c_saved_variant_menu(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -791,9 +793,9 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	return screen;
 }
 
-// Edit mode puts the new variant row first. Built-in variants use the string ID of a number
-// from 0 to 100 to look up their description in the screen's string list. Saved variants,
-// unreadable files and out-of-range preset indices use _text_none.
+// Fills the list with the saved and built-in variants of this game type. Edit mode puts the new variant row
+// first. A built-in variant uses its preset_text_index to look up its description in the screen's string list.
+// Saved variants, unreadable files and out-of-range preset indices use _text_none.
 // @retail 0x2ca0d9
 void c_saved_variant_menu::fill()
 {

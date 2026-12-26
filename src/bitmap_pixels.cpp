@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Works with the pixels of bitmaps in memory: the sizes of formats and mipmap levels, the address of a pixel,
-   reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time. */
+   reading a pixel as a 32-bit color or a palette index, and allocating bitmaps at run time.
+   For reading a pixel, start at bitmap_sample_color, at the end. */
 
 #include "bitmap_sequences.h"
 #include "real_math_types.h"

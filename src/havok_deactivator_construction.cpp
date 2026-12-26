@@ -23,8 +23,9 @@ void *c_havok_motion_deactivator::get_type_descriptor()
 // After the base destructor runs, havok_deactivator_free returns the block under tag 0x26.
 // @retail 0x3146e0 deleting c_havok_motion_deactivator
 
-// Both reference positions start at FLT_MAX so the first sleep tests save the body's actual pose.
-// The radius is half the diagonal of the shape's bounding box. A missing shape sets radius_squared to -1.
+// Initializes the entity's motion deactivator with default sleep limits and fresh pose histories.
+// The first sleep tests save the body's actual pose. The radius is half the diagonal of the shape's
+// bounding box, or radius_squared is left unset if the entity has no shape.
 // @retail 0x314710
 c_havok_motion_deactivator::c_havok_motion_deactivator(hkEntity *entity)
 {

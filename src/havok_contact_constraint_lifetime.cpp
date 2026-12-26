@@ -83,7 +83,8 @@ c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(
 	remaining_update_count = 1;
 }
 
-// Requests removal if contact points remain. A locked world queues the removal.
+// Asks the world to remove the manager's contact constraint if contact points remain.
+// A locked world queues the removal.
 // @retail 0x3190a0
 c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager()
 {

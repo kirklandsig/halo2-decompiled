@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* A connection numbers packets so the two machines can report which ones arrived.
    The acknowledgement stream records gaps and times out missing replies. The message stream
-   uses those reports to resend missing fragments and rebuild messages in order. */
+   uses those reports to resend missing fragments and rebuild messages in order.
+   Start at message_stream_queue_message and message_stream_read_message near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -422,8 +423,9 @@ bool c_network_message_stream::write_packet(
 	return fragment_deferred;
 }
 
-// The first fragment gives a ten-bit sequence number. Later fragments can refer to the previous one.
-// A pair of zero bits ends the list. Rejection leaves earlier fragments in the receive window.
+// Reads a numbered packet's message fragments into the receive window unless the bitstream is skipping.
+// Later fragments can give their sequence relative to the previous one.
+// Rejection leaves earlier fragments in the receive window.
 // @retail 0x951c0
 long c_network_message_stream::read_packet(long *identifier, s_bitstream *stream)
 {
@@ -1294,9 +1296,9 @@ void __stdcall message_stream_queue_message(
 	}
 }
 
-// Wait for every fragment through the first end marker before removing any from the window.
-// An incomplete message returns false. A bad checksum, header or payload also sets the stream error
-// and consumes the message.
+// Reassembles and decodes the next message from the receive window.
+// An incomplete message stays queued and returns false. A bad checksum, header or payload
+// consumes the message, sets the stream error and returns false.
 // @retail 0x95840
 bool __stdcall message_stream_read_message(
 	s_network_stream_header *header, long *message_type, long *message_size, void *message_data)
@@ -1407,7 +1409,7 @@ static __forceinline void stream_write_checked_from(s_bitstream *stream, volatil
 	bitstream_write_number(stream, *code, bits);
 }
 
-// The header carries the latest sequence and the distance back to the last packet processed in order.
+// Writes the packet sequence header and the acknowledgement of the peer's packets.
 // The acknowledgement names the upper bound of the receive window and reports any gaps before it.
 // The writer always returns false.
 // @retail 0x95e40

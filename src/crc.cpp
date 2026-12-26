@@ -57,7 +57,8 @@ void crc32_add_bytes(
 	*crc_reference = crc;
 }
 
-// Each entry gives the CRC for one byte with an initial value of zero instead of k_crc_initial.
+// Builds the lookup table for crc32_add_bytes. Each entry gives the CRC for one byte with an initial
+// value of zero instead of k_crc_initial.
 // The counters are short to match the original's code.
 // @retail 0x163c00
 PRIVATE void crc32_build_table(

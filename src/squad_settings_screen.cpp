@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The squad settings screen of the lobby: a list of what the leader of the squad can change, with the name, a
-   description and a picture of the entry in focus. */
+   description and a picture of the entry in focus. Start at squad_settings_screen_load for the screen
+   and c_squad_setting_list::handle_item, at the end, for what each choice does. */
 
 #include "saved_game_variant_types.h"
 #include <string.h>

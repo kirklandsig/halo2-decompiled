@@ -27,6 +27,7 @@ union s_game_options_storage
 	__int64 alignment;
 };
 
+// Checks the session's map, rules and roster and tries to start the game with those settings.
 // Matchmaking requires a playlist index. A selected difficulty means a campaign game,
 // limited to one machine and, on the console, two players.
 // @retail 0x6ec80
@@ -202,7 +203,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 	return started;
 }
 
-// The in-game state saves the ID so that leaving it can halt only the game it started.
+// Tries to start the party's game and saves its ID so that leaving the in-game state can halt only that game.
 // If the launch fails, the host returns to the lobby and the other machines leave.
 // @retail 0x6ec10
 void c_session_state::session_state_launch_game(c_network_game_session *session)

@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A single worker runs tasks in priority order. The free list and work list have separate locks.
+// The asynchronous task queue used by file operations and font loading. A single worker runs tasks in
+// priority order. The free list and work list have separate locks.
 
 #include "base_definitions.h"
 #include "async.h"
@@ -42,8 +43,9 @@ s_job_node *async_task_node_allocate(void)
 	return node;
 }
 
-/* Only a higher priority can displace the head, which may already be running. Starting at the second
-   task, async_task_should_run_before also orders reads within a priority. The caller holds the list's mutex. */
+/* Inserts a task into the work list in priority order. Only a higher priority can displace the head, which
+   may already be running. Starting at the second task, async_task_should_run_before also orders reads
+   within a priority. The caller holds the list's mutex. */
 // @retail 0x120900
 void async_work_list_insert(s_job_node *node)
 {
@@ -81,7 +83,7 @@ void async_work_list_insert(s_job_node *node)
 	node->next = NULL;
 }
 
-// Publish the task and its ID before waking the worker.
+// Adds a filled node to the work list, assigns its task ID, wakes the worker and returns the ID.
 // @retail 0x1209c0
 long async_task_queue(s_job_node *node)
 {
@@ -198,8 +200,9 @@ inline long async_count_pending_tasks(void)
 
 __declspec(noreturn) void async_work_loop(void);
 
-// A task that needs another turn stays on the list so higher priorities can
-// run first. Only the completion result signals the caller's done flag.
+// Runs the callback of the first task on the work list each time the worker wakes. A task that needs
+// another turn stays on the list so higher priorities can run first. Only the completion result sets
+// the caller's done flag.
 // @retail 0x120c40
 void async_work_loop(void)
 {
@@ -279,7 +282,7 @@ static __forceinline bool async_done_flag_read(bool volatile *done)
 	return *done;
 }
 
-// While waiting for the worker, the caller can keep sound playing.
+// Waits until the task's done flag is set. If keeps_sound_running is true, updates the sound system meanwhile.
 // @retail 0x120d50
 inline void async_wait_until_done(bool volatile *done, bool keeps_sound_running)
 {

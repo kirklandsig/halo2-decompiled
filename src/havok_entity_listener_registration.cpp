@@ -6,7 +6,8 @@
 
 #include "havok_constraint_entities.h"
 
-// Store the constraint itself. Removal and destruction callbacks use its second base interface.
+// Registers the constraint to receive notifications when the entity leaves the world or is destroyed.
+// The list stores the constraint itself. The callbacks use its second base interface.
 // @retail 0x30bdc0
 void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long listener)
 {

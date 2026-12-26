@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A blast can reach several breakable surfaces. Each intact surface tests the
-// hit against its material before it shatters.
+// Handles damage to breakable surfaces from blasts, projectile hits and collisions. Finds the surfaces
+// within reach of a blast, decides whether each hit shatters its surface and carries out the break.
 
 #include "base_definitions.h"
 #include "havok_bsp_references.h"
@@ -104,8 +104,8 @@ CHECK_OFFSET(s_breakable_surface_bounds_view, bounds, 0x20c);
 void voice_fpu_enter(void);
 void voice_fpu_leave(void);
 
-// Test intact surfaces near the damage origin, which can differ from the blast position,
-// unless both ends of the damage range are zero.
+// Tries to shatter intact surfaces within reach of a blast. The search centers on the damage origin,
+// which can differ from the blast position, and is skipped if both ends of the damage range are zero.
 // @retail 0x184250
 void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 {
@@ -178,10 +178,9 @@ void __stdcall breakable_surface_apply_area_damage(s_damage_event const *damage)
 	}
 }
 
-// For positive resistance, the usual break chance is scaled damage times the armor multiplier divided by
-// resistance. Pass the geometry instance or NONE for the structure. A break clears the bit, plays effects
-// if enabled and wakes objects in the matching bounds if found. In distributed games the host also reports
-// the break to other machines.
+// Shatters an intact surface if the hit overcomes its material's resistance. NONE selects the structure.
+// The usual break chance is scaled damage times the armor multiplier divided by positive resistance.
+// Collision damage uses a fixed resistance limit instead. In distributed games the host reports the break.
 // @retail 0x184060
 void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit, s_damage_event *damage_event, long surface_index)
 {

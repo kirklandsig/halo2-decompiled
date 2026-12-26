@@ -3,7 +3,7 @@
 
 #include "base_definitions.h"
 
-// NONE starts the walk. Any index at or beyond the last slot ends it.
+// Returns the next local player slot, the first for NONE, or NONE at or beyond the last slot.
 // @retail 0x190262
 long player_slot_iterate_next(long index)
 {

@@ -127,7 +127,8 @@ void sound_voices_update_locations(void)
 
 /* The pragma keeps calls to sound_class_by_index out of line to match the original's code. */
 #pragma inline_depth(0)
-// Reverb gains must match exactly. Allow a small difference in obstruction scales.
+// Tests whether two sound classes can share a voice. Different classes need identical base reverb gains
+// and can differ slightly in obstruction attenuation scale.
 // @retail 0x21e1d0
 long sound_classes_match(long class_a, long class_b)
 {
@@ -143,9 +144,9 @@ long sound_classes_match(long class_a, long class_b)
 }
 #pragma inline_depth(255)
 
-// Both sounds need compatible classes and the same ambient flag. A tracked sound also needs
-// the same callback table and object, and a marker comparison callback that accepts the pair.
-// With no callbacks, compare the cluster and leaf exactly and allow small differences in position and velocity.
+// Tests whether a sound can share an existing voice. Both need compatible classes and the same ambient flag.
+// Tracked sources need the same callbacks and object, and a marker comparison that accepts the pair.
+// Untracked sources need the same cluster and leaf and nearly equal positions and velocities.
 // @retail 0x21e0b0
 long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voice const *voice)
 {
@@ -200,7 +201,7 @@ bool sound_voice_update(s_voice_playing_sound const *sound, bool *first_placemen
 	return result;
 }
 
-// The last sound releases the positional buffer as well as the voice.
+// Takes a sound off a shared voice. The last sound releases the positional buffer as well as the voice.
 // @retail 0x21e050
 void sound_voice_release(long voice_index)
 {
@@ -222,7 +223,8 @@ void sound_voice_release(long voice_index)
 	}
 }
 
-// Reuse a matching voice first. A new one needs both a free pool entry and a driver buffer.
+// Finds a voice the sound can share or creates one, and counts the sound in it.
+// Returns NONE if a new voice is needed and either the pool or the driver has no room.
 // @retail 0x21de90
 long sound_voice_find_or_create(s_voice_playing_sound const *sound)
 {

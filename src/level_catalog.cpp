@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* The level catalog connects map IDs to scenario paths and builds the lists shown in the menus.
-   Campaign levels follow map ID order. Multiplayer maps have their own display order, which
-   installed content can change. */
+   Campaign levels follow map ID order. Installed content can change the multiplayer display order.
+   Start at level_lists_rebuild, at the end. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -263,6 +263,7 @@ s_multiplayer_level_entry *level_find_multiplayer_map(long map_id)
 	return result;
 }
 
+// Returns the campaign level list or null if the map lacks the menu definitions.
 // Both lists depend on the same menu definitions block, so the campaign table lookup serves both.
 // @retail 0x19c670
 s_record_pool *level_get_campaign_list()
@@ -298,6 +299,7 @@ long __stdcall level_compare_map_ids(long first_id, long second_id, const void *
 	return first_id - second_id;
 }
 
+// Returns the scenario path for a map or null if the lookup fails.
 // A campaign ID of NONE selects multiplayer. A multiplayer map ID of NONE can match a free slot.
 // @retail 0x19c970
 const char *level_get_scenario_path(long campaign_id, long map_id)
@@ -440,7 +442,7 @@ void level_build_multiplayer_list(s_record_pool *list)
 	}
 }
 
-// Reserve the last byte for a terminator even when the formatted path is too long.
+// Formats a level path and returns its string. The path ends with a null byte even after truncation.
 // @retail 0x19c9e0
 char *level_path_print(s_level_path *path, char const *format, ...)
 {
@@ -463,8 +465,8 @@ static inline void data_make_valid_inlined(s_record_pool *list)
 bool content_find_first(s_content_item *item, void **find_handle);
 bool content_find_next(void *find_handle, s_content_item *item);
 
-// Every scenario clears the menu error flag. Only the main menu loads patch.lvl from each content directory.
-// A failed patch sets the menu error flag and the search continues with the next package.
+// Loads patch.lvl from each content directory in the main menu. Every scenario clears the menu error flag first.
+// A failed patch sets the flag and the search continues with the next package.
 // @retail 0x19c120
 void level_load_content_maps(void)
 {

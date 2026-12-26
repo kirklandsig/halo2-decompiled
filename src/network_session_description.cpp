@@ -120,10 +120,9 @@ bool session_description_valid(const s_session_description *description)
 	return true;
 }
 
-/* The second player count and team mask say what to read. The first pair says what to keep.
-   The second count must cover the first, but the masks can differ. Scores missing from the second mask
-   stay untouched. The decoder ignores the appearance check and rejects stream overflow or a failed
-   session_description_valid check. */
+/* Reads and checks the session description in a search reply. The second player count and team mask
+   say what to read, the first pair what to keep. The second count must cover the first, but the masks
+   can differ. Scores missing from the second mask stay untouched. The decoder ignores the appearance check. */
 // @retail 0x7c110
 bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 {

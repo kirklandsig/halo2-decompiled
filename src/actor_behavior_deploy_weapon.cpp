@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The behavior of an actor that carries a deployable weapon (0x82): it goes to a firing position marked for
-   this, or to a point given by its command script, sets the weapon up there and takes the seat that controls
-   it. */
+/* An actor carrying a deployable weapon goes to a marked deployment point or one given by its command
+   script, sets up the weapon and tries to take the gunner seat. Start at actor_behavior_deploy_weapon_move
+   for the choice of position and actor_behavior_deploy_weapon_evaluate for deployment on arrival. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -46,8 +46,8 @@ PRIVATE inline void actor_point_target_position(s_actor_point_target const *targ
 	}
 }
 
-// Favor nearby points that face the target. A point facing
-// directly at the target costs the walk plus the range to the target.
+// Chooses a reachable deployment point in the loaded section with the target in front of it.
+// Scores the walk plus the range to the target, with a penalty for facing away from a direct shot.
 // @retail 0x1c0b80
 bool actor_choose_deployment_position(long actor_index, long const *excluded_positions, short excluded_count,
 	s_actor_point_target *destination_out, long *sector_index_out, long *reference_out)

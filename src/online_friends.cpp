@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The friends list tracks requests, invitations and what each friend is playing.
-   The menus use their own flags for information received from the online service. */
+/* Keeps each user's friends list up to date, handles friend requests and game invitations, and tells
+   the menus what each friend is playing. The menus use their own flags for the friend's state.
+   Start at online_friends_startup for the shared task and online_friends_enumerate for each controller. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -84,7 +85,7 @@ done:
 	return task_index;
 }
 
-// A separate task watches the selected controller's friends list.
+// Starts a task to watch the selected controller's friends list. Returns the task index or NONE.
 // @retail 0x8cce0
 long online_friends_enumerate(DWORD controller_index)
 {
@@ -111,6 +112,7 @@ long online_friends_enumerate(DWORD controller_index)
 	return task_index;
 }
 
+// Copies the friends found so far by online_friends_enumerate and returns their count.
 // The list can be read as soon as the first results arrive.
 // @retail 0x8cd60
 short online_friends_get_latest(long task_index, XONLINE_FRIEND *friends)
@@ -138,7 +140,8 @@ void online_friends_remove(DWORD controller_index, const XONLINE_FRIEND *friend_
 		XOnlineFriendsRemove(controller_index, &copy);
 }
 
-// Only the received-request bit survives in the copy sent online. Any answer other than yes or no blocks the sender.
+// Answers a friend request. Any answer other than yes or no blocks the sender.
+// Of the friend's state only the flag for a received request is sent.
 // @retail 0x8ce40
 void online_friends_answer_request(DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer)
 {
@@ -284,7 +287,7 @@ void online_friends_game_invite(DWORD controller_index, XONLINE_FRIEND *friend_r
 	}
 }
 
-// For an online friend the third answer simply removes the invitation.
+// Answers a game invitation from an online friend. Here _game_invite_answer_never only removes the invitation.
 // @retail 0x8d050
 void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRIEND *friend_record, long answer)
 {
@@ -298,8 +301,8 @@ void online_friends_answer_game_invite(DWORD controller_index, const XONLINE_FRI
 		XOnlineFriendsAnswerGameInvite(controller_index, (XONLINE_FRIEND *)friend_record, answers[answer]);
 }
 
-// This path also handles invitations from players outside the friends list.
-// Here the third answer blocks future invitations from the sender. A successful start opens a wait screen.
+// Answers a game invitation even from a player outside the friends list. Here _game_invite_answer_never
+// blocks future invitations from the sender. Opens a wait screen if the task starts.
 // @retail 0x8d0b0
 void online_game_invite_answer(DWORD controller_index, const XONLINE_FRIEND *invite, long answer)
 {

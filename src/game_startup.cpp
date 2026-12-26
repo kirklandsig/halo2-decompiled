@@ -10,7 +10,8 @@
 #include "game_startup.h"
 #include "game_state_memory.h"
 
-// Allocate the game globals inside the saved state. Their size contributes to the layout checksum.
+// Starts the game's subsystems in table order before the main loop runs its first frame.
+// Allocates the game globals in the saved state and includes their size in the layout checksum.
 // @retail 0x137c20
 void game_start_subsystems(void)
 {

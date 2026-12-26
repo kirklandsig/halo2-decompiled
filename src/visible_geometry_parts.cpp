@@ -34,8 +34,9 @@ struct s_visibility_sphere_query
 
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius);
 
-// Tests the entries that ask for it and have no visible part yet. The camera tests its own entries and each light
-// or shadow tests only the entries it added. A sphere query transforms the center but keeps the radius.
+// Marks the subparts that pass the query's sphere or frustum tests for entries that still need part tests.
+// The camera tests its own entries and each light or shadow tests only the entries it added.
+// A sphere query transforms the center but keeps the radius.
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {

@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The online menus act on the selected player. A dialog can pause a join or a clan change
-   and resume it once the player has made a choice. */
+/* The online menus handle friend requests, game invitations, messages, feedback and clan membership
+   for the selected player. For joining a friend's game, start at online_friend_join_game.
+   A dialog can pause a join or a clan change and resume it once the player has made a choice. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -182,7 +183,8 @@ void __stdcall online_message_decline_game_invite(void *message, long controller
 	}
 }
 
-/* The invitation requires a live party session with a listing ID, even for players outside the friends list. */
+/* Invites the selected player to the current game, even if the player is outside the friends list.
+   Requires a live party session with a listing ID. */
 // @retail 0x2390f8
 void online_player_send_game_invite(long controller_index)
 {
@@ -295,7 +297,8 @@ void online_friend_prompt_leave_squad(long controller_index)
 		dialog_callback_leave_squad, _text_leave_squad_title, (long)NUMBEROF(string_ids), string_ids);
 }
 
-// The leader can take the squad or choose a successor before joining alone.
+// Continues joining the friend according to the squad leader's choice, either bringing the squad
+// or opening the screen to choose a successor before joining alone.
 // @retail 0x2398dc
 bool __stdcall dialog_callback_leader_join_choice(long controller_index, long answer)
 {
@@ -343,8 +346,9 @@ enum e_join_prompt
 	_join_prompt_session_choice	/* the user leads a squad and is asked what happens to it */
 };
 
-// The join mode decides who leaves a squad spread across several machines.
-// If a game is still running, save that decision until the game ends.
+// Starts or resumes joining a friend's game. For a squad spread across several machines, the join mode
+// determines whether to ask the player, leave the squad or bring it along.
+// If a game is still running, saves the join choice until the game ends.
 // @retail 0x2395dc
 void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_record, long controller_index, long mode)
 {
@@ -612,8 +616,8 @@ void __stdcall clan_invite_block(long controller_index)
 	}
 }
 
-// Check for an online multiplayer party with a free session slot and an open or invite-only lobby.
-// Ignore lower player limits. Show a dialog if invitations are unavailable.
+// Tells whether the user can invite others to the squad and shows a dialog if invitations are unavailable.
+// Checks for a free session slot even when the game sets a lower player limit.
 // @retail 0x239abe
 bool online_squad_can_form(long controller_index)
 {
@@ -759,7 +763,8 @@ void __stdcall clan_on_leave_complete(c_online_task_screen *screen)
 	player_slot_refresh_clan(screen->get_controller_index());
 }
 
-// Switching clans deletes the old clan if its last member leaves.
+// Leaves the user's clan to accept an invitation to another clan. Deletes the old clan if the user
+// is its last member.
 // @retail 0x23955e
 void clan_leave_for_invitation(long controller_index)
 {
@@ -856,7 +861,8 @@ bool __stdcall dialog_callback_promote_clan_leader(long controller_index)
 	return true;
 }
 
-// NONE removes the selected member or cancels a pending invitation. Otherwise the rank cannot exceed the user's.
+// Changes the selected player's rank in the user's clan. NONE removes the member or cancels a pending invitation.
+// The new rank cannot exceed the user's own rank, and giving a member the leader's rank requires confirmation.
 // @retail 0x2393ae
 void __stdcall clan_member_change_rank(long controller_index, long rank)
 {

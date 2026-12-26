@@ -97,9 +97,9 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 	return (real)sqrt(offset_z * offset_z + offset_y * offset_y + offset_x * offset_x);
 }
 
-// The search walks both ways from each group's linked point nearest the firing position.
-// It compares straight distances from the start to a reachable entry, then to the last linked
-// point passed and on to the firing position. The shortest sum of straight distances wins.
+// Finds a detour to a fixed firing position through a group of flight points linked to its area.
+// The search walks both ways from each group's nearest linked point. It favors the shortest sum
+// of straight distances from the start to a reachable entry, then to the exit and on to the firing position.
 // @retail 0x29e0f0
 bool __stdcall path_find_firing_position_detour(point3f const *start_position, long ignored_object_index, s_reference firing_position,
 	s_flight_point_list *reachability, s_flight_path_result *route_out)
@@ -291,10 +291,9 @@ struct s_actor_flight_request
 };
 CHECK_OFFSET(s_actor_flight_request, goal_facing, 0x2c);
 
-// Aim for the start of the perch or landing animation when it can be placed.
-// A final perch approach can override the facing in request.
-// A clear segment needs no detour. If reachability is NULL, the search builds its own cache.
-// The result says whether a route exists, even if the last step does not fit.
+// Builds a direct flight route or looks for a detour through flight points if the way is blocked.
+// Uses the perch or landing animation's start when available. A final perch approach can override the facing.
+// Returns true if a route exists, even if the last step does not fit.
 // @retail 0x29e730
 bool __stdcall path_build_flight_route(s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference, s_flight_point_list *reachability,

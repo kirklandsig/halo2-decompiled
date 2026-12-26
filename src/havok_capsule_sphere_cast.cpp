@@ -9,8 +9,9 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_sphere_capsule_queries.h"
 
+// Reports the closest points of a capsule and a sphere to the collector without an agent.
 // The sphere-first query supplies the point on the capsule. The reversed collector moves it to
-// the sphere and reverses the normal for the capsule-first query.
+// the sphere and reverses the normal.
 // @retail 0x2f0c40
 void __cdecl havok_capsule_sphere_closest_points(void const *capsule_body, void const *sphere_body, void const *input, void *collector)
 {
@@ -18,8 +19,9 @@ void __cdecl havok_capsule_sphere_closest_points(void const *capsule_body, void 
 	havok_sphere_capsule_closest_points(sphere_body, capsule_body, input, &flipped);
 }
 
-// Sweep the sphere along the reversed path. Both collectors shift hits by the original displacement
-// scaled by the hit fraction for sweep hits or the signed separation for starting contacts.
+// Casts the capsule against the sphere by sweeping the sphere along the reversed path.
+// The collectors shift hits by the original displacement scaled by the hit fraction for sweep hits
+// or the signed separation for starting contacts. The starting contact collector is optional.
 // @retail 0x2f0ca0
 void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *start_collector)
 {
@@ -38,8 +40,8 @@ void __cdecl havok_capsule_sphere_linear_cast(void const *capsule_body, void con
 	}
 }
 
-// The sphere-first update appends a point on the capsule. Reverse only the new normal,
-// leaving the contact position and all earlier contacts untouched.
+// Updates the contact between the capsule and the sphere. If the sphere-first update adds a contact,
+// it reverses the new normal but leaves the point on the capsule and all earlier contacts untouched.
 // @retail 0x2f0da0
 void c_havok_capsule_sphere_agent::process_contacts(void const *capsule_body, void const *sphere_body, void const *input, s_havok_collision_output *collector)
 {

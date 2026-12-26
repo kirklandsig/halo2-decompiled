@@ -44,10 +44,9 @@ public:
 	long angular_damping;
 };
 
-// A fixed or keyframed body without a saved dynamic motion can refuse a change to dynamic motion.
-// Use the resulting kind to decide which settings apply. Fixed bodies take only friction and
-// restitution. Keyframed bodies skip mass, inertia and centre of mass. Before setting each velocity,
-// the body requests activation if its island is asleep.
+// Applies the description's motion settings, friction and restitution to an existing body.
+// The resulting motion kind governs which settings apply because a change to dynamic motion can fail.
+// Fixed bodies take only friction and restitution. Keyframed bodies skip mass, inertia and center of mass.
 // @retail 0x312150
 void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_motion_description const *description)
 {

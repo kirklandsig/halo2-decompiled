@@ -142,7 +142,7 @@ byte *breakable_surface_intact_mask(long instance_index)
 	return bsp_bit_vector(instance_index);
 }
 
-// A face without a breakable number always counts as intact.
+// Tells whether a surface is still whole. A face without a breakable number always counts as intact.
 // @retail 0x184000
 long breakable_surface_is_intact(long instance_index, long bit)
 {

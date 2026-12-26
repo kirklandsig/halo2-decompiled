@@ -4,7 +4,8 @@
 #include "contact_threshold_listener.h"
 #include "havok_constraint_manager.h"
 
-// Rejection clears rejection_state on the listener. A contact exactly at the threshold passes this test.
+// Flags a contact for rejection if its signed separation falls below the threshold and records the rejection
+// on the listener. A contact exactly at the threshold passes this test.
 // @retail 0x30c4d0
 void c_havok_contact_threshold_test::havok_contact_reject_below_threshold(s_havok_constraint_contact_event *event)
 {

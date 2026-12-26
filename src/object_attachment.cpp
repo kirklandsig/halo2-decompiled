@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* An attached object's position and orientation are relative to a node on its parent.
-   These routines keep the object's placement, physics and cluster membership in step as it
-   joins or leaves a parent, moves through the map or leaves the game. */
+/* Keeps an object's placement, physics and cluster membership in step as it joins or leaves a parent,
+   moves through the map or leaves the game. Also creates scenario objects, starts their lights, sounds
+   and effects, and tests visibility for cleanup. For attachments, start at object_attach_by_markers near the end. */
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -196,8 +196,8 @@ void object_unlink_from_parent(long object_index)
 	((s_object_common_datum *)object)->parent_node = NONE;
 }
 
-// A definition can pass marker lookup up the parent chain. Otherwise a hidden item held in hand
-// uses its holder's markers, and all other objects use their own.
+// Returns the object that supplies the markers for a lookup. A definition can pass the lookup up the
+// parent chain. Otherwise a hidden item held in hand uses its holder's markers, and other objects use their own.
 // @retail 0xb8ca0 standard
 long __stdcall object_get_marker_source(long object_index)
 {
@@ -224,8 +224,9 @@ done:
 	return source_index;
 }
 
-// The first node supplies a fallback transform even when count is zero. Only the empty name counts that as a match.
-// With own_markers_only, skip the search for a parent or holder that supplies the markers.
+// Finds an object's markers with the given name and returns how many it found. With own_markers_only,
+// it ignores markers supplied by a parent or holder. If none are found, the object's first node supplies
+// a transform even when count is zero. Only the empty name counts that as a match.
 // @retail 0xb8d30
 short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only)
 {
@@ -519,7 +520,8 @@ void object_get_facing_in_world(long object_index, vector3f *forward, vector3f *
 }
 
 __declspec(noinline) void __stdcall object_detach_by_type(long object_index);
-// Seated units request immediate exit. Other bipeds and vehicles are pushed off their parent.
+// Detaches an object from its parent if it has one. Seated units request immediate exit.
+// Other bipeds and vehicles are pushed off their parent.
 // @retail 0xb9a50
 void __stdcall object_detach_by_type(long object_index)
 {
@@ -607,7 +609,8 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 
 void __stdcall object_place_relative_to_matrix(long object_index, transform4x3f const *matrix);
 
-// Restore the world pose before the child takes over its own clusters and physics.
+// Detaches an object from its parent, keeping its world pose and giving it the parent's linear and
+// angular velocities. Restores the world pose before the child takes over its own clusters and physics.
 // @retail 0xb9a90
 void object_detach_from_parent(long object_index)
 {
@@ -754,10 +757,9 @@ static __forceinline transform4x3f const *object_attachment_node_transforms(byte
 	return (transform4x3f const *)(object + ((s_attachment_object_view const *)object)->node_matrices_offset);
 }
 
-// Active crates can take their bounds from physics. The definition can select
-// the light sphere for cluster tests. A center shift over 0.1 units or any radius change renews cluster
-// membership and returns true. Rejoining can mark the object for deletion.
-// Objects outside the clusters always update and return true without joining.
+// Updates the object's bounding and light spheres and returns whether it updated the sphere used for clusters.
+// A large enough shift or any radius change renews cluster membership, which can mark the object for deletion.
+// Objects outside the clusters always return true without joining.
 // @retail 0xbdef0
 bool __stdcall object_update_bounding_sphere(long object_index)
 {
@@ -891,8 +893,9 @@ void __stdcall object_remove_from_clusters(long object_index)
 	header->flags &= ~k_object_header_in_clusters;
 }
 
-// A clear path to an object already in a cluster succeeds without moving it. Otherwise a trace
-// position with a cluster counts as success even if the move is rejected and deletion requested.
+// Traces from the given point toward the object and tries to move it out of a wall. A clear path to an
+// object already in a cluster succeeds without moving it. Otherwise a trace position in a cluster counts
+// as success even if the move is rejected and deletion requested.
 // @retail 0xbc1d0
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index)
 {
@@ -1039,9 +1042,9 @@ void objects_leave_structure_bsp()
 	g_object_globals->structure_loaded = 0;
 }
 
-// The partition tracks the clusters reached by the sphere unless the object spans the entire map.
+// Links the object to the clusters its sphere reaches or to the whole map, and updates its activity.
 // The first valid cluster triggers physics attachment for the object and its children.
-// An inactive object can be marked for deletion.
+// An object outside the active clusters can be marked for deletion.
 // @retail 0xb8600
 void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 {
@@ -1113,6 +1116,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	}
 }
 
+// Creates the lights, looping sounds, effects and contrails that the definition attaches to an object.
 // One slot per tag entry keeps the attachment indices stable, even for a missing tag.
 // Beams, lens flares and liquids share a kind and get no instance here.
 // @retail 0xbeca0
@@ -1241,8 +1245,9 @@ void object_move_by_marker(long object_index, s_object_marker const *marker, tra
 
 void simulation_object_delete_keep_entity(long index);
 
-// An occupied scenario name prevents creation. A distributed client normally waits for the host
-// to create replicated objects. A creation received from the host skips that check.
+// Creates an object from a scenario placement and returns its index or NONE. An occupied scenario name
+// prevents creation. A distributed client normally waits for the host to create replicated objects.
+// A creation received from the host skips that check.
 // @retail 0xbf0f0
 long object_create_from_scenario(s_scenario_object_placement const *datum, long type, long placement_index,
 	s_scenario_block *palette, bool check_local_creation, bool start_at_rest)
@@ -1319,8 +1324,9 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 	return result;
 }
 
-// Before checking the palette, request deletion of the old object if it has a replication entity.
-// The entity survives. A replacement requires the palette tag to match the received definition.
+// Creates a replicated object from the scenario placement named by the received entity data.
+// Before checking the palette, it requests deletion of any old object with the same placement identifier
+// and a replication entity, keeping the entity. The palette tag must match the received definition.
 // @retail 0xa73b0
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 {

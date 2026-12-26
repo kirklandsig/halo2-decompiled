@@ -7,6 +7,7 @@
 #include "loop_allocator.h"
 #include "loop_allocator_zlib.h"
 
+// Allocates a block for zlib from the temporary loop pool.
 // On failure loop_allocate leaves pointer untouched, so the callback returns an uninitialized value.
 // @retail 0x24f850
 void *__stdcall loop_allocator_zalloc(void *pool_address, long count, long size)

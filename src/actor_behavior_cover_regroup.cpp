@@ -193,8 +193,9 @@ short __stdcall actor_behavior_cover_regroup_evaluate(long actor_index, s_slot *
 	return g_actor_behavior_result_continue;
 }
 
-// Return the number of other clump members added as candidates. When ranking them, each unit
-// of separation costs as much as ten more ticks in cover. Even a failed addition can displace another invitation.
+// Adds nearby clump members about to leave cover as regroup candidates and returns the number added.
+// Favors those closest to the actor and soonest to leave cover.
+// Even a failed addition can displace another invitation.
 // @retail 0x1bee40
 short __stdcall actor_behavior_cover_regroup_gather_candidates(long actor_index, long joint_index,
 	long behavior_address, long request_address)

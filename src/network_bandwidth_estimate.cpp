@@ -63,7 +63,7 @@ long samples_trimmed_mean(const long *samples, long count)
 	return total / used;
 }
 
-// Online logon enables the estimate.
+// Sets up the bandwidth estimator with the observer and its configuration. Online logon enables estimation.
 // @retail 0x7f020
 bool bandwidth_estimate_initialize(s_network_observer *observer, s_estimate_configuration *configuration)
 {
@@ -129,8 +129,9 @@ void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result)
 	global_preferences_globals.dirty = true;
 }
 
-// After the minimum time, save both rates if they meet the estimate or the fraction
-// of unconstrained periods is below the configured limit.
+// Ends the hosting measurement and saves the observer's peak and smoothed rates if the sample qualifies.
+// After the minimum time, both rates must meet the estimate or the fraction of unconstrained periods
+// must be below the configured limit.
 // @retail 0x7f2a0
 void bandwidth_estimate_end_measurement(void)
 {

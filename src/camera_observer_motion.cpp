@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How the camera observer moves a local player's view from one camera command to the next, keeps commands
-   within their limits and holds the follow camera clear of walls. Also the search for the clusters that a
-   camera sees: view windows spread from cluster to cluster through the portals between them. */
+/* How the camera observer moves a local player's view between commands, keeps commands within their limits
+   and holds the follow camera clear of walls. Start at camera_observer_build_view, at the end. For the search
+   for clusters a camera sees through portals, start at visibility_find_clusters_through_portals. */
 #include "collision_flags.h"
 #include "base_definitions.h"
 #include "camera_command.h"
@@ -235,8 +235,8 @@ vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f cons
 
 __declspec(noinline) void camera_observer_get_state_difference(real const *second, real const *first, real *out);
 
-/* camera_observer_advance passes the current state as second and the target as first.
-   The result is ten target-minus-current differences followed by the axis of rotation scaled by its angle.
+/* Gives the change from the camera state second to the state first. The differences between the channel
+   values are followed by the axis of rotation scaled by its angle.
    The order of the parameters and the separate pointer for the output match the original's code. */
 // @retail 0x170bb0
 void camera_observer_get_state_difference(real const *second, real const *first, real *out)
@@ -1413,8 +1413,8 @@ void __stdcall visibility_find_clusters_through_portals(long camera_count, s_pla
 	}
 }
 
-// Writes the clear fraction on a hit and leaves it unchanged on a miss.
-// The caller sets narrow to exclude fog planes from the trace.
+// Tests the line from start to end for an obstruction to the camera. Writes the clear fraction on a hit
+// and leaves it unchanged on a miss. The caller sets narrow to exclude fog planes from the trace.
 // @retail 0x171d00
 bool camera_trace_obstruction(point3f const *start, point3f const *end, real *fraction, bool narrow)
 {

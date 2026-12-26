@@ -67,9 +67,9 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 
 s_cluster_marks_storage g_cluster_marks_storage;
 
-/* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
-   dominant axis of the loaded BSP's plane normal gives a 2D edge test with the cross-section radius as a margin.
-   This can accept near misses at corners. The number of vertices is not checked against the limit. */
+/* Tests whether a sphere touches a cluster portal. The projected edge test uses the radius of the sphere's
+   cross section at the portal plane as a margin and can accept near misses at corners.
+   The number of vertices is not checked against the limit. */
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
 {
@@ -294,8 +294,9 @@ real structure_portal_distance_to_point(s_structure_bsp_tag const *owner, s_stru
 	return result;
 }
 
-// Use the first sky as a fallback only when the scenario allows it.
-// The return value says whether there is a sky model. found says whether it supplies a clear color.
+// Finds the sky of a cluster and returns whether it has a model to draw. If the cluster has no sky,
+// it uses the first sky only when the scenario allows it. found says whether the model's sky supplies
+// a clear color.
 // @retail 0x14b360
 bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found)
 {

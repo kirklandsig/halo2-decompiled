@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// A MOPP linear cast supplies the path of the moving box's centre and its padded half extents.
-// The sweep starts at the root of the collision grid with the full path available.
+// A MOPP linear cast uses these routines to start a box sweep through the collision grid.
+// The sweep starts at the root with the full path of the box's center and its padded half extents.
 #include <xmmintrin.h>
 #include "havok_grid_sweep.h"
 
@@ -47,8 +47,8 @@ inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 	return sum;
 }
 
-// The root uses one coordinate unit per 65536 fixed-point units for the endpoints and axis-aligned
-// half extents. The three-axis reach uses the input half extents before this conversion.
+// Converts the box's path and half extents to root cell units and starts the sweep through the grid.
+// The three-axis reach uses the input half extents before conversion.
 // The optional second collector receives starting contacts whose separation is below the query tolerance.
 // @retail 0x3028c0
 void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector)

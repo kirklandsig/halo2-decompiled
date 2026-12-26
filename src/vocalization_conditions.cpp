@@ -120,8 +120,9 @@ PRIVATE __forceinline byte dialogue_player_representation(long player_index)
 	return *(byte *)&((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_index;
 }
 
-// The any-object condition multiplies the weight by 0.8 for each supplied object it matches.
-// For a missing object it is the only condition that passes, and leaves the weight unchanged.
+// Tests an object against a vocalization rule's condition. The any-object condition reduces the weight
+// for each supplied object it matches. For a missing object it is the only condition that passes,
+// and leaves the weight unchanged.
 // @retail 0x20bbb0
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {

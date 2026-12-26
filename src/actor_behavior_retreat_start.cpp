@@ -29,10 +29,9 @@ short __stdcall actor_behavior_retreat_priority(long actor_index)
 	return result;
 }
 
-// A retreat requested by provoke ally already has a threat actor and a minimum duration.
-// Otherwise take the actor from the current threat and set no minimum.
-// The first retreat line is due as soon as the unit's dialogue permits it.
-// Even a failed start stops the actor using search areas.
+// Starts the retreat if the actor has a current threat or a remembered threat actor.
+// Preserves the threat actor and minimum duration set by provoke ally. Otherwise uses the current threat
+// and sets no minimum. Even a failed start stops the actor using search areas.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {

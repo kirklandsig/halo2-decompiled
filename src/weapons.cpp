@@ -2,6 +2,7 @@
 // Each tick, weapons update their triggers, barrels, magazines, heat and animations. The tick queues
 // shots for after object updates. A replayed fire event fires them immediately. This file also covers
 // zoom and ammunition.
+// Start at weapon_tick, then weapons_fire_pending_shots at the end.
 // More weapon queries are in weapon_holder.cpp and weapon_target_lock.cpp.
 
 #include "tag_groups.h"
@@ -787,8 +788,8 @@ static inline s_weapon *weapon_get_unchecked(long weapon_index)
 	return headers[index].weapon;
 }
 
-// A positive release_time starts a release timer. weapon_tick leaves the trigger in timed release
-// even when the timer reaches zero. Otherwise request the charged barrel and reset.
+// Requests a charged shot from primary_barrel and resets the trigger, or starts a timed release
+// if release_time is positive. weapon_tick leaves the trigger in timed release even when the timer expires.
 // @retail 0x102e10
 void weapon_trigger_fire_charged_shot(long weapon_index, short trigger_index)
 {
@@ -1674,7 +1675,8 @@ void __stdcall weapon_clear_triggers_and_magazines(long weapon_index)
 	object_wake_with_parents(weapon_index);
 }
 
-// In campaign, hits on units with certain default teams cost a quarter of the usual battery drain.
+// Drains the battery of a weapon that wears by hitting units, in campaign only.
+// Hits on units with certain default teams cost a quarter of the usual drain.
 // @retail 0x101c80
 void weapon_drain_battery_on_hit(long weapon_index, long unit_index)
 {
@@ -1964,9 +1966,9 @@ bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_na
 	return result;
 }
 
-// Resets triggers and starts barrel recovery even if the state then refuses to stow. immediate bypasses
-// that check. Success need not change the weapon state. On success state_ticks blocks firing until event
-// four of the first person put-away animation, or its end if the event is missing.
+// Requests that the weapon be put away. Resets triggers and starts barrel recovery even if the state
+// refuses the request. immediate bypasses that check. Success blocks firing for the put-away delay
+// even if the weapon state stays the same.
 // @retail 0x100130
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 {
@@ -2257,8 +2259,9 @@ bool weapon_animation_update(volatile long weapon_index)
 	return result;
 }
 
-// Fan spacing is in radians. For odd projectile counts the first three offsets
-// are zero. For even counts the first four share the two innermost offsets.
+// Rotates a projectile's direction about the axis for a fan spread. Other modes leave it unchanged.
+// Spacing is in radians. For odd projectile counts the first three offsets are zero.
+// For even counts the first four share the two innermost offsets.
 // @retail 0x1055b0
 void weapon_projectile_spread_direction(vector3f *direction, vector3f const *axis, short index, short mode, real spacing,
 	short projectile_count)
@@ -2318,10 +2321,9 @@ PRIVATE __forceinline void weapon_trigger_hold(s_weapon *weapon, long ticks, lon
 	}
 }
 
-// Reversing after a rise or fall of more than 20 on the 0 to 255 scale signals a press or release.
-// Zero signals release unless this sample registered a press or hold. Either event prevents another
-// press until release. A hold also prevents another hold, as does a press when the trigger forbids a subsequent hold.
-// Reading the pull saves it as the previous sample and clears it.
+// Reads the trigger pull and reports a press, hold or release. A reversal after a sufficient rise
+// signals a press, and one after a sufficient fall signals a release. Reading the pull saves it
+// as the previous sample and clears it.
 // @retail 0x1027b0
 void weapon_trigger_read_pull(long weapon_index, long trigger_index, bool *pressed, bool *held, bool *released)
 {
@@ -2578,7 +2580,9 @@ struct s_scenario_weapon_view
 
 CHECK_SIZE(s_scenario_weapon_view, 0x54);
 
-// Apply the campaign ammunition modifier and lift weapons that start in motion.
+// Sets the first magazine's rounds and the weapon's initial physics from its scenario placement.
+// The half ammunition modifier halves both round counts in campaign. Weapons that do not start
+// at rest are raised slightly.
 // @retail 0xfda00
 long __stdcall weapon_place_from_scenario(long weapon_index, s_scenario_weapon_view *placement)
 {
@@ -3490,8 +3494,9 @@ PRIVATE __forceinline void weapon_trigger_barrel(long weapon_index, short barrel
 	barrel->is_fire_requested = true;
 }
 
-// Update the weapon before reading the triggers. The barrels act on their requests
-// this tick. Return true while the weapon needs another update.
+// Updates the weapon's animations, heat, magazines, triggers and barrels for one tick.
+// The barrels act on the triggers' requests in the same tick. Returns true while the weapon
+// needs to stay awake for another update.
 // @retail 0xfdfb0
 bool __stdcall weapon_tick(long weapon_index)
 {

@@ -81,8 +81,9 @@ inline __m128 havok_vector_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// Express the box and its displacement in the tree body's frame. The grid walker converts
-// them to cell units. The tolerance expands the shape bounds and then the half extents again.
+// Sweeps the moving body's bounding box through the MOPP grid to find hits along the cast.
+// The grid walker converts the box and path from the tree body's frame to cell units.
+// The tolerance expands the shape bounds and then the half extents again.
 // @retail 0x2eb670
 void __cdecl havok_mopp_query_linear_cast(void const *swept_body, void const *mopp_body, void const *input, void *collector, void *start_collector)
 {

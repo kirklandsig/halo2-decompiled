@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok tries box faces and edge pairs in order of decreasing separation, stopping at the first
-// usable or already recorded contact. A new contact can lead to more contacts on the facing
-// sides of the boxes.
+// Havok finds where two boxes touch for the closest-point query and the update of the pair's contact manifold.
+// It tries faces and edge pairs in order of decreasing separation and can add contacts on the facing sides.
+// Start at havok_box_select_contact_feature, at the end.
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
 #include <xmmintrin.h>
@@ -246,8 +246,8 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	((c_havok_box_manifold_completion *)this)->havok_box_check_manifold_completion((c_havok_box_coverage_manifold *)table, first_mask, second_mask);
 }
 
-// Tries up to eight axes in order of decreasing separation. Returns 2 for a new contact, 1 for a pair
-// already in the manifold or 0 if all attempts fail. Each failed axis gets the lowest finite float.
+// Selects a corner and face or a pair of edges for contact, trying axes in order of decreasing separation.
+// Distinguishes a new contact from a pair already in the manifold and reports failure if neither is found.
 // An existing edge pair leaves feature->normal unset.
 // @retail 0x307c40
 int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature)

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Matchmaking probes and scores sessions from the online service. The search widens the level
    range until it finds a suitable match or reaches its limits. The service also lets the game
-   remove a listing or look up a session by ID. */
+   remove a listing or look up a session by ID. Start at session_search_update, at the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"

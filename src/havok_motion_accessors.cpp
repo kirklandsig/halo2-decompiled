@@ -46,8 +46,8 @@ void c_motion_dispatch::set_mass(float mass)
 	havok_motion_set_inverse_mass(inverse);
 }
 
-// Solver kind 2 is shared with fixed bodies. Keyframed bodies supply their prescribed velocities,
-// zero inverse mass and inertia, and identity axes. The solver record occupies 0x80 bytes.
+// Writes the keyframed body's prescribed velocities, center, zero inverse mass and inertia,
+// and identity axes to the solver record. Keyframed and fixed bodies share the same solver kind.
 // @retail 0x319430
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {

@@ -35,8 +35,8 @@ bool g_main_map_unload_requested;
 dword g_main_map_change_request_time;
 long g_texture_cache_wait_frame_count;
 
-// The tick loop checks this before each tick. Pending game requests and frames reserved
-// for loading textures or geometry stop the remaining ticks for this frame.
+// Tells the tick loop whether to skip the remaining ticks for this frame.
+// Pending game requests and frames reserved for loading textures or geometry stop ticks.
 // A pending core load alone does not stop ticks.
 // @retail 0x12be90
 bool main_has_pending_request(void)
@@ -71,10 +71,9 @@ void main_perform_level_restart(void)
 	}
 }
 
-/* A required map check rejects the revert if the next map is uncached, queued or still copying.
-   No next map or a failed copy passes the check.
-   An accepted request preserves revert sounds and clears the request to keep cinematic music.
-   main_loop_run_frame ignores the return value and acts on revert_pending instead. */
+/* Queues the player's revert if the cutscene allows it and any required check of the next map passes.
+   An accepted request keeps revert sounds but clears the request to keep cinematic music.
+   main_loop_run_frame acts on revert_pending and ignores the return value. */
 // @retail 0x12bad0
 bool main_start_player_revert(void)
 {
@@ -139,8 +138,8 @@ struct s_hud_globals_save_view
 	long save_sound;
 };
 
-// In a campaign, the save sound and the message for every local player precede the
-// checkpoint write. A map change or player revert can cancel the pending save.
+// Requests a checkpoint save and notifies the local campaign players before the write.
+// A map change or player revert can cancel the pending save.
 // @retail 0x12b790
 void main_request_checkpoint_save(void)
 {
@@ -207,9 +206,8 @@ void main_request_profile_save(void)
 	}
 }
 
-// The game alternates between two checkpoint slots. In a campaign the completion message
-// replaces the save notice for every active local player, whether or not the write was started
-// or succeeds.
+// Writes the checkpoint to the next slot if the game is still running and clears the save request.
+// Every active local campaign player gets the completion message even if the write never starts or fails.
 // @retail 0x12bb20
 void main_perform_checkpoint_save(void)
 {

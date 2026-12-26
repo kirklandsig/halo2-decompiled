@@ -2,7 +2,7 @@
 /* The messages and sounds with which a multiplayer game answers its events. An event names a cause (a player
    and a team) and an effect (a player and a team). Each recipient gets the response that the multiplayer globals
    have for the event's type and subtype and for the player's part in it: the cause, a teammate of the cause,
-   the one affected, a teammate of that one, or anyone else. */
+   the one affected, a teammate of that one, or anyone else. Start at game_engine_event_dispatch, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -314,9 +314,9 @@ void game_engine_event_format_text(word const *string, long size, word *buffer, 
 	}
 }
 
-// A token can be a prefix of a longer token name. The first eligible match wins.
+// Expands one token and returns the number of characters written. The first eligible name that starts
+// with the token wins. Local tokens use the current view. The game mode gets the last try.
 // Status text passes no event. The opponent score needs one in team games.
-// Local tokens use the current view. The game mode gets the last try.
 // @retail 0x19e1c0
 long game_engine_event_expand_token(s_event *event, long token_length, word const *token, word *destination, long count)
 {
@@ -499,8 +499,8 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	return count;
 }
 
-// Choose the language before trying variations. A variation can change whether the sound queues.
-// Only queued sounds use the delay.
+// Chooses the sound for an event response and requests playback. A variation can change whether
+// the sound queues but keeps the language chosen for the original sound. Only queued sounds use the delay.
 // @retail 0x19e770
 void game_engine_event_play_sound(s_event_response *response, s_event *event)
 {

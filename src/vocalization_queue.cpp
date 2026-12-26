@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// Both sides draw from one pool of lines, but each side schedules its own speakers.
+// Holds the queues of lines that units are waiting to say. The player's side and the other side each
+// schedule their own speakers and share one pool of records.
 
 #include "object_kinds.h"
 #include "vocalization_records.h"
@@ -74,6 +75,7 @@ bool vocalization_queue_unlink(s_vocalization_queue *queue, long node_index)
 
 PRIVATE __forceinline void release_audio_queue_node(long node_index);
 
+// Frees the line's record and clears the speaker's reference to it if it still points to this record.
 // @retail 0x20f910
 void vocalization_record_release(long node_index)
 {
@@ -96,7 +98,8 @@ void vocalization_queue_clear(short queue_index)
 	vocalization_queue_release_marked(queue);
 }
 
-// The unit selects the side. Removes and frees the record even if another unit speaks the line.
+// Removes and frees the record if it is in the queue for the supplied unit's side, even if another unit
+// speaks the line.
 // @retail 0x20fd50
 void vocalization_queue_remove_record(long object_index, long node_index)
 {
@@ -179,8 +182,8 @@ void vocalization_queue_remove_speaker(long object_index)
 	}
 }
 
-// Search both sides for lines whose speaker or subject was deleted. Only units, projectiles and
-// creatures trigger this search.
+// Removes lines from both queues when the deleted object was their speaker or subject.
+// Only units, projectiles and creatures trigger this search.
 // @retail 0x210020
 void vocalization_on_object_deleted(long object_index)
 {

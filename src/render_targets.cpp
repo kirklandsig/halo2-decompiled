@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The render targets: textures that the renderer draws into and reads again, such as the shadow map, the copy
-   of the screen and the reflection of the sky. This file keeps their table, makes and releases their memory
-   and gives out their headers and sizes. */
+/* The render targets are textures that the renderer draws into and reads again, such as the shadow map,
+   the copy of the screen and the reflection of the sky. This file keeps their table, allocates and releases
+   their memory and gives out their headers and sizes. Start at render_targets_initialize, at the end. */
 
 #include "launch_stack_storage.h"
 #include "timed_effect.h"
@@ -217,8 +217,8 @@ bool render_target_is_available(long index)
 
 long g_render_target_failed_create_count;
 
-// With memory supplied, rejects occupied or pending entries. The texture header gets the requested mipmap
-// count, but at most four levels get surface headers. Each surface adds a reference to the texture.
+// Creates a render target in the supplied memory unless the entry is occupied or pending release.
+// The texture gets the requested mipmap count, but only levels up to the surface limit get surface headers.
 // With no memory, counts the failure up to a limit and returns true without touching the entry.
 // @retail 0x1df20
 bool render_target_create(long index, long kind, long width, long height, bool is_depth, bool linear, long mipmap_count, void *data)
@@ -269,8 +269,8 @@ bool render_target_create(long index, long kind, long width, long height, bool i
 	return result;
 }
 
-// Borrows memory that the texture cache can reclaim. The unused frame modes select _texture_loan_wait_long,
-// the others _texture_loan_wait_shortly. Returns true even if the loan fails.
+// Creates a temporary render target in memory that the texture cache can reclaim. The unused frame modes
+// select _texture_loan_wait_long, the others _texture_loan_wait_shortly. Returns true even if the loan fails.
 // @retail 0x1dc40
 bool render_target_create_temporary(long index, long width, long height)
 {

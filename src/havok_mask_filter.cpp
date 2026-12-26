@@ -110,8 +110,8 @@ hkBool c_havok_collision_group_filter::havok_mask_filter_test_bodies(void const 
 		((s_havok_filter_key_view const *)body_b)->body_key);
 }
 
-// Whole shapes use the root filter. Individual parts use the first ancestor collection's key,
-// or zero if there is no such collection.
+// Tests whether a shape or one of its parts can collide with the selected child of another collection.
+// Whole shapes use the root filter. Parts use the first ancestor collection's key, or zero if there is none.
 // @retail 0x2dfa20
 hkBool c_havok_collision_group_filter::havok_mask_filter_test_child(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain, long other_body, c_havok_filtered_collection const *other, long index)
 {

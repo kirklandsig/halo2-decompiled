@@ -10,8 +10,8 @@ enum
 	k_velocity_component_count = 4
 };
 
-// Each point accounts for one solver row. The callback applies the scaled velocity to the two rows
-// that follow the point data and is only needed when the solver writes extra terms.
+// Builds the contact constraint and adds a callback to bias friction by body A's surface velocity.
+// The callback is needed only when the solver writes terms beyond the contact point rows.
 // @retail 0x315620
 void c_havok_velocity_bias_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

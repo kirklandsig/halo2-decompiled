@@ -10,8 +10,8 @@
 // Collect up to 512 firing positions and select one for the actor.
 // Preparation fills in the request's target and movement limits in place.
 
-// Swarms return no position and leave the outputs untouched. For other actors, path_found
-// tells the caller whether scratch holds reusable path data.
+// Finds a firing position for the actor or returns g_firing_position_none.
+// Swarms leave the outputs untouched. Otherwise path_found tells whether scratch holds reusable path data.
 // No candidates or a random fallback clears the actor's position history.
 // @retail 0x2605d0
 s_reference actor_find_firing_position(long actor_index, s_firing_position_request *request,

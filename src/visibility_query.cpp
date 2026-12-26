@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// A camera, light or shadow first finds the clusters it reaches. The query
-// then collects their contents and submits the level geometry for drawing.
+// Finds the clusters a camera, light or shadow reaches and collects their geometry instances,
+// objects and lights. The file also submits clusters and instances for drawing.
+// Start at visibility_query_run, at the end.
 
 #include "object_masks_storage.h"
 #include "object_tag_definitions.h"
@@ -91,7 +92,8 @@ bool visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_vi
 	return (query->flags[cluster_index >> k_visibility_word_shift] & (1 << (cluster_index & k_visibility_bit_mask))) != 0;
 }
 
-// Sort the positions in the result array by the corresponding level cluster index.
+// Compares two positions in the query results for sorting. Returns true if the first cluster
+// has the higher level cluster index.
 // @retail 0x134950
 bool __stdcall visibility_cluster_sort_compare(long first, long second, void const *context)
 {
@@ -162,8 +164,8 @@ CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 // Test the sign bit of the low byte so the compiler keeps the signed shift.
 #define QUERY_KEEPS_ALL(query) (((char)(query)->query_flags >> (long)_visibility_query_keeps_all_bit) != 0)
 
-// Skip the sphere test for a known visible light. Mark a light only after
-// it fits in the list, so a light in several clusters appears just once.
+// Adds a light to the query results at most once if it is bright enough and in reach.
+// A known visible light skips the sphere test. The query marks the light only after it fits in the list.
 // @retail 0x132a30
 void visibility_add_light(s_bit_vector_pool *query, long light_index, long cluster_slot, bool visible)
 {
@@ -242,8 +244,9 @@ bool visibility_sphere_check_against_query(s_bit_vector_pool *query, point3f con
 	return result;
 }
 
-// A camera query with the keeps-all flag uses the level's visibility bits. Otherwise, a query with cameras
-// uses portals if its radius is at least 3 units or the flags force a portal search. The rest use a sphere.
+// Sets up the query and returns the cluster search method. A camera query with the keeps-all flag uses the
+// level's visibility bits. Otherwise, a query with cameras uses portals if its radius is large enough or the
+// flags force a portal search. The rest use a sphere.
 // @retail 0x132b80
 long visibility_query_begin(s_bit_vector_pool *query, long mode, s_planar_camera const *cameras,
 	long cluster, long camera_count, dword flags, s_bit_vector_pool *filter, point3f const *center, real radius,
@@ -299,8 +302,8 @@ long visibility_query_begin(s_bit_vector_pool *query, long mode, s_planar_camera
 	return query->query_type;
 }
 
-// Returns NULL for a nonpositive bit count. If the allocation would fill or exceed the 512-word pool,
-// returns the start of the pool without advancing pool_used. The result can overlap earlier allocations.
+// Allocates a bit vector from the query's pool. Returns NULL for a nonpositive bit count. A request that
+// would fill or exceed the pool returns its start without advancing pool_used and can overlap earlier allocations.
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *query)
 {
@@ -318,7 +321,8 @@ dword *visibility_allocate_bit_vector(long bit_count, s_bit_vector_pool *query)
 	return result;
 }
 
-// Each bit names a position in the query results. A full pool returns index zero without setting the bit.
+// Claims a cluster mask, sets the bit for the cluster's position in the query results and returns the mask's
+// index. A full pool returns index zero without setting the bit.
 // @retail 0x134300
 long visibility_new_cluster_mask(s_bit_vector_pool *query, short cluster_slot)
 {
@@ -336,7 +340,8 @@ long visibility_new_cluster_mask(s_bit_vector_pool *query, short cluster_slot)
 	return 0;
 }
 
-// Reuse the lists and mask storage. A mask is cleared only when claimed.
+// Empties the query's lists and resets its cluster indices, bit vectors and mask pool for reuse.
+// A mask is cleared only when claimed.
 // @retail 0x1348e0
 void visibility_query_clear(s_bit_vector_pool *query)
 {
@@ -474,6 +479,7 @@ void visibility_allocate_queries(void)
 		(s_visible_cluster_collection *)(g_visibility_query_buffer + sizeof(s_visible_cluster_collection)));
 }
 
+// Frees the camera and light queries and their shared buffer.
 // @retail 0x1320b0
 void visibility_free_queries(void)
 {
@@ -634,9 +640,9 @@ dword visibility_get_geometry_flags(s_bit_vector_pool const *query, word flags)
 	return result;
 }
 
-// cluster_slot is the cluster's position in the query. Several clusters can share an object. Sky objects skip the
-// portal frustum test. Only objects with lightmap models that need further part tests get a cluster mask. Later
-// sightings add clusters to that mask and can set the fog and sky flags.
+// Adds an object to the query or updates its cluster mask and fog and sky flags. Each mask bit gives a cluster's
+// position in the query. Only objects with lightmap models that need further part tests get a mask.
+// Sky objects skip the portal frustum test.
 // @retail 0x133050
 void visibility_add_object(s_bit_vector_pool *query, long object_index, short cluster_slot, bool is_in_planar_fog, bool is_in_sky)
 {

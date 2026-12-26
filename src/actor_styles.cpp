@@ -32,6 +32,7 @@ void *scenario_order_get_style(s_scenario_order *order)
 	return result;
 }
 
+// Returns the actor's style from its command script or squad order, or NULL if neither supplies one.
 // A script override takes precedence if its style tag resolves. The volatile read matches the original's code.
 // @retail 0x272a00
 void *actor_get_style(long actor_index)
@@ -79,7 +80,7 @@ short actor_get_style_default_index(long actor_index)
 	return result;
 }
 
-// Positive overrides count from one. The default already counts from zero.
+// Returns the style's weapon range index. Positive overrides count from one. The default already counts from zero.
 // @retail 0x272ad0
 short ai_style_weapon_range_index(s_ai_style const *style)
 {

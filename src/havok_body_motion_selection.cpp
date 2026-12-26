@@ -90,9 +90,9 @@ struct s_havok_body_inertia_matrix
 	float columns[3][4];
 };
 
-// Keyframed motion ignores mass, inertia and centre of mass. Any-dynamic motion selects sphere motion if
-// the sum of absolute pairwise differences of the diagonal terms is below 10% of their sum. Otherwise it
-// selects diagonal inertia.
+// Creates the requested kind of motion at the given position and rotation. Keyframed motion ignores
+// mass, inertia and center of mass. Any-dynamic motion selects sphere motion if the diagonal inertia
+// terms are sufficiently close together and diagonal inertia otherwise.
 // @retail 0x311940
 static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *position, void const *rotation,
 	float mass, s_havok_body_inertia_matrix const *inertia_matrix, void const *local_center_of_mass)
@@ -203,10 +203,9 @@ static inline bool havok_motion_is_dynamic(int kind)
 	return !(kind == _havok_motion_kind_fixed || kind == _havok_motion_kind_keyframed);
 }
 
-// Fixed and keyframed bodies can resume dynamic motion only if they saved a dynamic motion.
-// Any-dynamic motion accepts any current or saved dynamic kind. Other dynamic kinds reuse or convert that motion.
-// When fixed status changes, the world adjusts constraints and reinserts the body at once, even if it is locked
-// and has only queued the detachment.
+// Changes a rigid body's kind of motion. Fixed and keyframed bodies need a saved motion to resume
+// dynamic motion. Any-dynamic accepts any current or saved dynamic kind. When fixed status changes,
+// the world adjusts constraints and reinserts the body even if detachment is still queued.
 // @retail 0x311e40
 void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {

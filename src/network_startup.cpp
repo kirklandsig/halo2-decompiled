@@ -97,8 +97,8 @@ static bool network_session_list_initialize(s_network_session_list *session_list
 	return true;
 }
 
-/* Startup marks the subsystems running even if the packet link fails to open.
-   The initialization checks all return true. */
+/* Sets up the packet link, message handlers, channel observer and sessions for parties, joining and matchmaking.
+   Startup marks the subsystems running even if the packet link fails to open. */
 // @retail 0x8d9f0
 void network_create_subsystems(void)
 {

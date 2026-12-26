@@ -14,7 +14,8 @@
 #include "havok_component_impacts.h"
 #include "vehicle_contact_impacts.h"
 
-// A vehicle supplies its friction point in friction_point_index and a missing shape clears both parts of the key.
+// Fills the description of an impact with the two bodies, their materials and the contact position and normal.
+// A vehicle supplies its friction point in friction_point_index. A missing shape clears both parts of the key.
 // @retail 0x2055f0
 inline void impact_data_set(
 	s_impact_data *impact_data,

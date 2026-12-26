@@ -153,7 +153,8 @@ bool c_session_state_none::update()
 	return false;
 }
 
-// The party leader advances the lobby countdown and the host acts when it expires.
+// Follows the party's mode to run the lobby countdown or move the manager out of pre-game.
+// The party leader advances the countdown and the host acts when it expires.
 // To follow a game that is starting, this machine needs the map ready or already running.
 // @retail 0x6e1e0
 bool c_session_state_pre_game::update()
@@ -289,8 +290,8 @@ void c_session_state_start_game::enter(long previous_state, long data_size, long
 	has_attempted_handoff = 0;
 }
 
+// Handles the end of the game and changes of map. On a normal finish the host moves to post-game.
 // If the simulation halts, the host returns to the lobby and peers leave the party.
-// On a normal finish the host moves to post-game.
 // A change of campaign or map within the same game ID launches the new map.
 // @retail 0x6ea20
 bool c_session_state_in_game::update()
@@ -752,9 +753,9 @@ bool c_session_client::session_client_player_may_join(long user_address)
 	return result;
 }
 
-// The client ignores valid requests from machines already in the queue. For reservations only,
-// it also ignores parties already on the roster and refuses new parties with any listed player.
-// A player conflict, an invalid request or a failure to queue the request gets a refusal.
+// Checks requests to join the match and queues valid ones unless the machine is already in the queue.
+// For reservations, the client also ignores parties already on the roster and refuses new parties with
+// any listed player. Invalid requests and requests the client cannot queue get a refusal.
 // @retail 0x6dae0
 void c_session_client::session_client_receive_join_request(long address, s_session_join_request *request)
 {
@@ -1256,8 +1257,9 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 }
 #pragma function(_ReadWriteBarrier)
 
-// Tells the menus what the party does. From gathering on, a round ID signals registration.
-// session_matchmaking_get_stage maps these values to the stages of the menu.
+// Reports whether the party is searching, gathering players, joining a match or registering for the round.
+// From gathering on, a round ID in a live match signals registration.
+// session_matchmaking_get_stage maps these steps to the stages of the menu.
 // @retail 0x70570
 long matchmaking_get_step(c_session_state_matchmaking *state)
 {
@@ -1290,7 +1292,8 @@ long matchmaking_get_step(c_session_state_matchmaking *state)
 	return result;
 }
 
-// Follows a live match that is starting, in play or already over. All three count as successful matchmaking.
+// Asks the manager to enter start-match for a match that is starting or in play, or post-match if it is over.
+// Either request counts as successful matchmaking and returns true.
 // @retail 0x71f80
 bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
 {
@@ -1754,8 +1757,9 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_in
 	}
 }
 
-// The ten-second countdown restarts if the roster or host is no longer ready.
-// The host rounds the displayed seconds up. At zero it starts play unless the status has changed.
+// Counts down to the start of the match once the roster and host are ready.
+// The countdown restarts if either stops being ready. The host rounds the displayed seconds up.
+// At zero it starts play if matchmaking is still running.
 // @retail 0x72700
 bool c_session_state_start_match::update()
 {
@@ -1823,9 +1827,9 @@ bool c_session_state_start_match::update()
 	return result;
 }
 
-// At zero the lobby starts what it prepares. An online party begins matchmaking if it may enter the
-// hopper. For a game of its own the host holds the countdown at one second until every machine has the
-// map ready.
+// When the lobby countdown expires, the host tries to start the party's own game or begin matchmaking.
+// For its own game the party waits at one second until every machine has the map ready.
+// Matchmaking starts only if the party is online and eligible for the hopper.
 // @retail 0x6e410
 bool c_session_state_pre_game::start_when_countdown_ends()
 {

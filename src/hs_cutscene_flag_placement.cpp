@@ -31,6 +31,7 @@ PRIVATE __forceinline real vector3d_dot_product_components(real left, real direc
 	return sum;
 }
 
+// Moves an object to a cutscene flag, turns it to face the flag's direction or does both.
 // Moving an attached object detaches it first. Even a change of facing alone resets the object's
 // velocities, refreshes its physics and can unhide it after a BSP switch.
 // @retail 0x29ffb0

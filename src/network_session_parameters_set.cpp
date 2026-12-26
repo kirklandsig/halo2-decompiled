@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Only the host can change these settings. Each update advances the version sent to peers.
+// The host sets the player limit, game ID, starting roster, random seed, listing ID and voice relay
+// and clears the end request. Each update advances the version sent to peers.
 // A peer's call keeps an unused copy of the state on its stack, as the original does wherever a host test fails.
 
 #include "base_definitions.h"

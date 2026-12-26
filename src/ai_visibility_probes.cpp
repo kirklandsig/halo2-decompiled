@@ -19,8 +19,9 @@
 #define k_sight_near_source_distance 1.0f
 #define k_sight_near_target_distance 4.0f
 
-// Test the center line first. A side probe that disagrees gives partial sight.
-// Otherwise classify an obstruction by distance, skipping the near-target test with accepts_any_hit.
+// Rates the line of sight between two points as clear, partial or blocked.
+// A side probe that disagrees with the center line gives partial sight. Blocked lines are classified
+// by distance to the obstruction, skipping the near-target test with accepts_any_hit.
 // @retail 0x1c8df0
 short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *source, point3f const *target, short target_cluster,
 	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles,

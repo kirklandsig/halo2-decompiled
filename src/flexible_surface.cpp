@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Cloths: grids of up to 128 vertices that hang from markers of an object and move with it, pulled by gravity
-// and the wind. They are one of the widget types an object can have. cloth_pool.cpp has their pool.
+// Cloths are object widgets that hang from markers and move with the object, pulled by gravity and the wind.
+// Start at cloths_update for the simulation and cloth_draw_transparent_layers for drawing.
+// cloth_pool.cpp has their pool.
 
 #include "square_root_estimate.h"
 #include "tag_groups.h"
@@ -511,9 +512,9 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 	output->j *= horizontal;
 }
 
-// All cloths share a wind direction that turns by up to 0.15 radians about a random axis at most once per
-// render frame. Each turn keeps it at least 20 degrees from vertical. Each call adjusts the shared
-// strength with a time wave and scales the result for this cloth.
+// Computes the wind that acts on this cloth. The shared wind direction turns about a random axis at most
+// once per render frame and stays away from vertical after each turn. Each call adjusts the shared strength
+// with a time wave and scales the result for this cloth.
 // @retail 0x117dd0
 void cloth_get_wind(long index, vector3f *wind)
 {

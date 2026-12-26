@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors take their equipment and initial orders from squad placements.
-// Each tick they sample their units, choose behaviors and send controls back to the units.
+// Creates actors from squad placements, equips their units, updates them each tick and removes them.
+// Also handles damage, impulses, weapon trades and attached projectiles, and finds actors near a point.
+// Start at actor_update_all near the end for the tick that samples units, runs behaviors and applies controls.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -118,7 +119,8 @@ void actor_reset_unit_controls(long actor_index)
 	actor->animation_mode = _animation_mode_default;
 }
 
-// A flying unit can have a vehicle entry of its own. Otherwise it uses the on-foot settings.
+// Returns how close the actor must come to its destination to count as arrived. An override takes precedence
+// over the vehicle or character settings. A flying unit can have a vehicle entry of its own.
 // @retail 0x1e3920
 real actor_get_arrival_radius(long actor_index)
 {
@@ -270,6 +272,7 @@ __forceinline void actor_point_iterator_initialize(s_record_pool_iterator *itera
 	}
 }
 
+// Starts a search for actors within a radius, filtering clumps by hostility toward the given team.
 // @retail 0x1e4770
 void actor_radius_iterator_initialize(s_actor_point_request *request, short team, const point3f *point, short filter, real radius)
 {
@@ -303,7 +306,8 @@ void actor_record_impulse(long actor_index, const vector3f *direction, real magn
 	}
 }
 
-// Prefer the steering direction. A stationary actor can still face its path destination.
+// Writes a unit vector along the actor's movement or, if stationary, toward its path destination.
+// Returns false for a swarm or when there is no direction to give.
 // @retail 0x1e3370
 bool actor_get_movement_direction(long actor_index, void *direction_out)
 {
@@ -396,7 +400,7 @@ void actor_schedule_periodic_updates(long actor_index)
 	actor->is_tracking_update_due = update_tracking;
 }
 
-// The character chooses a height class. Convert its height to a launch speed under gravity.
+// Returns the vertical launch speed for the character's jump height class.
 // @retail 0x1e20b0
 real actor_get_jump_speed(long actor_index)
 {
@@ -418,8 +422,8 @@ real actor_get_jump_speed(long actor_index)
 	return result;
 }
 
-// Cutscenes can let an actor control a player's unit. Send the same controls
-// to the simulation when the unit has an actor slot and the active world is local or authoritative.
+// Applies the actor's controls to its unit. A player's unit takes them only while player control is disabled.
+// The simulation also receives them when the unit has an actor slot and the active world is local or authoritative.
 // @retail 0x1e4390
 void actor_apply_unit_controls(long actor_index)
 {
@@ -764,7 +768,8 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 	}
 }
 
-// Compare combat strength to choose the trade response. An empty hand counts as zero.
+// Has the actor comment on a weapon trade with a player by comparing the combat strength of the two weapons.
+// An empty hand counts as zero.
 // @retail 0x1e18f0
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon)
 {
@@ -1067,7 +1072,8 @@ void actor_initialize_unit_loadout(long primary_tag, long character_index, long 
 extern long g_ai_current_actor_index;
 bool actor_can_update(long actor_index);
 
-// Perception and behavior run before the unit or swarm acts on the new orders.
+// Runs one tick of perception, decisions and behavior for an actor that can update, then updates its swarm
+// or directs its unit's movement, aim and fire.
 // @retail 0x1e34e0
 void actor_run_behavior_tick(long actor_index)
 {
@@ -1112,7 +1118,8 @@ void actor_run_behavior_tick(long actor_index)
 	g_ai_current_actor_index = NONE;
 }
 
-// Give active actors turns at sight checks. Refresh movement for actors that can update before running behaviors.
+// Updates the active actors for one tick. Gives them turns at sight checks, removes those marked for deletion
+// and refreshes movement for all actors that can update before running their behaviors.
 // @retail 0x1e2f50
 void actor_update_all()
 {
@@ -1288,8 +1295,9 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 		actor_update_object_knowledge(*actor_reference, object_index, k_attached_projectile_observation, NONE, NONE, NONE);
 }
 
-// Remove a swarm actor that lost its swarm. On a BSP change, an actor that cannot
-// activate leaves its squad and goes to sleep. Save the squad for reassignment.
+// Decides and records whether the actor can update this tick. Removes a swarm actor that lost its swarm.
+// On a BSP change, an actor that cannot activate leaves its squad and goes to sleep.
+// Its old squad is saved for reassignment.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
@@ -1339,7 +1347,7 @@ public:
 	__declspec(noinline) void actor_remove_with_objects(bool free_immediately);
 };
 
-// The unit can be freed immediately or queued for deletion. A swarm is always deleted here.
+// Removes the actor and deletes its swarm or unit. The unit can be freed immediately or queued for deletion.
 // The member call carries the actor index in the this register.
 // @retail 0x1e2990
 void c_actor_removal::actor_remove_with_objects(bool free_immediately)
@@ -1375,8 +1383,8 @@ enum
 #define k_death_fire_minimum_seconds 0.8f
 #define k_death_fire_maximum_seconds 1.3f
 
-// A dying unit can keep firing until it drops its weapons. Adjust what the player can collect
-// before unlinking the actor and recording the casualty.
+// Adjusts ammunition and grenade drops, counts the casualty in the actor's clump and unlinks the actor.
+// A dying unit can keep firing until it drops its weapons.
 // @retail 0x1e2a90
 void actor_remove_and_adjust_drops(long actor_index)
 {

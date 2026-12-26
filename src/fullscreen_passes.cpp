@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The drawing of a frame from its views down to the passes that cover a whole view: the fog by depth and in
    drifting sheets, the brightness curve, the screen transition, the picture around the crosshair and copies
-   between render targets. It also holds the light that the structure's light samples give to objects. */
+   between render targets. It also holds the light that the structure's light samples give to objects.
+   Start at draw_all_views for the frame and render_world_view, at the end, for the scene. */
 
 #include "depth_ramp.h"
 #include "fog_state.h"
@@ -260,9 +261,9 @@ long render_target_get_screen_copy(void);
 s_render_player_view g_render_object_camera_player_view;
 dword g_render_object_camera_view_initialized;
 
-// Returns true if a player view has a valid object camera transform. The camera view is copied to an
-// available target unless it replaces the player view. Outside a cutscene the camera is cleared afterward,
-// so it must be set again each frame. Only the first valid view supplies the camera defaults.
+// Draws the object camera view and returns true if a player view has a valid object camera transform.
+// Copies the result to an available target unless it replaces the player view. Only the first valid view supplies
+// the camera defaults. Outside a cutscene the camera is cleared afterward, so it must be set again each frame.
 // @retail 0x25820
 bool render_object_camera_view(s_render_player_view const *source)
 {
@@ -457,9 +458,8 @@ s_render_memory_arena g_render_memory_arena;
 
 extern long g_render_split_screen_layout, g_render_player_view_count, g_render_active_frame_mode;
 
-// Resets the frame's render memory. Each view has its own mode, zero for a player and nonzero for
-// the interface. The mode argument applies to the whole frame.
-// Drawing can change the source views' far distances and exposure.
+// Resets render memory and draws the frame's player and interface views. Each view selects its own kind.
+// The mode argument applies to the whole frame. Drawing can change the source views' far distances and exposure.
 // If the physics scratch pool is in use, drawing releases both overflow pools and restores only the scratch pool.
 // @retail 0x2b5d0
 void draw_all_views(long mode, long count, long players, long layout, s_render_frame_view const *source)
@@ -2271,9 +2271,9 @@ static __forceinline void histogram_callback_insert(s_exposure_state *state)
 }
 
 __declspec(noinline) void exposure_update(s_exposure_state *state, real *histogram, short mode);
-// The frame renderer passes mode 0. Modes 1 to 3 request a brightness measurement every eighth frame.
-// Mode 2 rebuilds the curve every frame, modes 1 and 3 every eighth frame. Other modes reset
-// the range and rebuild the curve. Measurements use state and histogram after the draw.
+// Updates the exposure curve and schedules brightness measurements. The frame renderer resets the range
+// and rebuilds the curve. Measuring modes sample every eighth frame and rebuild the curve then, except
+// that texture mode rebuilds it every frame. Measurements use state and histogram after the draw.
 // @retail 0x245c0
 void exposure_update(s_exposure_state *state, real *histogram, short mode)
 {

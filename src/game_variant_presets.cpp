@@ -10,7 +10,8 @@
 #include "game_variant_fields.h"
 #include "saved_game_catalog.h"
 
-// Apply the preset over the menu defaults. Only valid results enter the built-in file list.
+// Adds the presets from the game variant settings tag to the built-in file list when the main menu starts.
+// Applies each preset's name and settings over the menu defaults for its game type and keeps only valid variants.
 // @retail 0x149f88
 void __stdcall game_variant_settings_add_presets(void *settings_tag)
 {

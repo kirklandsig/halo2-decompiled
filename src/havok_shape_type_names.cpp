@@ -3,8 +3,8 @@
 
 #include "havok_shape_type_names.h"
 
-// Type -1 matches all shapes. Type 20, the wrapper used by the welding agents,
-// has no name here and returns "unknown" along with other unlisted values.
+// Returns the diagnostic name of a collision shape type.
+// The wrapper used by the welding agents returns "unknown" along with other unlisted types.
 // @retail 0x2e6220
 char const *__cdecl havok_shape_type_get_name(long type)
 {

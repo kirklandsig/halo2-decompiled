@@ -1,12 +1,13 @@
 // @flags /O2 /Gr
-/* Message summaries, property tags and the initial state of a new message. */
+/* Converts the online service's message summaries into inbox entries, looks up property tags for reading
+   message details and attachments, and sets up an empty draft for the send screen. */
 
 #include "base_definitions.h"
 #include <string.h>
 #include "online_message_entries.h"
 #include "online_message_entry.h"
 
-// A missing message has an empty sender name.
+// Gets the sender's name, or an empty string if there is no message.
 // @retail 0x8ebc0
 const char *online_message_get_sender(s_online_message_entry *entry)
 {
@@ -213,7 +214,7 @@ long online_message_get_details_tag(long property)
 	}
 }
 
-// A new draft has no service handle until the message is created.
+// Sets up an empty draft for writing a message. The draft has no service handle until the message is created.
 // @retail 0x8eeb0
 void online_message_block_initialize(s_online_message_block *block)
 {

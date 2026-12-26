@@ -34,9 +34,8 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 	((s_sound_cache_page *)allocator->pages->data)[index & k_record_pool_index_mask].last_used = allocator->time;
 }
 
-/* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.
-   Any access refreshes an existing entry's age. A lock can be taken while the read is still in progress,
-   so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag.
+/* Returns a chunk's cache status, optionally loading it by its sound tag index, waiting for the read or
+   locking the entry. Any access refreshes the entry's age. A chunk can be locked while still loading.
    Even a short read sets _sound_cache_read_finished_flag on acquisition. */
 // @retail 0x218850 standard
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags)
@@ -153,6 +152,7 @@ static inline s_page_cache_allocator *sound_cache_pages(void)
 	return (s_page_cache_allocator *)g_sound_cache_allocator;
 }
 
+// Creates the sound cache and allocates memory for its entries and samples.
 // Each cache entry shares its handle with the block that holds its samples.
 // @retail 0x2185d0
 void sound_cache_initialize(void)
@@ -197,8 +197,8 @@ static inline bool sound_cache_wait_has_expired(dword now, dword start_time, dwo
 	return now - start_time >= duration;
 }
 
-// All busy chunks share one five-second wait when the map unloads. Once it expires,
-// even chunks still in use are freed.
+// Empties the sound cache when the map unloads. All busy chunks share one five-second wait.
+// Once it expires, even chunks still in use are freed.
 // @retail 0x2186f0
 void sound_cache_unload_map(void)
 {
@@ -258,7 +258,7 @@ PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 	return busy;
 }
 
-// Forget the chunk before returning its entry to the pool.
+// Marks a chunk as uncached when the allocator frees its block, then returns its entry to the pool.
 // @retail 0x2189e0
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index)
 {

@@ -161,9 +161,9 @@ inline void havok_sweep_axis_append_endpoint(s_havok_sweep_axis *axis, s_havok_s
 	axis->size++;
 }
 
-// The two addresses give the corners of the sweep. Dividing x into 2^bits parts gives 2^bits - 1
-// interior boundaries. Each boundary has a box with its own x endpoints and shares the sentinel
-// endpoints on y and z. Its grid cell lists the boxes that cross that boundary.
+// Sets up a three-axis sweep between the two given corners and divides the x axis into 2^bits parts.
+// Each interior boundary has a box with its own x endpoints and shares the sentinel endpoints on y and z.
+// Its grid cell lists the boxes that cross that boundary.
 // @retail 0x2e1d10
 c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum, int bits)
 {

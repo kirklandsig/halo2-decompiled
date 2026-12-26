@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The players of the game and the globals they share: their setup for each map, their link to machines, local
    users and controllers, their units and respawning, their settings, and what happens to them in each tick,
-   from checking and applying their input to timers, boundaries and pickups. */
+   from checking and applying their input to timers, boundaries and pickups.
+   Start at players_update_spawns_and_actions and players_late_update, at the end. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -624,9 +625,9 @@ static inline void player_connection_changed(long player_index)
 	}
 }
 
-// Distributed clients leave connection updates to the host. For players still in the game, a change
-// in machine readiness marks the simulation slot for update if present. Only a new connection calls the
-// engine directly.
+// Updates each remaining player's connection flag from the readiness of the player's machine.
+// Distributed clients leave this to the host. A change marks the simulation slot for update if present.
+// Only a new connection calls the engine directly.
 // @retail 0x14d2a0
 void players_update_connections(void)
 {
@@ -1017,8 +1018,8 @@ bool players_any_flashlight_is_at_full_brightness(void)
 	return false;
 }
 
-/* Clamps the model index, then substitutes models 2 and 3 for 0 and 1 in multiplayer. Returns the unit tag
-   through unit_tag_index and the variant through model_variant, or NONE for both if the final index is invalid.
+/* Gets the unit tag and model variant for the player's chosen appearance. Clamps the model index and
+   substitutes the multiplayer models when appropriate. An invalid final index gives NONE for both outputs.
    Either output may be omitted. */
 // @retail 0x14f040
 void player_get_representation(long player_index, long *unit_tag_index, long *model_variant)

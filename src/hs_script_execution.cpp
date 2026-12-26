@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The script interpreter runs scenario scripts and individual expressions. Each thread
-   saves unfinished calls on its stack so the interpreter can resume after a wait.
+/* The script interpreter runs scenario scripts and individual expressions. Start at hs_thread_run.
+   Each thread saves unfinished calls on its stack so the interpreter can resume after a wait.
    External globals give scripts access to values in the engine. */
 
 #include "game_loop.h"
@@ -1724,7 +1724,7 @@ inline s_hs_script *hs_script_get(long script_index)
 	return &g_scenario->scripts[script_index];
 }
 
-// The argument already holds the script index. Waking a missing or finished thread has no effect.
+// Wakes the named script's thread if it exists and has not finished.
 // A wake can restore an earlier sleep.
 // @retail 0x208c40
 void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_index, bool initialize)
@@ -1939,8 +1939,8 @@ extern s_hs_builtin_signature const g_hs_inequality_signature =
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// The AI resumes the root expression through hs_thread_run_if_due. This function returns
-// the new thread index, or NONE if the script is not a command script or the thread pool is full.
+// Starts a thread for an AI command script and returns its index. The AI resumes the root expression
+// through hs_thread_run_if_due. Returns NONE if the script is not a command script or the thread pool is full.
 // @retail 0x209520
 long hs_thread_start_command_script(short script_index)
 {
@@ -2004,8 +2004,9 @@ static inline void hs_thread_stack_adjust(long thread_index)
 	pushed->size = 0;
 }
 
-// Constants and globals fill the result slot immediately. A call saves the destination in the
-// current frame and marks the thread so hs_thread_run initializes the new frame on its first visit.
+// Evaluates a constant or global immediately or pushes a new frame for a call.
+// A call saves the result destination in the caller's frame and marks the thread so hs_thread_run
+// initializes the new frame on its first visit.
 // @retail 0x2099f0
 void hs_thread_evaluate_expression(long thread_index, long *result, long expression_index)
 {
@@ -2357,10 +2358,9 @@ PRIVATE inline long hs_delay_ticks(long delay)
 	return real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
 }
 
-// The usage string lists only the condition and polling interval. A third argument sets a timeout.
-// Both times are in thirtieths of a second. The default is to poll once a second with no timeout.
-// After starting a test the thread schedules its next visit at least one tick later, up to the deadline.
-// It checks the result on the next visit, even if the test returned true immediately.
+// Polls a condition until it becomes true or the optional timeout expires. The interval and timeout
+// use thirtieths of a second and default to one second between tests with no timeout.
+// The thread checks each result on its next visit, even if the test returned true immediately.
 // @retail 0x2089b0
 void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_index, bool initialize)
 {
@@ -2638,9 +2638,8 @@ void hs_thread_run(long thread_index)
 	g_hs_running_thread_index = NONE;
 }
 
-// The caller gets NONE if evaluation cannot start. If the expression sleeps before returning,
-// the caller gets the zero left in the result slot by record_pool_allocate.
-// The temporary thread is released in either case once allocated.
+// Evaluates an expression on a temporary thread and releases the thread without waiting for it to wake.
+// Returns NONE if evaluation cannot start or zero if the expression sleeps before returning a value.
 // @retail 0x209490
 long hs_evaluate_expression_immediately(long expression_index)
 {
@@ -2728,7 +2727,7 @@ extern s_hs_builtin_signature const g_hs_assignment_signature =
 
 extern long g_loaded_scenario_datum;
 
-// The scheduler starts empty on a distributed client or when no scenario is loaded.
+// Starts the script scheduler for the map. On a distributed client or without a scenario it starts empty.
 // Otherwise one thread evaluates the globals in order before startup, dormant and continuous scripts get threads.
 // @retail 0x2090a0
 void hs_scheduler_map_begin(void)
@@ -2788,9 +2787,9 @@ void hs_scheduler_map_begin(void)
 	}
 }
 
-// A constant or global returns its value immediately. A call returns NONE even if it finishes
-// on its first run. Only verbose expressions format values. If this starts the scheduler,
-// it also stops it before returning.
+// Starts a thread to evaluate an expression. A constant or global returns its value immediately.
+// A call returns NONE even if it finishes on its first run. Only verbose expressions format values.
+// If this starts the scheduler, it also stops it before returning.
 // @retail 0x2093d0
 long __stdcall hs_start_expression_thread(long expression_index, bool verbose)
 {
@@ -2881,9 +2880,9 @@ extern s_hs_builtin_signature const g_hs_verbose_expression_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_verbose_expression, g_hs_usage_expression, 0, { 0 }
 };
 
-// _hs_object_referenced_bit, set by hs_global_commit_value, tells the interpreter to check globals
-// for the deleted object. Direct references become NONE. Each list global drops the first matching
-// entry. If that empties the list, the interpreter frees it and sets the global to NONE.
+// Removes references to a deleted object from script globals if hs_global_commit_value marked the object.
+// Direct references become NONE. Each list global drops the first matching entry.
+// If that empties the list, the interpreter frees it and sets the global to NONE.
 // @retail 0x2095e0
 void __stdcall hs_on_object_deleted(long object_index)
 {

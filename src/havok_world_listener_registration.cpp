@@ -50,9 +50,9 @@ public:
 };
 #undef c_havok_constraint_removal_lock_view
 
-// A locked world retains the constraint for later removal and returns false. Otherwise listeners
-// run before the owning island removes the constraint and possibly destroys it. The second body's
-// island owns the constraint when the first body belongs to the fixed island (index -1).
+// Removes the constraint from its island or queues the removal and returns false if the world is locked.
+// Listeners run before the owning island removes the constraint and possibly destroys it.
+// The second body's island owns the constraint when the first body belongs to the fixed island.
 // @retail 0x30ca30
 hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void *constraint)
 {

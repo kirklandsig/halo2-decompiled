@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The virtual keyboard edits names and messages in place. The entry type determines the prompt,
-   what text the keyboard accepts and what happens when the player chooses Done. */
+   what text the keyboard accepts and what happens when the player chooses Done.
+   Start at virtual_keyboard_open or virtual_keyboard_open_for_variant. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -379,8 +380,8 @@ void virtual_keyboard_open(long controller, long type, word *name, long maximum_
 	virtual_keyboard_set_string(keyboard, name, (short)maximum_count);
 }
 
-/* The mode is the e_virtual_keyboard_type for a new variant, a save or a copy. The file type determines which
-   saved names can conflict. A copy immediately loses its last two characters if it has at least three. */
+/* Opens the keyboard to name a new variant, a save or a copy. The file type determines which saved names
+   can conflict. For a copy, the keyboard trims the last two characters from names of at least three characters. */
 // @retail 0x238c69
 void virtual_keyboard_open_for_variant(long controller, long mode, long type, word *name, long maximum_count)
 {
@@ -1299,6 +1300,7 @@ void c_virtual_keyboard_screen::create_team()
 	}
 }
 
+/* Copies the current edit buffer into the keyboard's text label. */
 // @retail 0x238cba
 void c_virtual_keyboard_screen::update_string()
 {
@@ -1407,6 +1409,7 @@ bool __stdcall virtual_keyboard_can_name_copy(c_virtual_keyboard_screen *keyboar
 	return saved_game_name_is_available(keyboard->string, keyboard->save_type);
 }
 
+// Checks whether the proposed profile name is available, even if the player leaves it unchanged.
 // @retail 0x2380c0
 bool __stdcall virtual_keyboard_can_name_profile(c_virtual_keyboard_screen *keyboard)
 {
@@ -1526,8 +1529,8 @@ bool finish_profile_create_without_editing(c_virtual_keyboard_screen *keyboard)
 	return true;
 }
 
-/* A built-in profile keeps its name. The name in the preferences changes only if they refer to the profile being
-   edited. Saves the profile and clears the edit buffer. */
+/* Renames the profile, saves it and clears the edit buffer. A built-in profile keeps its name.
+   The controller's preferences get the new name only if they refer to the profile being edited. */
 // @retail 0x238742
 bool finish_profile_rename(c_virtual_keyboard_screen *keyboard)
 {

@@ -4,9 +4,9 @@
 
 #include "havok_dispatcher_views.h"
 
-// If agents are installed, reset their tables and register pairs again before adding the new
-// alternative. Each registration removes its old entry and appends a replacement, so the loop
-// can skip shifted entries and revisit others.
+// Registers an alternate shape type with the dispatcher and propagates its mask to dependent types.
+// If agents are installed, the dispatcher first rebuilds their tables. Registering each pair moves it
+// to the end of the list, so the loop can skip shifted entries and revisit others.
 // @retail 0x2e5e70
 void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type, long alternate)
 {

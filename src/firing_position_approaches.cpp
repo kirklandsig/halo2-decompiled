@@ -82,7 +82,8 @@ done:
 	return result;
 }
 
-// Skip repeated links in this area. A group already in the list on entry ends collection.
+// Adds flight points from groups linked to the given area of the zone. Skips repeated links within
+// the area, but stops collecting if a group was already in the list on entry.
 // @retail 0x29db90
 void path_collect_area_flight_points(s_flight_point_list *list, short zone_index, short area_index)
 {

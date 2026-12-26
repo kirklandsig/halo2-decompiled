@@ -15,7 +15,8 @@ inline void point2f_set(point2f *point, real x, real y)
 	point->y = y;
 }
 
-// The shader uses the selected player's colors and the supplied opacity.
+// Draws the whole bitmap in the given screen rectangle using the selected player's colors and the
+// supplied opacity.
 // @retail 0x22bbca
 void new_hud_draw_player_icon(s_bitmap_quad_bounds const *bounds, long shader_index, long bitmap_tag_index,
 	long bitmap_index, long player_index, real opacity)

@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an actor gets out of the way of a hazard or of its target: avoiding a hazard on foot (behavior 0x2d) or
-   as a driver (0x58), the triggers for a dive (0x2f) and for an evade to the side (0x2e), and the choice of
-   the dive animation. The rally group (0x46) is here as well. In a handler's mask, bits 0 to 9 stand for the
-   alert states and bits 10 to 12 for an actor on foot, driving or riding along. */
+/* How an actor avoids a hazard on foot or as a driver, dives or evades a target to the side.
+   Also holds the rally group's choice of behavior. Start at actor_behavior_avoid_threat_priority for
+   hazards and actor_behavior_evade_trigger for a sideways evade. */
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -178,9 +177,9 @@ short __stdcall actor_behavior_rally_choose(long actor_index, short level, t_slo
 	return result;
 }
 
-// Remember a claimed position if the threat reaches the destination or crosses the route.
-// Mark it only if it is new to the history.
-// Only danger to the actor or a crossing gives avoidance high priority.
+// Rates the priority of avoiding a nearby unattached hazard on foot outside aggressive pursuit.
+// Only danger to the actor or a crossing gives avoidance high priority. A threat to the destination
+// or a crossing adds the claimed firing position to the history, marking it only if new.
 // @retail 0x1a92b0
 short __stdcall actor_behavior_avoid_threat_priority(long actor_index)
 {
@@ -283,7 +282,8 @@ void __stdcall actor_behavior_avoid_threat_control(long actor_index, s_slot *slo
 }
 #pragma inline_depth(255)
 
-// Strafing vehicles use the same tests with extra clearance around the driver.
+// Rates the priority of evading a hazard while driving a strafing vehicle.
+// Uses the tests in actor_behavior_avoid_threat_priority with extra clearance around the driver.
 // @retail 0x1a9540
 short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 {
@@ -316,6 +316,7 @@ short __stdcall actor_behavior_driver_evasion_priority(long actor_index)
 	return result;
 }
 
+// Resets the time clear of danger and requests a callout from the driver.
 // @retail 0x1a9660
 bool __stdcall actor_behavior_driver_evasion_start(long actor_index, s_slot *slot)
 {
@@ -542,8 +543,8 @@ s_actor_dive_animation g_actor_dive_animation_table[] =
 };
 
 #pragma inline_depth(0)
-// Tests left, right, forward, back or either side of heading for clearance. Among playable
-// animations, chooses the highest sum of alignment and score bias above -0.5 and requests its facing.
+// Chooses and requests a playable dive animation for a direction with enough clearance.
+// Ranks animations by alignment plus score bias and requests the facing the chosen animation needs.
 // _evade_back tests clearance opposite heading but uses +heading for scoring, as in the original.
 // @retail 0x1a8a10
 bool actor_try_dive_animation(long actor_index, point2f const *heading, short side, real distance, real vertical_distance)

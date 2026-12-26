@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The base animation supplies the pose. Actions, weapons, flinches, speech and aiming
-   add layers before the hands reach their markers. A request can keep any of the
-   current mode, weapon class, weapon type and set with _string_id_current. */
+/* Starts and advances the base animation and overlays of bipeds and vehicles, adjusts the pose for
+   aiming, looking and holding objects, and manages the lines a unit speaks. Start at
+   unit_animation_advance_channels near the end. A request can keep any of the current mode,
+   weapon class, weapon type and set with _string_id_current. */
 
 #include "unit_animation_control.h"
 #include "object_script_values.h"
@@ -293,7 +294,8 @@ CHECK_OFFSET(s_unit_record, eye_target_point, 0x1a4);
 bool g_unit_player_animation_transitions_enabled;
 bool g_unit_eye_tracking_enabled = true;
 
-// Seat entry and the listed sets default to idle when checked for a repeat. Looping scripts bypass this check.
+// Tells whether the unit's base animation can repeat. Seat entry and the listed sets default to idle
+// without a request for another set. Looping scripts bypass this check.
 // @retail 0x111010
 bool unit_animation_state_can_repeat(long unit_index)
 {
@@ -543,7 +545,7 @@ const long g_unit_animation_mirror_table[k_mirrored_move_count][k_mirror_pair_si
 void unit_animation_channel_blend_reset(long object_index);
 void unit_animation_periodic_layer_reset(long object_index);
 
-// Either the base animation or the action overlay can suppress a layer.
+// Tells whether both the base animation and the action overlay allow the requested layer.
 // Keep the two-byte read starting at the playback flags.
 // @retail 0x111590
 bool unit_animation_allows_layer(long unit_index, long bit)
@@ -630,7 +632,8 @@ void __stdcall unit_animation_pull_limbs_to_object(long object_index, long targe
 bool unit_animation_state_finished(s_animation_state *state);
 long unit_animation_get_event_phase(long object_index, bool first);
 
-// Requires an unfrozen base animation. Tests whether the transition, if any, or else the base is running.
+// Tells whether the unit has an unfrozen base animation whose transition, if any, is still running.
+// Without a transition, tests the base animation itself.
 // @retail 0x113e40
 bool unit_animation_base_is_unfinished(long unit_index)
 {
@@ -819,7 +822,7 @@ void unit_animation_fades_reset(long unit_index)
 
 #include "channel_start_out_of_line.h"
 
-// The default overlay occupies the third channel between flinches.
+// Starts the default overlay on the channel it shares with flinches.
 // @retail 0x114330
 void unit_animation_start_default_overlay(long unit_index)
 {
@@ -960,8 +963,8 @@ void unit_animation_refresh_channels(long unit_index)
 	state->channel_refresh(&control->secondary_action_channel, _animation_dual_weapon_class, control->weapon_type);
 }
 
+// Returns the time in seconds to blend into the new base animation, at least minimum.
 // Landings blend in half the usual time unless the mode or weapon changes.
-// The caller can require a longer blend.
 // @retail 0x1137b0
 real unit_animation_get_blend_time(bool weapon_changed, real minimum, bool mode_changed, long set, long current_set)
 {
@@ -1034,10 +1037,9 @@ void unit_animation_restore_model_graph(long unit_index)
 	}
 }
 
-// Without a transition, the same set keeps its progress and a mirrored set starts at one minus
-// that fraction. A mode change refreshes running channels. A mode or set change looks up the
-// overlays again and requests at least blend seconds of blending if allowed. force does both.
-// Requesting both current names succeeds without changing weapons.
+// Changes the unit's base animation and updates the overlays for a new mode or set. Without a transition,
+// the same set keeps its progress and a mirrored set starts at one minus that fraction.
+// Passing _string_id_current for both mode and set succeeds without changing weapons.
 // @retail 0x10f430
 bool __stdcall unit_animation_base_change(long unit_index, long mode, long weapon_class, long weapon_type, long set, real blend,
 	bool force, long flags)
@@ -1201,6 +1203,7 @@ long unit_animation_get_name(long unit_index)
 	return result;
 }
 
+// Changes the animation for the primary weapon or adds or drops the offhand weapon's animation.
 // Switching to two weapons saves the original class but returns false. Dropping the offhand weapon
 // restores it. A dead unit reports success without changing weapons.
 // @retail 0x10fd40
@@ -1266,7 +1269,8 @@ bool unit_animation_set_weapon(long unit_index, long weapon_type, long weapon_cl
 	return result;
 }
 
-// The clip type selects the action overlay or the base. Only a base animation can hold the final pose.
+// Plays a scripted animation from the requested graph as an action overlay or base animation,
+// according to the clip type. Only a base animation can hold the final pose.
 // A failed graph change can end the previous scripted animation.
 // @retail 0x1101e0
 bool unit_animation_play_from_graph(long animation_graph_index, long unit_index, long animation_name, bool loop, bool hold_last_pose)
@@ -2164,8 +2168,8 @@ bool unit_dialogue_request_entry(short entry_index, short fallback_index, long u
 	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, context);
 }
 
-// Death cries bypass the injury timers. A severe flinch that starts a line
-// blocks further injury cries for two seconds.
+// Selects an injury or death cry for the unit and starts it if allowed. Death cries bypass the injury
+// timers. A severe flinch that starts a line blocks further injury cries for two seconds.
 // @retail 0x1147e0
 bool unit_dialogue_react_to_damage(long unit_index, bool killed_outright, real recent_body_damage,
 	real recent_shield_damage, long definition_index, bool was_lethal)
@@ -2813,8 +2817,9 @@ static inline real channel_position_seconds(c_animation_channel const *channel)
 	return elapsed;
 }
 
-// A base change alone can succeed. Only an indexed animation returns a side
-// and variant. A light flinch must wait for the previous flinch's interrupt time.
+// Plays a flinch or death animation in response to a hit. A base change alone can succeed.
+// Only an indexed animation returns a side and variant. A light flinch must wait for the previous
+// flinch's interrupt time.
 // @retail 0x10ff40
 bool unit_animation_play_hit_reaction(long unit_index, long type, short side, short variant,
 	bool *played_indexed_animation, short *side_out, short *variant_out)

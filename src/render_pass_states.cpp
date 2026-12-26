@@ -220,8 +220,8 @@ void material_detail_update_scales(void)
 		g_material_detail_scales[_material_detail_cutscene] *= 2.0f;
 }
 
-// Mask 1 selects border addressing for U and V instead of wrap. Mask 2 selects point filtering instead of linear for
-// magnification, minification and mip levels. Also resets anisotropy, mip settings, color sign and alpha kill.
+// Sets the sampler states of a texture stage. The flags select border addressing instead of wrap and point
+// filtering instead of linear. Also resets anisotropy, mip settings, color sign and alpha kill.
 // The flags are read through a pointer to match the original's code.
 // @retail 0x47ea0
 void texture_stage_set_sampler_flags(short stage, byte flags)

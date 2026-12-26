@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The base of all user interface widgets: the tree of parents and children, the focus, the bounds and the
-   animations. Also the drawing of text, the constructors of the text, list, list item and screen widgets, and
-   the linked lists in which widgets keep the handlers (delegates) that they call. */
+/* The base of all user interface widgets, including the widget tree, focus, bounds, animations and handlers.
+   Also the widget constructors, text measurement and drawing, and how list items update and handle input.
+   Start at c_ui_widget::update_tree, where the window manager's update reaches the widget tree. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -1052,7 +1052,8 @@ void list_remove(s_list_head *list, s_list_node *node)
 	}
 }
 
-/* Opening and closing animations take precedence over a list item's focus animations. */
+/* Tells whether the widget is opening or closing. These animations take precedence over a list item's
+   focus animations. */
 // @retail 0x22f0ff
 inline bool widget_is_transitioning(c_widget *widget)
 {
@@ -1088,6 +1089,7 @@ c_ui_text_base::c_ui_text_base()
 	color.red = 1.0f;
 }
 
+// Sets the string and how the widget draws it.
 // @retail 0x22cd0a
 void c_ui_text_base::setup(word *text, long font, color3f const *color, short flags, long style, long justification,
 	long unused24)

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry cache reads blocks from map files on demand and fixes up their pointers when acquired.
-   It frees blocks that have gone unused to make room for new ones. */
+   It frees blocks that have gone unused to make room for new ones.
+   Start at geometry_cache_update, at the end, for predicted reads and recovery from failed loads. */
 
 #include "allocator_storage.h"
 #include "base_definitions.h"
@@ -554,8 +555,8 @@ static inline s_cache_block *geometry_cache_block_get(long index)
 	return &((s_cache_block *)g_geometry_cache_entries->data)[index & 0xffff];
 }
 
-/* Blocks used this frame or still loading stay in the cache. For other linked blocks under 5 frames old,
-   the cache also checks whether the graphics device still uses their resources.
+/* Tells the allocator whether a block must stay in the cache. Blocks used this frame or still loading
+   stay, as do recently used linked blocks whose resources the graphics device still uses.
    The repeated lookup matches the original's code. */
 // @retail 0x12e210
 bool __stdcall geometry_cache_block_busy(long block_index)
@@ -628,9 +629,9 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 
 bool g_geometry_cache_recovery_enabled = true;
 
-/* Outside cutscenes and wait frames, an offline campaign can recover after a minute unless a requested
-   wait resets the delay. A required load must fail with fewer than 85% of pages busy or at most 5 frames old.
-   Recovery clears HUD messages, alerts the first local player, clears the cache and starts 3 full wait frames. */
+/* Tries to recover from a failed required geometry load in an offline campaign. If enough pages are
+   free or old enough to reuse, it clears HUD messages, alerts the first local player, empties the cache
+   and starts a wait for all required geometry. Cutscenes, wait frames and the recovery delay prevent recovery. */
 // @retail 0x12e480
 void geometry_cache_recover_from_failed_loads(void)
 {

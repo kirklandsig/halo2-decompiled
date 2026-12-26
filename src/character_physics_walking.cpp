@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The physics of walking characters, bipeds and creatures alike: which contacts carry a character, how it
    moves along with a platform or another body it stands on, and its velocity, upright direction and ground
-   surface in each tick. */
+   surface in each tick. Start at character_physics_update_ground_contact for support and
+   character_physics_step_walker for movement. */
 
 #include "object_kinds.h"
 #include "character_physics_records.h"

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Scores the spawn points of multiplayer games. Players, vehicles, projectiles, zones of the level and the
-   game type each add influences: places that give their weight to the spawn points near them.
-   player_choose_spawn_location picks the best point with room for the player and a score above -1000. */
+/* Scores multiplayer spawn points and tests whether the player fits. Players, vehicles, projectiles,
+   spawn zones and the game type add influences that give their weight to nearby spawn points.
+   Start at player_choose_spawn_location in player_lifecycle.cpp, which collects the influences and tries each point. */
 
 #include "saved_game_variant_types.h"
 #include "object_kinds.h"
@@ -159,7 +159,8 @@ enum
 #define SPAWN_DEFAULTS(outer, index) \
 	(((s_spawn_type_defaults const *)((byte *)(outer) - offsetof(s_spawn_influence_type, outer_radius)))[index].values)
 
-// Fill the shared table from the globals tag before applying the scenario's overrides.
+// Sets the reach and weight of each spawn influence type from the globals tag, then applies the scenario's overrides.
+// The copy in two rounds of six, by byte offset, is written this way to match the original's code.
 // @retail 0x23aea0
 void spawn_influences_initialize()
 {
@@ -234,7 +235,9 @@ void spawn_influence_add_by_type(long type, point3f const *point, s_spawn_influe
 // The compiler keeps the cursor at the outer radius as it advances through the list.
 #define SPAWN_INFLUENCE(outer) ((s_spawn_influence const *)((byte *)(outer) - offsetof(s_spawn_influence, outer_radius)))
 
-// Inside the height limits, apply full weight to the inner disk and fade to zero at the outer edge.
+// Returns the sum of the spawn influences' weights at the point, or zero outside multiplayer games.
+// Within its height limits, each influence has full weight inside its inner radius and fades to zero at its outer
+// radius.
 // @retail 0x23b060
 real spawn_influences_get_weight(s_spawn_influence_list *list, point3f const *point)
 {
@@ -289,8 +292,8 @@ struct s_spawn_settings_view
 };
 CHECK_SIZE(s_spawn_settings_view, 0x24);
 
-// Take each height as a positive distance from the zone's center. A zero falls back
-// to the scenario height, then to the globals tag.
+// Gets how far the spawn zone reaches above and below its center, ignoring the sign of each height.
+// A zero height falls back to the scenario height, then to the globals tag.
 // @retail 0x23b3f0
 void spawn_zone_get_height_limits(s_spawn_settings_view *zone, real *upper_height, real *lower_height)
 {
@@ -496,8 +499,8 @@ static inline bool spawn_is_opposing_team(short team, short other_team)
 	return result;
 }
 
-// Other living players contribute their current position. Use death markers for the
-// spawning player and players without units, excluding opponents in team games.
+// Adds the positions of other living players as teammate or enemy influences on the spawn points.
+// For the spawning player and players without units, it adds active death markers, excluding opponents in team games.
 // @retail 0x23b8e0
 void spawn_influences_collect_players(long player_index, s_spawn_influence_list *list)
 {
@@ -553,7 +556,8 @@ static inline void spawn_influence_predict_position(
 	result->z = velocity->k * prediction_time + point->z;
 }
 
-// Score a vehicle where it is and, at speed, where it is headed.
+// Adds vehicles and projectiles to the list of spawn influences.
+// A vehicle counts where it is and, above the minimum speed, where it is headed.
 // A projectile contributes only at its predicted position.
 // @retail 0x23b500
 void spawn_influences_collect_moving_objects(long player_index, s_spawn_influence_list *list)
@@ -652,9 +656,9 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 	}
 }
 
-// Test the first pill shape, or the first transformed sphere if there are no pills,
-// 0.0701 units above the spawn point on the living biped's collision layer.
-// Without a biped tag there is always room.
+// Tests whether the spawn point has room for the player's biped. Without a biped tag there is always room.
+// The test places the first pill shape, or the first transformed sphere if there are no pills,
+// slightly above the spawn point on the living biped's collision layer.
 // @retail 0x23bb70
 bool spawn_point_has_room(long tag_index, point3f const *position)
 {

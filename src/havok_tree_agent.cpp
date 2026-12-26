@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // A tree collision agent keeps one entry per candidate child returned by the tree search.
-// Each 12-byte entry pairs a child key with an agent. As the box moves, children that remain
-// in the search results keep their agents across queries.
+// Children that remain in the search results keep their agents across queries.
+// Start at havok_tree_agent_update_overlaps near the end, or havok_tree_agent_update_swept_overlaps for casts.
 #include "havok_shape_type_names.h"
 #include "bounded_pair_queries.h"
 #include "havok_tree_agent_filter.h"

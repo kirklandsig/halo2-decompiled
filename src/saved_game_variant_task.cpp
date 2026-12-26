@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// If validation replaces the variant with default Slayer settings, queue that replacement for saving.
+// The variant writer validates a game variant before queuing its name and settings for saving.
+// If validation replaces the variant with default Slayer settings, the task saves that replacement.
 
 #include "base_definitions.h"
 #include "game_variant_validation.h"

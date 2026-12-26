@@ -35,8 +35,9 @@ enum
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
-// Returns the number of models to draw, or zero when hidden. Nonzero query_mode (light
-// and shadow queries) skips vertex lighting and all overlays except camouflage.
+// Sets up an object's render batch, choosing the detail level and overlays. Returns the number of models
+// to draw, or zero when hidden. Nonzero query_mode (light and shadow queries) skips vertex lighting
+// and all overlays except camouflage.
 // @retail 0x4bcc0
 short object_render_batch_setup(byte *batch_storage, long object_index, real distance, long query_mode,
 	bool *uses_first_person_models, bool ignores_first_person, signed char *detail_level)

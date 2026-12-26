@@ -57,8 +57,9 @@ PRIVATE __forceinline real vector2f_normalize_get_length(point2f *heading)
 	return 0.0f;
 }
 
-// A feasible dive can still fall short. Return true for a clear landing or a decisive advantage
-// over the other feasible side. A nonpositive dive distance leaves the heading undefined.
+// Chooses which way the actor can dive to avoid a hazard. Returns true if the landing clears the hazard
+// or has a decisive advantage over the other feasible landing. A nonpositive dive distance leaves
+// the heading undefined.
 // @retail 0x1a83e0
 bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *distance, point2f *heading, bool *is_over_drop)
 {

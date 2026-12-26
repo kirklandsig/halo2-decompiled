@@ -43,7 +43,8 @@ void *game_state_cache_allocate(long cpu_size, long gpu_size)
 	return memory;
 }
 
-// Try both slots. files_open_attempted records the attempt even when a file cannot be opened or resized.
+// Tries to open or create both checkpoint files and resize each one.
+// Sets files_open_attempted even if an open or resize fails.
 // @retail 0x214f80
 void game_state_cache_files_open(void)
 {
@@ -125,8 +126,9 @@ void __stdcall game_state_cache_lock_release(void *address, long user_data)
 	}
 }
 
-// Write a borrowed copy in the background if possible. Otherwise keep sound playing while
-// the file thread writes the live game state. Only a complete write makes the slot valid.
+// Writes the game state to the slot's cache file. With memory borrowed from the texture cache, it writes
+// a copy in the background. Otherwise it waits for the live state to be written and keeps sound playing.
+// Only a complete write makes the slot valid.
 // @retail 0x2151f0
 void game_state_cache_write(short slot)
 {

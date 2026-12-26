@@ -3,8 +3,8 @@
 // world.
 #include "havok_bounds_volume.h"
 
-// Listeners run from last to first. The answer starts as rejection for a detected duplicate and
-// acceptance otherwise. Each listener can change it, but a detected duplicate is always skipped.
+// Adds a body to the volume's overlap list unless the listeners reject it or the optional check finds a duplicate.
+// Listeners run from last to first and can change the initial answer, which rejects only detected duplicates.
 // Without the check, listeners receive a false membership flag even for a duplicate.
 // @retail 0x30b2a0
 void c_contact_query_bounds_volume::havok_bounds_volume_add_body(s_havok_bounds_volume_body *body, bool check_duplicates)

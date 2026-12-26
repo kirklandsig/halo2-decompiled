@@ -39,6 +39,7 @@ void __cdecl havok_capsule_sphere_penetrations(
 	havok_sphere_capsule_penetrations(sphere_body, capsule_body, input, &swapped);
 }
 
+// Reports the closest points of the capsule and sphere to the agent's caller.
 // The reversed collector exchanges the bodies, moves the contact point to the sphere and reverses the normal.
 // @retail 0x2f0be0
 void c_havok_capsule_sphere_agent::get_closest_points(void const *capsule_body, void const *sphere_body, void const *input, void *collector)

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The records of the decals: making them, keeping them in lists by layer and cluster, fading them, and
-   deleting them. The vertices of a decal are a block of the decal vertex cache, which can evict old blocks to
-   make room. Permanent and cache-protected decals keep their blocks. */
+/* Keeps decal records in lists by layer and cluster. The vertex cache can evict old blocks to make room,
+   except those of permanent and cache-protected decals. Start at decal_create for placement,
+   decals_frame_update for fading and decal_delete_group for removal. */
 
 #include "data_array.h"
 #include "handles_storage.h"
@@ -94,8 +94,8 @@ void decals_initialize_for_new_map(void)
 	record_pool_release_all(decals);
 }
 
-// Clear both kinds of protection before flushing the vertex cache.
-// Each block's deletion callback frees its decal group. Then close the record pool.
+// Deletes the map's decals and closes the record pool. Clears both kinds of protection before flushing
+// the vertex cache so each block's deletion callback can free its decal group.
 // @retail 0x17d330
 void decals_end_map(void)
 {
@@ -432,8 +432,8 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	return decal_index;
 }
 
-// Permanent decals and those with zero lifetime never expire. Otherwise fade during the last fade_time seconds.
-// Returns true when deleting the vertex block has released the entire group.
+// Fades a decal during the last fade_time seconds of its life and deletes its group when time runs out.
+// Permanent decals and those with zero lifetime never expire. Returns true if the group was deleted.
 // @retail 0x17ccd0
 bool decal_update_lifetime(long decal_index)
 {

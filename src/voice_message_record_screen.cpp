@@ -239,7 +239,8 @@ c_voice_message_record_screen::c_voice_message_record_screen(long channel, long 
 
 // @retail 0x2c918f deleting
 
-/* Clears the busy flag for any outstanding recording. The port mode may already prevent a stop request. */
+/* Tries to stop any recording still in progress. The port mode may already prevent a stop request,
+   but the stop helper still clears the busy flag when voice is available. */
 // @retail 0x2c91ad
 c_voice_message_record_screen::~c_voice_message_record_screen()
 {
@@ -300,8 +301,9 @@ void c_voice_message_record_screen::dispose()
 	c_ui_widget::dispose();
 }
 
-// When the port goes idle, both paths return to the recorded state and freeze the progress bar.
-// Keep the jump past the recording flags when playback ends.
+// Detects the end of recording or playback and updates the buttons, status text and progress bar.
+// Both paths return to the recorded state and freeze the bar.
+// The jump into the second block is written this way to match the original's code.
 // @retail 0x2c93ca
 void c_voice_message_record_screen::update_tree()
 {

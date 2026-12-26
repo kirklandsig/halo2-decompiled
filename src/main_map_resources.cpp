@@ -50,7 +50,8 @@ enum
 // Tracks the map heap and its caches. The unloaded state keeps a texture cache for the interface.
 long g_main_map_state;
 
-// A load can reuse the map heap. main_map_activate_caches handles cache reuse separately.
+// Marks the map as loading and starts a new heap unless the load reuses the current one.
+// main_map_activate_caches handles cache reuse separately.
 // @retail 0x18ec20
 void main_map_enter_loading_state(bool reuse_heap)
 {
@@ -187,8 +188,9 @@ void main_map_unload_caches(void)
 }
 #pragma inline_depth(255)
 
-// Each campaign stage has a cooperative stage immediately after it. Distributed games
-// use the shared stage even in a campaign.
+// Selects the game memory stage from the game options and online connection.
+// Campaigns have separate online and offline stages for solo and cooperative play.
+// Distributed games use the shared stage even in a campaign.
 // @retail 0x18eeb0
 long game_memory_select_stage(s_game_options const *options)
 {

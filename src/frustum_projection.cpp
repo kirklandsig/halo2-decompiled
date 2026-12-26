@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The geometry of view frustums: building one behind a rectangle of a camera, and projecting spheres, line
    segments and other frustums onto a view. The file also holds the cells of the scoreboard
-   and the item list of the visibility query. */
+   and the item list of the visibility query. For the projection of a frustum, start at frustum_project_onto_view. */
 
 #include "angles.h"
 #include "projection_storage.h"
@@ -82,8 +82,8 @@ enum
 #define k_frustum_plane_tolerance 0.01f
 #define k_real_epsilon 0.0001f
 
-// The scoreboard stores an icon code in text[0] and the player whose colors to use in icon_player_index.
-// _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
+// Draws the icon in a scoreboard row at the widget's opacity, in the colors of icon_player_index.
+// In text[0], _score_icon_player and _score_icon_dead each select a shader and bitmap from the multiplayer globals.
 // Other codes draw nothing. The widget bounds are relative to the camera's rectangle.
 // @retail 0x163400
 void score_row_draw_icon(s_text_widget_a const *widget)
@@ -117,8 +117,9 @@ s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...
 	return buffer;
 }
 
-// The four kinds of scoreboard cell differ only in their text capacity. The copy limit includes the
-// terminating zero. Text is left-aligned unless centered is set.
+// Sets up a scoreboard cell with its bounds, background and text colors, text and alignment.
+// The kinds of cell differ only in their text capacity. The copy limit includes the terminating zero.
+// Text is left-aligned unless centered is set.
 // @retail 0x163140
 void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, const word *text, long copy_limit, bool centered)
 {
@@ -202,7 +203,8 @@ c_entry_list::c_entry_list(long maximum_count)
 	cluster_mask_indices = new short[maximum_count];
 }
 
-// Leaves the last slot free.
+// Adds an item to the visibility query's list. Returns false if only the reserved last slot remains or the list is
+// full.
 // @retail 0x163c80
 bool c_entry_list::add(long item_index, short flags, long unused_value, short cluster_mask_index)
 {

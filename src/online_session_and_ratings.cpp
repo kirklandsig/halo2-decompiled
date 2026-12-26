@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The host advertises party and match sessions and answers probes from other machines.
-   Online rounds report game results to the leaderboards. The game also keeps a local copy of
-   each user's ratings, levels and counters for each matchmaking hopper. */
+   Online rounds report game results to the leaderboards. Matchmaking keeps local copies of hopper
+   statistics and player settings. Start at c_session_listing::update, matchmaking_statistics_update
+   and online_round_update. */
 
 #include "transport_and_player_cache.h"
 #include <stddef.h>
@@ -1384,9 +1385,8 @@ struct s_rating_summary
 #define RATED_PLAYER_USER_FLAGS(player) (*(const dword *)RATED_PLAYER_FIELD(player, xuid_flags))
 #define RESULTS_FIELD(results, field) ((byte *)(results) + (long)offsetof(s_match_player_rating_collection, field))
 
-// Clan matches report one entry per team. Other matches report individual players, even in team games.
-// Each entry goes to three leaderboards. Only player reports update the local values immediately.
-// Both paths mark all known entries for this hopper stale.
+// Builds the round's leaderboard updates for eligible teams in clan matches and individual players elsewhere.
+// Only player reports update the local values immediately. Both paths mark all known entries for this hopper stale.
 // @retail 0x741f0
 void __stdcall online_round_build_statistics(s_match_player_rating_collection *collection, s_statistics_report *report)
 {
@@ -1937,9 +1937,9 @@ void matchmaking_statistics_update(void)
 long online_round_report(XNKID const *session_id, ULONGLONG const *round_key,
 	long count, XONLINE_STAT_PROC const *procedures, bool is_local_host, bool skip_statistics);
 
-// Sends an empty report if results are missing, the hopper is unknown, the round ID differs or
-// this machine is absent from the results. Failure to start the report ends the round.
-// Skipping statistics still allows local rating changes.
+// Starts reporting this machine's results for the online round. Sends an empty report if results are missing,
+// the hopper is unknown, the round ID differs or this machine is absent from the results. Failure to start
+// the report ends the round. Skipping statistics still allows local rating changes.
 // @retail 0x73ca0
 void online_round_report_results(byte *results)
 {

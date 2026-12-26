@@ -3,7 +3,7 @@
 
 #include "havok_processor_clock.h"
 
-// The push and pop match the original code. The timestamp comes from EDX:EAX.
+// Reads the processor's timestamp counter in ticks. The push and pop match the original code.
 // @retail 0x2da0d0
 unsigned __int64 c_havok_processor_clock::havok_clock_get_ticks()
 {

@@ -29,8 +29,8 @@ enum
 #define UNIT_DIALOGUE_STATE(unit) ((s_unit_dialogue_state *)((byte *)(unit) + (unit)->dialogue_offset))
 #define DIALOGUE_DEFINITION(index) ((s_dialogue_definition_sounds *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Enable camera tracking only when both eye nodes exist. An explicit eye target takes
-// precedence over the first local player's camera in unit_eyes_look_at_target.
+// Sets whether the unit's eyes follow the first active local player's camera.
+// Tracking requires both eye nodes. An explicit eye target takes precedence in unit_eyes_look_at_target.
 // @retail 0x1130a0
 void unit_eyes_set_follow_player(long unit_index, bool follow_player)
 {
@@ -66,8 +66,9 @@ long unit_dialogue_get_name(long unit_index)
 	return result;
 }
 
-// Return true only for a sound off cooldown. The output pointer is required.
-// An initial value of zero suppresses the write; any nonzero value receives the index even on cooldown.
+// Looks up the sound for a unit's dialogue entry and returns true only if the sound is off cooldown.
+// The output pointer is required. An initial value of zero suppresses the write.
+// Otherwise *sound_tag_index receives the sound index even on cooldown, or NONE if there is no sound.
 // @retail 0x1144a0
 bool unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index)
 {
@@ -132,9 +133,9 @@ void unit_dialogue_choose_definition(long unit_index, long variant_name)
 	}
 }
 
-// A supplied sound bypasses lookup. Otherwise a requested entry must have a sound.
-// Check the returned index alone so a sound on cooldown still qualifies.
-// Without an entry the unit can start a silent line. Both outputs are written even on refusal.
+// Tells whether the unit can start the requested line, interrupting any current line.
+// A supplied sound bypasses lookup. Otherwise a requested entry needs a sound, even if on cooldown.
+// Without an entry the unit can start a silent line. Both optional outputs are written even on refusal.
 // @retail 0x114520
 bool unit_dialogue_can_start(long unit_index, short entry_index, short priority,
 	long *previous, long *sound_tag_index)

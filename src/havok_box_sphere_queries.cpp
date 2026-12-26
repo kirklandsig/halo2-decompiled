@@ -37,8 +37,9 @@ void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *box_bo
 	havok_sphere_box_penetrations(sphere_body, box_body, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
+// Reports the contact between the box and the sphere to the collector, with the point on the sphere.
 // Outside the box, separation may equal the tolerance. For a sphere center inside or on the box,
-// the nearest face supplies the normal without a tolerance test. The collector gets the point on the sphere.
+// the nearest face supplies the normal without a tolerance test.
 // @retail 0x2f25e0
 void c_havok_box_sphere_agent::get_closest_points(void const *box_body, void const *sphere_body, void const *input, void *collector)
 {

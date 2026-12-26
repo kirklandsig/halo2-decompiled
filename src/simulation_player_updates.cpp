@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The simulation watcher tracks 16 player slots. Leaving reserves a slot for the returning player.
-   Removal frees it. The watcher updates its collection by slot number. When the game applies an
-   update to an existing player, it also checks the key in case someone else now occupies the slot. */
+/* Applies player membership and configuration changes to the simulation watcher's collection and to the
+   game's players. Leaving reserves a slot until removal. The game also checks the player's key.
+   Start at simulation_player_collection_apply_update for the watcher and simulation_apply_tick_update for the game. */
 
 #include "base_definitions.h"
 #include <string.h>

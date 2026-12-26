@@ -140,8 +140,9 @@ s_recorded_field *g_recorded_animation_version_fields_table[k_recorded_animation
 	g_recorded_animation_version_4_fields
 };
 
-// Read the field lists through control_version, treating zero as one. Control layouts before
-// version four leave zoom at NONE. Skipped fields still consume bytes from the stream.
+// Clears the unit's controls and fills them from the recording's field lists through control_version.
+// Version zero uses the first layout. Layouts without a zoom level leave it at NONE.
+// The cursor advances past skipped fields as well as those copied.
 // @retail 0x2c4e10
 void recorded_animation_read_unit_control(playback_unit_control_view *control, byte const **cursor, byte control_version)
 {

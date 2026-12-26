@@ -111,9 +111,8 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-// The caller has ruled out hostile units. The two heads must be less than one world unit apart.
-// The player must stand in front of the other unit and aim within about 37 degrees of its head.
-// Each unit must be able to replace its primary weapon with the other's.
+// Tests whether a player can trade primary weapons with a nonhostile AI unit. The player must be close,
+// stand in front of the unit and aim toward its head. Each must be able to take the other's weapon.
 // Even a failed trade check can request weapon animations.
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)

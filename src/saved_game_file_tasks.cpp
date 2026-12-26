@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Background tasks read and write signed saves. A profile keeps its campaign state in "auxilary.bin".
-   A rename copies that file, if it opens, before writing the main save in the new directory. */
+/* Background tasks read and write signed saves and the campaign state in a profile's "auxilary.bin".
+   A rename copies that file, if it opens, before writing the main save in the new directory.
+   Start at saved_game_file_copy_work for writes and saved_game_file_read_work for reads of the main save. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -194,7 +195,7 @@ inline s_saved_game_file *saved_game_file_task_get_file(s_saved_game_file_task *
 	return (s_saved_game_file *)task->path;
 }
 
-// Returns zero while the copy is pending. Once it succeeds, the same job writes the new save data.
+// Advances any rename copy and writes the main save once the copy is complete.
 // A copy error ends the job with _saved_game_error_none even though the success flag stays false.
 // @retail 0x2acde0
 PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *parameters_view, long parameters_size)
@@ -436,8 +437,8 @@ done:
 	return result;
 }
 
-// On success, try to delete the old save and update the catalog before writing the main data.
-// Failure requests deletion by the proposed name. Neither path checks whether deletion succeeded.
+// Finishes the rename copy and releases the file lock. Success updates the catalog before the main write.
+// Requests deletion of the old save on success or the proposed name on failure, ignoring the result.
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
@@ -465,8 +466,9 @@ void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 	*file->lock_free = true;
 }
 
+// Closes the source and destination handles for the auxiliary file copy.
 // The destination test checks for zero instead of INVALID_HANDLE_VALUE.
-// After closing the destination, the code resets the source field and leaves the destination field unchanged.
+// Closing the destination resets the source field again and leaves the destination field unchanged.
 // @retail 0x2ad5b0
 void file_copy_close(s_saved_game_file *copy)
 {
@@ -482,8 +484,8 @@ void file_copy_close(s_saved_game_file *copy)
 	}
 }
 
-// True means the main save can be written. False with no error asks the worker for another turn.
-// False with an error ends the copy and releases the lock.
+// Advances the rename copy by one step and returns true when the main save can be written.
+// False with no error asks the worker for another turn. An error ends the copy and releases the lock.
 // @retail 0x2ad5f0
 bool saved_game_file_copy_update(s_saved_game_file *file, long *error)
 {
@@ -961,8 +963,8 @@ PRIVATE long __stdcall signed_file_write_work(s_async_task *task, void *paramete
 	return work_status;
 }
 
-// A null header requests space for the file. The job ignores the supplied body
-// and clears the header of a short file.
+// Queues a signed write of the file header and body.
+// A null header requests space only. The job ignores the supplied body and clears the header of a short file.
 // @retail 0x2adec0
 bool signed_file_write_begin(const char *path, void *header, dword header_size, void *body, dword body_size,
 	bool non_roamable, s_saved_game_file_task *task)

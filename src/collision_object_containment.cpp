@@ -13,9 +13,9 @@ enum
 	k_bsp_root_node = 0
 };
 
-// Transform the world point into each selected BSP's node space. A point without a leaf is in solid space, so one
-// such BSP is enough. For a node of scale 0 the origin is tested instead. lookup_reference is there to match the
-// original's code.
+// Tells whether a world point lies inside an object's collision model. A point with no leaf in any one of the
+// selected BSPs is in solid space. Each test uses the node's coordinates, or the origin if its scale is zero.
+// lookup_reference is there to match the original's code.
 // @retail 0x1efdc0
 bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const point3f *point)
 {

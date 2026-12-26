@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Two cameras: the director, which flies freely, circles the player or follows a script, and the spectator,
-   which watches a dead player or somebody else. The file also holds the drawing of particle sprites (their
-   shader pass, constants and quads), the texture for movie frames and a test for held gamepad buttons. */
+   which watches a dead player or somebody else. Start at camera_director_on_update and camera_spectator_on_update.
+   The file also holds the drawing of particle sprites, the texture for movie frames and a test for held gamepad
+   buttons. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -213,9 +214,9 @@ void camera_director_initialize(s_camera_director_state *state, long local_user_
 /* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_camera_free_reference_object;
 
-// With scripting enabled and no active input, the script supplies the next command and the director remembers
-// the last view computed by the observer for user zero. This requires a loaded level part.
-// Active input restores user zero's director state from the remembered view and requests a cut.
+// Gets the director's next command from the free, orbit or scripted camera. With scripting enabled and no active
+// input, the director remembers the observer's last view for user zero. This requires a loaded level part.
+// Active input during scripting restores user zero's director state from that view and requests a cut.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {

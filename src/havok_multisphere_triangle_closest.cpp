@@ -40,8 +40,8 @@ public:
 	virtual void add_contact(s_havok_multisphere_closest_contact const *contact) {}
 };
 
+// Reports a point on the rounded triangle for every sphere whose surface separation is strictly below tolerance.
 // The cached terms depend on edge lengths, dot products and area, which survive the rigid transform.
-// The query reports every sphere whose surface separation is strictly below tolerance.
 // @retail 0x2f7f10
 void c_havok_multisphere_triangle_agent::get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {

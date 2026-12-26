@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The clock of the game, which turns the real time of each frame into whole ticks and can run slower or
-   faster, and the random numbers: the seeds, the random directions and the spread around a direction. */
+   faster, and the random numbers: the seeds, the random directions and the spread around a direction.
+   For the clock, start at game_time_compute_frame_ticks, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -1170,7 +1171,8 @@ void game_time_stop(void)
 	}
 }
 
-// An active clock converts the entire tick count at the current rate, even while paused. An inactive clock returns 0.
+// Returns the game time in seconds, or zero when the clock is inactive. Uses the current tick rate for the
+// entire tick count, even while paused.
 // @retail 0x146630
 real game_time_get_seconds(void)
 {
@@ -1223,7 +1225,7 @@ static __forceinline void game_time_apply_speed(real speed)
 long simulation_get_available_ticks(bool *synchronous);
 PRIVATE void game_time_set_speed_internal(real speed);
 
-// Advances timed speed changes even while paused. Returns scaled frame seconds and whole ticks due.
+// Returns scaled frame seconds and whole ticks due. Advances timed speed changes even while paused.
 // Normally the fractional tick carries over. When a cap cuts the count or the entire network queue is due,
 // elapsed covers just the ticks due and the fraction is discarded. Either output may be NULL.
 // @retail 0x146660

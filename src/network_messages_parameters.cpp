@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* Peers request changes to session settings, and the host sends the resulting settings back.
-   These message formats also carry the start countdown and acknowledgements of mode changes. */
+   The messages also carry the party's join destination, the start countdown and acknowledgements of mode changes.
+   Start at network_message_types_register_session_parameters, near the end. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -776,6 +777,7 @@ void session_destination_encode(s_session_join_destination *destination, s_bitst
 	stream_write_checked(stream, destination->network_mode, k_network_type_bits);
 }
 
+// Reads the target session's connection details and checks the network mode.
 // The enclosing message checks for stream overflow.
 // @retail 0xb23d0
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination)

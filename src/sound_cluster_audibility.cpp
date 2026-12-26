@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The sound system and AI use the same tables to tell what a listener can hear.
+// Lookups in the level's audibility tables for the sound system and AI. They tell how far sound travels
+// between clusters, whether it can pass between them and which clusters lie on each side of a door.
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -88,9 +89,9 @@ static inline long cluster_maximum(long first, long second)
 	return result;
 }
 
-/* Without audibility tables each pair shares one byte. Bit 7 marks a blocked pair.
-   The low seven bits give distance on a scale from 0 to 256 world units. A cluster
-   paired with itself gives 0. */
+/* Returns the packed audibility byte for a pair of clusters in a BSP without audibility tables.
+   The top bit marks a blocked pair. The remaining bits give distance on a scale from zero to
+   k_sound_out_of_reach_distance. A cluster paired with itself gives zero. */
 // @retail 0x249ed0
 byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_structure_bsp_view *bsp)
 {
@@ -111,7 +112,8 @@ byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_str
 	return 0;
 }
 
-/* Tests the pair's bit in the audibility table or the top bit of its packed byte when the table is absent. */
+/* Tells whether sound is blocked between two clusters. Without an audibility table it tests the top bit
+   of the pair's packed byte. */
 // @retail 0x249c20
 bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {
@@ -137,8 +139,8 @@ bool sound_cluster_pair_is_blocked(s_structure_bsp_view *bsp, long cluster_a, lo
 	return result;
 }
 
-// Each output needs room for k_maximum_clusters bits. A missing table clears both full masks.
-// Otherwise only the words covering this level's clusters are copied.
+// Copies the cluster masks for the two sides of a door. Each output needs room for k_maximum_clusters bits.
+// A missing table clears both full masks. Otherwise only the words covering this level's clusters are copied.
 // @retail 0x249c90
 void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long door_index, dword *bits_b)
 {
@@ -160,8 +162,9 @@ void sound_door_get_cluster_masks(s_structure_bsp_view *bsp, dword *bits_a, long
 	}
 }
 
-// A missing table clears k_maximum_sound_doors bits. A table with no doors leaves the mask
-// untouched. Otherwise only the words covering this level's doors are copied.
+// Copies a cluster's door mask into a buffer with room for k_maximum_sound_doors bits.
+// A missing table clears the full mask. A table with no doors leaves it untouched.
+// Otherwise only the words covering this level's doors are copied.
 // @retail 0x249d10
 void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cluster_index)
 {
@@ -182,9 +185,9 @@ void sound_cluster_get_door_mask(s_structure_bsp_view *bsp, dword *bits, long cl
 	}
 }
 
-/* Within a cluster the distance is zero. Table values 1 through 254 span the level's distance
-   range. Zero gives zero and 255 means out of hearing. Without a table, use the packed distance
-   independently of the blocked bit. The cluster indices are compared twice to match the original's code. */
+/* Returns the distance sound travels between two clusters in world units, or zero within a cluster.
+   Without an audibility table it uses the packed distance independently of the blocked bit.
+   The cluster indices are compared twice to match the original's code. */
 // @retail 0x249d60
 real sound_cluster_pair_distance(s_structure_bsp_view *bsp, long cluster_a, long cluster_b)
 {

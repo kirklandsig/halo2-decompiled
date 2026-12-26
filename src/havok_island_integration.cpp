@@ -48,8 +48,9 @@ struct s_havok_integration_world
 void __cdecl havok_island_solve_constraints(void *step_timing, void *solver_parameters, void *constraint_input, void *gravity,
 	void *island, void *bodies, long body_count, long constraints, long constraint_count);
 
-// The direct path visits bodies in reverse order between timing marks. Dynamic motions apply
-// gravity and accumulated forces and torque before integrating their poses.
+// Runs the island's actions and advances its bodies, using the solver only when the island has constraints.
+// The direct path visits bodies in reverse order. Dynamic motions apply gravity and accumulated forces
+// and torque before integrating their poses.
 // @retail 0x316a20
 void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input *step)
 {

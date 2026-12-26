@@ -111,7 +111,7 @@ long saved_game_refresh_profile_index(long file_index)
 	return result;
 }
 
-// Only the shared memory stage has a file cache.
+// Marks saved game memory active and allocates the file cache only for the shared memory stage.
 // @retail 0x2157e0
 void __stdcall saved_game_memory_initialize(long stage)
 {
@@ -128,8 +128,8 @@ void __stdcall saved_game_memory_initialize(long stage)
 	g_saved_game_storage_globals.is_memory_active = true;
 }
 
-// Save the directory details of signed-in disk profiles. Built-ins have only a file index.
-// The memory source's release does nothing here. The cache pages return when the memory stage ends.
+// Retains signed-in profile locations before dropping the file cache and marking saved game memory inactive.
+// Built-ins have only a file index. The cache pages return when the memory stage ends.
 // @retail 0x215810
 void saved_game_memory_dispose(void)
 {
@@ -200,8 +200,8 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 	return result;
 }
 
-// The thread that queues a rename takes the lock. While it is held, another thread can update
-// only that file, which lets the copy worker commit the new location.
+// Updates a file's location in the cache or the retained profile list.
+// While a rename holds the lock, only another thread can update the locked file, and other files are blocked.
 // Updating a retained location leaves the return value false.
 // @retail 0x2168b0
 bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)

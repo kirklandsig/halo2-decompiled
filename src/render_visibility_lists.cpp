@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// Builds geometry lists for the current view, lights and shadows. Cluster visibility guides
-// resource requests, and the frame and view identify which model matrices can be reused.
+// Builds geometry lists for the current view, lights and shadows. Also requests cluster resources,
+// prepares object models and draws decals. Start at visible_geometry_collect for the lists and
+// object_render_batch_prepare near the end for the models.
 
 #include "model_tag.h"
 #include "object_datum.h"
@@ -234,9 +235,9 @@ void first_person_geometry_reset(void)
 	g_first_person_light_count = 0;
 }
 
-// The view always uses its own queue. For a light, lit geometry takes precedence over shadow casters.
-// Except in the lit-only queue, render_queue_add_visible_part queues a lit caster separately for its shadow.
-// NONE skips the entry.
+// Chooses the render queue for a visible part, or returns NONE to skip it. The view has its own queue.
+// For a light, lit geometry takes precedence over shadow casters. Except in the lit-only queue,
+// render_queue_add_visible_part queues a lit caster separately for its shadow.
 // @retail 0x40de0
 long render_queue_choose(long group, bool is_lit, bool casts_shadow)
 {
@@ -631,8 +632,8 @@ void *visible_geometry_get_section_info(short index, bool instance)
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// With load set, request the geometry and return NULL if still unavailable. The cache can skip the wait.
-// Otherwise return the section's s_draw_geometry pointer directly.
+// Returns the draw geometry of a model section, cluster or instance. With load set, requests the geometry
+// from the cache first and returns NULL if it is still unavailable. The cache can skip the wait.
 // @retail 0x449e0
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
@@ -813,8 +814,8 @@ void object_get_render_model(bool uses_first_person_models, short cache_index, l
 	}
 }
 
-// Where the parts of an entry are tested, a part needs at least one marked subpart. Otherwise it is always
-// visible.
+// Tells whether a geometry part is visible. If the entry tests individual parts, at least one subpart
+// must be marked in the mask. Otherwise every part is visible.
 // @retail 0x460d0
 bool visible_geometry_part_is_visible(dword const *mask, short index, long part_index)
 {
@@ -857,9 +858,9 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 	return result;
 }
 
-// Tries the previous permutation at the same detail level if a requested section is unavailable.
-// If the previous section is also unavailable, the call fails. Without a previous permutation,
-// the region is omitted instead. Even on failure, available choices update current.
+// Chooses a loaded section for each model region at the given detail level. If the wanted section is missing,
+// tries the previous permutation and fails if that too is unavailable. With no previous permutation, omits
+// the region instead. Even on failure, available choices update current.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
 	bool request, signed char *sections, bool *fallback)

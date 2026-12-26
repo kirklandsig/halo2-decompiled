@@ -9,6 +9,7 @@
 #include "creature_datum.h"
 #include "swarm.h"
 
+// Returns the index of the actor that controls the object, or NONE if there is none.
 // Units store their actor directly. A swarm creature shares the actor in its AI block.
 // @retail 0x1e3480
 long actor_get_for_object(long object_index)

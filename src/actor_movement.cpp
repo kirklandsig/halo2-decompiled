@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Steering turns the path or a direct order into movement for the unit.
+// The actor's movement update steers its unit or vehicle along a path or in a directly ordered direction.
+// It checks for lack of progress, decides whether to crouch and updates idle animations.
 // An actor that stops making progress can try another route.
 
 #include "object_kinds.h"

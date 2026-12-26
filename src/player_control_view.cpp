@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The control state of the local players (g_player_control_globals): which unit each one controls, where it
-   looks and aims, how far it may look up and down, and the flags by which scripts see and block the players'
-   actions. */
+/* The control state of the local players (g_player_control_globals), including their units, cameras,
+   aim, zoom, stick response and the flags by which scripts see and block their actions.
+   Start at player_control_apply_look_delta, at the end, for how the game turns and limits the view. */
 
 #include "data_array.h"
 #include "base_definitions.h"

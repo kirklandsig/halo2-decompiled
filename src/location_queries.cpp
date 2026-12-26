@@ -99,6 +99,7 @@ bool location_is_visible_to_players(s_location const *location)
 __declspec(noinline) bool location_point_is_submerged(
 	s_location const *location, point3f const *point, short *material_type);
 
+// Tests whether a point is submerged in its cluster.
 // On success the optional output receives the fog plane's material type for footsteps and impacts.
 // @retail 0x11c120
 bool location_point_is_submerged(s_location const *location, point3f const *point, short *material_type)

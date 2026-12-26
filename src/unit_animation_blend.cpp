@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Scripts select a blend channel by name. unit_animation_layers.cpp advances its weight each tick.
+// Lets scripts start a blend on a unit's animation channel by name.
+// unit_animation_layers.cpp advances the blend each tick.
 
 #include "string_handles.h"
 #include "unit_animation_access.h"
@@ -14,7 +15,9 @@ long const g_unit_animation_blend_channel_names[k_unit_animation_blend_channel_c
 	0x050001ad, 0x070001ae, 0x040001af
 };
 
-// Default and unknown names fade out every channel. Nonpositive seconds clear all weights and store channel 255.
+// Blends the named channel toward the requested weight over the given time in seconds.
+// Default and unknown names fade out every channel. With those names, a nonpositive time
+// clears all weights and stores channel 255.
 // @retail 0x10e9a0
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds)
 {

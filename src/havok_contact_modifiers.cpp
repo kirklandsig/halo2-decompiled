@@ -69,8 +69,9 @@ static __forceinline void store_modifier_sign(float *out, float value)
 	*(unsigned long *)out = *(unsigned long const volatile *)&value;
 }
 
-// The body selects the sign stored in scale_b, negative for A and positive for B.
-// The solver gets the velocity from body A's surface velocity property and ignores the saved pointer.
+// Installs a surface velocity bias on a contact that has no modifier yet. The sign is negative for body A
+// and positive for body B. The solver gets the velocity from body A's surface velocity property and
+// ignores the saved pointer.
 // @retail 0x3153c0
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity)
 {
@@ -94,8 +95,9 @@ void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *v
 	}
 }
 
-// Project the velocity onto the two linear friction directions following the contact point rows.
-// Add each projection to the fourth component of its row. The inputs need no vector alignment.
+// Applies the velocity bias to the two linear friction rows following the contact point rows.
+// Adds the projection along each friction direction to the fourth component of its row.
+// The inputs need no vector alignment.
 // @retail 0x315440
 void __cdecl havok_contact_apply_velocity_bias(void *, s_havok_contact_velocity_bias *record)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Streams play cached ADPCM chunks directly or decode WMA into packets first. The effects processor
-   chooses the mix bins and levels for each sound. */
+/* The sound driver plays cached ADPCM chunks directly or decodes WMA into packets first.
+   Start at sound_stream_update for packet submission. The effects processor chooses the mix bins
+   and levels for each sound in add_effect_sends and add_source_mixbins. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -350,8 +351,9 @@ static inline void sound_stream_halt(s_sound_stream *stream)
 	}
 }
 
-// Only the no-chunks state halts here. The driver calls this after sound_driver_channel_halt
-// has already stopped the stream and released its chunks. Clearing the counts alone releases no locks.
+// Clears the stream's chunk counts and halts playback only in the no-chunks state.
+// The driver calls sound_driver_channel_halt first to stop playback and release the chunks.
+// Clearing the counts alone releases no locks.
 // @retail 0x2ae6f0
 void sound_stream_stop(s_sound_stream *stream)
 {
@@ -463,7 +465,8 @@ void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage
 	}
 }
 
-// Back up the start offset if needed to leave at least one stereo ADPCM block or two mono blocks.
+// Makes a packet from the next cached ADPCM chunk, starting at the stream's offset.
+// Backs up the offset if needed to include one stereo block or two mono blocks when the chunk has them.
 // The completion callback gets the chunk back through hCompletionEvent.
 // @retail 0x2ae9d0
 bool c_adpcm_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
@@ -570,7 +573,8 @@ __forceinline void sound_stream_append_mixbin(s_mixbin_settings *settings, long 
 	settings->mixbins.dwMixBinCount++;
 }
 
-// Play left and right through the plain buffers and reverb through its spatial buffer. Mute their partners.
+// Sets up the left, right and reverb sends from the effect settings. The plain buffers feed the front
+// speakers and optionally the rear speakers. Reverb uses its spatial buffer. The other buffers are muted.
 // @retail 0x2aeb20
 void c_sound_effects::initialize(s_sound_effect_settings *settings, s_sound_effect_buffers *buffers, bool rear)
 {
@@ -769,7 +773,8 @@ void c_sound_effects::set_i3dl2(s_sound_i3dl2_parameters *parameters, long unuse
 	IDirectSoundBuffer_SetFilter(m_buffers->right_buffer, &filter);
 }
 
-// Stereo uses two entries in the same bin, both with the mix settings' gain added to the requested gain.
+// Adds a send to one mix bin. Mono uses the requested gain. Stereo uses two entries in the same bin,
+// both with the mix settings' gain added to the requested gain.
 // @retail 0x2af800
 __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels gain, s_mixbin_settings *mixbins)
 {
@@ -788,8 +793,9 @@ __forceinline void c_sound_effects::add_send(long mixbin, long mode, s_decibels 
 	}
 }
 
-// Without surround, rear sounds use the front pair at full gain. Center sounds use it at half gain.
-// Only the speaker entries check the remaining space. The source's own bin comes last.
+// Adds the speakers selected by the source and then its own mix bin, if any.
+// Without surround, rear sounds use the front pair at full gain and center sounds at half gain.
+// Only the speaker entries check the remaining space.
 // @retail 0x2afb80
 void c_sound_effects::add_source_mixbins(s_sound_mixbin_source *source, bool rear, long mode, s_mixbin_settings *mixbins)
 {

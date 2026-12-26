@@ -44,7 +44,8 @@ void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, fl
 	return next_result(step, scale, (char const *)result);
 }
 
-// The body owns the saved motion. Clearing the source leaves the copied centers and sweep radius in place.
+// Saves the body's dynamic motion and copies its centers and sweep radius into the keyframed motion.
+// The body owns the saved motion. Clearing the source leaves the copied values in place.
 // @retail 0x31a7b0
 void c_havok_keyframed_motion::set_source(c_motion_dispatch *new_source)
 {

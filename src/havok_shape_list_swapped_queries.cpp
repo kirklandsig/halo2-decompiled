@@ -68,8 +68,8 @@ struct s_havok_shape_list_contact_array
 	long count;
 };
 
-// The collector swaps each overlapping pair back before forwarding it.
-// It ignores the caller's request to stop early.
+// Tests the list's children for overlap with the other body and reports pairs in the caller's order.
+// The collector ignores the caller's request to stop early.
 // @retail 0x2eded0
 void c_havok_shape_list_agent::havok_shape_list_agent_penetrations_swapped(long other_body, s_havok_shape_list_side const *description, long input, long output_collector)
 {

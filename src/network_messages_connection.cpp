@@ -26,6 +26,7 @@ bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_mes
 	return stream_overflowed(stream) ? false : true;
 }
 
+// A pong echoes the ping's identifier and timestamp and supplies the responder's state.
 // @retail 0x000ac580
 void __stdcall message_pong_encode(s_bitstream *stream, long size, s_network_message_pong *message)
 {
@@ -60,6 +61,7 @@ bool __stdcall message_broadcast_search_decode(s_bitstream *stream, long size, s
 	return stream_overflowed(stream) ? false : true;
 }
 
+// The reply identifies the search and describes the game the browser found.
 // search_id echoes the query's session_id. The ID of the game itself is in description.session_id.
 // @retail 0x000ac730
 void __stdcall message_broadcast_reply_encode(s_bitstream *stream, long size, s_network_message_search_reply *message)
@@ -94,7 +96,8 @@ void network_message_types_register_discovery(c_network_message_type_table *coll
 		message_broadcast_reply_encode, message_broadcast_reply_decode);
 }
 
-// The sender's near end is the receiver's far end. The observer swaps those two flags after decoding.
+// The connection request carries the sender's sequence number and connection flags.
+// The observer swaps the near and far end flags because the sender's near end is the receiver's far end.
 // @retail 0x000ac8a0
 void __stdcall message_connect_request_encode(s_bitstream *stream, long size, s_network_message_connect_request *message)
 {
@@ -125,6 +128,7 @@ bool __stdcall message_connect_refuse_decode(s_bitstream *stream, long size, s_n
 	return stream_overflowed(stream) ? false : true;
 }
 
+// The reply acknowledges the requester's sequence number and supplies the responder's.
 // @retail 0x000ac9e0
 void __stdcall message_connect_establish_encode(s_bitstream *stream, long size, s_network_message_connect_establish *message)
 {
@@ -148,6 +152,7 @@ void __stdcall message_connect_closed_encode(s_bitstream *stream, long size, s_n
 	stream_write_checked(stream, message->reason, k_close_reason_bits);
 }
 
+// Reads the connection's sequence numbers and rejects close reasons outside the game's range.
 // @retail 0x000acab0
 bool __stdcall message_connect_closed_decode(s_bitstream *stream, long size, s_network_message_connect_closed *message)
 {

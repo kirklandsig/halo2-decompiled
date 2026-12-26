@@ -41,9 +41,8 @@ s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_triangle_contact_candidate) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
-// The child tree keeps the wrapper's placement and key. The query tests the sphere first,
-// then the collector puts the tree part first in each overlapping pair.
-// The wrapper ignores the caller's stop flag.
+// Tests the sphere for overlap with the wrapped tree and reports each overlapping tree part first.
+// The child tree keeps the wrapper's placement and key. The wrapper ignores the caller's stop flag.
 // @retail 0x2faff0
 void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(
 	void const *wrapper_body, void const *sphere_body, void const *input, void *collector)

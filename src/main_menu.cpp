@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /Gr
 /* The window manager opens the legal notice and the main menu during sign-in.
    The menu routes each choice to the right screen for the player's profile
-   and connection, and remembers the last item selected. */
+   and connection, and remembers the last item selected.
+   Start at legalese_open or main_menu_open, then c_main_menu_list::handle_item for the menu choices. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -433,7 +434,8 @@ void c_main_menu_list::handle_item(s_controller_reference **controller, long *it
 	}
 }
 
-/* Called when sign-out finishes. One remaining player gets the main menu. Otherwise the game shows Press Start. */
+/* Reopens the initial screen after sign-out, skipping the Xbox Live menu.
+   One remaining player gets the main menu. Otherwise the game shows Press Start. */
 // @retail 0x230c7d
 void __stdcall main_menu_screen_sign_out_done(long player, bool succeeded_immediately)
 {

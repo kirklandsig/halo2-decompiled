@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-/* A screen gets its panes, text and bitmaps from a definition tag. Its window uses the screen's fade
-   during transitions and saves the focused widget or list item for the player's return. */
+/* A screen gets its panes, text and bitmaps from a definition tag. It switches panes, handles B and Back
+   and saves and restores focus for the window's screen history. The window checks which screens lie behind
+   it and uses the screen's fade for background tint and blur. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -61,7 +62,8 @@ s_screen_pane *c_ui_screen::get_first_pane()
 	return result;
 }
 
-/* In a tab bar only the screen of the current tab is drawn. */
+/* Checks whether the screen is drawable and visible and its animation delay has elapsed.
+   In a tab bar only the screen of the current tab can be drawn. */
 // @retail 0x22f6ab
 bool c_ui_screen::can_render()
 {
@@ -240,8 +242,8 @@ bool c_ui_screen::handle_event(s_widget_event *event)
 	return c_ui_widget::handle_event(event);
 }
 
-/* Call on the screen itself. Copies a localized string into a 256-word buffer.
-   A handle of NONE gives an empty string. */
+/* Copies a localized string from the screen's string list into a 256-word buffer.
+   The caller must use the screen itself. A handle of NONE gives an empty string. */
 // @retail 0x230134
 void c_widget::screen_get_string(long string_handle, word *buffer)
 {
@@ -258,7 +260,7 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 extern dword g_window_manager_time_ms;
 #endif
 
-// Check the same window slot on lower channels in descending numerical order.
+// Checks whether a lower channel uses the same window slot, starting with the next lower channel.
 // @retail 0x230265
 bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {
@@ -277,7 +279,8 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 	return result;
 }
 
-// For background tint, submenus sit in front of the keyboard. Only matching window slots count.
+// Checks for a window behind this screen in the same slot to determine background tint and blur.
+// Submenus sit in front of the keyboard. A screen can ignore underlying windows.
 // @retail 0x23029a
 bool screen_has_underlying_window(c_ui_screen *screen)
 {
@@ -370,8 +373,9 @@ real screen_get_fade(c_ui_screen *screen)
 	return result;
 }
 
+// Switches to the pane at the given offset from first_pane_index and rebuilds its contents.
 // A list supplies the low half of its focused record ID. The session lobby supplies its mode.
-// Both are offsets from first_pane_index. The list stays in place, but shared images and models are removed.
+// The list stays in place, but shared images and models are removed.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Actors with a target can join the assault while its shared phase is active.
+// The group assault lets actors with a target attack in melee, evade, take cover or hold position
+// while the shared assault is active.
 
 #include "actor_behavior_group_assault.h"
 #include "actor_behavior.h"
@@ -33,6 +34,7 @@ s_slot_handler_1 g_actor_behavior_group_assault =
 	g_actor_behavior_group_assault_children_table
 };
 
+// Gives the group assault high priority while the shared assault is active and the actor has a target.
 // @retail 0x257070
 short __stdcall actor_behavior_group_assault_priority(long actor_index)
 {
@@ -46,6 +48,7 @@ short __stdcall actor_behavior_group_assault_priority(long actor_index)
 	return result;
 }
 
+// Continues the group assault while the shared assault is active and the actor has a target.
 // @retail 0x2570b0
 short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -59,7 +62,8 @@ short __stdcall actor_behavior_group_assault_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// A target just lost still counts as a sighting for the shared assault timer.
+// Chooses a child behavior by priority and records target sightings for the shared assault timer.
+// A target just lost still counts as a sighting.
 // @retail 0x2570f0
 short __stdcall actor_behavior_group_assault_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

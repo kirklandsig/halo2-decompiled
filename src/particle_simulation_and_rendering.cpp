@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 
-/* The particle systems that effects, breakable surfaces and other particles start (g_particle_system_pool):
-   how they are created, updated, queued for drawing and deleted. A system has locations, a location has
-   emitters and an emitter has particles. A particle can have systems of its own, the child systems. */
+/* The particle systems that effects, breakable surfaces and other particles start. A system has locations,
+   a location has emitters and an emitter has particles, which can have child systems of their own.
+   Start at particle_systems_advance_roots for simulation and particle_systems_queue_for_view for drawing. */
 
 #include "tag_groups.h"
 #include "game_time_conversion.h"
@@ -630,9 +630,9 @@ void __stdcall particle_system_emit_particle(s_particle_system_datum *system, po
 	}
 }
 
-// Only systems defined by an effect take an event slot, but any system with an effect needs a free slot.
-// Creation returns NONE if no slot is available, the definition is disabled or has no emitters, the particle tag is
-// missing or unsupported, or the system pool is full. Looking up the tag redirects the shared particle interface.
+// Creates a particle system from its definition and returns its index, or NONE on failure.
+// Any system with an effect needs a free event slot, but only systems defined by an effect take one.
+// Looking up the particle tag redirects the shared particle interface.
 // @retail 0x173fd0
 long particle_system_create(s_effect_particle_system_definition *definition, long effect_index, long source_tag_index,
 	short definition_index, long event_index)
@@ -908,10 +908,9 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 #define PARTICLE_SYSTEM_FLAGS(system) \
 	(*(word const *)((byte const *)(system) + offsetof(s_particle_system_datum, flags)))
 
-// view_pass selects first person locations when true and world locations otherwise.
-// camera_relative separately asks for a camera transform and bypasses culling. A first person
-// weapon can emit in world space. For menu effects, force_visible bypasses cluster and frustum
-// checks but still applies distance fading outside the sky.
+// Queues a system and its children for the first person pass when view_pass is true, or the world pass
+// otherwise. camera_relative asks for a camera transform and bypasses culling. For menu effects,
+// force_visible bypasses cluster and frustum checks but keeps distance fading outside the sky.
 // @retail 0x174420
 void __stdcall particle_system_queue_tree(long system_index, bool view_pass, bool camera_relative, bool force_visible)
 {

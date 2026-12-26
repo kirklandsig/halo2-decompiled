@@ -677,7 +677,8 @@ long c_item_type::v27(long object_index, long requested_flags, long state_size, 
 	return result;
 }
 
-// Projectiles use the same rest state as items.
+// Collects changes to the requested projectile fields. Like an item, a projectile reports
+// changes in its rest state separately from changes in motion.
 // @retail 0xa0be0
 long c_projectile_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
@@ -713,7 +714,8 @@ bool c_projectile_type::v8(long entity, long observers)
 	return result;
 }
 
-// The device may still be moving toward its group target. Report each change separately.
+// Collects changes to the requested device fields. Reports the device's position and its position
+// group's value separately because the device may still be moving toward the group target.
 // @retail 0xa3df0
 long c_device_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
@@ -873,7 +875,8 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
 	}
 }
 
-// Ignore invalid projectile tags and out-of-range scales, but still return true.
+// Plays the effects of a projectile hitting the world. Ignores invalid projectile tags and
+// out-of-range scales, but still returns true.
 // @retail 0xa1a80
 bool c_projectile_impact_effect_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -887,8 +890,8 @@ bool c_projectile_impact_effect_event::v11(long entity_count, long const *entiti
 	return true;
 }
 
-// Objective weapons also send four multiplayer flags and their slot. Empty weapons
-// repeat their ammunition update even when the battery and round counts are unchanged.
+// Collects the requested changes to a weapon's state. Objective weapons also report their multiplayer
+// flags and slot. Empty weapons repeat their ammunition update even when the counts and battery use are unchanged.
 // @retail 0xa1f70
 long c_weapon_type::v27(long object_index, long requested_flags, long state_size, long state)
 {
@@ -962,7 +965,7 @@ long c_weapon_type::v27(long object_index, long requested_flags, long state_size
 // Keep the item reader out of line so weapons can call it before reading their own fields.
 __declspec(noinline) bool item_type_read_update(c_object_type_definition *definition, long is_creation, long *flags, long state, s_bitstream *stream);
 
-// Read the common fields first. The next bit says whether the rest state follows.
+// Reads an item update from the stream, first the common object fields and then the optional rest state.
 // @retail 0xa0640
 bool item_type_read_update(c_object_type_definition *definition, long is_creation, long *flags, long state, s_bitstream *stream)
 {
@@ -1174,6 +1177,7 @@ bool c_item_type::v13(long data_size, s_entity_info *info, s_bitstream *stream)
 	return false;
 }
 
+// Reads the common object creation data for a weapon.
 // Keep the item and weapon bounds checks separate for the compiler.
 // @retail 0xa23a0
 bool c_weapon_type::v13(long data_size, s_entity_info *info, s_bitstream *stream)
@@ -1256,8 +1260,8 @@ void c_projectile_type::v31(long object_index, long flags, long state_size, long
 		object_set_physics_at_rest(object_index, update->at_rest);
 }
 
-// Battery use must also differ by less than one step of 1/126. Clears the compared fields and smoothing
-// in both states even on failure.
+// Compares the common object fields and battery use of two weapon states at transmission precision.
+// Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa27f0
 bool c_weapon_type::v16(long first_state, long second_state, long unused)
 {
@@ -1284,7 +1288,7 @@ void c_device_type::v31(long object_index, long flags, long state_size, long sta
 			(bool)(((dword)flags >> k_device_group_field) & 1), update->group_position);
 }
 
-// The position and the group's value must also differ by less than one step of 1/16383 each.
+// Compares the common object fields, device position and group value of two device states at transmission precision.
 // Clears the compared fields and smoothing in both states even on failure.
 // @retail 0xa4410
 bool c_device_type::v16(long first_state, long second_state, long unused)
@@ -1437,7 +1441,8 @@ bool c_item_type::v19(long data_size, long info, long state_size, s_entity_data 
 	return result;
 }
 
-// A new weapon has no objective slot. The compiler needs the separate clear of its item state.
+// Builds the initial state of a weapon with no objective slot.
+// The compiler needs the separate clear of its item state.
 // @retail 0xa1f10
 bool c_weapon_type::v19(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1529,8 +1534,9 @@ long c_device_type::v29(long data_size, s_entity_info *info, long *flags, long s
 	return index;
 }
 
-// Without a scenario placement, a known firing player supplies the owner, unit and team.
-// A target needs a local object. A scenario placement can lose its old replicated object even on failure.
+// Creates a projectile from its scenario placement or the received data. Without a placement, a known firing
+// player supplies the owner, unit and team. A target needs a local object. A scenario placement can lose
+// its old replicated object even on failure.
 // @retail 0xa0c50
 long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1592,7 +1598,8 @@ long c_projectile_type::v29(long data_size, s_entity_info *info, long *flags, lo
 	return projectile_index;
 }
 
-// Pass the item sizes. A scenario placement can lose its old replicated object even on failure.
+// Creates a weapon through the item creation routine, passing the item sizes.
+// A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa2120
 long c_weapon_type::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {

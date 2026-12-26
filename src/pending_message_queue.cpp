@@ -194,8 +194,9 @@ void __stdcall pending_message_finish(long index, long result)
 	}
 }
 
-// The task must belong to a pending message. Ends it with the result for the e_online_storage_status. A download to
-// memory must also fit the buffer, be complete and pass pending_message_request_validate.
+// Finds the pending message by task index and finishes it with the result for the storage status.
+// The task must belong to a pending message. A download to memory must also fit the buffer,
+// be complete and pass pending_message_request_validate.
 // @retail 0x8e5e0
 void pending_message_transfer_finished(long status, long task_index)
 {

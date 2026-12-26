@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The camera of a view: its field of view, its clip rectangle and its projection, and the place of each view
-   on a split screen. The file also moves the sheets of the layered fog, moves and draws the particles of the
-   weather, and holds small math helpers that many other files use. */
+/* Sets up the camera, projection and split-screen layout for each view. It also requests resources for
+   visible clusters, submits lens flares, moves layered fog, updates and draws weather particles, and
+   supplies shared math helpers. Start at view_compute_projection_matrices for the camera projection. */
 #include "bitmap_sequences.h"
 #include "view_projection_and_weather.h"
 #include "random_fraction.h"

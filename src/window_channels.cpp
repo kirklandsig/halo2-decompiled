@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-// Each channel manages the screens in one window and routes input to its
-// focused widget. Menu windows also keep a history of previous screens.
+// Each channel manages the screens in one window and routes input to its focused widget. Start at
+// c_window_channel::update and c_window_channel::render. Also handles menu history, the main menu
+// background, priority dialogs, the online prompt and notices, and drawing widgets back to front.
 
 #include "filter_storage.h"
 #include "base_definitions.h"
@@ -96,7 +97,8 @@ void c_window_channel::dispose()
 	focus = 0;
 }
 
-// Keep the old screen while it closes unless another screen replaces it. Going back reverses
+// Loads the next screen if one is waiting, makes it current and updates the screens' widget trees.
+// Keeps the old screen while it closes unless another screen replaces it. Going back reverses
 // the animations and restores the focus saved in the request.
 // @retail 0x234ebc
 void c_window_channel::update()
@@ -151,7 +153,8 @@ enum
 #define k_color_channel_scale 255.f
 #define k_default_tint_alpha 191.25
 
-// Combine the screen fades before tinting and blurring the background.
+// Draws the window's screens, the outgoing one first. Their combined fade controls the tint and blur
+// behind them. Campaign and multiplayer leave out the blur.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
@@ -372,7 +375,8 @@ void window_channel_release_previous_screen(c_window_channel *channel)
 	}
 }
 
-// A widget must belong to the current or next screen unless it is itself a screen. NULL clears focus.
+// Gives the window's focus to a screen or widget, or clears it for NULL. A widget other than a screen
+// must belong to the current or next screen.
 // @retail 0x23536a
 void window_channel_set_focus(c_window_channel *channel, c_ui_widget *widget)
 {
@@ -615,7 +619,7 @@ void window_channel_push_request(c_screen_history_channel *channel, s_screen_par
 	}
 }
 
-// unload_screens asks to keep the history even as the screens are freed.
+// Frees the screens and clears the history unless unload_screens asked to keep it.
 // @retail 0x23548f
 void c_screen_history_channel::dispose()
 {
@@ -625,7 +629,8 @@ void c_screen_history_channel::dispose()
 	preserves_history = false;
 }
 
-// Save the current screen and its focus unless the request skips or clears history.
+// Sets the next screen and saves the current screen and its focus in the history unless the request
+// skips or clears history.
 // @retail 0x2354aa
 void c_screen_history_channel::set_next(c_ui_screen *screen, s_screen_parameters *new_request)
 {
@@ -721,7 +726,8 @@ void c_screen_history_channel::unload_screens()
 
 // Priority dialogs, including the prompt to reconnect a controller
 
-// Keep both clears of unknown38 and unknown3c. update clears the pair again if unknown38 is set.
+// Initializes the priority dialog channel with unknown38 and unknown3c clear.
+// Keep both clears. update clears the pair again if unknown38 is set.
 // @retail 0x235795
 c_priority_dialog_channel::c_priority_dialog_channel()
 {
@@ -737,7 +743,8 @@ void c_priority_dialog_channel::update()
 	c_window_channel::update();
 }
 
-// Any animation index except NONE plays the two opacity keys forward.
+// Returns the keyframes of the main menu background fade and gives its duration, direction and frame count.
+// Any animation index except NONE plays the opacity keys forward. NONE gives no keyframes.
 // @retail 0x234d9e
 void *c_menu_background_channel::get_transition(short index, long *cycle_time, short *direction, short *frame_count)
 {
@@ -940,8 +947,8 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 		screen->widget_start_animation(_widget_animation_open);
 }
 
-// Hide the online prompt during transitions, when another screen occupies
-// the channel, or when a match is ready to start.
+// Shows and updates the online menu prompt while logged on and hides it otherwise. A screen in the
+// channel, a transition or a match ready to start also hides the prompt.
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
@@ -1034,7 +1041,7 @@ enum { k_drawn_widget_limit = 256 };
 /* Widgets whose depths differ by no more than this lie in one plane. */
 #define k_widget_depth_tolerance 0.001f
 
-// Children get space in the draw list before their parent.
+// Collects the visible widgets of the tree for drawing. Children get space in the draw list before their parent.
 // @retail 0x23566a
 void __stdcall screen_collect_visible_widgets(c_ui_widget *widget, s_screen_sort_entry *entries, long *count)
 {
@@ -1052,7 +1059,8 @@ void __stdcall screen_collect_visible_widgets(c_ui_widget *widget, s_screen_sort
 	}
 }
 
-// Draw from far to near. Within a plane, draw lower layers first and break ties by descending widget type.
+// Compares widgets for qsort to put them in drawing order, far to near. Within a plane, lower layers
+// come first and ties go to the higher widget type.
 // @retail 0x2356d8
 int __cdecl screen_compare_widget_depth(void const *first, void const *second)
 {
@@ -1082,8 +1090,8 @@ int __cdecl screen_compare_widget_depth(void const *first, void const *second)
 	return result;
 }
 
-// During transitions the filter owns the screen. Otherwise draw only widgets
-// between the window manager's near and far planes.
+// Draws the screen's visible widgets back to front between the window manager's near and far planes.
+// Skips drawing during transitions while the filter owns the screen.
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {
@@ -1116,7 +1124,8 @@ enum
 	k_blur_window_only = 0
 };
 
-// Alternate between the frame buffer and the offscreen target, ending in the frame buffer.
+// Blurs the image behind the screens in proportion to their fade. The passes alternate between the
+// frame buffer and the offscreen target, leaving the result in the frame buffer.
 // @retail 0x235756
 void window_channel_blur_background(real fade)
 {

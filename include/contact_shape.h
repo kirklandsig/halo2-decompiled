@@ -82,7 +82,7 @@ struct s_contact_body_view
 	hkEntity *entity;
 };
 
-/* Returns the global material index from the collision model, or from the structure BSP if
+/* Returns the global material index from the model tag, or from the structure BSP if
    the surface has no model tag. If both the tag and material indices are NONE, returns the default. */
 static inline short contact_index_of_material(c_contact_shape_view const *shape)
 {

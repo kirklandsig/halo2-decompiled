@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// A script can change a sleeping door. Wake it and its parents so the new settings take effect.
+// Scripts enable or disable automatic opening and closing independently for each door.
+// If the door is asleep, either setter wakes it and its parents so the new settings take effect.
 
 #include "machine_object_type.h"
 #include "object_kinds.h"
@@ -16,6 +17,7 @@ struct s_machine_flags_view
 };
 CHECK_OFFSET(s_machine_flags_view, flags, 0x1cc);
 
+// Sets whether nearby units can trigger the door to open.
 // An automatic door checks for nearby units every fourth tick except on distributed clients.
 // @retail 0x107590
 void machine_door_set_automatic_opening(long device_index, bool enabled)

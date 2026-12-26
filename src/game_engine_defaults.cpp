@@ -182,8 +182,8 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 	return true;
 }
 
-// Balls without a player carrier are gray. A player-carried ball uses its carrier's team color in team games
-// and the viewer's HUD style in individual games.
+// Gives the color of a ball's HUD marker. It is gray without a player carrier. Otherwise it uses the
+// carrier's team color in team games and the viewer's HUD style in individual games.
 // @retail 0x2bc5c0
 void ball_marker_color(long ball_index, s_color_bits *color)
 {
@@ -340,7 +340,7 @@ long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool 
 	return NONE;
 }
 
-// The default bonuses apply to every player in the variant.
+// Tells whether a player has the requested bonus. By default the variant gives each bonus to everyone or no one.
 // @retail 0x24dda0
 bool c_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
@@ -379,7 +379,7 @@ void c_game_engine::initialize_shared_settings(s_engine_settings *settings)
 	memset(&settings->team_designators, 0xff, sizeof(settings->team_designators));
 }
 
-// Compare only the requested settings. Mark each changed group for transmission.
+// Brings the requested parts of the shared match state up to date and marks each changed group for transmission.
 // @retail 0x24e360
 void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_settings *settings)
 {
@@ -437,7 +437,8 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 	}
 }
 
-// Receiving the finish flag starts the countdown regardless of the value sent with it.
+// Applies the shared match settings received from the host. Receiving the finish flag starts the countdown
+// regardless of the value sent with it.
 // @retail 0x24e490
 bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings)
 {
@@ -575,8 +576,9 @@ bool c_kill_scoring_engine::accepts_selector(long selector)
 	return result;
 }
 
-// Skip the base kill, betrayal or suicide score for a victim who left. The death penalty still applies.
-// Bonus points for an award and for killing a leader can stack. Distributed clients do nothing here.
+// Scores a kill, betrayal or suicide in Slayer. If the victim left, it skips the base score but still
+// applies any death penalty. Bonus points for an award and for killing a leader can stack.
+// Distributed clients do nothing here.
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
@@ -630,6 +632,7 @@ bool c_ball_possession_engine::initialize_for_map()
 	return true;
 }
 
+// Sends the opening Oddball message to the player who just became ready.
 // @retail 0x2bc370
 void c_ball_possession_engine::on_player_ready(long player_index)
 {
@@ -651,7 +654,7 @@ void c_ball_possession_engine::on_player_ready(long player_index)
 	}
 }
 
-// The variant changes the speed of ball carriers only.
+// Gives the player's speed multiplier. Only ball carriers use the speed set by the variant.
 // @retail 0x2bc3d0
 real c_ball_possession_engine::get_player_speed_multiplier(long player_index)
 {
@@ -771,7 +774,7 @@ void c_ball_possession_engine::update()
 	}
 }
 
-// Oddball and King of the Hill share a localized score column heading.
+// Copies the localized score column heading shared by Oddball and King of the Hill into the buffer.
 // @retail 0x2bd910
 void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 {

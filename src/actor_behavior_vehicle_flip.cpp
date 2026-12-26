@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The behavior in which actors turn an overturned vehicle upright (0x5d). One actor or three, depending on
-   the vehicle, stand on one side and face the push direction. When all are ready, they request a flip. */
+/* The behavior in which actors turn an overturned vehicle upright. One actor or three, depending on
+   the vehicle, stand on one side and face the push direction. When all are ready, they request a flip.
+   Start at actor_behavior_vehicle_flip_move. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"

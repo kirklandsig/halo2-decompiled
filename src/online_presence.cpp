@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The friends and clan lists share a presence task, with a separate group for each list.
-   The menus also look up players' clan names through a cache that handles one request at a time. */
+/* Watches what friends and clan members are doing online and caches players' clan names for the menus.
+   The lists share a presence task, with a separate group for each list. The clan name cache handles
+   one request at a time. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -27,8 +28,8 @@ static inline dword presence_cache_time(void)
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-// Cache the first clan as soon as results arrive.
-// A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
+// Updates the clan name cache with the user's first clan as soon as results arrive, then tries the next
+// queued user. A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
 // @retail 0x8bf70
 void clan_name_cache_update(s_clan_name_cache *cache)
 {
@@ -104,11 +105,9 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 	}
 }
 
-// Returns true for a cached answer, even one with no clan. With allow_stale, any age is valid and no
-// lookup is queued. Otherwise an expired answer is queued for refresh, and a new user takes the oldest
-// free or completed entry if one is available. Queued and pending lookups return false.
-// The search compares only the 64-bit user ID, but queuing a user and returning a team copy full XUIDs.
-// On failure the name is empty and team_id is untouched.
+// Looks up a user's clan name and ID in the cache. Returns true even for a cached answer with no clan.
+// With allow_stale, accepts any age and queues nothing. Otherwise tries to queue missing or expired answers.
+// A false return leaves the name empty and team_id untouched.
 // @retail 0x8c150
 bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, const XUID *user_id,
 	void *name, XUID *team_id)

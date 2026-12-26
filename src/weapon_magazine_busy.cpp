@@ -6,7 +6,8 @@
 #include "weapon_definition.h"
 #include "weapon_magazine_busy.h"
 
-// NONE checks every magazine defined for the weapon. The busy interval includes the pause between reload stages.
+// Tells whether a magazine, or any magazine for NONE, is busy reloading or chambering a round.
+// A magazine stays busy between reload stages and while waiting to chamber a round.
 // @retail 0x100880
 bool weapon_magazine_is_busy(long object_index, long magazine_index)
 {

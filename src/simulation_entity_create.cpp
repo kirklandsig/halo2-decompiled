@@ -177,7 +177,8 @@ point3f *object_get_world_position(long object_index, point3f *result)
 	return transform_parent_point(matrix, &object->position, result);
 }
 
-// A variant child can be a turret but cannot be a separate weapon.
+// Returns the simulation entity type for an object definition or NONE if the object gets no entity.
+// A vehicle attached as a variant child becomes a turret. A weapon attached that way gets no entity.
 // Scenery needs a model with damage regions or joints.
 // @retail 0xb5990
 long simulation_entity_type_from_definition(long tag_index, bool is_root)

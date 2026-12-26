@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The path search explores sectors in order of estimated cost and turns the route into a few
-   steps an actor follows. An optional repeller raises the cost of nearby segments. */
+   steps an actor follows. An optional repeller raises the cost of nearby segments.
+   Start at path_search_run for the search and path_finalize_actor_route for the steps. */
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "path.h"
@@ -1186,7 +1187,8 @@ PRIVATE bool path_expand_open_nodes(s_path_search_state *state)
 	return result;
 }
 
-// Slot zero is unused. At the limit the node stays in the hash table without a heap entry.
+// Adds a node to the heap of open nodes in order of cost. If the heap is full, the node stays
+// in the hash table without a heap entry.
 // @retail 0x271fd0
 PRIVATE void path_heap_push(s_path_search_state *state, short node_index, short cost)
 {
@@ -1514,9 +1516,9 @@ static inline real squared_length_kij(vector3f const *vector)
 	return sum;
 }
 
-// The repeller adds its full weight at the center, falling to zero at its radius.
-// distance_out gets the distance, or FLT_MAX at or beyond the radius. The projection has the same
-// reversed sign as in path_repeller_sample_segment. The end is treated as a world point.
+// Returns the repeller's weight for the segment's cost, falling from full weight at the center to zero
+// at the radius. distance_out gets the distance, or FLT_MAX at or beyond the radius. The end is a world
+// point and the projection has the same reversed sign as in path_repeller_sample_segment.
 // @retail 0x272810
 PRIVATE real path_segment_cost_modifier(s_path_search_state const *state, s_path_node_position const *start,
 	point3f const *end, real *distance_out)

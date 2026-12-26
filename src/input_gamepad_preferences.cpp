@@ -30,7 +30,8 @@ enum { k_gamepad_insertions_mask = 0xfff000 };
 /* The byte of g_input_gamepad_globals that input_gamepad_state_initialize sets. */
 enum { k_input_gamepad_is_initialized_offset = 0x1b8 };
 
-/* The left stick moves the player and the right stick aims. */
+/* Sets the default look speeds, button assignments and stick layout with both inversion settings off.
+   The left stick moves the player and the right stick aims. */
 // @retail 0x218420
 void input_preferences_set_defaults(s_gamepad_preferences *preferences)
 {

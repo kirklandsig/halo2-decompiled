@@ -216,8 +216,9 @@ __forceinline real havok_clamp_ray_coordinate(real coordinate, real const *lower
 	return *lower > coordinate ? *lower : (coordinate > *upper ? *upper : coordinate);
 }
 
-/* Clamps both endpoints to the volume's bounds. The hit fraction measures progress along the clamped
-   segment, but the normal must face against the original direction. */
+/* Finds the nearest ray hit outside the excluded component. The hit fraction measures progress along
+   the segment with both endpoints clamped to the volume's bounds, but the normal must face against
+   the original direction. */
 // @retail 0x182800
 bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_ray *ray_data, long excluded_component)
 {

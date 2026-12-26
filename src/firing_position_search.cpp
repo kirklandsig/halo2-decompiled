@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finding the firing positions an actor may go to: what the search looks for, which positions of the squad's
-   areas and of the dynamic sets are candidates, and the fallback to the position the actor already has.
-   firing_position_selection.cpp chooses among the candidates. */
+/* Finding the firing positions an actor may go to, from its squad's areas and the dynamic sets, with a
+   fallback to the position it already has. Start at firing_position_search_with_fallback, which calls
+   actor_find_firing_position in actor_firing_position_request.cpp. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"

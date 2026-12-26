@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// A frame can contain several simulation ticks. Each running tick updates the world in a fixed order.
+// Runs the simulation ticks of a frame and updates the world in each running tick. Start at game_loop_run_ticks.
+// Also checks game options, counts down to a revert or the end of the game, limits ragdolls and keeps track
+// of the map's visible and active clusters.
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -81,6 +83,7 @@ enum
 // Last positive frame duration in game seconds.
 real g_game_loop_frame_seconds;
 
+// Advances effects and looping sounds after the frame's ticks and reconfigures the graphics device if needed.
 // Effects also get a frame when no game time has passed.
 // @retail 0x137ed0
 void game_loop_frame_update(real seconds)
@@ -106,7 +109,8 @@ void game_loop_frame_update(real seconds)
 	g_render_time += seconds;
 }
 
-// A pending request stops the tick loop. Subtract the skipped ticks from the frame time, or clear it if none ran.
+// Runs the ticks of a frame until a request to the main loop stops them or all have run.
+// Subtracts skipped ticks from the frame time, or clears it if none ran.
 // @retail 0x137f70
 void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 {
@@ -206,6 +210,7 @@ static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
 	return block->running_byte != 0;
 }
 
+// Applies the next simulation update and runs the game subsystems if the tick is running.
 // Even a stopped simulation applies updates. The authority distributes them. Only running ticks advance the clock.
 // @retail 0x137fe0 standard
 void game_loop_tick(void)
@@ -240,7 +245,8 @@ bool game_mode_uses_network()
 	return result;
 }
 
-// A distributed client leaves event outcomes to the host.
+// Tells whether this machine is a distributed client that leaves event outcomes to the host.
+// The switch is written this way to match the original's code.
 // @retail 0x138880
 bool game_is_distributed_client()
 {
@@ -271,7 +277,8 @@ bool game_allows_cooperative_respawn()
 		game_options_difficulty(options) != _game_difficulty_legendary;
 }
 
-// Count a quick revert only when the countdown starts. Repeated quick reverts can switch checkpoints.
+// Starts or stops the countdown to a return to the last checkpoint.
+// Counts quick reverts only when the countdown starts. Repeated quick reverts can select the older checkpoint.
 // @retail 0x138960
 void game_revert_countdown_set(bool start)
 {
@@ -290,7 +297,7 @@ void game_revert_countdown_set(bool start)
 	}
 }
 
-// Repeated requests leave the original finish time in place.
+// Starts the countdown to the end of the game. Repeated requests leave the original finish time in place.
 // @retail 0x1389c0
 void game_finish_countdown_start()
 {
@@ -309,7 +316,7 @@ bool game_finish_countdown_done()
 	return g_current_game->finish_countdown_started && g_current_game->finish_ticks_left == 0;
 }
 
-// Start fading sound once, two seconds before the end.
+// Counts down to the end of the game by a tick. Starts fading sound once as the countdown nears its end.
 // @retail 0x138eb0
 void game_finish_countdown_update()
 {
@@ -382,6 +389,7 @@ void game_focus_point_set(short point_index)
 	}
 }
 
+// Returns the cluster the game focuses on, or NONE.
 // An attached object uses its outermost parent's cluster. Losing the object cancels the focus.
 // @retail 0x138ab0
 short game_focus_cluster_get()
@@ -446,7 +454,8 @@ void game_random_seed_stir(s_game_input_view const *input)
 	}
 }
 
-// Reserve the last ragdoll slot for an undelayed lethal-region hit. Large games skip ragdolls altogether.
+// Tells whether another ragdoll may start given the number of players and active ragdolls.
+// Reserves the last slot for an undelayed lethal-region hit. Large games skip ragdolls altogether.
 // @retail 0x138fa0
 bool game_can_start_ragdoll(long lacks_ragdoll_priority)
 {
@@ -516,8 +525,8 @@ void game_launch_file_wake_script(void)
 // The pragma disables inlining from here on to match the original's code.
 #pragma inline_depth(0)
 
-// The main menu needs a local camera and a loaded structure. In play, combine the players' views.
-// A cutscene can add the scripted camera to either mask.
+// Builds the mask of clusters visible to all players or just the local players.
+// The main menu needs a local camera and a loaded structure. A cutscene can add the scripted camera to either mask.
 // @retail 0x138b30
 void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 {
@@ -566,7 +575,8 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 }
 
-// A cluster stays active if a player can see it, an awake actor occupies it or the focus can see it.
+// Updates the visible and active cluster masks and notifies subsystems of changes.
+// Active clusters include visible clusters, those with awake actors and those visible from the focus.
 // @retail 0x138c10
 void game_clusters_update(void)
 {

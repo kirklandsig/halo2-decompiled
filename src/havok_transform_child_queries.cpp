@@ -123,8 +123,9 @@ CHECK_OFFSET(s_havok_transform_cast_table, handlers, 0x318c);
 CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers[0]) == 0x80);
 CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers) == 0x1000);
 
-// Without a stored agent, the child and the other shape select the cast handler.
-// The first word of the cast input points to the dispatcher. The handler gets the whole input.
+// Casts the transformed child against the other shape without a stored agent.
+// The two shape types select the cast handler. The first word of the cast input points to the dispatcher,
+// and the handler gets the whole input.
 // @retail 0x2ecd80
 void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *wrapped_body, c_havok_typed_shape_view **other_body, s_havok_transform_cast_table **dispatcher, long cast_collector, long start_collector)
 {

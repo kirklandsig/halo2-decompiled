@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 // The game uploads match results over HTTP. The connection can pause between updates
 // while it sends a multipart request or waits for the server's DONE reply.
+// Start at http_connection_update, at the end.
 
 #include "transaction_storage.h"
 #include "base_definitions.h"
@@ -265,9 +266,9 @@ bool http_response_check_done(char const *response, bool *complete)
 	return result;
 }
 
-/* The caller supplies the IPv4 address and port in network byte order. The transport swaps
-   them back when it builds the socket address. A pending connection already counts as open
-   in attempt_count until close. use_connect_option sets the transport's connection data. */
+/* Starts a connection to the upload server and saves the request path. The caller supplies the IPv4 address
+   and port in network byte order. A pending connection already counts in attempt_count until close.
+   use_connect_option asks the transport to set its connection data before connecting. */
 // @retail 0xb5d40
 bool s_http_connection::connect(long address, word port, char const *path, bool use_connect_option)
 {
@@ -342,8 +343,9 @@ s_http_connection::s_http_connection()
 		this);
 }
 
-// A read that would block leaves the upload pending. The response can grow to 511 bytes.
-// The upload fails if the body differs from DONE or the buffer fills before the body is complete.
+// Reads the server's reply and marks the upload complete when the body is DONE.
+// A read that would block leaves the upload pending. A different body or a buffer that fills
+// before the body is complete fails the upload.
 // @retail 0xb60e0
 bool s_http_connection::receive(bool *complete)
 {
@@ -372,9 +374,9 @@ bool s_http_connection::receive(bool *complete)
 	return result;
 }
 
-/* Reading a chunk advances the request position before the socket sends it. A short send
-   backs up to the first unsent byte and retries in this loop. A send that would block backs
-   up to the start of the chunk and waits for the next update. A zero-byte send retries in this loop. */
+/* Sends the multipart request in chunks and switches to receiving once the whole request is sent.
+   A short send retries from the first unsent byte in this loop, even if no bytes went out.
+   A send that would block saves the start of the chunk for the next update. */
 // @retail 0xb6000
 bool s_http_connection::send()
 {

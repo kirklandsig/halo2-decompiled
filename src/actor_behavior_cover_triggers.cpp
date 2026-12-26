@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Choose where to search after losing a target and when to break off for cover.
+// The search for a lost target, the cover group and the triggers that send an actor into cover or into melee.
+// For the search, start at actor_behavior_search_area_evaluate. For cover, start at actor_behavior_cover_group_choose.
 // A trigger returns the behavior to start, or NONE.
 
 #include "base_definitions.h"

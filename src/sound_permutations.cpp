@@ -75,11 +75,9 @@ long sound_random_range(short lower, short upper)
 	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift));
 }
 
-/* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
-   wins and leaves the history untouched. With several choices and no separate history the pick is
-   uniform. Otherwise each unused pick counts as used, even if rejected.
-   all_used reports whether any pick filled the mask or there was only one choice.
-   With separate history and 32 choices, every pick sets it. */
+/* Chooses the next permutation of a sound with a single pitch range, otherwise sets both indices to NONE.
+   With several choices it updates the separate history if present, otherwise picks uniformly.
+   all_used reports whether any pick filled the mask or there was only one choice. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_choice *reference, bool *all_used)
 {

@@ -1,4 +1,5 @@
 // @flags /O1 /Gr
+// Menu lists share methods that return their row widgets, count them and handle events.
 // A list can hold more entries than it has row widgets. get_item_count counts the widgets.
 // The original shares one copy of each identical method across the lists.
 
@@ -23,6 +24,7 @@ long c_matchmaking_list::get_item_count()
 	return NUMBEROF(items);
 }
 
+// Leaves event handling to the base list class.
 // @retail 0x230f31
 bool c_xbox_live_menu_list::handle_event(s_widget_event *event)
 {

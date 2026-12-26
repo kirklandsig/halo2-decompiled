@@ -27,8 +27,9 @@ CHECK_LAYOUT(k_startup_pool_start == 0x30 && k_startup_pool_end == 0x15030);
 
 // @retail 0x1470f0 deleting c_game_havok_memory
 
-// The three allocation methods use the same pool order. In phase 1 a failed request returns
-// immediately, even if another pool has space. Fixed pools support alignments of 1, 2, 4, 8 or 16.
+// Allocates memory for Havok from the startup pool alone during startup, otherwise from the runtime,
+// scratch and physical pools in that order. All three allocation methods follow this order.
+// Fixed pools support alignments of 1, 2, 4, 8 or 16.
 // @retail 0x147110
 void *c_game_havok_memory::allocate(long size, long memory_class)
 {

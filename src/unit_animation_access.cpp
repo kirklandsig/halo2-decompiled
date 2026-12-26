@@ -58,6 +58,7 @@ static inline void channel_elapsed_seconds_get(c_animation_channel const *channe
 	*elapsed = time;
 }
 
+// Returns the current time in the base animation in seconds, or zero without a clip.
 // The optional duration covers the whole clip, including frames already played.
 // @retail 0x10f690
 real unit_animation_get_elapsed_time(long unit_index, real *duration)
@@ -141,7 +142,8 @@ bool unit_animation_seek(long unit_index, real time, bool from_end)
 	return result;
 }
 
-// Compare the event with the nearest whole frame of the base animation.
+// Tells whether the base animation has reached its primary or secondary event, using the nearest
+// whole frame. Returns _animation_event_absent if there is no clip or no such event.
 // @retail 0x10f720
 long unit_animation_get_event_phase(long unit_index, bool primary)
 {
@@ -204,8 +206,9 @@ void unit_animation_channel_blend_reset(long unit_index)
 	control->channel_blend.animation = animation;
 }
 
-// The first change after reset is immediate. The next four requests for a different
-// mode preload it while the current mode plays. Vertical movement and no_request skip this delay.
+// Chooses the animation mode for the unit's stance and crouch. The first change after reset is immediate.
+// The next four requests for a different mode preload it while the current mode plays.
+// Vertical movement and no_request skip this delay.
 // @retail 0x10eef0
 long unit_animation_mode_from_stance(long unit_index, bool crouched, bool no_request)
 {
@@ -362,7 +365,8 @@ PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 	return !(byte)playing;
 }
 
-// A frozen state is finished. Otherwise a transition takes precedence over the base animation.
+// Tells whether the animation state has finished. A frozen state is finished. Otherwise checks
+// whether the transition has stopped, or the base animation if there is no transition.
 // @retail 0x10ee20
 bool unit_animation_state_finished(s_animation_state *state)
 {
@@ -378,8 +382,9 @@ bool unit_animation_state_finished(s_animation_state *state)
 	return result;
 }
 
-/* Tries an overlay in the current stance if the base lookup fails. On success, event_ticks gives ticks
-   to the primary event (NONE if absent) and duration_ticks gives total ticks. */
+/* Gets the time in ticks and travel distance to the primary event and to the end of an animation.
+   Tries an overlay in the current stance if the base lookup fails. Without a primary event,
+   event_ticks is NONE and event_distance is zero. */
 // @retail 0x10fa80
 bool unit_animation_get_timing(long unit_index, long mode, long set, short *event_ticks, real *event_distance,
 	short *duration_ticks, real *total_distance)

@@ -60,7 +60,6 @@ public:
 	/* A detected duplicate still reaches the listeners but is never added twice. */
 	virtual void add_body(void *body, bool check_duplicates) = 0;
 
-	/* Reports whether the body was present before removing it. */
 	virtual void remove_body(void *body) = 0;
 
 	/* The base volume does nothing on this callback. */

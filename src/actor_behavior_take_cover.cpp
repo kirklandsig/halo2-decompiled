@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Actors take cover (type 0x2b) at a level firing position or an object marker and lean out to shoot
-   (0x2c). Vehicles move to a position at the right range from their target (0x54). */
+   (0x2c). Vehicles move to a position at the right range from their target (0x54).
+   For the search for cover, start at actor_behavior_cover_move, at the end. */
 
 #include "object_kinds.h"
 #include "object_markers.h"
@@ -256,7 +257,7 @@ void __stdcall actor_behavior_peek_aim_from_cover(long actor_index, s_slot *slot
 
 // Taking cover
 
-// A swarm cannot take cover.
+// Gives taking cover high priority while the actor has a target, unless the actor is a swarm.
 // @retail 0x1ac3f0
 short __stdcall actor_behavior_cover_priority(long actor_index)
 {
@@ -562,7 +563,7 @@ bool actor_vehicle_target_is_distant(long actor_index, long prop_ref_index)
 	return result;
 }
 
-// Area searches and vehicle repositioning share this priority.
+// Gives high priority while the actor has a target. Area searches, vehicle repositioning and swarm attacks share it.
 // @retail 0x1ad550
 short __stdcall actor_behavior_target_priority(long actor_index)
 {

@@ -25,7 +25,9 @@
 void simulation_object_move_at_once(long index, point3f const *position, vector3f const *forward,
 	vector3f const *up, vector3f const *linear, vector3f const *angular);
 
-// Steering needs at least one velocity. A freely moving biped skips steering but can move at once.
+// Applies the correction chosen by simulation_object_choose_correction, moving the object at once,
+// steering it or leaving it alone. Steering needs at least one velocity. A freely moving biped
+// skips steering but can move at once.
 // @retail 0xaa260
 void simulation_object_correct_motion(long selection, long object_index, vector3f const *linear, long mode,
 	point3f const *position, vector3f const *forward, vector3f const *up, vector3f const *angular)

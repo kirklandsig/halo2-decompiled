@@ -9,7 +9,8 @@
 #include "object_transforms.h"
 #include "object_model_transforms.h"
 
-// Leave the output untouched if either tag reference is missing.
+// Gets an object's world transform, node matrices, region permutations and model references for physics.
+// Returns false and leaves the output untouched if the model or physics model reference is missing.
 // @retail 0x20a9a0
 bool object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index)
 {

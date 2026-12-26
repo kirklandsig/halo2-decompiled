@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The host sends the most urgent changes first. Nearby objects and units in a zoomed view get priority.
+// Rates how much entities and positions matter to the players on another machine, from their distance
+// and where they look. The host uses these scores to decide which entity updates to send first.
 
 #include "simulation_types.h"
 #include "object_kinds.h"
@@ -168,9 +169,9 @@ static inline long network_clock_elapsed(long time)
 	return network_time_now() - time;
 }
 
-// A positive fixed priority leaves both outputs at -1. Otherwise relevance_out gets the distance
-// and viewing score. For units, an exact match takes precedence over a death update.
-// Both return special priorities and leave period_out at -1.
+// Rates the urgency of an entity update from its relevance and the time since the last update.
+// A positive fixed priority leaves both outputs at -1. An observer's own unit takes priority over
+// a death update. Both special unit priorities leave period_out at -1.
 // @retail 0xabac0
 real simulation_entity_get_update_relevance(real *relevance_out, s_creation_request const *request,
 	s_update_state const *state, long *period_out)
@@ -237,7 +238,8 @@ real simulation_entity_get_update_relevance(real *relevance_out, s_creation_requ
 	return result;
 }
 
-// Use the best score across observers. A point straight ahead can score 1 even beyond maximum_distance.
+// Rates a position by its distance and direction from each observer and returns the best score.
+// A point straight ahead can get full relevance even beyond maximum_distance.
 // Points outside the viewing cone still count at close range.
 // @retail 0xaa7c0
 real simulation_position_get_relevance(s_relevance_observers const *observers, point3f const *position, real maximum_distance)

@@ -85,8 +85,9 @@ bool pending_message_request_get_progress(s_pending_request *request, real *prog
 	return result;
 }
 
-/* A busy request returns false. An idle request with a storage kind and nondefault data succeeds
-   immediately. Otherwise it queues a download, which needs room in both the message table and the queue. */
+/* Queues a download of the request's file for the given controller and owner. Returns false when busy.
+   An idle request with a storage kind and nondefault data succeeds without a download.
+   A download needs room in both the message table and the receiving queue. */
 // @retail 0x80f70
 bool pending_message_request_receive(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
@@ -149,7 +150,8 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 		*flags &= ~mask;
 }
 
-// A quick retry may already be queued when the owner accepts or rejects the result.
+// Records the result of the transfer and notifies the owner. A quick retry may already be queued
+// when the owner accepts or rejects the result.
 // @retail 0x81050
 void pending_message_request_finish(s_pending_request *request, long result)
 {

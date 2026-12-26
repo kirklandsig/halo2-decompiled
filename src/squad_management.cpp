@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-// Squad membership, spawning and orders. Each group passes orders down its tree
-// and collects activity and combat statistics from the squads below it.
+// The AI's squads and groups, their creation from the scenario, spawning of actors and vehicles,
+// membership, activation, statistics, orders and areas. Groups pass orders down and collect statistics
+// from below. Start at squad_update_all and squad_spawn, near the end.
 
 #include "object_kinds.h"
 #include "scenario_squads.h"
@@ -295,7 +296,7 @@ void squad_storage_initialize(void)
 	g_squad_groups = data_new_inlined("squad group", k_maximum_squad_groups, sizeof(s_squad_group_datum), 0, g_game_state_allocator);
 }
 
-// Once any descendant wakes, the group stays active.
+// Marks a group active if any squad or group below it is active. It never clears the mark.
 // @retail 0x202420
 void __stdcall squad_group_propagate_activity(long group_index)
 {
@@ -530,8 +531,8 @@ struct s_squad_order_view
 CHECK_SIZE(s_squad_order_view, 0x2c);
 CHECK_OFFSET(s_squad_order_view, order_index, 0x2a);
 
-// Follow orders that borrow another squad's areas. Bit n requests areas of type n.
-// Without an order, search the starting zone instead.
+// Starts a search of the areas in the squad's order, or its starting zone without an order.
+// Follows orders that borrow another squad's areas. Bit n requests order areas of type n.
 // @retail 0x204ec0
 void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, short flags, short mode)
 {
@@ -1363,8 +1364,9 @@ struct s_squad_difficulty_values
 	real mode_two_substitution_chances[k_game_difficulty_count];
 };
 
-// When enabled, roll against the probability for this difficulty. Otherwise use forced.
-// The campaign modifier overrides even a missing set of chances.
+// Gives the chance of substituting another character for this difficulty and squad substitution mode.
+// If enabled is set, the caller rolls against probability. Otherwise forced decides.
+// The campaign modifier forces substitution even when the chances are missing.
 // @retail 0x2036c0
 void squad_get_character_substitution_chance(long definition_index, short mode, bool *enabled, bool *forced, real *probability)
 {
@@ -1584,8 +1586,8 @@ PRIVATE inline s_actor_datum *squad_transfer_next_actor(s_squad_actor_iterator *
 	return actor;
 }
 
-// Load vehicles first, then actors. Ask riders in vehicles outside their squad
-// to leave immediately, even if no transport seat is available.
+// Tries to load the vehicles and then the actors of other_squad_index into the transports of squad_index.
+// Asks riders in vehicles outside their squad to leave immediately, even if no transport seat is available.
 // @retail 0x204010
 void squad_board_transport_vehicles(long squad_index, long other_squad_index)
 {
@@ -1931,9 +1933,9 @@ void squad_update_statistics(long squad_index)
 	}
 }
 
-// An actor that can activate binds the squad to the loaded structure BSP. A change of binding
-// sends all old members to the unassigned list. The new member takes the squad's team unless keep_team
-// is set, and an active member that can activate wakes a sleeping squad.
+// Adds an actor to the squad and gives it the squad's team unless keep_team is set.
+// An actor that can activate binds the squad to the loaded structure BSP and wakes it if the actor is awake.
+// A change of binding sends all old members to the unassigned list.
 // @retail 0x203d70
 void squad_add_actor(long actor_index, short squad_index, bool keep_team)
 {
@@ -1994,9 +1996,9 @@ PRIVATE __forceinline s_squad_datum *squad_datum_walk_next(s_squad_datum_walk *w
 	return squad;
 }
 
-// Each call advances squad timers by one second. In the loaded structure BSP, an always-active squad,
-// a keep-awake order or a member in a visible cluster keeps the squad awake. Each wake condition
-// resets a five-second countdown to suspension.
+// Wakes or suspends squads and unassigned actors. Each call advances squad timers by one second.
+// In the loaded structure BSP, an always-active squad, a keep-awake order or a member in a visible
+// cluster resets the countdown to suspension.
 // @retail 0x201ea0
 void squad_update_activation(void)
 {
@@ -2325,6 +2327,7 @@ void __stdcall squad_group_initialize_orders(long group_index, dword *handled_gr
 	}
 }
 
+// Sets the group's order and passes it down to initialized groups and squads as an inherited order.
 // A group's own protected order shields its subtree from an inherited change.
 // Individual squads keep protected orders even when inherited.
 // @retail 0x203120
@@ -2384,8 +2387,9 @@ PRIVATE __forceinline s_actor_datum *squad_actor_next_inline(s_squad_actor_itera
 	return actor;
 }
 
-// Accept a group change unless the squad owns a protected order.
-// Otherwise follow transitions for an order the squad owns, including delayed changes and dialogue.
+// Checks whether the squad should change orders or switch to alternate areas.
+// A group change takes precedence unless the squad owns a protected order. Otherwise the squad
+// can follow its own transitions, including delayed changes and dialogue.
 // @retail 0x202be0
 void squad_evaluate_orders(long group_order_index, long squad_index)
 {
@@ -2474,7 +2478,8 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 	}
 }
 
-// Evaluate siblings in turn, passing each change to the child groups and squads.
+// Evaluates order changes for this group and its following siblings, passing each change to child groups
+// and squads. Each group accepts a parent change unless it owns a protected order.
 // @retail 0x202a00
 void __stdcall squad_group_evaluate_orders(long group_index, long parent_order_index)
 {

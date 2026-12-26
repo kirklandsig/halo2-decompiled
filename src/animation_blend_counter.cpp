@@ -27,8 +27,8 @@ PRIVATE __forceinline real animation_blend_tick_fraction(real progress_ticks, re
 }
 #pragma optimize("", on)
 
-// Round the duration in seconds to game ticks and cap it at 127.
-// Start a new blend one tick along or rescale the old progress.
+// Sets the duration and direction of a blend, counting up if counts_up is set.
+// A new blend starts one tick along. A change in duration or direction rescales the old progress.
 // One tick or less disables blending. The same stored duration and direction leave the counter alone.
 // @retail 0x1d9240
 void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration)
@@ -87,7 +87,8 @@ void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real 
 	}
 }
 
-// The final tick counts as an advance. The finished flag stops the next one.
+// Advances the blend counter one tick toward its end. Returns true through the final tick,
+// then false until another blend starts.
 // @retail 0x1d9320
 bool animation_blend_counter_advance(s_blend_counter *counter)
 {
@@ -144,7 +145,7 @@ real animation_blend_seconds_remaining(s_blend_counter const *counter)
 // Keep the curve out of line when the original compiler builds the weight calculation.
 __declspec(noinline) inline real animation_blend_quintic_curve(real fraction);
 
-// The slope and curvature both vanish at each end of this blend.
+// Eases the blend fraction in and out along a quintic curve. Its slope and curvature vanish at both ends.
 // @retail 0x1d9670
 inline real animation_blend_quintic_curve(real fraction)
 {
@@ -155,7 +156,8 @@ inline real animation_blend_quintic_curve(real fraction)
 	return PIN(result, 0.0f, 1.0f);
 }
 
-// Unrecognized curves leave the blend linear.
+// Returns the blend weight by applying the selected curve to the fraction of the counter's duration
+// in progress_ticks. Unrecognized curves leave the blend linear.
 // @retail 0x1d9370
 real animation_blend_get_weight(s_blend_counter const *counter)
 {

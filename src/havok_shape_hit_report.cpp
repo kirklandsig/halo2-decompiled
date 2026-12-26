@@ -3,8 +3,8 @@
 
 #include "havok_shape_hit_report.h"
 
-// The normal starts the hit record. Passing its address also gives the shape access to the
-// part key and the collector's initial fraction. A hit replaces the part key with the body's key.
+// Casts the ray against the shape and reports a hit with the body's key and the normal in world space.
+// The hit record starts at the normal and carries the collector's initial fraction into the cast.
 // @retail 0x2df110
 void c_havok_castable_shape::havok_shape_report_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 {

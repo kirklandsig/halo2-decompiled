@@ -71,7 +71,7 @@ c_y_menu_list::~c_y_menu_list()
 /* The original has one deleting destructor for the friends list and the clan members list, this one. */
 // @retail 0x2b2dfd deleting c_y_menu_friends_list
 
-// Closing the menu must leave the shared friends list intact.
+// Initializes the menu's friends list with the user's shared friend records. The list does not own them.
 // @retail 0x2b2e19
 void c_y_menu_friends_list::initialize()
 {
@@ -81,7 +81,7 @@ void c_y_menu_friends_list::initialize()
 	((c_widget *)this)->c_widget::initialize();
 }
 
-// A change in the friend count requires assigning rows again.
+// Updates the friends list and reassigns its rows when the number of friends changes.
 // @retail 0x2b2e31
 void c_y_menu_friends_list::update_tree()
 {
@@ -263,7 +263,8 @@ void c_y_menu_recent_players_list::handle_item(s_controller_reference **controll
 	}
 }
 
-// Compare account IDs without the guest number. Players outside the friends list have no flags.
+// Gets the game's friend flags for a player, or zero if the player is outside the friends list.
+// Compares account IDs without the guest number.
 // @retail 0x2b3a28
 dword friend_get_flags(XUID const *xuid)
 {

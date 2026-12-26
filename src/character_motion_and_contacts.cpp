@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The physics of a character by its mode: 1 walking, 2 flying, 3 ragdoll, 4 and 5 moved by its animation (5
-   vertically), 6 lunging. The functions here change the mode, call the code of the current mode, and fill in
-   the input of the contact test and of the next move. character_physics_move.cpp computes the move. */
+/* The physics modes of bipeds and creatures. Start at character_physics_set_mode for mode changes,
+   character_physics_update_contacts for support and character_physics_initialize_movement_input for the
+   next move. character_physics_move.cpp computes the move. Also records the history of player requests. */
 
 #include "havok_components.h"
 #include "character_physics_records.h"
@@ -88,7 +88,8 @@ struct s_character_physics_component
 };
 CHECK_OFFSET(s_character_physics_component, mode_state.recovery_angular_velocity, 0x14);
 
-// Entering or leaving ragdoll or animation tracking rebuilds the character's physics body.
+// Sets the character's physics mode and initializes its state. Entering or leaving ragdoll or animation
+// tracking rebuilds the character's physics body.
 // @retail 0x1e54d0
 void character_physics_set_mode(void *state, long mode)
 {
@@ -238,8 +239,8 @@ struct s_physics_movement_settings
 	long direct_acceleration_bits;
 };
 
-// With definition bit 2 set and no scripted animation active, scales the controls by walking speeds
-// blended from standing to crouching (crouch from 0 to 1), using standing speeds while airborne.
+// Fills in the support and movement input for walking. When the definition calls for player speeds and
+// no scripted animation is active, blends standing and crouching speeds, using standing speeds in the air.
 // The limited setting allows only forward movement, at limited_speed times positive forward input.
 // @retail 0x1e6120
 void character_physics_set_walking_input(s_biped_movement_input *movement_input, void *physics,
@@ -340,7 +341,8 @@ void character_physics_select_animation_direction(const byte *state, s_contact_d
 
 #include "character_motion_input.h"
 
-// Uses the ragdoll's ground normal while it has contact and world up otherwise.
+// Sets the ragdoll's support direction and whether its shape can expand or must stay small.
+// The support direction is the ground normal while the ragdoll has contact and world up otherwise.
 // @retail 0x1e67a0
 void character_physics_set_ragdoll_input(s_character_physics_component *physics_state,
 	s_character_physics_motion_input *movement_input, byte can_expand_shape, byte keeps_small_shape)
@@ -381,7 +383,8 @@ void character_physics_set_lunge_target(s_character_physics_motion_input *moveme
 	movement_input->enabled = 1;
 }
 
-// The caller marks the contact request valid and fills in any mode-specific data.
+// Fills the shared fields of the character's contact request. The caller marks the request valid
+// and fills in any mode-specific data.
 // @retail 0x1e68a0
 void character_physics_initialize_contact_input(s_character_physics_contact_input *contact_input,
 	s_character_motion_header *physics_state, long settings_address, long component_index,
@@ -633,7 +636,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 
 struct s_shape_state;
 
-/* Walking, flying and ragdoll physics write through forward and up despite the const qualifiers.
+/* Turns the character's forward and up vectors according to its physics mode, despite the const qualifiers.
    Animation tracking and lunging leave both axes alone. The order of the parameters matches
    the calls in the original. */
 // @retail 0x1e5af0

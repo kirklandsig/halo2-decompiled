@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Objects and lights have separate partitions. Each links items to clusters in both directions. */
+/* Cluster partitions list the items in each cluster and the clusters each item touches.
+   Objects and lights have separate partitions. */
 
 #include "cluster_marks_storage.h"
 #include "cluster_reference_lists.h"
@@ -14,7 +15,7 @@ enum
 	k_cluster_partition_maximum_references = 0x800
 };
 
-// Walk the item's cluster links. Free each one and remove its counterpart if present.
+// Removes an item from every cluster on its list and frees the links in both directions.
 // A cluster link with no item link survives removal, as in the original.
 // @retail 0x1cae40
 void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference)

@@ -107,9 +107,9 @@ long control_get_prompt_text(long control_index)
 	return definition->prompt_string_id;
 }
 
-// A toggle tests the position group's target, even while the device is moving.
-// An unchanged target or a group that has used its single change triggers the denied effect.
-// On success, values above 0.5 trigger the on effect and all others trigger the off effect.
+// Requests the position group value for this control type and plays the on, off or denied effect.
+// A toggle tests the group's target even while the device is moving. An unchanged target or a group
+// that has used its single change triggers the denied effect.
 // @retail 0x11ba50
 PRIVATE void control_activate(long control_index)
 {

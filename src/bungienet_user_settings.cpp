@@ -152,8 +152,9 @@ static __forceinline void user_settings_request(long controller_index, XUID *ide
 	}
 }
 
-// All controllers share one request. Once a download starts, the remaining account holders must
-// wait for another call. Guests receive the default even while a download is running.
+// Requests settings for signed-in users whose access level is still unknown. All controllers share one
+// request, so once a download starts, the remaining account holders must wait for another call.
+// Guests receive the default even while a download is running.
 // @retail 0x8c660
 void bungienet_user_settings_request_all(void)
 {

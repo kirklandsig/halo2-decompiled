@@ -136,8 +136,8 @@ void __cdecl havok_convex_multiray_closest_points(void const *convex_body, void 
 	havok_multiray_convex_closest_points(multiray_body, convex_body, input, &reversed_collector);
 }
 
-// Swapping the bodies reverses the cast direction. Both collectors restore body order.
-// Starting contacts scale the original displacement by signed separation.
+// Casts a convex body against a multiray by moving the multiray along the reverse path.
+// Both collectors restore body order. Starting contacts scale the original displacement by signed separation.
 // @retail 0x2f8ef0
 void __cdecl havok_convex_multiray_linear_cast(void const *convex_body, void const *multiray_body, void const *input, void *collector, void *start_collector)
 {

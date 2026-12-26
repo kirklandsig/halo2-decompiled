@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Applying a description keeps the old box if each corner moves by at most 0.0001 on each axis.
-// Setting the corners directly skips that test. Overlaps change only if the volume is in a world.
+// A box query volume updates its bounds from a description or directly from two corners.
+// Applying a description ignores changes within tolerance on every axis. Setting the corners directly
+// skips that test. Overlaps change only if the volume is in a world.
 
 #include "placed_query_shape.h"
 

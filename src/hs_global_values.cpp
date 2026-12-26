@@ -10,8 +10,8 @@
 #include "hs_scheduler.h"
 #include "hs_script_execution.h"
 
-// Bit 15 selects an external global. Refresh only the bytes its type uses, then return the full slot value.
-// Scenario globals already hold their current value in the pool.
+// Returns a script global's full slot value. For an external global, it first refreshes only the bytes
+// its type uses. Scenario globals already hold their current value in the pool.
 // @retail 0x209bc0
 long hs_global_get_value(short global_index)
 {

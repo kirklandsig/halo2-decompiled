@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* What all multiplayer game engines share: teams, rounds, the round clock, scores, lives and respawns, map
-   items, objective items, status messages and the values that the HUD and the scoreboard show. The engine of
-   the running game type is asked through c_game_engine_interface. The end of the file holds
-   g_game_subsystem_callback_table, the start and stop functions of every part of the game.
+   items, objectives, player traits and equipment, damage and deaths, status messages and the values that
+   the HUD and the scoreboard show. The engine of the running game type is asked through c_game_engine_interface.
+   Start at game_engine_start_game, near the end, for the first round and the match's simulation entities.
+   The end of the file holds g_game_subsystem_callback_table, the start and stop functions of every part of the game.
    Taking the address of an argument keeps its stack slot available for later reads. */
 
 #include "items.h"
@@ -797,7 +798,8 @@ static inline void set_result_counters(long team, long player, long statistic, l
 	}
 }
 
-// A team stays in participating_teams after its last player leaves. Only playing_teams loses its bit.
+// Updates which teams have players and which have taken part in the match. A team stays in
+// participating_teams after its last player leaves. Only playing_teams loses its bit.
 // @retail 0x158140
 void game_engine_update_teams_with_players(void)
 {
@@ -952,7 +954,8 @@ enum
 	k_damage_resistance_trait = 3
 };
 
-// The juggernaut needs its own extra-shield option. Apply the handicap after choosing the shield limit.
+// Returns the player's maximum shield under the game options and the player's handicap.
+// The juggernaut needs its own extra-shield option. The handicap applies after the shield limit is chosen.
 // @retail 0x1588b0
 real game_engine_get_maximum_shield(long player_index, long limit_type)
 {
@@ -1329,6 +1332,7 @@ void game_engine_request_round_state(long request)
 	}
 }
 
+// Asks the game engine whether its rules give the player the specified bonus.
 // @retail 0x15ff50
 bool game_engine_player_has_trait(long player_index, long trait)
 {
@@ -1526,7 +1530,8 @@ long c_engine_equipment::choose_two_way_vehicle(long default_tag, char choice, l
 	return result;
 }
 
-// Both explicit choices use the same vehicle. The random option retries until that vehicle is available.
+// Picks the vehicle for the fourth kind of placement. Both explicit choices use the same vehicle.
+// The random option retries until that vehicle is available.
 // @retail 0x15a310
 long c_engine_equipment::choose_single_vehicle(long default_tag, char choice, long *variant)
 {
@@ -1787,6 +1792,7 @@ void c_engine_equipment::release_entry(long object_index, long index)
 	object->netgame_entry = NONE;
 }
 
+// Unlinks an object from its map item placement in the running game. Distributed clients clear only the object's link.
 // Keep the volatile load of the index when unlinking from the live match.
 // @retail 0x15b220
 void game_engine_release_map_item(long object_index, long map_item_index)
@@ -2095,6 +2101,7 @@ void game_engine_render_world_for_player(void)
 	}
 }
 
+// Lets the game engine draw its own marks on the local player's HUD.
 // @retail 0x15ea50
 void game_engine_render_hud_for_player(long user_index)
 {
@@ -2331,7 +2338,8 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 	}
 }
 
-// If two objects claim one placement, the last one visited keeps it. Keep the cursor and object together on the stack.
+// Rebuilds the links from map item placements to vehicles and items. If two objects claim one placement,
+// the last one visited keeps it. Keep the cursor and object together on the stack.
 // @retail 0x15adb0
 void game_engine_rebind_map_items(s_netgame_entry_state *entries)
 {
@@ -2447,6 +2455,7 @@ enum
 	k_except_flag_and_bomb_alternate = 14
 };
 
+// Returns the index of the first list entry that covers the game type, or NONE.
 // Flag and bomb share placements. Without an engine only an explicit inactive entry matches.
 // @retail 0x15a090
 long game_engine_type_list_find(long type, long count, short const *types)
@@ -2605,7 +2614,7 @@ static __forceinline s_engine_object *effect_object_get(long object_index)
 	return (headers + index)->object;
 }
 
-// Only active camouflage needs a change to the unit when the powerup starts.
+// Turns on active camouflage for the player's unit when the powerup starts. Other powerups need no change here.
 // @retail 0x152240
 void player_powerup_effect_begin(long player_index, short effect)
 {
@@ -2745,6 +2754,7 @@ enum
 	_team_score_highest = 2
 };
 
+// Updates the team's score and ends the round if an increase reaches the score to win.
 // A team can score directly or use its lowest or highest player score. Only increases count in the latter two modes.
 // @retail 0x15b650
 void __stdcall game_engine_add_team_score(long team, long delta)
@@ -2824,7 +2834,9 @@ static __forceinline void game_results_set_player_counter(long player, long stat
 	}
 }
 
-// Credit the winner before checking whether the game has reached its round or win limit.
+// Credits the winner, if any, and requests the end of the round. Reaching the round or win limit,
+// playing the last possible round or passing true for finish_game also starts the end-of-game countdown
+// outside distributed client mode.
 // @retail 0x15b3a0
 void game_engine_win_round(long player_or_team, bool finish_game)
 {
@@ -3734,7 +3746,8 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 	return result;
 }
 
-// A game type can supply its own message or let the shared rules take precedence.
+// Chooses the player's status message. Uses the shared rules if the game type supplies no message
+// or allows an override.
 // @retail 0x15ee30
 long game_engine_choose_status_message(long player_index)
 {
@@ -5440,7 +5453,8 @@ PRIVATE __forceinline void placement_angles_get_vectors(vector3f const *rotation
 }
 #pragma inline_depth(255)
 
-// Draw from the placement collection, then apply the variant. Unlink the old object without destroying it.
+// Creates an item or vehicle at a map placement after applying the game options to the collection's choice.
+// Unlinks the old object without destroying it.
 // @retail 0x15aad0
 void game_engine_create_map_item(s_netgame_entry_state *entries, long index)
 {
@@ -5618,8 +5632,8 @@ extern real const g_game_engine_corpse_lifetime_table[k_cleanup_population_count
 extern real const g_game_engine_debris_inactivity_table[k_cleanup_population_count] = { 15.0f, 5.0f };
 extern real const g_game_engine_debris_lifetime_table[k_cleanup_population_count] = { 90.0f, 10.0f };
 
-// Outside distributed client mode, checks each unit, item and crate every 30 ticks. Bodies and debris
-// expire sooner with more than eight players. An approaching player protects all but empty ordinary weapons.
+// Requests removal of abandoned items, bodies and debris outside distributed client mode. Bodies and debris
+// expire sooner with more than eight players. An approaching player protects all items except empty ordinary weapons.
 // Objective weapons require the engine's approval for removal and skip the ordinary item timer.
 // @retail 0x159ac0
 void game_engine_remove_abandoned_objects(void)
@@ -5835,8 +5849,9 @@ void game_engine_render_overlay(void)
 	}
 }
 
-// Outside distributed client mode, check each placement once a second. Delay destruction of an occupied
-// vehicle or one near a player by another second.
+// Checks each map placement once a second and respawns items and vehicles as the game rules allow.
+// Delays replacement by another second if it would destroy an occupied vehicle or one near a player.
+// Does nothing on distributed clients.
 // @retail 0x15ae70
 void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 {

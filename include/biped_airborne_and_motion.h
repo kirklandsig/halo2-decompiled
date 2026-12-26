@@ -5,7 +5,7 @@
 
 union vector3f;
 
-/* Wakes the biped, sets its airborne flag and advances its timer to the threshold.
+/* Wakes the biped, sets its airborne flag and sets its timer to the threshold.
    Leaves its position and velocity alone. */
 void __stdcall biped_mark_airborne(long object_index);
 

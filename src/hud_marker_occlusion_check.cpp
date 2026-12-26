@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "hud_marker_occlusion_check.h"
 
+/* Checks whether a blocked sight line can change or hide any of the marker's icons. */
 // @retail 0x24e554
 bool hud_marker_has_occlusion_variant(s_marker_list const *list)
 {

@@ -1,6 +1,7 @@
 // @flags /O1 /Gr
-/* The lobby builds the player list from the party and shows the game settings and countdown.
-   The input handlers in network_session_screens.cpp let each local player choose a team. */
+/* The lobby builds the player list from the party and shows the game settings, status and countdown.
+   The input handlers in network_session_screens.cpp let each local player choose a team.
+   Start at c_session_lobby_screen::update_tree, at the end. */
 
 #include "session_lobby_screen.h"
 #include "base_definitions.h"
@@ -118,9 +119,9 @@ c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, w
 /* The Xbox Live menu sets this flag when the player chooses the last playlist again. */
 extern bool g_session_lobby_countdown_requested;
 
-/* Choosing the last playlist in the Xbox Live menu requests a three-second countdown.
-   The leader tries to start it only if the party qualifies. A failed start plays the error sound.
-   Outside matchmaking, the lobby marks invalid settings for the next update. */
+/* Checks the game settings when the player enters the lobby. In matchmaking, the leader tries to start
+   the countdown if the player chose the last playlist again and the party qualifies. A failed start plays
+   the error sound. Outside matchmaking, the lobby marks invalid settings for the next update. */
 // @retail 0x24fbea
 void session_lobby_screen_enter(c_session_lobby_screen *screen)
 {
@@ -218,8 +219,8 @@ void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party
 	}
 }
 
-/* Start and Settings both call handle_lobby_choice. A return to the lobby skips the entry checks and any automatic
-   countdown. */
+/* Builds the lobby screen and gives Start the initial focus. Start and Settings both call handle_lobby_choice.
+   A return to the lobby skips the entry checks and any automatic countdown. */
 // @retail 0x24fc53
 void c_session_lobby_screen::load(void *parameters)
 {

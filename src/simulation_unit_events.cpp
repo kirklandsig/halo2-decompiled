@@ -339,8 +339,8 @@ void c_unit_type::v21(s_simulation_entity *entity)
 	}
 }
 
-// The object supplies emblem_settings even without a player. The controlling player supplies
-// a separate appearance with colors, model and emblem, or the appearance stays zero.
+// Fills in the unit's creation data from the object and its controlling player. The object supplies
+// emblem_settings even without a player. The player's separate appearance stays zero in that case.
 // @retail 0x9d280
 void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 {
@@ -916,8 +916,9 @@ bool c_unit_enter_vehicle_event_definition::v11(long entity_count, long const *e
 	return result;
 }
 
-// Move the unit to the boarding seat first, making any other occupant leave immediately.
-// Returns true once boarding is requested, even if it fails.
+// Requests boarding once the unit occupies the seat named by the event. If necessary, first requests
+// that the other occupant leave immediately and the unit enter the seat. Returns true once boarding
+// is requested, even if it fails.
 // @retail 0x9efa0
 bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1532,7 +1533,8 @@ bool c_breakable_surface_group_entity_definition::v13(long data_size, void *crea
 	return false;
 }
 
-// Each assigned bit marks a broken surface. Returns true even if only the presence bit fits.
+// Writes the group's mask of broken surfaces if requested and space permits.
+// Returns true even if only the presence bit fits.
 // @retail 0x9cef0
 bool c_breakable_surface_group_entity_definition::v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {

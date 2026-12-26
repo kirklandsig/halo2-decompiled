@@ -25,8 +25,9 @@ void simulation_dispose(void)
 	}
 }
 
-// The network owns the world, watcher and definition registry. The globals are read and written
-// through their addresses to match the original's code. The registry address is held in a long.
+// Points the simulation globals at the network's world, watcher and definition registry and registers
+// the entity and event definitions. The globals are read and written through their addresses to match
+// the original's code.
 // @retail 0x67e30
 void simulation_initialize(void)
 {

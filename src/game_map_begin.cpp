@@ -7,6 +7,7 @@
 #include "game_startup.h"
 #include "game_options_defaults.h"
 
+// Prepares the game for a loaded map by applying its options and calling each subsystem's map_begin callback.
 // Subsystems see the new options while the map is still marked as initializing.
 // @retail 0x137ca0
 void __stdcall game_map_begin(s_game_options const *options)

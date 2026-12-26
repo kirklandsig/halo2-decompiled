@@ -56,7 +56,8 @@ public:
 	void havok_contact_slow_swept_bodies(void *contact);
 };
 
-// Called when the world is destroyed. Detaches both listeners and releases the world's reference, keeping one reference if cached.
+// Detaches both listeners and releases the world's reference to the speed limiter when the world is destroyed.
+// A cached limiter keeps one reference.
 // @retail 0x2da9f0
 void c_havok_contact_speed_limiter::slot4(void *world_)
 {

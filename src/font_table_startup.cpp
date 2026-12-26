@@ -52,9 +52,8 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* The first 11 names fill the table slots. Another call clears the slots without refilling them.
-   Unlike the copy to the utility drive, this lookup compares the original spellings.
-   Only 10 files fit in the header storage. An eleventh distinct name goes past it, as in the original.
+/* Reads the font table and loads a header once for each distinct spelling in its slots. The header storage
+   has room for fewer files than there are slots. Another call clears the slots without refilling them.
    A failed copy reports a disc error and requests a map unload. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)

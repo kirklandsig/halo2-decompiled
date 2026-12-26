@@ -1,6 +1,7 @@
 /* The actor steers around nearby objects represented by circles on the ground plane.
    Overlapping circles form groups for avoidance. Path smoothing skips unnecessary steps
-   and finds waypoints around the corners of closed sectors. */
+   and finds waypoints around the corners of closed sectors.
+   Start at obstacle_list_collect_nearby for obstacles and path_smooth_steps at the end for smoothing. */
 
 #include "ai_team_sides.h"
 #include "angles.h"
@@ -1166,9 +1167,9 @@ next_edge:;
 
 __declspec(noinline) real normalize2d(point2f *v);
 
-/* Prefers left_corner if previous_point and endpoint nearly coincide. Otherwise compares turns when both
-   corners lie on the same side of the line from previous_point to endpoint or either lies near it.
-   For opposite sides, compares distances from current_point through each corner to endpoint. */
+/* Chooses which corner to try first when routing around a blocking edge. Prefers left_corner if previous_point
+   and endpoint nearly coincide. Otherwise compares turns for corners on the same side of their line or near it,
+   and path lengths from current_point through each corner to endpoint for corners on opposite sides. */
 // @retail 0x2c2a70
 bool path_is_left_corner_preferred(point2f const *previous_point, point2f const *endpoint,
 	point2f const *left_corner, point2f const *right_corner, point2f const *current_point)

@@ -8,8 +8,8 @@
 #include "havok_motion_description.h"
 #include "havok_body_description_and_destruction.h"
 
-// The caller supplies storage for the full description. Its constructor in havok_rigid_body_defaults.cpp
-// sets unit mass, identity rotation and inertia, and zero velocities.
+// Constructs a default rigid body description in the supplied storage.
+// Its constructor in havok_rigid_body_defaults.cpp sets unit mass, identity rotation and inertia, and zero velocities.
 // @retail 0x3113d0
 void __cdecl havok_body_description_initialize(void *memory)
 {

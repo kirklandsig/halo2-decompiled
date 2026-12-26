@@ -359,7 +359,7 @@ byte *datum_get_absolute(s_record_pool *pool, long index)
 	return result;
 }
 
-// Combine the current salt and slot number even when the slot is free.
+// Makes a datum index from the slot number and its current salt, even when the slot is free.
 // @retail 0x16bb50
 long index_to_datum_index(s_record_pool *pool, long index)
 {

@@ -575,9 +575,9 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	}
 }
 
-/* Samples from the image's top left using only the width and height of the source rectangle in pixels.
-   A nonzero low byte of clamp limits sampling to the right and bottom edges. A linear texture has its
-   coordinates in pixels. */
+/* Draws a sprite in the destination rectangle. Sampling starts at the image's top left and uses only the
+   width and height of the source rectangle in pixels. A nonzero low byte of clamp limits sampling to the
+   right and bottom edges. A linear texture has its coordinates in pixels. */
 // @retail 0x235e5e
 void ui_draw_sprite(s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode)
 {

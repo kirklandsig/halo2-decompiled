@@ -52,7 +52,7 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 	left2d->j = forward2d->i;
 }
 
-// Downward pitch in radians controls the blend toward the saved camera offset.
+// Moves the eye toward the saved camera offset as the biped looks down.
 // The exclusion distance sets the target's minimum forward component along the horizontal aim.
 // @retail 0xdf380
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)

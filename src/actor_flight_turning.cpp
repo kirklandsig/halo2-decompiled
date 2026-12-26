@@ -41,8 +41,9 @@ PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading)
 // Direct actor member access changes register allocation in the turn calculation.
 #define FLIGHT_FIELD(type, member) (*(type *)((byte *)actor + (long)offsetof(s_actor_view, member)))
 
+// Turns toward the desired direction within the vehicle's limits on yaw, pitch and their change per tick.
 // Angles in the tag are degrees. The actor keeps its yaw and pitch changes in radians.
-// A vertical direction has no heading, so the actor keeps its own facing.
+// If either direction has no horizontal heading, the actor keeps its own facing.
 // @retail 0x29b2e0
 void actor_flight_turn_toward(long actor_index, long object_index, vector3f const *current_facing,
 	vector3f const *desired_direction, real turn_scale, vector3f *facing_out)
@@ -132,8 +133,8 @@ void actor_flight_turn_toward(long actor_index, long object_index, vector3f cons
 
 #undef FLIGHT_FIELD
 
-// Prefer the goal's facing, then the movement aim, then the caller's fallback.
-// If the chosen direction has no usable horizontal heading, turn toward the actor's facing.
+// Turns toward a level heading chosen from the goal's facing, the movement aim or the caller's fallback,
+// in that order. With no usable horizontal heading, it turns toward the actor's own facing.
 // @retail 0x29b990
 void actor_flight_choose_facing(long actor_index, long object_index, vector3f const *current_facing,
 	vector3f const *fallback_direction, vector3f *facing_out)

@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The list of saved profiles, from which a controller signs in or picks a profile to edit, and the screen
-   that shows the focused profile's settings and appearance beside that list. */
+   that shows the focused profile's settings, appearance and campaign progress beside that list.
+   Start at profile_list_on_selection for the choice and c_profile_select_screen::update_tree for the display. */
 
 #include "saved_game_variant_types.h"
 #include "string_handles.h"

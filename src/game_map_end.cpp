@@ -4,7 +4,8 @@
 #include "globals.h"
 #include "game_map_end.h"
 
-// Walk the map_end column backwards. The distance between callbacks is one complete subsystem row.
+// Calls the subsystems' map_end callbacks in reverse startup order when the game leaves a map.
+// The cursor steps backward through the map_end column by one subsystem row at a time.
 struct s_map_end_cursor
 {
 	t_subsystem_callback map_end;
@@ -12,7 +13,9 @@ struct s_map_end_cursor
 };
 CHECK_SIZE(s_map_end_cursor, sizeof(s_subsystem_callbacks));
 
-// Stop play first. The map stays active until all subsystems have finished with it.
+// Stops the game and calls the map_end callbacks from last to first.
+// The map stays active until all subsystems have finished with it.
+// The table is walked by address to match the original's code.
 // @retail 0x137d00
 void game_map_end(void)
 {

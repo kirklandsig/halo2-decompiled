@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The session client queues incoming join requests and builds the roster for a game.
-   To join another session, the manager keeps the current party together while it looks up
-   the target, reserves places and transfers the players. */
+/* The session client handles incoming join requests and builds the game roster. The manager sets up
+   matchmaking, handles lost connections and moves players to another session, alone or with their party.
+   For a party transfer, start at session_state_joining_update_with_party, at the end. */
 
 #include "network_session_description.h"
 #include "base_definitions.h"
@@ -216,8 +216,8 @@ void s_session_owner::session_owner_initialize(long out_of_band_sender, long cha
 	owner->state_change_pending = false;
 }
 
-// session_owner_update enters requested_state unless it is already current.
-// The owner keeps a copy of the data. A later request replaces the pending one.
+// Saves a state change and a copy of its data for session_owner_update.
+// A later request replaces the pending one. The owner skips the change if the requested state is already current.
 // @retail 0x6df60
 inline void session_owner_request_state(s_session_owner *owner, long manager_state, long data_size, long state_data)
 {
@@ -342,7 +342,8 @@ static inline short session_random_range(short lower, short upper)
 	return lower + (short)(((upper - lower) * (*seed >> 16)) >> 16);
 }
 
-// At startup, matchmaking picks separate random adjustments to the search and gathering periods.
+// Registers the matchmaking state with the manager and clears its search and hosting records.
+// Matchmaking picks separate random adjustments to the search and gathering periods.
 // @retail 0x70190
 void c_session_state_matchmaking::session_state_matchmaking_initialize(s_session_owner *owner)
 {
@@ -718,8 +719,8 @@ void online_connection_lost_leave_sessions(void)
 	}
 }
 
-// A nonzero reason rejects every waiting request. With zero, the session evaluates each request
-// separately. The client removes each request after handling it.
+// Answers and removes every waiting join request. A nonzero reason rejects them all.
+// With zero, the session evaluates each request separately.
 // @retail 0x6dc60 standard
 void __stdcall session_client_answer_all_requests(c_session_client *client, long reason)
 {
@@ -870,8 +871,9 @@ finish_lookup_update:
 	return;
 }
 
-// Close any previous joining session first. The request carries the entire party or the saved local players.
-// If the connection cannot start, the host returns the party to the lobby.
+// Starts a connection to the target session for the entire party or the saved local players.
+// The manager closes any previous joining session first. If the connection cannot start,
+// the host returns the party to the lobby.
 // @retail 0x6fe90 standard
 bool __stdcall session_state_joining_connect(c_session_state_joining *state, bool all_players, bool reserve)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // The level's physics shape uses keys to identify surfaces, geometry instances and scenery.
 // These routines enumerate children, check which are active and walk an object's collision BSPs.
+// Start at c_havok_level_surface_collection::next_key near the end.
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
 #include <string.h>
@@ -389,8 +390,9 @@ struct s_surface_object_header
 	s_model_object *object;
 };
 
-/* Whole instances always count. Breakable surfaces must be intact. Scenery needs a mapped object
-   with the selected permutation and no pending deletion. The owner is unused. */
+/* Tests whether the child of the level's shape named by the key is active. Whole instances always count.
+   Breakable surfaces must be intact. Scenery needs a mapped object with the selected permutation and no
+   pending deletion. The owner is unused. */
 // @retail 0x1ef3e0
 bool havok_surface_key_is_active(void const *owner, dword key)
 {

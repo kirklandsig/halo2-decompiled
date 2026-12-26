@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* What ties an actor to the things it controls: its weapon, its unit or swarm, its squad and its team. Here
-   actors are made for units and swarms, taken apart again, and told to forget props, objects and places that
-   are gone. */
+/* How the AI gives an actor control of a unit or swarm, assigns its squad and team and checks its weapons.
+   Also how an actor gives up control and forgets props, objects and places that are gone.
+   Start at actor_initialize_unit_controller and actor_create_with_swarm_support, at the end. */
 
 #include "object_kinds.h"
 #include "prop_tracking_samples.h"
@@ -101,7 +101,7 @@ long actor_unit_offhand_weapon(long actor_index)
 	return result;
 }
 
-// A melee weapon or a restriction on the unit prevents firing.
+// Checks whether the actor has a weapon it can fire. A melee weapon or a restriction on the unit prevents firing.
 // @retail 0x1e2030
 bool actor_can_fire(long actor_index)
 {
@@ -137,7 +137,8 @@ void actor_predict_aim_origin(long object_index, long mode, point3f const *refer
 		*position = object->bounds_center;
 }
 
-/* Clears both links and requests deactivation. The function is declared __stdcall to match the original's code. */
+/* Detaches the actor from its unit and requests deactivation of the unit.
+   The function is declared __stdcall to match the original's code. */
 // @retail 0x1e1250 standard
 void __stdcall actor_unlink_from_unit(long actor_index)
 {
@@ -741,8 +742,8 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 	return actor_index;
 }
 
-// Does the same as actor_initialize_unit_controller for a unit or, when unit_index is -1, for the swarm
-// swarm_index. A previous swarm leader is detached but stays alive.
+// Creates an actor to control a unit or, if unit_index is NONE, to lead a swarm. Returns the actor's
+// index or NONE on failure. A previous swarm leader is detached but stays alive.
 // @retail 0x1e02f0
 long __stdcall actor_create_with_swarm_support(long character_index, long squad_index, long unit_index, long swarm_index, bool start_inactive)
 {

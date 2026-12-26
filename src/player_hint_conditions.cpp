@@ -71,6 +71,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 // Direct member access changes the generated code in both tests. Each read keeps its original width.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 
+// Tests whether a control hint can start for the local player's unit.
 // Testing a new look, movement or zoom hint can reset the current goal's starting point.
 // @retail 0x1e7ab0
 bool player_hint_can_start(long local_index, long type)
@@ -337,7 +338,8 @@ bool player_hint_can_start(long local_index, long type)
 	return result;
 }
 
-// A kill can satisfy its goal only once. Meeting a scripted hint clears only its own pending request.
+// Tests whether the local player has met the hint's goal. A kill can satisfy its goal only once.
+// Meeting a scripted hint clears only its own pending request.
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {

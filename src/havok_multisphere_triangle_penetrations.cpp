@@ -68,8 +68,9 @@ void c_havok_multisphere_triangle_agent::get_penetrations(void const *multispher
 	}
 }
 
-// Without an agent, compute the terms from the local corners. Rotation and translation preserve
-// the edge lengths, dot product and area used by the world-space distance test.
+// Reports the pair once if any sphere penetrates the triangle. Without an agent, the query computes
+// the triangle terms from the local corners. Rotation and translation preserve the edge lengths,
+// dot product and area used by the world-space distance test.
 // @retail 0x2f84a0
 void __cdecl havok_multisphere_triangle_penetrations(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {

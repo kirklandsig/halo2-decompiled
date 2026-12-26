@@ -3,7 +3,8 @@
 // filter, broad phase type and property list.
 #include "havok_world_object_descriptions.h"
 
-// Descriptions start with entity type 1. Query volumes select type 2 when constructed.
+// Initializes a world object description with no shape, an empty property list and the entity
+// broad phase type. Query volumes select their own type when constructed.
 // The high bit of the capacity marks the property list as having no storage to free.
 // @retail 0x315b50
 s_havok_world_object_description::s_havok_world_object_description()

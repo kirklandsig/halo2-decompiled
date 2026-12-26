@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Slot 5 cleans up the child agent. Slot 0 with flag 1 then destroys and frees the transform agent.
+// Havok releases the child agent before destroying and freeing the transform agent that owns it.
 
 #include "havok_transform_agent.h"
 

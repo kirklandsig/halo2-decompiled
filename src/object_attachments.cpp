@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// Scripts can move attached objects between markers and toggle their physics.
+// Lets scripts find a child at a marker, move children between markers and toggle an object's physics flag.
 
 #include "object_masks_storage.h"
 #include "base_definitions.h"

@@ -20,9 +20,8 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// An entity may already have left its island by the time the world processes its removal.
-// Each queued request still owns a reference that the world must release.
-// Unlock the world first or removals keep requeuing themselves.
+// Processes queued entity removals and releases each request's reference, even if the entity
+// has already left its island. The world must be unlocked or removals keep requeuing themselves.
 // @retail 0x30fc30
 void hkWorld::havok_world_flush_entity_removals()
 {
@@ -130,9 +129,9 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 	havok_timer_try_append("lt");
 }
 
-// Queued deactivations take effect before the walk. Each remaining active island advances
-// or goes to sleep, and the island listeners run in either case.
-// World listeners run after the world processes removals and releases the queued references.
+// Advances each active island or puts it to sleep. Queued deactivations take effect before
+// the walk. Island listeners run in either case, and world listeners run after the world
+// processes removals and releases the queued references.
 // @retail 0x30fef0
 void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing const *description_)
 {

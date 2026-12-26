@@ -187,9 +187,8 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 	return smallest;
 }
 
-// If the bodies have reached different times, first rewind the later body and search the gap if needed.
-// Halve the time interval after each miss or excessive penetration. If the last sample
-// still penetrates too far, mark the pair -3 to bypass later searches and collect at -1000.
+// Searches for a time when the pair has contacts within the separation tolerance.
+// Excessive penetration on the last trial makes the pair bypass later searches and use the fallback tolerance.
 // A final miss leaves the bodies at their last trial poses.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
@@ -315,9 +314,9 @@ public:
 CHECK_OFFSET(c_havok_island_contact_search_view, pairs, 0x68);
 #undef c_havok_island_contact_search_view
 
-// search_step counts increments of the separation tolerance. A sample below tolerance advances it by one.
-// A passing sample strictly above the previous tolerance moves a positive step back one. Negative values bypass
-// the time search. The handler receives the last sample, even when it is empty.
+// Collects contacts for each active pair in the island and searches for a contact time if separation falls
+// below tolerance. Each pair's search_step adjusts its tolerance, and negative values bypass the time search.
+// The handler receives the last sample, even when it is empty.
 // @retail 0x317950
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {

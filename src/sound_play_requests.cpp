@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A sound can stay at a world position, follow an object or play without a position.
+/* Starts sounds at a fixed world position, on an object or without a position.
    sound_play_request turns each request into the initial playback state. */
 
 #include "object_kinds.h"
@@ -307,8 +307,8 @@ long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 	return sound_play_request(&request, play->tag_index);
 }
 
-// The source must supply an initial location or the request returns NONE. In first-person or following
-// view, a sound in the world switches to playback without a position for the local player's unit
+// Starts a sound on an object. Returns NONE if the source cannot supply an initial location.
+// In first-person or follow view, world sounds lose their position for the local player's unit
 // and any object above or below it in the attachment hierarchy.
 // @retail 0x189340
 long sound_play_from_object(long object_index, long tag_index, long spatialization, s_sound_marker const *marker,
@@ -370,7 +370,8 @@ struct s_tag_header_globals_sound_view
 	s_tag_header_alt_sound_view *header_alt;
 };
 
-// An active first-person or follow camera can play the local unit's sound without a world position.
+// Plays a sound at a world position or without a position for the local player's unit and its attachments.
+// An active first-person or follow camera allows the latter unless the definition keeps the sound positioned.
 // The signed distance along the listener's left axis selects a pair of stereo gains.
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
@@ -437,7 +438,8 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 		(s_sound_marker *)&description, &g_sound_source_directional_callback_table, scale, NONE, NULL);
 }
 
-// Position and direction follow the selected node. NONE selects the first node.
+// Plays a sound that follows a node of an object. Position and direction are relative to the node.
+// NONE selects the first node.
 // @retail 0x189060
 long sound_play_on_node(long object_index, short node_index, point3f const *position,
 	vector3f const *direction, real scale, long tag_index)
@@ -502,8 +504,9 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 		&marker.node_matrix.position, &marker.node_matrix.forward);
 }
 
-// Samples the marker once. sound_play_relative_to_camera uses that position in the world or
-// to choose stereo gains for the local player. Only the tag and scale come from play.
+// Plays a sound using the marker's current position without following the marker.
+// sound_play_relative_to_camera uses that position in the world or to choose stereo gains for the local player.
+// Only the tag and scale come from play.
 // @retail 0x189210
 long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name)
 {

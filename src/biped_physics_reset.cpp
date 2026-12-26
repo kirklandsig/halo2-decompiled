@@ -38,7 +38,8 @@ void biped_restore_default_physics(long object_index)
 	}
 }
 
-// A revived biped may need its body added back to the physics world.
+// Ends the ragdoll of a revived biped and restores its default physics mode.
+// Adds its body back to the physics world if necessary.
 // @retail 0xe4bd0
 void biped_on_reanimation(long biped_object_index)
 {

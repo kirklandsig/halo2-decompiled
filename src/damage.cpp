@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* A hit can pass through several carriers before reaching its target. A blast instead
-   tests each nearby object for distance, direction and cover. Both paths build a report
-   for each object that took the hit. */
+/* Applies hits and blasts to objects, from armor and shields through body vitality and damage to riders.
+   Also handles recharge, death effects and how model regions break apart.
+   Start at damage_apply_to_object for a hit or damage_apply_in_radius for a blast. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -816,8 +816,8 @@ void __stdcall damage_destroy_object(long object_index)
 	object_request_deletion(object_index);
 }
 
-/* The player-only test skips the normal owner, hostility and campaign exclusions.
-   Hidden objects and objects pending deletion fail both tests. */
+/* Tests whether a damage event can affect an object. The player-only test skips the normal owner,
+   hostility and campaign exclusions. Hidden objects and objects pending deletion fail both tests. */
 // @retail 0xd72e0
 bool damage_can_affect_object(long object_index, s_damage_event const *event)
 {
@@ -857,7 +857,8 @@ bool damage_can_affect_object(long object_index, s_damage_event const *event)
 	return result;
 }
 
-// A single fixed body makes the blast use the bounds center for the entire component.
+// Returns whether any rigid body of the physics component is fixed. If so, the blast uses the object's
+// bounds center to aim the impulse.
 // @retail 0xd74b0 standard
 bool havok_component_has_fixed_body(byte const *component)
 {
@@ -1441,9 +1442,9 @@ real damage_get_rider_multiplier(long rider_index, long vehicle_index, s_damage_
 	return result;
 }
 
-/* Uses the default kill tag unless the body is already depleted. The owner can be null.
-   An unscored outright kill also skips notifying the parent.
-   The game sets bit 11 on some unscored kills but does not test it here. */
+/* Requests an outright kill with the default kill damage from the game globals unless the body is
+   already depleted. The owner can be null. An unscored outright kill also skips notifying the parent.
+   The game sets kill_option_11 on some unscored kills but does not test the resulting flag here. */
 // @retail 0xdbfb0
 void damage_apply_default_kill(long object_index, s_damage_owner const *owner, bool suppress_reaction, bool unscored,
 	bool kill_option_11)
@@ -1521,7 +1522,8 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 	return result;
 }
 
-// A protected body admits only penetrating hits. Both armor types then modify the amount.
+// Returns the body damage after applying the hit material's armor factors. Invulnerability blocks body
+// damage. A protected body admits only penetrating hits.
 // @retail 0xd9020
 real damage_apply_body_resistance(long object_index, s_damage_region_accumulator const *accumulator,
 	s_damage_effect_definition const *definition, s_damage_event const *event)
@@ -1545,9 +1547,9 @@ real damage_apply_body_resistance(long object_index, s_damage_region_accumulator
 	return result;
 }
 
-/* Tests remaining zero-threshold stages with damage 1. Equality with damage_threshold passes either test.
-   object_advance_timers rechecks delayed stages. Scheduling one first completes a different pending stage.
-   The region ends at damage level 255 even if no stage qualifies. */
+/* Fully damages a region and runs or schedules its eligible destruction stages at zero vitality.
+   The region takes full damage even if no stage qualifies. Scheduling a delayed stage first completes
+   a different pending stage. object_advance_timers rechecks delayed stages. */
 // @retail 0xdae60
 void __stdcall damage_destroy_region(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	s_damage_region_accumulator *accumulator)
@@ -1635,7 +1637,7 @@ bool damage_permutation_can_advance_state(long region_index, long permutation_in
 	return result;
 }
 
-/* Charging to triple strength blocks the hit. Otherwise a vulnerable shield passes overflow to the body.
+/* Applies the hit to the shield and passes overflow to the body. Overcharging blocks the hit.
    Inside the bypass radius the body keeps the full hit as well as any overflow. Strong hits, damage
    through an empty shield and a shield drain inside that radius can delay recharge. */
 // @retail 0xd9110
@@ -1749,9 +1751,9 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 	accumulator->damage = body_damage;
 }
 
-/* Damage fills the gap between successive vitality thresholds. At 255 the level resets and only stages
-   at the next threshold are considered. Skipped or blocked stages count as destroyed. A final stage
-   held back only by riders stays available for another hit. object_advance_timers rechecks delayed stages. */
+/* Advances a region's damage level and tests its stages when it reaches the next vitality threshold.
+   Skipped or blocked stages count as destroyed. A final stage held back only by riders stays available
+   for another hit. object_advance_timers rechecks delayed stages. */
 // @retail 0xdaaa0
 void damage_advance_region_level(s_damage_info *info, long object_index, s_damage_owner const *owner, long region_index,
 	real damage, s_damage_region_accumulator *accumulator)
@@ -1914,8 +1916,9 @@ void damage_advance_region_level(s_damage_info *info, long object_index, s_damag
 	}
 }
 
-/* The hit material selects the region. Without a material, use the model's default.
-   Scale the hit by body capacity for region damage. An absorbing region leaves nothing for the body. */
+/* Damages the region selected by the hit material, or the model's default region without a material.
+   scale converts the hit to a share of body capacity. Returns the damage left for the body, or zero
+   if the region absorbs the hit. */
 // @retail 0xdb090
 real damage_route_hit_to_region(s_damage_info *info, s_model_material const *hit_material, long object_index, s_damage_owner const *owner,
 	real damage, real scale, s_damage_region_accumulator *accumulator)
@@ -2065,8 +2068,8 @@ void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *v
 	vector3f const *direction, long mode);
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
 
-/* A stage effect stays attached unless at_marker is set. A detached effect starts
-   at the marker with the root object's velocity. The parameter order matches the original. */
+/* Starts a damage stage's effect at a marker on the object. The effect stays attached unless at_marker
+   is set, in which case it starts with the root object's velocity. The parameter order matches the original. */
 // @retail 0xd9d60
 void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
 	bool at_marker)
@@ -2097,7 +2100,7 @@ void damage_start_permutation_effect(long object_index, long marker_name, long e
 	}
 }
 
-/* The blast inherits the model's damage kind.
+/* Applies a blast at an object's marker with the model's damage kind.
    A missing marker cancels the blast unless marker_name is zero or NONE. */
 // @retail 0xd9e70
 void damage_apply_area_at_marker(long object_index, s_damage_owner const *owner, long definition_index, long marker_name,
@@ -3246,9 +3249,9 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 	}
 }
 
-/* A vehicle hit uses the outer seat multiplier at the exact radius. One event copy serves
-   successive riders, so changes from one hit carry over to the next.
-   Attached vehicles inherit the event copy as left by the last rider. */
+/* Scales a vehicle hit for each eligible rider by seat and distance. At the exact seat radius the outer
+   multiplier applies. Successive riders share one event copy, and attached vehicles inherit it as the
+   last rider left it. */
 // @retail 0xdb210
 void __stdcall damage_propagate_to_riders(s_damage_event const *event, long vehicle_index)
 {
@@ -3577,7 +3580,7 @@ bool damage_path_is_blocked(long object_index, point3f const *point, s_damage_ev
 	}
 }
 
-// A broken constraint no longer connects its two regions.
+// Returns whether damage has broken the object's physics constraint of the given type and index.
 // @retail 0xdb4c0
 bool damage_constraint_is_broken(long object_index, long constraint_type, long constraint_index)
 {
@@ -4095,7 +4098,7 @@ PRIVATE inline long damage_find_model_region(long model_index, short physics_reg
 	return result;
 }
 
-/* Start with one region and follow intact constraints until no further region can be reached. */
+/* Returns a mask of the starting model region and all regions joined to it by intact constraints. */
 // @retail 0xdb810
 dword damage_get_connected_regions(long object_index, long region_index)
 {

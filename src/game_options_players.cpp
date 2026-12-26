@@ -10,8 +10,8 @@
 #include "player_datum.h"
 #include "player_lifecycle.h"
 
-// Packs occupied player slots together in pool order, including players who left.
-// This clears all loadouts. The next level's loadouts are saved separately.
+// Stores the running game's machines and players in the next game's options, including players who left.
+// Packs players together in pool order and clears their loadouts. The next level's loadouts are saved separately.
 // The pool of players is read again for each player to match the original's code.
 // @retail 0x152450
 void game_options_store_players(s_game_options *options)

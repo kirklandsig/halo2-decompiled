@@ -80,7 +80,8 @@ PRIVATE __forceinline s_clump *clump_get_joint_view(long clump_index)
 	return (s_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 }
 
-// All Grunts in a clump share the cooldown. An Elite can respond to an invitation during it.
+// Gives provocation high priority for a Grunt outside the clump's shared cooldown.
+// Other clump members get high priority on invitation even during the cooldown.
 // @retail 0x257630
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 {
@@ -345,7 +346,8 @@ void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot
 	}
 }
 
-// Return 1 if the chosen Elite can be listed as a candidate. joint_initiate sends the invitation.
+// Tries to add the chosen Elite as a candidate for the joint and returns the number added.
+// joint_initiate sends the invitation.
 // @retail 0x257c60
 short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, long joint_index, s_slot *slot,
 	long invitation_request_address)

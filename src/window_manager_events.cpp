@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /Gr
 /* The part of the window manager that reacts to events outside the screens: one handler for each game mode
    opens the pause screen or the online menu. It also tells which windows and dialogs are in use, resets the
-   windows, reads the selected player's clan and starts a pending join. The rest is in window_manager.cpp. */
+   windows, reads the selected player's clan and starts a pending join. The rest is in window_manager.cpp.
+   Start at window_manager_handle_event, at the end. */
 
 #include "filter_storage.h"
 #include "base_definitions.h"
@@ -305,8 +306,8 @@ void window_manager_send_pending_join(void)
 	}
 }
 
-/* During play, Y requires a connected non-guest user whose menu accepts input.
-   The online menu, keyboard, dialogs and submenus must all be clear. */
+/* Tells whether Y can open the online menu during play. The user must be connected, must not be a guest
+   and must have a menu that accepts input. The online menu, keyboard, dialogs and submenus must all be clear. */
 // @retail 0x14a0d7
 bool window_manager_online_menu_can_open(long user_index)
 {
@@ -419,8 +420,8 @@ long window_manager_away_from_main_menu(void)
 void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 void online_team_member_get_details(long task_index, XUID const *member_user_id, XONLINE_TEAM_MEMBER *member);
 
-/* The first results suffice to read the first clan and start listing its members.
-   The clan lookup then closes even if more results could follow. */
+/* Reads the details of the selected player's first clan and starts listing its members as soon as the
+   first results arrive. The clan lookup then closes even if more results could follow. */
 // @retail 0x1495aa
 void window_manager_update_team_task(void)
 {

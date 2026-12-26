@@ -48,8 +48,8 @@ inline void override_playback_label(long *playback_label, long override_label)
 		*playback_label = override_label;
 }
 
-// Returns true if the first variant matching the unit's dialogue definition has a sound.
-// The script waits for the line. Without a script, extend the hold on fire if needed.
+// Plays the named line in the voice of the actor's unit if the first matching variant has a sound.
+// The script waits for the line. Without a script, the actor holds fire for at least that long.
 // A variant label takes precedence over the unit, line and global labels, in that order.
 // @retail 0x291ea0
 bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_index, real *duration_seconds)
@@ -139,8 +139,9 @@ bool ai_dialogue_play_actor_line(long line_name, long actor_index, long script_i
 	return result;
 }
 
-// Objects use the first variant regardless of voice. True means a variant was submitted.
-// Playback can still fail and return zero seconds, including when the sound index is NONE.
+// Plays the first variant of the named line on an object regardless of voice.
+// Returns true if a variant was submitted. Playback can still fail and return zero seconds,
+// including when the sound index is NONE.
 // @retail 0x292080
 bool ai_dialogue_play_object_line(long object_index, long line_name, real *duration_seconds)
 {

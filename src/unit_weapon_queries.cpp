@@ -4,7 +4,8 @@
 #include "unit_weapon_queries.h"
 #include "weapons.h"
 
-// The hand stores a slot number. The slot holds the weapon object index.
+// Unit actions and first-person animations look up weapons by slot and check for overheat recovery.
+// Returns the weapon object index in the unit's slot, or NONE. An empty hand can pass NONE as its slot.
 // @retail 0xcbd50
 long unit_inventory_weapon_index(long unit_index, short slot_index)
 {
@@ -17,7 +18,8 @@ long unit_inventory_weapon_index(long unit_index, short slot_index)
 	return result;
 }
 
-// Once recovery has started, the hand need not wait for the overheat flag to clear.
+// Tells whether the weapon in the given hand is overheated and has yet to start recovery.
+// Once recovery starts, the hand need not wait for the overheat flag to clear.
 // @retail 0xee8a0
 bool unit_weapon_is_awaiting_recovery(long unit_index, long hand)
 {

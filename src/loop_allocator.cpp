@@ -61,7 +61,8 @@ void loop_allocator_initialize(s_loop_allocator *loop, long size, const char *na
 	loop->debug_headers = false;
 }
 
-// A null source selects the virtual memory allocator. Reserve room to align the pool after its header.
+// Allocates and initializes a loop allocator with an aligned pool after its header.
+// A null source selects the virtual memory allocator.
 // @retail 0x18e1f0
 s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, const char *name)
 {
@@ -279,10 +280,9 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 	}
 }
 
-// With debug headers, both regular headers are displaced by the same amount, so the
-// distance between them still gives the available space. At the end of the pool only
-// the starting address is displaced, costing one debug header's worth of space.
-// If a move is necessary, the original block stays intact until the replacement succeeds.
+// Resizes a block in place if it fits, otherwise moves it and updates the caller's pointer.
+// With debug headers the last block has one debug header's worth of space less for resizing in place.
+// If the replacement allocation fails, the original block stays intact.
 // @retail 0x18e340
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
 {

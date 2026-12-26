@@ -7,7 +7,8 @@
 #include "party_and_match_sessions.h"
 #include "network_session_records.h"
 
-/* Online takes precedence. Otherwise offline selects between a local game and System Link. */
+/* Closes the party and match before trying to host a new party.
+   Online takes precedence. Otherwise offline selects between a local game and System Link. */
 // @retail 0x199df9
 bool session_lobby_host_new_game(bool offline, bool is_online)
 {

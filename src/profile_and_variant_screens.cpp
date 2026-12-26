@@ -98,8 +98,8 @@ struct s_variant_screen_ids_view
 	long category_id;
 };
 
-// The lobby's categories show the session variant. They include offsets 4 and 5, which
-// e_variant_settings_page_type skips. All other categories show the variant being edited.
+// Opens the settings for one category. Lobby categories show the session variant, including the categories
+// that e_variant_settings_page_type skips. All other categories show the variant being edited.
 // Keep the reference to category_id so it stays on the stack.
 // @retail 0x2c83e6 standard
 void __stdcall variant_category_screen_open(long category_id, long channel, long window_slot, word user_flags)
@@ -443,7 +443,7 @@ enum
 	_text_message_delete = 0xe0002e5
 };
 
-// The action's number finds the text, since each message has other actions.
+// Labels the row by its action number, since each message offers a different set of actions.
 // @retail 0x2c6dd8
 void c_xbox_live_message_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -580,7 +580,7 @@ void message_list_decline_friend_request(c_xbox_live_message_list *list, s_contr
 	screen->start_animation(_widget_animation_close);
 }
 
-/* the user has confirmed to block the sender */
+/* Declines the friend request and blocks further requests from the sender once the user confirms. */
 // @retail 0x2c7008
 bool __stdcall message_list_block_friend_confirmed(long controller_index)
 {
@@ -1174,8 +1174,9 @@ bool c_xbox_live_message_list::handle_event(s_widget_event *event)
 
 #define k_longest_voice_mail_milliseconds 15000.0f
 
-// Moves the voice mail's meter, which is full at the longest recording. Before it opens the player actions, the
-// screen waits for the same window to be free on every lower channel. The default mode opens recent player actions.
+// Updates the message and voice mail display or returns to the player actions. Before it opens the actions,
+// the screen waits for the same window to be free on every lower channel. The default mode opens recent
+// player actions.
 // @retail 0x2c7410
 void c_xbox_live_message_display_screen::update_tree()
 {
@@ -2028,7 +2029,7 @@ screen_load_proc c_player_color_screen::get_load_proc()
 	return player_color_screen_get_loader(index);
 }
 
-// The test looks at the first color, whichever of the four the screen is for.
+// Focuses the profile's current color for this screen. The range check always looks at the first color.
 // @retail 0x2c8a3d
 void c_player_color_screen::on_loaded()
 {
@@ -2332,6 +2333,7 @@ enum
 	_text_appearance_emblem_background = 0x110002fe
 };
 
+// Opens the picker for the chosen model, color, emblem foreground or emblem background.
 // @retail 0x2c8cfc
 void c_multiplayer_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2427,6 +2429,7 @@ void c_voice_mask_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
+// Sets the profile's voice mask and applies it to the controller before returning to the previous menu.
 // @retail 0x2c5e42
 void c_voice_mask_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2502,6 +2505,7 @@ void c_voice_through_tv_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
+// Sets the profile's voice output and applies it to the controller before returning to the previous menu.
 // @retail 0x2c5fab
 void c_voice_through_tv_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2671,7 +2675,7 @@ void c_look_sensitivity_settings_edit_list::bind_item_row(c_ui_widget *widget, l
 	}
 }
 
-// The sensitivity is one more than the index of the item.
+// Sets the profile's look sensitivity to the chosen value, within the allowed range.
 // @retail 0x2c630e
 void c_look_sensitivity_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2738,6 +2742,7 @@ void c_invert_look_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
+// Turns inverted look on or off for the profile and returns to the previous menu.
 // @retail 0x2c6431
 void c_invert_look_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2882,6 +2887,7 @@ void c_auto_level_settings_edit_list::bind_item_row(c_ui_widget *widget, long un
 	}
 }
 
+// Turns automatic leveling on or off for the profile and returns to the previous menu.
 // @retail 0x2c66b5
 void c_auto_level_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2948,6 +2954,7 @@ void c_vibration_settings_edit_list::bind_item_row(c_ui_widget *widget, long unu
 	}
 }
 
+// Turns controller vibration on or off for the profile and returns to the previous menu.
 // @retail 0x2c67d7
 void c_vibration_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2991,7 +2998,7 @@ c_subtitle_setting_list::c_subtitle_setting_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-// An unknown setting selects the default.
+// Focuses the profile's current subtitle setting or the default if the setting is unknown.
 // @retail 0x2c8e7d
 void c_subtitle_setting_list::initialize()
 {
@@ -3088,6 +3095,7 @@ c_choose_emblem_list::c_choose_emblem_list(word user_flags, long mode) :
 	delegate_register(&item_handlers, &handler);
 }
 
+// Sets the foreground or background of the profile's emblem to the chosen image and returns to the previous menu.
 // @retail 0x2cb102
 void c_choose_emblem_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -4183,7 +4191,8 @@ void c_multiplayer_settings_edit_list::bind_item_row(c_ui_widget *widget, long u
 	}
 }
 
-// If the map is queued or being copied, asks for it again without a wait.
+// Resets the screen transition when the campaign loading screen closes. If the chosen map is queued or
+// being copied, asks for it again without a wait.
 // @retail 0x2c52af
 void c_campaign_loading_screen::dispose()
 {

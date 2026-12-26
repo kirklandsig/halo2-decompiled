@@ -227,7 +227,8 @@ void s_animation_state::secondary_channels_clear()
 	}
 }
 
-// Report the transition first. During a blend report the base clip until the slow clip has nearly all the weight.
+// Returns the state's current animation. A transition takes precedence over movement. During a movement
+// blend the base clip remains current until the slow clip has nearly all the weight.
 // @retail 0x1cd510
 c_animation_in_graph s_animation_state::current_animation_get()
 {
@@ -422,7 +423,8 @@ c_animation_in_graph s_animation_state::variant_get(c_animation_in_graph animati
 	return result;
 }
 
-// Keep the set, indices and source with the clip so later lookups can identify it.
+// Starts an animation on a channel, picking a variant if requested. Keeps the set, indices and source
+// with the clip so later lookups can identify it.
 // @retail 0x1cb410
 inline bool s_animation_state::channel_start(c_animation_channel *channel, c_animation_in_graph animation_id, long set_id,
 	char item_index, char animation_index, char source_kind, dword channel_flags)
@@ -481,7 +483,8 @@ void s_animation_state::translation_apply(s_animation_node_orientation *orientat
 	}
 }
 
-// Requests the selected priority groups, including fallback weapon names and inherited graphs.
+// Requests animation resources for a mode, weapon class and weapon type at the selected priorities.
+// Includes fallback weapon names and inherited graphs.
 // @retail 0x1ce180
 void s_animation_state::resources_request(long mode, long weapon_class, long weapon_type, bool urgent, bool nonurgent)
 {
@@ -529,7 +532,7 @@ void s_animation_state::channels_finish()
 	}
 }
 
-// Request urgent resources only if the graph lists the mode explicitly.
+// Tells whether the state's graph lists the mode explicitly and requests its urgent resources if so.
 // @retail 0x1cb920
 bool animation_can_request_mode(void *animation_state, long mode)
 {
@@ -554,8 +557,9 @@ bool animation_can_request_mode(void *animation_state, long mode)
 void graph_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type, bool urgent,
 	bool nonurgent);
 
-/* names receives the resolved request. found receives the names tried by the graph. The k_animation_set_* flags
-   can allow a second lookup for idle or a successful return with matching names but no playable animation. */
+/* Looks up an animation and requests resources on success. names receives the resolved request and found
+   receives the names tried by the graph. The k_animation_set_* flags can allow a second lookup for idle
+   or a successful return with matching names but no playable animation. */
 // @retail 0x1cc3f0
 bool s_animation_state::animation_lookup(s_animation_names *names, s_animation_names *found, long mode, long weapon_class,
 	long weapon_type, long set, long lookup_flags, c_animation_in_graph *result)
@@ -750,7 +754,9 @@ PRIVATE inline short animation_event_next(s_animation const *animation, long typ
 	return NONE;
 }
 
-// An event on this frame or either of the next two takes precedence over an ordinary transition.
+// Finds a transition to the requested mode and set. A transition tied to an event on the current base frame
+// or either of the next two takes precedence over an ordinary transition. If only events outside that window
+// match, wait_for_transition_event tells the caller it can wait.
 // @retail 0x1ccda0
 c_animation_in_graph s_animation_state::transition_find(long mode, long set, bool *wait_for_transition_event)
 {
@@ -1026,7 +1032,8 @@ bool s_animation_state::animation_set(long mode, long weapon_class, long weapon_
 	return result;
 }
 
-// Accept a graph that fits the model even if its default clip is missing. NONE skips the model check.
+// Sets up the animation state with the graph and tries to start its default animation. Fails only if the
+// graph does not fit the model. NONE skips the model check.
 // @retail 0x1cb0d0
 bool s_animation_state::initialize(long graph_tag_index, long model_tag_index, bool use_fixed_seed)
 {
@@ -1521,7 +1528,7 @@ bool s_animation_state::overlay_exists()
 	return exists;
 }
 
-// The overlay index follows the components of the unit's local acceleration.
+// Returns the ride overlay for the given axis of local acceleration in the current mode and weapon, or none.
 // @retail 0x1cc1a0
 c_animation_in_graph s_animation_state::overlay_kind_get(long axis)
 {
@@ -1719,7 +1726,8 @@ short const g_animation_side_fallback_table[k_indexed_item_count] =
 	_unit_hit_positive_angle, _unit_hit_back, _unit_hit_front, _unit_hit_negative_angle
 };
 
-// Find a hit reaction by side and animation index. Report the indices actually played after any substitutions.
+// Finds and starts a hit reaction on the channel by side and animation index. The optional outputs receive
+// the indices found after any substitutions.
 // @retail 0x1cbb50
 bool s_animation_state::channel_play_indexed(c_animation_channel *channel, long set, short item_index,
 	short animation_index, short *found_item_index, short *found_animation_index)

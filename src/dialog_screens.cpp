@@ -1,7 +1,7 @@
 // @flags /O1 /Gr
-/* The dialogs that report an error or ask a question. Each shows the title and message of its definition: one
-   has an "ok" button, the other a list of two choices, "ok" and "cancel" or the definition's own. Each choice
-   can have its own callback. Without a matching window, loading returns a freed screen. */
+/* The dialogs that report an error or ask a question. Each shows the title and message of its definition.
+   Start at dialog_ok_show for an "ok" button or dialog_choice_show for two choices, each with its own
+   optional callback. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -228,8 +228,9 @@ bool c_dialog_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-// Use the screen's string list when the dialog has none.
-// Both kinds of dialog load all four strings. The reference to the unused flag matches the original's code.
+// Loads the dialog's title, message, choice texts and default choice from its definition.
+// Both kinds of dialog use the screen's string list if the dialog has none.
+// The reference to the unused flag matches the original's code.
 // @retail 0x19b72a
 void c_dialog_screen::set_dialog(long dialog_id, bool unused)
 {
@@ -455,7 +456,7 @@ void c_dialog_choice_screen::load(void *parameters)
 	c_ui_widget::initialize();
 }
 
-// Leave the initial focus alone unless the dialog specifies a choice.
+// Gives focus to the dialog's default choice, if it specifies one.
 // @retail 0x19bc60
 void c_dialog_choice_screen::on_loaded()
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-// Resolve the movement goal, choose a ground or flight path and record arrival or failure.
+// Plans an actor's ground or flight path to its movement goal and records arrival or failure.
+// Start at actor_plan_path, at the end.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -54,7 +55,7 @@ byte actor_has_valid_route(long actor_index)
 	return OWNER_STATE(actor_index)->has_valid_path;
 }
 
-// A paused actor can still be following a valid route.
+// Checks whether the actor is following a valid path. A pause in movement still counts.
 // @retail 0x1f8660
 bool actor_is_following_path(long actor_index)
 {
@@ -80,8 +81,8 @@ void actor_reset_movement_goal(long actor_index)
 	actor->route_status = k_route_none;
 }
 
-// Arrival is recorded separately from path validity. It is inline to match the original, where
-// actor_behavior_cover_wait_evaluate contains it.
+// Checks whether the actor has arrived at its movement goal, regardless of path validity.
+// It is inline to match the original, where actor_behavior_cover_wait_evaluate contains it.
 // @retail 0x1f86f0
 inline bool actor_has_arrived(long actor_index)
 {
@@ -105,7 +106,8 @@ void actor_record_path_failure(long actor_index)
 	actor->route_status = k_route_failed;
 }
 
-// Arrival can still fail if a flying biped cannot start the required perch or landing pose.
+// Marks the actor as arrived and checks whether it has reached its firing position.
+// Arrival becomes a path failure if a flying biped cannot start the required perch or landing pose.
 // @retail 0x1f8780
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing)
 {
@@ -252,6 +254,7 @@ static inline void path_source_set_point(s_path_source *source, s_path_node_posi
 	source->start_node_index = start_sector_index;
 }
 
+// Sets the starting point, clearance radius and link penalty for the actor's path search.
 // Drivers use the vehicle as the path source and take its clearance radius when set.
 // Under threat, an alert actor pays less for jumps, vertical links, climbs and perches.
 // @retail 0x1f90f0
@@ -406,8 +409,8 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 	return true;
 }
 
-// Passengers give up their goals. Other actors may reuse a search or start one from their current position.
-// Returns true even when no move is needed.
+// Plans a path to the actor's movement goal, reusing a search if supplied.
+// Passengers give up their goals and return false. Other actors can return true without needing to move.
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long existing_search)
 {

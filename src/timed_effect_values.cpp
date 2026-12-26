@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Scripts animate these values independently of the effects that read them.
+// Starts changes to the timed values that scripts animate independently of the effects that read them.
+// timed_effect_get_value gives the current value.
 
 #include "base_definitions.h"
 #include "timed_effect.h"
@@ -12,8 +13,9 @@ enum
 	_timed_effect_value_end = 1
 };
 
-// Start from the current interpolated value. For an instant change set both ends
-// to the target because the reader uses the start when the times coincide.
+// Moves a timed value from its current interpolated value to the target over duration seconds.
+// An instant change sets both ends to the target because timed_effect_get_value uses the start
+// when the times coincide.
 // @retail 0x204f0
 void timed_effect_value_start(long index, real target, real duration)
 {

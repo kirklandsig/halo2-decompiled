@@ -17,8 +17,8 @@ enum
 	k_processor_cache_line_size = 0x20
 };
 
-// Reserve the base matrices first, then add the node list of each visible section.
-// Models with per-region nodes keep only the first base matrix.
+// Counts the matrices needed for the model's nodes, blends at this detail level and visible sections.
+// Models with per-region nodes keep only the first base matrix and the sections' own lists.
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long detail_level, byte const *region_sections)
 {
@@ -46,8 +46,8 @@ long render_model_count_matrices(long model_index, long detail_level, byte const
 	return count;
 }
 
-// Each shader matrix takes a vertex from the default pose to the current pose.
-// Fold scale into the three axes and put translation in the last column.
+// Builds a vertex shader matrix for each node that takes vertices from the default pose to the current pose.
+// Folds scale into the three axes and puts translation in the last column. Returns the number of nodes.
 // @retail 0x1376c0
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {

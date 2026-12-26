@@ -1,5 +1,7 @@
 // @flags /O2 /Oi /arch:SSE /Gr
-// Hover markers supply lift. Friction points such as wheels support the vehicle and produce slip effects.
+// Computes the forces and torques the ground exerts on a vehicle for its physics step.
+// Hover points supply lift. Friction points such as wheels supply support and friction.
+// The same calculation updates the slip effects and sounds and tells whether the parking brake can hold.
 
 #include "base_definitions.h"
 #include "globals.h"

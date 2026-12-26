@@ -14,8 +14,9 @@ enum
 	_biped_death_spawn_bit = 8
 };
 
-// actor_spawn_on_unit_death reads the count as a signed short and defaults to three
-// creatures for a swarm if the count is zero or negative.
+// Spawns the character specified by the dead biped's definition at its position if death spawning is enabled.
+// actor_spawn_on_unit_death reads the count as a signed short and defaults to three creatures for a swarm
+// if the count is zero or negative.
 // @retail 0xe6460
 void __stdcall biped_spawn_characters_on_death(long object_index)
 {

@@ -46,8 +46,8 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// The timed update reuses each ID until the surface separation reaches or exceeds the tolerance.
-// If the manager cannot assign an ID for a new contact, the update discards that contact.
+// Updates each sphere's contact with the triangle, keeping its ID until the surface separation reaches
+// or exceeds the tolerance. If the manager cannot assign an ID for a new contact, the update discards it.
 // @retail 0x2f7c40
 void c_havok_multisphere_update_view::havok_multisphere_triangle_agent_update(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {

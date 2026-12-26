@@ -51,8 +51,8 @@ struct s_clump_readiness_iterator
 
 static inline s_actor_view *actor_group_pause_next_member(s_clump_readiness_iterator *iterator);
 
-// More than 60 percent of the actor's class in the clump, counting the actor itself,
-// must have joint search somewhere on their behavior stack.
+// Gives the group pause high priority once enough members of the actor's behavior class in the clump
+// have joint search on their behavior stack. The count includes the actor itself.
 // @retail 0x256070
 short __stdcall actor_behavior_group_pause_priority(long actor_index)
 {
@@ -138,7 +138,7 @@ bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// Abort also ends the group behavior above the pause.
+// Ends the pause when its timer runs out. The abort result also ends the group behavior above it.
 // @retail 0x256210
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

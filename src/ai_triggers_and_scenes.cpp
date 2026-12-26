@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The scenario's ai triggers and scenes. A trigger is a named set of conditions on a squad or squad group;
-   squads change their orders and scripts make decisions by them. A scene is a command script for several
-   actors: the code here finds the best actors for its roles and starts it. */
+/* Squads and scripts use scenario triggers to test conditions on a squad or squad group.
+   A scene assigns actors to roles and starts a joint command script.
+   Start at ai_order_choose_transition for changes of orders and ai_scene_try_start for scenes. */
 
 #include "ai_triggers_and_scenes.h"
 #include "character_tag_accessors.h"
@@ -150,10 +150,9 @@ struct s_ai_scene_assignment
 };
 CHECK_SIZE(s_ai_scene_assignment, 0x8c);
 
-// An actor already cast, without a unit or without an unused matching dialogue scores zero.
-// Otherwise the score is the speaker weight plus 1 for keeping the current dialogue. A role with
-// no dialogue list always earns that bonus and leaves dialogue_name at zero. Only a change sets
-// model_variant_index.
+// Scores an actor for a scene role by speaker weight, with a bonus for keeping the current dialogue.
+// An actor already cast, without a unit or unable to supply a required unused dialogue scores zero.
+// A role without a dialogue list earns the bonus. Only a dialogue change sets model_variant_index.
 // @retail 0x291800
 real ai_scene_score_candidate(long actor_index, s_ai_scene_role const *role,
 	s_ai_scene_assignment const *partial_cast, short filled_role_count, long *dialogue_name, short *model_variant_index)
@@ -237,6 +236,7 @@ done:
 	return score;
 }
 
+// Tests whether the triggers for a change of orders hold for a squad or squad group.
 // An inverted reference counts when its trigger is false. All modes except "any" require every entry.
 // @retail 0x290d90
 bool ai_order_transition_is_triggered(s_ai_order_transition *transition, long squad_index, long squad_group_index)
@@ -261,7 +261,8 @@ bool ai_order_transition_is_triggered(s_ai_order_transition *transition, long sq
 	return matched >= needed;
 }
 
-// The last match wins. Leave both outputs untouched if no transition qualifies.
+// Returns the next order and supplies the delay and dialogue from the last transition whose triggers hold.
+// Returns NONE and leaves both outputs untouched if no transition qualifies.
 // @retail 0x290cd0
 short ai_order_choose_transition(short order_index, long squad_index, long squad_group_index, short *delay_ticks_out, short *dialogue_type_out)
 {
@@ -311,6 +312,7 @@ short ai_trigger_find_by_name(char const *name)
 	return result;
 }
 
+// Tests whether a trigger holds for a squad or squad group, combining any or all of its conditions.
 // A latched trigger stays true for every squad and group once any of them satisfies it.
 // @retail 0x290e20
 bool ai_trigger_is_true(short trigger_index, long squad_index, long squad_group_index)
@@ -381,8 +383,8 @@ struct s_ai_scene
 CHECK_SIZE(s_ai_scene, 0x18);
 CHECK_OFFSET(s_ai_scene, roles, 0x14);
 
-// Each role selects one of the three AI arguments. Try its actors in turn, filling
-// the remaining roles recursively until the assignment array is full.
+// Finds complete casts for a scene by filling the remaining roles recursively.
+// Each role names the AI argument that supplies its actors. The search stops when the assignment array is full.
 // @retail 0x2919e0
 void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assignment *assignments, short *assignment_count, short maximum_count,
 	short role_index, short role_count, long first_ai_index, long second_ai_index, long third_ai_index)
@@ -447,8 +449,8 @@ void __stdcall ai_scene_enumerate_assignments(s_ai_scene *scene, s_ai_scene_assi
 
 extern void *g_ai_scene_started_flags;
 
-// Only the first trigger group gates the scene. Start the highest scoring of the first
-// twelve complete casts and remember the scene only if its joint script starts.
+// Tries to start the named scene with the highest scoring cast found before the search limit.
+// Only the first trigger group determines eligibility. The scene counts as started only if its joint script starts.
 // @retail 0x291b40
 bool ai_scene_try_start(long name, short command_script_index, long first_ai_index, long second_ai_index, long third_ai_index)
 {
@@ -622,7 +624,7 @@ done:
 	return result;
 }
 
-// An explicit squad or group takes precedence over the caller's choice.
+// Tests one trigger condition for a squad. A squad or group named by the condition takes precedence.
 // Member tests and _condition_never fail before inversion until the squad's orders are initialized.
 // @retail 0x290f60
 bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_squad_index, bool *missing_trigger_volume_out)
@@ -824,8 +826,8 @@ CHECK_OFFSET(s_ai_trigger_group_state, orders_initialized, 0x23);
 CHECK_OFFSET(s_ai_trigger_group_state, in_combat, 0x28);
 CHECK_OFFSET(s_ai_trigger_group_state, maximum_alertness, 0x34);
 
-// In-position and mounting must hold for every squad in the subtree. One sighting
-// in any squad suffices for the saw-player test.
+// Tests one trigger condition for a squad group. A squad or group named by the condition takes precedence.
+// In-position and mounting must hold for every squad in the subtree. One sighting suffices for the saw-player test.
 // @retail 0x2912c0
 bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long tested_group_index, bool *missing_trigger_volume_out)
 {

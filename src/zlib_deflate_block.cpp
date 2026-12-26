@@ -85,7 +85,8 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	return result;
 }
 
-// Discarding a busy stream reports a data error after releasing its buffers.
+// Frees the compression stream's buffers and state. Reports a data error after freeing a busy stream.
+// A missing stream, missing state or unknown status gives a stream error without freeing anything.
 // @retail 0x2cbbf0
 long zlib_deflate_stream_free(s_deflate_stream *stream)
 {

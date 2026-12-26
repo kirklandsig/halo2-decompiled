@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Builds camera commands for the observer in camera_observer_motion.cpp. The first person camera
-   starts at the unit's eye. The following camera moves along a track around the unit or its vehicle
-   as the player looks up and down. */
+/* Builds first person and following camera commands for the observer and supplies unit views for
+   aim assistance. The following camera moves along a track around the unit or its vehicle as the
+   player looks up and down. Start at camera_apply_player_look and camera_follow_update near the end. */
 
 #include "object_kinds.h"
 #include "camera_command.h"
@@ -358,7 +358,8 @@ extern real const g_camera_first_person_fov_limit;
 real g_camera_minimum_field_of_view = g_math_degrees_to_radians;
 real g_camera_maximum_field_of_view = g_camera_first_person_fov_limit;
 
-// The first word of first-person state remembers the last field of view.
+// Builds the first person camera command from the local player's view angles and zoom.
+// The first word of the camera state remembers the last field of view so changes can blend separately.
 // @retail 0x23c110
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command)
 {
@@ -407,8 +408,8 @@ void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_obser
 	}
 }
 
+// Gets the following camera position and the unit's aim direction for aim assistance.
 // The unit's pitch selects a track position and its yaw turns the offset around the eye.
-// The returned direction is still the unit's aim. Aim assistance uses this view.
 // @retail 0x23ca20
 void camera_get_follow_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -444,7 +445,9 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
 	position->z += offset.z;
 }
 
-// The follow camera blends changes to its target, offset and orientation on separate timers.
+// Builds the following camera command from the player's view angles and the camera track.
+// Pitch selects the track point that supplies the distance and offset. Changes to the target,
+// offset and orientation blend on separate timers.
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
 {

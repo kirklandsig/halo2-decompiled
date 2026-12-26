@@ -70,8 +70,9 @@ c_session_join_status_screen::c_session_join_status_screen(long channel, long wi
 {
 }
 
-/* Cancellation shows a dialog but skips the leader check. Success and failure both request
-   the check. The screen closes only once the session manager leaves the joining state. */
+/* Shows a dialog if the join fails or is canceled and closes the screen once the session
+   manager leaves the joining state. Success and failure both request a leader check.
+   Cancellation skips it. */
 // @retail 0x24f927
 void c_session_join_status_screen::update_tree()
 {

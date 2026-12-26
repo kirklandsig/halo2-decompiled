@@ -64,8 +64,8 @@ CHECK_OFFSET(s_swarm, creature_count, 0x14);
 CHECK_OFFSET(s_actor_object_observation, has_depleted_body, 0x5e);
 CHECK_OFFSET(s_object_region_state, damage_level, 2);
 
-// For a falling shot, pass one minus the distance-dependent fraction as the time scale.
-// For other shots on foot, use the actor's horizontal position and the supplied origin's height.
+// Finds the direction to aim a weapon barrel at the target. Falling shots use a time scale that varies
+// with distance. Other shots on foot start at the actor's horizontal position and the supplied origin's height.
 // A barrel with a projectile reports success even if the solver falls back to the minimum-speed arc.
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
@@ -135,9 +135,9 @@ PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *ch
 	return definition_index;
 }
 
-// If the first arc fails and the solver returns a lower minimum speed, try again just above it.
-// The linear solver reports zero gravity. The ballistic solver keeps the projectile's gravity even for straight aim.
-// Requesting velocity requires speed_out.
+// Finds the direction and speed for a grenade throw at the target. If the first arc fails and the solver
+// returns a lower minimum speed, it tries again just above that speed. Only the linear solver reports
+// zero gravity in place of the projectile's gravity. Requesting velocity requires speed_out.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,
 	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out,
@@ -171,8 +171,8 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 	return result;
 }
 
-// A point alone only has to be in range. A prop must also be a live enemy the actor perceives,
-// has just lost or still needs to check. Only a valid prop writes the vehicle index.
+// Checks whether the point is within the actor's grenade throwing range. A prop must also be a live
+// enemy the actor perceives, has just lost or still needs to check. Only a valid prop writes the vehicle index.
 // @retail 0x1ff6c0
 bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index)
 {
@@ -309,8 +309,9 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	return result;
 }
 
-// Prefer markers facing the actor. The previous marker gets a bonus to keep the aim steady.
-// The caller sets target_marker_valid.
+// Chooses a marker on the target for the actor to aim at, or clears the marker if none qualifies.
+// Markers facing the actor more directly score higher. The previous marker gets a bonus to keep the aim steady.
+// The caller sets has_checked_target_marker.
 // @retail 0x1ffe00
 bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 {

@@ -6,9 +6,9 @@
 #include <xtl.h>
 #include "sound_stream_codecs.h"
 
-// Resume a paused stream before requesting the asynchronous release. Stop the codec immediately.
-// The flushing flag keeps
-// sound_driver_stream_callback from submitting another packet while the sound fades.
+// Lets a stream fade out through its envelope without waiting for the fade to finish. Resumes a paused
+// stream first and stops the codec immediately. The flushing flag keeps sound_driver_stream_callback
+// from submitting another packet during the fade.
 // @retail 0x2ae4b0
 void sound_stream_flush(s_sound_stream *stream)
 {

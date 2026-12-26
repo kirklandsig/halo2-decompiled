@@ -49,10 +49,9 @@ static inline bool ctf_flag_is_home(s_slot_table *table, long team)
 	return !(table->flags[team] & k_ctf_slot_away_from_home_flag);
 }
 
-/* Distributed clients skip this update. Outside the arming zone, an unarmed bomb loses three ticks
-   of charge per tick. Even when it finishes charging, the carrier must wait until the next tick to
-   plant it. In multi-flag games, the home-flag rule blocks scoring and warns the carrier if the
-   team's own flag is missing or away. */
+/* Updates bomb charge and lets a carrier capture a flag or plant an armed bomb at a goal.
+   A bomb loses charge outside the arming zone until armed and cannot be planted on the tick it arms.
+   The home-flag rule can block a capture and warn the carrier. Distributed clients skip this update. */
 // @retail 0x2403b0
 void c_game_engine_markers::update_player(long player_index)
 {

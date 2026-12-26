@@ -14,8 +14,8 @@
 #include "model_tag.h"
 #include "scenery.h"
 
-// The caller gives a frame number. The channel takes time in seconds.
-// Switching graphs resets playback even if the clip is missing.
+// Starts a named scenery animation at the requested frame, optionally relative to another object.
+// The channel takes time in seconds. Switching graphs resets playback even if the clip is missing.
 // @retail 0x10a660
 bool scenery_animation_begin(long scenery_index, long animation_name, short frame, long attached_object_index,
 	bool scripted, bool loop, long animation_graph_index)

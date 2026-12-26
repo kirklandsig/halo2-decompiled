@@ -120,8 +120,9 @@ public:
 };
 #undef c_havok_constraint_removal_queue_view
 
-// The world processes entity removals first. It must be unlocked or removals keep rejoining the queue.
-// If the first body has left its island, the queue only releases its reference to the constraint.
+// Processes queued constraint removals after entity removals. The world must be unlocked
+// or removals keep rejoining the queue. If the first body has left its island, the queue
+// only releases its reference to the constraint.
 // @retail 0x30cda0
 void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removals()
 {

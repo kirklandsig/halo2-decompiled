@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Actors searching for the same target share the latest sighting and a time limit.
+// Actors in a joint search share the latest sighting and a time limit. Start at actor_behavior_joint_search_join.
 // Retreat triggers can pass a threat and a line of dialogue to the retreat group.
+// During a retreat, two more triggers let the actor throw a grenade or rally when retreat is blocked.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -328,7 +329,8 @@ short __stdcall actor_behavior_joint_search_evaluate(long actor_index, s_slot *s
 
 /* Inlining is off here to match the original's code. */
 #pragma inline_depth(0)
-// Clearing child_index restarts the sequence at its first action on this same decision.
+// Picks the next joint search action in order. If the target's view requests a restart,
+// the actor tries the first action again on this same decision.
 // @retail 0x1b4d10
 short __stdcall actor_behavior_joint_search_choose(long actor_index, short level, long candidate_slot, long joint_address)
 {
@@ -726,8 +728,8 @@ s_slot_handler_0 g_actor_behavior_retreat_grenade =
 	_behavior_retreat_grenade, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_retreat_grenade_trigger
 };
 
-// One member may announce the end of the search while visual detection is below clear.
-// Leaving marks the actor's search finished and clears the group's target if it uses this actor's reference.
+// Marks the actor's search finished when it leaves the joint and clears the group's target if it uses
+// this actor's reference. One member may announce the end of the search while visual detection is below clear.
 // @retail 0x1b4d90
 void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot, s_joint_search *group)
 {

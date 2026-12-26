@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Pickups add ticks to a power-up. The multiplayer rules can guarantee a minimum time left.
+// Sets the time left on a player's timed power-ups. Pickups add ticks and the multiplayer rules
+// can guarantee a minimum time left.
 
 #include "globals.h"
 #include "game_loop.h"
@@ -21,8 +22,9 @@ static inline s_unit_record *effect_unit_get(long object_index)
 	return UNIT_RECORD_AT(object_index);
 }
 
-// A unit with active camouflage cannot pick up more until it starts fading out. Outside multiplayer, another
-// pickup can restore the unit's camouflage while the player's timer is still running.
+// Adds time to a player's power-up, starting it if needed. Returns false if the unit already has active
+// camouflage and tries to pick up more. Outside multiplayer, a pickup can restore fading camouflage
+// while the player's timer is still running.
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {
@@ -44,7 +46,7 @@ bool player_powerup_add_time(long player_index, short effect, short ticks)
 	return true;
 }
 
-// Renewing a timed power-up never shortens its remaining time.
+// Starts a timed power-up if needed and makes it last at least the given number of ticks.
 // @retail 0x1520a0
 void player_powerup_ensure_time(long player_index, short effect, short ticks)
 {

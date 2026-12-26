@@ -102,9 +102,9 @@ void __stdcall physics_model_build_link_mask(s_havok_component *component, s_phy
 	}
 }
 
-/* Fixed bodies use the vehicle layer for vehicles and the fixed layer for all other objects.
-   Other motion kinds support bipeds, vehicles, machines and crates. Only crates use level,
-   the highest body level in the group. */
+/* Selects the collision layer for a group of rigid bodies. Fixed bodies use the vehicle layer for
+   vehicles and the fixed layer otherwise. Other motion kinds support bipeds, vehicles, machines
+   and crates. Only crates use level, the highest body level in the group. */
 // @retail 0x1d69d0
 long havok_component_select_collision_layer(s_havok_component *component, long motion_kind, s_physics_model_owner *owner, long level, long rigid_body_index)
 {
@@ -359,8 +359,8 @@ PRIVATE __forceinline void physics_mass_copy(s_physics_rigid_body const *body, s
 	array->data[i].mass.inertia = body->inertia;
 }
 
-// Returns NULL for an empty group or a reference to the original shape for a single body. For several bodies,
-// builds a shape list and combines mass and inertia in the frame of the first body's node.
+// Collects linked bodies and builds their common shape, mass and inertia in the frame of the first body's node.
+// Returns NULL for an empty group, a reference to the original shape for one body or a shape list for several.
 // highest_level receives the highest body level. The caller clears has_phantom before any body with a phantom sets it.
 // @retail 0x1d5ec0
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,

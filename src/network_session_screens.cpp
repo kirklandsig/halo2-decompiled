@@ -1,7 +1,8 @@
 // @flags /O1 /Gr
 /* The squad browser lets players host a game or join a squad. In the lobby, players can
    change teams and the leader can start the countdown. The matchmaking screen shows the
-   search progress, the players gathered so far and the game they will play. */
+   search progress, the players gathered so far and the game they will play.
+   Start at c_network_squad_browser_screen::update_tree and c_matchmaking_screen::update_tree near the end. */
 
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
@@ -242,7 +243,7 @@ c_matchmaking_list::c_matchmaking_list(word user_flags) :
 
 enum { k_session_player_slot_count = 16 };
 
-// The pool has room for all player slots, including open and empty slots.
+// Creates the matchmaking list's pool of rows for all player slots, including open and empty slots.
 // @retail 0x2514d7
 void c_matchmaking_list::initialize()
 {
@@ -512,8 +513,9 @@ void c_squad_browser_list::update_tree()
 struct s_network_address_and_port;
 bool transport_get_title_address(XNADDR *xnaddr, s_network_address_and_port *address);
 
-/* The browser filters out replies from its own address. A change in the number of rows
-   or a missing record makes it reassign the visible rows and try to restore focus by row. */
+/* Rebuilds the squad browser list from search replies, leaving out this machine's own reply.
+   A change in the number of rows or a missing record makes the browser reassign the visible rows
+   and try to restore focus by row. */
 // @retail 0x252ed8
 void __stdcall network_squad_browser_rebuild_items(c_squad_browser_list *list)
 {
@@ -642,7 +644,8 @@ enum
 	_text_squad_post_game_closed = 0xf00024c
 };
 
-// The first row has only a label. The others show the squad's name and what it does.
+// Fills a browser row with the squad's name, session state and privacy. The first row has only
+// the label for creating a squad.
 // @retail 0x252c6a
 void c_squad_browser_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -1055,7 +1058,8 @@ void session_lobby_ask_to_leave(long controller)
 	}
 }
 
-// When more than one other machine could take over, the leader chooses a successor but stays in the party.
+// Asks the leader to confirm leaving when only one other machine can take over.
+// With more than one possible successor, the leader chooses one but stays in the party.
 // @retail 0x2512f8
 void session_lobby_leader_ask_to_leave(long controller, bool has_one_successor)
 {
@@ -1605,6 +1609,7 @@ empty:
 	show_empty_slot(list, item);
 }
 
+// Shows a player, an open slot or a blank slot in the row.
 // @retail 0x2516b3
 void c_matchmaking_list::bind_item_row(c_ui_widget *item, long unused)
 {
@@ -1706,7 +1711,7 @@ bool __stdcall matchmaking_leave_dialog_is_outdated(c_ui_screen *screen, long di
 	return result;
 }
 
-/* The waiting and game panes block the leave prompt for their first minute.
+/* Asks whether to leave matchmaking. The waiting and game panes block the prompt for their first minute.
    Without a controller event the question goes to all signed-in players. */
 // @retail 0x25217b
 void matchmaking_screen_ask_to_leave(c_matchmaking_screen *screen, s_widget_event *event)
@@ -2040,7 +2045,7 @@ enum
 	_lobby_button_settings
 };
 
-// The party must be in the lobby for the leader to start a game or open settings.
+// Handles the leader's choice to start the countdown or open settings while the party is in the lobby.
 // Opening settings interrupts the countdown and tells the other players the leader is editing.
 // @retail 0x250fb3
 void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *item)
@@ -2078,6 +2083,7 @@ void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **contro
 	}
 }
 
+// Handles the lobby controls for choosing teams, changing the countdown, leaving, viewing results and signing in.
 // B or Back cancels a pending team choice before it can stop the countdown or leave the lobby.
 // In the lobby, A or Start on a free controller opens the sign-in if the party has room and the game is not starting.
 // @retail 0x250b1e

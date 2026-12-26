@@ -597,9 +597,9 @@ void hill_build_polygon(s_hill_polygon *hill, long hill_index)
 	hill->z_max += k_hill_height_padding_above;
 }
 
-/* Divide the vertices among pairs of outline markers. An unpaired marker drops out.
-   Fewer than four matches leave the previous count in place and can rebuild the hill with mixed marker IDs.
-   Only NONE clears it. */
+/* Builds the hill boundary from pairs of outline markers, dropping an unpaired marker.
+   Too few matches leave the previous count in place and can rebuild the hill with mixed marker IDs.
+   Only NONE clears the count. */
 // @retail 0x2bdc70
 void s_hill_polygon::hill_set(long hill_index)
 {
@@ -1143,9 +1143,9 @@ void c_territories_game_engine::on_player_ready(long player_index)
 	game_engine_event_send_inline(&event);
 }
 
-/* The last matching cylinder wins where territories overlap, but crossing between matches
-   resets both timers each tick. Outside all cylinders, a player with a unit loses three ticks
-   of progress per tick. Reentering the previous territory alone keeps the remaining progress. */
+/* Tracks each player's current territory and reduces capture or neutralization progress outside it.
+   Where territories overlap, the last match wins and switching between matches resets both timers
+   each tick. Reentering the previous territory alone keeps the remaining progress. */
 // @retail 0x2bfc40
 void territories_update_players()
 {
@@ -2047,6 +2047,7 @@ void hill_update_scores()
 	}
 }
 
+// Draws the hill boundary in the viewing player's hill color for each material pass.
 // The colored band has a fixed height independent of the scoring volume.
 // @retail 0x2be5d0
 void __stdcall hill_on_ring_pass(long tag_index, long render_context, long group, long stage,

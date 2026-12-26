@@ -17,8 +17,8 @@ extern hkWorld *g_physics_simulation_world;
 void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long component_index);
 
-// At 850 entities or more, eviction aims for 846 or fewer and spares the incoming component.
-// It retries indefinitely if no candidate qualifies.
+// Adds an entity to the simulation world, evicting objects if necessary to make room.
+// Eviction spares the incoming component and retries indefinitely if no candidate qualifies.
 // A sleep request is queued only for a body alone in an active, non-fixed island.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)

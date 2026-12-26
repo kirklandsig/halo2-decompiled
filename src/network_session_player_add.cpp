@@ -15,8 +15,8 @@
 #include "network_session_channel.h"
 #include "network_session_host_and_peers.h"
 
-// A true result means the host handled the request, even if it refused the player.
-// A different occupant loses the slot even on refusal.
+// The host handles a peer's request to add a player to a local slot. A true result means the host
+// handled the request, even if it refused the player. A different occupant loses the slot even on refusal.
 // @retail 0x5efd0 standard
 bool __stdcall network_session_handle_player_add(
 	c_network_game_session *session, long remote_index, const void *message_data)

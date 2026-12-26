@@ -29,10 +29,9 @@ struct s_havok_constraint_world_islands
 	c_havok_island_membership *fixed_island;
 };
 
-// At least one body must be movable.
-// The first body's island takes the constraint unless it is the fixed island. In that case
-// the second body's island takes it. The world wakes the owning island if needed, notifies
-// listeners and returns the same constraint.
+// Adds the constraint to the first movable body's island, waking it if needed.
+// At least one body must be movable. The world queues a merge if the bodies belong to
+// different movable islands, notifies listeners and returns the same constraint.
 // @retail 0x30d2b0
 void *s_havok_world_constraint_view::havok_world_add_constraint(void *constraint)
 {

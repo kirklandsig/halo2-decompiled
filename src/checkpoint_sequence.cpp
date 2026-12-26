@@ -73,8 +73,8 @@ void checkpoint_sequence_reset(void)
 	g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
-// The script's combat check omits the cooldown, player condition, revert and vehicle checks
-// in checkpoint_can_save. It also leaves the last reported blocking object alone.
+// Tells scripts whether combat is clear for a checkpoint. Skips the cooldown, player condition,
+// revert and vehicle checks in checkpoint_can_save and leaves the last reported blocking object alone.
 // @retail 0x225fe0
 bool checkpoint_is_combat_clear(void)
 {
@@ -89,7 +89,7 @@ bool checkpoint_is_combat_clear(void)
 	return true;
 }
 
-// The cooldown includes the tick exactly ten seconds after the save.
+// Tells whether the checkpoint cooldown is still in effect, including the tick exactly ten seconds after it began.
 // @retail 0x226270
 bool checkpoint_cooldown_is_active(void)
 {
@@ -167,9 +167,9 @@ bool checkpoint_can_save(void)
 	return result;
 }
 
-// During a cutscene only a cutscene save can proceed. Other requests wait, but their
-// start time stays unchanged. Outside a cutscene, forced and cutscene requests both
-// skip the safety checks and take the usual path through healing and cooldown.
+// Advances a pending checkpoint request until it saves, times out or is canceled. Ordinary requests need
+// consecutive safe checks. Forced and cutscene requests skip those checks. During a cutscene only a
+// cutscene save can proceed. Other requests wait without changing their start time.
 // @retail 0x226050
 void checkpoint_sequence_update(void)
 {

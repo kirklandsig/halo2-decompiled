@@ -1,5 +1,5 @@
 // @flags /O2 /Gr /arch:SSE
-// Effects share a fixed pool of swarm spawn slots.
+// Handles requests from effects to spawn swarms. The effects share a fixed pool of spawn slots.
 
 #include "base_definitions.h"
 #include "swarm.h"

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Regroup players after a BSP switch or a respawn. A unit that cannot be placed
-   can wait out of sight for the next attempt. */
+/* Regroups players after a BSP switch or a respawn. A unit that cannot be placed
+   can wait out of sight for the next attempt. Start at player_teleport_near_target, at the end. */
 
 #include <math.h>
 #include "game_loop.h"
@@ -63,8 +63,8 @@ enum e_teleport_pass
 
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect);
 
-// Request an immediate exit if seated. Raise the supplied position slightly for placement on foot.
-// A failed move can leave the player without a unit.
+// Tries to move the player's biped near the target's root or just above the supplied position.
+// Requests an immediate exit if seated. A failed move can leave the player without a unit.
 // @retail 0x14e970
 bool player_teleport_biped(long player_index, long target_index, point3f const *position)
 {
@@ -85,9 +85,9 @@ bool player_teleport_biped(long player_index, long target_index, point3f const *
 	return result;
 }
 
-// After a BSP switch, leaves riders on the target's root object in place. Other riders try the alternate
-// position with an eligible vehicle or request an exit. A failed move on foot skips the respawn delay
-// and danger checks. A cutscene or the lack of a grounded teammate can still hold up the retry.
+// Regroups the player with the target after a BSP switch. Riders on the target's root stay put.
+// Other riders try the alternate position with an eligible vehicle or request an exit.
+// A failed move on foot requests a respawn without the usual delay or danger checks.
 // @retail 0x14e0f0
 void __stdcall player_relocate_on_bsp_switch(long player_index, long target_index, point3f const *position,
 	point3f const *alternate)
@@ -214,7 +214,8 @@ static inline void transform_offset_point(transform4x3f const *frame, real scale
 	point->z = frame->up.k * z + frame->left.k * y + frame->forward.k * x + frame->position.z;
 }
 
-// Search around an attached target's root. Otherwise try the supplied position directly.
+// Tries to move the player's root object to a clear spot around an attached target's root or at the
+// supplied position otherwise. A spot inside a switch volume for the current BSP counts as failure.
 // A failed move reserves the unit for respawn unless the port can retry with it.
 // @retail 0x14e200
 bool __stdcall player_teleport_near_target(long player_index, long target_index, point3f const *position, bool play_effect)

@@ -21,9 +21,9 @@ struct s_havok_deactivation_header
 	byte *instance;
 };
 
-// A fallen biped in an active ragdoll leaves ragdoll mode without a placement request.
-// Leaving ragdoll rebuilds the bodies in the same component slot and refreshes the active-at-build bit.
-// The game rebuilds the bodies here if that bit is still set.
+// Deactivation rebuilds a component last built while its object was active. A fallen biped in an active
+// ragdoll first leaves ragdoll mode without a placement request. That rebuild refreshes the active-at-build
+// bit in the same component slot, so the game rebuilds the bodies again only if the bit is still set.
 // @retail 0x1c38a0
 void __stdcall havok_object_on_deactivation(long object_index)
 {

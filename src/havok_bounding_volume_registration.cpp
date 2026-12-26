@@ -5,8 +5,9 @@
 #include "havok_shape_type_names.h"
 #include "havok_bounding_volume_registration.h"
 
-// Install the swapped handlers first. Both registrations cover a pair of bounding volumes,
-// so the second registration leaves that pair using the ordinary handlers.
+// Registers the bounding volume handlers against every shape type in both orders.
+// Both registrations cover a pair of bounding volumes, so installing the swapped handlers first
+// leaves that pair using the ordinary handlers.
 // @retail 0x2e7d10
 void __cdecl havok_bounding_volume_agent_register(s_havok_collision_dispatcher *table)
 {

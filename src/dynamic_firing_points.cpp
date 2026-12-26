@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Actors share firing positions around an object. The game can trace rings around its
 // base or project individual cover markers into reachable pathfinding sectors.
+// Start at dynamic_firing_points_update_actor, at the end. actor_collect_object_cover_positions uses the markers.
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -93,8 +94,8 @@ void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 	}
 }
 
-// Saves the root object's ground point and sector and the owner's own axes in world space.
-// Returns NONE if there is no ground sector or the pool is full.
+// Makes an empty set of firing points for an object. Saves the root object's ground point and sector
+// and the owner's own axes in world space. Returns NONE if there is no ground sector or the pool is full.
 // @retail 0x26d3f0
 long dynamic_firing_points_allocate(long object_index, short type)
 {
@@ -191,9 +192,9 @@ CHECK_OFFSET(s_object_marker, matrix.left, 0x48);
 CHECK_OFFSET(s_object_marker, matrix.up, 0x54);
 CHECK_OFFSET(s_object_marker, matrix.position, 0x60);
 
-// The firing position search calls poses 1, 2 and 3 right, left and center. Pose 1 steps along
-// the marker's horizontal left axis, pose 2 steps against it and pose 3 has no side offset.
-// All three step back along the marker's projected up axis and keep its height.
+// Finds a reachable firing point at the cover marker's height. The right pose steps along the marker's
+// horizontal left axis, the left pose steps against it and the center pose has no side offset.
+// All three step back along the marker's projected up axis.
 // @retail 0x26e180
 bool dynamic_firing_points_project_marker(long record_index, s_object_marker const *marker, short pose,
 	point3f *output_world_point, s_path_node_position *output, long *output_sector)
@@ -309,8 +310,8 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	return result;
 }
 
-// Measure from the root object's bounds center. An actor already using the set
-// can skip the speed test.
+// Tells whether an actor is close enough to use an object's firing points and the object is slow enough.
+// Measures distance from the root object's bounds center. An actor already using the set can skip the speed test.
 // @retail 0x26df40
 bool dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed)
 {
@@ -415,8 +416,8 @@ done:
 	return result;
 }
 
-// Fill the available slots in pose order 2, 1, 3. The caller can omit the pose array.
-// Even a failed search can write the first marker slot.
+// Collects up to capacity cover markers from an object and returns their number. Left poses come first,
+// then right and center. The caller can omit the pose array. Even a failed search can write the first marker slot.
 // @retail 0x26e090
 short __stdcall dynamic_firing_points_collect_markers(long object_index, s_object_marker *markers,
 	short *types, short capacity)
@@ -450,9 +451,9 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 	return count;
 }
 
-// Traces eight spokes at 1.2 times the object's radius and eight more at 2.2 times, rotated 22.5 degrees.
-// Only clear traces reach the ground probe. The set can be returned with no active points. The local order and unused
-// saved_pathfinding match the original's code.
+// Makes a set of firing points in two rings around an object. Each outer spoke falls between two inner spokes.
+// Only clear traces reach the ground probe. The set can be returned with no active points.
+// The local order and unused saved_pathfinding match the original's code.
 // @retail 0x26d570
 long dynamic_firing_points_generate_rings(long object_index)
 {
@@ -539,9 +540,9 @@ long dynamic_firing_points_generate_rings(long object_index)
 	return result;
 }
 
-// An actor in a vehicle drops the owner. Otherwise, attaching to its rings adds eight seconds
-// to the wait for actor_update_squad_reassignment. A failed update detaches the actor.
-// Passing the attachment test resets the failure count even if allocation then fails.
+// Checks the actor's current set of firing points or tries to attach it to the owner's rings.
+// An actor in a vehicle drops the owner. Attaching to the rings delays squad reassignment.
+// A failed update detaches the actor. Passing the attachment test resets the failure count even if allocation fails.
 // @retail 0x26dde0
 void __stdcall dynamic_firing_points_update_actor(long actor_index)
 {

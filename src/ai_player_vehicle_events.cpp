@@ -32,6 +32,7 @@ PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const 
 // The saved airborne tick count and overturn request flag are accessed as bytes to match the original's code.
 #define AI_PLAYER_BYTE(member) ((byte *)ai_player)[(long)offsetof(s_ai_player, member)]
 
+// Expires seat reservations when players stay away and requests dialogue when a driver's vehicle lands or overturns.
 // @retail 0x1c81c0
 void ai_players_update_vehicles()
 {

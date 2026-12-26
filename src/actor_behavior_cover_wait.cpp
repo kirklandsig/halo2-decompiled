@@ -118,8 +118,8 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// A perceived or just-lost target qualifies within twice the character's usual proximity distance.
-// Returns NONE rather than zero when the target does not qualify.
+// Gives waiting at a perch high priority for a perceived or just-lost target within twice the character's
+// usual proximity distance. Returns NONE rather than zero when the target does not qualify.
 // @retail 0x1bef40
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
@@ -142,7 +142,8 @@ short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 	return result;
 }
 
-// Draw the hold and the initial delay separately, just as when changing perches.
+// Resets movement, clears the chosen perch and sets the initial delay and the time to wait there.
+// Draws the two times separately, just as when changing perches.
 // @retail 0x1befd0
 bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 {
@@ -225,7 +226,7 @@ void __stdcall actor_behavior_cover_wait_control(long actor_index, s_slot *slot)
 	}
 }
 
-// A partial release drops only dynamic perches.
+// Forgets the chosen perch when firing position claims are released. A partial release drops only dynamic perches.
 // @retail 0x1bf3d0
 void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, bool dynamic_only)
 {
@@ -235,7 +236,8 @@ void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, 
 		state->wait.reference = g_firing_position_none;
 }
 
-// Each actor has its own prop reference. Compare the underlying prop and check the ally's behavior stack.
+// Tells whether the ally still runs the given behavior against the same target.
+// Compares the underlying prop because each actor has its own prop reference.
 // @retail 0x1bf3f0
 bool actor_ally_shares_target_behavior(long actor_index, long other_index, short type)
 {
@@ -256,8 +258,8 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 	return result;
 }
 
-// Starting support requires a target suitable for suppression. Once started, support can continue
-// after the target comes back into view.
+// Gives support high priority if the ally still runs the requested behavior against the same target
+// and the target qualifies for suppression. Support can continue after the target comes back into view.
 // @retail 0x1bf480
 short __stdcall actor_behavior_support_ally_priority(long actor_index)
 {

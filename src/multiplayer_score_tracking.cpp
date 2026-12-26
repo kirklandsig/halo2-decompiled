@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 /* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
-   Player and team scores carry across rounds, and other machines receive changes by row.
+   Start at game_engine_score_unit_death. Player and team scores carry across rounds and replicate by row.
    This file also handles difficulty modifiers, loading progress and on-screen hints.
    Taking the address of an argument keeps its stack slot for later reads. */
 
@@ -137,8 +137,8 @@ void game_engine_record_death(byte damage_code, long player_index, s_statborg *s
 	game_engine_multiplayer_state()->flags |= k_scores_changed;
 }
 
-// A streak can set both player and team records. For multiple kills, chain_cutoff is the
-// earliest qualifying tick for the previous kill, exactly four seconds before this one.
+// Credits the player with a kill and updates the kill streak and multiple-kill count.
+// A streak can set both player and team records. chain_cutoff is the earliest qualifying tick for the previous kill.
 // @retail 0x1ea5b0
 void game_engine_record_kill(long player_index, s_statborg *statistics, long chain_cutoff, byte damage_code)
 {
@@ -217,9 +217,9 @@ static inline bool player_list_contains(long const *players, long count, long pl
 	return false;
 }
 
-/* If the reported attacker is an enemy, only that player can get credit. Otherwise the game
-   considers the reported player and enemies active in the last six seconds. The largest damage
-   total wins, with the reported player as the fallback. The game also sets the victim's respawn delay. */
+/* Scores a unit's death, credits kills and assists, records betrayals and sets the victim's respawn delay.
+   A reported enemy has sole claim to the kill. Otherwise the largest qualifying damage total among
+   the reported player and recent enemy attackers wins, with the reported player as the fallback. */
 // @retail 0x1e9fa0
 void __stdcall game_engine_score_unit_death(void *score_table, long object_index, long reported_player,
 	word reported_team, byte reported_damage_code)
@@ -818,8 +818,8 @@ real game_get_allegiance_modifier(short row, short team)
 	return game_lookup_difficulty_modifier(difficulty, (short)row);
 }
 
-// The victim's prompt names the first player recorded as a betrayer. An assist can fill that slot
-// because the game processes assists before it records the death.
+// Counts a betrayal assist and records the assisting player as a betrayer.
+// The victim's prompt names the first betrayer recorded. An assist can fill that slot before the death is recorded.
 // @retail 0x1ea880
 void game_engine_record_betrayal_assist(long victim_index, long player_index, s_statborg_columns *table)
 {
@@ -860,8 +860,8 @@ enum
 	_hint_grace_period = 3
 };
 
-// The local player's HUD style selects the panel textures. An unset shader or bitmap allows
-// text alone. If a configured texture is unavailable, the caller skips the text too.
+// Draws the hint panel in the local player's HUD style and tells the caller whether to draw the text.
+// An unset shader or bitmap allows text alone. If a configured texture is unavailable, the caller skips the text too.
 // @retail 0x1e9140
 bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 {
@@ -998,8 +998,8 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 	return result;
 }
 
-// Team statistics use the same limits as player statistics. The optional results counter
-// applies its own limits to the team's new total when results are enabled and unlocked.
+// Adds delta to a team statistic and marks the team's row for replication. Player and team statistics share limits.
+// The optional results counter applies its own limits to the new total when results are enabled and unlocked.
 // @retail 0x1e9df0
 void game_engine_add_team_statistic(long team, s_statborg *statistics, long column, long counter, short volatile delta)
 {
@@ -1145,8 +1145,9 @@ void player_hint_draw(long local_player_index)
 		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
 }
 
-/* first_corner selects which point receives the top left corner. The remaining corners
-   follow clockwise, rotating the texture in quarter turns. The point pointers match the original's code. */
+/* Builds a rectangle for a piece of the hint panel. first_corner selects where the top left corner
+   falls in the clockwise sequence of points, rotating the texture in quarter turns.
+   The point pointers match the original's code. */
 // @retail 0x1e90b0
 void player_hint_build_quad(const short_rectangle2d *bounds, point2f *points, long first_corner)
 {

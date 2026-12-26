@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// The match entity sends the same five optional fields for every game type.
+// Reads, writes and describes network updates to the match settings shared by all multiplayer game types.
+// The match entity can send the team mapping, round state, game finish flag, round number and round timer
+// independently.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -34,8 +36,8 @@ static inline char *string_append_bounded(char *destination, char const *source,
 	return destination;
 }
 
-// This description tests bit numbers as masks. Its labels can disagree with the packet
-// and it never prints a label for the team mapping.
+// Writes the names of the selected update fields into the buffer. Tests bit numbers as masks, so the labels
+// can disagree with the packet and never include the team mapping.
 // @retail 0xa49b0
 void game_engine_globals_describe_update(c_game_engine_entity_definition const *definition, dword const *flags,
 	unsigned long size, char *buffer)
@@ -52,7 +54,8 @@ void game_engine_globals_describe_update(c_game_engine_entity_definition const *
 		string_append_bounded(buffer, "round-timer:", size);
 }
 
-// Keep reserve_bits free. Add the fields that fit to *written, or fail if even the presence bits won't fit.
+// Writes the requested match settings that fit in the packet and adds their flags to *written.
+// Leaves reserve_bits free and returns false if there is no room even for the presence bits.
 // @retail 0xa4ab0
 bool game_engine_globals_write_update(c_game_engine_entity_definition const *definition, long reserve_bits,
 	dword requested, dword *written, s_game_engine_globals_update const *update, s_bitstream *stream)
@@ -95,6 +98,7 @@ bool game_engine_globals_write_update(c_game_engine_entity_definition const *def
 	return update_space_available;
 }
 
+// Reads the match settings from the packet and adds the flags of the fields present to *read.
 // An invalid team mapping stops the team index loop. Reading continues without skipping
 // any unread team indices, and the update fails.
 // @retail 0xa4e20

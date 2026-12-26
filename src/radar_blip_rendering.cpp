@@ -155,7 +155,7 @@ void motion_sensor_begin_blips(void)
 
 #undef motion_sensor_blip_shader_base
 
-// Draws a square centered on point in the sensor image, with sides of 4 * size pixels.
+// Draws one blip as a square centered on point in the sensor image.
 // brightness scales the three color components. pulse selects the pulsing blip bitmap.
 // @retail 0x254490
 void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real brightness, real size, color3f const *color, bool pulse)
@@ -198,9 +198,9 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real brightnes
 	}
 }
 
-// Draws the pulse in the player's marker color and applies the mask. pulse_scale is the span of texture
-// coordinates across the image, so increasing it shrinks the pulse. The finished image is centered on
-// center with HUD opacity, 84 pixels wide for one view or 64 for multiple views.
+// Draws the pulse and mask over the blips, then draws the finished sensor image on the screen at center
+// with HUD opacity. The pulse takes the player's marker color. Increasing pulse_scale shrinks the pulse.
+// The image is smaller when several views share the screen.
 // @retail 0x2548f0
 void __stdcall motion_sensor_finish_and_composite(point2f const *center, real pulse_scale)
 {

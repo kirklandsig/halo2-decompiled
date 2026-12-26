@@ -156,8 +156,9 @@ struct s_havok_manifold_refresh_input;
 struct s_havok_world_contact_list;
 class c_havok_contact_id_owner;
 
-// Offer the candidate to the manifold, then discard contacts deeper than the candidate
-// by the depth margin or more. A miss clears all stored contacts.
+// Updates the convex pair's contact manifold and reports the surviving contacts.
+// After offering the candidate to the manifold, it discards contacts deeper than the candidate by the depth
+// margin or more. A miss clears all stored contacts.
 // @retail 0x2eeb40
 void c_havok_convex_pair_agent::process_contacts(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input, void *out)
 {

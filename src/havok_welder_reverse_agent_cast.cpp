@@ -5,9 +5,9 @@
 #include "havok_wrapped_shape_queries.h"
 #include "havok_reversed_cast.h"
 
-// The collectors use the original direction to put hits back in the caller's frame.
-// They restore the body order and reverse the normals. The optional second collector
-// shifts starting contacts by the original displacement times their signed separation.
+// Uses the tree agent to cast the convex body through the wrapped tree in the opposite direction.
+// The collectors restore the caller's frame and body order and reverse the normals. The optional second
+// collector shifts starting contacts by the original displacement times their signed separation.
 // @retail 0x2f9f20
 void c_havok_tree_linear_cast::havok_reversed_convex_welder_cast(
 	void const *wrapper_body, void const *convex_body, void const *input, void *collector, void *start_collector)

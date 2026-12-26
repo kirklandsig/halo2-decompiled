@@ -47,8 +47,8 @@ extern short_point2d const g_new_hud_motion_sensor_offset_table[k_hud_layout_siz
 /* The original puts no function in line from here on. */
 #pragma inline_depth(0)
 
-// While textures or text are loading, the HUD draws the last fully loaded status for this player.
-// The current zoom step still determines whether to hide the motion sensor.
+// Draws the local player's HUD for the current view. While textures or text are loading, it draws the last
+// fully loaded status but still uses the current zoom step to decide whether to hide the motion sensor.
 // Hiding the HUD clears the saved status.
 // @retail 0x13954b standard
 void new_hud_render_current_view(void)

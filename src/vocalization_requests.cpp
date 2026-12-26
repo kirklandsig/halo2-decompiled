@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// An event can suggest several lines. The winning line may itself prompt a reply.
+// Chooses a line and a speaker for an AI event and submits the line to the unit or its side's queue.
+// Also chooses and submits replies to spoken lines.
 
 #include "object_kinds.h"
 #include "vocalization_records.h"
@@ -36,8 +37,9 @@ enum e_reply_speaker
 	_reply_nearby_nonenemy_of_same_type = 4
 };
 
-// Immediate lines go straight to the unit and leave the record index at NONE. Either route starts the
-// side's cooldown for this line type at submission time, even if playback is scheduled for later.
+// Sends immediate lines straight to the unit and queues other lines on the speaker's side.
+// On success the side's cooldown for this line type starts at submission time, even for later playback.
+// record_index_out receives the queued record index or NONE for an immediate line or a failed submission.
 // @retail 0x20d0c0
 bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long start_time, short group_index,
 	s_vocalization_selection const *selection, s_ai_event_payload const *event, long parent_index, long *record_index_out)
@@ -87,8 +89,9 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 	return is_submitted;
 }
 
-// When no unit is specified, the rules can choose a speaker from a squad or group.
-// An immediate line also returns true without entering the queue.
+// Chooses a line at random by weight from those that fit the event and submits it for its speaker.
+// A squad or group may supply the speaker when no unit is given. Immediate lines can succeed without queuing.
+// The copy of event_type and the volatile result are written this way to match the original's code.
 // @retail 0x20ba60
 bool __stdcall vocalization_request(short event_type, long unit_index, long target_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event)
@@ -122,8 +125,8 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 	return submitted;
 }
 
-// Start with the spoken line's type and walk up its parent types. Draw from the first type that
-// yields candidates. A failed submission does not resume the search.
+// Chooses and submits a reply to a spoken line. Searches the line's type and then its parent types,
+// drawing from the first type that yields candidates. A failed submission does not resume the search.
 // @retail 0x20cdc0
 bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index,
 	s_vocalization_selection *selection_out, long *reply_record_index_out)

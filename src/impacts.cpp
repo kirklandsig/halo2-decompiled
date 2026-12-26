@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Groups physics contacts into impacts so that nearby contacts can share sounds and effects.
    A hit can produce a single burst. Sliding and rolling can keep a sound or effect going.
-   The game has room for 32 impacts and 32 lists of impacts owned by individual components. */
+   Start at impacts_update, near the end. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -616,8 +616,8 @@ void impact_build_matrix(
 	vector3f_normalize_get_length(&matrix->left);
 }
 
-// Two free main bodies take precedence over the special thresholds for bipeds and creatures.
-// A friction point never uses the biped or creature thresholds.
+// Chooses the impulse and speed thresholds for a hit. Two free main bodies take precedence.
+// Otherwise a biped or creature on side A gets its special thresholds only if there is no friction point.
 // @retail 0x2273d0
 long impact_get_physics_type(
 	long friction_point_index,
@@ -944,6 +944,7 @@ static inline real squared_length_kij(vector3f const *vector)
 	return sum;
 }
 
+// Classifies the impact as a hit, sliding, rolling or quiet and sets its strength.
 // A hit takes precedence over sliding and rolling. It needs both a strong enough impulse
 // and sufficient linear or angular speed.
 // @retail 0x228f30
@@ -2072,7 +2073,8 @@ void impact_update(
 	}
 }
 
-// Each joint gets its impact materials from the link between its two nodes.
+// Links an active component's joints to existing or new impacts. The link between a joint's
+// two nodes supplies the impact materials and can suppress the impact for that joint.
 // @retail 0x226a60
 void impact_bind_shape_contacts(
 	long component_index)
@@ -2210,8 +2212,9 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 	return component != NULL;
 }
 
-// Check up to 33 components per update. The first iterator call skips one component
-// or restarts the scan if it reaches the end.
+// Assigns impacts to contacts and joints that lack them, checking a few components per update.
+// A matching impact on the other body prevents a second one for the same contact.
+// The first iterator call skips one component or restarts the scan at the end.
 // @retail 0x226ce0
 void impacts_assign_component_contacts(void)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-// Menus and online tasks check this before going online.
+// Tells menus and online tasks whether the transport layer is initialized and its network libraries are running.
 
 #include "globals.h"
 #include "transport_state.h"

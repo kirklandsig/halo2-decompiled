@@ -2,7 +2,7 @@
 /* The simulation watcher (g_simulation_session_tracker), which follows the machines and players of the
    network session for the simulation world. It turns changes in the session into player updates, makes and
    releases the views of the other machines, and lets the world take the role of host or client that the
-   session gives it. */
+   session gives it. Start at simulation_watcher_update, at the end. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -55,7 +55,8 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 	world->has_local_address = 1;
 }
 
-// Use the session roster when available. Its machine addresses come from the Ethernet field of XNADDR.
+// Sets up the watcher's machine list and identifies the local machine from the session or the game options.
+// Session machine addresses come from the Ethernet field of XNADDR.
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
@@ -127,8 +128,8 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 	}
 }
 
-// Returns an e_connection_stage. If the world gives none, the watcher asks the session, while the session
-// manager is in a game or a match.
+// Returns the connection stage that session_join_get_progress uses to choose the joining screen message.
+// If the world gives no stage, the watcher checks the session while the session manager is in a game or a match.
 // @retail 0x83db0
 long simulation_watcher_get_connection_stage(s_simulation_world_owner *watcher)
 {
@@ -315,9 +316,9 @@ bool simulation_player_changed(const s_machine_address *machines, dword player_m
 	return result;
 }
 
-/* A returning player can reclaim a saved record by swapping its slot into player_index. Otherwise,
-   move a departed occupant to a free slot or swap with the earliest departure if all slots are full.
-   A slot of NONE skips the swap. If remove_occupant is true, remove the occupant after any swap. */
+/* Tells the caller which slots to swap and whether to remove the occupant to make room for a player.
+   A returning player reclaims the saved record. Otherwise a departed occupant moves to a free slot,
+   or the earliest departure loses its record if all slots are full. Removal follows any swap. */
 // @retail 0x83c90
 void simulation_player_collection_find_slot(const s_simulation_player_collection *collection,
 	long player_index, const t_player_key *key, long *slot, bool *remove_occupant)
@@ -496,7 +497,8 @@ void simulation_watcher_mark_player(s_simulation_world_owner *watcher, long play
 	}
 }
 
-/* A synchronous client receives changes in queued ticks. Other worlds check for new session data. */
+/* Reports pending machine changes or a new membership change count in a live game session.
+   A synchronous client always returns false because it receives changes in queued ticks. */
 // @retail 0x835c0
 bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 {
@@ -517,7 +519,7 @@ bool simulation_watcher_changed(s_simulation_world_owner *watcher)
 void simulation_view_open_channel(c_simulation_view *view,
 	s_network_observer *observer, const XNADDR *address, long channel_index);
 
-// Attach the view only after both the observer channel and its link are established.
+// Creates a view of the remote machine and attaches it once the observer channel and its link are established.
 // The view type names the remote machine's role. The address is read through a volatile pointer to match the
 // original's code.
 // @retail 0x84630
@@ -889,8 +891,8 @@ static __forceinline long watcher_find_current_machine(dword mask,
 	return NONE;
 }
 
-// For a new change count, rejects a list missing the local machine. If accepted, updates
-// view indices, releases departed machines' views and invalidates their confirmed players on the host.
+// Updates the world's machines and views when the session membership changes. Rejects a list missing
+// the local machine. Releases departed machines' views and invalidates their confirmed players on the host.
 // @retail 0x83f00
 bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *watcher, long change_count,
 	long count, long membership_version, const s_session_member *members)

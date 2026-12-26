@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Aim assistance rates targets in a cone around the player's view by angle and distance. The best visible
-   candidate guides the player's turn and can draw shots toward it. AI actors choose a child behavior for
-   each group using tables, timers and requests. The running behaviors form a stack in actor_behavior.cpp. */
+/* Aim assistance rates targets by angle and distance to guide the player's turn and shots.
+   AI actors choose child behaviors using tables, timers and requests. The behavior stack is in actor_behavior.cpp.
+   Start at player_find_aim_target near the end for aiming and actor_behavior_run_decision_step for behavior. */
 #include "collision_flags.h"
 #include "object_kinds.h"
 #include "object_masks_storage.h"
@@ -1250,9 +1250,9 @@ short actor_behavior_choose_looping(long actor_index, long candidate_slot, short
 	return result;
 }
 
-/* An earlier child needs priority above 1 to override the running child's decision to continue or hand
-   over to another behavior. The caller passes the new slot's address in candidate_slot, so it is read
-   as a long. */
+/* Chooses the next behavior of a group whose children compete by priority. An earlier child needs more than
+   the minimum priority to override the running child's decision to continue or hand over to another behavior.
+   The caller passes the new slot's address in candidate_slot, so it is read as a long. */
 // @retail 0x1a79e0
 short __stdcall actor_behavior_choose_prioritized(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

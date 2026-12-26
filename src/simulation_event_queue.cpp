@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The event queue tracks which machines still need each event in a distributed game. The controller
-   stores player actions and the host distributes player and actor controls to clients. */
+   stores player actions and the host distributes player and actor controls to clients.
+   Start at simulation_event_send_to_machines for the queue. */
 
 #include "simulation_control.h"
 #include "base_definitions.h"
@@ -283,7 +284,7 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 	}
 }
 
-// The first control slots belong to players. Actors follow them in each client's view.
+// Queues controls for the actors in the mask in every client's view, after the player slots.
 // Preparing controls clears the dry-fire flags it reports.
 // Keep the destination byte-based in both loops so the compiler copies the packet unaligned.
 // @retail 0x69b50
@@ -315,8 +316,8 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 	}
 }
 
-// Skip players without units and omit the echo to the player's own machine.
-// Preparing controls clears the dry-fire flags it reports.
+// Queues controls for the players in the mask in each client's view except the player's own.
+// Skips players without units. Preparing controls clears the dry-fire flags it reports.
 // @retail 0x69a00
 void simulation_world_distribute_player_controls(c_simulation_world_state *world, dword mask, const byte *input)
 {

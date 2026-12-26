@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A biped can walk along one axis while facing another direction.
+// Steers an actor on foot toward its next path point by choosing a facing, walking axis and throttle.
+// The biped can walk in a different direction from the one it faces.
 // Climbs, jumps and perches can take over from ordinary steering.
 
 #include "unit_request_dispatch.h"

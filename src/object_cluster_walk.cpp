@@ -1,4 +1,5 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
+// Starts a walk over the clusters of an object's root so object_is_seen_by_player can test visibility.
 // object_cluster_walk_advance continues the walk from the saved link.
 
 #include "base_definitions.h"

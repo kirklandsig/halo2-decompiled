@@ -27,9 +27,9 @@ void c_havok_penetration_hull::clear_marks()
 	}
 }
 
-// Follow faces where the new point's signed distance exceeds the current lower bound.
-// Each plane test can narrow the interval for all later visits. An empty interval ends the search.
-// The last edge found serves as the starting edge for the new triangles.
+// Collects horizon edges from surviving neighbors and returns the faces being replaced to the free list.
+// The search follows faces where the new point's signed distance exceeds the current lower bound.
+// An empty interval ends the search. The last edge found starts the fan of new triangles.
 // @retail 0x30a880
 int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {

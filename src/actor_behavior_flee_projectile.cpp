@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The panic of an actor with a projectile stuck to its unit, which runs about for a while (behavior 0xc).
-   Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
-   throw, which checks that no friend is near the point. */
+/* An actor with a projectile stuck to its unit runs about in panic. Start at actor_behavior_flee_projectile_start.
+   Also holds the trigger for smashing an obstacle in the actor's path and the checks for a safe grenade
+   throw, which begin at actor_plan_grenade_throw. */
 
 #include "data_array.h"
 #include "object_kinds.h"
@@ -96,6 +96,7 @@ s_slot_handler_2 g_actor_behavior_flee_projectile =
 	slot_start_true, 0, actor_behavior_flee_projectile_update_movement
 };
 
+// Gives fleeing high priority whenever the actor has a unit.
 // @retail 0x2551c0
 short __stdcall actor_behavior_flee_projectile_priority(long actor_index)
 {
@@ -190,6 +191,7 @@ done:
 	return result;
 }
 
+// Ends the unit's wandering when the actor stops fleeing.
 // @retail 0x255520
 void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slot)
 {
@@ -197,7 +199,8 @@ void __stdcall actor_behavior_flee_projectile_stop(long actor_index, s_slot *slo
 	*flags &= ~k_unit_wander_flag;
 }
 
-// Once the last projectile comes loose, let the actor run for at most another half second.
+// Ends the flight when the timer runs out. Once the last projectile comes loose, the actor runs for
+// at most another half second.
 // @retail 0x255570
 short __stdcall actor_behavior_flee_projectile_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -247,7 +250,8 @@ void __stdcall actor_behavior_flee_projectile_update_movement(long actor_index, 
 	actor->has_direct_movement = true;
 }
 
-// A swing can pass an edge with bit 10 set. Report the available reach even on a blocked side.
+// Checks whether there is room to shove the obstacle to one side and reports the available reach
+// even if that side is blocked. A swing can pass an edge with bit 10 set.
 // @retail 0x2556b0
 bool actor_obstacle_side_is_clear(point3f const *origin, vector3f const *direction, long sector_index, real *reach)
 {

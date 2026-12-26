@@ -2387,8 +2387,8 @@ void animation_rebase_pose(void)
 	animation_sample_transform_channels(_animation_blend_method_write_corrected, _animation_nodes_own, false, false);
 }
 
-// Two-frame form of animation_rebase_masked_inherited_pose, with the limits described under "Two frames"
-// above. It is compute_orientations with these arguments and a destination index, flags and a last node for
+// Decodes two frames for masked inherited nodes. Parent offsets affect the second buffer only (see "Two frames").
+// It is compute_orientations with these arguments and a destination index, flags and a last node for
 // each component pass, to match the original's code.
 // @retail 0x2898b0
 void animation_rebase_masked_inherited_frames(void)

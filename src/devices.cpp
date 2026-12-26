@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Machines, controls and light fixtures follow two group values, power and position.
 // Devices can share a group. Scripts can also drive either animation directly.
+// Start at device_advance_tick, at the end.
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -283,7 +284,7 @@ void __stdcall device_release_groups(long device_index)
 	device->power_motion.deceleration_boundary = 0.0f;
 }
 
-// Start with empty groups and channels. Placement supplies the initial values.
+// Starts a new device with no groups, no animations and no motion. Placement supplies the initial values.
 // @retail 0x106510
 bool __stdcall device_reset_on_creation(long device_index, long placement, long out_of_memory_address)
 {
@@ -536,8 +537,9 @@ void device_group_set_single_change(long group_index, bool single_change)
 	}
 }
 
-// Operation requires a power group target of 1, even if the device is still powering up. An inoperable
-// device, a missing position group or a position group that has used its one change prevents operation.
+// Tests whether the device can be operated. The power group must target full power, even if the device
+// is still powering up. An inoperable device, a missing position group or a position group that has used
+// its single change prevents operation.
 // @retail 0x107870
 bool device_can_be_operated(long device_index)
 {
@@ -559,7 +561,7 @@ bool device_can_be_operated(long device_index)
 	return result;
 }
 
-// Copy starting values and single-change limits from the map.
+// Creates the scenario's device groups with their starting values and single-change limits.
 // @retail 0x107a30
 void device_groups_create_from_scenario(void)
 {
@@ -985,7 +987,9 @@ bool device_change_power_animation(long device_index, long name)
 	return result;
 }
 
-// Fit the two ramps into the total duration in seconds. The first ramp takes priority.
+// Sets up motion from the current position to the target over the given duration in seconds.
+// Fits both velocity ramps into that time, giving the first priority. A negligible duration or distance
+// puts the motion at its target at once.
 // @retail 0x107ab0
 void device_motion_start(s_device_motion *motion, real target, real duration, real ramp_up_time,
 	real ramp_down_time, real final_velocity, real initial_velocity)
@@ -1065,7 +1069,8 @@ void device_motion_start(s_device_motion *motion, real target, real duration, re
 	}
 }
 
-// A script can carry the previous velocity into a new position motion.
+// Starts motion toward the target on a device's scripted position channel.
+// The script can carry the previous velocity into the new motion.
 // @retail 0x108600
 void device_position_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time,
 	bool keep_velocity)
@@ -1084,7 +1089,8 @@ void device_position_motion_start(long device_index, real target, real duration,
 	}
 }
 
-// Scripted power starts at rest but can retain velocity at the target.
+// Starts motion toward the target on a device's scripted power channel.
+// The motion starts at rest but can retain velocity at the target.
 // @retail 0x108670
 void device_power_motion_start(long device_index, real target, real duration, real ramp_up_time, real ramp_down_time)
 {
@@ -1285,7 +1291,8 @@ PRIVATE inline long device_motion_sign(real value)
 	return value != 0.0f ? (value < 0.0f ? -1 : 1) : 0;
 }
 
-// Stop at the target even if one tick would overshoot it. Without an animation, keep the old position.
+// Advances a scripted motion and its animation by one tick and returns true when the motion reaches
+// or crosses the target. Stops at the target on an overshoot. Without an animation, keeps the old position.
 // @retail 0x107cc0
 bool device_motion_update(long device_index, s_device_motion *motion, s_animation_state *state,
 	c_animation_channel *channel, real position, real *out_position)

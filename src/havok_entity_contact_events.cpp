@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Both bodies share a contact event. Each sets receiving_entity before calling its listeners in reverse order.
+// Each body notifies its listeners when contacts are added, removed or updated.
+// Both bodies share the event. Each sets receiving_entity before calling its listeners in reverse order.
 // Listeners can remove themselves during a callback, and empty slots are removed after delivery.
 
 #include "havok_event_listeners.h"

@@ -36,8 +36,8 @@ static __forceinline s_qos_handle *qos_handle_get(long handle)
 	return 0;
 }
 
-/* Returns NONE on failure. A bandwidth of NONE selects the default of the kind. Results follow the
-   order of the targets. */
+/* Starts probing the target machines and returns a lookup handle or NONE on failure.
+   A bandwidth of NONE selects the default for this kind of lookup. Results follow the order of the targets. */
 // @retail 0x7b4c0
 long qos_lookup(long kind, long target_count, long bits_per_second, s_qos_target *targets)
 {

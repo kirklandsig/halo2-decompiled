@@ -633,9 +633,9 @@ inline __m128 havok_tree_ray_splat_scale(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// The tree walk starts with the full ray and passes output to each leaf without resetting
-// its fraction. Each reported leaf hit updates the walk's cutoff and the output leaf key.
-// Return whether any leaf reported a hit.
+// Casts a ray through the surface tree and returns whether any leaf reported a hit.
+// The walk starts with the full ray and leaves the caller's hit fraction intact for the first test.
+// Each reported hit updates the walk's cutoff and the output leaf key.
 // @retail 0x301720
 s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *shape_, void const *tree_, void const *ray_, void *output_)
 {

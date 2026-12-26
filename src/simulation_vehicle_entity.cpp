@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Vehicles share the object creation messages. The model variant travels by name so that
-   the receiving machine can select the same variant when it creates the object. */
+/* Network games use the vehicle entity definition and these shared object methods to send and receive
+   creation data and create the announced objects. The model variant travels by name so the receiving
+   machine can select the same variant. */
 
 #include "simulation_types.h"
 #include "model_tag.h"

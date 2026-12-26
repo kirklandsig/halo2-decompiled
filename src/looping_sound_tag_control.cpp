@@ -16,7 +16,8 @@ static inline s_looping_sound_datum *looping_sound_get(long index)
 	return (s_looping_sound_datum *)g_object_looping_sounds->data + (index & k_record_pool_index_mask);
 }
 
-// Clear the old selection even if the replacement belongs to a different tag.
+// Selects the active looping sound instance for a tag.
+// Clears the old selection even if the replacement is NONE or belongs to a different tag.
 // @retail 0x18d290
 void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 {
@@ -117,6 +118,7 @@ struct s_loop_sound_mix_reference
 	long sound_mix_index;
 };
 
+// Returns the sound mix's fade duration in seconds for a timed stop.
 // The sound globals block must exist. Its sound mix reference can be NONE, which gives the default fade.
 // @retail 0x18d6e0
 real looping_sound_get_fade_duration(void)

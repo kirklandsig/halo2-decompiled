@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// An actor runs a stack of up to four behaviors. Each group chooses a child
-// for the next level. The deepest behavior directs movement and sets the controls.
+// An actor runs a stack of up to four behaviors. Each group chooses a child for the next level.
+// The deepest behavior directs movement and sets the controls. The handler table and several behaviors'
+// callbacks are here. Start at actor_behavior_start_at_level to see how a behavior replaces others on the stack.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -477,8 +478,8 @@ s_slot_handler_1 g_actor_behavior_default =
 	actor_behavior_choose_prioritized, (long)NUMBEROF(g_actor_behavior_default_child_table), g_actor_behavior_default_child_table
 };
 
-// Hold still without a retreat destination. If the route fails, the actor may
-// give up its claim and ask for a different firing position.
+// Sends the retreating actor to its firing position or holds it still without a destination.
+// If the route fails, the actor may give up its claim and ask for a different firing position.
 // @retail 0x1b0110
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot)
 {
@@ -528,7 +529,8 @@ static inline real actor_behavior_distance_squared3d(point3f const *from, point3
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Stop inside the visit radius. Within two units, mark arrival, face the body and request a line once.
+// Sets the actor's controls for a visit to a fallen ally. The actor stops inside the visit radius.
+// Close to the destination, it marks arrival, faces the body and requests a line once.
 // @retail 0x1b3c60
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot)
 {
@@ -830,7 +832,7 @@ void actor_behavior_record_deployed_weapon(long actor_index, long deployed_weapo
 	actor->has_deployable_weapon = false;
 }
 
-// Close approach lets the actor move in and then seek room to fight.
+// Gives the keep distance behavior high priority when close approach is enabled.
 // @retail 0x1c1590
 short __stdcall actor_behavior_keep_distance_priority(long actor_index)
 {
@@ -868,8 +870,9 @@ void __stdcall actor_behavior_keep_distance_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->reduces_target_bonus = false;
 }
 
-// A target change starts the approach over. Before a position search, clear the movement goal
-// inside 2.5 units. After a search, reset the approach when the target moves beyond 3.75 units.
+// Ends the behavior when close approach is disabled and starts the approach over when the target changes.
+// Before a position search, the actor drops its movement goal as it closes in. After a search, it starts
+// the approach over if the target moves far enough away.
 // @retail 0x1c1670
 short __stdcall actor_behavior_keep_distance_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

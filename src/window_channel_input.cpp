@@ -17,7 +17,7 @@ bool c_window_channel::window_channel_has_user(long user_index)
 	return result;
 }
 
-// An all-users mask accepts any controller without requiring a particular one.
+// Checks whether the focused widget requires this controller. A widget for all users requires no particular one.
 // @retail 0x235294
 bool c_window_channel::window_channel_is_controller_required(long controller)
 {

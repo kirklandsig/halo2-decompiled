@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /Gr
 /* The screen that writes an Xbox Live message, with optional text and voice, and sends it to the chosen
-   players. The message is a friend request, a clan or game invitation, or a plain message. */
+   players. The message is a friend request, a clan or game invitation, or a plain message.
+   Start at c_xbox_live_message_send_list::handle_item for the player's choices. */
 
 #include <string.h>
 #include "base_definitions.h"

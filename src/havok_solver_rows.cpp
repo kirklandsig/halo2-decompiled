@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The solver builds Jacobian rows for joints and contacts. Each row describes how the two bodies
 // respond along a constraint axis. A separate stream tells the solver how to use the rows.
+// For contacts, start at havok_contact_build, at the end.
 // An opcode packs the class above bit 15, the byte size in bits 8 through 15 and the kind in the low byte.
 #include "havok_contact_constraint_sizes.h"
 #include "havok_solver_rows.h"

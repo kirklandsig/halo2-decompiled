@@ -4,8 +4,8 @@
 
 real const k_real_zero = 0.0f;
 
-// Both accessors return zero for zero inverse mass. The body reaches the inverse mass through
-// its motion pointer, while the motion itself stores it at offset 0x2c.
+// Returns the body's mass from the inverse mass stored in its motion.
+// Both accessors return zero for zero inverse mass.
 // @retail 0x183dc0 standard
 inline real s_mass_owner::get_body_mass() const
 {

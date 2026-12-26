@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Scenario flocks manage groups of creatures in the current BSP. Members steer away from volume
-   boundaries and disturbances, and scripts can find a flock by name. */
+   boundaries and disturbances, and scripts can find a flock by name.
+   Start at flock_create_for_current_bsp for creation and flock_update_activity for the update. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -39,7 +40,7 @@ enum
 	k_flock_horizontal_axis_count = 2
 };
 
-// The definition can disable spawning after the flock is allocated.
+// Allocates an empty flock with spawning enabled. The definition can disable spawning afterward.
 // @retail 0x293070
 long flock_new(short definition_index)
 {
@@ -413,8 +414,8 @@ PRIVATE __forceinline s_flock *flock_datum_walk_next(s_flock_datum_walk *walk, b
 	return flock;
 }
 
-// For active flocks, a nearby event replaces any current disturbance and restarts the three-second timer.
-// A member's death can start a disturbance only when this timer has expired.
+// Marks the event location for nearby active flocks to avoid. The event replaces any current
+// disturbance and restarts the timer. A member's death can start a disturbance only after it expires.
 // @retail 0x295320
 void flock_on_nearby_event(point3f const *point)
 {
@@ -469,6 +470,7 @@ __forceinline real ai_wander_random_real(real lower, real upper)
 	return fraction * (upper - lower) + lower;
 }
 
+// Blends between random wander directions over a random interval, optionally in the horizontal plane.
 // The time limits are in seconds. The wander state counts ticks. A new member starts with
 // duration NONE so it picks its first direction immediately.
 // @retail 0x295600

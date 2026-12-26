@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-// One actor gives orders to a chain of creatures. Each creature holds a link to the next.
+// The AI's swarms, each a chain of creatures under one actor's orders. Manages swarm storage and spawn
+// slots, links creatures and actors to swarms, passes on orders and removes creatures and swarms.
+// Start at swarm_leader_attach for the actor's link to the creatures.
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -182,8 +184,8 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 
 s_swarm_spawn_slot *g_swarm_spawn_slots;
 
-/* Marks the creatures for deletion, detaches the actor and clears the swarm handle in its spawn slots.
-   The slot retains the event duration. */
+/* Deletes the swarm, marks its creatures for deletion and detaches its actor.
+   Its spawn slots lose the swarm handle but retain the event duration. */
 // @retail 0x28e200
 void __stdcall swarm_delete(long swarm_handle)
 {
@@ -397,7 +399,8 @@ void swarm_unlink_all_creatures(void)
 	g_swarms->valid = false;
 }
 
-// Keep the current facing when the creature stops following movement requests.
+// Resets the creature's control request to its defaults and stops it from following movement requests.
+// Keeps the creature's current facing.
 // @retail 0x28ff90
 void swarm_creature_reset_orientation(long object_index)
 {
@@ -421,8 +424,9 @@ void swarm_reset_orientations(long swarm_handle)
 		swarm_creature_reset_orientation(iterator.index);
 }
 
-/* Steering uses position to approach the target and aim_point for a leap. A prop supplies the
-   position and sight point from the shared or private observation. An actor supplies its position and head position. */
+/* Returns the target's position and the point a creature aims for when it leaps.
+   The aim point is the bounds center for an object, the observed sight point for a prop
+   and the head position for an actor. */
 // @retail 0x28e4b0
 bool swarm_target_get_location(long target_index, short target_type, long *object_index,
 	point3f *position, vector3f *aim_point)

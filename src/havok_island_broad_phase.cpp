@@ -103,9 +103,9 @@ inline void havok_island_replace_pair_records(s_havok_island_overlap_array &entr
 	}
 }
 
-// Both input lists are sorted in place. The dispatcher skips pairs present in both and filters new pairs.
-// The island's callbacks merge changes into the stack buffer, advancing read and write.
-// After dispatch, the unread tail of the old list passes through unchanged.
+// Rebuilds the island's overlap records from the lists of added and removed pairs.
+// Both lists are sorted in place. The dispatcher skips pairs present in both and filters new pairs.
+// The island's callbacks merge the changes into a stack buffer, followed by the untouched tail of the old list.
 // @retail 0x3173f0
 void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_overlap_pair *added, long added_count, s_havok_overlap_pair *removed, long removed_count)
 {

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The core of the sound system. It starts sounds, gives them voices, updates their gain, pitch and place for
    the nearest listener each frame, and fades and stops them. A playing sound (g_sound_sources) is heard only
-   while it has a voice (g_sound_voices), and a voice plays through a channel of the sound driver. */
+   while it has a voice (g_sound_voices), and a voice plays through a channel of the sound driver.
+   Start at sound_system_update, at the end. */
 
 #include "pool_storage.h"
 #include "layout_checks.h"
@@ -158,7 +159,7 @@ bool sound_class_stops_without_source(s_sound_class_settings const *sound_class)
 		TEST_FIELD_BIT(sound_class->stops_on_source_death);
 }
 
-// The location gives the distance if it has one of its own, else the class or the playback bounds.
+// Returns the sound's minimum distance. A location override takes priority over the class or playback bounds.
 // @retail 0x124fc0
 real sound_get_minimum_distance(s_sound_location_overrides const *sound, long definition_index)
 {
@@ -172,7 +173,8 @@ real sound_get_minimum_distance(s_sound_location_overrides const *sound, long de
 	return sound_playback_bounds_by_index(definition->playback_bounds_index)->minimum_distance;
 }
 
-/* Marked inline to match the original's code. */
+/* Returns the sound's maximum distance. A location override takes priority over the class or playback bounds.
+   Marked inline to match the original's code. */
 // @retail 0x125010
 inline real sound_get_maximum_distance(s_sound_location_overrides const *sound, long definition_index)
 {
@@ -186,6 +188,7 @@ inline real sound_get_maximum_distance(s_sound_location_overrides const *sound, 
 	return sound_playback_bounds_by_index(definition->playback_bounds_index)->maximum_distance;
 }
 
+// Tells whether the sound uses a cone to vary its gain with direction.
 // A location can supply cone angles even if the sound definition disables its own cone.
 // @retail 0x125060
 long sound_has_direction(s_sound_location_overrides const *sound, long definition_index)
@@ -459,8 +462,8 @@ void sound_reference_release(s_sound_chunk *chunk)
 	entry->lock_count--;
 }
 
-// WMA needs a decoder buffer. Other sounds must use the packed format. In either case
-// the first pitch range must have at least one permutation.
+// Tells whether the sound has a playable format and at least one permutation in its first pitch range.
+// WMA needs a decoder buffer. Other sounds must use the packed format.
 // @retail 0x126bd0
 long sound_definition_can_play(long definition_index)
 {
@@ -1169,9 +1172,9 @@ bool sound_playback_update_location(long sound_index)
 	return result;
 }
 
-/* Ducking lowers the class volume while an ambience is active. Normally the old
-   ambience fades out as the new one fades in. If their indices match, the difference between the clocks
-   measures how long the ambience was absent. It resumes at full ducking within the hold time. */
+/* Adds ambience ducking to the current class gain unless the class fade ignores ducking.
+   Normally the old ambience fades out as the new one fades in. An ambience that returns within
+   its hold time resumes at full ducking. */
 // @retail 0x127010
 long sound_class_apply_ducking(short class_index)
 {
@@ -1528,6 +1531,7 @@ static __forceinline long sound_gain_interpolate_power(real progress)
 	return sound_gain_to_decibels((upper - lower) * fraction + lower);
 }
 
+// Returns the gain in decibels at the given elapsed time along a fade curve.
 // A positive duration fades in from silence. A negative duration fades out from full volume.
 // @retail 0x12a6d0
 long sound_curve_get_gain(short curve, real elapsed, real duration)
@@ -2320,9 +2324,9 @@ long sound_playback_new(long tag_index, long listener_index, s_sound_play_state 
 	return sound_index;
 }
 
-// Uses the request as an s_sound_play_state and may change its effect routing.
-// Returns the new sound or NONE. An unavailable system
-// leaves the optional reason, an e_sound_start_failure, untouched.
+// Starts a sound if it can be heard and passes its rate limit. Returns the new sound or NONE.
+// Reads the request as an s_sound_play_state and may change its effect routing.
+// An unavailable system leaves the optional reason, an e_sound_start_failure, untouched.
 // @retail 0x125f70
 long sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason)
 {
@@ -2828,9 +2832,9 @@ static inline void sound_buffer_mark_seen(dword *seen, long index)
 	seen[index >> 5] |= 1 << (index & 31);
 }
 
-// Assign channels until the test list fills. Stop sounds whose channel assignment fails.
-// Positioned sounds share a test per buffer.
-// Plain sounds that need portal attenuation get a cluster test per channel.
+// Assigns channels to voices and gathers obstruction tests until the list fills. Stops sounds that get no channel.
+// Positioned sounds share a test per buffer. Plain sounds that need portal attenuation get a cluster test
+// per channel.
 // @retail 0x129100
 void sound_voices_gather_obstruction_tests(s_voice_position_batch *batch, vector3f **buffers, vector3f **channels)
 {

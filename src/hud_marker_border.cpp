@@ -13,8 +13,9 @@
 #define k_marker_border_thickness 2.0f
 #define k_marker_border_padding 1.0f
 
-// Only onscreen markers can have a frame. The pointer height sets its bottom edge, and the
-// number of eligible icons sets its width even if an icon's bitmap could not be drawn.
+// Draws a frame around the icons of an onscreen marker that requests one.
+// The pointer height sets its bottom edge, and the number of eligible icons sets its width
+// even if an icon's bitmap could not be drawn.
 // @retail 0x24f0fc
 void hud_marker_draw_border(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
 	real pointer_height, long icon_count)

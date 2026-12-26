@@ -7,9 +7,9 @@
 __declspec(align(16)) const dword g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
 
-// Sum the absolute contributions of the three rotated half extents and add the expansion once.
-// The transformed center minus and plus that sum gives the lower and upper corners respectively.
-// Keep the explicit __cdecl calling convention for physics library callers.
+// Finds the expanded axis-aligned bounds of a transformed box from its local center and half extents.
+// The output holds the lower corner followed by the upper corner.
+// The explicit __cdecl calling convention is for physics library callers.
 // @retail 0x1ce210 standard
 void __cdecl havok_box_compute_bounds(const __m128 *matrix, const __m128 *extent, const __m128 *center, real expansion, __m128 *output)
 {

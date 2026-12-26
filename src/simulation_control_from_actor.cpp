@@ -14,8 +14,8 @@
 
 #define k_two_pi_radians 6.2831855f
 
-// The packet stores the target direction as yaw and pitch in radians. Yaw wraps into the range
-// from 0 to 2 pi. Only the two horizontal components of the actor's throttle go into the packet.
+// Packs the actor's controls and the unit's weapon activity into a simulation control packet.
+// The target direction becomes yaw and pitch in radians. Only horizontal throttle goes into the packet.
 // Reading the weapons clears their pending dry fire flags.
 // @retail 0x824d0
 void simulation_control_from_actor_state(const byte *input_data, s_simulation_control_packet *output, long object_index)

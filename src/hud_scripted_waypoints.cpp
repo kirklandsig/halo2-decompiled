@@ -35,8 +35,8 @@ void hud_nav_points_initialize()
 		k_hud_user_count * sizeof(s_nav_points));
 }
 
-// Target type and index together identify a slot. Changing the navpoint index or vertical
-// offset updates that slot. A new target takes the last free slot, if any.
+// Adds or updates a scripted waypoint for a local player. The target type and index identify its slot,
+// so changing the navpoint index or vertical offset keeps that slot. A new target takes the last free slot, if any.
 // @retail 0x24d6d7
 void hud_nav_set_player_waypoint(long player_index, short navpoint_index, short target_type, long target_index,
 	real vertical_offset)
@@ -201,6 +201,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	}
 }
 
+// Draws the local player's scripted waypoints over their objects or flags at the scripted height.
 // Drawing ignores the stored occlusion. The marker renderer can trace again from the camera,
 // this time without excluding the target object.
 // @retail 0x24da7d

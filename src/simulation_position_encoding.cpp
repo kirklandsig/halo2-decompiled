@@ -117,8 +117,8 @@ void simulation_read_position(s_bitstream *stream, real *position, long bits)
 	real3_dequantize_in_bounds((real const *)world->bounds, bits, position, quantized);
 }
 
-/* Allow one quantization step on each axis. Compare the rounded positions before any nudge
-   that simulation_write_position might make to keep them inside the world. */
+/* Tells whether two world positions differ by at most one quantization step on each axis.
+   Compares them before any nudge that simulation_write_position might make to keep them inside the world. */
 // @retail 0x86e90
 byte simulation_positions_close(long bits, real const *first, real const *second)
 {
@@ -153,7 +153,7 @@ void simulation_read_relative_position(s_bitstream *stream, long bits, real *pos
 	real3_dequantize_in_bounds((real const *)g_simulation_relative_position_bounds_table, bits, position, quantized);
 }
 
-// Only machines selected by the mask have addresses on the wire.
+// Writes the game's machine mask followed by the addresses of the machines it selects.
 // @retail 0x87c00
 void simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines)
 {

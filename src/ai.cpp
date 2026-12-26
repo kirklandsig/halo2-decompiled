@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The AI keeps a record for each campaign player, builds actors from character tags
-   and checks for threats to players and friends in the line of fire. */
+/* The AI's shared state, map setup and cleanup, campaign player records and creation of actors from character tags.
+   The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
+   or respawn and which actors and squads to discard. Start at ai_allocate_game_state and ai_reset_map_state. */
 
 #include "ai.h"
 #include "damage.h"
@@ -110,7 +111,8 @@ enum
 #define k_unseen_threat_sighting_seconds 3.0f
 #define k_target_threat_sighting_seconds 5.0f
 
-// Leave a margin around the body when testing a shot.
+// Builds a capsule for the friendly fire test, leaving a margin around the biped's body.
+// Records the biped's object index and its prop reference, or NONE if there is no reference.
 // @retail 0x1c8940
 inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_capsule_view *capsule)
 {
@@ -1154,8 +1156,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	return (short)count;
 }
 
-// Start the root behavior for this character and count it toward the group
-// assault if its inherited settings allow it. Return NONE on allocation failure.
+// Creates an actor for the character and starts its root behavior. Returns the actor's index or NONE.
+// Counts the actor toward the group assault if the character's own or inherited settings allow it.
 // @retail 0x1dfb90
 long __stdcall actor_create(long definition_index)
 {

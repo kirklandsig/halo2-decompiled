@@ -3,9 +3,9 @@
 
 #include "havok_axis_sweep.h"
 
-// A low sentinel stops both backward searches. For equal values, the new upper endpoint
-// goes before existing entries and the new lower endpoint goes after them.
-// The caller updates the slots of displaced endpoints.
+// Inserts a box's endpoints into the sorted axis and returns their slots.
+// For equal values, the new upper endpoint goes before existing entries and the lower one after them.
+// The low sentinel stops both searches. The caller updates the slots of displaced endpoints.
 // @retail 0x2e0f80
 void s_havok_sweep_axis::havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
 	unsigned short *first_slot, unsigned short *second_slot)

@@ -320,7 +320,7 @@ bool mp_pause_game_can_change_teams()
 	return result;
 }
 
-/* Checks the session's rules again in case they changed while the menu was open. */
+/* Opens Change Teams if the session still allows switching. The rules can change while the menu is open. */
 // @retail 0x232bb4
 void mp_pause_game_list_choose_change_teams(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -352,7 +352,8 @@ void mp_pause_game_list_choose_squad_privacy(c_ui_screen *screen, s_controller_r
 	parameters.load(&parameters);
 }
 
-/* Only players on the party leader's machine can end a game, and matchmaking never offers this choice. */
+/* Asks the player to confirm ending the game and closes the pause menu.
+   Only players on the party leader's machine get this choice, and only outside matchmaking. */
 // @retail 0x232c4d
 void mp_pause_game_list_choose_end_game(c_ui_screen *screen, s_controller_reference **controller)
 {

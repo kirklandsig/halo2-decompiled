@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Sets the order of the passes that draw a view, including lights, object shadows, sky, weather,
    lens flares, small placed models and the screen transition. Helpers choose detail levels and fades
-   and unpack colors, directions and vertex formats. */
+   and unpack colors, directions and vertex formats. Start at render_view_passes, near the end. */
 
 #include "render_modes_storage.h"
 #include "tag_groups.h"
@@ -523,8 +523,8 @@ bool split_screen_has_full_detail()
 }
 #endif
 
-// Two to four views reduce detail and disable shadows, glow, placements and the two extra passes
-// around the lights.
+// Sets the level of detail and enables or disables drawing passes according to the number of views.
+// Split screen reduces detail and disables shadows, glow, placements and the extra passes before and after lights.
 // @retail 0x2c490
 void render_set_split_screen_detail(long view_count)
 {
@@ -4160,8 +4160,8 @@ struct s_shadow_object
 #define g_shadow_light (*(s_light_source_frame *)g_light_frame_storage.data)
 #define g_shadow_light_definition (*(s_light_settings *)g_light_definition_storage.data)
 
-// Only root objects cast shadows here. Creatures use a ground quad and always return false.
-// Other shadows project along the cached shadow direction if opacity times input_alpha times shadow_intensity exceeds 0.09.
+// Draws the shadow of a root object. Creatures use a ground quad and always return false.
+// Other shadows project along the cached shadow direction if the scaled opacity exceeds k_least_shadow_opacity.
 // A visible projection box then gives a true result even if no shadow passes run.
 // @retail 0x32350
 bool __stdcall object_shadow_render(long index, real input_alpha)

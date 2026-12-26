@@ -74,7 +74,7 @@ void __stdcall actor_behavior_retreat_group_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->threat_prop_ref_index = NONE;
 }
 
-// All children of this group share the retreat stance.
+// Keeps the actor in the retreat stance and chooses a child behavior by priority.
 // @retail 0x1b57c0
 short __stdcall actor_behavior_retreat_group_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

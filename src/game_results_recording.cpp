@@ -266,7 +266,7 @@ void game_results_add_medal(long player_index, long medal_index, long delta)
 	}
 }
 
-// Wrap to the oldest event when the buffer fills.
+// Adds an event to the results, overwriting the oldest event when the buffer is full.
 // @retail 0x197120
 void game_results_append_event(const s_game_results_event_words *sample)
 {
@@ -278,8 +278,9 @@ void game_results_append_event(const s_game_results_event_words *sample)
 	}
 }
 
-// Store the player slots in the event, but use the full player indices to find both positions.
-// Each position can come from the current or previous unit. Skip the kill if either lookup fails.
+// Records a kill with the killer, victim, both positions, damage category and time.
+// Stores player slots but uses full player indices to find each player's current or previous unit.
+// Skips the kill if either position is unavailable.
 // @retail 0x197160
 void game_results_record_kill(long killer_index, long victim_index, byte damage_code)
 {

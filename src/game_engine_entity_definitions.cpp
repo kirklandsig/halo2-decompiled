@@ -390,7 +390,8 @@ bool c_slayer_globals_entity_definition::write_update(long is_creation, long req
 		(s_game_engine_globals_update const *)state, (s_bitstream *)output_stream);
 }
 
-// An empty update or an invalid team mapping fails. flags receives the fields read in either case.
+// Reads a Slayer match update. An empty update or an invalid team mapping fails.
+// flags receives the fields read even on failure.
 // @retail 0x9a230
 bool c_slayer_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -1003,7 +1004,8 @@ long c_game_engine_statborg_entity_definition::get_state_size()
 	return sizeof(s_statborg_data);
 }
 
-// A fixed creation weight leaves relevance at -1.
+// Writes a description of the score entity's creation and its relevance. A fixed creation weight leaves
+// relevance at -1.
 // @retail 0x9b960
 void c_game_engine_statborg_entity_definition::describe_creation(s_creation_request *request, long observers,
 	long size, char *buffer)
@@ -1027,8 +1029,8 @@ void c_game_engine_statborg_entity_definition::describe_update(long request, dwo
 	string_format_bounded(buffer, size, "statborg update: relevance=%5.3f:period=%d", relevance, period_ms);
 }
 
-// The estimate starts in bits but compares that count with a row size in bytes.
-// Any requested row therefore lowers it from 24 to 18.
+// Estimates the minimum size of a score update. It compares the number of flag bits with the size of
+// a row in bytes, so requesting any row lowers the estimate.
 // @retail 0x9b9d0
 void c_game_engine_statborg_entity_definition::estimate_update_bits(long entity, dword *flags, long *bits)
 {
@@ -1056,7 +1058,7 @@ bool c_game_engine_statborg_entity_definition::initialize_state(long creation_si
 	return true;
 }
 
-// Replace the requested row mask with the rows that changed.
+// Copies the requested player and team score rows into the update and leaves only changed rows in the mask.
 // @retail 0x9bb70
 bool c_game_engine_statborg_entity_definition::build_update(s_entity_slot *entity, long flags_address,
 	long state_size, void *state)
@@ -1102,7 +1104,7 @@ bool c_game_engine_statborg_entity_definition::apply_update(s_entity_slot *entit
 	return result;
 }
 
-// Ignore removal of a score entity that has already been replaced.
+// Forgets the score entity if it is still the one registered for the match.
 // @retail 0x9bad0
 bool c_game_engine_statborg_entity_definition::remove_entity(s_entity_slot *entity)
 {
@@ -1209,7 +1211,7 @@ bool c_game_engine_statborg_entity_definition::read_update(long is_creation, dwo
 
 /* Most callbacks run only when the active engine's simulation entity type matches this definition. */
 
-// A stale definition cannot initialize a different game mode.
+// Fills in the initial state of the match if this definition belongs to the active game mode.
 // @retail 0xa45e0
 bool c_game_engine_entity_definition::initialize_state(long creation_size, long creation,
 	long state_size, void *state)
@@ -1227,7 +1229,8 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 	return peer_dispatch_done;
 }
 
-// The engine replaces the request mask with the fields that changed.
+// Copies the requested fields of the match into the update. The engine replaces the request mask
+// with the flags of the fields that changed.
 // @retail 0xa4650
 bool c_game_engine_entity_definition::build_update(s_entity_slot *entity, long flags_address,
 	long state_size, void *state)
@@ -1296,6 +1299,7 @@ bool c_game_engine_entity_definition::is_valid(s_entity_slot *entity)
 	return result;
 }
 
+// Writes a description of the creation of the match entity, including its relevance.
 // A fixed creation weight leaves relevance at -1.
 // @retail 0xa4800
 void c_game_engine_entity_definition::describe_creation(s_creation_request *request, long observers,
@@ -1309,8 +1313,8 @@ void c_game_engine_entity_definition::describe_creation(s_creation_request *requ
 	string_format_bounded(buffer, size, "game engine global creation: relevance=%5.3f", relevance);
 }
 
-// Check the type stored in the received entity before replacing the current match entity.
-// Creation can carry an initial set of fields.
+// Registers the received entity for the match and applies any initial fields that came with it.
+// The type stored in the entity must be the one the active game mode uses.
 // @retail 0xa4880
 bool c_game_engine_entity_definition::apply_creation(s_entity_slot *entity, long creation_size, long creation,
 	long flags, long state_size, long state)
@@ -1336,7 +1340,7 @@ bool c_game_engine_entity_definition::apply_creation(s_entity_slot *entity, long
 	return result;
 }
 
-// An old removal must leave the replacement entity in place.
+// Forgets the match entity if it is still the one registered for the match.
 // @retail 0xa4910
 bool c_game_engine_entity_definition::remove_entity(s_entity_slot *entity)
 {

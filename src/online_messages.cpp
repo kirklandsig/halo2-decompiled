@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The inbox lists summaries before fetching text or voice attachments. Outgoing messages
-   can carry friend requests and invitations to games or clans. */
+/* Lists, reads and deletes online messages for the inbox. Sends plain messages, friend requests and
+   invitations to games or clans. Start at online_messages_enumerate for the inbox and at
+   online_message_send_to_users or online_message_send_to_gamertag at the end for sending. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -53,7 +54,7 @@ void __stdcall online_messages_enumerate(DWORD controller_index, s_online_messag
 	}
 }
 
-// The selection mode determines which messages qualify.
+// Tells whether the user has a message from the sender that qualifies for the selected player's menu.
 // Friends excludes clan invitations, Clan excludes friend requests, and Recent Players and Postgame
 // require a game invitation. The default mode excludes both friend requests and clan invitations.
 // @retail 0x8e7e0
@@ -80,7 +81,7 @@ bool online_messages_find_from(const XUID *sender, DWORD controller_index, long 
 	return found;
 }
 
-// Unlike the broader search above, this one requires a friend request.
+// Tells whether the user has received a friend request from the sender.
 // @retail 0x8e890
 bool online_messages_has_friend_request_from(const XUID *sender, DWORD controller_index)
 {
@@ -201,7 +202,8 @@ long online_message_download_attachment(long details_task_index, long property, 
 	return task_index;
 }
 
-// Leave the attachment and both byte counts empty until the download finishes.
+// Gets the downloaded attachment, the number of bytes received and the total size in bytes.
+// Leaves the attachment and both counts empty until the download finishes.
 // @retail 0x8eb50
 bool online_message_download_get_results(long task_index, DWORD *received_size, BYTE **attachment, DWORD *total_size)
 {
@@ -248,8 +250,8 @@ void online_message_block_set_text(s_online_message_block *block, const wchar_t 
 	block_text[k_online_message_text_length - 1] = 0;
 }
 
-// The block borrows the recording's address. The size is in bytes and the duration in milliseconds.
-// A recording that exactly fills the buffer is already too large. Oversized recordings leave the previous one in place.
+// Attaches a voice recording to the draft without copying it. The size is in bytes and the duration
+// in milliseconds. A recording that fills or exceeds the buffer leaves the previous one in place.
 // @retail 0x8ef60
 void online_message_block_set_voice(s_online_message_block *block, long voice_size, long voice_recording,
 	long voice_duration)
@@ -324,7 +326,8 @@ bool online_message_property_size_valid(long property, DWORD size)
 	return valid;
 }
 
-// An unknown property or a wrong size fails the draft. The return value of XOnlineMessageSetProperty is ignored.
+// Sets a property of the outgoing message. An unknown property or a wrong size fails the draft.
+// Ignores the return value of XOnlineMessageSetProperty.
 // @retail 0x8f4b0
 void online_message_block_set_property(s_online_message_block *block, long property, const void *contents, DWORD size)
 {
@@ -394,7 +397,7 @@ static inline s_player_slot_view *message_player_slots(void)
 	return (s_player_slot_view *)g_player_slots;
 }
 
-// Only a clan invitation needs a context ID. It identifies the sender's clan.
+// Gets the message's context ID, which identifies the sender's clan for a clan invitation and is zero otherwise.
 // @retail 0x8f390
 ULONGLONG online_message_block_get_context(long controller_index, s_online_message_block *block)
 {
@@ -412,6 +415,7 @@ ULONGLONG online_message_block_get_context(long controller_index, s_online_messa
 	return context;
 }
 
+// Creates the message on the online service with the draft's type, content flags and property count.
 // A failed creation leaves the draft in its old state, so the caller skips the send.
 // @retail 0x8f070
 void online_message_block_create(s_online_message_block *block, long controller_index)
@@ -693,7 +697,7 @@ HRESULT online_message_block_send_game_invite(long controller_index, s_session_i
 	return E_FAIL;
 }
 
-// A plain message starts transferring immediately, before the wait screen opens.
+// Sends a plain message to one or more users. Starts the transfer before the wait screen opens.
 // @retail 0x8f8b0
 HRESULT online_message_block_send_message(long controller_index, s_online_message_block *block, const XUID *recipients,
 	long recipient_count)
@@ -721,8 +725,8 @@ HRESULT online_message_block_send_message(long controller_index, s_online_messag
 	return result;
 }
 
-// The wait screen calls this on every update. Leave the draft with it while the task runs.
-// Once the wait ends, free the draft and invalidate cached clan details for a clan invitation, even on failure.
+// The wait screen polls the send task here and frees the draft when the wait ends.
+// A clan invitation invalidates the cached clan details even if the send fails.
 // @retail 0x8f960
 void __stdcall online_message_block_send_finished(c_online_task_screen *screen)
 {
@@ -810,7 +814,7 @@ long online_message_send_to_gamertag(s_online_message_block *block, long control
 	return task_index;
 }
 
-/* Friend requests and clan invitations use only the first recipient.
+/* Sends the draft to the specified users. Friend requests and clan invitations use only the first recipient.
    A plain message needs text or a voice recording. Returns the task index and leaves the block for
    the task screen to free. If no task starts, frees the block immediately and returns NONE. */
 // @retail 0x8eff0

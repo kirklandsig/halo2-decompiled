@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// The page cache weighs the age of a span against the number of pages in that span.
+// One way the page cache allocator chooses between two spans for a new block.
+// It weighs the age of each span against its number of pages.
 
 #include "layout_checks.h"
 #include "physical_memory.h"

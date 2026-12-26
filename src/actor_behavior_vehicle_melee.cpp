@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// The Sentinel's replacement for ordinary melee. It approaches a vehicle or rider from above
-// and can request another strike each time its animation permits.
+// A flying actor attacks a vehicle or rider from above in place of ordinary melee.
+// It can request another strike each time its animation permits.
 
 #include "collision_flags.h"
 #include "unit_request_dispatch.h"
@@ -137,9 +137,9 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 	return result;
 }
 
-// Requires the same target and both markers. A blocking animation postpones the vehicle and limit checks.
-// Pursuit range and approach time apply only before the attack starts. The attack has a four-second limit.
-// Ending rules out vehicle melee for the rest of this decision. The volatile read matches the original's code.
+// Decides whether to continue vehicle melee against the same target. Both markers must still be present.
+// A blocking animation postpones the vehicle and limit checks. Ending rules out vehicle melee for the rest
+// of this decision. The volatile read matches the original's code.
 // @retail 0x1c04f0
 short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

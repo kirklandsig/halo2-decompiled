@@ -1,6 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 // Each matchmaking hopper defines who can play together, when a match can start and which maps
 // and game variants the host can choose. The game caches the downloaded list or builds one from presets.
+// Start at matchmaking_hopper_file_received and matchmaking_hopper_file_set_defaults, at the end.
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -45,7 +46,8 @@ s_pending_request g_matchmaking_hopper_request =
 };
 s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
-// Hoppers for players set limits for the whole game, hoppers for teams set them per team.
+// Gets the minimum number of players needed to start a game. For teams it multiplies the minimum
+// team size by the number of teams.
 // @retail 0x001932c0
 long matchmaking_hopper_get_minimum_players(s_matchmaking_hopper *hopper)
 {
@@ -243,7 +245,8 @@ bool matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper)
 		hopper->type == _matchmaking_hopper_type_teams_party_of_team;
 }
 
-// Walk down from this player's level. Stop when the next lower level excludes them.
+// Finds the lowest level that can play with this player. The search stops at the first lower level
+// whose upper limit excludes the player.
 // @retail 0x1931a0
 long matchmaking_hopper_lowest_matched_level(long level, s_matchmaking_hopper *hopper)
 {
@@ -337,7 +340,8 @@ bool matchmaking_is_available(void)
 	return matchmaking_hoppers_available();
 }
 
-/* Time in the queue counts too. The optional progress value runs from zero to one. */
+/* Checks whether the hopper list is downloading, including time in the queue.
+   The optional progress value runs from zero to one. */
 // @retail 0x193f70
 bool matchmaking_hopper_file_is_downloading(real *progress)
 {
@@ -765,9 +769,8 @@ enum
 	k_default_hopper_flag_score = 5
 };
 
-// Chooses the maps and rules of the hopper in a slot by a list of weighted combinations. The built-in hoppers fill
-// slots 0 to 6 only; the lists for slots 11 to 15 stay unused. A slot without a list gets one game of capture the
-// flag.
+// Builds the weighted list of maps and game variants for a built-in hopper.
+// Some slots have lists but no built-in hopper. A slot without a list gets one game of capture the flag.
 // @retail 0x193010
 void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block, long slot)
 {
@@ -897,8 +900,8 @@ static inline short pending_request_last_result(s_pending_request const *request
 	return request->last_result;
 }
 
-/* The compressed list follows the header. The game checks the expected size before borrowing
-   space to unpack and save it. */
+/* Unpacks the downloaded hopper list and saves it in the cache.
+   The game checks the expected unpacked size before borrowing space from the texture cache. */
 // @retail 0x194260
 bool __stdcall matchmaking_hopper_file_received(s_pending_request *request)
 {

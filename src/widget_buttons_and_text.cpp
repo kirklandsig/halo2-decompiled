@@ -115,8 +115,9 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* Applying the style clears the text and copies an uninitialized layer to the widget, as in the original.
-   The title and subtitle builders restore their text and set the layer afterwards. */
+/* Sets the appearance and bounds of a text widget. Applying the style clears the text and copies
+   an uninitialized layer to the widget, as in the original. The title and subtitle builders restore
+   their text and set the layer afterwards. */
 // @retail 0x2538a6
 void widget_text_set_style(c_label_widget_base *widget, short animation_index, short font, short flags,
 	color4f const *color, s_widget_bounds const *bounds)
@@ -422,8 +423,8 @@ long c_menu_push_button::get_image_frame()
 	return 0;
 }
 
-/* A missing character keeps the old text in place. If the font itself is unavailable,
-   the readiness check succeeds without examining the characters. */
+/* Sets the widget's text when the font cache has the characters ready. Until then the old text stays.
+   If the font itself is unavailable, the readiness check succeeds without examining the characters. */
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
@@ -452,7 +453,7 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 	return result;
 }
 
-/* Treats the selected entry in the screen's value block as a string handle.
+/* Sets the label's text from the string handle in the selected entry of the screen's value block.
    A missing entry or a handle of NONE leaves the label unchanged. */
 // @retail 0x253c3a
 void widget_text_show_block_string(long block_index, long string_index, c_label_widget_base *widget)

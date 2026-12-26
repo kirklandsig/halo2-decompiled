@@ -10,8 +10,9 @@
 #include "interface_bitmap_quad.h"
 #include "new_hud_state_and_layouts.h"
 
-// The first pass counts icons with the required sequences. The border uses that count even
-// if the second pass cannot find a bitmap. Each icon sent to the renderer takes a position.
+// Draws the marker's icons and returns the number eligible for drawing so the border can fit them.
+// The count includes icons with the required sequences even if the second pass cannot find a bitmap.
+// Only icons sent to the renderer take a position.
 // @retail 0x24ecae
 long __stdcall hud_marker_draw_icons(s_marker_list const *list, s_hud_marker_icon_placement const *placement,
 	real pointer_height)

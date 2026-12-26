@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The game attaches objects to the Havok world through physics components. These routines manage
-   the world's resources, pass motion and contacts between bodies and objects, and make room
-   when the simulation runs short of memory or reaches its body limit. */
+   world resources, motion, contacts and island activity, make room for new bodies and report resource use.
+   Start at havok_objects_rebuild for object attachment or havok_enforce_entity_limit for eviction. */
 
 #include "havok_floating_point.h"
 #include "object_kinds.h"
@@ -346,7 +346,8 @@ void havok_component_mark_islands_cluster_entered(long component_index)
 	}
 }
 
-// An object deactivated by the cluster check sets bit 1. An island can record both changes in one tick.
+// Marks each of the object's islands when the cluster check deactivates the object.
+// An island can record both activation and deactivation in one tick.
 // @retail 0x1c5040
 void havok_component_mark_islands_cluster_exited(long component_index)
 {
@@ -584,9 +585,9 @@ void havok_bsp_remove_body(void)
 	havok_recover_pending_islands();
 }
 
-// An object needs a root in a cluster and must be clear of the deletion flag (0x10).
-// Eligible objects count toward the limit even while component creation is disabled.
-// Detach any existing component first.
+// Builds a physics component for an eligible object and adds it to the world if the object is active.
+// The object's root must be in a cluster and the object must be clear of the deletion flag.
+// The caller detaches any old component first. Eligible objects count even when component creation is disabled.
 // @retail 0x1c35f0
 void __stdcall havok_object_attach(long object_index)
 {
@@ -765,9 +766,9 @@ void havok_deactivate_sleeping_islands(void)
 	}
 }
 
-// The caller must first dispose of the old components.
-// Clear every old index before assigning new components. Once the bodies are in place,
-// put resting islands to sleep and record the tick for the collision damage check.
+// Rebuilds the objects' physics components after the caller disposes of the old ones.
+// Clears every old index before assigning new components, then puts resting islands to sleep
+// and records the tick for the collision damage check.
 // @retail 0x1c2a10
 void havok_objects_rebuild(void)
 {
@@ -943,10 +944,9 @@ struct s_havok_eviction_search
 	long island_index;
 };
 
-// Cleared slots count until the constraint list is compacted. The longest list wins, with ties
-// going to the first eligible entity found. The inactive pass starts with the fixed island.
-// Client copies are rebuilt with fixed motion. Other objects lose their component and
-// receive a deletion request.
+// Evicts the object belonging to the first eligible entity with the longest constraint list.
+// Cleared slots count until compaction. The inactive pass starts with the fixed island.
+// Client copies are rebuilt with fixed motion. Other objects lose their component and receive a deletion request.
 // @retail 0x1c4040
 bool havok_evict_object(long attempt, bool search_active_islands, bool any_object, bool include_client_copies, long excluded_component_index)
 {
@@ -1272,9 +1272,9 @@ PRIVATE __forceinline hkBool contact_metadata_flag(s_shape_material const *mater
  return result;
 }
 
-// When the first body's root is the fixed BSP body, material flag bit 0 excludes the second body's convex child.
-// A key of NONE selects the second body's own shape. All other decisions use the
-// collision group keys of the two root bodies.
+// Decides whether the first body can collide with the selected shape of the second body.
+// A key of NONE selects the second body's own shape. A material flag can exclude a convex shape
+// from contact with the fixed BSP body. Otherwise the two root bodies' collision group keys decide.
 // @retail 0x1c32d0
 hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view const *a, s_contact_body_view const *b,
  c_contact_shape_container *container, long key)
@@ -1344,9 +1344,8 @@ PRIVATE inline void contact_motion_vector(vector3f *out, hkVector4 const *value)
  contact_vector_set(out, (*value)(0), (*value)(1), (*value)(2));
 }
 
-// Both the hit object and its root need components. The push is a change in velocity.
-// A node on the root can select one body.
-// Otherwise the loop visits every body. It skips fixed and keyframed bodies in either case.
+// Applies a hit's velocity change and spin to the root object's bodies, skipping fixed and keyframed bodies.
+// Both objects need components. A node on the root can select one body instead of all of them.
 // Only a hit that reaches the main body returns true and supplies the owner and both velocities.
 // @retail 0x1c4c50
 bool __stdcall havok_object_apply_impulse(long object_index, long node_index, point3f const *point,

@@ -42,7 +42,7 @@ CHECK_OFFSET(s_blocker_leap_slot, blocker_index, 0x10);
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index);
 void __stdcall actor_behavior_blocker_leap_control(long actor_index, s_slot *slot);
 
-// A nearby biped tests whether it can reach the landing point.
+// Gives the leap high priority if a nearby biped can reach the landing point in a test jump.
 // The test starts at the actor's height, one bounding radius in the negative x direction
 // from the landing point. It does not use the actor's actual horizontal position.
 // @retail 0x1be4b0
@@ -84,9 +84,9 @@ done:
 	return result;
 }
 
-// Requires a target and a saved blocker. Until a jump request succeeds, the blocker's speed must be below 0.1.
-// Once the actor has been seen airborne, the blocker no longer has to hide the target. After landing
-// recovery the actor requests a flinch facing the target if possible and the behavior ends.
+// Decides whether to continue the leap through landing recovery. The actor needs a target and a saved blocker,
+// which must stay nearly still until the jump request succeeds and hide the target until the actor is seen
+// airborne. After recovery the actor requests a flinch facing the target if possible and the behavior ends.
 // @retail 0x1be6e0
 short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -119,8 +119,9 @@ short __stdcall actor_behavior_blocker_leap_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Uses the nearest upward-facing leap marker, allowing the character's radius at both ends if the span is long enough.
-// Falls back to the top of the bounding sphere if no marker qualifies. Always returns true.
+// Chooses a landing point on the object from the nearest upward-facing leap marker. A long enough span
+// leaves room for the character's radius at both ends. Without a suitable marker the landing point is
+// the top of the bounding sphere. Always returns true.
 // @retail 0x1be410
 bool actor_find_leap_point(point3f *point, long actor_index, long object_index)
 {

@@ -6,10 +6,8 @@
 #include "path_ground_point.h"
 #include "vocalization_selection.h"
 
-/* Uses the low byte of the ground contact's BSP key to select the object's node unless the key is NONE.
-   Stores the point
-   relative to that node if the binding and conversion succeed, otherwise in world space. Always
-   returns true. */
+/* Makes a path point from a ground contact, relative to the object's node if possible, otherwise in
+   world space. The low byte of the BSP key selects the node unless the key is NONE. Always returns true. */
 // @retail 0x210420
 bool path_point_from_ground_contact(point3f const *point, long object_index, long bsp_key, s_path_node_position *node_point)
 {

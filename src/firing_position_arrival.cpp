@@ -36,8 +36,8 @@ bool firing_position_get_perch_target(s_reference reference, point3f *point, vec
 	return result;
 }
 
-// Returns false only if the firing position is missing. If its node is unavailable, the point keeps
-// its stored coordinates. The optional alignment direction is world up.
+// Gives the landing point in world coordinates and, if requested, world up for alignment.
+// Keeps the stored coordinates if the node is unavailable. Returns false only if the firing position is missing.
 // @retail 0x262af0
 bool firing_position_get_landing_target(s_reference reference, point3f *point, vector3f *alignment_direction)
 {

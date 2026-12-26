@@ -70,8 +70,9 @@ long sound_gain_to_decibels(real gain)
 // The lower bound is on the left of the first comparison to match the original's code.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
-// Both endpoints are in decibels. Only the decibel curve blends them directly, without clamping.
-// The other curves blend linear gains. An unrecognized curve returns the end level.
+// Blends from lower to upper, both in decibels, as progress goes from 0 to 1.
+// Only the decibel curve blends them directly, without clamping. The other curves blend linear gains.
+// An unrecognized curve returns the end level.
 // @retail 0x219650
 long sound_interpolate_gain(long curve, real lower, real upper, real progress)
 {

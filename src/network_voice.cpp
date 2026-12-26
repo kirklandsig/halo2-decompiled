@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Voice chat and voice mail share the voice engine. Chat routes packets between machines in a session
    and plays each talker through headsets or speakers. Nearby voices can sound as if they come from
-   the talker's position. */
+   the talker's position. Start at voice_run_frame, near the end. */
 
 #include "data_array.h"
 #include "base_definitions.h"
@@ -214,8 +214,8 @@ void voice_xhv_reset_port_modes(c_voice_xhv *xhv)
 	}
 }
 
-// Requires g_sound_effects_image. Returns false without its description.
-// Only full chat reserves remote talkers and compressed buffers.
+// Fills in the parameters for creating the voice engine. Requires g_sound_effects_image
+// and returns false without its description. Only full chat reserves remote talkers and compressed buffers.
 // @retail 0x55780
 bool voice_xhv_get_runtime_parameters(XHV_RUNTIME_PARAMS *parameters, c_voice_xhv *xhv)
 {
@@ -431,8 +431,8 @@ bool voice_xhv_set_remote_talker(c_voice_xhv *xhv, long player_index, bool regis
 	return result;
 }
 
-// A forced message can play without a headset. Keep the same header tests as
-// voice_data_is_wave inline here for the original compiler.
+// Plays a sound file on a port in voice mail mode. A forced message can play without a headset.
+// Keep the same header tests as voice_data_is_wave inline here for the original compiler.
 // @retail 0x554c0
 void voice_xhv_play_voice_mail(DWORD port, c_voice_xhv *controller, const long *wave_file, long size, bool force)
 {
@@ -453,8 +453,8 @@ void voice_xhv_play_voice_mail(DWORD port, c_voice_xhv *controller, const long *
 	}
 }
 
+// Starts recording voice mail on a port in voice mail mode with a headset present.
 // Clears the buffer and both outputs even if recording cannot start.
-// Recording requires voice mail mode and a headset.
 // The recording callback writes the final size and duration through the supplied pointers.
 // @retail 0x55520
 void voice_xhv_record_voice_mail(DWORD port, c_voice_xhv *xhv, DWORD maximum_time, BYTE *buffer,
@@ -776,7 +776,7 @@ inline bool voice_player_has_disabled_voice(long player_index)
 	return result;
 }
 
-// The account restriction is independent of the player's voice setting.
+// Tells if the player's account forbids voice, independently of the player's voice setting.
 // @retail 0x53bb0
 bool voice_player_is_restricted(long player_index)
 {
@@ -908,6 +908,7 @@ void *voice_get_players(void)
 
 c_memory_source *g_voice_menu_pool_memory_source = (c_memory_source *)&g_texture_cache_memory_source;
 
+// Allocates memory from the menu pool when use_pool2 is set and from the regular voice pool otherwise.
 // Voice mail in the online menu borrows memory from the texture cache.
 // A request for zero bytes gets a small block. The attributes are ignored.
 // @retail 0x53290
@@ -1047,8 +1048,8 @@ void voice_reset_talkers(void)
 	memset(g_voice_globals.player_voice_flags, 0, sizeof(g_voice_globals.player_voice_flags));
 }
 
-// Talking requires a headset, voice turned on and permission from any online account.
-// System link skips the account check.
+// Tells if the user of a controller can talk. Talking requires a headset, voice turned on
+// and permission from any online account. System link skips the account check.
 // @retail 0x536b0
 bool voice_port_can_talk(long port)
 {
@@ -1831,7 +1832,8 @@ void voice_reset_globals(void)
 	g_voice_globals.initialized = true;
 }
 
-// If the next entry would fill the queue, discard the backlog before adding it.
+// Queues a voice packet and its route on an active channel.
+// If the new entry would fill the queue, the channel discards its backlog first.
 // @retail 0x55b40
 void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *route,
 	const void *data, long size, const bool *talks_by_radio)
@@ -1864,7 +1866,7 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_route *rou
 	}
 }
 
-// Each queue entry must contain one fixed-size block of compressed voice.
+// Adds a block of compressed voice to a player's channel. Ignores blocks of the wrong size.
 // @retail 0x56130
 void voice_channels_add_packet(s_voice_channels *channels, long channel_index, const s_voice_route *route,
 	const void *data, long size, const bool *talks_by_radio)
@@ -1955,6 +1957,7 @@ bool voice_member_has_channel(long member_index)
 	return result;
 }
 
+// Tells if this machine sends voice directly to a member.
 // The relay treats every member as a target. Other machines check their local players' routes.
 // @retail 0x54890
 bool voice_member_is_route_target(long member)
@@ -1992,8 +1995,8 @@ done:
 	return result;
 }
 
-// Read both halves of the remote player's published voice state before deciding
-// whether to register the player as a talker.
+// Copies the remote player's published mute mask and voice flags and updates the player's
+// registration with the voice engine according to whether the player can talk.
 // @retail 0x54410
 void voice_update_remote_talker(long player)
 {
@@ -2209,6 +2212,7 @@ bool voice_player_is_alive(long player_index)
 	return result;
 }
 
+// Returns the mask of players who can hear a player in a running game.
 // Dead players talk to other dead players on their side. Live players reach nearby and radio listeners.
 // The recipient masks come from the global settings.
 // @retail 0x56bd0
@@ -2239,8 +2243,9 @@ long voice_player_settings_get_game_recipients(s_voice_player_settings *settings
 	return result;
 }
 
-// Use game rules only while the game loop and simulation run. A team match splits
-// lobby chat by team while starting or not running. After the match everyone shares one lobby.
+// Sets the voice mode from the session state. Game chat requires both the game loop and the simulation to run.
+// A team match splits lobby chat by team while starting or not running.
+// After the match everyone shares one lobby.
 // @retail 0x544e0
 void voice_update_mode(void)
 {
@@ -2287,7 +2292,7 @@ void voice_update_mode(void)
 	}
 }
 
-// Only a team lobby requires both players to have the same assigned team.
+// Tells if the lobby lets one player hear another. Only a team lobby requires the same assigned team.
 // @retail 0x57b60
 long voice_lobby_allows_talker(long listener, long talker)
 {
@@ -2434,8 +2439,9 @@ static __forceinline long voice_session_get_relay_member(c_network_game_session 
 }
 #pragma inline_depth(255)
 
-// The host looks for a peer that can reach every member and meets both bandwidth limits.
-// Strict NAT rules a peer out. The highest upload rate wins. In the lobby the host is the fallback.
+// Selects the voice relay on the host and uses the host's choice on other machines.
+// The host picks the peer with the highest upload rate that reaches every member, meets both bandwidth
+// limits and has no strict NAT. In the lobby the host is the fallback.
 // @retail 0x53e30
 void voice_choose_relay_member(void)
 {
@@ -2585,8 +2591,9 @@ static __forceinline long voice_route_drop_if_muted(long talker, long playback)
 	return playback;
 }
 
-// Either player can mute the conversation. Otherwise the route and controller choose
-// between a headset, an even speaker mix and a voice at the talker's position.
+// Chooses how a listener hears a talker from the voice route and the controller's output setting.
+// Either player can mute the conversation. Otherwise the voice plays on the headset, evenly on the
+// speakers or from the talker's position.
 // @retail 0x57d60
 long voice_route_apply_port_state(long route, long listener, long talker)
 {
@@ -2750,7 +2757,8 @@ static __forceinline long voice_proximity_object(long player_index)
 	return object_index;
 }
 
-// Nearby chat reaches a little beyond the motion sensor range of each local player.
+// Finds the remote players within range of each local player for nearby chat. The range extends a little
+// beyond that of the motion sensor.
 // The two position calls stay out of line to match the original's code.
 // @retail 0x57080
 void __stdcall voice_player_settings_update_proximity(s_voice_player_masks *table)
@@ -2852,8 +2860,9 @@ long __stdcall voice_write_packet(long member_index, byte *output, long capacity
 	return result;
 }
 
-// Direct routes favor party members in a match. A reachable relay takes the last slot if needed, or everything
-// under a restriction (e_voice_routing_restriction).
+// Chooses which members receive voice directly and which receive it through the relay. Direct routes favor
+// party members in a match. A reachable relay takes the last slot if needed, or everything under a routing
+// restriction.
 // @retail 0x565c0
 void __stdcall voice_routing_build_route(s_voice_routing *routing, dword remaining, s_voice_route *output)
 {
@@ -3307,7 +3316,8 @@ void voice_player_settings_update(s_voice_player_settings *settings)
 	}
 }
 
-// Service the engine even in mail mode. Full chat also refreshes the roster and routes.
+// Runs voice chat for a frame, updating the mode, talkers, relay and routes. In mail mode it still
+// services the voice engine.
 // @retail 0x53610
 void voice_run_frame(void)
 {
@@ -3441,8 +3451,9 @@ long __stdcall voice_channel_read_entries(s_voice_channel *channel,
 	return consumed;
 }
 
-// Only the selected relay accepts packets with destination masks.
-// The game reads each channel header before checking the space for its entries.
+// Reads an incoming voice packet one talker's channel at a time for playback or forwarding.
+// Only the selected relay accepts packets with destination masks. The game reads each channel header
+// before checking the space for its entries.
 // @retail 0x564c0
 void voice_channels_read_packet(s_voice_channels *channels, byte *packet, long size)
 {

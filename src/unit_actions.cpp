@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* What a unit does when it gets a request: the handlers of the request types in
-   g_unit_request_definition_table (src/unit_request_dispatch.cpp). They reload, switch, drop and trade
+/* What a unit does when it gets a request. Start at unit_request_dispatch in src/unit_request_dispatch.cpp,
+   which picks a handler from g_unit_request_definition_table. The handlers reload, switch, drop and trade
    weapons, throw grenades, strike in melee, get in and out of vehicles, and make bipeds climb, take cover,
-   fly and leap. */
+   fly and leap. Also handles animation events, the end of an action and first-person weapon animations. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -249,7 +249,8 @@ void unit_action_interrupt(long unit_index, long request_type)
 	actions->active[request_type >> (long)k_unit_request_word_shift] &= ~(1 << (request_type & k_unit_request_bit_mask));
 }
 
-// Landing attacks and flurries cause area damage except on distributed clients. A melee request ends on its last blow.
+// Handles the blows in a unit's attack animations. Landing attacks and flurries cause area damage except
+// on distributed clients. A melee request ends on its last blow.
 // @retail 0xe6a20
 void unit_action_on_animation_event(long unit_index, long animation_name, long passed_events, long remaining_events)
 {
@@ -491,7 +492,8 @@ void unit_action_reset(long unit_index)
 	actions->pose_mode = _unit_pose_none;
 }
 
-// A caller that can change modes may fall back to the default mode after a script.
+// Tells whether the unit has the requested animation in its current mode. With use_default_mode supplied,
+// it also checks the default mode after a script and tells the caller if the animation was found there.
 // @retail 0xe7020
 bool unit_action_animation_has_requested(long unit_index, bool *use_default_mode, long animation_name)
 {
@@ -583,7 +585,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 	return result;
 }
 
-// Both hands can reload either magazine of the weapon they hold.
+// Starts a reload of the requested magazine of the weapon in either hand.
 // @retail 0xe7280
 bool __stdcall unit_action_weapon_reload(long unit_index, s_unit_request *request)
 {
@@ -659,7 +661,7 @@ void __stdcall unit_action_weapon_reload_interrupted(long unit_index, long reque
 		weapon_finish_late_reloads(weapon_index);
 }
 
-// Selects the channel, blend time and animation for a weapon request.
+// Plays the requested weapon animation on the unit that holds the weapon.
 // @retail 0xe7440
 bool __stdcall unit_action_play_weapon_animation(long unit_index, s_unit_request *request)
 {
@@ -833,8 +835,8 @@ PRIVATE __forceinline s_unit_seat_definition *unit_action_seat_get(s_unit_record
 	return VEHICLE_SEAT_AT(parent_definition, unit->parent_seat_index);
 }
 
-// A client asks the host to release the grenade and discards its local copy, even on cancellation.
-// Elsewhere the grenade is thrown, attached to a boarding marker or discarded.
+// Releases the held grenade by throwing it, attaching it to a boarding seat's marker or discarding it.
+// For a local unit on a client, asks the host to release it and discards the local copy, even on cancellation.
 // @retail 0xe7900
 void __stdcall unit_action_release_grenade(long unit_index, bool interrupted, point3f const *origin_override,
 	vector3f const *direction_override)
@@ -1020,9 +1022,9 @@ PRIVATE inline s_unit_action_grenade *unit_action_grenade_get(s_unit_record *uni
 		&globals->action_grenades[unit->current_grenade_index] : NULL;
 }
 
-/* Only bipeds with grenades can throw. A weapon can block the throw. Boarding seats need a valid marker.
-   Immediate throws bypass animation, ride acceleration and active throw checks and return false even on
-   release. Both paths request a drop of the second weapon. */
+/* Starts a biped's grenade throw and requests a drop of the offhand weapon. A weapon can block the throw.
+   Boarding seats need a valid marker. Immediate throws bypass animation, ride acceleration and active throw
+   checks and return false even on release. */
 // @retail 0xe7fb0
 bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request)
 {
@@ -1244,7 +1246,8 @@ bool unit_action_holster_weapon(long unit_index, bool immediate, bool silent, bo
 
 void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate);
 
-// A gunner who cannot steer uses the parent's weapon animations if it has a weapon.
+// Restores the animations for an empty hand. A gunner who cannot steer uses the parent's
+// weapon animations instead if the parent has a weapon.
 // @retail 0xe8620
 void __stdcall unit_action_reset_weapon_animations(long unit_index, bool primary)
 {
@@ -1367,7 +1370,8 @@ void __stdcall unit_action_draw_weapon(long unit_index, long animation_mode, boo
 	unit_action_reset_weapon_animations(unit_index, primary);
 }
 
-// Keeps the switch active until the old weapon has been put away.
+// Switches either hand to the weapon in its desired slot. The switch stays active while the old weapon
+// is being put away.
 // @retail 0xe8980
 bool __stdcall unit_action_weapon_switch(long unit_index, s_unit_request *request)
 {
@@ -1439,7 +1443,7 @@ bool __stdcall unit_action_advance_weapon_change(long unit_index, long request_t
 	return result;
 }
 
-// Interrupting a switch skips the rest of the holster animation. The draw still plays.
+// Completes an interrupted weapon switch. Skips the rest of the holster animation but still plays the draw.
 // @retail 0xe8c10
 void __stdcall unit_action_weapon_switch_interrupted(long unit_index, long request_type)
 {
@@ -1472,7 +1476,7 @@ PRIVATE inline short player_get_user_index(long player_index)
 	return PLAYER_DATUM_AT(player_index)->user_index;
 }
 
-// Merge ammunition into an identical weapon in the other hand before dropping this one.
+// Drops the weapon in either hand, first merging its ammunition into an identical weapon in the other hand.
 // Only a primary drop can select a replacement. A drop can delete the weapon.
 // @retail 0xe8de0
 bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
@@ -1596,7 +1600,8 @@ done:
 	return picked_up;
 }
 
-// Offer the primary weapon to the player. On refusal, try to put it back in the unit's hand.
+// Tries to trade a nonplayer unit's primary weapon for the player's. If the player cannot take the offer,
+// tries to put it back in the unit's hand. The trade succeeds if the player takes the offer.
 // @retail 0xe9190
 bool __stdcall unit_action_trade_weapons(long unit_index, s_unit_request *request)
 {
@@ -1748,6 +1753,7 @@ bool __stdcall unit_action_begin_opening(long unit_index, s_unit_request *reques
 	return unit_action_pause(unit_index, request, _animation_open);
 }
 
+// Plays the closing animation on the unit and its variant children.
 // @retail 0xe9500
 bool __stdcall unit_action_begin_closing(long unit_index, s_unit_request *request)
 {
@@ -1800,8 +1806,8 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
 
-// Cancels the pose blend after starting the animation unless keep_blend is set.
-// For a base animation, an unattached unit turns to facing or, without one, to its aim.
+// Plays an animation and turns an unattached unit to facing or, without one, to its aim if the animation
+// is a base animation. Cancels the pose blend unless keep_blend is set.
 // @retail 0xe9780
 bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out)
@@ -1831,6 +1837,7 @@ bool unit_action_play_facing_animation(long unit_index, long animation_name, boo
 	return result;
 }
 
+// Starts a melee attack that deals damage at the animation's melee event.
 // Rising and airborne attacks take precedence over the requested melee variant.
 // @retail 0xe9830
 bool __stdcall unit_action_melee(long unit_index, s_unit_request *request)
@@ -2143,8 +2150,8 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 	return result;
 }
 
-// The secondary event lets the next attack start before the current clip ends.
-// A charging or charged trigger, a throw or a rough ride can block the attack.
+// Starts a player melee attack. The secondary event lets another attack start before the current clip ends.
+// A weapon, a charging or charged trigger, a grenade throw or a rough ride can block the attack.
 // A failed strike can still drop the offhand weapon.
 // @retail 0xe9ed0
 bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request)
@@ -2194,7 +2201,8 @@ bool __stdcall unit_action_melee_attack(long unit_index, s_unit_request *request
 	return result;
 }
 
-// Applies damage on the strike tick. A lunge can lead into the strike before the motion ends.
+// Advances a melee attack, applying damage on the strike tick and starting any follow-up when the attack ends.
+// A lunge can lead into the strike before the motion ends.
 // @retail 0xea090
 bool __stdcall unit_action_melee_attack_update(long unit_index, long request_type)
 {
@@ -2547,7 +2555,8 @@ void __stdcall unit_action_leave_vehicle_seat(long unit_index, bool hurried)
 	unit_reset_ride_acceleration(unit_index);
 }
 
-// Vehicles detach immediately. Other riders can use idle in place of a missing exit animation.
+// Starts the rider's exit and asks the vehicle to open. Vehicles detach immediately.
+// Other riders can use idle in place of a missing exit animation.
 // @retail 0xeaad0
 bool unit_action_start_dismount(long unit_index)
 {
@@ -2668,7 +2677,7 @@ void __stdcall unit_action_complete_dismount(long unit_index, long request_type)
 	unit_action_exit_with_velocity(unit_index, (bool)(*(byte *)&actions->flags & k_exit_hurried), false);
 }
 
-// An immediate exit reports success even if the unit has already left.
+// Takes the unit out of its seat without an exit animation. Reports success even if the unit has already left.
 // @retail 0xeaea0
 bool __stdcall unit_action_vehicle_exit_immediate(long unit_index, s_unit_request *request)
 {
@@ -2816,8 +2825,8 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 	return result;
 }
 
-// With a target seat, either try to take it after requesting ejection or leave the vehicle.
-// A failed transfer leaves the rider outside. Without a target, keep the rider in the boarding seat.
+// Ends boarding by leaving the vehicle or requesting ejection of the target seat's occupant and trying
+// to take that seat. A failed transfer leaves the rider outside. Without a target, the rider stays put.
 // @retail 0xeb270
 void __stdcall unit_action_complete_boarding_transfer(long unit_index, long request_type)
 {
@@ -2844,8 +2853,9 @@ void __stdcall unit_action_complete_boarding_transfer(long unit_index, long requ
 	}
 }
 
-/* For the first 0.2 seconds a boarding biped pushes down on a vehicle attached to another object. Requests
-   ejection from the base animation's primary event frame onward, or immediately if there is no such event. */
+/* Updates boarding and requests ejection of the target seat's occupant from the base animation's primary
+   event frame onward, or immediately if there is no such event. At first a boarding biped also pushes
+   down on a vehicle attached to another object. */
 // @retail 0xeb340
 bool __stdcall unit_action_vehicle_board_update(long unit_index, long request_type)
 {
@@ -2863,7 +2873,8 @@ bool __stdcall unit_action_vehicle_board_update(long unit_index, long request_ty
 	return true;
 }
 
-// Immediate ejection keeps the stored death request. Animated ejection records a new one.
+// Ejects the rider at once or starts the ejection animation. Immediate ejection keeps the stored death
+// request. Animated ejection records a new one.
 // @retail 0xeb3c0
 bool __stdcall unit_action_vehicle_ejection(long unit_index, s_unit_request *request)
 {
@@ -2905,8 +2916,8 @@ done:
 	return result;
 }
 
-// Force a hard landing for an ejected biped. The two-second ban on vehicle entry
-// applies to players except on distributed clients.
+// Ejects the rider with the stored death request and forces a hard landing for a biped.
+// The two-second ban on vehicle entry applies to players except on distributed clients.
 // @retail 0xeb520
 void __stdcall unit_action_finish_forced_dismount(long unit_index, long request_type)
 {
@@ -2935,8 +2946,8 @@ bool __stdcall unit_action_vehicle_ejection_update(long unit_index, long request
 	return result;
 }
 
-// Chooses the axis and direction for vehicle_update_flip_recovery. The unit that flips
-// the vehicle receives credit for damage it causes.
+// Starts righting an overturned vehicle by choosing the axis and direction for vehicle_update_flip_recovery.
+// The unit that flips the vehicle receives credit for damage it causes.
 // @retail 0xeb5d0
 bool __stdcall unit_action_vehicle_flip(long unit_index, s_unit_request *request)
 {
@@ -3023,8 +3034,8 @@ CHECK_OFFSET(s_unit_request_move, point, offsetof(s_unit_request, vertical.point
 CHECK_OFFSET(s_unit_request_move, facing, offsetof(s_unit_request, vertical.facing));
 CHECK_OFFSET(s_unit_request_move, immediate, offsetof(s_unit_request, vertical.immediate));
 
-/* An immediate climb drops all other actions. Otherwise the unit plays an animation that
-   leads into it. */
+/* Starts a climb at the requested point. An immediate climb drops all other actions.
+   Otherwise the unit plays an animation that leads into the climb. */
 // @retail 0xeb7e0
 bool __stdcall unit_action_enter_vertical_movement(long unit_index, s_unit_request *request)
 {
@@ -3146,7 +3157,8 @@ CHECK_OFFSET(s_unit_request_cover_pose, point, offsetof(s_unit_request, cover_po
 CHECK_OFFSET(s_unit_request_cover_pose, facing, offsetof(s_unit_request, cover_pose.facing));
 CHECK_OFFSET(s_unit_request_cover_pose, mode, offsetof(s_unit_request, cover_pose.cover_mode));
 
-// From a peek, return to the corresponding cover pose in place.
+// Takes cover at the requested point and facing. From a peek, returns to the corresponding cover pose in place.
+// The test for NONE after the switch is written this way to match the original's code.
 // @retail 0xebb40
 bool __stdcall unit_action_take_cover(long unit_index, s_unit_request *request)
 {
@@ -3217,7 +3229,8 @@ done:
 	return result;
 }
 
-// From cover, use the corresponding peek pose in place.
+// Peeks from cover at the requested point and facing. From a cover pose, uses the corresponding peek pose in place.
+// The test for NONE after the switch is written this way to match the original's code.
 // @retail 0xebd30
 bool __stdcall unit_action_peek_from_cover(long unit_index, s_unit_request *request)
 {
@@ -3387,7 +3400,7 @@ void __stdcall unit_action_pose_exit_finished(long unit_index, long request_type
 	unit_action_restore_after_pose(unit_index, _animation_mode_default, _animation_idle);
 }
 
-// The exit animation will select flight when it sees this request is active.
+// Leaves a pose to resume flight. Marks the request active so the end of the exit animation selects flight.
 // @retail 0xec2d0
 bool __stdcall unit_action_resume_flight(long unit_index, s_unit_request *request)
 {
@@ -3418,8 +3431,9 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
 	}
 }
 
-// Schedules the blow at the animation event, or after 0.8 seconds if the clip has no event.
-// If the clip cannot play, the unit turns to its aim and strikes on the second update.
+// Starts to smash an obstacle ahead, to the left or to the right. The blow falls at the animation event
+// or after a short delay if the clip has no event. If the clip cannot play, the unit turns to its aim
+// and strikes on the second update.
 // @retail 0xec380
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {
@@ -3644,6 +3658,7 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 	return result;
 }
 
+// Starts a vault over an obstacle at the requested point and facing.
 // Vault, climb and land keep byte arithmetic so the compiler computes the facing address first.
 // @retail 0xec940
 bool __stdcall unit_action_vault_obstacle(long unit_index, s_unit_request *request)
@@ -3743,7 +3758,8 @@ void __stdcall unit_action_enable_hover_after_takeoff(long unit_index, long requ
 	unit->landing_duration_ticks = 0;
 }
 
-// If landing fails, a biped can return to idle. Only a successful fallback clears its actions
+// Starts a flying unit's landing at the requested point and facing. If the landing animation fails
+// to start, a biped tries to return to idle. Only a successful fallback clears its actions
 // and restores walking physics on this path.
 // @retail 0xecb80
 bool __stdcall unit_action_land(long unit_index, s_unit_request *request)
@@ -3791,6 +3807,7 @@ void __stdcall unit_action_restore_walking_after_flight(long unit_index, long re
 		character_physics_set_mode(&((s_biped_record *)header->unit)->physics_mode, _biped_physics_walking);
 }
 
+// Puts the unit in the requested perch pose at the given point and facing.
 // A biped already moving under animation control skips the entry animation.
 // @retail 0xeccc0
 bool __stdcall unit_action_set_perch_pose(long unit_index, s_unit_request *request)
@@ -3874,7 +3891,8 @@ void __stdcall unit_action_leap_on_exit(long unit_index, long request_type)
 	}
 }
 
-// Turns to the requested heading while preparing to jump. Airborne bipeds skip preparation.
+// Plays the animation that prepares a jump and turns the unit if the request gives a heading.
+// Airborne bipeds skip preparation.
 // @retail 0xecf30
 bool __stdcall unit_action_prepare_jump(long unit_index, s_unit_request *request)
 {
@@ -3923,8 +3941,9 @@ PRIVATE __forceinline point3f *unit_action_point_to_world(transform4x3f const *m
 	return out;
 }
 
-// The variant selects a marker and hold animation. A nonpositive duration gives a two-second hold.
-// Bipeds switch to walking physics even if the hold fails.
+// Holds the unit in a revival animation for the requested time. The variant selects the marker
+// and animation. A nonpositive duration gives a two-second hold. Bipeds switch to walking physics
+// even if the hold fails.
 // @retail 0xecff0
 bool __stdcall unit_action_revival_hold(long unit_index, s_unit_request *request)
 {
@@ -4146,8 +4165,8 @@ bool __stdcall unit_action_start_flinch(long unit_index, s_unit_request *request
 	return true;
 }
 
-// A flinch leaves melee weapons alone. For other weapons the unit tries to create a replacement
-// from its melee settings and drops the primary weapon if creation fails.
+// Replaces or drops the unit's primary weapon when it flinches, unless it is a melee weapon.
+// The unit drops the weapon if the actor's melee settings give no replacement or creation fails.
 // @retail 0xed910
 bool __stdcall unit_action_resolve_weapon_loss(long unit_index, long request_type)
 {
@@ -4553,7 +4572,8 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 	return true;
 }
 
-// Local users also animate the unit on heat changes and start a fire blend even for a failed shot.
+// Plays the requested first-person weapon animation for the given hand. For a local player,
+// overheating and recovery also go to the unit as requests, and even a failed shot starts a fire blend.
 // @retail 0xee680
 void first_person_weapon_apply_state(long user_index, long state, long hand, long weapon_index)
 {
@@ -4606,7 +4626,8 @@ void first_person_weapon_apply_state(long user_index, long state, long hand, lon
 	first_person_weapon_play_state(user_index, weapon_index, hand, state);
 }
 
-// Selects the hand and local view for a first-person weapon animation.
+// Plays the weapon state in the unit's local first-person view or on the weapon itself if there is none.
+// The state selects the hand.
 // @retail 0xee7f0
 void unit_set_first_person_state(long unit_index, long state)
 {
@@ -4635,7 +4656,8 @@ void unit_set_first_person_state(long unit_index, long state)
 		hand, state);
 }
 
-// Starts the draw effect unless silenced. An immediate draw clears state_ticks without starting a draw delay.
+// Starts to draw the weapon, omitting the draw effect if silent is set.
+// An immediate draw clears state_ticks without starting a draw delay.
 // @retail 0xfff40
 void __stdcall weapon_begin_draw(long weapon_index, bool silent, bool immediate)
 {

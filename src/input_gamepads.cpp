@@ -262,7 +262,8 @@ void input_send_rumble(void)
 	}
 }
 
-// Clear input suppression before polling the devices. Each update adds at most 100 ms to button hold times.
+// Checks for device changes, reads the gamepads and sends rumble settings.
+// Clears input suppression before polling and limits how much time each update adds to button hold times.
 // @retail 0x124950
 void input_update_all(void)
 {

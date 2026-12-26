@@ -20,7 +20,8 @@ enum
 		k_bitmap_fetch_load_flag | k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag
 };
 
-// Queue the models collected by first_person_render_models_update. Geometry can block on the last wait frame.
+// Requests the geometry and material textures of the models collected by first_person_render_models_update.
+// Geometry can block on the last wait frame.
 // @retail 0x3d600
 void first_person_models_request_resources(void)
 {

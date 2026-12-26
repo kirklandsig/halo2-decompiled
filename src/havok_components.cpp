@@ -2,6 +2,7 @@
 // The game's havok components, one for each object that has rigid bodies in Havok (a third-party physics
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and phantom overlaps.
+// Start at havok_component_new, then havok_component_build_for_object.
 #include "havok_floating_point.h"
 #include "angles.h"
 #include "collision_flags.h"
@@ -1749,9 +1750,9 @@ PRIVATE inline transform4x3f *component_node_matrices(long object_index)
 	return (transform4x3f *)((byte *)object + object->matrices_offset);
 }
 
-// Visits the subtree, leaving the root of the model unchanged. For updated nodes, saves the pose
-// relative to the parent if orientations is supplied. Other nodes marked in restore get the render
-// model's default pose relative to the parent and join updated. The function only passes orientation_count on.
+// Restores missing node poses in the subtree and saves poses relative to each parent if orientations is supplied.
+// Nodes marked in restore but absent from updated get the render model's default pose and join updated.
+// The root of the model stays unchanged.
 // @retail 0x1d3d20 standard
 void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dword *updated, dword const *restore,
 	rigid_transform_scaled *orientations, long orientation_count)
@@ -2476,9 +2477,9 @@ struct s_havok_render_node_table
 	s_component_node_default *nodes;
 };
 
-/* Skips single-root components. For other components, copies body transforms to unmarked nodes,
-   adds height_offset to their height and marks them in updated. Keyframed bodies supply no transforms.
-   The subtree pass restores unmarked ancestors below the root and updates relative poses. */
+/* Copies rigid body transforms to unmarked model nodes, adds height_offset and marks the nodes in updated.
+   Skips single-root components and keyframed bodies. The subtree pass restores unmarked ancestors
+   below the root and updates relative poses. */
 // @retail 0x1d3920
 void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real height_offset)
 {
@@ -2560,10 +2561,9 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
 		component->havok_component_rebuild_node_subtree(0, *updated_reference, restore_mask, orientations, orientation_count);
 }
 
-// Gives the place of node_b relative to node_a when either is child 0. Otherwise it applies the inverse
-// of node_a's frame first, then node_b's frame. The shape of
-// the body is then a list with a child for each of its model bodies, and child 0 stands in the frame of the
-// body itself. The body is read through the component at each use to match the original's code.
+// Computes a transform from the child frames of two nodes driven by the same rigid body. When either is
+// the first child, it gives node_b relative to node_a. Otherwise it applies the inverse of node_a's frame
+// first, then node_b's frame. The body is read through the component at each use to match the original's code.
 // @retail 0x1d83e0
 void havok_body_relative_node_transform(s_havok_component *component, long body_index, long node_a, long node_b,
 	transform4x3f *matrix)
@@ -2622,10 +2622,9 @@ PRIVATE __forceinline bool velocity_limit_length(vector3f *velocity, real maximu
 	return limited;
 }
 
-/* Runs in the world while any body is awake. Skips keyframed bodies when limiting linear speed to
-   100 units per second and angular speed to 50 radians per second unless rotation is locked.
-   Saves each body's state before
-   applying gravity, which vehicles can scale, to awake dynamic bodies unless gravity is disabled. */
+/* Limits body speeds, saves each body's state and applies gravity to awake dynamic bodies unless disabled.
+   Runs while the component is in the world and any body is awake. Speed limits skip keyframed bodies
+   and leave angular velocity alone when rotation is locked. Vehicles can scale gravity. */
 // @retail 0x1ced00
 void havok_component_step_velocities(s_havok_component *component)
 {

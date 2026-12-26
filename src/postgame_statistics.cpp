@@ -2,7 +2,7 @@
 /* The statistics screen that opens after a multiplayer game, and that the lobby opens again for the last
    game. It is a tab bar over six tabs, each a screen with one list: the team standings, the player scores,
    the kills and deaths, the kills between players, the medals and the accuracy. The rows are copied from
-   the results of the game when it ends. */
+   the results of the game when it ends. Start at c_postgame_statistics_screen::load, near the end. */
 
 #include "base_definitions.h"
 #include "game_time_conversion.h"
@@ -394,6 +394,7 @@ public:
 /* The type of the game that the statistics are for (_match_engine_*). */
 long g_postgame_statistics_game_type;
 
+/* Returns screen_load_none because the tab cannot reopen as a separate screen. */
 // @retail 0x232d48
 screen_load_proc c_postgame_team_standings_tab::get_load_proc()
 {
@@ -1092,8 +1093,9 @@ void c_postgame_team_standings_list::fill_row(c_ui_widget *item, long row)
 	}
 }
 
-/* postgame_statistics_build_rows already chose the two statistics for each game type.
-   Keep the separate branches. Only Slayer's average life needs formatting as minutes and seconds. */
+/* Writes the player's name, place, score and the two statistics that postgame_statistics_build_rows chose
+   for the game type. Only Slayer's average life is written as minutes and seconds. The equal branches for
+   each game type are written this way to match the original's code. */
 // @retail 0x2342e9
 void c_postgame_player_scores_list::fill_row(c_ui_widget *item, long row)
 {

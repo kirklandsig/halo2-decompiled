@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Chooses the camera of each local player and runs it: first person, following a unit in its seat, observing
-   without a unit of its own, the camera director's free camera, or the scripted camera. The command that the
-   camera gives goes on to the camera observer, which moves the view. */
+   without a unit of its own, the camera director's free camera, or the scripted camera. The command goes to
+   the camera observer, which moves the view. Start at camera_modes_update, near the end. */
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "camera_modes.h"
@@ -137,8 +137,9 @@ struct s_camera_unit_definition
 	s_unit_seat_definition *seats;
 };
 
+// Returns the view that suits a unit, first person or following, and writes the seat phase to phase.
 // A third-person seat always uses the following view. Only seats with a transition camera report
-// getting in or out in phase and switch to the following view for those animations.
+// getting in or out and use the following view for those animations.
 // @retail 0x155810
 short camera_choose_unit_view(long unit_index, short *phase)
 {
@@ -281,9 +282,9 @@ void camera_activate_free_view(long local_index, bool force)
 	}
 }
 
-// Reset always selects first person. Otherwise, only a positive game speed with scripting off allows
-// a switch between the unit's view and the spectator camera. A player without a unit observes unless
-// outside multiplayer and still waiting for the first spawn.
+// Chooses between the unit's view and the spectator camera for a local player. A reset selects first person.
+// Otherwise the camera can switch only with scripting off and a positive game speed. A player without a unit
+// observes unless outside multiplayer and still waiting for the first spawn.
 // @retail 0x155c60
 void camera_update_player_mode(long local_index, bool reset)
 {

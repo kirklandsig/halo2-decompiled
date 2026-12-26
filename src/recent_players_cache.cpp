@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The cache of the names, appearances and highest levels of up to 350 players who are local, were met recently
-   or were asked for by a screen. It is saved in a file and exchanged with the online statistics. The entries
-   are sorted by identifier. One chain tracks use for eviction. The other orders the recent-player list,
-   which filters out entries without the met flag. */
+/* The cache of names, appearances and highest levels of local players, players met recently and players
+   requested by a screen. It is saved in a file and exchanged with the online statistics.
+   Start at player_configuration_cache_update_player and player_configuration_cache_get_player near the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -99,8 +98,9 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 	return result;
 }
 
-// Each player due for refresh takes one record, four properties and one 64-byte name buffer.
-// buffer_capacity and buffer_count count names. The list stops when any space runs out.
+// Builds requests to read the online statistics of players due for a refresh.
+// buffer_capacity and buffer_count count names. The list stops when there is no room for another
+// record, its properties or its name buffer.
 // @retail 0x80940
 void player_configuration_cache_build_read_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, long buffer_capacity,
@@ -180,8 +180,9 @@ void player_configuration_cache_unlink_from_met_order(long index)
 		g_recent_players_file.oldest_met_index = entry->previous_met;
 }
 
-// Binary search compares all 12 identity bytes, including the account flags, in memory order.
-// Returns NONE on a miss. If supplied, position receives the matching index or the insertion point.
+// Finds a player's cache entry by binary search and returns its index or NONE.
+// The search compares the whole identity, including the account flags, in memory order.
+// If supplied, position receives the matching index or the insertion point.
 // @retail 0x7fc80
 long __stdcall player_configuration_cache_find(const void *identity, long *position)
 {
@@ -498,8 +499,9 @@ bool player_configuration_cache_load(void)
 	return is_loaded;
 }
 
-/* Opens and truncates the file on first use. Waits for the resize or previous write before queuing
-   the whole cache. Returns true once queued. The worker reads the cache itself until the write finishes. */
+/* Queues the whole cache for writing to its file and returns true once queued. Opens and truncates the
+   file on first use and waits for the resize or previous write before queuing the next write.
+   The worker reads the cache itself until the write finishes. */
 // @retail 0x7fb50
 bool player_configuration_cache_save(void)
 {
@@ -533,8 +535,9 @@ bool player_configuration_cache_save(void)
 	return is_started;
 }
 
-// Writes are selected by the changed flag, which a local update sets. Each record needs a 64-byte
-// name buffer and three numbers holding the colors, model and emblem, and highest level.
+// Builds requests to write the online statistics of players marked as changed by a local update.
+// Each request gets a copy of the player's name and the numbers holding the colors, model and emblem,
+// and highest level.
 // @retail 0x80bf0
 void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, byte *buffers,

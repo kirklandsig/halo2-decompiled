@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Kind 0x11 selects the bounding volume agent. It tests the first shape before processing
-// contacts with the second.
+// The paired shape identifies itself to the collision dispatcher as a bounding volume.
+// The agent tests the first shape for overlap before processing contacts with the second.
 
 #include "paired_shape.h"
 

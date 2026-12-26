@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds detours for an actor's open-ground path steps. The search treats obstacles as circles on the
-   ground plane and keeps candidate points in a binary heap ordered by estimated total path length. */
+/* Finds detours for an actor's open-ground path steps. Start at avoidance_build_path_steps, at the end.
+   The search treats obstacles as circles on the ground plane and keeps candidate points in a binary
+   heap ordered by estimated total path length. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -316,8 +317,9 @@ done:
 	return result;
 }
 
-/* Start with one node. A goal on the rim of an expanded obstacle belongs to its group, but only a
-   goal strictly inside sets the obstacle's overlap flag. */
+/* Starts the detour search at the supplied point and marks obstacles that overlap the goal after
+   expansion by the actor's radius. A goal on the rim belongs to the obstacle's group, but only a
+   goal strictly inside sets its overlap flag. */
 // @retail 0x2c3900
 void avoidance_search_begin(s_avoidance_search *search, byte can_cross_broken_surfaces, s_obstacle_list *obstacles,
 	s_structure_bsp_tag const *level_section, real radius,

@@ -743,7 +743,7 @@ screen_load_proc c_mp_change_teams_screen::get_load_proc()
 	return mp_change_teams_screen_load;
 }
 
-// The variant editor groups the selected variant's settings by category.
+// Creates and queues the variant editor, which groups the selected variant's settings by category.
 // @retail 0x23764f
 c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *parameters)
 {
@@ -1015,7 +1015,8 @@ void c_handicap_settings_screen::on_loaded()
 	c_ui_screen::on_loaded();
 }
 
-/* Both pause screens show another text when the console is on Xbox Live and the controller is not a guest. */
+/* Loads the campaign pause screen. Like the multiplayer pause screen, it substitutes the online
+   subtitle when the console is on Xbox Live and the controller is not a guest. */
 // @retail 0x232928
 void c_pause_game_screen::load(void *parameters)
 {

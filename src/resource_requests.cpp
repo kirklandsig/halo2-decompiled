@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Local cameras blend between commands and use their positions to predict which resources to load.
 // Cluster visibility and tag references guide requests for geometry, lighting, textures and sounds.
+// Start at camera_observer_update_all, at the end.
 
 #include "base_definitions.h"
 #include "bitmap_sequences.h"
@@ -265,8 +266,9 @@ dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *
 	return &table->bits[BIT_VECTOR_SIZE(table->cluster_count) * index];
 }
 
-/* For a cluster with doors, starts with the doors shut if the second table is present.
-   Adds what open doors reveal within the starting cluster's ordinary row until no more clusters appear. */
+/* Finds the clusters visible from the starting cluster with doors in their current positions.
+   When available, the closed-door row supplies the initial view. Open doors reveal more clusters
+   within the starting cluster's ordinary visibility row. */
 // @retail 0x16de20
 void cluster_get_visible_clusters(short start_cluster, s_cluster_visibility_bits_view const *table, dword *output)
 {
@@ -537,8 +539,8 @@ bool lightmap_request_instance_bitmap(long instance_index)
 	return result;
 }
 
-// With bitmaps disabled, request only the first detail level of each permutation.
-// Otherwise request all sections, including those used only at other detail levels.
+// Requests a render model's geometry and reports whether all the requested sections are loaded.
+// With bitmaps disabled, requests only the first detail level of each permutation. Otherwise requests all sections.
 // @retail 0x16e950
 bool render_model_request_geometry(long tag_index, short mode)
 {
@@ -684,7 +686,8 @@ struct s_predicted_resource
 };
 CHECK_SIZE(s_predicted_resource, 8);
 
-// Ordinary textures can finish loading later. Check readiness for every other requested resource.
+// Requests the resources predicted by a tag and reports whether they are ready.
+// Ordinary textures can finish loading later. Sound requests only check the cache.
 // @retail 0x16e5e0
 bool predicted_resources_request(s_predicted_resource_block const *block, short mode)
 {
@@ -818,6 +821,7 @@ void structure_bsp_request_resources(short bsp_index, long resource_index, bool 
 
 long g_render_model_last_requested_tag = NONE;
 
+// Requests geometry and light transfer data for a render model and predicts its shader bitmaps.
 // A section index of NONE requests all sections. Consecutive requests for the same model skip
 // the shader bitmaps and light transfer data.
 // @retail 0x16e330
@@ -1109,8 +1113,9 @@ PRIVATE inline void camera_observer_transform_point(transform4x3f const *matrix,
 
 #define k_maximum_carried_blend_seconds 2.0f
 
-// Carry unused blend time into the next command and keep the camera moving smoothly
-// when it starts or stops following an object, or switches to a different one.
+// Sets the local camera's target view and blend times from the new command.
+// Carries over unused blend time unless the blend resets. When the camera changes which object
+// it follows, converts the view and its motion to the new frame of reference.
 // @retail 0x16f570
 void __stdcall camera_observer_accept_command(long user_index)
 {
@@ -1352,10 +1357,9 @@ static inline void camera_observer_find_location(s_location *location, point3f *
 	}
 }
 
-/* Outside cutscenes, predict from the final camera position. On the reset frame request all
-   resources of potentially visible clusters. Later frames skip bitmaps and request the camera's
-   cluster and potentially visible unseen neighbors of clusters seen in the last draw.
-   A cutscene also consumes the reset flag. */
+/* Updates each local view and, outside cutscenes, predicts resources from its final position.
+   A reset requests all resources of potentially visible clusters. Later frames skip bitmaps and request
+   the camera's cluster and potentially visible unseen neighbors of clusters seen in the last draw. */
 // @retail 0x16f280
 void __stdcall camera_observer_update_all(real elapsed_seconds)
 {

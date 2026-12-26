@@ -27,8 +27,8 @@ struct s_havok_box_box_shape
 	__m128 half_extents;
 };
 
-// Uses the general convex agent if 1.999 times either box's smallest half extent is at most the
-// collision tolerance. The test excludes the rounding radii.
+// Creates the collision agent for a pair of boxes, using the general convex agent if either box is thin.
+// The thickness test uses the smallest half extent and the collision tolerance and excludes the rounding radii.
 // @retail 0x2ef2f0
 void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long contact_manager)
 {

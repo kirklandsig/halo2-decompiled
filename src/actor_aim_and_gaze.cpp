@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Decides where an actor points its weapon and where it looks. The requests that the actor's behaviors make
    are turned into directions within the limits of its character, and an actor without a request glances
-   around. */
+   around. Start at actor_update_looking, at the end. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -246,7 +246,8 @@ bool actor_is_aiming_at_target(long actor_index)
 	return result;
 }
 
-// Default gaze uses the aim test from alert state 3 onward. An explicit look checks its own request.
+// Tells whether the actor counts as looking at its target. Default gaze uses the aim test from
+// k_alert_fast_notice onward. An explicit look checks its own request.
 // @retail 0x298bc0
 bool actor_is_looking_at_target(long actor_index)
 {
@@ -427,8 +428,9 @@ static inline s_unit_record *actor_looking_object_get(long object_index)
 	return UNIT_RECORD_AT(object_index);
 }
 
-// Drivers use the character's vehicle entry. Passengers use the wider side of the seat's yaw range.
-// Only the alert activity selects the moving angles.
+// Gets the cosines of the actor's aim and look limits. Returns false without character looking settings.
+// Drivers take their aim limit from the character's vehicle entry, passengers from the wider side of the
+// seat's yaw range. Only the alert activity selects the moving angles.
 // @retail 0x2973f0
 PRIVATE bool actor_get_look_limits(long actor_index, real *looking_cosine, real *aiming_cosine,
 	real *idle_aiming_cosine, real *idle_looking_cosine)
@@ -832,7 +834,7 @@ done:
 	return result;
 }
 
-// An aim along the movement ends with the path.
+// Updates the aim the actor keeps while moving. An aim along the movement ends with the path.
 // @retail 0x296580
 void actor_update_movement_aim(long actor_index)
 {
@@ -898,9 +900,9 @@ static bool const initialize_actor_look_limits =
 	 g_actor_idle_look_yaw_range = k_idle_yaw_range,
 	 g_actor_idle_look_pitch_range = k_idle_pitch_range, true);
 
-// Samples around the facing, current aim or idle aim. Vehicle steering scales the character
-// limits and the bounds around the idle aim to 60 percent; the range around the current aim is unchanged.
-// On failure the function supplies the actor's forward vector and returns false.
+// Chooses a random direction for an idle aim or glance around the facing, current aim or idle aim.
+// Vehicle steering narrows the character limits and the bounds around the idle aim but leaves the range
+// around the current aim unchanged. On failure the function supplies the actor's forward vector and returns false.
 // @retail 0x297660
 PRIVATE bool actor_choose_idle_direction(long actor_index, bool use_aiming_direction, bool use_character_bounds,
 	s_actor_direction_specification *specification)

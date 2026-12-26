@@ -1,7 +1,7 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
-/* Each local player has an action prompt, a queue of four messages and a timed event line.
-   The players share the tutorial, timed message and countdown. This file also dispatches
-   widget events to registered delegates. */
+/* Each local player has an action prompt, a message queue and a timed event line. The players share
+   the tutorial, timed message and countdown. This file also dispatches widget events to registered delegates.
+   Start at hud_draw_player_messages, at the end. */
 
 #include "hud_status.h"
 #include "game_time_conversion.h"
@@ -227,8 +227,8 @@ void hud_timer_set_paused(bool is_paused)
 	}
 }
 
-// Enabling a prompt clears its old text. Changes in visibility made here stay recorded
-// until a message is added to the queue.
+// Shows or hides a local player's action prompt. Enabling it clears its old text.
+// Changes in visibility made here stay recorded until a message is added to the queue.
 // @retail 0x24c98c
 void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {
@@ -253,8 +253,9 @@ static inline s_hud_player *hud_player_get(long player_index)
 	return &g_hud_state->players[player_index];
 }
 
-// A change of key restarts the flash. Sound requires the previous key to have been NONE
-// for over a quarter second. Hiding a prompt alone does not clear its key.
+// Sets the text of a local player's action prompt and makes it visible. A change of key restarts the flash.
+// Sound requires the previous key to have been NONE for over a quarter second.
+// Hiding a prompt alone does not clear its key.
 // @retail 0x24ca1d
 void hud_prompt_set_text(long local_player_index, word const *text, long prompt_key, long sound_tag_index)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
-// Nearby actors on the same team form a clump. Its members share a list of known objects (props).
-// While the actor belongs to a clump, its references link it to the clump's props.
-// Members get their own references as space in the pool allows.
+// The AI groups nearby actors on the same team into clumps whose members share known objects (props).
+// It moves actors between clumps, maintains their shared props and alertness, and decides what members
+// may announce. Start at clump_update_all, near the top.
 
 #include "object_kinds.h"
 #include "actor_threat_assessment.h"
@@ -365,7 +365,8 @@ long clump_find_object_prop(long clump_index, long object_index)
 	return result;
 }
 
-// Try higher states in order of danger. If none qualifies, the current state decides whether to fall back.
+// Updates the clump's alertness from the threat levels of its members.
+// Tries higher states first, starting with combat. If none qualifies, the current state decides whether to fall back.
 // @retail 0x26b290
 void clump_evaluate_alertness(long clump_index)
 {
@@ -451,7 +452,8 @@ short __stdcall clump_postcombat_update(long clump_index, real *at_level, real *
 	return NONE;
 }
 
-// Alertness can persist below the level that first raised it.
+// Falls back to postcombat when no member is at the search-complete threat level or higher.
+// The clump can stay alert below the level that first put it on alert.
 // @retail 0x26b6b0
 short __stdcall clump_alert_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -1102,7 +1104,8 @@ done:
 	return result;
 }
 
-// A clump leaving combat can skip alert if every member has lost the threat.
+// Falls back to alert when no member is at the recently-seen threat level or higher.
+// If all members are below the search-complete level, the clump goes straight to postcombat.
 // @retail 0x26b700
 short __stdcall clump_combat_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -1227,8 +1230,8 @@ CHECK_OFFSET(s_prop_copy_view, history, 0x3e);
 CHECK_OFFSET(s_prop_copy_view, current_area, 0x54);
 CHECK_OFFSET(s_prop_copy_view, state, 0x58);
 
-// Record who controls the object and how its team stands with the clump.
-// The clump has no observations to share yet.
+// Sets up the clump's prop for an object with its type, priority, controller and team allegiance.
+// The clump has no observations to share yet, but prop types that share immediately count as noticed.
 // @retail 0x26a310
 void clump_prop_initialize(s_prop_copy_view *prop, short type, long object_index, s_clump *clump, short priority)
 {
@@ -1427,8 +1430,9 @@ long clump_find_prop_including_swarm(long clump_index, long object_index)
 	return result;
 }
 
-// Only the first sighting of each hostile prop can be announced. Players and immediate sightings
-// bypass the combat and timing tests. Each first sighting restarts the five-second wait.
+// Records the first sighting of a hostile prop and tells whether it is the clump's first enemy and
+// whether to announce it. Players and immediate sightings bypass the combat and timing tests.
+// Each first sighting restarts the wait between announcements.
 // @retail 0x26b7a0
 void clump_record_enemy_sighting(long prop_index, long clump_index, bool immediate,
 	bool *is_enemy, bool *first_enemy, bool *should_announce)
@@ -1837,9 +1841,9 @@ long clump_ensure_actor_prop_reference(long object_index, long actor_index, shor
 	return result;
 }
 
-// The first clump on the actor's team with the highest positive score wins. Nonempty clumps
-// within six units all tie. If none qualifies, try to create one at the actor's position.
-// Merge the old clump's knowledge into the new one before detaching the actor.
+// Assigns each active actor to the best fitting clump on its team or tries to create one if none qualifies.
+// Nonempty clumps within the outer radius all tie, and the first wins. Before the actor leaves its old
+// clump, the new one takes over its knowledge.
 // @retail 0x2689d0
 void clump_assign_active_actors(void)
 {
@@ -2085,8 +2089,8 @@ void clump_on_object_deleted(long object_index)
 	}
 }
 
-// Refresh the unit flags that affect targeting. For shared observations such as bodies,
-// the clump updates the last sighting on behalf of all its members.
+// Updates the clump's props with the units' targeting flags and the latest shared observations.
+// For noticed props with shared observations, such as bodies, the clump updates the sighting for all members.
 // @retail 0x26a210
 void clump_refresh_prop_states(long clump_index)
 {
@@ -2110,9 +2114,9 @@ void clump_refresh_prop_states(long clump_index)
 
 int __cdecl clump_prop_compare_priority(void const *first, void const *second);
 
-// Uses the largest member range or 50 units, whichever is greater. Scores existing props and searches
-// visible clusters and objects without a cluster for bipeds, vehicles, projectiles and creatures.
-// Selects up to 50 props in priority order. After the first 20, only priority 3 or higher qualifies.
+// Selects the props the clump keeps or adds in order of priority. Scores existing props and looks for
+// new ones in visible clusters and among objects without a cluster. Once the regular places fill,
+// only high priority props qualify.
 // @retail 0x269870
 void clump_update_prop_list(long clump_index)
 {

@@ -13,7 +13,8 @@
 
 s_physics_globals *g_physics_globals;
 
-// The medium velocity used by flying vehicles starts at zero. Scripts can set it in globals->medium_velocity.
+// Allocates the physics settings in the game state and sets their defaults.
+// The medium velocity used by flying vehicles starts at zero. Scripts can change it.
 // @retail 0x1eb550
 void physics_globals_initialize(void)
 {
@@ -27,7 +28,7 @@ void physics_globals_initialize(void)
 	globals->medium_velocity = *g_real_math_zero_vector3d;
 }
 
-// The game state owns the memory. Shutdown clears the pointer.
+// Clears the pointer to the physics settings at shutdown. The game state owns the memory.
 // @retail 0x1eb5e0
 void physics_globals_dispose(void)
 {

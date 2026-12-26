@@ -12,8 +12,8 @@ struct s_havok_contact_event_world
 	s_havok_event_listener_array contact_listeners;
 };
 
-// The same event goes to the world and then to the bodies. A null receiving_entity
-// identifies the world notification. Each body sets this field before its own callbacks.
+// Notifies the world's listeners of a new contact. A null receiving_entity identifies
+// the world notification. Each body then sets this field before its own callbacks.
 // @retail 0x318320
 void __cdecl havok_world_notify_contact_created(s_havok_contact_event_world *world, s_havok_contact_event_header *event)
 {

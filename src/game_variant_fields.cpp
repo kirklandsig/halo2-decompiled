@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 // The variant menus use this table to read and write settings by index. Presets and game type defaults
 // use it to override individual settings in s_game_variant.
+// Start at game_variant_read_menu_option and game_variant_set_setting, at the end.
 
 #include "base_definitions.h"
 #include "game_variant_validation.h"
@@ -214,7 +215,7 @@ void __stdcall game_variant_optional_team_field(long *type, long *offset, u_vari
 	parameter->bit = _variant_optional_team_bit;
 }
 
-// Menu setting 0x0e accepts 0 through 2 and defaults to 0.
+// Locates menu_setting_0e, which accepts 0 through 2 and defaults to 0.
 // @retail 0x236bbe
 void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -223,7 +224,7 @@ void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant
 	parameter->scale = 1.0f;
 }
 
-// Menu setting 0x0f accepts 0 through 16 and defaults to 16.
+// Locates menu_setting_0f, which accepts 0 through 16 and defaults to 16.
 // @retail 0x236be5
 void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -404,7 +405,7 @@ void __stdcall game_variant_objective_reset_field(long *type, long *offset, u_va
 	parameter->scale = 1.0f;
 }
 
-// Flag and bomb carriers move at 75%, 100% or 125% of normal speed.
+// Locates the speed setting for flag and bomb carriers, which allows 75%, 100% or 125% of normal speed.
 // @retail 0x236eb6
 void __stdcall game_variant_carrier_speed_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -493,7 +494,7 @@ void __stdcall game_variant_oddball_damage_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
-// Ball carriers move at 75%, 100% or 125% of normal speed.
+// Locates the speed setting for ball carriers, which allows 75%, 100% or 125% of normal speed.
 // @retail 0x237024
 void __stdcall game_variant_oddball_speed_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -531,7 +532,8 @@ void __stdcall game_variant_slayer_bonus_field(long *type, long *offset, u_varia
 	parameter->bit = _variant_slayer_bonus_bit;
 }
 
-// The ball count, hill interval, Juggernaut speed and territory capture time share this short.
+// Locates the short that holds the ball count, hill move interval, Juggernaut speed or territory capture time,
+// depending on the game mode.
 // @retail 0x2370ac
 void __stdcall game_variant_mode_parameter_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -683,6 +685,7 @@ void __stdcall game_variant_starting_grenades_field(long *type, long *offset, u_
 	parameter->bit = _variant_starting_grenades_bit;
 }
 
+// Locates the selection for the primary weapon a player starts with.
 // @retail 0x23732b
 void __stdcall game_variant_primary_weapon_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -691,6 +694,7 @@ void __stdcall game_variant_primary_weapon_field(long *type, long *offset, u_var
 	parameter->scale = 1.0f;
 }
 
+// Locates the selection for the secondary weapon a player starts with.
 // @retail 0x237352
 void __stdcall game_variant_secondary_weapon_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
@@ -716,6 +720,7 @@ void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant
 	parameter->scale = 1.0f;
 }
 
+// Writes a menu value to the variant's setting with this index. Ignores an index without a setting.
 // Every numeric setting in this table has scale 1. The integer cases round the reciprocal before multiplying.
 // @retail 0x2373be
 void game_variant_set_setting(long setting_index, void *variant, long field_store_amount)

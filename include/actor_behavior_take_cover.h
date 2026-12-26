@@ -1,5 +1,5 @@
-/* Actors take cover at a firing position or an object marker and lean out to shoot. Drivers seek a new
-   firing position at least the vehicle's preferred range from the target. */
+/* Actors take cover at a firing position or an object marker and lean out to shoot. Drivers favor a new
+   firing position beyond the vehicle's preferred range from the target. */
 
 #ifndef ACTOR_BEHAVIOR_TAKE_COVER_H
 #define ACTOR_BEHAVIOR_TAKE_COVER_H

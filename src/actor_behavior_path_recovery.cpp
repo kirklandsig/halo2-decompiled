@@ -174,7 +174,8 @@ bool __stdcall actor_recovery_try_direction(long actor_index, vector3f const *di
 	return result;
 }
 
-// Finding a clearly visible tracked prop counts as an attempt even if the move fails.
+// Tries a move toward the nearest tracked prop the actor sees clearly.
+// Returns true if it finds such a prop, even if the move fails.
 // @retail 0x1c1d50
 bool __stdcall actor_recovery_try_nearest_prop(long actor_index, s_path_search_state *path)
 {

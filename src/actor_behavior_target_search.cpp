@@ -51,8 +51,8 @@ short __stdcall actor_behavior_search_priority(long actor_index)
 	return result;
 }
 
-// Call out only on the scheduled tick. A timeout or a search finished by a child
-// can send the actor back to a firing position.
+// Ends the search when time runs out. A search finished by a timeout or a child can send the actor
+// back to a firing position. The actor requests a callout only on the scheduled tick and with the clump's approval.
 // @retail 0x1b5aa0
 short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -93,7 +93,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 	return result;
 }
 
-// Schedule a callout two to four seconds into the search if the actor ever saw the target.
+// Starts the search and sets its duration. If the actor ever saw the target, it also schedules a callout.
 // @retail 0x1b5c00
 bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 {
@@ -185,7 +185,8 @@ bool prop_search_record_area(long prop_index)
 	return true;
 }
 
-// Check only recorded areas. The current area enters the history when prop_search_record_area runs.
+// Checks whether the area is in this prop's recent search history.
+// The current area enters the history when prop_search_record_area runs.
 // The pointers match the original's code.
 // @retail 0x1b6070
 bool prop_search_has_visited_area(long prop_index, short zone_index, short area_index)
@@ -211,7 +212,7 @@ bool prop_search_has_visited_area(long prop_index, short zone_index, short area_
 	return result;
 }
 
-// Skip areas still in the recent search history.
+// Makes the area the current search area for this prop unless it is still in the recent search history.
 // @retail 0x1b60d0
 bool prop_search_set_new_area(long prop_index, short zone_index, short area_index)
 {
@@ -288,8 +289,8 @@ bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Start from the first child when the target changes or its search progress resets.
-// If no child can run, finish the search silently.
+// Chooses the next search behavior by cycling through the children. Starts over when the target changes
+// or its search progress resets. If no child can run, the search ends silently.
 // @retail 0x1b5e00
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {

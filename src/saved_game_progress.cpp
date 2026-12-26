@@ -38,7 +38,7 @@ void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots)
 
 // @retail 0x21566f deleting c_saved_game_request_group
 
-// Closing the screen early still has to wait for the writes to release their buffers.
+// Waits for each remaining save in the batch to finish before freeing its request.
 // @retail 0x215513
 __stdcall c_saved_game_request_group::~c_saved_game_request_group()
 {
@@ -90,6 +90,7 @@ long c_saved_game_request_group::saved_game_batch_is_done(void)
 	return result;
 }
 
+// Lets the progress screen finish immediately for a quick save or after the minimum display time.
 // Both deadlines run from the start of the request or batch.
 // @retail 0x215651
 long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
@@ -106,6 +107,7 @@ long __stdcall saved_game_progress_can_finish(dword elapsed_ms)
 extern dword g_window_manager_time_ms;
 #endif
 
+// Reports a single save's result to the progress screen when the display delay permits.
 // A successful write overrides the error code the request started with.
 // @retail 0x215593
 long __stdcall saved_game_request_on_poll(void *context, long *description, real *fraction, long *error)
@@ -176,8 +178,8 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 	return request;
 }
 
-// The batch clock starts when the group is created. It controls both the message change after
-// one second and the same closing deadlines used for single saves.
+// Updates the batch progress message and lets the screen finish when all saves are done and the delay permits.
+// The clock starts when the group is created and uses the same closing deadlines as a single save.
 // @retail 0x2155f4
 long __stdcall saved_game_batch_on_poll(c_saved_game_request_group *slots, long *description, real *fraction,
 	long *error)

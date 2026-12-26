@@ -21,9 +21,9 @@ struct s_swarm_character_flags
 	byte flags;
 };
 
-// Requires the swarm flag in the character's general settings and a creature definition.
-// Tries the requested number of spawns, or 10 for a nonpositive count. Keeps the swarm if even
-// one creature joins and returns NONE otherwise.
+// Creates a swarm and spawns its creatures at the given placement. Requires the character's swarm flag
+// and a creature definition. A nonpositive count selects the default swarm size.
+// Returns the swarm handle if even one creature joins and NONE otherwise.
 // @retail 0x28dab0
 long __stdcall swarm_create_from_placement(long character_index, s_swarm_placement const *placement)
 {

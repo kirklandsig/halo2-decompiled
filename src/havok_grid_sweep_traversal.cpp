@@ -168,9 +168,9 @@ __forceinline void havok_grid_scale_endpoint(__m128 &value, float factor)
 	value = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), value);
 }
 
-// When both children need testing, visit one recursively and continue with the other in this loop.
-// On an axis split, a closer hit can shorten the segment enough to skip the other child.
-// The walk modifies the caller's segment in place.
+// Walks the grid cells along the box's path and dispatches a linear cast against each eligible leaf.
+// The walk modifies the caller's segment in place. On an axis split, a closer hit in the first child
+// can shorten the segment enough to skip the other child.
 // @retail 0x301a60
 void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_sweep_state *walk, char const *cells, s_havok_segment const *segment)
 {

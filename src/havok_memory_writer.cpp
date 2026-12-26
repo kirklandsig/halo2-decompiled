@@ -3,6 +3,7 @@
 #include "havok_buffered_writer.h"
 #include "havok_memory_fill.h"
 
+// Sets up a buffered writer that writes directly into storage owned by the caller.
 // Zeroing the buffer also reserves its last byte so the output keeps a trailing zero.
 // With zero writable bytes, a nonempty write loops forever.
 // @retail 0x2d9f00

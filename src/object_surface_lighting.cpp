@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Lights objects from the level's baked lighting: finds the surface under or around an object, samples its
-   colors and normal at that point (or the sky's lights), and builds the lights the object is drawn with. Also
-   holds the walk over the units attached to a unit, and a few small helpers for units. */
+/* Samples nearby surfaces or the sky and builds the lights the renderer draws an object with.
+   Start at object_lighting_sample_environment and object_lighting_build_record. Also looks up bitmap
+   textures, walks the units attached to a unit and holds helpers for unit aim, animation and weapons. */
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -475,8 +475,9 @@ struct s_rgb24
 	byte r, g, b;
 };
 
-// Sets the color stream's byte offsets to the first vertex of the instance or of the selected model section.
-// An instance has one run of vertices, an object one per section. Returns null if the colors are unavailable.
+// Finds the stream of baked vertex colors or returns null if the colors are unavailable. Sets its byte offsets
+// to the first vertex of the instance or of the selected model section. An instance has one run of vertices,
+// an object one per section.
 // @retail 0xd35a0
 s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap *lightmap, bool instance, long section_index)
 {
@@ -865,10 +866,9 @@ extern vector3f const g_surface_lighting_ray_table[5] =
 };
 extern vector3f const g_surface_lighting_default_ray = { 0.0f, 0.0f, -10.0f };
 
-// Try rays in order until a sample returns something other than _light_sample_without_surface.
-// Besides level geometry, the rays can hit scenery and machines. hits_objects admits other object types
-// with lightmap models too. The trace ignores object_index. Returns an e_light_sample_result.
-// A surface that skips lightmapping can count as sampled without changing the sample.
+// Traces rays from a point to sample the light on a surface. Only _light_sample_without_surface tries another
+// ray. The rays ignore object_index and can hit level geometry, scenery and machines. hits_objects admits other
+// types with lightmap models too. A surface that skips lightmapping can count as sampled without changing the sample.
 // @retail 0xd2a50
 long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool hits_objects, s_light_sample *sample,
 	long supplied_direction, point3f const *point)

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* A looping sound plays tracks and occasional detail sounds. Loops with the same owner can
-   share a controller to coordinate their start times, sound choices and Doppler shifts. */
+   share a controller to coordinate their start times, sound choices and Doppler shifts.
+   Start at looping_sound_start_or_continue, near the end. */
 
 #include "pool_storage.h"
 #include "base_definitions.h"
@@ -192,6 +193,7 @@ c_synchronized_sound_group *looping_sound_controller_try_and_get(long index)
 	return result;
 }
 
+// Finds the owner's synchronized sound controller, or returns NONE.
 // The owner is an object index, a marked looping sound index or a marked sound effect index.
 // @retail 0x219960
 long looping_sound_controller_index_of_owner(long owner_handle)
@@ -273,7 +275,7 @@ void c_synchronized_sound_group::add_unstarted_sounds(long count)
 		synch_count += count;
 }
 
-// All sources share one pool of active loops.
+// Creates the pool of active looping sounds shared by all sources.
 // @retail 0x21a0c0
 bool looping_sounds_initialize(void)
 {
@@ -655,8 +657,8 @@ long looping_sound_index_of_owner(long definition_index, long identifier)
 	return index;
 }
 
+// Supplies the track's sound source unless its controller is still waiting for the group.
 // Shared loops use speaker gains in place of a source position.
-// A controller waiting for its group makes the loop lose its source.
 // @retail 0x21bf00
 bool __stdcall looping_sound_track_get_source(long looping_sound_index, long definition_index,
 	s_sound_marker const *marker, s_sound_source_location *source)
@@ -936,7 +938,9 @@ extern s_sound_source_callbacks const g_looping_sound_detail_callback_table =
 	(bool (__stdcall *)(void const *, void const *))looping_sound_positions_equal, NULL
 };
 
-// A track has its own mask of used permutations only if its definition requests a controller and gets one.
+// Returns the mask of used permutations for the track or its pitch range.
+// A track has its own mask only if its definition requests a controller and gets one.
+// The caller can clear the track's mask as it reads it.
 // @retail 0x21cb90
 dword looping_sound_get_permutations(s_sound_definition *playback, s_looping_sound_instance *sound,
 	s_looping_sound_tag *definition, long track_index, short permutation_set, bool clear)
@@ -972,7 +976,8 @@ void looping_sound_set_permutations(s_looping_sound_instance *sound, s_looping_s
 	}
 }
 
-// A definition that asks for a controller has no previous choice, even when the loop has no pooled controller.
+// Returns the previous permutation for the pitch range.
+// A definition that asks for a controller gets NONE even when the loop has no pooled controller.
 // @retail 0x21cc30
 long looping_sound_get_previous_permutation(s_looping_sound_tag *definition, s_sound_definition *playback,
 	long permutation_set)
@@ -1119,7 +1124,8 @@ long looping_sound_pitch_attenuation(s_sound_definition const *definition,
 	return result;
 }
 
-/* Fade times are in seconds. Every sound on a track can fade out, but only those of the loop itself fade in. */
+/* Fades out every sound on the track over the given duration in seconds.
+   Each sound's class determines its fade curve. Only sounds of the loop itself fade in. */
 // @retail 0x21bd00
 void __stdcall looping_sound_fade_out(real duration, long first_sound_index)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The movie player borrows a block of physical memory from the texture cache.
-   Decoder buffers grow from the bottom of the block and the frame texture occupies the top.
-   The player draws each frame and checks for a skip request or the end of the movie. */
+/* The game plays movies during startup, loading, attract mode and the credits.
+   Decoder buffers and the frame texture share a block borrowed from the texture cache.
+   Start at bink_playback_open_movie, at the end. The renderer calls bink_playback_present_frame for each draw. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -210,8 +210,8 @@ void bink_playback_end(void)
 	}
 }
 
-// Shutdown also requests the main menu if flagged and clears the initialization flag.
-// The player must be set up again before use.
+// Closes the movie and clears the player state. The player must be set up again before use.
+// Like bink_playback_end, shutdown restarts the attract mode idle timer and requests the main menu if flagged.
 // @retail 0x155ed0
 void bink_playback_shutdown(void)
 {
@@ -227,9 +227,8 @@ void bink_playback_shutdown(void)
 	}
 }
 
-/* bink_create_frame_texture requests 128-byte alignment. The texture and its padding
-   come from the top of the block, reducing the space available to the decoder.
-   The caller must make sure they fit. */
+/* Reserves aligned space for the frame texture at the top of the block shared with the decoder.
+   The caller must make sure the texture and its padding fit. */
 // @retail 0x156620
 void *__stdcall bink_texture_allocate(long size, long alignment)
 {
@@ -297,7 +296,7 @@ void *__stdcall bink_memory_allocate(unsigned long size)
 	return result;
 }
 
-// The allocator reuses space only after the last buffer is free.
+// Marks a decoder buffer as free. The allocator reuses space only after the last buffer is free.
 // @retail 0x156810
 void __stdcall bink_memory_free(void *block)
 {
@@ -359,8 +358,8 @@ void bink_decode_frame(void)
 	}
 }
 
-// Without vertical sync, the synchronous poll waits for the next frame.
-// Skipping requires k_movie_flag_skippable; with k_movie_flag_allow_during_map_copy the loader must also allow it.
+// Checks whether the next frame is due and ends playback on a permitted skip or a finished movie.
+// Skipping requires k_movie_flag_skippable and, with k_movie_flag_allow_during_map_copy, the loader's permission.
 // Unless k_movie_flag_keep_open is set, the last frame marks the movie for closing on the next poll.
 // @retail 0x155f80
 void bink_playback_poll_frame_and_skip(bool synchronous)

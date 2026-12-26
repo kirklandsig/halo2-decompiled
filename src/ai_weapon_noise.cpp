@@ -16,7 +16,7 @@ PRIVATE __forceinline s_unit_record *ai_noise_source_get(long object_index)
 	return (s_unit_record *)havok_object_get(object_index);
 }
 
-// Priority also selects the stimulus. A firing barrel supplies _ai_stimulus_gunfire.
+// Reports a unit's weapon noise to nearby actors, using the priority as the stimulus and loudness as the sound type.
 // Equal or lower priorities must wait more than one second between reports.
 // Each attached biped reports a vehicle's noise, but the vehicle keeps the timer.
 // @retail 0x1ca130

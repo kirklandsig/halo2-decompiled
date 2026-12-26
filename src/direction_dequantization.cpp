@@ -29,8 +29,8 @@ PRIVATE __forceinline void direction_face_point(s_direction_face const *face, ve
 	out->k = face->axes[2].k * z + face->axes[1].k * y + face->axes[0].k * x + face->origin.k;
 }
 
-/* Bits 0 to 5 and 6 to 11 select coordinates from 0 to 2 on the face. The caller must supply a face
-   index from 0 to 19 in the remaining bits. Returns the length before normalization. */
+/* Unpacks a direction index into a unit vector and returns its length before normalization.
+   The low bits give two coordinates on an icosahedron face. The remaining bits must name a valid face. */
 // @retail 0x24f6b0
 real __fastcall direction_unpack_unit_vector(dword index, vector3f *direction)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Nodes describe the pose. Each region selects at most one visible permutation, which can
-// change with damage or with a state flag on the object.
+// Finds model nodes by name, supplies their default pose and builds their matrices. Chooses which permutation
+// each region of an object shows and updates the choice when damage or a state flag changes.
+// Start at render_model_choose_permutations and object_change_region_permutations, at the end.
 
 #include "model_tag.h"
 #include "render_model_tag.h"
@@ -440,8 +441,9 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
-// Return whether any selected region matched, even after dropping the requested flags.
-// A region filter of NONE selects all regions. A damage state of NONE keeps each region at its current damage level.
+// Changes the permutations of the selected regions to suit the requested damage state and flags.
+// Returns true if any region matches, even after dropping the flags. A region filter of NONE selects all regions.
+// A damage state of NONE keeps each region at its current damage level. Only force allows a lower level.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
 	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,

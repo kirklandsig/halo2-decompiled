@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Actors choose a vehicle, reserve seats together and approach their entry points.
-// The driver can bring the vehicle and its riders into the same squad.
+// The driver can bring the vehicle and its riders into the same squad. Other triggers send drivers
+// to the squad's areas or make them crouch. Start at actor_behavior_vehicle_enter_join near the end.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"

@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The dynamic lights: how they are made for the scenario, for object attachments and for effects, how their
    place, color and radius follow their object, which clusters of the level they reach, and the shape and the
-   projections from which they are drawn. */
+   projections from which they are drawn. Start at lights_advance_tick, near the end. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -1293,9 +1293,9 @@ void lights_create_from_scenario(long game_type)
 	}
 }
 
-// An attachment blends its colors and intensity by an object function. A timed effect uses its scale
-// times the remaining fraction of its transition. Other lights use the second colors and intensity.
-// All three use the blend fraction for the radius scale. Update the map connection when the light turns on or off.
+// Updates a light's colors, intensity and radius scale and turns it on or off as needed.
+// An object function controls the blend for an attachment, and the remaining transition fraction times the scale
+// for a timed effect. Other lights use the second colors and intensity and blend the radius by scale alone.
 // @retail 0xc0c80
 void __stdcall light_update_color_and_intensity(long light_index)
 {

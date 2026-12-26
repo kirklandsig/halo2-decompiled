@@ -34,10 +34,9 @@ public:
 	int havok_buffered_reader_refill();
 };
 
-// Returns 1 if the source is unreadable or supplies no bytes. A short read of at least one byte succeeds.
-// Drops a mark past its limit. For a valid mark above zero, move the saved bytes so the next read starts
-// at a buffer offset divisible by 512. A valid mark at zero leaves the buffer in place.
-// If the saved bytes leave no room, the refill succeeds without reading.
+// Refills the buffer from the source, saving bytes for rewind while the mark is valid. A positive mark
+// moves the saved bytes to align the next read. A mark at zero leaves them in place. An unreadable source
+// or an empty read means failure. A short read succeeds, as does a full buffer that needs no read.
 // @retail 0x2d9850
 int c_havok_buffered_reader_view::havok_buffered_reader_refill()
 {
@@ -88,8 +87,8 @@ inline int c_havok_buffered_reader::havok_buffered_reader_refill()
 	return ((c_havok_buffered_reader_view *)this)->havok_buffered_reader_refill();
 }
 
-// Returns the number of bytes copied so far if a refill fails.
-// A positive mark can also leave the read loop stuck.
+// Copies bytes from the buffer to the destination, refilling as needed. Returns the number copied even if
+// a refill fails. A valid mark can leave the read loop stuck when the saved bytes leave no room.
 // @retail 0x2d9940
 int c_havok_buffered_reader::read(void *destination, int count)
 {
@@ -114,10 +113,9 @@ int c_havok_buffered_reader::read(void *destination, int count)
 	return count;
 }
 
-// Counts the remaining buffered bytes as skipped before a refill, but leaves position unchanged.
-// A failed refill can therefore count bytes that are still readable. A positive mark can leave
-// skipped bytes out of the saved data. With a valid mark at zero, skip can count the same bytes again
-// or overwrite unread bytes during a refill.
+// Skips bytes and returns the count. Before a refill it counts the remaining bytes without advancing position,
+// so a failed refill can leave them readable. A positive mark can omit skipped bytes from the saved data.
+// A valid mark at zero can cause the same bytes to count again or unread bytes to be overwritten.
 // @retail 0x2d99d0
 long c_havok_buffered_reader::skip(long count)
 {

@@ -3,8 +3,8 @@
 
 #include "replication_entity_channel.h"
 
-// An absent entity has no place in the active list, so entering or leaving that state removes or adds the slot there.
-// A pending deletion takes precedence over dirty fields when counting work for a known entity.
+// Changes an entity's state on this channel and updates the active list and counts of pending work.
+// Only absent entities are off the list. For a known entity, a pending deletion takes precedence over dirty fields.
 // @retail 0x99690
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long handle, long new_state)
 {

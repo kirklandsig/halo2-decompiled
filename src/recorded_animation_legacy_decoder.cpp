@@ -59,9 +59,9 @@ void __stdcall recorded_animation_read_legacy_state(s_recorded_animation_directi
 	recorded_animation_read_unit_control(control, cursor, control_version);
 }
 
-// Each handler gets the cursor at the start of the header and advances it past the whole event.
-// Subtract each consumed delay. The cursor stays on the end marker. The result is false only
-// when the remaining ticks equal the marker's delay. A larger value returns true.
+// Applies due events and subtracts their delays from the remaining ticks. Each handler advances
+// the cursor from the header past the whole event. The cursor stays on the end marker.
+// Returns false only when the remaining ticks equal the marker's delay. A larger value returns true.
 // @retail 0x29f400
 bool __stdcall recorded_animation_apply_legacy_events(s_recorded_animation_directions *controller,
 	playback_unit_control_view *control, long *unconsumed_ticks, byte const **cursor)

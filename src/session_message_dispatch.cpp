@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The dispatcher receives messages from a network address or a connection's channel.
-   It routes session messages by session ID and simulation updates by the channel they arrive on. */
+/* The dispatcher handles discovery and connection requests and routes session messages by session ID
+   and simulation updates by the channel they arrive on.
+   Start at dispatch_message_from_address and dispatch_connection_message at the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -37,7 +38,8 @@ s_network_link_globals g_network_link_globals;
 // Endpoint zero carries connections to other machines (e_link_endpoint).
 enum { _link_endpoint_connection = 0 };
 
-// Search the party, the match and the session being joined. Only sessions with a key can match.
+// Looks up a session by ID among the party, the match and the session being joined.
+// Only sessions with a key can match.
 // @retail 0x75800
 c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id)
 {
@@ -146,8 +148,9 @@ PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_jo
 	reply->reason = reason;
 }
 
-/* The host identifies the joining machine by its address. The join-abort nonce goes unused here.
-   The refusal reports whether removal succeeded. An unknown or local address counts as success. */
+/* When a machine cancels its join, the host tries to remove it and reports the result in a join refusal.
+   The host identifies the machine by address and ignores the join-abort nonce.
+   An unknown or local address counts as success. */
 // @retail 0x94150
 void network_message_handle_join_abort(c_session_message_dispatcher *handler, long address, const s_session_id *message)
 {
@@ -267,6 +270,7 @@ void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message
 		network_session_handle_peer_ready(session, remote_index);
 }
 
+// Passes a peer's request to establish a channel to the session.
 // A peer sends its own decline and can name the host. If no session handles the request,
 // the dispatcher sends a decline with only the session ID filled in.
 // @retail 0x944a0
@@ -283,8 +287,8 @@ void c_session_message_dispatcher::handle_peer_establish(const s_session_id *mes
 	}
 }
 
-// A true result suppresses the refusal. The session may have accepted the proposal,
-// ignored it or sent a host-reestablish message of its own.
+// Passes a host election proposal to the session and sends a refusal if the session is missing or returns false.
+// A true result can mean the session accepted the proposal, ignored it or sent its own host-reestablish message.
 // @retail 0x94520
 void c_session_message_dispatcher::handle_election(const s_session_id *message, const s_network_address_and_port *address)
 {
@@ -494,8 +498,8 @@ void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_jo
 		view->join_data_begin(message->starting_update_number);
 }
 
-// Check the payload length against the size in the eight-byte header. A zero size ends the
-// transfer, with the total compressed size in offset.
+// Passes a fragment of the game state to the synchronous authority view if its length agrees with the header.
+// A zero size ends the transfer, with the total compressed size in offset.
 // @retail 0x94a50
 void c_session_message_dispatcher::handle_join_data(long connection_index, const s_synchronous_gamestate_message *message,
 	long payload_size, const byte *payload)
@@ -553,7 +557,8 @@ void network_message_handle_connect_refuse(long connection_index, const s_networ
 	}
 }
 
-// A new sequence from the peer restarts our connection at the same address.
+// Handles the peer's connection handshake if the reply names the current local sequence.
+// A change in the peer's sequence during or after establishment restarts the connection at the same address.
 // @retail 0x94b40
 void network_message_handle_connect_establish(long connection_index, const s_network_message_connect_establish *message)
 {
@@ -580,8 +585,8 @@ void network_message_handle_connect_closed(long connection_index, const s_networ
 		link_connection_close(connection, _link_connection_close_reason_closed_by_peer);
 }
 
-/* Session handlers receive the sender's address or the link connection ID as remote_index.
-   The observer maps the connection ID to a channel of that session.
+/* Routes messages from a connection to the handshake, session and simulation handlers.
+   Session handlers receive the sender's address or the connection ID, which the observer maps to a session channel.
    Only connect-establish is handled before the connection is established. */
 // @retail 0x93aa0
 void c_session_message_dispatcher::dispatch_connection_message(

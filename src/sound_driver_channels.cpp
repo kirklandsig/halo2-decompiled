@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The channels of the sound driver, each a stream that plays chunks of sound data, and what the driver
    does once a frame: the filters and effects of the channels, the listener and the reverbs around it. Also
-   the impulse buffers, which play short curves into a mix bin. */
+   the impulse buffers, which play short curves into a mix bin.
+   Start at sound_driver_begin_frame and sound_driver_end_frame, near the end. */
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -163,7 +164,8 @@ long sound_filter_eq_gain_coefficient(real decibels)
 	}
 }
 
-// Apply the current mix and room settings even if the effect processor stays the same.
+// Replaces the driver's effect sends or sets up the same ones again. In either case it applies the
+// current mix and room settings.
 // @retail 0x21e3b0
 void sound_driver_set_effects(c_sound_driver_effects *effects)
 {
@@ -469,7 +471,7 @@ public:
 };
 #undef c_wma_codec_release_view
 
-// Stop playback before releasing the streams, voices, device and decoder.
+// Shuts down the sound driver. It stops playback before releasing the streams, voices, sound device and WMA decoder.
 // @retail 0x21eae0
 void sound_driver_dispose(void)
 {
@@ -567,8 +569,9 @@ static inline bool bit_iterator_next(s_bit_iterator *iterator)
 
 #define EFFECT_DATA(i) ((s_sound_effect_data const *)&buffer[(i) + 1])
 
-// The first word counts components. A component can supply four speaker blocks, so walk by size in
-// bytes instead. Each block has a 12-byte header and its data rounds up to a whole dword.
+// Applies the enabled blocks of settings to the sound processor and marks their effects as used this frame.
+// The first word counts components, each of which can supply several speaker blocks, so the size in bytes
+// determines where the blocks end.
 // @retail 0x21f960
 void sound_driver_apply_effect_blocks(dword size, dword const *buffer)
 {
@@ -673,8 +676,8 @@ struct s_sound_channel_parameters
 
 CHECK_OFFSET(s_sound_channel_parameters, effect_data_size, 0x41c);
 
-// A new sound forces an update of the filter and both oscillators, clearing any it does not use. Later updates skip
-// the filter if interpolation has barely changed. The effect blocks still go through. The volatile accesses are there
+// Updates the channel's filter and sends its effect blocks. A new sound also sets both oscillators and clears
+// unused settings. Later updates skip the filter if interpolation has barely changed. The volatile accesses are there
 // to match the original's code.
 // @retail 0x2201f0
 void sound_driver_apply_channel_effects(long channel_index, s_sound_channel_parameters const *parameters, bool force)

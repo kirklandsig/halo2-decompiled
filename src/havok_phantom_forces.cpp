@@ -84,10 +84,9 @@ PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_o
  return vector3f_normalize_get_length(direction);
 }
 
-// The force scale controls acceleration. On the first enabled tick even sleeping pairs qualify.
-// While enabled, pairs with missing objects or components leave the list. Inactive pairs stay for the next tick.
-// Even a zero velocity change can wake the target.
-// The index check accepts zero through the body count, inclusive.
+// Applies the component's phantom forces to overlapping bodies and updates its activity and speed ratio.
+// On the first enabled tick even sleeping pairs qualify. A zero velocity change can wake the target.
+// While enabled, the component drops pairs with missing objects or components and keeps inactive pairs.
 // @retail 0x1d24a0
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
 {

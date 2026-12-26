@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* Single-field events in version 4 recordings. recorded_animation_event_decoder.cpp advances past
-   the header and delay before calling these readers. Each reader consumes just its payload. */
+/* Reads events that change a single field of the unit's controls in version 4 recordings.
+   recorded_animation_event_decoder.cpp advances past the header and delay before calling
+   these readers. Each reader consumes just its payload. */
 
 #include "base_definitions.h"
 #include "unit_control_input.h"

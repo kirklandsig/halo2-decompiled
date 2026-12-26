@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The motion sensor. For each local player it keeps a list of up to 16 objects, the units of players first
-   and then the other units and creatures, and the last ten samples of up to 16 blips, which fade with age. */
+/* The motion sensor keeps a list of nearby objects for each local player and draws their fading blips
+   on the HUD. Player hints also use the list to check for nearby enemies and vehicles the player can board.
+   Start at motion_sensor_sample_players, at the end. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -231,8 +232,9 @@ void motion_sensor_initialize(void)
 		sizeof(s_motion_sensor_globals));
 }
 
-// Scales vertical velocity by 0.33 before measuring speed. A player's unit must reach 1.05 times
-// the forward crouching speed in the globals tag. Other objects use the HUD's minimum speed.
+// Tells whether an object moves fast enough for the sensor. Vertical speed counts less than horizontal
+// speed. A player's unit must move slightly faster than the forward crouching speed in the globals tag.
+// Other objects use the HUD's minimum speed.
 // @retail 0x1a1d55
 bool motion_sensor_object_moving(long object_index)
 {
@@ -270,8 +272,9 @@ void motion_sensor_blip_set_position(point2f const *point, s_motion_sensor_blip 
 	blip->y = (char)y;
 }
 
-// A hostile actor takes precedence over the vehicle crew. Otherwise check the gunner, then
-// the driver, then the first seat label. Unrecognized objects default to the allied blip.
+// Returns the type of blip a local player sees for the object. A vehicle with a hostile actor is hostile.
+// Otherwise the vehicle takes the side of its gunner, then its driver, with the first seat label as a
+// fallback for vehicles with several seats. Unrecognized objects default to the allied blip.
 // @retail 0x1a1e49
 char motion_sensor_object_type(long local_player_index, long object_index)
 {
@@ -372,7 +375,8 @@ static inline short motion_sensor_clamp_size_class(short size_class)
 	return size_class;
 }
 
-/* The object's tag sets the blip size unless a speaking player gets a large blip in multiplayer.
+/* Sets the type and size class of a blip for a local player. The size class comes from the object's tag
+   unless a speaking blip gets the large class in multiplayer. A marker without an object gets the normal class.
    The read of the blip pointer is volatile to match the original's code. */
 // @retail 0x1a1faf
 void motion_sensor_blip_set_type(long local_player_index, long object_index, s_motion_sensor_blip *blip)
@@ -436,9 +440,9 @@ done:
 	return result;
 }
 
-// Units with either fire button held or a grenade throw in progress before release always show. Otherwise units
-// need movement or reported motion and active camouflage hides them outside multiplayer. Creatures need
-// movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
+// Tells whether an object shows on the sensor. Units firing or throwing a grenade before release always show.
+// Otherwise units need movement or reported motion and active camouflage hides them outside multiplayer.
+// Creatures need movement. The script flag g_motion_sensor_shows_all_objects overrides these restrictions.
 // @retail 0x1a20e6
 long __stdcall motion_sensor_object_visible(long object_index)
 {
@@ -470,7 +474,8 @@ visible:
 	return true;
 }
 
-// The size class offsets the blip size and the marker without an object pulses every two seconds.
+// Draws one sensor blip in the color for its type and adjusts its size by its size class.
+// The marker without an object pulses every two seconds.
 // @retail 0x1a2197
 void motion_sensor_draw_blip(char type, point2f const *point, real brightness, real size, char size_class)
 {

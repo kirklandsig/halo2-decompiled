@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The results of a multiplayer game: starting them, keeping them up to date and closing them, and the
-   updates in which the host sends the changes to the other machines. */
+   updates in which the host sends the changes to the other machines. Start at game_results_start, at the end.
+   The game loop calls game_results_update each running tick. game_results_build_update compares snapshots. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -215,7 +216,8 @@ void game_results_set_statistic(long player_index, long team_index, long statist
 	}
 }
 
-// Unlike add, set and get, this takes the statistic before the team. Like get, it favors the team if both are given.
+// Reads a player or team statistic even before the results are final. The team takes precedence if both are given.
+// Unlike add, set and get, this takes the statistic before the team.
 // @retail 0x00196960
 long game_results_peek_statistic(long player_index, long statistic_index, long team_index)
 {
@@ -282,9 +284,9 @@ bool game_results_counters_decode(s_bitstream *stream, s_game_results_counter *c
 	return result;
 }
 
-// Partial updates add one to the standing so zero can represent a missing standing.
-// Full updates copy the standing unchanged as part of the record.
-// The update functions walk each four-by-four player, team and machine array as one row of 16 slots.
+// Writes a game results update to the bit stream. Partial updates add one to the standing so zero can represent
+// a missing standing. Full updates copy the standing unchanged.
+// The update functions walk each player, team and machine array as a single row of slots.
 // @retail 0x197680
 void game_results_update_encode(s_bitstream *stream, void *results)
 {
@@ -1521,7 +1523,8 @@ inline long results_player_unit(s_player_datum const *player)
 	return result;
 }
 
-// Returns false if the player has neither a current nor a previous unit.
+// Gets the world position of the player's current unit, or the previous unit if the current one is gone.
+// Returns false if the player has neither unit.
 // The pointer to the parameter matches the original's code.
 // @retail 0x1994d0
 bool player_get_body_position(long player_index, point3f *position)
@@ -1540,7 +1543,7 @@ bool player_get_body_position(long player_index, point3f *position)
 	return result;
 }
 
-// A team stays in the results even if every player leaves.
+// Marks the teams that take part in the game. A team stays in the results even if every player leaves.
 // @retail 0x196780
 void game_results_mark_active_teams(void)
 {

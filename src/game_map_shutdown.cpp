@@ -13,7 +13,8 @@
 #include "structure_location.h"
 #include "texture_cache_bitmaps.h"
 
-// A restart keeps the simulation views for the next game.
+// Unloads the current map, ending the running game and releasing the map's resources and memory.
+// A simulation or map restart keeps the simulation views for the next game.
 // @retail 0x18eb80
 void main_unload_current_map(void)
 {

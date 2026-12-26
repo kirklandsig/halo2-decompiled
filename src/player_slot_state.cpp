@@ -1,7 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Each controller has one of four local player slots in g_player_slots. Its profile and online
-   account determine what the network session and friends see. This file also turns controller
-   input into menu events and prompts players to reconnect missing controllers. */
+/* Each controller has a local player slot in g_player_slots. Its profile and online account determine
+   what the network session and friends see. The profile also records campaign progress and gamepad settings.
+   Start at controllers_update_menu_input for menu events and controller_reconnect_dialog_update for missing
+   controllers. */
 
 #include "saved_preferences.h"
 #include "base_definitions.h"
@@ -167,11 +168,9 @@ s_controller_input_globals g_controller_menu_directions;
 
 void online_get_logon_users(XONLINE_USER *users);
 
-/* Either output may be NULL. The xuid buffer receives a full XUID.
-   The record starts with the session's current properties or defaults.
-   The slot supplies the name, appearance, clan, handicap, betrayal limit flag and user level.
-   The requested team stays NONE or is clamped to 0 through k_highest_session_team.
-   The party host applies its own team limit when assigning teams. */
+/* Gets the slot's XUID and builds its player properties for the network session. Either output may be NULL.
+   The xuid buffer receives a full XUID. The slot updates the session's current properties or defaults.
+   The requested team stays NONE or is clamped to the session range. The party host applies its own team limit. */
 // @retail 0x18fd94
 void player_slot_get_session_record(long index, dword *xuid, s_player_properties *record)
 {
@@ -264,8 +263,9 @@ void player_slot_clear_profile(long index)
 	}
 }
 
-/* Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
-   or an empty string. The session receives the updated record if the slot has a session user. */
+/* Updates the slot's display name and sends the record to the session if the slot has a session user.
+   Online slots use the gamertag, numbered for guests. Other slots use the signed-in profile's name
+   or an empty string. */
 // @retail 0x190eb3
 void player_slot_update_name(long index)
 {
@@ -913,7 +913,9 @@ done:
 	*(dword *)g_controller_menu_directions.last_direction[controller] = *(dword *)direction;
 }
 
-// Button events carry the gamepad button number. controller_send_direction_event handles the four pad directions.
+// Sends a button press to the menus with the gamepad button number.
+// controller_send_direction_event handles the four pad directions.
+// The switch is written this way to match the original's code.
 // @retail 0x190b65
 void controller_send_button_event(long controller, byte button)
 {
@@ -969,8 +971,9 @@ void controller_send_button_event(long controller, byte button)
 // The digital frame and hold-time arrays start with the pad, after the analog buttons.
 #define DIGITAL_BUTTON(button) ((long)(button) - (long)k_gamepad_analog_button_count)
 
-// Scan controllers in order. A new button press ends the scan, so earlier controllers
-// may already have sent directions when a later controller sends a button.
+// Sends button presses and directions from connected controllers to the menus.
+// The first new button press ends the scan. Earlier controllers may already have sent directions.
+// The stick takes priority over the directional pad.
 // @retail 0x1907d6
 void controllers_update_menu_input(dword time)
 {
@@ -1167,7 +1170,7 @@ void player_slot_clear_online_user(long index)
 	memcpy(controller->name, controller->profile.name_words, sizeof(controller->name));
 }
 
-// Clear the online user and session membership before releasing the profile.
+// Signs the slot out. Clears the online user and session membership before releasing the profile and clearing the name.
 // @retail 0x190d4b
 void player_slot_sign_out(long index)
 {
@@ -1299,8 +1302,9 @@ long controller_get_window_index(long controller)
 	return k_window_channel_shared_window;
 }
 
-// Only the first signed-in slot counts. With no profile file index it supplies the default level.
-// Use the global preference if no slot is signed in or that slot's saved level is NONE.
+// Gets the campaign level chosen last, or the default level if none is remembered.
+// The first signed-in slot supplies the default if it has no profile file index.
+// The global preference applies if no slot is signed in or the first slot's saved level is NONE.
 // @retail 0x1910d9
 long player_slots_get_campaign_level(void)
 {
@@ -1456,6 +1460,7 @@ char const *player_slots_campaign_level_path(void)
 	return "";
 }
 
+// Sends status changes to friends for logged-on players who are not guests.
 // Friends see playing and joinable only with a session. The playing flag requires a multiplayer mode.
 // @retail 0x190f9b
 void player_slot_update_friends_status(long index)

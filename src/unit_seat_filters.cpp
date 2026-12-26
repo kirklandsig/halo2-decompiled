@@ -62,8 +62,9 @@ struct s_scenario_seat_filters_view
 };
 CHECK_OFFSET(s_scenario_seat_filters_view, seat_filters, 0x22c);
 
-// The first free match wins. Add every occupied seat in the collected list to occupied_count
-// if supplied, including seats of other types and seats on variant children.
+// Finds the first free seat for the squad placement mode on the unit or its variant children.
+// Returns the seat index or NONE and supplies the seat owner on success if requested.
+// Adds all occupied seats in the collected list to occupied_count if supplied, regardless of seat type.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
@@ -189,7 +190,8 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 	return result;
 }
 
-// NONE allows every seat. Otherwise only the first matching filter can grant access.
+// Tells whether the scenario's seat filters allow this seat of the object.
+// NONE allows every seat. Otherwise only the first filter for the object's definition can grant access.
 // @retail 0x211830
 bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 {
@@ -221,7 +223,8 @@ bool unit_seat_is_allowed(long filter_range, long object_index, long seat_index)
 	return result;
 }
 
-// Apply the scenario, control and occupancy tests in order. Stop when the caller's buffer fills.
+// Copies matching seats from the unit and its variant children and returns the number copied.
+// Applies the scenario, control and occupancy tests in order and stops when the caller's buffer fills.
 // @retail 0x2116f0
 long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_type, long occupancy,
 	s_object_seat *results, long maximum_count)
@@ -286,7 +289,8 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 	return result_count;
 }
 
-// A swarm launch is consumed the first time the creature asks for its velocity.
+// Copies the creature's pending launch velocity from the swarm and clears the pending flag.
+// Returns false if the swarm does not control the creature or no velocity is waiting.
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 {

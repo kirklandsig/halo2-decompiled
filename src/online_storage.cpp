@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Online storage tasks transfer files between the service and memory or a local directory.
-   Game results use a separate upload that keeps the compressed data in memory while trying servers. */
+/* The pending message queues use online storage tasks to transfer files between the service and memory or a
+   local directory. Game results use a separate upload that keeps the compressed data in memory while trying
+   servers. For that upload, start at online_result_upload_start and online_result_upload_update. */
 
 #include "transaction_storage.h"
 #include "upload_storage.h"

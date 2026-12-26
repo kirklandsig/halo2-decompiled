@@ -125,10 +125,9 @@ struct s_player_input_state
 CHECK_OFFSET(s_player_input_state, weapons, offsetof(s_simulation_control_packet, weapons));
 CHECK_OFFSET(s_player_input_state, zoom_level, offsetof(s_simulation_control_packet, zoom_level));
 
-// Movement stays within one unit per axis. Only the four low button bits may be set.
-// Each weapon slot and the zoom level may be NONE or 0 to 3. The two-bit zoom field in
-// simulation_read_player_control can supply only NONE or 0 to 2.
+// Checks the player's facing angles, movement, buttons, weapon choices and zoom level.
 // Both hands may be empty, but they cannot select the same weapon slot.
+// The highest valid zoom level cannot be read by simulation_read_player_control.
 // @retail 0xab510
 bool player_input_state_is_valid(s_player_input_state const *state)
 {

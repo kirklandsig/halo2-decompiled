@@ -324,9 +324,9 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 	result->y = distance * direction->y + point->y;
 }
 
-// Traces up to 45 degrees per step. Without a known sector the turn counts as clear.
-// Each blocked side costs a fifth of the score. A blocked center or two blocked sides shorten the arc
-// to that step without changing the exit direction and scale the score by the fraction of steps completed before it.
+// Checks whether the vehicle has room to make the turn and reduces its score for obstructions.
+// Without a known sector the turn counts as clear. One blocked side costs part of the score.
+// A blocked center or two blocked sides shorten the arc without changing its exit direction.
 // @retail 0x299460
 bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
@@ -575,10 +575,9 @@ __forceinline void vector3f_normalize_horizontal(vector3f *vector)
 	}
 }
 
-// When path updates are disabled, keep the turn until the vehicle nearly faces or passes its exit.
-// A new selection gives the previous candidate index a 25 percent bonus. A blocked turn can win
-// if it still ranks first after a penalty. If no score is positive, report the path as blocked
-// and leave facing and throttle unchanged.
+// Chooses a forward or reverse turn for the waypoint and sets the vehicle's facing and throttle.
+// Between path updates it keeps the turn until the vehicle nearly faces or passes its exit. A blocked turn
+// can win despite a penalty. If no score is positive, it reports a blocked path and leaves both outputs unchanged.
 // @retail 0x29a190
 void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f const *waypoint_offset, vector3f *facing_out,
 	short *movement_axis_out, real *throttle_out, bool *is_blocked_out, bool *reached_waypoint, short pass)

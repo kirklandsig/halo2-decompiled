@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// Actor timers, control requests, alertness and activation in the current BSP.
+// An actor's timers, requests to its unit, alert state, activation in the current BSP and squad orders.
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -31,7 +31,8 @@ enum
 	_order_avoid_vehicles_bit = 8
 };
 
-// Expire vehicle and transition memories. The inactivity counter saturates at the largest signed short.
+// Counts down the actor's timers, clears expired vehicle and transition memories and counts ticks without combat.
+// The inactivity counter stops at the largest signed short.
 // @retail 0x1e36d0
 void actor_update_timers(long actor_index)
 {
@@ -82,8 +83,8 @@ inline void actor_request_jump(long actor_index)
 	actor->unit_action_requests = flags | k_control_jump;
 }
 
-// A nonflying actor cannot start a boost while its vehicle is airborne. Leave the existing
-// request alone in that case. Clearing the request is always allowed.
+// Sets or clears the actor's boost request. If a nonflying actor tries to boost while its vehicle is
+// airborne, the existing request stays unchanged. Clearing the request is always allowed.
 // @retail 0x1e4290
 inline void actor_set_boost(long actor_index, bool enabled)
 {
@@ -114,8 +115,8 @@ inline void actor_set_boost(long actor_index, bool enabled)
 	}
 }
 
-// Ignore requests above fast notice. The two lowest states erase remembered props.
-// The hazard state ends their searches but keeps the memories. Every accepted request resets the decay timer.
+// Sets the actor's alert state and resets its decay timer unless the request exceeds fast notice.
+// The two lowest states erase remembered props. The hazard state ends their searches but keeps the memories.
 // @retail 0x1e4500
 void actor_set_alert_state(long actor_index, short alert_state)
 {
@@ -271,8 +272,8 @@ bool actor_change_activation(long actor_index, bool active)
 	return result;
 }
 
-// Check activation first, then test the root object's cluster. For a swarm, the creature
-// that permits activation and the one in an active cluster can be different.
+// Checks whether the actor can activate and the root of its unit or a swarm member is in an active cluster.
+// The creature that permits activation and the one in an active cluster can be different.
 // @retail 0x1e12b0
 bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 {
@@ -315,8 +316,9 @@ bool actor_is_in_active_clusters(long actor_index, const dword *clusters)
 	return result;
 }
 
-// A new order releases the old firing positions. Units avoiding vehicles request a
-// vehicle exit unless a command script controls it. Clearing the order leaves alertness unchanged.
+// Applies the squad's orders for camouflage, close approach, vehicle avoidance and alertness.
+// The actor releases its firing positions and requests a vehicle exit if avoiding vehicles without a command script.
+// Clearing the order leaves alertness unchanged.
 // @retail 0x1e4570
 void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 {

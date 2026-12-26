@@ -102,7 +102,7 @@ bool online_task_transfer_get_fraction_done(long task_index, real *progress)
 	return success;
 }
 
-/* Results missing from the table share one dialog. */
+/* Gets the error dialog for an online service result. Results missing from the table share one dialog. */
 // @retail 0xb4a20
 dword online_result_get_error_dialog(dword result)
 {

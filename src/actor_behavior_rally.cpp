@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Behaviors that lead to a rally (the group of type 0x46): two triggers (0x48 and 0x49), the joint rally of a
-   clump (0x47) and the retreat wait (0x3b). Also the triggers for moving to a squad area (0x16),
-   crouching (0x31) and throwing grenades at targets on foot (0x13) and in vehicles (0x14). */
+/* Actors waiting after a retreat can rally in response to a target's range or attention, or rally as a clump.
+   Also holds the triggers for moving to a squad area, crouching and throwing grenades at targets on foot or in
+   vehicles. Start at actor_behavior_retreat_wait_choose, at the end. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -163,8 +163,8 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 	return k_actor_priority_high;
 }
 
-// Once the joint is running, the initiator needs at least one other participant to signal a rally.
-// The count includes the initiator and can fall when a participant leaves.
+// Once the joint is running, the initiator signals a rally if another participant is still present or gives up.
+// Other participants wait for the rally or abort signal.
 // @retail 0x1adce0
 short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -230,7 +230,7 @@ long __stdcall actor_behavior_joint_rally_join(long actor_index, s_slot *slot)
 	return joint_index;
 }
 
-// Count the other clump members added as candidates. joint_initiate sends the invitations.
+// Adds other clump members as rally candidates and returns the number added. joint_initiate sends the invitations.
 // @retail 0x1addd0
 short __stdcall actor_behavior_joint_rally_gather_candidates(long actor_index, long joint_index, s_slot *slot, long invitation_request)
 {
@@ -341,7 +341,8 @@ PRIVATE __forceinline bool actor_crouch_is_requested(s_actor_view *actor, s_char
 	return crouch;
 }
 
-// Request a stop when the character cannot move in a crouch.
+// Sets whether the actor should crouch at rest and while moving according to the threat level.
+// Requests a stop if the actor should crouch and the character cannot move in a crouch.
 // @retail 0x1ae3b0
 short __stdcall actor_behavior_crouch_trigger(long actor_index, s_slot *slot)
 {
@@ -434,8 +435,9 @@ s_slot_handler_0 g_actor_behavior_crouch_trigger =
 static c_slot_mask_initializer actor_crouch_trigger_initialize_mask(
 	g_actor_behavior_crouch_trigger.mask, g_actor_behavior_crouch_trigger_mask);
 
-// For a target on foot, scale the chance before converting it to a per-tick probability.
-// Frequent grenades bypass the cooldown and give a one-half chance each tick.
+// Tries to plan a grenade throw at a target on foot after the cooldown and chance checks.
+// Scales the chance before converting it to a per-tick probability. Frequent grenades bypass the cooldown
+// and use a fixed chance each tick.
 // @retail 0x1ae680
 short __stdcall actor_behavior_infantry_grenade_trigger(long actor_index, s_slot *slot)
 {
@@ -487,7 +489,8 @@ s_slot_handler_0 g_actor_behavior_infantry_grenade =
 static c_slot_mask_initializer actor_infantry_grenade_initialize_mask(
 	g_actor_behavior_infantry_grenade.mask, g_actor_behavior_infantry_grenade_trigger_mask);
 
-// For a vehicle, scale the chance after converting it to a per-tick probability.
+// Plans a grenade throw ahead of a target in a vehicle and requests a callout if the plan succeeds.
+// The campaign modifier scales the chance after conversion to a per-tick probability.
 // Frequent grenades bypass the cooldown and pass the chance test unless the draw is one.
 // @retail 0x1ae440
 short __stdcall actor_behavior_vehicle_grenade_trigger(long actor_index, s_slot *slot)

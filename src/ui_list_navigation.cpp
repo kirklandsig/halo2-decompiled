@@ -79,8 +79,9 @@ void c_ui_item_list::dispose()
 	c_ui_widget::dispose();
 }
 
-/* With a focused row, list_move_selection sets the arrow timer for the requested direction to five updates,
-   even on a blocked move. Each timer counts down only while there are records in that direction. */
+/* Counts down the scroll arrow flash timers and updates the list and its children. Each timer counts down
+   only while there are records in that direction. With a focused row, list_move_selection starts the timer
+   for the requested direction even on a blocked move. */
 // @retail 0x24bd61
 void c_ui_item_list::update_tree()
 {
@@ -173,7 +174,7 @@ void c_ui_widget::focus_previous_sibling()
 	}
 }
 
-/* A current or pending screen in front can block list activation. Dialogs and submenus are checked
+/* Checks whether a current or pending screen in front blocks list activation. Dialogs and submenus are checked
    at the widget's window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
@@ -220,8 +221,8 @@ bool c_widget::widget_has_overlying_window()
 	return result;
 }
 
-/* Up and down always request a move. With no window in front, A and Start count as handled even
-   without a focused row. If a row has focus, the handlers receive its datum index, which can be NONE.
+/* Handles list navigation with up and down and activation with A or Start. With no window in front, A and Start
+   count as handled even without a focused row. The handlers get the focused row's datum index, which can be NONE.
    Other events go to the parent. */
 // @retail 0x24c024
 bool c_ui_item_list::handle_event(s_widget_event *event)
@@ -269,7 +270,7 @@ long c_ui_widget::get_screen_channel()
 	return get_screen()->get_channel();
 }
 
-// A widget without a screen uses the slot shared by all controllers.
+// Gets the window slot of the widget's screen in its channel, or the shared slot if the widget has no screen.
 // @retail 0x22ec9e
 long c_ui_widget::get_screen_window_slot()
 {

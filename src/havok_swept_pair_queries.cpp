@@ -125,10 +125,9 @@ struct s_havok_swept_shape_motion
 	float speed_threshold_squared;
 };
 
-// The low two bits of moving_sides track sweeps on sides a and b, respectively.
-// Restart the contact search while either side sweeps and when the last sweep stops.
-// Restarting sets the cached separation to -1 so the convex query cannot skip the search.
-// A change in the mask also prevents the query from caching a new separation on a miss.
+// Searches for contact between the shapes after applying each body's permitted sweep.
+// Restarts the search without reusing the cached separation while either side sweeps and when the last sweep stops.
+// A change in moving_sides also prevents the query from caching a new separation on a miss.
 // @retail 0x2daf70
 s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, s_havok_convex_contact_candidate *out)
 {

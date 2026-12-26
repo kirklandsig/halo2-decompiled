@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// The physics shapes of the level's surfaces: the shape of a single surface, the collection of the surfaces
-// of a collision BSP, and the collection of the whole level with the searches for the children near a box or
-// a sphere. The keys of its children are explained in havok_bsp_surface_keys.cpp.
+// The physics shapes of individual surfaces, collision BSPs and the whole level, including geometry instances
+// and scenery. Box and sphere queries find nearby children by the keys explained in havok_bsp_surface_keys.cpp.
+// Start at c_havok_level_surface_collection::make_shape near the end.
 #include "structure_geometry.h"
 #include "collision_bsp_queries.h"
 #include "havok_shape_vertex_layout.h"
@@ -154,7 +154,7 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
 	result->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* Walks the surface's edges once, transforming the vertices if a matrix is supplied.
+/* Builds the surface's polygon by walking its edges once, transforming the vertices if a matrix is supplied.
    The low bits of the fourth component carry the vertex index for gather_vertices.
    Keep the indirect read of the polygon margin, to match the original's code. */
 // @retail 0x1edd00

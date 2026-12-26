@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The swarm actor orders its creatures to attack, hold distance or scatter after losses.
-   One creature can claim a fallen ally and approach the body ahead of the swarm's orders. */
+   One creature can claim a fallen ally and approach the body ahead of the swarm's orders.
+   Start at actor_behavior_swarm_choose and the table g_actor_behavior_swarm_children_table. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -146,7 +147,7 @@ s_slot_handler_1 g_actor_behavior_swarm_root =
 	actor_behavior_swarm_choose, k_swarm_root_child_count, g_actor_behavior_swarm_children_table
 };
 
-// Scatter only after losses exceed the character's threshold.
+// Gives scattering high priority when recent losses exceed the character's threshold.
 // @retail 0x256260
 short __stdcall actor_behavior_swarm_scatter_priority(long actor_index)
 {
@@ -340,7 +341,7 @@ bool actor_has_ally_fighting_target(long actor_index, real range)
 	return result;
 }
 
-// Hold back when an ally moves in close to the target.
+// Gives holding distance high priority when a non-swarm ally fights the same target at close range.
 // @retail 0x256620
 short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index)
 {
@@ -353,7 +354,8 @@ short __stdcall actor_behavior_swarm_hold_distance_priority(long actor_index)
 	return result;
 }
 
-// The wider exit threshold keeps the swarm from switching orders at the entry distance.
+// Continues to hold distance while a non-swarm ally fights the same target nearby.
+// The ally can move farther from the target than it had to be to start the order.
 // @retail 0x256650
 short __stdcall actor_behavior_swarm_hold_distance_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -384,7 +386,8 @@ short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slo
 	return actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 }
 
-// Prefer the first revival marker when both point upward. A failed search clears the output flag.
+// Finds an upward-facing revival marker on the body, preferring the first if both point upward.
+// Sets uses_first_marker only for the first marker and clears it if the search fails.
 // @retail 0x2566c0
 bool object_find_upward_marker(s_object_marker *markers, long object_index, bool *uses_first_marker)
 {

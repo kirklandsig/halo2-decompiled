@@ -84,7 +84,7 @@ bool __fastcall actor_get_movement_direction(long actor_index, void *direction_o
    and tracks a threat above the perceived level. */
 bool __fastcall actor_get_firing_direction(long actor_index, vector3f *direction);
 
-/* Returns the vertical speed used to judge a long fall, in world units per second.
+/* Returns the vertical speed for the character's jump height class, in world units per second.
    Class 7 gives 100000 for unlimited height. Class 0 gives zero. */
 real __fastcall actor_get_jump_speed(long actor_index);
 

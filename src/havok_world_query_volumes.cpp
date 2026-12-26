@@ -47,8 +47,8 @@ public:
 };
 #undef c_contact_query_world_volumes_view
 
-// A placed shape needs the world's collision tolerance to compute its bounds. Both object IDs
-// determine pair order. The world takes a reference after overlap callbacks and before insertion listeners run.
+// Adds a query volume to the world and reports its initial overlaps. The world assigns the volume
+// an ID before ordering pairs and takes a reference after overlap callbacks, before insertion listeners run.
 // @retail 0x30e4b0
 void *c_contact_query_world::add(void *volume)
 {

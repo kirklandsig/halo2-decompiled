@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The first person weapons of the four local users. Each user holds the unit whose view it shows and two
-   weapons, the second for dual wielding. A weapon has its own animations and recoil, the maps from the nodes
-   of the weapon and arms models to those of the animation graph, and the node matrices last built. */
+/* The first person weapons of the local users, their animations, sounds and recoil, and the models and
+   markers built from their poses. Start at first_person_users_tick_all for the animation update and
+   first_person_weapons_get_models at the end for drawing. */
 
 #include "object_kinds.h"
 #include "unit_record.h"
@@ -244,6 +244,7 @@ static inline s_player_datum *first_person_player_get(long player_index)
 	return PLAYER_DATUM_AT(player_index);
 }
 
+// Returns the player representation for a character type.
 // Multiplayer uses a second pair of representations for the same two characters.
 // @retail 0x16896f
 long first_person_character_from_player(long character)
@@ -408,7 +409,8 @@ short first_person_weapon_get_markers_internal(long weapon_index, long marker_na
 	return result;
 }
 
-// A split-screen view can use only its own first-person markers.
+// Finds the weapon's first person markers in world space and returns their count.
+// Only the view of the local user who holds the weapon gets its markers.
 // @retail 0x1662a1
 short first_person_weapon_get_markers(long weapon_index, long marker_name, s_first_person_marker *markers, short marker_count)
 {
@@ -419,7 +421,8 @@ short first_person_weapon_get_markers(long weapon_index, long marker_name, s_fir
 	return 0;
 }
 
-// Dual wielding uses a separate weapon class for animation lookups.
+// Returns the weapon class for animation lookups, the dual wielding class if the unit holds two
+// weapons and _string_id_any otherwise.
 // @retail 0x166561
 long first_person_weapon_class_name(long user_index)
 {
@@ -433,6 +436,7 @@ long first_person_weapon_class_name(long user_index)
 	return result;
 }
 
+// Maps a first person weapon state to an animation name or NONE.
 // Immediate removal skips the put-away animation and returns NONE.
 // @retail 0x1665c2
 long first_person_weapon_state_animation(short state)
@@ -600,7 +604,8 @@ static inline s_first_person_user *first_person_user_get(long user_index)
 	return &first_person_users[user_index];
 }
 
-// Outside first person view, skip only sounds marked for that view alone.
+// Plays the sound of an animation event on the weapon.
+// Outside first person view, it skips sounds marked for that view alone.
 // @retail 0x166cd1
 void first_person_weapon_sound_event(long user_index, long equipped_slot_index, s_first_person_event const *event)
 {
@@ -926,9 +931,9 @@ void first_person_users_tick_all(void)
 
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool fade_previous_sound);
 
+// Plays the weapon state's animation in the local user's slot or on the weapon for other holders.
 // Primary fire adds recoil. The standard draw and immediate removal rebuild both slots.
 // Later reload stages let the previous sound continue.
-// Local users use the slot. Other holders use weapon_index.
 // @retail 0x168896
 void first_person_weapon_play_state(long user_index, long weapon_index, long equipped_slot_index, long state)
 {
@@ -975,8 +980,9 @@ void first_person_weapon_play_state(long user_index, long weapon_index, long equ
 	}
 }
 
-// The full overheat name cannot equal sound_animation, which stores only the low half.
-// A successful animation change can therefore fade even an overheat sound.
+// Changes the weapon animation, blending from the saved pose when the new animation calls for it.
+// A successful change can fade even an overheat sound because sound_animation stores only the low
+// half of the animation name and cannot equal the full overheat name.
 // @retail 0x166992
 void first_person_weapon_set_animation(long user_index, long equipped_slot_index, long animation_name, bool fade_previous_sound)
 {
@@ -1091,8 +1097,8 @@ void first_person_weapon_set_animation(long user_index, long equipped_slot_index
 	}
 }
 
-// Most animations return to idle. A sequence can instead wait for recovery
-// or advance to the next stage without another request from the unit.
+// Chooses what the weapon plays when its current animation ends. Most animations return to idle.
+// A sequence can instead wait for recovery or advance to the next stage without another request from the unit.
 // @retail 0x16674e
 void first_person_weapon_animation_finished(long user_index, long equipped_slot_index)
 {
@@ -1204,6 +1210,7 @@ static inline void transform4x3f_set_identity(transform4x3f *matrix)
 	matrix->position.z = 0.0f;
 }
 
+// Rebuilds the slot's animations and overlays for the equipped weapon.
 // The slot stays empty unless both the arms and the weapon map to its animation graph.
 // Rebuilding either slot clears the shared pose and view adjustment.
 // @retail 0x167e86
@@ -2013,7 +2020,9 @@ void first_person_arms_attach_to_weapon(long user_index, s_first_person_model *a
 	}
 }
 
-// List the arms first, then the active weapons and finally the body if visible.
+// Builds the first person models for drawing and returns their count.
+// The arms come first, then the active weapons and finally the body if visible.
+// The user's world matrix comes from the camera with the weapon adjustment undone.
 // @retail 0x165f16
 long __stdcall first_person_weapons_get_models(long user_index, long unit_index, long maximum_count,
 	s_first_person_model *models)

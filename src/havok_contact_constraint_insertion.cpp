@@ -70,9 +70,9 @@ static __forceinline s_havok_contact_property *havok_contact_properties_insert_s
 	return havok_contact_property_at_offset(elements, offset);
 }
 
+// Adds a point and its properties to the contact constraint and accounts for the extra solver space.
 // Returns the id and supplies pointers for the manager to fill in the geometry and material.
-// Impulse and bias start at zero. A point pairs with its predecessor unless that point already
-// pairs with the one before it.
+// Impulse and bias start at zero. The point pairs with its predecessor if that point is still unpaired.
 // @retail 0x31be80
 long s_havok_contact_constraint_prefix::add(s_havok_solver_contact_point **point,
 	s_havok_contact_property **property)

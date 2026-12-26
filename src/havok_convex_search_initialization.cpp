@@ -107,8 +107,9 @@ inline __m128 havok_convex_seed_cross3(__m128 const &a, __m128 const &b)
 		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
 }
 
-// Use the line between the shapes' first vertices for the first support query.
-// From the second shape's first vertex, search back toward the support point just found.
+// Starts the closest-point search with one support vertex from each shape.
+// The first query follows the line between the shapes' first vertices. The second searches back
+// from the second shape's first vertex toward the support point just found.
 // @retail 0x2fefd0
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
@@ -137,8 +138,9 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	second_vertex_limit = second->vertex_limit();
 }
 
-// Transform all three corners into the first shape's frame. Turn the triangle normal toward
-// that shape's first vertex and query support along it. Corner IDs are byte offsets.
+// Starts the closest-point search with the triangle's corners and one support vertex from the first shape.
+// The search turns the triangle normal toward that shape's first vertex and queries support along it.
+// Corner IDs are byte offsets.
 // @retail 0x2ff0c0
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {

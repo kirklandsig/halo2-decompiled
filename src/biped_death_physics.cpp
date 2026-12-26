@@ -22,9 +22,9 @@ CHECK_OFFSET(s_fallen_biped, grounded_ticks, 0x3f8);
 CHECK_OFFSET(s_fallen_biped, contact_ticks, 0x3f9);
 CHECK_SIZE(s_fallen_biped, 0x3fc);
 
-// biped_ragdoll_reset clears both counters and the saved hit even in fallen-body physics.
-// An airborne biped clears the counters
-// again after the mode change and any physics rebuild.
+// Switches the biped to fallen-body physics. Even if already in that mode, biped_ragdoll_reset clears
+// the ground and contact counters and the saved hit. An airborne biped clears the counters again
+// after the mode change and any physics rebuild.
 // @retail 0xe5790
 void biped_set_death_physics(long object_index)
 {

@@ -47,8 +47,8 @@ s_havok_swept_ray_result c_havok_swept_shape::cast_ray(long ray, long hit)
 	return ((c_havok_ray_target_shape *)child)->cast_ray(ray, hit);
 }
 
-// Slot 16 calls the child's hit collector interface in slot 9. The child body inherits
-// the parent's key and placement and links back to the parent.
+// Passes the ray and hit collector to the child shape without applying the sweep offset.
+// The child body inherits the parent's key and placement and links back to the parent.
 // @retail 0x2dbeb0
 void c_havok_swept_shape::collect_ray_hits(long ray, const s_havok_swept_ray_body *body, long collector)
 {

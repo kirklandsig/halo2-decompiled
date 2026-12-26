@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The packet link routes game data and voice to connections. The message gateway
-   uses a separate endpoint for out-of-band packets. The link tracks payload bytes
-   and estimates wire traffic in both directions. */
+/* The packet link routes game data and voice to connections. The message gateway uses a separate endpoint
+   for out-of-band packets. The link tracks payload bytes and estimates wire traffic in both directions.
+   Start at network_link_receive, at the end. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -255,6 +255,7 @@ static inline bool link_address_match(s_network_address_and_port const *first,
 		memcmp(first, second, length) == 0;
 }
 
+// Finds the first route for the sender's address and receiving endpoint, or returns NONE.
 // Loopback peers share an address. Each receives on the endpoint the other uses to send.
 // @retail 0x92e50
 long network_link_find_route(c_packet_link *link, long endpoint_index, s_network_address_and_port const *address)
@@ -302,8 +303,9 @@ inline long network_link_find_connection(c_packet_link *link, long endpoint_inde
 	return result;
 }
 
-// Adding the same connection twice succeeds. A different connection disposes of the old one at
-// the same address and loopback end only if its local sequence number differs.
+// Adds a route from an address to a connection. Adding the same connection twice succeeds.
+// At the same address and loopback end, a different connection disposes of the old one only if
+// their local sequence numbers differ.
 // @retail 0x92d10
 bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence,
 	s_network_address_and_port const *address)
@@ -357,9 +359,9 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-/* An unreachable host closes an open connection after its update. Closing can move the last
-   route into this slot. The connection pointer still names the old connection, so the loop
-   can clear the replacement's host_unreachable flag and then skip its update. */
+/* Updates the connections in route order and closes any still open whose host is unreachable.
+   Closing can move the last route into this slot. The loop can then clear the replacement's
+   host_unreachable flag and skip its update. */
 // @retail 0x93090
 void network_link_update_connections(c_packet_link *link)
 {
@@ -377,8 +379,9 @@ void network_link_update_connections(c_packet_link *link)
 	}
 }
 
-// Connection packets start with a two-byte payload length. Voice data follows the payload.
-// Out-of-band packets carry just the payload. The writer ignores buffer_size.
+// Writes a link packet to the buffer and returns its length through size. The writer ignores buffer_size.
+// Connection packets contain the payload length, the payload and any voice data, in that order.
+// Out-of-band packets carry just the payload.
 // @retail 0x93590
 void c_packet_link::flatten_link_packet(s_link_packet const *packet, long *size, byte *buffer, long buffer_size) const
 {
@@ -469,8 +472,8 @@ long network_link_packet_size(s_link_packet const *packet)
 	return transport_protocol_overhead(protocol) + packet->extra_size + payload_size;
 }
 
-// The destination port always matches the local endpoint's port. If the host is
-// unreachable, the link marks the route for network_link_update_connections.
+// Sends the buffer to the given address using the local endpoint's port as the destination port.
+// If the host is unreachable, the link marks the route for network_link_update_connections.
 // @retail 0x93730
 void network_link_send_to(c_packet_link *link, long endpoint_index, s_network_address_and_port const *address,
 	long size, byte const *buffer)
@@ -506,8 +509,8 @@ void network_link_send_to(c_packet_link *link, long endpoint_index, s_network_ad
 	}
 }
 
-// Traffic counts exclude loopback. The link counts outgoing packets before applying the
-// limit on the size, so even an oversized packet can contribute to the totals.
+// Packs a link packet and sends it if its size is within the limit.
+// Traffic counts exclude loopback but include oversized packets because the link counts them before the size test.
 // @retail 0x932f0
 void network_link_send_packet(c_packet_link *link, s_link_packet const *packet)
 {
@@ -552,8 +555,9 @@ void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *strea
 		*size_out = result;
 }
 
+// Sends game data, voice or both to the connection's peer.
 // Each end of a loopback connection sends to the other end's receiving port.
-// A packet can carry voice alone. size_out receives the wire size estimate even if the send fails.
+// size_out receives the wire size estimate even if the send fails.
 // @retail 0x931a0
 void network_link_send_connection_packet(c_packet_link *link, long connection_index, s_bitstream const *stream,
 	long extra_size, void const *extra, long *size_out)

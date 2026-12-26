@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
-   it targets, how alert it is, and whether it stands in a friend's line of fire. */
+   it targets, how alert it is, and whether it stands in a friend's line of fire.
+   Start at actor_assess_combat_situation, near the end. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -253,8 +254,8 @@ void actor_call_out_attacker(long actor_index)
 	}
 }
 
-// Reject invalid targets first. Score the rest by effective range, awareness and strength.
-// Favor the current target and enemies that a player riding with the actor faces.
+// Scores a prop as a target by distance, effective range, awareness and strength. Invalid targets score zero.
+// The current target and enemies that a friendly player riding with the actor faces can get bonuses.
 // @retail 0x265d30
 real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 {
@@ -678,8 +679,8 @@ short g_actor_style_minimum_alertness_table[k_style_alertness_count] = { 1, 2, 3
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// A command script can fix alertness. Otherwise the greatest threat, clump and hazards set the minimum.
-// Below 3, a squad order can raise it. If the order does not, the style can preserve a level already
+// Updates the actor's alertness from the greatest threat, its clump and nearby hazards unless a command
+// script fixes the level. A squad order can raise low alertness, or the style can preserve a level already
 // reached. A sudden alert also requests a brief wait.
 // @retail 0x2662f0
 void actor_update_alert_state(long actor_index)
@@ -846,7 +847,7 @@ void actor_change_combat_focus(long prop_ref_index, long actor_index)
 	}
 }
 
-// An attacker that just hit the actor takes priority over a visible enemy.
+// Rates the threat a prop poses to the actor. A recent attacker takes priority over a visible enemy.
 // Remembered enemies lose urgency as the search for them progresses.
 // A noticed, living enemy requires a tracking record.
 // @retail 0x267180
@@ -1189,7 +1190,8 @@ bool unit_weapon_is_high_threat(long object_index)
 }
 
 #pragma inline_depth(0)
-// Keep the target lookup out of line. An untracked target contributes no threat.
+// Returns the threat level of the actor's current target, or no threat if the actor has no tracked target.
+// Keeps the target lookup out of line.
 // @retail 0x2684f0
 short actor_get_target_threat_level(s_actor_view *actor)
 {
@@ -1398,7 +1400,8 @@ bool prop_has_strong_actor(long prop_ref_index)
 	return result;
 }
 
-// Keep the prop lookup separate from the header read that checks the object type.
+// Checks whether the unit behind a prop has a selected weapon that meets the global strength threshold.
+// Keeps the prop lookup separate from the header read that checks the object type.
 // @retail 0x267680
 bool prop_has_powerful_weapon(long prop_ref_index)
 {
@@ -1411,7 +1414,8 @@ bool prop_has_powerful_weapon(long prop_ref_index)
 	return result;
 }
 
-// Read the unit index before looking up its selected weapon.
+// Checks whether the actor's unit has a selected weapon that meets the global strength threshold.
+// Reads the unit index before looking up its selected weapon.
 // @retail 0x2676d0
 bool actor_has_powerful_weapon(long actor_index)
 {
@@ -1946,8 +1950,8 @@ void actor_assess_combat_situation(long actor_index)
 	}
 }
 
-// For a swarm, use the senses of the creature nearest the given
-// point.
+// Gets the point from which the actor perceives its surroundings. For a swarm, it uses the creature
+// nearest the given point.
 // @retail 0x2641c0
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {

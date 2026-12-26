@@ -58,8 +58,8 @@ long game_results_get_player_versus_statistic(long player, long opponent, long s
 	return versus_count;
 }
 
-// The variant's multiplayer engine (e_match_engine) selects the statistics to show.
-// Return _match_engine_inactive until the results are valid and final.
+// Returns the variant's multiplayer engine (e_match_engine), which selects the statistics to show.
+// Returns _match_engine_inactive until the results are valid and final.
 // @retail 0x00196a90
 long game_results_get_game_type()
 {
@@ -154,7 +154,8 @@ long game_results_get_player_standing(long player)
 	return standing;
 }
 
-// A missing team or unfinished results give zero, like first place. An active team can still have standing NONE.
+// Returns a team's standing. A missing team or unfinished results give zero, like first place.
+// An active team can still have standing NONE.
 // @retail 0x00196c60
 long game_results_get_team_standing(long team)
 {
@@ -167,7 +168,8 @@ long game_results_get_team_standing(long team)
 	return standing;
 }
 
-// The player's configuration starts with the wide name. Return an empty string when unavailable.
+// Returns the player's name as a wide string, or an empty string when unavailable.
+// The name is at the start of the player's configuration.
 // @retail 0x00196ca0
 void *game_results_get_player_name(long player)
 {

@@ -7,8 +7,8 @@
 #include "object_dispatch.h"
 #include "object_dispatch_sse.h"
 
-// A false return stops further creation calls and tells the caller to unwind.
-// The last argument lets a type report a memory shortage separately.
+// Runs the creation callbacks of the object's types. Stops at the first failure and returns false
+// so the caller can undo creation. The last argument lets a type report a memory shortage separately.
 // @retail 0x108a90
 bool object_dispatch_create(long object_index, long placement, long out_of_memory_address)
 {
@@ -29,6 +29,7 @@ bool object_dispatch_create(long object_index, long placement, long out_of_memor
 	return result;
 }
 
+// Lets each of the object's types read its placement entry in the scenario.
 // @retail 0x108b10
 void object_dispatch_place(long object_index, long scenario_datum)
 {
@@ -65,6 +66,7 @@ void object_dispatch_finish_creation(long object_index)
 	}
 }
 
+// Lets each of the object's types release what it holds for the object before the object is freed.
 // @retail 0x108bf0
 void object_dispatch_remove(long object_index)
 {
@@ -104,6 +106,7 @@ bool object_dispatch_update(long object_index)
 	return result;
 }
 
+// Runs the second update of the tick in each of the object's types, after physics.
 // @retail 0x108cd0
 void object_dispatch_late_update(long object_index)
 {
@@ -122,8 +125,9 @@ void object_dispatch_late_update(long object_index)
 	}
 }
 
-/* Returns true if a type answered the cluster query. The caller supplies a false visibility
-   flag at the address in visible. A machine with portals can set it for either side of a portal. */
+/* Asks the object's types whether it is in any of the given clusters. Returns true when a type
+   answers. The caller initializes the flag at visible to false. A machine with portals can set it
+   for either side of a portal. */
 // @retail 0x108d30
 bool object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible)
 {
@@ -148,8 +152,8 @@ bool object_dispatch_test_cluster_visibility(long object_index, long clusters, l
 	return iterator.answered;
 }
 
-// Returns true as soon as a type recognizes the name, even if the value is off.
-// An unrecognized name leaves the value at zero and enabled false.
+// Gets the object's named function value from the first type that recognizes the name.
+// Returns true even if that value is off. An unrecognized name leaves the value at zero and enabled false.
 // @retail 0x108d90
 bool object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled)
 {

@@ -216,7 +216,8 @@ done:
 	return update_task_index;
 }
 
-// The wait ends in failure if the task disappears or the connection is lost.
+// Tells whether the task has ended and sets succeeded to say whether it succeeded.
+// A missing task or a lost connection counts as failure and ends the wait.
 // @retail 0x8ff20
 bool online_task_get_finished(long task_index, bool *succeeded)
 {
@@ -244,7 +245,8 @@ bool online_task_get_finished(long task_index, bool *succeeded)
 	return finished;
 }
 
-// An unknown session is harmless here, for example when its listing has already gone.
+// Continues the task and tells whether it failed. Ignores k_online_error_unknown_session,
+// which can occur when the session's listing is already gone.
 // @retail 0x8ffc0
 bool online_task_continue_failed(long task_index)
 {

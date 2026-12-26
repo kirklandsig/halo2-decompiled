@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Sends queued events to one machine and dispatches received events.
 // The players on that machine supply the viewpoints used to rate outgoing changes.
+// For outgoing events, start at list_candidates. For incoming events, start at read_blocks.
 
 #include "base_definitions.h"
 #include <string.h>

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Where sounds play: the callbacks that keep a sound on its object or around the listener, the locations of
-   looping sounds and the clusters within earshot. Also moves a unit's animation with the sounds it makes.
-   The callback tables are in sound_source_callbacks.cpp. */
+   looping sounds and the clusters within earshot. The callback tables are in sound_source_callbacks.cpp.
+   For the animation of a unit making a sound, start at sound_animation_follow_time. */
 
 #include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
@@ -313,7 +313,8 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 	}
 }
 
-// Samples the unit's overlay weight at 30 samples per second. The animation curves take seconds directly.
+// Moves the unit's animation to the given time in the sound. Samples the overlay weight at 30 samples
+// per second and applies the animation curves using the time in seconds.
 // @retail 0x18c720
 void sound_animation_follow_time(long tag_index, long object_index, long pitch_range_index, long permutation_index, real playback_time)
 {
@@ -341,8 +342,8 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 	}
 }
 
-// The voice supplies a permutation address. Subtract the first permutation of its pitch range
-// to get the index within that range. The playback time is a float in seconds passed as bits.
+// Keeps the unit's animation in time with the playing voice. The voice supplies the address of the
+// permutation and the bits of a floating-point playback time in seconds.
 // @retail 0x18c6a0
 void __stdcall sound_source_on_voice_update(long object_index, long marker_address, long tag_index,
 	long pitch_range_index, long permutation_address, long playback_time_bits)
@@ -361,8 +362,8 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Active impulse slots use source_index as a unit index and measure playback time from the starting
-// game tick. Free the slot when the unit is gone or more than ten ticks have passed since the sound ended.
+// Updates unit animations for active impulse sounds, measuring playback time from the starting game tick.
+// Frees the slot when the unit is gone or more than ten ticks have passed since the sound ended.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
 {

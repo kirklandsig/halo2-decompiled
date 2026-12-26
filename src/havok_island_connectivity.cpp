@@ -89,8 +89,9 @@ struct s_havok_island_overlap_link
 	char unknown8[8];
 };
 
-// Each action links its first movable body to every other movable body it lists. This connects the
-// entire set without listing every possible pair of body indices.
+// Lists the pairs of movable bodies connected by actions, constraints or overlaps for the island split check.
+// Each action links its first movable body to every other movable body it lists, connecting the entire set
+// without listing every possible pair of body indices.
 // @retail 0x317d90
 void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_body_connection_list *pairs) const
 {

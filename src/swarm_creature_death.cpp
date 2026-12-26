@@ -12,7 +12,8 @@ enum
 	_damage_category_driver_credit = 9
 };
 
-// Scale the loss by the current swarm size. A burst of losses can make the survivors scatter.
+// Counts the creature's death toward scattering and reports damage to the swarm's actor.
+// The damage is the fraction of the current swarm that the creature represents.
 // @retail 0x28fc50
 void swarm_on_creature_death(long object_index, word damage_type, long attacker_index)
 {

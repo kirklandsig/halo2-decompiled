@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* The font character cache. A character is looked up in a hash table by its font file and its code. It is
-   loaded from the font file by three reads in the background: where its header is, the header, and the
-   pixels. The pixels stay compressed in a buffer where old ones make room for new ones. */
+/* The character cache for text layout and drawing. Start at font_cache_get_character for lookup by font
+   file and character code. Background reads fetch the header offset, the header and the pixels in turn.
+   The pixels stay compressed in a buffer where old ones make room for new ones. */
 
 #include "font_loading_storage.h"
 #include "glyphs_storage.h"
@@ -330,7 +330,7 @@ void font_cache_dispose(void)
 	}
 }
 
-// Slots that name the same file share one cache entry for each character.
+// Returns the cached character index or NONE. Font table slots that name the same file share one entry per character.
 // @retail 0x140b20
 PRIVATE long font_cache_find_character(long file_index, long character)
 {
@@ -504,8 +504,8 @@ PRIVATE void font_cache_character_wait_header_offset(s_font_character *character
 	}
 }
 
-// The offset table counts 16-byte units from the first character at 0x40400.
-// The header's pixels_offset, used later, is already a byte offset from the start of the file.
+// Starts to read the character's header. The offset table counts units from the first character,
+// while the header's pixels_offset counts bytes from the start of the file.
 // @retail 0x140f50
 PRIVATE void font_cache_character_read_header(s_font_character *character, bool wait)
 {

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Every pair with collision response type 3 on either side shares the factory's embedded manager.
+// The factory supplies a single null contact manager for all body pairs in which either body ignores contacts.
 
 #include "havok_null_contacts.h"
 

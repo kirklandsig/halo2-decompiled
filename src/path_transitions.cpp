@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The parts of a path that are not walked: whether a jump, climb or vault is within an actor's limits, which
-   marker of an object to vault, leap or climb by, and where such a move starts and ends. */
+/* The parts of a path an actor does not walk. Checks the limits of jumps, climbs and vaults, chooses object
+   markers for vaults, leaps and climbs, and places the actor for the start of an animation.
+   Start at path_build_transition_endpoints, at the end, for where each move starts and ends. */
 #include "string_handles.h"
 #include "base_definitions.h"
 #include "ai_globals_definition.h"
@@ -85,8 +86,8 @@ struct s_transition_collision
 	s_collision_test_result prefix;
 };
 
-// Requests the high arc at the jump type's launch speed for each supplied pair of points.
-// The solver also accepts straight aim without gravity or for a straight drop.
+// Checks whether the jump type can carry the actor from start to end for each supplied pair of points.
+// Tests the high arc at the type's launch speed, or straight aim without gravity or for a straight drop.
 // The larger drop must be strictly below the type's limit. A limit of zero skips the drop test.
 // @retail 0x26f150
 bool path_is_jump_feasible(short jump_type, point3f const *start, point3f const *alternate_start,

@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* Packs the results of a game (the 'grs' record) and of a finished campaign level (the 'clc' record) for
-   upload to the online service. The packed fields have no padding. Matching begin and end tags enclose
-   each upload and many of its sections. */
+/* Packs game results and campaign level completions for upload to the online service. The fields have no
+   padding. Matching begin and end tags enclose each upload and many of its sections. Start at packed_grs_write
+   at the end for game results or packed_clc_write for a campaign level completion. */
 
 #include "base_definitions.h"
 #include "languages.h"
@@ -278,7 +278,7 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 	packed->end = 'epap';
 }
 
-// The variant contains a separate uvr section for round limits, respawning and weapons.
+// Packs the rules of the game variant. Round limits, respawning and weapons have a separate 'uvr' section.
 // @retail 0x1c5e10
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
@@ -467,7 +467,7 @@ PRIVATE __forceinline long player_slot_copy_active_profile(s_result_profile_slot
 	return copied_index;
 }
 
-// A campaign completion contains a tagged profile for every controller, even an empty slot.
+// Packs a campaign level completion with a tagged profile for every controller, even an empty slot.
 // @retail 0x1c5ca0
 void packed_clc_write(s_clc_source const *source, s_packed_clc *packed)
 {
@@ -580,7 +580,8 @@ static inline void packed_shorts_write(long *packed_count, short *packed, short 
 	}
 }
 
-// Copy each counter as a whole short, including its flag bit, and record how many shorts were copied.
+// Packs player statistics and medals, kills and deaths for each pair of players, and team statistics.
+// Copies each counter as a whole short, including its flag bit, and records how many shorts were copied.
 // @retail 0x1c6010
 void packed_sta_write(s_sta_source const *source, s_packed_sta *packed)
 {
@@ -759,7 +760,9 @@ CHECK_OFFSET(s_grs_source, events, offsetof(s_game_results, samples) - offsetof(
 CHECK_OFFSET(s_grs_source, machines, offsetof(s_game_results, addresses) - offsetof(s_game_results, valid));
 CHECK_SIZE(s_packed_grs, k_packed_grs_size);
 
-// Spare player and team statistic slots retain the fill pattern. Damage category copies overwrite some spare slots.
+// Packs the results of a game for upload, including the playlist, rules, players, teams, statistics, events,
+// local controller settings and machines. Spare statistic slots retain the fill pattern except where the
+// damage category copies overwrite them.
 // @retail 0x1c59a0
 void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 {

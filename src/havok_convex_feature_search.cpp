@@ -426,8 +426,9 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 	return true;
 }
 
+// Searches for the closest features of two convex shapes, starting from their cached vertices.
 // On success the result packs the unit normal and signed distance into one vector. The search saves both sets
-// of vertex IDs for the next query and returns 3 if it skips a needed penetration test.
+// of vertex IDs for the next query and reports when it skips a needed penetration test.
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {

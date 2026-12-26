@@ -75,7 +75,8 @@ static inline long real_to_long(real value)
 	return result;
 }
 
-// A new name starts at the target value. If every slot is taken, replace the oldest blend.
+// Blends an object's named value from its current value to the target over the given number of script frames.
+// A new name starts at the target value and replaces the oldest blend if every slot is taken.
 // @retail 0x10ab80
 void object_interpolated_value_start(long object_index, long name, real target, real frames)
 {

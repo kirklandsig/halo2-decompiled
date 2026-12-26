@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// vehicle_on_simulation_tick runs the drive and suspension before advancing animation.
-// g_object_type_vehicle lists the callbacks for placement, updates and model inputs.
+// The vehicle object type creates and places vehicles and updates their controls, physics and animations.
+// It also supplies model inputs and checks for vehicles that block checkpoints.
+// Start at vehicle_on_simulation_tick for the drive and suspension, or g_object_type_vehicle at the end for the
+// callbacks.
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -544,7 +546,8 @@ struct s_vehicle_unit_definition_bits
 	dword : 28, can_boost : 1;
 };
 
-// On a reversal, brake to a stop and use the rest of the tick to accelerate in the new direction.
+// Speeds up or slows down a control value for one tick within its forward and reverse limits.
+// On a reversal, it brakes to a stop and uses the rest of the tick to accelerate in the new direction.
 // @retail 0x2053c0
 void vehicle_control_apply_acceleration(real *value, s_vehicle_rates const *rates, real direction, real dt)
 {
@@ -607,7 +610,8 @@ PRIVATE inline s_animation_state *vehicle_animation_state_get(s_vehicle *vehicle
 	return (s_animation_state *)((byte *)vehicle + vehicle->animation_state_offset);
 }
 
-// A vehicle placed closed starts at the end of its closing animation, or idle if it has none.
+// Applies the vehicle's placement settings from the scenario. A vehicle placed closed starts at the end
+// of its closing animation, or idle if it has none.
 // @retail 0xee910
 void __stdcall vehicle_place(long vehicle_index, byte const *placement)
 {
@@ -705,7 +709,8 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	}
 }
 
-// A vehicle needs a physics model. Start it open if the graph has an opening animation.
+// Sets up a new vehicle and returns false if it lacks a physics model. If the vehicle has an animation
+// state, it starts at the end of its opening animation, or idle if it cannot play that animation.
 // @retail 0xeeb80
 bool __stdcall vehicle_create(long vehicle_index, void const *placement, long out_of_memory_address)
 {
@@ -1166,8 +1171,8 @@ PRIVATE __forceinline void reset_vehicle_contact(s_friction_point *contact)
 	*compression = 0.0f;
 }
 
-// The batch distance includes the sphere radius. A hit compresses the contact by at least 0.001.
-// Moving surfaces supply a velocity used to measure slip.
+// Updates a contact's normal, material and compression from the collision query.
+// A miss resets all three. A hit also supplies the surface velocity used to measure slip.
 // @retail 0x207ab0
 void vehicle_apply_contact_result(
 	s_vehicle_physics_state *state, long contact_index, s_query_batch_result const *result)
@@ -1563,9 +1568,9 @@ PRIVATE __forceinline real vehicle_speed_fraction(real speed, s_vehicle_tag_defi
 	return PIN(result, 0.0f, 1.0f);
 }
 
-/* Caches overlays by animation graph. The callback receives steering, sideways speed, requested and
-   actual forward speeds, then wheel spin without and with handbrake stops. Suspension compression and
-   the three axes of seat acceleration follow. The callback's graph argument holds the render model. */
+/* Calls the callback for each available vehicle animation with its current value. Steering and speed
+   come first, then wheel spin, suspension compression and seat acceleration. The overlays are cached
+   by animation graph. The callback's graph argument holds the render model. */
 // @retail 0xf0760
 void __stdcall vehicle_visit_animation_values(long vehicle_index, vehicle_animation_value_callback callback, void *user)
 {
@@ -1768,8 +1773,8 @@ struct s_vehicle_ground_collision
 CHECK_SIZE(s_vehicle_ground_collision, sizeof(s_collision_test_result));
 CHECK_OFFSET(s_vehicle_ground_collision, bsp_key, 0x48);
 
-// Cache one downward ray per tick for ground vehicles. A miss returns the vehicle position
-// but leaves the cached hit unchanged for later callers that tick.
+// Finds the ground beneath the vehicle with at most one downward ray per tick.
+// A miss returns the vehicle position but leaves the cached hit unchanged for later callers that tick.
 // @retail 0xf1070
 void vehicle_get_ground_location(
 	long vehicle_index, long *surface_index, long *sector_index, point3f *point, long *object_index,
@@ -2293,7 +2298,8 @@ void vehicle_update_engine_feedback(long vehicle_index, s_vehicle_physics_state 
 
 void vehicle_update_idle_timer(long vehicle_index);
 
-// Even contacts are on the left. At full turn the two sides run in opposite directions.
+// Steers a differential drive vehicle by driving its two sides at different speeds.
+// Contacts with even indices are on the left. At full turn the two sides run in opposite directions.
 // @retail 0xf1cd0
 void __stdcall vehicle_update_differential_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -2369,7 +2375,8 @@ PRIVATE inline void vehicle_contact_steer(s_vehicle_physics_state *state, s_fric
 	matrix4x3_concatenate(&state->matrix, &contact->base.matrix, &contact->base.matrix);
 }
 
-// Set a common rolling speed. Ground friction uses it only at powered contacts.
+// Updates the drive, brakes and steering of a vehicle that steers with its wheels.
+// All contacts get the same rolling speed, but ground friction uses it only at powered contacts.
 // @retail 0xf1f80
 void __stdcall vehicle_update_wheel_drive(long vehicle_index, s_vehicle_physics_state *state)
 {
@@ -3131,7 +3138,8 @@ build_left:
 void __stdcall vehicle_emit_engine_wash(long vehicle_index);
 void __stdcall vehicle_emit_ground_spray(long vehicle_index);
 
-// Wheel brakes engage on command or when the throttle opposes motion above one unit per second.
+// Counts consecutive ticks of braking input for wheel drive. The brake button counts at any speed,
+// and opposing the motion with the throttle counts above one unit per second.
 // @retail 0xf5bf0
 void vehicle_update_brake_timer(long vehicle_index)
 {
@@ -3281,10 +3289,9 @@ void vehicle_update_ground_effects(long vehicle_index)
 	}
 }
 
-/* Chooses directions up to 15 degrees from each marker's forward axis. Negative lengths reverse the rays.
-   The signed ray length is
-   2 plus 6 times lift_speed for the first group or turn_rate_fraction for the second. The effect fades
-   as the hit approaches the end of the ray. */
+/* Starts engine wash effects where rays from the vehicle's wash markers hit a surface.
+   Lift speed sets the ray length for primary markers and turn rate fraction for secondary markers.
+   Negative lengths reverse the rays. The effect fades as the hit approaches the end of the ray. */
 // @retail 0xf6060
 void __stdcall vehicle_emit_engine_wash(long vehicle_index)
 {
@@ -3667,8 +3674,9 @@ static inline real __stdcall vehicle_get_control_limit(long vehicle_index, long 
 
 inline bool __stdcall word_flag_is_set(long bit, word const *flags);
 
-// Unknown names fail. The two engine inputs can stay active at zero.
-// The powered version requires a driver presence above zero.
+// Looks up a vehicle function by name and reports its value and whether it is active.
+// Unknown names fail. Both engine inputs can stay active at zero, but the powered version
+// requires positive driver power.
 // @retail 0xf6d10
 bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real *value, bool *active)
 {

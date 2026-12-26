@@ -62,9 +62,9 @@ CHECK_OFFSET(s_vehicle_halt_slot, prop_ref_index, 0xc);
 
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot);
 
-// Skips scripted actors and boarding seats. In a vehicle with neither a driver nor an actor of its
-// own, requests exit below 10% body vitality or in the path of a projectile or damaged vehicle.
-// A projectile attached to the actor or vehicle triggers exit even with a driver.
+// Requests that the crew member escape a threatened vehicle unless scripted or in a boarding seat.
+// Low body vitality or a passing hazard prompts escape only if the vehicle has neither a driver nor an actor
+// of its own. A projectile attached to the crew member or vehicle prompts escape even with a driver.
 // @retail 0x1bc2a0
 short __stdcall actor_behavior_vehicle_escape_trigger(long actor_index, s_slot *slot)
 {
@@ -119,7 +119,7 @@ inline real distance3d_fast(point3f const *from, point3f const *to)
 	return (real)sqrt(dy * dy + (dx * dx + dz * dz));
 }
 
-// A friendly driver stops once accumulated player attention exceeds two seconds of ticks.
+// Gives stopping for a player high priority once a nonhostile driver's attention to a player exceeds the delay.
 // @retail 0x1bc420
 short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 {
@@ -137,7 +137,7 @@ short __stdcall actor_behavior_vehicle_halt_priority(long actor_index)
 	return result;
 }
 
-// Recheck the alliance before abandoning the driver's route.
+// Clears the driver's movement goal and path. Fails if the driver's team is hostile to the player team.
 // @retail 0x1bc4f0
 bool __stdcall actor_behavior_vehicle_halt_start(long actor_index, s_slot *slot)
 {
@@ -165,7 +165,7 @@ short __stdcall actor_behavior_vehicle_halt_evaluate(long actor_index, s_slot *s
 	return result;
 }
 
-// Skip the driver and the previous pickup target when choosing a clump member.
+// Finds the nearest clump member on foot other than the actor and ignore_index, or returns NONE.
 // @retail 0x1bc5d0
 long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 {
@@ -312,6 +312,7 @@ void __stdcall actor_behavior_vehicle_collect_control(long actor_index, s_slot *
 	}
 }
 
+// Gives vehicle combat high priority when detection of the target is at least clear.
 // Sound or a recent event can count as clear detection even without a sighting.
 // @retail 0x1bca60
 short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
@@ -335,8 +336,8 @@ void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot
 		actor_remember_firing_position(actor_index, actor->claimed_firing_position, false);
 }
 
-// An empty search stops further path updates this tick. A position the driver cannot adopt
-// goes into the history, but the move still succeeds.
+// Chooses a firing position for the driver in combat. An empty search stops further path updates this tick.
+// A position the driver cannot adopt goes into the history, but the move still succeeds.
 // @retail 0x1bcab0
 bool __stdcall actor_behavior_vehicle_combat_move(long actor_index, s_slot *slot)
 {

@@ -64,8 +64,9 @@ static __forceinline bool network_session_interface_get_active_session(c_network
 	return false;
 }
 
-/* The status describes the selected map alone. The percentage includes the maps it depends on.
-   A missing map stays at _map_load_status_none on the tick that requests it. A copy counts as failed after three attempts. */
+/* Updates this machine's map load status and refreshes local player ratings for matchmaking.
+   The status describes the selected map alone. The percentage includes the maps it depends on.
+   A missing map stays at _map_load_status_none on the tick that requests it. */
 // @retail 0x65340
 void network_session_interface_update_map_status(void)
 {

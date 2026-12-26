@@ -27,7 +27,8 @@ void player_hint_state_initialize(void)
 		"unknown", "unknown", sizeof(s_player_hint_globals));
 }
 
-/* Enables hints for the new map. player_hint_state_load_profiles restores progress after player creation. */
+/* Clears the hint state for the new map and enables hints. player_hint_state_load_profiles restores
+   progress after player creation. */
 // @retail 0x1e6a80
 void player_hint_state_initialize_for_new_map(void)
 {

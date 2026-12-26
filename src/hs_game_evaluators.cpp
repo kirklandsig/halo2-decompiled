@@ -1,8 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The numbers in brackets are the indices scripts use to call evaluators in g_hs_functions_table.
-   Each signature gives the result type, flags, evaluator, usage text, argument count and argument types.
-   The collector evaluates one argument at a time. A null return means the thread must come back.
-   Each argument or result occupies one long. The casts select its low byte, low word or real bits. */
+/* Game scripts use these built-in functions to read and change game state.
+   Each evaluator's signature gives its result and argument types. Brackets give its index in g_hs_functions_table.
+   The collector evaluates one argument at a time. A null return means the thread must come back. */
 
 #include "location_queries.h"
 #include "player_slot_state.h"
@@ -731,7 +730,8 @@ long object_list_get_element(long list_index, short index)
 	return object_index;
 }
 
-// Reserve the longest delay for scripts that suspend recharge indefinitely.
+// Delays shield recharge for the given number of seconds, up to the longest temporary delay.
+// The next timer value suspends recharge indefinitely.
 // @retail 0x2a0310
 void object_delay_shield_recharge(long object_index, real seconds)
 {
@@ -759,7 +759,7 @@ void object_set_named_region_state(long object_index, long region_name, short st
 	}
 }
 
-/* The request covers each listed object and its children.
+/* Requests resources for each listed object and its children. A true flag skips bitmaps.
    The separate calls match the original's code. */
 // @retail 0x2a03d0
 void object_list_request_resources(long list_index, bool skip_bitmaps)
@@ -2089,7 +2089,8 @@ extern s_hs_builtin_signature const g_hs_object_fade_signature =
 	{ _hs_type_object, _hs_type_real, _hs_type_real }
 };
 
-// [72] The stored setting disables physics on detachment, so the argument is inverted.
+// [72] Controls whether physics runs when the object detaches.
+// The stored setting disables physics on detachment, so the argument is inverted.
 // @retail 0x2a1b50
 void __stdcall hs_enable_physics_on_detach(short function_index, long thread_index, bool initialize)
 {
@@ -2337,7 +2338,7 @@ extern s_hs_builtin_signature const g_hs_missing_marker_count_signature =
 	{ _hs_type_object, _hs_type_string_id }
 };
 
-/* [84] The damage amount is a fraction of the named region's vitality. Region damage can delete the whole object. */
+/* [84] Damages a named region by a fraction of its vitality. Region damage can delete the whole object. */
 // @retail 0x2a1f40
 void __stdcall hs_evaluate_region_damage(short function_index, long thread_index, bool initialize)
 {
@@ -2441,8 +2442,8 @@ inline void object_globals_set_ambient_color(real red, real green, real blue)
 	globals->ambient_color.z = blue;
 }
 
-/* [89] Each tick selects one of 30 groups of abandoned items,
-   bodies and debris to check. A distributed client leaves cleanup to the host. */
+/* [89] Requests deletion of abandoned items, bodies and debris that qualify for cleanup.
+   Each tick selects one group to check. A distributed client leaves cleanup to the host. */
 // @retail 0x2a20a0
 void __stdcall hs_evaluate_abandoned_cleanup(short function_index, long thread_index, bool initialize)
 {
@@ -2860,7 +2861,8 @@ inline short random_short_from_seed(dword *seed, short lower, short upper)
 	return lower + (short)(((upper - lower) * (*seed >> (long)k_random_result_shift)) >> (long)k_random_result_shift);
 }
 
-/* [110] A region name of zero selects every region. A permutation name of zero clears their selection. */
+/* [110] Sets the visible permutation of a named model region.
+   An empty region name selects every region. An empty permutation name clears the selection. */
 // @retail 0x2a26c0
 void __stdcall hs_evaluate_object_select_region_variant(short function_index, long thread_index, bool initialize)
 {
@@ -2882,7 +2884,8 @@ extern s_hs_builtin_signature const g_hs_set_region_permutation_signature =
 	{ _hs_type_object, _hs_type_string_id, _hs_type_string_id }
 };
 
-/* [111] An empty or unknown region name gives NONE, so the damage state request covers every region. */
+/* [111] Requests a damage state for a named region of the object's model.
+   An empty or unknown region name extends the request to every region. */
 // @retail 0x2a2710
 void __stdcall hs_evaluate_region_state(short function_index, long thread_index, bool initialize)
 {
@@ -3268,9 +3271,9 @@ extern s_hs_builtin_signature const g_hs_restore_surfaces_signature =
 	_hs_type_void, 0, hs_surfaces_restore_all, NULL, 0
 };
 
-/* [138-140] All units share one recording slot. Reuse before cleanup preserves the old end flags.
-   At the end a script can delete the unit unless it is tied to a
-   player, or hold a vehicle in place. The volatile reads match the original's code. */
+/* [138-140] Starts a recording on a unit and can request deletion or fixed vehicle motion at the end.
+   Units tied to players escape deletion. Reusing the single shared slot before cleanup preserves the old end flags.
+   The volatile reads match the original's code. */
 // @retail 0x2a2ce0
 void __stdcall hs_unit_play_recording(short function_index, long thread_index, bool initialize)
 {
@@ -3402,8 +3405,7 @@ extern s_hs_builtin_signature const g_hs_set_lights_enabled_signature =
 	{ _hs_type_boolean }
 };
 
-/* [144, 145] The object camera requires a named scenario object.
-   It follows a named marker or falls back to the first node.
+/* [144, 145] The camera follows a marker on a named scenario object or falls back to its first node.
    The field of view is in degrees from 10 to 160. Zero leaves it unchanged.
    Outside a cutscene the renderer clears the camera after the pass. */
 // @retail 0x2a2f00
@@ -3684,7 +3686,8 @@ extern s_hs_builtin_signature const g_hs_unit_close_signature =
 	{ _hs_type_unit }
 };
 
-// [196, 197] Both requests wake a sleeping unit and its parents.
+// [196, 197] Requests the unit's death with or without a death reaction.
+// Both requests wake a sleeping unit and its parents.
 // Distributed clients clear the requests without applying them.
 // @retail 0x2a3320
 void __stdcall hs_unit_request_kill(short function_index, long thread_index, bool initialize)
@@ -3805,7 +3808,7 @@ extern s_hs_builtin_signature const g_hs_unit_stop_animation_signature =
 	{ _hs_type_unit }
 };
 
-/* [201-204] The boolean controls interpolation for both single and looping playback.
+/* [201-204] Plays a scripted animation on a unit once or in a loop. The boolean controls interpolation.
    The relative forms detach the unit and remove it from physics before using the reference object's pose. */
 // @retail 0x2a3520
 void __stdcall hs_unit_play_animation(short function_index, long thread_index, bool initialize)
@@ -3931,8 +3934,8 @@ extern s_hs_builtin_signature const g_hs_units_play_animation_signature =
 	{ _hs_type_object_list, _hs_type_animation_graph, _hs_type_string_id, _hs_type_boolean }
 };
 
-/* [206, 207] The starting frame counts from zero at 30 frames per second.
-   Both the seek and playback test use the base channel, even for overlays.
+/* [206, 207] Starts a unit's scripted animation at a given frame or tests whether one is playing.
+   Frames count from zero at 30 per second. Both the seek and playback test use the base channel, even for overlays.
    Playback can succeed without seeking. */
 // @retail 0x2a3740
 void __stdcall hs_unit_play_from_frame(short function_index, long thread_index, bool initialize)
@@ -4100,7 +4103,8 @@ extern s_hs_builtin_signature const g_hs_unit_stationary_turn_signature =
 	{ _hs_type_unit, _hs_type_boolean }
 };
 
-/* [213, 214] The query also reports entry blocked for a missing vehicle. */
+/* [213, 214] Sets whether players may enter a vehicle or checks whether entry is blocked.
+   The query also reports entry blocked for a missing vehicle. */
 // @retail 0x2a39c0
 void __stdcall hs_vehicle_allow_player_entry(short function_index, long thread_index, bool initialize)
 {
@@ -4148,8 +4152,8 @@ inline bool unit_has_parent_seat(long unit_index)
 	return result;
 }
 
-/* [215] In a campaign the restriction checks the unit owner's team, using the gunner's team if present.
-   Damage without a unit owner still counts. */
+/* [215] Sets whether a unit ignores damage from teams other than the players' team in campaign.
+   The check uses the unit owner's team or the gunner's team if present. Damage without a unit owner still counts. */
 // @retail 0x2a3a80
 void __stdcall hs_unit_restrict_damage(short function_index, long thread_index, bool initialize)
 {
@@ -4831,8 +4835,9 @@ extern s_hs_builtin_signature const g_hs_unit_stop_motion_signature =
 	{ _hs_type_unit, _hs_type_boolean }
 };
 
-/* [250] The first boolean requests a reset of weapons, vitality and grenades before applying the profile.
-   The second allows cleanup of dropped campaign weapons. The paired extra player shares the profile. */
+/* [250] Applies a scenario starting profile to a unit and its paired extra campaign player.
+   The first boolean requests a reset of weapons, vitality and grenades before applying the profile.
+   The second allows cleanup of dropped campaign weapons. */
 // @retail 0x2a45c0
 void __stdcall hs_unit_apply_starting_profile(short function_index, long thread_index, bool initialize)
 {
@@ -4980,8 +4985,9 @@ inline real device_get_position_or_zero(long device_index)
 	return result;
 }
 
-/* [256-258] The request reports whether the position group changed.
-   Setting a position immediately sets position or power wherever the group controls it. */
+/* [256-258] Requests a device position, reads the current position or sets it immediately.
+   The request reports whether the position group changed.
+   An immediate change sets position or power wherever the group controls it. */
 // @retail 0x2a47f0
 void __stdcall hs_device_request_position(short function_index, long thread_index, bool initialize)
 {
@@ -5818,7 +5824,7 @@ extern s_hs_builtin_signature const g_hs_ai_transfer_squad_signature =
 	{ _hs_type_ai, _hs_type_ai }
 };
 
-/* [309, 310] Both calls work only in campaign and require both teams.
+/* [309, 310] Creates or disbands an alliance between two teams in campaign. Both teams must be specified.
    An alliance with the player's team can break after five incidents caused by that team. */
 // @retail 0x2a54f0
 void __stdcall hs_ai_create_alliance(short function_index, long thread_index, bool initialize)
@@ -5998,7 +6004,8 @@ extern s_hs_builtin_signature const g_hs_ai_keep_active_signature =
 	{ _hs_type_ai, _hs_type_boolean }
 };
 
-// [318] Leaving the unassigned list clears this setting.
+// [318] Sets or clears unassigned_actor_flag only if the unit's actor is unassigned.
+// Leaving the unassigned list clears this setting.
 // @retail 0x2a57b0
 void __stdcall hs_ai_set_unassigned_actor_flag(short function_index, long thread_index, bool initialize)
 {
@@ -6771,7 +6778,8 @@ extern s_hs_builtin_signature const g_hs_ai_exit_vehicles_signature =
 	{ _hs_type_ai }
 };
 
-// [350, 351] A missing vehicle fails the rollover test. A scripted flip has no flipper.
+// [350, 351] Tests whether a vehicle is overturned or requests a flip to turn it upright.
+// A missing vehicle fails the rollover test. A scripted flip has no flipper.
 // @retail 0x2a60f0
 void __stdcall hs_vehicle_is_overturned(short function_index, long thread_index, bool initialize)
 {
@@ -7387,8 +7395,8 @@ extern s_hs_builtin_signature const g_hs_command_transfer_enqueue_signature =
 	{ _hs_type_ai }
 };
 
-/* [378-383] Flight orders accept an optional arrival radius. The actor can stop, turn toward
-   a second point or fly through the destination. */
+/* [378-383] Orders the actor to fly to a point and stop, face a second point or fly through the destination.
+   Each order accepts an optional arrival radius. */
 // @retail 0x2a6b30
 void __stdcall hs_command_approach_point(short function_index, long thread_index, bool initialize)
 {
@@ -7942,8 +7950,8 @@ extern s_hs_builtin_signature const g_hs_command_wait_signature =
 	{ _hs_type_real }
 };
 
-/* [403-405] The firing switch can stand alone. Starting fire at an object or point
-   other than NONE sets the aim target and clears the separate look target. */
+/* [403-405] Starts or stops the actor's fire with or without a target. Starting fire at an object
+   or point other than NONE sets the aim target and clears the separate look target. */
 // @retail 0x2a76f0
 void __stdcall hs_command_set_firing(short function_index, long thread_index, bool initialize)
 {
@@ -8108,8 +8116,8 @@ extern s_hs_builtin_signature const g_hs_command_dialogue_wait_signature =
 	{ _hs_type_short_integer }
 };
 
-/* [411-413] The first optional factor multiplies the wait time for the sound.
-   The second scales playback. Both default to 1. A negative tick count never expires. */
+/* [411-413] Plays a sound on the actor's unit and waits for its duration. The first optional factor
+   scales the wait and the second scales playback. Both default to 1. A negative tick count never expires. */
 // @retail 0x2a7a80
 void __stdcall hs_command_play_sound(short function_index, long thread_index, bool initialize)
 {
@@ -8206,8 +8214,9 @@ extern s_hs_builtin_signature const g_hs_command_stop_sound_signature =
 	{ _hs_type_sound }
 };
 
-/* [415, 416] The wait is a multiple of the animation length and is zero if playback fails.
-   A negative tick count never expires. Stopping an animation leaves the script free to continue. */
+/* [415, 416] Starts or stops a scripted animation on the actor's unit. Starting it waits for a multiple
+   of the animation length or zero ticks if playback fails. A negative tick count never expires.
+   Stopping the animation leaves the script free to continue. */
 // @retail 0x2a7c60
 void __stdcall hs_command_play_animation(short function_index, long thread_index, bool initialize)
 {
@@ -8481,9 +8490,9 @@ extern s_hs_builtin_signature const g_hs_command_deploy_signature =
 	{ _hs_type_point_reference }
 };
 
-/* [429-432] The distances give the stopping distance, the search radius from the actor's current position
-   and the follow radius from where the actor first reaches the target. A missing object selects the
-   nearest player. Approach orders wait for arrival. Follow orders resume the script on finding a target. */
+/* [429-432] Has the actor approach or follow an object or, if none is given, the nearest player.
+   Approach waits for arrival. Follow resumes the script on finding a target. The distances set the stopping
+   distance, search radius from the actor's current position and follow radius from the first arrival point. */
 // @retail 0x2a81b0
 void __stdcall hs_command_approach_object(short function_index, long thread_index, bool initialize)
 {
@@ -9043,7 +9052,7 @@ extern s_hs_builtin_signature const g_hs_camera_predict_point_signature =
 	{ _hs_type_cutscene_camera_point }
 };
 
-// [456] A missing unit leaves the camera unchanged.
+// [456] Switches the camera to the specified unit's first-person view. A missing unit leaves the camera unchanged.
 // @retail 0x2a8b80
 void __stdcall hs_camera_use_first_person(short function_index, long thread_index, bool initialize)
 {
@@ -9151,8 +9160,8 @@ extern s_hs_builtin_signature const g_hs_camera_profiled_pan_signature =
 	  _hs_type_real, _hs_type_short_integer, _hs_type_real }
 };
 
-/* [468, 469] Outside the campaign both queries return Normal. In a campaign the first
-   treats Easy as Normal and the second returns the selected difficulty. */
+/* [468, 469] Returns the campaign difficulty. The first query treats Easy as Normal and the second
+   returns the selected difficulty. Outside the campaign both return Normal. */
 // @retail 0x2a8d30
 void __stdcall hs_game_difficulty_clamped(short function_index, long thread_index, bool initialize)
 {
@@ -9340,7 +9349,8 @@ extern s_hs_builtin_signature const g_hs_player_camouflage_query_signature =
 	_hs_type_boolean, 0, hs_player_is_fully_camouflaged, NULL, 0
 };
 
-/* [478] The script receives the requested setting. The stored bit blocks looking and resets zoom when set. */
+/* [478] Enables or disables player looking and returns the requested setting.
+   Disabling looking also resets zoom. */
 // @retail 0x2a8fc0
 void __stdcall hs_player_enable_look(short function_index, long thread_index, bool initialize)
 {
@@ -9589,7 +9599,8 @@ extern s_hs_builtin_signature const g_hs_player_has_turned_right_signature =
 	_hs_type_boolean, 0, hs_player_has_turned_right, NULL, 0
 };
 
-// [495, 496] Any direction counts, even if the player later reversed it.
+// [495, 496] Tests whether the player has looked or moved since the last action reset.
+// Any direction counts, even if the player later reversed it.
 // @retail 0x2a9340
 void __stdcall hs_player_has_looked(short function_index, long thread_index, bool initialize)
 {
@@ -10080,7 +10091,7 @@ extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature =
 	_hs_type_boolean, 0, hs_game_is_campaign_shared, NULL, 0
 };
 
-// [570] All game modes report the same option directly from the current game.
+// [570] Returns flag130 from the current game options in any game mode.
 // @retail 0x2a9a70
 void __stdcall hs_game_get_script_flag(short function_index, long thread_index, bool initialize)
 {
@@ -10142,7 +10153,8 @@ inline void core_load_name(char const *name)
 	main_globals.core_file_name[sizeof(main_globals.core_file_name) - 1] = 0;
 }
 
-/* [576, 577] The default save file is named "core.bin". Scripts can also supply a name without the extension. */
+/* [576, 577] Queues a saved game for loading. The default file is "core.bin".
+   Scripts can also supply a name without the extension. */
 // @retail 0x2a9b20
 void __stdcall hs_game_load_default_core(short function_index, long thread_index, bool initialize)
 {
@@ -10336,8 +10348,8 @@ extern s_hs_builtin_signature const g_hs_sound_preload_signature =
 	{ _hs_type_sound }
 };
 
-/* [597-599] The label selects playback settings. The sound chooses its permutation separately.
-   The explicit gains are converted to decibels even though playback ignores both. */
+/* [597-599] Plays an impulse sound with an optional source object. The label selects playback settings.
+   The sound chooses its permutation separately. Explicit gains are converted to decibels but ignored by playback. */
 // @retail 0x2a9e00
 void __stdcall hs_sound_play_impulse(short function_index, long thread_index, bool initialize)
 {
@@ -10409,9 +10421,9 @@ extern s_hs_builtin_signature const g_hs_sound_labeled_impulse_signature =
 	{ _hs_type_sound, _hs_type_object, _hs_type_real, _hs_type_string_id }
 };
 
-/* [600-602] Remaining time is in thirtieths of a second. The interval starts when the slot
-   is acquired, even if playback fails, and comes from the tag, a script duration in the same
-   units or the chosen permutation. */
+/* [600-602] Returns the time left for an impulse sound in thirtieths of a second. The interval starts
+   when the slot is acquired, even if playback fails. Its length comes from the tag, a script duration
+   in the same units or the chosen permutation. */
 // @retail 0x2a9f30
 void __stdcall hs_sound_time_left(short function_index, long thread_index, bool initialize)
 {
@@ -10486,8 +10498,8 @@ extern s_hs_builtin_signature const g_hs_sound_end_impulse_signature =
 	{ _hs_type_sound }
 };
 
-/* [604] The angle is in degrees from the first local player's camera direction.
-   The sound plays at its minimum distance. At least one local player must be assigned. */
+/* [604] Plays a sound at an angle from the first local player's camera, at the sound's minimum distance.
+   The angle is in degrees from forward toward the left. At least one local player must be assigned. */
 // @retail 0x2aa060
 void __stdcall hs_sound_play_at_angle(short function_index, long thread_index, bool initialize)
 {
@@ -10749,7 +10761,8 @@ extern s_hs_builtin_signature const g_hs_vehicle_fixed_motion_signature =
 	{ _hs_type_vehicle, _hs_type_boolean }
 };
 
-// [622] Detaching vehicle physics clears this value. A missing vehicle also gives zero.
+// [622] Returns the vehicle's unknown3ac field, or zero if there is no vehicle.
+// Detaching vehicle physics clears the field.
 // @retail 0x2aa4c0
 void __stdcall hs_vehicle_get_script_value(short function_index, long thread_index, bool initialize)
 {
@@ -12354,8 +12367,8 @@ extern s_hs_builtin_signature const g_hs_interpolator_target_value_signature =
 	{ _hs_type_string_id, _hs_type_boolean }
 };
 
-/* [857, 858] Accumulated input and progress are separate. Progress measures
-   elapsed time as a fraction of the duration and includes easing when enabled.
+/* [857, 858] Returns a named interpolator's accumulated input or its progress.
+   Progress measures elapsed time as a fraction of the duration and includes easing when enabled.
    Linear progress can exceed 1. */
 // @retail 0x2abd30
 void __stdcall hs_interpolator_accumulated_input(short function_index, long thread_index, bool initialize)
@@ -12689,8 +12702,9 @@ extern s_hs_builtin_signature const g_hs_vehicle_enable_spray_signature =
 	{ _hs_type_boolean }
 };
 
-/* [876, 877] The first request clears all local message queues and enables the modifier even without text.
-   The query accepts indices 0 through 14 and returns false outside the campaign. */
+/* [876, 877] Shows a campaign modifier's message once or checks whether the modifier is active.
+   The first request clears all local message queues and enables the modifier even without text.
+   The query returns false outside the campaign or for an invalid index. */
 // @retail 0x2ac230
 void __stdcall hs_hud_show_message_once(short function_index, long thread_index, bool initialize)
 {
@@ -12848,7 +12862,7 @@ extern s_hs_builtin_signature const g_hs_screen_set_gamma_signature =
 	{ _hs_type_real }
 };
 
-/* [884] A section index of NONE requests every section of the model.
+/* [884] Requests geometry for one section of a render model or for every section if the index is NONE.
    Consecutive requests for the same model skip its shader bitmaps and light transfer data. */
 // @retail 0x2ac4b0
 void __stdcall hs_model_request_resources(short function_index, long thread_index, bool initialize)
@@ -13123,7 +13137,7 @@ extern s_hs_builtin_signature const g_hs_bloom_set_discard_destination_signature
 	{ _hs_type_boolean }
 };
 
-// [898] A reset clears this switch, but the bloom pass never reads it.
+// [898] Sets a bloom override flag that the bloom pass never reads. A bloom reset clears it.
 // @retail 0x2ac8e0
 void __stdcall hs_bloom_set_unused_flag(short function_index, long thread_index, bool initialize)
 {

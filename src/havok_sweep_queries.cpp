@@ -30,7 +30,8 @@ s_havok_sweep_sort_entry *c_havok_sweep_endpoint_search::first_not_below(s_havok
 	return begin;
 }
 
-// The batch supplies each box's lower x slot as its key. Both boundary indices are inclusive.
+// Sorts entries by ascending key, including both boundary indices.
+// The batch supplies each box's lower x slot as its key.
 // @retail 0x2dff20
 void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int low, int high, c_havok_sweep_endpoint_search order)
 {

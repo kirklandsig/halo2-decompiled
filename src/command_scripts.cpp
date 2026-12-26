@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The command scripts, which give actors their orders. Each actor has a queue of them (g_command_scripts),
-   of which the first runs: its thread gives an order, waits until the actor has carried it out and goes on.
-   A joint command script (g_joint_command_scripts) shares one thread among several actors. */
+/* The command scripts, which give actors their orders. Each actor runs the first script in its queue
+   (g_command_scripts). A joint command script (g_joint_command_scripts) shares one thread among several actors.
+   Start at command_script_update_queue, then command_script_step_behavior and command_script_apply_controls. */
 
 #include "angles.h"
 #include "string_handles.h"
@@ -2256,10 +2256,9 @@ static inline real distance_squared(point3f const *a, point3f const *b)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Returns _script_order_done when the order finishes, including a path failure without retries.
-// Otherwise updates timers and controls and returns _script_order_ongoing.
-// For jump by angle, the actor runs forward during the run-up (0.33 seconds unless already running forward)
-// and for up to 0.5 seconds after requesting the jump, ending early once airborne.
+// Advances one participant's order for a tick, updating timers and controls while the order is ongoing.
+// A path failure without retries counts as done. For a jump by angle, the actor runs forward during the
+// run-up and briefly after requesting the jump, stopping the run early once airborne.
 // @retail 0x259430
 short __stdcall command_script_update_order(long actor_index, long object_index, s_cs_state *state, long cs_index)
 {

@@ -5,7 +5,7 @@
 #include "map_marker_lists.h"
 #include "new_hud_player_style.h"
 
-// The HUD needs the RGB words only. Skip the alpha that precedes red.
+// Returns the marker color for the local player's HUD style. The HUD uses only the RGB words, starting at red.
 // @retail 0x13927e
 s_color_bits *player_get_marker_color(long local_player_index)
 {

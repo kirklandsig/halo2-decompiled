@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-// Object storage, map changes and the passes over objects in a game tick.
+// Sets up and shuts down the object system, handles map changes and updates objects as clusters become
+// active or inactive. The game tick starts its object updates at objects_run_tick_updates.
+// Also reports weapon noise to the AI and records the time of the last loud shot.
 
 #include "ai_clumps.h"
 #include "cluster_marks_storage.h"
@@ -398,8 +400,8 @@ void objects_finish_tick()
 	objects_collect_garbage();
 }
 
-// Test every registered object against the current cluster mask, including clusters that stayed active.
-// Client copies can become active here, but only the authority can deactivate or delete them here.
+// Activates registered objects in active clusters, including clusters that stayed active.
+// Outside those clusters it deactivates active objects or marks them for deletion, except for client copies.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {
@@ -454,6 +456,7 @@ s_subsystem_callbacks g_object_lifecycle_callback_table =
 	objects_update_active_clusters
 };
 
+// Reports the noise of a shot by a biped or vehicle to the AI.
 // The loud shot timer restarts even when no unit fired the shot.
 // @retail 0xbfc30
 void unit_report_weapon_noise(long unit_index, long loudness, long priority)
@@ -473,7 +476,8 @@ void unit_report_weapon_noise(long unit_index, long loudness, long priority)
 
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
 
-// Both partitions store the same bounding sphere record. Collision queries can skip one partition.
+// Initializes the object types, widgets and lights and allocates storage for objects and their scenario names.
+// Separate cluster partitions for colliding and noncolliding objects let collision queries skip the latter.
 // @retail 0xb67c0
 void objects_system_create()
 {

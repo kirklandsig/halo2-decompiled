@@ -120,9 +120,9 @@ struct s_entity_material_view
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// A swept shape uses its child for the material lookup. Shape data takes priority over entity data.
-// Surface shapes require a valid global material index. On other shapes, user data values
-// from 1 through 16 are numbers and cannot supply a material pointer.
+// Gets the material index, friction and restitution for one side of a contact. Shape data takes priority
+// over entity data. A swept shape uses its child. Surface shapes require a valid global material index.
+// On other shapes, user data that holds a shape number cannot supply a material pointer.
 // @retail 0x182b90
 void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	real *friction, real *restitution, short *material)

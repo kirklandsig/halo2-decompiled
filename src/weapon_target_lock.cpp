@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Weapon locks, charged shot tracking and the lifetime of the device group pool. */
+/* The targets a unit can lock on to, the last target a weapon was given, and whether a charged shot
+   can home on a target. The file also creates and frees the device group pool. */
 
 #include "weapons.h"
 #include "base_definitions.h"
@@ -31,6 +32,7 @@ CHECK_OFFSET(s_biped_definition, biped.lock_on_data.flags, 0x240);
 CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 
+// Gets the object and target marker the unit aims at if it can lock on.
 // A lock requires full primary aim strength and a model target marker that allows locking on.
 // @retail 0x1061c0
 bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *out_marker_index)
@@ -90,7 +92,8 @@ bool weapon_get_recent_target(long object_index, long *out_object_index, byte *o
 	return result;
 }
 
-// A biped or any object's model target marker can allow homing, unconditionally or while shields remain.
+// Tells whether a charged shot can home on the target. A biped or any object's model target marker
+// can allow homing unconditionally or only while shields remain.
 // @retail 0x106320
 bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 {
@@ -133,7 +136,8 @@ bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 	return result;
 }
 
-// Test the first trigger's hold action and, unless asked to skip it, the current charge.
+// Tells whether the first trigger charges when held and is fully charged now.
+// With ignore_charge_state set, the trigger need not be charged.
 // @retail 0x106400
 bool weapon_charges_on_hold(long object_index, bool ignore_charge_state)
 {
@@ -154,6 +158,7 @@ bool weapon_charges_on_hold(long object_index, bool ignore_charge_state)
 	return result;
 }
 
+// Allocates the device group pool and leaves it marked as uninitialized.
 // @retail 0x106460
 void device_groups_initialize()
 {

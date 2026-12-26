@@ -18,6 +18,7 @@ enum
 	k_solo_campaign_geometry_cache_size = 0x680000
 };
 
+// Allocates pages for the geometry cache according to the game's memory stage.
 // Solo campaign stages reserve half a megabyte less than co-op and shared stages.
 // @retail 0x12d9f0
 void __stdcall geometry_cache_memory_initialize(long stage)

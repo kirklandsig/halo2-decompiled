@@ -31,8 +31,8 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 
 // @retail 0x2e7a80 deleting c_havok_flip_point_collector
 
-// The swapped constructor passes b first, so a here is always the wrapper.
-// The child's shape type and the other body's shape type select the agent for this pair.
+// Creates the collision agent for the wrapped child and the other body from their shape types.
+// The swapped constructor also puts the wrapper first.
 // @retail 0x2e63a0
 c_havok_wrapper_agent::c_havok_wrapper_agent(
 	s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body,

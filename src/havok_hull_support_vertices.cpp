@@ -145,8 +145,9 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 	((int *)support)[3] = best_index | k_havok_vertex_id_float_tag;
 }
 
-// Hull indices count vertices. The base convex shape's gather function takes byte offsets. The helper takes the
-// destination pointer by reference to match the original's code.
+// Unpacks the requested hull vertices into the output array in index list order.
+// Hull indices count vertices. The base convex shape's gather function takes byte offsets.
+// The helper takes the destination pointer by reference to match the original's code.
 // @retail 0x2fd430
 void c_havok_hull_vertex_queries::havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const
 {

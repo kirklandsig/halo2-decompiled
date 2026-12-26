@@ -154,7 +154,7 @@ matrix3x3 *matrix3x3_from_euler_angles(
 	return out;
 }
 
-// The caller supplies the nonzero determinant. The inverse can replace the input matrix.
+// Inverts a matrix using the nonzero determinant supplied by the caller. The inverse can replace the input matrix.
 // @retail 0x142bf0
 matrix3x3 *matrix3x3_adjugate_over_determinant(
 	matrix3x3 const *in,

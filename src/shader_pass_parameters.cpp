@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Each shader pass combines fixed material values, inputs from the scene and animated parameters.
 // Change masks track which inputs need a fresh value and which constants to send to the graphics device.
-// The renderer also sets its clip distances and split-screen view bounds here.
+// The renderer also sets its clip distances and split-screen view bounds here. Start at shader_pass_apply.
 
 #include "tag_groups.h"
 #include "angles.h"
@@ -489,7 +489,7 @@ void render_set_screen_bounds(real scale, long horizontal_margin, long vertical_
 
 byte g_video_widescreen_enabled;
 
-// The active main menu uses the standard aspect ratio even on a widescreen display.
+// Returns whether the renderer uses widescreen. The active main menu always uses the standard aspect ratio.
 // @retail 0x16a90
 byte render_is_widescreen()
 {
@@ -524,10 +524,9 @@ long real_floored_to_long(real value)
 	}
 }
 
-// The five input_masks in g_reset_storage are the two dirty_scalar_mask words, the two
-// dirty_vector_mask words and pending_switches in s_render_reset_state.
-//
-// Before each view is drawn, its camera and fog inputs need fresh values.
+// Marks the shader inputs that need fresh values for the new view, including the camera and fog.
+// The input_masks in g_reset_storage cover dirty_scalar_mask, dirty_vector_mask and pending_switches
+// in s_render_reset_state.
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
@@ -572,9 +571,9 @@ void shader_inputs_set_context(void *context)
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-// The context supplies the input and, for curves with two ranges, the blend between them.
-// Input index zero uses frame time divided by the period and requires curve data to read the type.
-// Only periodic curves keep the whole cycles of this time input.
+// Evaluates a shader animation curve using an input from the context or frame time divided by the period.
+// For curves with two ranges, the context supplies the blend between them. Time inputs need a curve header.
+// Only periodic curves keep the whole cycles of the time input.
 // @retail 0x1b230
 real shader_function_evaluate(s_function_data const *definition, long input_index, long range_index, real period)
 {
@@ -670,8 +669,8 @@ void shader_pass_animate_textures(s_render_reset_state *shader, long group, long
 	}
 }
 
-// Texture rotation is in turns about the center of the texture. The component, one from
-// _shader_value_scale_u_in_x on, selects what of the scale, rotation and offset to write into the vertex value.
+// Builds the texture coordinate transform and writes the selected parts into a vertex value.
+// Rotation is in turns about the center of the texture.
 // @retail 0x1b790
 bool shader_texture_transform_get_components(s_render_reset_state const *shader, long index, real *out, long component)
 {
@@ -843,8 +842,9 @@ struct s_shader_value_entry
 	byte curve_range;
 };
 
-// The components from x to _shader_value_color sample a curve. The later ones take the transform of a
-// texture, which the texture animation has filled in. Each write marks the whole vertex value for upload.
+// Fills vertex attributes and constants from animation curves or animated texture transforms.
+// Components from x through _shader_value_color sample a curve. The others use the texture transform.
+// Each write marks the whole vertex value for upload.
 // @retail 0x17960
 void __stdcall shader_load_animated_vertex_values(s_render_reset_state *shader, word const *range)
 {

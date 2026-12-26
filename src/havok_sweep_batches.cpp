@@ -103,9 +103,9 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 	}
 }
 
+// Removes a batch of boxes from the sweep and reports lost overlaps before the slots change.
 // The batch must contain at least one box because each axis reads its first removed slot.
-// Report lost overlaps while the old slots are still valid. Fill gaps with boxes from
-// the end, then use the index map to update the axes and grid cell lists.
+// Boxes from the end fill the gaps. The index map updates the axes and grid cell lists.
 // @retail 0x2e5590
 void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs)
 {

@@ -1,7 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 /* The creature object type: small creatures that a swarm or a flock controls. Creates and updates them,
    chooses their animations, turns and moves them, and lets them strike an enemy in their path. Also gives the
-   facing of any object in the world. */
+   facing of any object in the world. Start at creature_update, near the end. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -185,7 +185,8 @@ void creature_control_set_defaults(s_creature_control_request *request)
 	request->up = *g_real_math_up3d;
 }
 
-// Unattached walkers and ragdolls use vertical velocity to choose between rising and falling in the air.
+// Chooses an idle or directional animation when the request allows movement animations.
+// Unattached walkers and ragdolls in the air use vertical velocity to choose between rising and falling instead.
 // @retail 0x119500
 void creature_choose_move_animation(long object_index, long direction, s_creature_control_request *request)
 {
@@ -316,7 +317,8 @@ void creature_update_facing(long object_index)
 	}
 }
 
-// Dead creatures, flyers and surface-following creatures also spin about a horizontal axis across the impulse.
+// Adds the impulse to the creature's velocity. Dead creatures, flyers and surface-following creatures
+// also gain a random spin about a horizontal axis perpendicular to the impulse.
 // @retail 0x119020
 void creature_apply_impulse(long object_index, vector3f const *impulse)
 {
@@ -625,6 +627,7 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 // Byte addressing keeps the original load widths and the order of the contact updates.
 #define CREATURE_FIELD(type, field) (*(type *)((byte *)creature + (long)offsetof(s_creature_datum, field)))
 
+// Initializes the creature's physics, controls, team and animation and allocates any swarm or flock data.
 // A creature needs animation storage. Only the failure to allocate its controller block sets *failed.
 // @retail 0x118510
 bool __stdcall creature_create(long object_index, void const *placement, bool *failed)
@@ -825,8 +828,9 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Trace along the velocity and keep the nearest biped hit. Return 1 for a hit even without a damage effect,
-// otherwise 0. A shield can kill the attacker.
+// Strikes the nearest biped hit while tracing along the creature's velocity toward nearby enemies.
+// Reports a hit even without a damage effect. A shield can kill the attacker.
+// Otherwise the creature attaches to the target or bounces off.
 // @retail 0x119c10
 long creature_strike_enemy_in_path(long creature_index)
 {

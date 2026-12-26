@@ -36,8 +36,9 @@ public:
 };
 CHECK_OFFSET(c_havok_transform_volume_overlap_list, entries, 0xc0);
 
-// Ignores bodies without a shape. Listeners hear about other bodies even on a miss.
-// On a match, the last entry replaces the body's last occurrence after notification.
+// Notifies listeners and removes the body's last occurrence from the overlap list.
+// Bodies without a shape are ignored. Listeners hear about other bodies even on a miss.
+// After notification, the last entry fills the gap.
 // @retail 0x30ba20
 void c_havok_transform_volume_overlap_list::havok_transform_volume_remove_body(s_havok_departing_volume_body *entry)
 {

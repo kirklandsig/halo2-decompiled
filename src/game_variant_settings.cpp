@@ -1,5 +1,6 @@
 // @flags /O1 /Gr
-// The current UI mode supplies a list of categories. Each category refers to individual setting tags.
+// The variant menus look up categories by id, settings by index and options by value.
+// The current UI mode supplies the categories, each of which refers to individual setting tags.
 
 #include "base_definitions.h"
 #include "globals.h"

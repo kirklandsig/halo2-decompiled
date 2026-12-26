@@ -1,4 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
+// Picks the HUD layout that a unit's definition gives the unit itself or one of its seats.
 // In multiplayer hud_player_status_build requests the second layout for both unit and seat.
 // Each list falls back to its first entry, or NONE if empty.
 

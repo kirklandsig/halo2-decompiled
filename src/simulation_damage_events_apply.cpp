@@ -52,7 +52,8 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 	return result;
 }
 
-// Ignore stages already destroyed here. A delay notification needs an effect to play.
+// Applies the destruction of a stage of an object's damage region or plays its delay effect as the host reports.
+// Ignores stages already destroyed here and delay notifications with no effect to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -149,7 +150,8 @@ bool c_breakable_surface_damage_event_definition::v11(long entity_count, long co
 
 extern short g_surface_material_none;
 
-// Only a living biped can land the hit. Discard a stale surface reference even if the object is valid.
+// Applies a client's melee hit if a living biped struck an object or a valid breakable surface
+// and the damage definition is valid. Discards a stale surface reference even if the object is valid.
 // @retail 0x9f880
 bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
 {

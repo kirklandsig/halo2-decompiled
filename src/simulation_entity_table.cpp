@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Each simulation entity has creation data and a current state. The replication channels ask
-// this table to rate, write, read and apply creations and updates for a distributed game.
-// This file also initializes the simulation world and resets its replication state.
+// The simulation entity table keeps creation data and current state for each entity in a distributed game.
+// The replication channels ask it to rate, write, read and apply creations and updates.
+// The simulation world starts at simulation_world_initialize, at the end. Its replication reset is here too.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -192,6 +192,7 @@ void c_simulation_entity_database::release_entity_blocks(dword identifier)
 	}
 }
 
+// Fills a new entity's table entry with its identifier, type, creation data and state.
 // The entry owns both blocks even before there is an object in the game.
 // @retail 0x8ae80
 void c_simulation_entity_database::fill_entry(dword identifier, long handler_index, long creation_size, long creation_address,
@@ -372,8 +373,8 @@ PRIVATE __forceinline void entity_received_block_free(s_allocator_globals *sourc
 	globals->count--;
 }
 
-// Return the creation data and full state together. The creation block can be empty.
-// The caller must leave room for two blocks.
+// Reads an entity's creation from the packet and builds its full state, including any initial update.
+// The caller must leave room for both blocks, even when the creation data is empty.
 // Reusing result for the mask matches the original's code.
 // @retail 0x8a6f0
 long c_simulation_entity_database::read_creation(long identifier, long *handler_index_out, dword *mask_out,
@@ -451,9 +452,9 @@ void c_simulation_entity_database::create(dword identifier, long handler_index, 
 		update_flags, entry->state_size, entry->state) != false;
 }
 
-// Returns zero priority and size if the definition rules out creation for this view.
-// If the type allows an initial update, budget for its presence bit and ask for an update
-// estimate even when none of the requested fields can accompany creation.
+// Rates the priority and estimates the bit cost of sending an entity's creation to this view.
+// Both are zero if creation is ruled out. If the type allows an initial update, the estimate includes
+// its presence bit and an update estimate even when none of the requested fields can accompany creation.
 // @retail 0x8a460
 void c_simulation_entity_database::creation_relevance(dword identifier, dword flags,
 	s_replication_observer_set const *observers, real *relevance, long *bits)
@@ -521,9 +522,8 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 	return false;
 }
 
-// Decode into a separate state so a bad packet cannot change the live entry.
-// Allocation failure here returns the same error as an invalid update.
-// The caller must leave room for one block.
+// Reads an entity update into a separate state so a bad packet cannot change the live entry.
+// The caller must leave room for one state block. Allocation failure returns the same error as an invalid update.
 // @retail 0x8aac0
 long c_simulation_entity_database::read_update(dword identifier, long *updated_flags_out,
 	long block_capacity, long *block_count, s_update_block *blocks, s_bitstream *stream)
@@ -841,7 +841,8 @@ inline void distribution_events_initialize(s_event_distribution *events, c_simul
 	events->initialized = true;
 }
 
-// Build the tables for the selected role before connecting to other machines.
+// Sets up the simulation world for the game's mode before connecting to other machines.
+// Only a distributed game needs the entity table and the event queue.
 // @retail 0x68c00
 void simulation_world_initialize(s_simulation_world_owner *owner, void *definitions,
 	s_simulation_distribution *distribution, c_simulation_world_state *world)

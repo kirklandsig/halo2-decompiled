@@ -470,7 +470,8 @@ struct s_actor_view
 	bool is_hazard_attached;
 	byte unknown35f[0x360 - 0x35f];
 	long hazard_object_index;
-	long hazard_owner_index; /* Projectile owner or vehicle driver, or NONE. Unit hazards leave both indices zero. */
+	/* Projectile owner or vehicle driver, or NONE. Unit hazards leave this and hazard_prop_ref_index zero. */
+	long hazard_owner_index;
 	long hazard_prop_ref_index;
 	union
 	{
@@ -869,7 +870,8 @@ struct s_actor_view
 	byte unknown715[3];
 	long burst_start_time; /* Game tick of the last burst start. NONE initially and during primary-only fire. */
 	real burst_distance; /* Head to initial target in world units, including scatter. */
-	short short_impact_count; /* Shots falling short raise it. Hits on the target lower it. Movement resets it. */
+	/* Shots falling short raise it. Target hits and shots reaching the burst distance lower it. Movement resets it. */
+	short short_impact_count;
 
 	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
 	short target_type;

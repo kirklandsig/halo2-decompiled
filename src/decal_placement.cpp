@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Placing decals, the pictures that lie over the surfaces of a level. It finds the surface at a point, picks
-   the size, the turn and the sprite, and cuts the rectangle of the decal against the faces it covers. The tag
-   decides whether it is folded over edges and whether another decal is chained to it. */
+/* Places decals from effects and level placements on the surfaces of the level. The tag decides whether a decal
+   folds over edges and whether another decal is chained to it. Start at decal_place_at_point, at the end. */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -1054,10 +1053,10 @@ struct s_decal_mesh_record
 #define k_decal_permanent_seed 0xdeadc0de
 
 // Places a decal chain on the hit surface and nearby geometry.
-// A level or instance hit needs a full s_collision_test_result. A missing or object hit starts a trace along vector.
-// Deterministic placement makes permanent decals, seeds choices from the point and restores the seed afterward.
-// sequence_index selects the sprite sequence (NONE for random). quad_points bypasses the nearby limit on the
-// initial hit. A successful instance clip transforms its four points to world space in place.
+// Places a decal and its chain on a level or instance hit (a full s_collision_test_result), tracing along vector
+// for a missing or object hit. Deterministic placement makes permanent decals and temporarily seeds choices from
+// the point. quad_points skips the initial nearby limit and moves to world space in place on a successful instance
+// clip.
 // @retail 0x17e670
 void decal_place_at_point(point3f const *point, s_effect_source *source, long tag_index,
 	vector3f const *vector, real radius_scale, bool deterministic, long sequence_index, long quad_points)

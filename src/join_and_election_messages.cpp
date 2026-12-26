@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* These messages let players join and leave a session, agree on a new host and synchronize clocks.
-   The message table pairs each message type with the functions that pack and unpack it. */
+   The message table pairs each message type with the functions that pack and unpack it.
+   Start at network_message_join_and_host_messages, at the end. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -40,6 +41,7 @@ static inline bool mask_fits(dword mask, dword count)
 	return count >= k_long_bits || (mask >> count) == 0;
 }
 
+// Packs a request to join a session, including the players and any reservation timeout.
 // Adding one to each player level and rating lets zero stand for NONE in the message.
 // Matchmaking also sends the party's levels, bandwidth, round-trip time, search duration and optional group ID.
 // @retail 0x000acc20
@@ -78,9 +80,9 @@ void __stdcall message_join_request_encode(s_bitstream *stream, long size, s_net
 	}
 }
 
-// Without a common group the ID becomes zero. A request that did not come from a search leaves it untouched.
-// The decoder checks for overflow and a negative player count after reading the request.
-// It does not check that the players fit in the arrays.
+// Unpacks a request to join a session and checks for overflow and a negative player count.
+// A matchmaking request without a common group clears the group ID. Other join types leave it untouched.
+// Only GAME_BUILD checks that the players fit in the arrays before reading them.
 // @retail 0x000acfa0
 bool __stdcall message_join_request_decode(s_bitstream *stream, long size, s_network_message_join_request *message)
 {
@@ -284,7 +286,8 @@ void __stdcall election_refuse_encode(s_bitstream *stream, long size, s_network_
 		bitstream_write_buffer(stream, &message->identity, k_member_identity_bits);
 }
 
-// A refusal can also identify the host that the sender recognizes.
+// Unpacks an election refusal and checks that the reason is valid.
+// The refusal can also identify the host that the sender recognizes.
 // @retail 0xad8d0
 bool __stdcall election_refuse_decode(s_bitstream *stream, long size, s_network_message_election_refuse *message)
 {

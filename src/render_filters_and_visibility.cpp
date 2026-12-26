@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Shared parts of the drawing code: setting render states, texture stages and pixel shaders, the visibility
-   test slots that measure how much of a lens flare or of the water is hidden, the light that the structure's
-   light samples give at a point, and the filters that work on a whole view (blur, bloom, depth of field,
-   fade). */
+/* Shared drawing code for render states, texture stages, pixel shaders, immediate drawing, structure light
+   samples, lens flare and water visibility tests, and filters for views and shadows. For visibility tests
+   start at visibility_slots_draw. For blur, bloom and depth of field start at render_filter_blur near the end. */
 
 #include "lightmap_object_lookup.h"
 #include "render_state_cache.h"
@@ -1263,10 +1262,9 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Save the water plane's address for a new test. The test clears stencil at visible pixels.
-// Without a slot the water is hidden.
-// With a slot, keep drawing until the set read this frame has a test bit and the valid slot's
-// stored visible fraction is zero.
+// Requests a new visibility test for the water plane and tells whether to draw it. The test clears stencil at
+// visible pixels. Without a slot the water is hidden. With a slot it stays visible unless the set read this
+// frame has the test bit set and the valid slot's stored visible fraction is zero.
 // @retail 0x3c270
 bool __stdcall water_test_visibility(dword water_state)
 {

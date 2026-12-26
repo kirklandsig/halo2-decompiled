@@ -13,7 +13,9 @@
 
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Use the greatest visibility across the first user_count camera slots. First person particles bypass the distance test.
+// Moves the particle location and updates its emitters in definition order, adding missing ones until the pool
+// fills. The distance fade uses the greatest visibility across the first user_count camera slots.
+// First person particles bypass the distance test.
 // @retail 0x248970
 void particle_location_update_emitters(s_particle_location_datum *location, bool for_first_person, real time_step,
 	s_particle_system_datum *particle_system, real *input_values, transform4x3f const *source_transform)

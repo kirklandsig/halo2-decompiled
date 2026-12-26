@@ -1,7 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
 // Havok listeners update game objects as contacts change and bodies or whole groups of bodies
-// (islands) wake or fall asleep. They also track overflow memory use during collision detection and
-// island merges. The game can walk the bodies of active islands, inactive islands or both.
+// (islands) wake or fall asleep. They also handle boundary removals and track overflow memory
+// during collision detection and island merges. The game tests contact alignment and whether
+// a body may use a velocity sweep here, and can walk the bodies of active or inactive islands or both.
 #include "havok_contact_response.h"
 #include "havok_shape_type_names.h"
 #include "havok_motion_kinds.h"
@@ -420,9 +421,9 @@ struct s_havok_triangle_vertices
 	__m128 points[3];
 };
 
-// With no surface the contact passes. Otherwise take the first surface's first three vertices.
-// The point transform adds its translation to their cross product before normalization.
-// Compare the result with the contact normal in plane[1], accepting either sign of the dot product.
+// Tests whether a contact is face-on to the first surface in the pair. A contact without a surface passes.
+// The point transform adds its translation to the cross product of the surface edges before normalization.
+// The test accepts either sign of the dot product with the contact normal.
 // @retail 0x2792c0
 bool havok_contact_is_face_on(s_havok_contact_alignment_test *context)
 {
@@ -559,7 +560,7 @@ void __cdecl havok_collision_detection_end_tracking(s_havok_island_overflow_stat
 	}
 }
 
-// The same for the joining of two islands, tracking the first island.
+// Records the first island and the amount of overflow memory in use before two islands merge.
 // @retail 0x278eb0
 void __cdecl havok_island_merge_begin_tracking(void *island)
 {

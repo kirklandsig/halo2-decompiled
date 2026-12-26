@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The dispatcher routes each network event to the definition for its type. A separate channel carries
-   unit controls and motion between machines in a distributed game. */
+   unit controls and motion between machines in a distributed game. The aim target helpers convert
+   between objects and entities for player controls and weapon fire. */
 
 #include "simulation_control.h"
 #include "simulation_controller_action.h"
@@ -39,8 +40,8 @@ c_replication_view_storage::c_replication_view_storage()
 {
 }
 
-// The candidate stores a control index in the event node slot. Roll back both parts
-// if the write would exceed the packet's remaining budget.
+// Writes the pending control, motion or both for one index. The candidate stores the index in the
+// event node slot. If the write would leave fewer than reserved_bits, both parts stay pending.
 // @retail 0x8b9e0
 void c_control_replicator::write_item(s_replication_event_node *control_slot, long entity_operation, long observers,
 	long key, s_bitstream *stream, long reserved_bits)
@@ -190,8 +191,9 @@ void c_simulation_event_dispatcher::encode_event(long event_type, long data_size
 	handlers->handlers[event_type]->encode(data_size, payload, stream);
 }
 
-// Returns zero priority and size if the event does not apply to the recipient or any entity handle is stale.
-// A local entity must be known unless marked for deletion and the event permits pending deletion.
+// Gets the priority and estimated size of sending an event to this recipient. Both are zero if the event
+// does not apply or an entity handle is stale. A local entity must be known to the recipient unless
+// it is marked for deletion and the event permits pending deletion.
 // @retail 0x8b2a0
 void c_simulation_event_dispatcher::rate_event(s_simulation_event_header *event, s_replication_observer_set *observers,
 	real *priority, long *estimated_bits)
@@ -281,7 +283,7 @@ void c_simulation_event_dispatcher::describe_event(s_simulation_event_header *ev
 		buffer_size, buffer);
 }
 
-// Report work for this channel even if only motion has changed.
+// Tells whether any control or motion waits to be sent.
 // @retail 0x8b870
 bool c_control_replicator::has_pending_work()
 {
@@ -511,7 +513,8 @@ long c_control_replicator::read_blocks(dword key, s_bitstream *stream, long max_
 	return result;
 }
 
-// The console requires a positive aim weight. On PC, recover the tracking flag from two zero weights.
+// Copies a received aim target, replacing its entity with the object it stands for.
+// The console requires a positive aim weight. On PC, two zero weights restore the tracking flag.
 // @retail 0x82b30
 void simulation_aim_target_to_object(const s_aim_target_result *source, s_object_relevance_source *result)
 {
@@ -541,7 +544,8 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 	}
 }
 
-// Cache fresh controls from the authority. The previous controls remain usable until they expire.
+// Gets the actor's unit and its latest controls from the authority. Caches new controls as they arrive.
+// Returns false if no controls have arrived or the cached controls have expired.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {

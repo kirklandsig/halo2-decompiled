@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Joint behaviors, which several actors carry out together. The actor that starts one leads the joint and
-   invites others. Each actor has four invitation slots. A higher priority invitation can displace
-   an unanswered one. */
+   invites others. A higher priority invitation can displace an unanswered one. This file also clears
+   dynamic firing point owners when objects are deleted. Start at joint_initiate, near the end. */
 
 #include "base_definitions.h"
 #include "globals.h"

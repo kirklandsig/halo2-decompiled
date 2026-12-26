@@ -704,9 +704,9 @@ byte g_curve_transition_sample_table[k_transition_curve_count][k_curve_sample_co
 // Keep the periodic lookup out of line for the original compiler.
 __declspec(noinline) real curve_evaluate_periodic(short curve, real input);
 
-// For nonnegative input the result lies between 0 and 1. The two ramps interpolate across a drop
-// from above 0.75 to below 0.25 by adding 1 to the next sample and wrapping results above 1.
-// Negative fractional positions extrapolate because the remainder is negative.
+// Evaluates a periodic curve by interpolating between samples in its repeating table.
+// The two ramps wrap across a sharp drop instead of interpolating down through the middle of the range.
+// Nonnegative input gives a result between 0 and 1. Negative fractional positions extrapolate.
 // @retail 0x17c900
 real curve_evaluate_periodic(short curve, real input)
 {
@@ -737,9 +737,9 @@ real curve_evaluate_periodic(short curve, real input)
 	return (1.0f - fraction) * first_sample + next_sample * fraction;
 }
 
-// Clamps the input to [0, 1]. The linear curve returns the clamped value. Rounding the scaled position minus 0.1
-// starts interpolation one sample ahead for fractions above 0.6, using the original fraction.
-// At index 1023 the last sample is used alone.
+// Evaluates a transition curve after clamping the input to [0, 1]. The linear curve returns the clamped value.
+// For fractions above 0.6, interpolation starts one sample ahead but uses the original fraction.
+// At the last index the final sample is used alone.
 // @retail 0x17ca10
 real curve_evaluate_transition(real value, short curve)
 {

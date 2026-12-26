@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The bounding volume agent tests early_out after the query. It shares this byte with can_stop_early.
+// The overlap collector flags the first body pair so the query can stop early.
+// The bounding volume agent reads the flag as early_out, which shares a byte with can_stop_early.
 
 #include "havok_bounding_volume_agents.h"
 

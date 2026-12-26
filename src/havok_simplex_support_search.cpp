@@ -51,8 +51,9 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 	}
 }
 
-// Search from the second shape toward the first, using positive Y if the squared offset is at most 0.001.
-// Add the vertex either way. Return true and fill in the result if the support points are within 0.001 units.
+// Adds the first simplex vertex from a pair of support points and tests whether they are close enough for a contact.
+// The search runs from the second shape toward the first, using positive Y for a small offset.
+// If the points are within 0.001 units, it fills in the penetration result and returns true.
 // @retail 0x3094d0
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {

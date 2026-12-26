@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* In Juggernaut, a player takes the role by killing a juggernaut and scores points by
-   killing players without the role. The host chooses a replacement at random
-   when the role falls vacant. Distributed clients receive the player mask from the host. */
+/* In Juggernaut, a player takes the role by killing a juggernaut and scores by killing players without it.
+   The host fills a vacant role at random and sends the player mask to distributed clients.
+   Start at c_juggernaut_engine::on_player_kill for scoring and c_juggernaut_engine::update for replacements. */
 
 #include "simulation_types.h"
 #include "saved_game_variant_types.h"
@@ -188,6 +188,7 @@ void juggernaut_choose_random(long excluded_player_index)
 		juggernaut_set(candidates[(long)_random(&g_random_seeds->deterministic_seed, __FILE__, __LINE__) % count], true);
 }
 
+// Clears the juggernaut player and team masks for the new map.
 // Each game mode uses the same storage for its own round state.
 // @retail 0x1921d0
 bool c_juggernaut_engine::initialize_for_map()
@@ -504,7 +505,8 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	*flags = changed;
 }
 
-// The host sends shared settings and the player mask. The client rebuilds the team mask when the player mask changes.
+// Applies the host's changes to the shared settings and the juggernaut player mask.
+// The client updates the player mask even if the shared update fails and rebuilds the team mask if the players change.
 // @retail 0x192900
 bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_address)
 {

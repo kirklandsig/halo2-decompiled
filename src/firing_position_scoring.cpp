@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The rules by which an actor chooses among firing positions. Each table selects rules by search type.
+/* The rules by which an actor chooses among firing positions. Start at firing_position_score_candidates
+   and firing_position_finalize_candidate near the end. Each table selects rules by search type.
    The first scores or flags candidates before sorting. The second tests visibility and flight access
    one candidate at a time in rank order. With no candidate, its rules tell the search whether it can
    stop early and how many points a candidate can still earn. */
@@ -193,9 +194,9 @@ bool __stdcall firing_position_is_same_key(long first_key, long second_key)
 	return first_key == second_key;
 }
 
-// Flags remembered positions. Hazard checks also flag unsafe approaches. Avoiding the spheres earns
-// up to 10 points. Preferred flags and areas favored on foot can each add 4, and the preferred position
-// adds 10. Searches that favor forward movement also score the bearing to the position.
+// Applies the scoring rules common to all firing position searches. Flags remembered positions and,
+// when checking hazards, unsafe positions and approaches. Rewards clearance from spheres, preferred
+// flags and positions, areas favored on foot and, when requested, a forward bearing.
 // @retail 0x25dd50
 void __stdcall firing_position_apply_common_scores(
 	long actor_index,

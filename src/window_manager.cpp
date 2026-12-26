@@ -1,8 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The window manager places newly loaded screens in windows, draws the windows, sends them input and keeps
-   what the menus work on, such as the selected player and the edited profile. The windows are grouped in
-   channels (e_window_channel): the dialogs, the submenus and the menus have a window for each controller and a shared
-   one, and the others have only the shared one. The priority dialog is drawn last and gets the input first. */
+/* The window manager places screens in windows, draws them, routes input and keeps the menus' selections,
+   edited profiles and game variants. Dialogs, submenus and menus have shared and per-controller windows.
+   The priority dialog draws last and gets input first. Start at window_manager_update near the end. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -1130,8 +1129,9 @@ void window_manager_set_focused_widget(long channel, long index, c_ui_widget *wi
 	window_channel_set_focus(window_manager_get_window(channel, index), widget);
 }
 
-/* Checks the first window ready for input in the controller's own windows. If its focus excludes this
-   controller, or no window is ready, tries the shared windows in the same channel order. */
+/* Tells whether the focused widget of a window ready for input accepts this controller's input.
+   Checks the first ready window in the controller's own windows, then the first ready shared window
+   if the controller's own windows do not accept its input. */
 // @retail 0x148e6d
 bool __stdcall window_manager_can_accept_input(long user_index)
 {
@@ -1188,7 +1188,8 @@ bool __stdcall window_manager_can_accept_input(long user_index)
 	return result;
 }
 
-/* Makes the same search for a focused widget that names this controller. Only a mask of NONE requires nobody. */
+/* Tells whether a focused widget requires this controller. Searches the same windows as
+   window_manager_can_accept_input. A mask of NONE accepts every controller and requires none. */
 // @retail 0x148f36
 bool __stdcall window_manager_is_controller_required(long controller)
 {

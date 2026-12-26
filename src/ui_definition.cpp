@@ -1,5 +1,6 @@
 // @flags /O1 /Gr
-// The scenario selects the UI tags for campaign, multiplayer or the main menu.
+// Finds the shared UI globals, UI globals and menu list skins for campaign, multiplayer or the main menu.
+// Also builds default game variants from the built-in presets and the scenario's variant settings.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -84,10 +85,9 @@ s_sprite_placement *ui_definition_get_skin(short index)
 	return result;
 }
 
-// Requires shared UI globals and a playable saved game type.
-// Start with the built-in preset, then apply the map's overrides. The tag lists settings in saved
-// file order starting with Slayer. Presets use a different order. If validation changes any setting,
-// the whole variant reverts to the built-in Slayer defaults.
+// Builds the default variant for a playable saved game type by applying the map's settings to the built-in preset.
+// Requires shared UI globals. The settings follow saved file order, which differs from preset order.
+// If validation changes any setting, the whole variant reverts to the built-in Slayer defaults.
 // @retail 0x1489b5
 void ui_game_variant_build_default(s_game_variant *variant, long saved_game_type)
 {

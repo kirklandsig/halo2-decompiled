@@ -32,7 +32,8 @@ void scenario_release_and_structure(void)
 	g_structure_bsp3d = NULL;
 }
 
-// Keep the current BSP index even when the leaf is outside the level.
+// Fills in a location with the leaf, its cluster and the current BSP index. When the leaf is NONE,
+// the cluster is NONE but the location still gets the current BSP index.
 // @retail 0x11be90
 void location_from_leaf(s_location *location, long leaf_index)
 {

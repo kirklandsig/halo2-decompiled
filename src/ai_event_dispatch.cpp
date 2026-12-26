@@ -62,8 +62,9 @@ dword *ai_event_get_audible_clusters(short cluster_index)
 	return g_ai_event_audible_clusters;
 }
 
-// The listener must receive updates, have a cluster in the loaded structure and differ from the source.
-// A NULL clusters mask skips only the mask test. The actor still has to hear the sound.
+// Tests whether an actor can hear the event. The listener must receive updates, have a cluster in
+// the loaded structure and differ from the source. A NULL clusters mask skips only the mask test.
+// The actor still has to hear the sound.
 // @retail 0x1fba10
 bool ai_event_actor_can_hear(long actor_index, long source_index, s_location const *location,
 	s_ai_unit_event const *event, dword const *clusters, point3f const *point)
@@ -86,6 +87,7 @@ bool ai_event_actor_can_hear(long actor_index, long source_index, s_location con
 	return result;
 }
 
+// Has an actor react to a message and returns whether it handled the message.
 // The hostility test uses the listener's own team on both sides.
 // Two message types count as handled without changing the actor.
 // @retail 0x1fc160
@@ -150,6 +152,7 @@ void __stdcall ai_event_on_unit_contact(long object_index, long actor_index)
 	}
 }
 
+// Has an awake actor in the loaded structure react to an event unless its squad is deaf.
 // Deaf squads ignore even unfiltered messages. A projectile impact alone causes no reaction here.
 // @retail 0x1fbff0
 void ai_event_deliver_to_actor(long actor_index, long source_index, long object_index, long prop_ref_index,
@@ -210,9 +213,9 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	}
 }
 
+// Delivers an event to awake members of a clump, optionally testing their hearing. If the clump has
+// a prop for the source, only actors with a reference to it qualify, and none if the prop is ignored.
 // Team incidents go straight to the allegiance system, before any hearing test.
-// For other events, visit the actors with a reference to the source prop, even if they
-// have yet to notice it. With no such prop, visit the whole clump.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
 	bool test_hearing, dword const *clusters, s_ai_unit_event const *event)

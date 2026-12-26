@@ -53,10 +53,9 @@ struct s_sound_impulse_template
 	s_sound_impulse_override *overrides;
 };
 
-// The first entry of the first template's definition supplies the mix bin. The first function
-// of the first override can replace the curve alone. Its address identifies the curve to the driver.
-// Without an entry, mixbin and identifier are NONE, data is NULL and trailing_word is untouched.
-// The caller supplies the buffer index.
+// Gets the mix bin and curve for a sound effect's impulse from the first entry of the first template's definition.
+// The first function of the first override can replace the curve. Its address identifies the curve to the driver.
+// Without an entry, mixbin and identifier are NONE and data is NULL. The caller supplies the buffer index.
 // @retail 0x222930
 void sound_effect_get_impulse_parameters(long tag_index, long handle, s_looping_impulse_parameters *parameters)
 {

@@ -18,7 +18,7 @@ void __cdecl havok_welder_query_closest_points(
 	havok_tree_query_closest_points(other_body, &child, input, collector);
 }
 
-// The outer wrapper contains the tree, which in turn contains the child collection.
+// Has the tree agent check its children against the new collision filter.
 // havok_reversed_welder_update_filter also passes the tree second when the wrapper comes first.
 // @retail 0x2fac30
 void c_havok_bounded_pair_agent::havok_welder_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *wrapper_body, s_havok_tree_filter_context const *context)

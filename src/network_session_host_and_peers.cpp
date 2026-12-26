@@ -1,7 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-/* Each member is a machine with up to four players. The leader chooses what to play.
-   The host keeps the roster and settings in sync, even when another machine leads.
-   The host can hand the session to a successor. If it disappears, the peers can elect one. */
+/* The host keeps the session roster and settings in sync as machines join and leave.
+   The leader chooses what to play. Peers send requests to the host and synchronize their clocks with it.
+   The host can hand the session to a successor. If it disappears, the peers can elect one.
+   Start at network_session_run_state, at the end. */
 
 #include "session_parameters_update.h"
 #include "transport_and_player_cache.h"
@@ -288,7 +289,7 @@ void network_session_member_state_dispose(c_network_game_session *session, long 
 
 #undef MEMBER_FLAG_BEFORE_ACK
 
-// Stop answering connection quality probes before giving up the session ID.
+// Releases the session key and clears the session ID. The session stops answering connection quality probes first.
 // @retail 0x5fb60
 void network_session_release_key(c_network_game_session *session)
 {
@@ -324,7 +325,7 @@ void network_session_set_key(c_network_game_session *session, long uses_local_ad
 		XNetQosListen((XNKID *)&session->session_id_low, 0, 0, 0, XNET_QOS_LISTEN_ENABLE);
 }
 
-// The old key is released even if creation fails.
+// Creates a new session ID and key. The old key is released even if creation fails.
 // @retail 0x5fa30
 bool network_session_create_key(c_network_game_session *session, long uses_local_addresses, long network_type)
 {
@@ -396,6 +397,7 @@ void network_session_add_member(c_network_game_session *session, long member_ind
 	network_session_member_state_initialize(session, member_index, has_channel, channel_index);
 }
 
+// Sends a message over the member's channel, out of band, or both ways if the channel is established.
 // @retail 0x62d20
 void network_session_send_to_member(c_network_game_session *session,
 	long member_index, long route, long message_type, long message_size, void *message)
@@ -763,7 +765,7 @@ bool network_session_set_local_properties(c_network_game_session *session, const
 	return result;
 }
 
-// On the host, success means the slot has a player. A failed replacement can empty the slot.
+// Adds a player to a local slot or asks the host to do so. On the host, a failed replacement can empty the slot.
 // A peer can still receive a refusal after it submits the request.
 // @retail 0x5a880
 bool network_session_player_add(c_network_game_session *session, long slot,
@@ -804,7 +806,8 @@ bool network_session_player_add(c_network_game_session *session, long slot,
 	return result;
 }
 
-// A player's request leaves the settings assigned by the host untouched.
+// Updates a local player's requested settings, controller and voice flags.
+// The settings assigned by the host stay untouched.
 // @retail 0x5a9c0
 bool network_session_player_set_properties(c_network_game_session *session,
 	const byte *properties, long slot, long volatile controller_index, long voice_flags)
@@ -942,7 +945,8 @@ bool __stdcall network_session_boot_machine(c_network_game_session *session, con
 	return result;
 }
 
-// Booting this machine disconnects it. A host returns true even when a handoff or disband prevents removal.
+// The host boots a member by index. Booting the host itself disconnects it.
+// The host returns true even when a handoff or disband prevents removal.
 // @retail 0x5ade0
 bool network_session_host_boot_member(c_network_game_session *session, long member_index)
 {
@@ -980,8 +984,8 @@ bool network_session_host_become_leader(c_network_game_session *session)
 	return result;
 }
 
-// Limit the search to one peer unless peer_index is NONE. The host plans to stay either way.
-// The host returns true even without a peer.
+// The host seeks a successor while planning to stay in the session. It considers only the specified peer
+// unless peer_index is NONE. The host returns true even without a peer.
 // @retail 0x5aeb0
 bool network_session_host_leave_to_peer(c_network_game_session *session, long peer_index)
 {
@@ -995,7 +999,8 @@ bool network_session_host_leave_to_peer(c_network_game_session *session, long pe
 	return result;
 }
 
-// Freeze assigned settings while disbanding or changing hosts.
+// The host assigns player settings separately from player requests and skips changes while disbanding or changing
+// hosts.
 // @retail 0x5aed0
 bool network_session_host_set_player_properties(c_network_game_session *session, long player_index, const byte *properties)
 {
@@ -1189,6 +1194,7 @@ PRIVATE __forceinline bool network_session_request_game_end(c_network_game_sessi
 	return result;
 }
 
+// Lets the leader request the end of the current game.
 // @retail 0x5b3a0
 bool network_session_parameters_request_end(c_network_game_session *session)
 {
@@ -1199,6 +1205,7 @@ bool network_session_parameters_request_end(c_network_game_session *session)
 	return result;
 }
 
+// Lets the leader select the matchmaking playlist by index.
 // @retail 0x5b490
 bool network_session_parameters_set_hopper_index(c_network_game_session *session, long hopper_index)
 {
@@ -1298,7 +1305,7 @@ static inline char *string_copy_bounded(char *destination, const char *source, d
 	return destination;
 }
 
-// The campaign ID, map ID and scenario path travel together even if only one changed.
+// Lets the leader select the map. The campaign ID, map ID and scenario path travel together even if only one changed.
 // @retail 0x5b790
 bool network_session_parameters_set_map_selection(c_network_game_session *session,
 	long campaign_id, long map_id, const char *scenario_path)
@@ -1359,7 +1366,7 @@ struct s_session_game_variant
 };
 CHECK_SIZE(s_session_game_variant, sizeof(s_game_variant));
 
-// The leader clears the multiplayer rules by supplying no variant or an inactive engine.
+// Lets the leader set the multiplayer rules. Supplying no variant or an inactive engine clears them.
 // @retail 0x5b9d0
 bool network_session_parameters_set_game_variant(c_network_game_session *session, const s_session_game_variant *variant)
 {
@@ -1468,6 +1475,7 @@ bool network_session_parameters_set_language(c_network_game_session *session, lo
 	return result;
 }
 
+// Lets the leader choose the privacy level the host checks when a machine asks to join.
 // @retail 0x5bde0
 bool network_session_parameters_set_privacy(c_network_game_session *session, long privacy)
 {
@@ -1559,8 +1567,8 @@ bool network_session_stop_countdown(c_network_game_session *session)
 	return result;
 }
 
-// A peer sends its request to the host. A player delaying the start supplies an XUID.
-// True does not mean the countdown changed.
+// Requests a change to the game start countdown. A peer sends the request to the host.
+// A player delaying the start supplies an XUID. True does not mean the countdown changed.
 // @retail 0x5bf10
 bool network_session_start_countdown(c_network_game_session *session,
 	bool start, long countdown, long mode, const long *delaying_player_id)
@@ -1870,8 +1878,8 @@ void network_session_enter_state_established(c_network_game_session *session)
 	network_session_send_time_synchronize(session);
 }
 
-// Pass the session ID at the start of the full message.
-// The host returns the peer's send time with its own receive and send times.
+// The host answers a clock request and the peer uses the reply to estimate its offset from the session clock.
+// The session ID must point to the start of the full message.
 // Averaging the two offsets cancels the travel time if the trip takes as long each way.
 // @retail 0x5e030
 bool __stdcall network_session_handle_time_synchronize(const s_session_id *message_data,
@@ -2261,7 +2269,8 @@ static inline long network_session_member_from_remote(c_network_game_session *se
 	return network_session_find_member_by_channel(session, channel_index);
 }
 
-// The sender's channel tells the host whether the leader requested the countdown change.
+// The host processes a peer's request to change the countdown.
+// The sender's channel tells the host whether the leader made the request.
 // @retail 0x5dea0
 bool network_session_handle_countdown_timer(const s_network_message_countdown_timer *message,
 	c_network_game_session *session, long connection_index)
@@ -2474,7 +2483,8 @@ bool c_network_game_session::channel_is_trusted(long channel_index)
 	return channel_is_host_or_local(channel_index);
 }
 
-// The host normally skips machines with no players. A peer stops retrying once it begins to leave.
+// Checks whether a channel may retry its connection. The host normally skips machines with no players.
+// A peer stops retrying once it begins to leave.
 // @retail 0x5f3c0
 bool c_network_game_session::channel_may_retry_connection(long channel_index, bool force)
 {
@@ -2709,6 +2719,7 @@ bool network_session_member_leave(c_network_game_session *session, long member_i
 	return result;
 }
 
+// Applies the groups of member properties marked by session_parameters_build_update.
 // Groups omitted from the update keep their previous values.
 // @retail 0x5cac0
 void session_parameters_apply_update(s_session_parameters *parameters, const s_session_parameters_update *update)
@@ -3046,7 +3057,8 @@ bool network_session_handle_player_properties(c_network_game_session *session,
 	return result;
 }
 
-// Returns an e_join_refusal. An exact identity match in the roster skips both capacity and reservation checks.
+// Checks whether the host can accept a join request and returns the reason for any refusal.
+// An exact identity match in the roster skips both capacity and reservation checks.
 // @retail 0x62fe0
 long network_session_evaluate_join_request(c_network_game_session *session, const s_session_join_request *request)
 {
@@ -3323,8 +3335,9 @@ void network_session_send_join_request(c_network_game_session *session)
 	}
 }
 
-// The connection and the wait for the first roster and settings have separate time limits.
-// Once both updates arrive, the peer is established and signals the leader if it has a channel.
+// Retries the join request until the peer receives the first roster and settings or times out.
+// The connection and the wait for updates have separate time limits.
+// Once established, the peer signals the leader if it has a channel.
 // @retail 0x617c0
 void network_session_update_joining(c_network_game_session *session)
 {
@@ -3369,7 +3382,7 @@ static __forceinline void join_request_generate_nonce(byte *buffer)
 }
 #pragma inline_depth(255)
 
-// The first two entries stand for the host and this machine until the host supplies the roster.
+// Starts the join with a temporary roster containing the host and this machine.
 // A later cancellation repeats the request nonce. The host identifies the machine by address.
 // @retail 0x61050
 void network_session_enter_state_joining(c_network_game_session *session, long channel_index,
@@ -3679,8 +3692,8 @@ bool __stdcall network_session_join(c_network_game_session *session, long networ
 	return result;
 }
 
-// The listener can queue a request that passes the host's checks. Without a listener,
-// the host replies immediately. A failed check always gets an immediate refusal.
+// Checks an incoming join request and passes it to the listener if it qualifies.
+// The host replies immediately if a check fails or there is no listener.
 // The handler returns true even when it refuses the join.
 // @retail 0x63080
 bool __stdcall network_session_handle_join_request(c_network_game_session *session,
@@ -3699,8 +3712,9 @@ bool __stdcall network_session_handle_join_request(c_network_game_session *sessi
 
 inline long count_bits(dword value);
 
-// The successor needs the latest roster and settings. If the host plans to stay,
-// its replacement must also reach everyone and outrank it.
+// The host chooses a successor and asks the peers to confirm the handoff. It considers only peers
+// to which it has sent the latest roster and settings. If the host plans to stay, its replacement
+// must also reach everyone and outrank it.
 // @retail 0x61ac0
 void __stdcall network_session_update_host_handoff(c_network_game_session *session)
 {
@@ -4751,8 +4765,9 @@ void network_session_update_host_transition(c_network_game_session *session)
 	}
 }
 
-// The peer moves members and channels to their new indices and updates each player's member index.
-// A mismatched base version counts as a lost host. An inconsistent roster or failure to attach a channel closes the session.
+// The peer applies the host's roster update, keeping players and channels with their machines.
+// A mismatched base version counts as a lost host. An inconsistent roster or failure to attach
+// a channel closes the session.
 // @retail 0x5cb80
 bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message)
 {

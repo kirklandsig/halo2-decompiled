@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Chooses who speaks which line of dialogue for an event, and runs the two queues in which the lines wait for
-   their turn. The file also holds the portals that machines open and close, the path points that move with an
-   object's nodes, and the wind of a level. */
+/* Chooses who speaks which line of dialogue for an event and runs the queues for both sides.
+   Start at vocalization_collect_event_candidates and vocalization_queues_update, near the end.
+   Also handles machine portals, path points that move with an object's nodes, and the wind of a level. */
 
 #include "object_kinds.h"
 #include "string_handles.h"
@@ -2815,8 +2815,8 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	}
 }
 
-// Each event has a contiguous range of rules. In a vocalization_request the requesting unit is the
-// rule's target and the other object is its source. Stop when the candidate list fills.
+// Collects candidate lines and speakers from the event's rules until the list fills.
+// In vocalization_request the requesting unit is the rule's target and the other object is its source.
 // An invalid group clears the candidate count.
 // @retail 0x20cbd0
 void vocalization_collect_event_candidates(short group_index, s_vocalization_table *table, long target_index,

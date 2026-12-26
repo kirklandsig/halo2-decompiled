@@ -1,5 +1,6 @@
 // @flags /O1 /arch:SSE /Gr
-/* Players can sign in with a stored account, join as a guest, play offline or create an account. */
+/* The gamertag select screen and its list let a player sign in with a stored account, join as a guest,
+   play offline or create an account. Start at online_open_account_picker, near the end. */
 
 #include "base_definitions.h"
 #include "window_channels.h"
@@ -190,7 +191,9 @@ inline char const *online_user_get_gamertag(XONLINE_USER const *user)
 	return gamertag;
 }
 
-// List accounts in storage order. Offer the next guest slot when one is available.
+// Builds the list of sign-in choices. Offers offline play when no player slot has an online user, then lists
+// accounts in storage order, offering the next guest slot when one is available. The last entry offers to
+// create an account.
 // @retail 0x24af1a
 void c_gamertag_select_list::initialize()
 {
@@ -292,6 +295,7 @@ void c_gamertag_select_list::initialize()
 	focus_signed_in_gamertag();
 }
 
+/* Sets the row's label to the text stored for its entry in the gamertag list. */
 // @retail 0x24b2ac
 void c_gamertag_select_list::bind_item_row(c_ui_widget *widget, long index)
 {
@@ -426,6 +430,7 @@ bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
+// Refreshes the gamertag screen after a memory unit change and shows the region label only for North America.
 // The console defaults to North America when it cannot identify the region.
 // @retail 0x24b584
 void c_gamertag_select_screen::update_tree()

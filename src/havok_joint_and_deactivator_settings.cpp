@@ -37,8 +37,9 @@ enum
 #define k_shuffle_swap_halves 0x4e
 #define k_shuffle_swap_adjacent 0xb1
 
-// The aligned stores clear all vectors before setting the identity frame to match the original's code. The relative
-// rotation starts at identity. The caller must supply unit directions on body B before the joint can pass validation.
+// Initializes a prismatic joint description with identity relative rotation and no friction.
+// The caller must supply perpendicular unit directions on body B before the joint can pass validation.
+// The aligned stores clear all vectors before setting the identity frame to match the original's code.
 // @retail 0x314bb0
 s_havok_prismatic_description::s_havok_prismatic_description()
 {
@@ -311,9 +312,9 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 	return length_squared;
 }
 
-// Both tests measure translation in three coordinates and rotation by the squared difference
-// of all four quaternion components, scaled by the squared shape radius.
-// It updates its reference pose only when the body fails the test.
+// Tests whether the body's translation and rotation are small enough to pass the strict sleep test.
+// Both sleep tests scale the squared quaternion difference by the squared shape radius.
+// Each test updates its own reference pose only when the body fails it.
 // @retail 0x3144b0
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Weapons, equipment and garbage share the item object type. A unit can carry or stow an item.
-   Loose items can spin, bounce, settle on a surface or detonate after a delay. */
+   Loose items can spin, bounce, settle on a surface or detonate after a delay.
+   Start at item_advance_tick, at the end. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -851,7 +852,7 @@ CHECK_OFFSET(s_item_impact, material_type, 0x24);
 CHECK_OFFSET(s_item_impact, normal, 0x28);
 CHECK_OFFSET(s_item_impact, breakable_index, 0x59);
 
-// Impact sounds reach full volume at 3 world units per second.
+// Plays the material effect and the item's own impact sound, scaling both with impact speed.
 // When two objects collide, the smaller impact sound size selects the material effect.
 // @retail 0x10c880
 void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_impact const *impact, point3f const *point)

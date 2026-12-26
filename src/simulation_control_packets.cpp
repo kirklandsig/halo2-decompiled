@@ -114,8 +114,8 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 	}
 }
 
-// Drivers send their vehicle's motion. Other riders send none.
-// The packet carries the simulation entity for the unit or vehicle.
+// Gets the motion and simulation entity of the player's unit or the vehicle it drives.
+// Other riders send no motion. The result stays untouched if there is no eligible unit or received entity.
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
@@ -250,9 +250,9 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 #endif
 }
 
-// The unit supplies the current weapon slots and zoom unless the player requests a change.
-// A weapon choice must match the unit's weapon set, and the two hands cannot use the same slot.
-// Reading the weapons clears their pending dry fire flags.
+// Packs the player's action and the unit's weapon activity into a simulation control packet.
+// The unit supplies the weapon slots and zoom unless the player requests a change. A weapon choice must
+// match the unit's weapon set and use distinct slots. Reading the weapons clears their pending dry fire flags.
 // @retail 0x823d0
 void simulation_control_from_player_action(s_simulation_control_packet *output, const byte *input_data, long object_index)
 {
@@ -305,8 +305,8 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 	simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)&input->target_object_index, output);
 }
 
-// The actor uses the same transmitted direction for facing, aiming and looking.
-// The packet carries no vertical throttle, so the unit receives zero on that axis.
+// Rebuilds an actor's unit controls from a simulation control packet.
+// The actor uses the same direction for facing, aiming and looking and receives no vertical throttle.
 // The actor ignores dry fire and motion sensor flags.
 // @retail 0x82740
 void simulation_control_to_actor_state(const s_simulation_control_packet *input, s_unit_control_input *state)

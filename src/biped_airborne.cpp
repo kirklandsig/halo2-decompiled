@@ -11,8 +11,9 @@
 #include "effects.h"
 #include "x87_round.h"
 
-// The movement tick counts consecutive ticks without support, up to 127.
-// biped_mark_airborne sets the counter directly to the threshold on a forced launch.
+// Tests whether an unattached walker or ragdoll with active physics has been airborne long enough.
+// The movement tick counts consecutive ticks without support. On a forced launch, biped_mark_airborne
+// sets the counter directly to the threshold.
 // @retail 0xe4050
 bool biped_is_airborne(long object_index)
 {
@@ -28,8 +29,8 @@ bool biped_is_airborne(long object_index)
 // The inline declaration supplies a copy here. Calls stay out of line to match the original's code.
 inline __declspec(noinline) real real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step);
 
-// For nearly equal endpoints, a rising step returns one at or above start.
-// A falling step returns one strictly below start.
+// Returns the fraction of the way from start to end at which sample lies, clamped to the unit interval.
+// For nearly equal endpoints, a rising step returns one at or above start and a falling step strictly below it.
 // @retail 0x12aff0
 real real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step)
 {

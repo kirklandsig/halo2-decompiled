@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Clients request actions from the host. The host sends events to all machines, to one player's
-// machine or to everyone except the controlling player's machine.
+// Sends events between machines in a distributed game. Clients request actions from the host.
+// The host sends events to all clients, to one player's machine or to all but the controlling player's machine.
+// The host also marks game engine and breakable surface entities for updates.
 // Weapon fire and projectile impacts are in simulation_event_shots.cpp.
 
 #include "object_kinds.h"
@@ -93,6 +94,7 @@ void __stdcall game_engine_player_mark_changed(short player_slot, dword mask)
 		simulation_entity_mark_changed(g_multiplayer_match_state->slots[player_slot], mask);
 }
 
+// Marks the breakable surface's group as changed so the host sends its updated state.
 // An instance of NONE identifies a surface in the structure itself.
 // @retail 0xa8ee0
 void breakable_surface_mark_changed(long breakable_index, long instance_index)
@@ -107,6 +109,7 @@ void breakable_surface_mark_changed(long breakable_index, long instance_index)
 	}
 }
 
+// Asks the host to let a local player's unit turn a vehicle over.
 // @retail 0xa90e0
 void simulation_event_request_vehicle_flip(long unit_index, long vehicle_index)
 {
@@ -121,6 +124,7 @@ void simulation_event_request_vehicle_flip(long unit_index, long vehicle_index)
 	}
 }
 
+// Asks the host to let a local player's unit use a device.
 // @retail 0xa9180
 void simulation_event_request_device_touch(long unit_index, long device_index)
 {
@@ -154,6 +158,7 @@ void simulation_event_request_player_boot(long betrayer_index, long victim_index
 		g_network_configuration.simulation_event_settings[_simulation_event_player_boot].send_timeout);
 }
 
+// Asks the host to let a local player's unit enter the specified seat of a vehicle.
 // @retail 0xa9340
 void simulation_event_request_vehicle_entry(long unit_index, long vehicle_index, short seat_index)
 {
@@ -194,6 +199,7 @@ void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long tric
 	}
 }
 
+// Asks the host to let a local player's unit leave its current seat.
 // @retail 0xa9390
 void simulation_event_request_vehicle_exit(long unit_index)
 {
@@ -223,6 +229,7 @@ struct s_pickup_message : s_unit_pickup_event_data
 };
 CHECK_SIZE(s_pickup_message, sizeof(s_unit_pickup_event_data));
 
+// Tells the unit's controlling player that the teleporter is blocked.
 // @retail 0xa8aa0
 void simulation_event_send_teleporter_blocked(long unit_index)
 {
@@ -242,6 +249,7 @@ void simulation_event_send_teleporter_blocked(long unit_index)
 	}
 }
 
+// Tells the unit's controlling player which weapon the unit picked up.
 // @retail 0xa8a30
 void simulation_event_send_pickup_weapon(long unit_index, long definition_index)
 {
@@ -261,6 +269,7 @@ void simulation_event_send_pickup_weapon(long unit_index, long definition_index)
 	}
 }
 
+// Tells the unit's controlling player which grenade the unit picked up.
 // @retail 0xa8950
 void simulation_event_send_pickup_grenade(long unit_index, long definition_index)
 {
@@ -280,6 +289,7 @@ void simulation_event_send_pickup_grenade(long unit_index, long definition_index
 	}
 }
 
+// Tells the unit's controlling player which powerup the unit picked up.
 // @retail 0xa89c0
 void simulation_event_send_pickup_powerup(long unit_index, long definition_index)
 {
@@ -356,6 +366,7 @@ void simulation_event_send_section_damage(long object_index, long region_index, 
 	}
 }
 
+// Tells the clients that a unit starts to leave its seat in a vehicle.
 // @retail 0xa8b10
 void simulation_event_send_vehicle_exit(long unit_index)
 {
@@ -378,6 +389,7 @@ void simulation_event_send_vehicle_exit(long unit_index)
 	}
 }
 
+// Tells the clients that a unit starts to board a vehicle.
 // @retail 0xa8b90
 void __stdcall simulation_event_send_vehicle_board(long unit_index)
 {
@@ -400,7 +412,8 @@ void __stdcall simulation_event_send_vehicle_board(long unit_index)
 	}
 }
 
-// Check the unit's current grenade selection, but send the type saved when the throw began.
+// Tells the host the type, origin and direction of a grenade released by a local player's unit.
+// Checks the unit's current grenade selection but sends the type saved when the throw began.
 // @retail 0xa91c0
 void simulation_event_request_grenade_release(long unit_index, short grenade_type, point3f const *origin, vector3f const *direction)
 {
@@ -421,6 +434,7 @@ void simulation_event_request_grenade_release(long unit_index, short grenade_typ
 	}
 }
 
+// Asks the host to let a local player's unit put away the weapon in the specified hand.
 // @retail 0xa8f80
 void simulation_event_request_weapon_put_away(long unit_index, short hand)
 {
@@ -446,6 +460,7 @@ void simulation_event_request_weapon_put_away(long unit_index, short hand)
 	}
 }
 
+// Asks the host to let a local player's unit drop the weapon in the specified hand.
 // @retail 0xa9030
 void simulation_event_request_weapon_drop(long unit_index, short hand)
 {
@@ -559,8 +574,9 @@ void simulation_event_send_weapon_reload(long unit_index)
 	}
 }
 
-// Report a normal strike (1) or a lunge (2). The target can be NONE.
-// The receiving machine starts the attack with hit damage suppressed. Damage travels separately.
+// Reports the start of a unit's melee attack from the host or the controlling client.
+// The attack can be a normal strike or a lunge, and the target can be NONE.
+// The receiving machine suppresses hit damage because a separate event carries it.
 // @retail 0xa8cf0
 void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long strike_type)
 {
@@ -679,7 +695,7 @@ struct s_projectile_attachment_message
 	}
 };
 
-// A projectile sticks to a node of its parent or, for NONE, to the world.
+// The host reports where a projectile sticks to a node of its parent or, for parent_index of NONE, to the world.
 // The full location always travels. With no location, the sender sets leaf and cluster to NONE
 // and the receiver treats the location as absent.
 // @retail 0xa83e0
@@ -718,7 +734,7 @@ CHECK_OFFSET(s_collision_damage_entry, cluster_and_bsp, 0x20);
 CHECK_OFFSET(s_collision_damage_entry, origin, 0x30);
 CHECK_OFFSET(s_collision_damage_entry, direction, 0x3c);
 
-// The surface message carries the damage origin, which may differ from the impact point.
+// The host sends the damage effect and origin for a broken surface. The origin may differ from the impact point.
 // The direction is omitted only if its bytes match the zero vector or g_real_math_up3d.
 // @retail 0xa87a0
 void simulation_event_send_surface_damage(long instance_index, long breakable_index, long collision_surface_index, byte const *damage_event)

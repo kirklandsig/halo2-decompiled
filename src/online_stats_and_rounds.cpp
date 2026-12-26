@@ -28,7 +28,8 @@ enum
 // The forward declaration keeps the allocation inline in the statistics read below.
 static __forceinline long online_task_allocate_if_logged_on();
 
-// Reject the entire batch if any request names a guest or a player without an online account.
+// Starts a batch read of online statistics. Rejects the entire batch if any request names a guest
+// or a player without an online account.
 // @retail 0x92220
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs)
 {
@@ -116,7 +117,8 @@ long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 	return task_index;
 }
 
-// Ask for the write result once the task reports results or finishes, while still signed in.
+// Tells whether the statistics write succeeded. Checks the result only while signed in and once
+// the task has results or has finished.
 // @retail 0x92450
 bool online_stats_write_succeeded(long task_index)
 {

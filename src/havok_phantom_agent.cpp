@@ -216,7 +216,7 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 {
 }
 
-// The wildcard -1 covers types 1 through 31.
+// Registers the phantom agent for a phantom on either side of a pair with any shape type the wildcard covers.
 // @retail 0x2ed9b0
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 {

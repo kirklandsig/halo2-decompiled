@@ -270,8 +270,9 @@ PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
 	return result;
 }
 
-/* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
-   Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */
+/* Finds the point an actor aims from. With weapon_holder_index set, uses the weapon holder's muzzle
+   or, failing that, the unit's eyes. Otherwise uses the unit's own muzzle or its head position last
+   recorded by the actor. */
 // @retail 0x1fc710
 void actor_get_aim_origin(long actor_index, point3f *position)
 {

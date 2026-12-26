@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Bipeds and vehicles share the unit object type. Its definition, g_object_type_unit, connects the
-   callbacks for creation, updates and removal. Units manage controls, aim, seats, weapons, grenades,
-   melee strikes, damage reactions, camouflage and flashlights. Related actions and animations are in
-   unit_actions.cpp and unit_animation_control.cpp. */
+   callbacks for creation, updates and removal. Start at unit_on_update for the work of each tick.
+   Units manage controls, aim, seats, weapons, grenades, melee strikes, damage reactions, camouflage
+   and flashlights. Related actions and animations are in unit_actions.cpp and unit_animation_control.cpp. */
 
 #include "collision_flags.h"
 #include "collision_result.h"
@@ -585,7 +585,7 @@ bool __stdcall unit_on_update(long unit_index)
 	return keep_awake;
 }
 
-// Forced primary fire pulses every quarter second.
+// Forces the specified buttons for the given number of ticks. Forced primary fire pulses every quarter second.
 // @retail 0xc6f80
 void __stdcall unit_force_buttons_for_ticks(long unit_index, long ticks, long buttons)
 {
@@ -640,6 +640,7 @@ short unit_current_magnification_step(long unit_index)
 	return UNIT_GET(unit_index)->current_zoom_level;
 }
 
+// Tests whether the unit is a sprinting biped.
 // @retail 0xc8a10
 bool unit_is_sprinting(long unit_index)
 {
@@ -818,7 +819,7 @@ short unit_give_grenades(long unit_index, short grenade_type, short delta)
 	return unit->grenade_counts[grenade_type];
 }
 
-// Return NONE when all slots are in use.
+// Returns the unit's first empty weapon slot, or NONE if all slots are in use.
 // @retail 0xcd620
 short unit_find_empty_weapon_slot(long unit_index)
 {
@@ -880,6 +881,7 @@ void __stdcall unit_on_player_removed(long unit_index, long player_index)
 	}
 }
 
+// Tests whether the unit is an airborne biped.
 // @retail 0xd03b0
 bool unit_is_airborne(long unit_index)
 {
@@ -965,7 +967,8 @@ void unit_weapon_set_advance(long unit_index)
 	}
 }
 
-// Return the seat rank and the object that owns the seat, which can be a child of the vehicle.
+// Finds the best seat for the unit at the vehicle and returns its rank.
+// Supplies the seat index and the object that owns the seat, which can be a child of the vehicle.
 // @retail 0xc8ef0
 short __stdcall unit_get_enterable_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index)
 {
@@ -981,7 +984,7 @@ short __stdcall unit_get_enterable_seat(long unit_index, long vehicle_index, lon
 	return rank;
 }
 
-// The two highest campaign difficulties shorten player camouflage.
+// Returns the duration of player camouflage in ticks. The two highest campaign difficulties shorten it.
 // @retail 0xc5340
 short unit_camouflage_get_duration_ticks()
 {
@@ -1103,7 +1106,7 @@ void unit_reset_ride_acceleration(long unit_index)
 	unit->previous_ride_velocity.k = 0.0f;
 }
 
-// Outside the opening and closing animations, the vehicle counts as fully open.
+// Returns how far the vehicle is open. Outside the opening and closing animations, it counts as fully open.
 // @retail 0xd1410
 real vehicle_get_open_fraction(long unit_index)
 {
@@ -1159,7 +1162,8 @@ s_unit_seat_definition *unit_get_seat_definition(long unit_index)
 	return result;
 }
 
-// Interrupt weapon changes, first-magazine reloads and melee, request an offhand drop and stop both action overlays.
+// Frees the unit's hands for a seat. Interrupts weapon changes, first-magazine reloads and melee,
+// requests an offhand drop and stops both action overlays.
 // @retail 0xce040
 void unit_free_hands_for_seat(long unit_index)
 {
@@ -1194,7 +1198,7 @@ void unit_control_state_set_defaults(s_unit_control_input *state)
 	unit_state_tail_clear(&state->tail);
 }
 
-// The spent fraction rises while camouflage is on and falls during recovery.
+// Returns the fraction of the unit's camouflage used up. It rises while camouflage is on and falls during recovery.
 // @retail 0xc53c0
 real unit_camouflage_get_spent_fraction(long unit_index)
 {
@@ -1308,7 +1312,7 @@ long unit_create_profile_weapon(s_unit_starting_weapon const *weapon, long unit_
 	return object_index;
 }
 
-// Only the first trigger of each weapon counts.
+// Tests whether the first trigger of a weapon in either hand is charging or charged.
 // @retail 0xcc0c0
 bool unit_has_charging_or_charged_weapon(long unit_index)
 {
@@ -1333,8 +1337,9 @@ bool unit_has_charging_or_charged_weapon(long unit_index)
 	return result;
 }
 
-// Discard objects without a model and anything the unit is set to delete. Otherwise
-// the hand that dropped the item determines where the toss begins.
+// Removes a carried object from the unit's inventory and drops it or requests its deletion.
+// Objects without a model and anything the unit is set to delete always go to deletion.
+// A dual-wield drop uses the toss marker for the hand that held the weapon.
 // @retail 0xce470
 void unit_discard_object(long unit_index, long object_index, long mode)
 {
@@ -1407,6 +1412,7 @@ done:
 	return result;
 }
 
+// Requests that the vehicle open if the seat calls for opening and closing.
 // @retail 0xd12b0
 void vehicle_seat_request_opening(long unit_index, long seat_index, bool finish_immediately, bool should_hold_animation)
 {
@@ -1423,6 +1429,7 @@ void vehicle_seat_request_opening(long unit_index, long seat_index, bool finish_
 	}
 }
 
+// Requests that the vehicle close if the seat calls for opening and closing.
 // @retail 0xd1360
 void __stdcall vehicle_seat_request_closing(long unit_index, long seat_index, bool finish_immediately, bool should_hold_animation)
 {
@@ -1444,7 +1451,8 @@ static inline real unit_dot_product2d(vector3f const *left, vector3f const *righ
 	return left->i * right->i + left->j * right->j;
 }
 
-// Unless the mode bypasses the test, the biped must look into the requested half plane.
+// Tests whether a biped faces the given direction. The unit definition can rule this out.
+// Otherwise the biped must look into the requested half plane unless its animation mode bypasses the test.
 // @retail 0xcc010
 bool __stdcall unit_is_facing_along_direction(long object_index, vector3f const *direction)
 {
@@ -1553,7 +1561,8 @@ bool __stdcall vehicle_seat_is_being_boarded(long unit_index, short target_seat)
 	return result;
 }
 
-// Character thresholds take precedence. The unit definition allows a hard flinch only for body damage.
+// Determines how hard the unit flinches from shield and body damage. Character thresholds take precedence.
+// The unit definition allows a hard flinch only for body damage.
 // @retail 0xc96b0
 void unit_get_flinch_severity(long unit_index, long *result, real shield_damage, real body_damage)
 {
@@ -1588,6 +1597,7 @@ void unit_get_flinch_severity(long unit_index, long *result, real shield_damage,
 	}
 }
 
+// Stores a weapon in a slot and resets its ready time, or clears the slot if given NONE.
 // Clearing a slot normally drops or deletes its weapon. A transfer leaves disposal to the caller.
 // @retail 0xcea70
 void __stdcall unit_set_slot_weapon(short slot_index, long weapon_index, long mode, long unit_index)
@@ -1884,7 +1894,8 @@ bool __stdcall unit_put_away_hand_weapon(long unit_index, short hand, bool finis
 	return result;
 }
 
-// Search weapon-sharing children depth first after this unit. Return the weapon and optionally write its holder.
+// Looks for a weapon in the primary hand of this unit, then of its weapon-sharing children depth first.
+// On success, holder_index can receive the unit that holds it.
 // @retail 0xcbd80
 long __stdcall unit_find_usable_weapon(long object_index, long *holder_index)
 {
@@ -1994,8 +2005,8 @@ void unit_begin_wandering(long unit_index)
 	}
 }
 
-// A seat can route aim through its parent. The first eligible child of that parent
-// takes precedence even if the rider would otherwise aim independently.
+// Chooses which object aims for the unit. A seat can route aim through its parent.
+// The parent's first weapon-sharing variant child takes precedence even if the rider would aim independently.
 // @retail 0xcb6d0
 long unit_get_aiming_object(long unit_index)
 {
@@ -2105,7 +2116,8 @@ void unit_follow_network_seat(long unit_index)
 	}
 }
 
-// Vehicles skip the seat and animation checks. The weapon can still exclude player units.
+// Checks whether the unit's seat and animations allow it to ready the weapon.
+// Vehicles skip both checks. The weapon can still exclude player units.
 // @retail 0xcd6a0
 bool __stdcall unit_can_ready_weapon(long unit_index, long mode_name, long weapon_index)
 {
@@ -2406,7 +2418,7 @@ short __stdcall unit_find_next_weapon_slot(long unit_index, long state_name, sho
 	return result;
 }
 
-// Players must be out of a seat and fully recovered to start camouflage.
+// Switches a player's camouflage on or off. Players must be out of a seat and fully recovered to start it.
 // A campaign modifier makes it available to every player character.
 // @retail 0xc5740
 void unit_camouflage_switch(long unit_index, bool start)
@@ -2826,8 +2838,9 @@ void unit_drop_weapon(long unit_index, long weapon_index, bool select_next)
 
 #pragma inline_depth()
 
-// For a rider, measure the parent's motion along the seat marker's axes. A missing marker
-// leaves no frame to sample. An unseated unit supplies its own position, forward and up.
+// Gets the frame, scales and limits for measuring the unit's acceleration. A rider uses the seat marker's
+// axes at the parent's position. Returns false if the marker is missing. An unseated unit supplies
+// its own position, forward and up.
 // @retail 0xd1080
 bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_seat_acceleration *acceleration_settings)
 {
@@ -2862,7 +2875,8 @@ bool unit_get_acceleration_frame(long unit_index, transform4x3f *matrix, s_unit_
 	return result;
 }
 
-// A fatal blow selects a death animation. Players survive nonfatal blows with at most a soft flinch.
+// Chooses a death animation for a fatal blow or a flinch severity for a surviving unit.
+// Players get at most a soft flinch.
 // @retail 0xc9770
 long __stdcall unit_choose_damage_reaction(long unit_index, bool fatal, bool strong, bool airborne_death, bool limit_to_soft, bool force_hard, real shield_damage, real body_damage)
 {
@@ -3606,7 +3620,8 @@ bool unit_fade_rider_presence(long unit_index)
 	return result;
 }
 
-// Use the parent's up axis with a heading derived from the world axes.
+// Transforms a seated player's look direction into world space unless the seat uses a third-person camera.
+// Uses the parent's up axis with a heading derived from the world axes.
 // Keep the axis pointer for the transform.
 // @retail 0xcb810
 bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
@@ -3654,7 +3669,7 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
 	return result;
 }
 
-// Write the reaction into the damage report despite its const declaration.
+// Chooses the unit's reaction to the hit and records it in the damage report unless reactions are suppressed.
 // Shield drain can stun a biped even when the hit cannot trigger a flinch.
 // @retail 0xc9e70
 void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event const *event, s_damage_report *report)
@@ -3731,7 +3746,8 @@ void unit_set_reaction_to_damage(long unit_index, dword flags, s_damage_event co
 	}
 }
 
-// Animation functions return a fraction and become active above zero.
+// Looks up a unit animation function by name and reports its value and whether it is active.
+// Unit values are fractions and become active above zero. The primary weapon supplies its own outputs.
 // @retail 0xc6b90
 bool __stdcall unit_get_function_value(long unit_index, long name, real *function_value, bool *active)
 {
@@ -5156,7 +5172,8 @@ bool __stdcall vehicle_seat_can_take_unit(long unit_index, long vehicle_index, s
 	return result;
 }
 
-// Creation needs an animation state. Only failure to append the three unit blocks sets out_of_memory.
+// Initializes a new unit's fields, animation, dialogue, actions, grenades and eye nodes.
+// Creation needs an animation state. Only failure to append the unit blocks sets out_of_memory.
 // @retail 0xc4410
 bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory)
 {
@@ -5489,9 +5506,9 @@ done:
 	return given;
 }
 
-// A free biped can turn to fit the chosen hit animation. On death, schedule the weapon
-// drop even if there is no animation. A missing death animation can also
-// trigger deletion. The return value is always false.
+// Plays a flinch or death animation for the direction of the hit. A free biped can turn to fit.
+// Death sets the weapon drop delay even without an animation. A missing death animation can also
+// trigger deletion. Always returns false.
 // @retail 0xc98a0
 bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, short variant, point2f const *direction)
 {
@@ -6892,8 +6909,9 @@ CHECK_OFFSET(s_damage_report, reaction_type, 0x50);
 
 extern short g_surface_material_none;
 
-// The driver supplies movement and the gunner supplies aim and weapon input.
-// Active control can count as a change even when the inputs stay the same.
+// Updates the unit's controls and boost. When animations allow, the driver supplies movement
+// and the gunner supplies aim and weapon input. Active control can count as a change even
+// when the inputs stay the same.
 // @retail 0xc49b0
 bool __stdcall unit_update_control_input(long unit_index)
 {
@@ -7163,10 +7181,9 @@ CHECK_SIZE(s_unit_melee_collision, sizeof(s_collision_test_result));
 CHECK_OFFSET(s_unit_melee_collision, bsp_surface_index, 0x50);
 CHECK_OFFSET(s_unit_melee_collision, breakable_index, 0x59);
 
-/* Armed strikes cast a 5 by 5 grid of rays. The biped with the smallest ray fraction wins, then the
-   first object, then a breakable surface. The animation name selects one of four attacks. Unarmed
-   boarders hit the parent. The striker can still react when target damage is disabled.
-   Even a miss starts the player's secondary melee cooldown. */
+/* Finds the target of a melee strike and applies the damage and the striker's response.
+   Armed strikes favor bipeds over other objects. Unarmed boarders hit the parent.
+   Suppressing target damage still allows the response. Even a miss starts the player's secondary melee cooldown. */
 // @retail 0xcf3d0
 void __stdcall unit_strike_melee(long unit_index, long animation_name, byte suppress_target_damage, real scale)
 {

@@ -244,8 +244,9 @@ c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(
 
 struct s_havok_collection_query_input;
 
-// The wildcard covers shape types 1 through 31. Both registrations cover a pair of collections,
-// so the second registration gives that pair the collection-first handlers.
+// Registers agent creation and collision queries for a collection paired with any shape type
+// in either order. Both registrations cover a pair of collections, so the second gives that
+// pair the collection-first handlers.
 // @retail 0x2ecbf0
 void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *dispatcher)
 {

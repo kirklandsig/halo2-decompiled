@@ -119,7 +119,7 @@ void animation_codec_blend_screen_translation_interpolate()
 	animation_vector_interpolate(&current_translation, &next_translation, fraction, &g_animation_decode_output->position);
 }
 
-// The blend screen and quantized rotation codecs share this sampler.
+// Blends the node's scales from the current and next frames for the blend screen and quantized rotation codecs.
 // Both scales are loaded as whole dwords before blending to match the original's code.
 // @retail 0x28c6b0
 void animation_codec_scale_interpolate()
@@ -175,7 +175,8 @@ void animation_codec_quantized_rotation_interpolate()
 	QUANTIZED_ROTATION_BLEND(current, next, current_weight, fraction, result);
 }
 
-// This codec compresses rotations only. Its translations are full vectors, as in the blend screen.
+// Blends the node's translations from the current and next frames. The quantized rotation codec stores
+// translations as full vectors, as in the blend screen.
 // @retail 0x28c880
 void animation_codec_quantized_translation_interpolate()
 {

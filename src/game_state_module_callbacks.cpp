@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// The callback table sets the order in which subsystems prepare for a save or load
-// and restore their connections to the game state afterwards.
+// The callbacks that prepare each subsystem for a save or load and restore its connections to the game state.
+// Start at g_game_state_module_callback_table for the order in which they run.
+// decal_vertex_cache_initialize, at the end, makes the vertex buffer and cache for decals.
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -99,6 +100,7 @@ void __stdcall decal_vertex_cache_on_block_delete(long index)
 	}
 }
 
+// Tells the vertex cache to keep a block if its group's first decal is protected or permanent.
 // @retail 0x43850
 long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
@@ -295,7 +297,7 @@ void __stdcall game_state_memory_make_writable(dword flags)
 	game_state_memory_set_protection(game_state_globals.base_address);
 }
 
-// hs_game_is_at_loaded_tick stays true until the clock advances past the loaded tick. Resume play unpaused.
+// Records the loaded tick for hs_game_is_at_loaded_tick and resumes play unpaused.
 // @retail 0x124620
 void __stdcall game_state_time_after_load(dword flags)
 {
@@ -303,7 +305,7 @@ void __stdcall game_state_time_after_load(dword flags)
 	g_game_time_globals->is_paused = 0;
 }
 
-// Loading overwrites the allocator itself. Reconstruct it at the same address.
+// Rebuilds the game state allocator at the same address because loading overwrites the allocator itself.
 // @retail 0x124750
 void __stdcall game_state_allocator_after_load(dword flags)
 {
@@ -514,7 +516,8 @@ static __forceinline byte *record_pool_iterator_next_used(s_record_pool_iterator
 	return datum;
 }
 
-// The owner table lives outside the save. Each group's first decal owns its shared vertex block.
+// Restores the owners of the decal vertex cache blocks after a load. The owner table lives outside the save.
+// Each group's first decal owns its shared vertex block.
 // @retail 0x17d190
 void __stdcall decal_vertex_cache_restore_owners(dword flags)
 {
@@ -562,8 +565,8 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 	}
 }
 
-// Discard loops tied to old physics contacts. Other active loops can reclaim their tags
-// unless they play once or were started detached during a cutscene.
+// Restores looping sounds, volumes and effect tracks after a load. Discards loops tied to old physics contacts.
+// Other active loops can reclaim their tags unless they play once or were started detached during a cutscene.
 // @retail 0x188ac0
 void __stdcall object_looping_sounds_after_load(dword flags)
 {

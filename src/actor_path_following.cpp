@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How an actor follows its path: aiming at the current point, going on to the next one and noticing that
    it has arrived. Also directional moves and pauses that take the place of the path, the change of a
-   movement vector into another frame, and the idle animations. */
+   movement vector into another frame, and the idle animations. Start at actor_update_path_following. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -74,7 +74,7 @@ void actor_path_update_direction(long actor_index)
 	}
 }
 
-// Return true only when there is another waypoint to steer toward this tick.
+// Advances the actor to the next waypoint and returns true if there is one.
 // At the last point, a complete path triggers arrival and a partial path stops short.
 // @retail 0x1f3100
 bool actor_path_advance(long actor_index)
@@ -198,7 +198,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	return result;
 }
 
-// Return true when the path runs out or the destination test passes.
+// Reports arrival and returns true when the active path runs out or the actor reaches its destination.
 // A failed perch or landing request can still leave the route marked failed.
 // @retail 0x1f3430
 bool actor_path_finish_on_arrival(long actor_index)
@@ -328,6 +328,7 @@ CHECK_SIZE(s_character_idle_animation_settings, 0xc);
 CHECK_OFFSET(s_character_idle_animation_settings, minimum_delay, 4);
 CHECK_OFFSET(s_character_idle_animation_settings, maximum_delay, 8);
 
+// Requests idle animations at random intervals outside vehicles and stops an idle when it is no longer allowed.
 // An idle already playing can continue into movement with permission to idle at rest.
 // @retail 0x1f3640
 void actor_update_idle_animation(long actor_index)

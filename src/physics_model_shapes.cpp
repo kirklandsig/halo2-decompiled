@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 // Constructs the collision shapes that lie inside a physics model's tag data and connects them to each other,
 // finds the material of a rigid body, and reports what enters and leaves the model's phantom shapes.
+// Start at physics_model_construct_shapes, at the end.
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
 #include "havok_object_base.h"

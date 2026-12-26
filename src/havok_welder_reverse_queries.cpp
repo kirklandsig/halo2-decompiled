@@ -7,8 +7,9 @@
 #include "havok_welder_reverse_queries.h"
 #include "havok_tree_distance_and_cast.h"
 
-// The flip collector moves each hit along its normal to the opposite body, reverses the
-// normal and copies back the caller's distance limit after forwarding the hit.
+// Finds closest points between the wrapped tree's children and the other body.
+// The flip collector moves each hit along its normal to the opposite body, reverses the normal
+// and copies back the caller's distance limit after forwarding the hit.
 // @retail 0x2f9950
 void __cdecl havok_welder_reverse_closest_points(s_havok_child_query_body const *wrapped_body, s_havok_child_query_body const *other_body, s_havok_distance_query_input const *input, long point_collector)
 {

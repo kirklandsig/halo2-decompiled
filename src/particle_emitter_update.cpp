@@ -14,8 +14,9 @@
 // An emitter with both angles smaller than this is not turned from its source.
 extern real const g_particle_emitter_angle_epsilon = k_real_epsilon;
 
-// Updates the emitter if a transform is supplied and carries fractional particles over between steps.
-// An emitter set to emit only when empty accrues no particles while it has any.
+// Moves the emitter if a transform is supplied and spawns particles from its shape at the emission rate.
+// Carries fractional particles over between steps. An emitter set to emit only when empty accrues no
+// particles while it has any.
 // @retail 0x247470
 void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, s_particle_system_datum *particle_system,
 	s_particle_emitter_definition *definition, s_particle_input_cache *inputs, transform4x3f const *source_transform, dword color)

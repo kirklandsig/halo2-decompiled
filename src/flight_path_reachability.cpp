@@ -68,8 +68,8 @@ struct s_structure_flight_navigation
 	s_pathfinding_flight_routes *pathfinding;
 };
 
-// Test the line only on the first request for this point. Later requests reuse that result even if
-// the origin or ignored object changes. Without a flight group table the first test records blocked.
+// Returns whether the path to a cached flight point is clear or blocked. Only the first request tests the line,
+// even if the origin or ignored object changes later. Without a flight group table it records the point as blocked.
 // @retail 0x29de20
 short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_point_list *reachability, long ignored_object_index)
 {

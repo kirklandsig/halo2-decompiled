@@ -16,8 +16,9 @@ enum e_creature_controller_type
 
 void swarm_creature_dispose(long object_index);
 
-// A swarm reports the loss as damage to its actor. A flock removes the member and may mark the death position for
-// avoidance. The damage type is read through a pointer to match the original's code.
+// Tells the creature's swarm or flock that it died. A swarm reports the loss as damage to its actor.
+// A flock removes the member and may mark the death position for avoidance.
+// The damage type is read through a pointer to match the original's code.
 // @retail 0x211600
 void creature_controller_on_death(long object_index, word damage_type, long attacker_index)
 {

@@ -7,7 +7,8 @@
 #include "game_engine_shared_rules.h"
 #include "game_engine_statistics_access.h"
 
-// A team still counts after its last player leaves.
+// Tells whether a team has had a player in this match, even if all its players have left.
+// Returns false in a game without teams.
 // @retail 0x161e60
 bool game_engine_team_is_active(long team)
 {

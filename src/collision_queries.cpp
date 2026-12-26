@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Lines, points and spheres first visit the leaves of the level BSP. Each leaf leads to a cluster
-   with fog, geometry instances and objects. collision_flags.h selects which ones to test. */
+/* The game's collision queries find what a line hits, whether a point is in solid space and which shapes
+   a sphere touches. Query flags select the level, fog, geometry instances and objects.
+   Start at collision_trace_line, collision_point_is_inside_solid or collision_gather_shapes_in_sphere. */
 
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -106,8 +107,9 @@ struct s_structure_collision_pathfinding_view
 	s_contact_surface_table *blocks;
 };
 
-// The last surface must be collidable. If the level has pathfinding data, k_collision_require_pathfinding_flag
-// also requires an owner index for this instance in the first block.
+// Tells whether a geometry instance takes part in a collision query. Its section's last surface must be collidable.
+// If the level has pathfinding data, k_collision_require_pathfinding_flag also requires an owner index for
+// this instance in the first block.
 // @retail 0x1689b0
 bool collision_instance_passes_filter(s_structure_instance_definition const *section, long instance_index, dword flags)
 {
@@ -208,8 +210,8 @@ struct s_collision_object
 	word unknown348_bits4 : 12;
 };
 
-// Hidden objects and objects pending deletion always fail. The other exclusions depend on the query.
-// Crates can opt out of damage traces. The teleporter exit test skips bipeds with definition bit 1 set.
+// Tells whether an object takes part in a collision query. Hidden objects and objects pending deletion always fail.
+// Crates can opt out of damage traces. The teleporter exit test skips bipeds with the copied definition bit set.
 // Keep the volatile reads through observed to match the original's code.
 // @retail 0x168a10
 bool collision_object_test(long object_index, s_collision_object_header const *header, s_collision_object const *object, dword flags,
@@ -357,8 +359,9 @@ inline void *collision_reference_get_data(s_collision_test_result const *referen
 	return result;
 }
 
+// Tells whether a point lies in the solid space of an instance of the level's geometry.
+// Tests the point in the instance's own frame after rejecting points outside its world bounds.
 // Keep TABLE_ENTRY's signed byte stride for all three instance queries. Indexing the array changes their code.
-// Test the point in the instance's own frame after rejecting points outside its world bounds.
 // @retail 0x168d60
 bool collision_point_inside_instance(long instance_index, point3f const *point, dword flags)
 {
@@ -590,8 +593,8 @@ static inline long collision_leaf_cluster(long leaf_index)
 	return result;
 }
 
-// Tests only ray->point. A point outside the level always counts as solid. The flags can also select fog with a
-// material (behind a plane or throughout a cluster), instances and objects. Unlike collision_trace_line, the object
+// Tells whether ray->point lies in solid space. A point outside the level always counts as solid.
+// The flags can also select fog with a material, instances and objects. Unlike collision_trace_line, the object
 // test requires explicit object types. The inline is there to match the original's code.
 // @retail 0x168f40
 inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray,
@@ -1097,9 +1100,9 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 	out->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// The sphere at point with radius query_radius selects the instance's surfaces, edges and vertices. Expand them by
-// the upright capsule's dimensions. height separates its end centers and thickness is its radius. query_radius is
-// there to match the original's code.
+// Adds shapes for the instance's surfaces, edges and vertices that the sphere at point touches.
+// Expands them for an upright capsule whose end centers are separated by height and whose radius is thickness.
+// query_radius is there to match the original's code.
 // @retail 0x16a0a0
 void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real radius,
 	real height, real thickness, s_collision_shape_collection *collection)

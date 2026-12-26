@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* These messages keep the session roster in sync. Peers report their machine and local players,
-   and the host sends membership changes to the session. */
+   and the host sends membership changes to the session. Other messages pass leadership or boot a machine.
+   Start at network_message_types_register_session_membership, at the end. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -372,7 +373,8 @@ void __stdcall message_peer_properties_encode(s_bitstream *stream, long size, s_
 	stream_write_checked(stream, message->online_round_status, k_online_round_status_bits);
 }
 
-/* The peer report accepts the full 11 bits for each latency. The membership update decoder
+/* Reads a peer's machine properties and checks its map, playlist and round statuses.
+   The peer report accepts the full range of each latency field. The membership update decoder
    limits the same values to k_member_latency_maximum. */
 // @retail 0xaf050
 bool __stdcall message_peer_properties_decode(s_bitstream *stream, long size, s_message_peer_properties *message)

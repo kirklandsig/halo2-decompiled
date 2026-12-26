@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The core of the renderer: the graphics device and its frame buffers, vertex programs, texture stages and
-// render targets, and the queue of transparent items that are drawn from back to front. It also draws lens
-// flares, sprites, light beams, placed models and quads, screen effects, interface quads and text.
+// The core of the renderer manages the graphics device, frame buffers, shaders, texture stages and render targets.
+// It builds the render queues and draws transparent items, lens flares, sprites, light beams, weather,
+// placed models and quads, screen effects, interface quads and text. It also has the active network session lookup.
+// Start at render_device_initialize at the end for setup and render_view_draw_scene just above it for drawing.
 
 #include "tag_groups.h"
 #include "depth_ramp.h"
@@ -4297,10 +4298,9 @@ void __stdcall sprite_draw(point3f const *point, real half_width, real half_heig
 // The port locates g_transparent_queue.has_not_overflowed by this address.
 byte g_4b6291; /* used nowhere */
 
-// Queues the depth groups that _depth_group_camouflage starts. Each item begins with such a group and takes in
-// unused groups of any type whose screen bounds do not overlap those already selected. For sorting, the item
-// uses the center of the group bounds in world space and the negated minimum depth. The callback
-// transparent_objects_render draws the item.
+// Queues depth groups together for transparent_objects_render when their screen bounds do not overlap.
+// Each item starts with an unused _depth_group_camouflage group and can take unused groups of any type.
+// For sorting it uses the center of their bounds in world space and the negated minimum depth.
 // @retail 0x420a0
 void transparent_queue_add_merged_groups(void)
 {
@@ -5099,8 +5099,8 @@ enum
 /* One of the four variants of a pass, read by its offset to match the original's code */
 #define SCREEN_EFFECT_VARIANT(pass, field) (((signed char const *)(pass))[offsetof(s_screen_effect_pass, field)])
 
-// Saves all four weights even without a tag. Draws a screen effect, for each usable pass the grid, in strips,
-// with the pass's shader, then the blurs of the pass. The first two weights select the shader variant.
+// Draws a screen effect. Each usable pass draws the grid in strips with its shader, then applies its blurs.
+// Saves all four weights even without a tag. The first two weights select the shader variant.
 // The while loops match the original's code.
 // @retail 0x2d140
 void screen_effect_draw(long tag, real const *weights, long columns, long rows, s_filter_vector const *grid)
@@ -6077,7 +6077,7 @@ PRIVATE __forceinline void text_convert_escapes(word const *text, dword *out)
 	} while (remaining > 0);
 }
 
-// Replaces escapes and draws with the given clip, scale and tint. The style supplies the shadow.
+// Replaces a string's escapes and draws it with the given clip, scale and tint. The style supplies the shadow.
 // If supplied, position receives the final x and baseline.
 // @retail 0x1fa50
 void text_draw_string(short_rectangle2d const *bounds, word const *string, void const *clip,
@@ -7770,7 +7770,8 @@ void __stdcall view_stack_activate_frame(s_saved_frame_view const *frame)
 extern bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_render_glow_pass_enabled;
 extern long g_render_active_mode, g_render_mode_target;
 
-// Returns false for a disabled pass but still sets the stencil mode. Otherwise sets up the target and draw states.
+// Sets up the target and draw states for a render pass. A disabled pass still sets the stencil mode
+// but returns false.
 // @retail 0x44370
 bool __stdcall render_mode_begin_pass(long mode)
 {

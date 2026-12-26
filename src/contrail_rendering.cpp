@@ -242,9 +242,9 @@ void light_build_projection_constants(
 	}
 }
 
-// Edge-on fade uses the absolute cosine of the viewing angle. The tag's render_flags can bend it along the fourth-
-// root curve. Face-on fade reverses the result. Mode 0 leaves opacity unchanged. The order of the parameters and the
-// unused address match the original's code.
+// Returns the opacity multiplier for a ribbon point viewed from the camera. Edge-on fade uses the absolute
+// cosine of the viewing angle, optionally bent along the fourth-root curve. Face-on fade reverses the result.
+// The order of the parameters and the unused address match the original's code.
 // @retail 0x42c50
 real contrail_point_get_angle_fade(point3f const *position, vector3f const *normal, byte const *flags, short mode)
 {

@@ -1,7 +1,8 @@
 // @flags /O1 /Ob1 /Oi /arch:SSE /Gr
 /* The wait screen that is shown while an online task runs, and the lists behind the online menus: the user's
    friends, and the members of the user's clan together with the players who sent or received a clan invitation.
-   Online tasks fill the lists and keep the presence of everyone on them up to date. */
+   Online tasks fill the lists and keep the presence of everyone on them up to date.
+   For the lists, start at friends_lists_update, at the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -470,7 +471,7 @@ bool clan_members_list_contains(XUID const *xuid)
 	return result;
 }
 
-// The controller must have leader rank and the clan list must contain no other leader of this clan.
+// Tells whether the controller's user has leader rank and the clan members list shows no other leader of this clan.
 // @retail 0x1a334a
 bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 {
@@ -752,8 +753,9 @@ void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 	memcpy(result->StateData, player->state_data, sizeof(player->state_data));
 }
 
-/* If the user is on both lists, the friends list supplies the title, session and optional friend_record,
-   and the clan list's flags are added only if a friend request is still open. in_session means the session ID is nonzero. */
+/* Collects what the friends and clan members lists know about a user. If the user is on both lists, the friends
+   list supplies the title, session and optional friend_record. The clan list's flags are then added only if a
+   friend request is still open. in_session means the session ID is nonzero. */
 // @retail 0x1a33c4
 void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags,
 	DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
@@ -1488,10 +1490,9 @@ void clan_members_update()
 		friends_lists_request_presence();
 }
 
-/* For a user on both lists, combine the friend's flags with k_clan_presence_flags from the clan entry,
-   and copy the friend's session, title and state data to the clan entry. Each list keeps its own display name.
-   For a user on just one list, a pending friend request or clan invitation hides the online, voice, playing and
-   joinable flags when the user's presence is found. */
+/* Updates presence on the friends and clan members lists. Shared entries combine the friend's flags with
+   k_clan_presence_flags from the clan entry and use the friend's session, title and state data. On just one list,
+   a pending friend request or clan invitation hides the online, voice, playing and joinable flags. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

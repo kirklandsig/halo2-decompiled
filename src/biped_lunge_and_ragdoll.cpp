@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A lunge follows a moving target. A fallen biped can ride a moving platform
-// or settle on static ground and become a ragdoll. Kill volumes are checked separately.
+// Computes a biped's melee lunge and the motion and support of a fallen body until it can become a ragdoll.
+// Start at biped_lunge_update_velocity for lunges and biped_ragdoll_update_support for fallen bodies.
+// Also manages the map's kill volumes and tests objects against them in kill_volume_is_object_inside.
 
 #include "biped_lunge_and_ragdoll.h"
 #include "havok_components.h"
@@ -217,8 +218,9 @@ void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_biped_move
 void biped_lunge_step(s_ease_state *state, bool has_target, vector3f *target_velocity, point3f *target_position,
 	s_biped_physics_move *output, real target_distance, vector3f *facing, vector3f *velocity, point3f *position);
 
-// Subtract platform motion from both velocities before limiting the target speed.
-// Add it back only after the lunge has chosen the biped's velocity.
+// Computes the biped's lunge velocity relative to its moving platform, if any.
+// The target speed limit applies after subtracting platform motion from both velocities.
+// The platform velocity is added back to the result.
 // @retail 0x1eb6f0
 inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_state *state, s_biped_physics_move *output)
 {
@@ -265,7 +267,8 @@ static inline real distance_squared(point3f const *start, point3f const *end)
 	return dz * dz + dy * dy + dx * dx;
 }
 
-// Advance one tick. Losing the target stops tracking but an active lunge keeps moving.
+// Advances the lunge by one tick, choosing the biped's velocity and signaling when to end the lunge.
+// Losing the target stops tracking but an active lunge keeps moving.
 // @retail 0x1eb8a0
 void biped_lunge_step(
 	s_ease_state *state,
@@ -457,7 +460,7 @@ void biped_lunge_step(
 		output->flags |= k_move_end_mode;
 }
 
-// The animation and velocity callbacks receive the same movement records.
+// Lets the animation step forward while the lunge target is at least 0.1 units away.
 // @retail 0x1ec3f0
 void biped_lunge_set_step_direction(s_biped_movement_input *input, s_biped_physics_move *output)
 {

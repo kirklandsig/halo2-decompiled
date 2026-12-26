@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The firing update uses these checks and timing rules to start a burst,
-// recover between bursts and turn a firing pattern into a shot.
+// actor_update_weapon_fire uses these checks and timing rules for special attacks, bursts and recovery.
+// The weapon uses actor_get_shot_aim for the direction and spread of a shot.
+// Also checks whether the actor can change the target of a pending grenade throw.
 
 #include <math.h>
 #include "angles.h"
@@ -87,6 +88,7 @@ bool actor_can_attempt_special_fire(long actor_index, short special_type)
 	return result;
 }
 
+// Tells whether the actor has a firing target and is in the middle of a burst.
 // @retail 0x1fdd90
 bool actor_is_firing_at_target(long actor_index)
 {
@@ -114,7 +116,8 @@ s_weapon_definition *actor_lookup_equipped_weapon_tag(long actor_index)
 	return result;
 }
 
-// Forced fire and prop states at or above the remembered threshold skip the delay.
+// Sets a random, difficulty-adjusted delay before the first burst.
+// Forced fire and target prop states at or above the remembered threshold skip the delay.
 // Unless the delay is skipped, missing settings give zero ticks but still count as starting it.
 // @retail 0x1fee20
 bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_settings const *delay)
@@ -152,7 +155,8 @@ void actor_set_recovery_time(long actor_index, s_combat_blend_values const *rang
 	actor->firing_state_ticks = (short)real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
 }
 
-// A gunner aims with the weapon holder. Some vehicles fire straight ahead regardless of unit aim.
+// Gets the direction the weapon points, using the unit's aim within its limits.
+// A gunner uses the weapon holder's aim when available. Some vehicles fire along their facing instead.
 // @retail 0x1fe120
 void actor_resolve_aim_direction(long actor_index, vector3f *direction)
 {

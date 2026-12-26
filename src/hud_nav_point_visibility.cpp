@@ -12,6 +12,7 @@
 #include "collision_queries.h"
 #include "collision_result.h"
 
+// Returns whether the sight line from the player's head to the waypoint is blocked or clear.
 // The trace ignores the target object and the root of the player's unit.
 // @retail 0x24da18
 long hud_nav_point_get_occlusion(point3f const *head, point3f const *target,

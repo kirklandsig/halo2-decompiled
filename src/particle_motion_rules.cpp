@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How particles move after they are spawned. A motion rule tag is a list of rules, each of one kind: gravity
-   and drag, collisions with the level and its objects, flocking, or wind. Every rule runs over the whole
-   particle chain of an emitter and changes the velocities. */
+/* How the simulation moves an emitter's particles after they are spawned. A motion rule tag lists the rules
+   for gravity and drag, collisions with the level and its objects, flocking or wind. Start at
+   particle_apply_motion_rules, which runs each rule over the emitter's particle chain. */
 
 #include "square_root_estimate.h"
 #include <math.h>
@@ -537,9 +537,9 @@ real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 /* The collision test looks as many steps ahead as this, from one step behind the particle. */
 #define k_particle_collision_sweep_steps 12.0f
 
-// A hit before the first sixth of the sweep causes a bounce or death now and can start an impact effect.
-// A later hit is tested again next update. A miss skips the next k_particle_collision_test_interval
-// updates before testing again.
+// Tests for collisions along each moving particle's path. A hit in the first sixth of the sweep causes a bounce
+// or death and can start an impact effect. A later hit is tested again next update. A miss skips the next
+// k_particle_collision_test_interval eligible updates.
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, s_particle_system_datum *system,
 	long first, real step_seconds, long collision_mode)

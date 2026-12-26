@@ -1,8 +1,7 @@
 // @flags /O2 /arch:SSE /Ob1 /Gr
-/* The render queues. The visible parts of models and of the level, placed objects and other surfaces are
-   added to them with a material; each pass then collects the draw records of its stage, sorts them and
-   draws them. The file also draws the water plane of a level, and it can ask for a bitmap's texture ahead
-   of its use. */
+/* The render queues hold visible parts of models and of the level, placed objects and other surfaces
+   with their materials. Each pass collects, sorts and draws the records of its stage. Start at render_mode_draw_queue.
+   The file also builds the camera for visibility searches, draws the water plane and requests textures ahead of use. */
 
 #include "tag_groups.h"
 #include "render_model_tag.h"
@@ -626,7 +625,8 @@ long render_queue_collect_records(s_record_sources *data, void *context, long mo
 	return count;
 }
 
-// The double counting of the loop is there to match the original's code. Skip records without a vertex shader.
+// Collects and sorts the records of a stage in a render queue and calls the draw callback of each that has
+// a vertex shader. The double counting of the loop is there to match the original's code.
 // @retail 0x3bc30
 void render_queue_draw_stage(void *context, s_record_sources *data, long mode)
 {

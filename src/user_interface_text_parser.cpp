@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Expands special characters in screen text. The private use range (_text_glyph_wink to 0xf8ff) includes glyphs
-   such as controller buttons and codes for values such as the map name, game type, gamertag and time.
-   Emoticons in a text become glyphs too. */
+/* Expands special characters in screen text. The private use range includes controller glyphs and codes
+   for values such as the map name, game type, gamertag and time. Emoticons become glyphs too.
+   Start at parse_text_substitutions, near the end. */
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
 #include "view_context_storage.h"
@@ -200,8 +200,8 @@ done:
 	parse_copy(buffer, g_parse_last_map_name);
 }
 
-/* Uses the session's variant or the one being edited. An inactive engine means campaign.
-   An unknown engine or missing UI globals leave the last game type on screen. */
+/* Shows the game type of the session's variant or, if there is none, of the variant being edited.
+   An inactive engine means campaign. An unknown engine or missing UI globals leave the last game type on screen. */
 // @retail 0x22d456
 void __stdcall parse_gametype(long text_token, word *buffer)
 {
@@ -294,7 +294,8 @@ void __stdcall parse_hopper_description(long text_token, word *buffer)
 	}
 }
 
-/* Without a session variant the motion sensor and teams both show as disabled.
+/* Shows whether the session's motion sensor is on. The next function shows whether teams are enabled.
+   Without a session variant both show as disabled.
    Both functions declare the buffer pointer volatile to match the original's code. */
 // @retail 0x22d62b
 void __stdcall parse_motion_sensor_enabled(long text_token, word *volatile buffer)
@@ -501,9 +502,8 @@ void __stdcall parse_leader(long text_token, word *buffer)
 
 #define k_kilobits_per_bit (1.0f / 1024.0f)
 
-/* The sign-in probe reports round trip times in milliseconds and bandwidths in bits per second.
-   Divide rates by 1024 for display. Only nonzero upload and download rates get a decimal place.
-   Without a probe result every token shows 0. */
+/* Formats the requested network test result for display. Times are in milliseconds and rates in kilobits per second.
+   Only nonzero upload and download rates get a decimal place. Without a probe result every token shows zero. */
 // @retail 0x22d85f
 void __stdcall parse_qos(long text_token, word *buffer)
 {
@@ -1080,8 +1080,8 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	}
 }
 
-/* In mixed layouts both sticks move and aim. The move glyph follows forward movement,
-   and the look glyph follows looking up and down. */
+/* Shows the glyph of the stick the player uses to move or look. In mixed layouts both sticks move and aim.
+   The move glyph follows forward movement, and the look glyph follows looking up and down. */
 // @retail 0x22df04
 void __stdcall parse_stick(long string_handle, word *buffer)
 {

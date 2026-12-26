@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Removing a route moves the last route into its slot. */
+/* When a connection closes, link_remove_entry removes its route from the packet link's list.
+   The last route takes its place. */
 
 #include "packet_link.h"
 #include "link_connection.h"

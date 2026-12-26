@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The memory of the game state: one block with everything that a checkpoint has to bring back. The parts of the
    game take their pieces of it at startup, in a fixed order. It is saved here as a checkpoint or to a profile, and
-   loaded again from the selected checkpoint, a profile or a core file. */
+   loaded again from the selected checkpoint, a profile or a core file.
+   For checkpoints, start at game_state_write_next_copy and game_state_restore_selected_save. */
 
 #include "base_definitions.h"
 #include "counters_storage.h"
@@ -82,7 +83,7 @@ void *game_state_malloc_aligned(
 // Keep the allocator setup out of line in the original build.
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
 
-// Leave room after the allocator header to align the first block of the pool.
+// Makes a loop allocator in the game state, leaving room after its header to align the first block of the pool.
 // @retail 0x123dd0
 s_loop_allocator *game_state_loop_allocator_new(long size, char const *name)
 {
@@ -236,7 +237,8 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	return result;
 }
 
-// Only the first header needs a build check. Both must describe the same map, BSP and session.
+// Checks whether the two game state headers describe the same map, structure BSP and session.
+// Checks only the first header against the current build.
 // @retail 0x124590
 bool game_state_headers_match(s_arena_header const *header, s_arena_header const *other)
 {
@@ -328,9 +330,9 @@ void game_state_restore_selected_save(dword revert_flags)
 	main_globals.reset_map = true;
 }
 
-// A compatible profile header resets the network session before the running game is checked.
-// If the game fits, reads the state and saves a checkpoint even if the full read fails.
-// The players go to the current controllers and profiles.
+// Loads a saved game from a profile for local play and rebinds players to the current controllers and profiles.
+// A compatible header resets the network session before the running game is checked.
+// If the game fits, saves a checkpoint even if the full read fails.
 // @retail 0x1240b0
 void game_state_load_from_profile(long profile_index)
 {
@@ -356,9 +358,9 @@ void game_state_load_from_profile(long profile_index)
 	}
 }
 
-// A compatible core header resets the network session. Starts the core's game if necessary.
-// Only that path requests the main menu if startup, the BSP change or the header comparison fails.
-// Once the headers match, the load callbacks run even if the full read fails.
+// Restores the game state from a core file, starting its game if necessary. A compatible header resets
+// the network session. Only the startup path requests the main menu if startup, the BSP change or the
+// header comparison fails. Once the headers match, the load callbacks run even if the full read fails.
 // @retail 0x124380
 void game_state_restore_from_core_file(char const *name)
 {

@@ -7,8 +7,8 @@
 
 c_texture_cache_memory_source g_texture_cache_memory_source;
 
-// Use the short retry period. The deadline runs from the first attempt,
-// including time spent updating the cache.
+// Borrows a block from the texture cache and returns its address or zero.
+// The short retry period runs from the first attempt, including time spent updating the cache.
 // @retail 0x18f260
 long c_texture_cache_memory_source::allocate(long size)
 {

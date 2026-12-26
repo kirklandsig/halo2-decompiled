@@ -165,10 +165,8 @@ void havok_scratch_pool_initialize(void)
 	g_havok_scratch_pool = new ((byte *)g_havok_memory_block + k_havok_scratch_pool_offset) c_havok_fixed_memory(buffer, size);
 }
 
-// Each attempt searches the fixed and inactive islands twice, then the active islands.
-// The first attempt allows garbage, the second adds crates, and the third adds units without a controlling player.
-// Eviction requests deletion except for client copies, which become fixed.
-// On the first attempt a failed eviction triggers a rebuild unless the last was under ten ticks ago.
+// Relieves high memory pressure by evicting objects and rebuilding the simulation as needed.
+// Each attempt searches fixed and inactive islands before active ones. Client copies become fixed.
 // The original passes the active flag to havok_evict_object in AL.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
@@ -302,8 +300,9 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 	return g_havok_physical_pool;
 }
 
-// Any live overflow allocation makes pressure critical. So does using at least 80% of the
-// runtime pages or 85% of the runtime bytes. Below those limits, live bytes set the level.
+// Rates memory pressure from runtime page count, pool usage and overflow allocations.
+// Any live overflow allocation makes pressure critical. Below the critical page and byte limits,
+// runtime pool usage determines the level.
 // @retail 0x146fd0
 long havok_memory_get_pressure(void)
 {

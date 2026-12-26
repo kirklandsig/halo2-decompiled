@@ -7,7 +7,8 @@
 #include "unit_rider_list.h"
 #include "object_list_creation.h"
 
-// Include only direct children in seats. Prepending reverses their order in the child list.
+// Makes a new object list of the units seated directly on the object, in reverse child order.
+// Returns NONE without an object or when no list is free.
 // @retail 0x11b040
 long object_list_new_from_riders(long object_index)
 {

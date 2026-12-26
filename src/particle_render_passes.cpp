@@ -39,8 +39,9 @@ enum
 s_shader_input_context g_particle_sprite_shader_context;
 s_shader_input_context g_particle_model_shader_context;
 
-// Start with the sequence named by the sprite tag. A particle can pick another at draw time.
-// A missing bitmap leaves the aspect ratio at 1. A bitmap tag with no images cancels the draw.
+// Draws the particles at a location as sprites. The sprite tag gives the initial sequence, but a particle
+// can pick another at draw time. A missing bitmap leaves the aspect ratio at 1. A bitmap tag with no images
+// cancels the draw.
 // @retail 0x2243c0
 void __stdcall particle_render_sprite_pass(s_interface_definition *definition, long system_address, long location_address,
 	long tag_index, long stage, long pass)

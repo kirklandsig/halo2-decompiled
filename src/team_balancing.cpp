@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Matchmaking places whole parties on teams, largest first. A swap wins by evening out
 // player counts, then by bringing the teams closer in total weight and at each rank.
+// Start at balance_teams, near the end. balance_teams_can_add tests whether more players fit.
 
 #include "base_definitions.h"
 #include <string.h>
@@ -418,8 +419,9 @@ bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance
 }
 #pragma function(_ReadWriteBarrier)
 
-// Swap only parties with the same flag and never widen the size gap between these two teams.
-// Compare candidates across all teams by the largest minus smallest player count, then by weight cost.
+// Tries each exchange of parties between the two teams and keeps the best improvement found so far.
+// The parties must have the same flag and the size gap between these teams must not grow.
+// Compares all teams by the difference in size between the largest and smallest, then by weight cost.
 // @retail 0x91bd0
 void s_balance_optimizer::try_swap(long team_a, long team_b)
 {
@@ -521,10 +523,9 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 		team->flagged_count++;
 }
 
-// Matchmaking supplies each player's party index from the session summary. With use_parties, players
-// in the same party stay together. Otherwise each player forms a party.
+// Assigns players to teams, largest parties first, with optional swaps to improve the balance.
+// With use_parties, players in the same party stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
-// On success, writes each player's team after any optional swaps.
 // @retail 0x91fc0
 bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize, long *team_indices)

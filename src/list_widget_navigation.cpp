@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-/* A menu list reuses its item widgets as the player scrolls through the records.
-   The selection can move to another widget or stay in place while the records move. */
+/* A menu list lays out its rows and reuses their widgets as the player scrolls through the records.
+   The selection can move to another widget or stay in place while the records move.
+   Start at list_move_selection. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -87,7 +88,8 @@ long c_ui_item_list::get_skin_index()
 	return k_list_default_skin_index;
 }
 
-/* index is an e_list_item_animation. A list without a definition uses skin zero. */
+/* Returns the item animation selected by an e_list_item_animation index from the list's skin.
+   A list without a definition uses the default skin. */
 // @retail 0x24bd3b
 void *c_ui_item_list::get_item_animation(long index)
 {
@@ -447,8 +449,8 @@ void list_move_selection(c_widget *widget, char direction)
 	}
 }
 
-/* The focused widget keeps its place. Its neighbors show the records on either side of datum.
-   A dynamic screen also rebuilds the selected pane. */
+/* Assigns datum to the focused widget and fills the neighboring rows with the records on either side.
+   The focused widget keeps its place. A dynamic screen also rebuilds the selected pane. */
 // @retail 0x24c461
 void c_ui_item_list::assign_items(long datum)
 {
@@ -492,9 +494,9 @@ void c_ui_item_list::assign_items(long datum)
 	}
 }
 
-/* If the record is off screen and there are more records than rows, its position in
-   pool order determines the row to focus. Positions beyond the last row use that row.
-   NONE selects the first empty row if there is one. */
+/* Focuses the row for the requested record and fills the surrounding rows.
+   If the record is off screen and there are more records than rows, its position in pool order
+   selects the row, up to the last row. NONE selects the first empty row if there is one. */
 // @retail 0x24c515
 void c_ui_item_list::select_datum(long datum)
 {
@@ -551,8 +553,8 @@ void c_ui_item_list::select_item(short pool_slot)
 	}
 }
 
-/* The table maps each item value to a screen string. A missing entry leaves the label unchanged.
-   True means the table entry was found. */
+/* Sets the item's label to the screen string listed for its value and returns true on a match.
+   A missing entry leaves the label unchanged. */
 // @retail 0x24c75c
 bool list_item_set_table_text(c_ui_item_list *list, c_ui_widget *item, s_list_item_text *table,
 	long text_index, long count)

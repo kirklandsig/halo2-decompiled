@@ -127,7 +127,7 @@ public:
 };
 #undef c_havok_entity_reinsertion_view
 
-// The world stays locked through island assignment and broad phase insertion.
+// Reinserts the entity into a simulation island and the broad phase while the world is locked.
 // Reinsertion keeps the entity's ID and the world's reference and skips the insertion event.
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)

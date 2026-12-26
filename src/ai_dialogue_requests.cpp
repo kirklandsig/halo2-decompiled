@@ -22,7 +22,8 @@ __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long 
 	s_ai_event_payload const *listener_event,
 	long target_index, long event_detail);
 
-// Type NONE requires a listener_event. Send it to the actor's clump without a hearing test.
+// Requests a line of the given type from the actor's unit. Returns false if the actor has no unit.
+// With event_type NONE, sends the required listener_event to the actor's clump without a hearing test.
 // In that case true means the message was dispatched, even if nobody received it.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
@@ -49,7 +50,8 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	return result;
 }
 
-// The low 16 bits of the squad index form a squad AI reference. The dialogue rules choose the speaker.
+// Requests a line for the whole squad and lets the dialogue rules choose the speaker.
+// Some events require a squad with a team that is not hostile to the players.
 // @retail 0x1fb8a0
 bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 {

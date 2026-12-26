@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Capture the Flag and Assault share rules for carrying, dropping and returning flags and bombs.
    The engine tracks scores, sends objective updates to clients and draws HUD markers and bomb site rings.
+   Start at c_game_engine_markers::update for the rules that run each tick.
    This file also builds collision markers and upright capsules. */
 
 #include "saved_game_variant_types.h"
@@ -1230,9 +1231,9 @@ long c_game_engine_markers::get_first_team()
 	return g_ctf_objective_table->defending_team;
 }
 
-// Tests the player's team item, or the sole defender's item. Masks 1 and 2 require away and home
-// in Capture the Flag, 4 and 8 in Assault. Masks 1 and 4 also select their tests in either game.
-// The first pair takes precedence. A missing item passes the test.
+// Tests whether the flag or bomb is home or away as a spawn zone requires.
+// Checks the player's team item or the sole defender's item. A missing item passes the test.
+// An away condition selects its test in either game. Flag conditions take precedence.
 // @retail 0x2413f0
 bool c_game_engine_markers::meets_objective_conditions(long player_index, long query_address)
 {
@@ -2184,10 +2185,9 @@ PRIVATE __forceinline long players_next_occupied_local_slot(long start_slot)
 	return result;
 }
 
-// Tracks the holder and announces an eligible player approaching after more than four seconds alone.
-// Nearby eligible players pause the timer except on armed bombs. Expiry returns uncarried items in clusters.
-// Falling below the kill plane also triggers a return. Planted bombs can detonate on return.
-// On a client only the HUD warnings are updated.
+// Updates a flag or bomb each tick, tracking its carrier, nearby players, return timer or fuse and HUD warnings.
+// Nearby eligible players pause the timer except on armed bombs. A planted bomb can detonate on return.
+// Falling below the kill plane also triggers a return. On a distributed client only the HUD warnings are updated.
 // @retail 0x240820
 void __stdcall ctf_objective_update(long object_index)
 {
@@ -2419,8 +2419,9 @@ bool ctf_is_riding_with_carrier(long player_index)
 
 #pragma inline_depth(1)
 
-// The announcement names the captured flag's team (NONE for a neutral flag) or the bomb's target team.
-// Send it even if the point was refused. Only an accepted point counts toward the statistic.
+// Tries to give a player a point for capturing a flag or detonating a bomb at a goal and announces the score.
+// The announcement names the flag's team (NONE for a neutral flag) or the bomb's target team even if the point
+// was refused. Only an accepted point counts toward the statistic.
 // @retail 0x242e00
 void ctf_award_objective_point(long player_index, long team)
 {
@@ -2754,9 +2755,9 @@ PRIVATE inline bool ctf_team_is_enemy(short team, short other_team)
 	return engine && engine->teams_are_hostile(team, other_team);
 }
 
-// Carriers and teammates in their vehicle see scoring goals. Items carried by teammates appear
-// on player markers. Other teams' flags and the local team's bomb qualify for separate markers
-// unless carried by a friendly player. The objective marker mode controls visibility for the remaining items.
+// Draws the local player's HUD markers for goals, flags or bombs and teammates.
+// Carriers and teammates in their vehicle see scoring goals. Friendly carriers show the item on their marker.
+// Other teams' flags and the local team's bomb otherwise get markers regardless of the objective marker mode.
 // @retail 0x2419c0
 void c_game_engine_markers::draw_player_hud(long local_player_index)
 {

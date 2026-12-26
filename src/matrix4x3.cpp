@@ -207,7 +207,7 @@ void matrix4x3_rotation_between_vectors(
 	}
 }
 
-// The angles are yaw, pitch and roll in radians. The rotation applies them in that order.
+// Builds a rotation matrix from yaw, pitch and roll in radians, applied in that order.
 // @retail 0x141ce0
 void matrix4x3_from_euler_angles(
 	real yaw,
@@ -704,10 +704,9 @@ void square_matrix_multiply_vector(
 	}
 }
 
-// Rotation leaves the constant lighting coefficient unchanged. Band 1 uses a 3 by 3 matrix.
-// Orders above 2 add a 5 by 5 matrix for band 2, and orders above 3 add a 7 by 7 matrix for band 3.
-// The renderer rotates each color separately, with nine coefficients per color at order 3.
-// Use separate input and output arrays.
+// Rotates the spherical harmonic coefficients of the lighting, one band at a time.
+// The constant coefficient stays unchanged. The renderer rotates each color separately.
+// The input and output arrays must be separate.
 // @retail 0x143600
 real *spherical_harmonics_rotate(real *result, real const *rotation, real const *coefficients, unsigned long order)
 {

@@ -7,6 +7,9 @@
 #include "first_person_weapon_slot.h"
 #include "matrix_products.h"
 
+// Lookups in the local users' first person weapon slots. Effects use them to find who holds a weapon
+// and where its model nodes are in the view and in the world.
+
 // Returns the last local user with this weapon in either slot, or NONE. Inactive slots count too.
 // Passing NONE finds the last user with an empty slot.
 // @retail 0x166244
@@ -43,7 +46,8 @@ bool first_person_user_has_weapon(long user_index, long weapon_index)
 	return result;
 }
 
-// The caller must already have found the weapon on this user. The node is relative to the view.
+// Returns a pointer to the matrix of a first person weapon node relative to the view.
+// The caller must already have found the weapon on this user.
 // @retail 0x1664a5
 transform4x3f *first_person_node_matrix_pointer(long user_index, long weapon_index, short node_index)
 {

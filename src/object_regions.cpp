@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The regions of an object's model: which permutation and damage state each region shows. Also looks up
-   objects by index, walks the object table, climbs to parents, and reads or sets tint colors. */
+/* Chooses the permutations and damage states shown by an object's model regions. Start at object_choose_permutations
+   for creation and object_region_change_damage_state for damage. Also looks up objects by index or cluster,
+   walks the object table, climbs to parents, finds surface points and reads or sets tint colors. */
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "real_math_types.h"
@@ -158,8 +159,8 @@ void object_set_variant(long object_index, string_handle name)
 	object->variant_index = (char)model_find_variant(definition->model_tag_index, resolved);
 }
 
-// The block holds the current permutation bytes, the bytes saved at creation, then one
-// variant choice per region. The count is required. Each array address is optional.
+// Returns the region count and optionally the addresses of the current permutations, the permutations
+// saved at creation and the variant choices, one per region. The count is required.
 // The parameter order matches the original's code.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,

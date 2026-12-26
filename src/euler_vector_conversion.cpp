@@ -17,7 +17,7 @@ void angles_get_forward_and_up(vector3f const *rotation,
 	*up = matrix.up;
 }
 
-// Yaw and pitch alone give zero roll.
+// Turns yaw and pitch into forward and up vectors with zero roll.
 // @retail 0x11dfb0
 void yaw_pitch_get_forward_and_up(vector3f *forward, vector3f *up,
 	vector2f const *rotation)

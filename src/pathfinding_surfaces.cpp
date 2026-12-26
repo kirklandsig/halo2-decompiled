@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Lookups in the pathfinding data of the structure: the sector at a point or under a collision hit, the edges
-   of a sector, and sectors that lie on breakable surfaces. Also the movement of flying characters: their
-   velocity, steering, bank and recovery after a fall. */
+/* Finds sectors at collision hits, walks sector edges and checks for broken surfaces. Start at
+   pathfinding_find_contact_sector for the sector lookups. Also handles the velocity, steering, bank
+   and recovery after a fall of flying characters. */
 
 #include "angles.h"
 #include "base_definitions.h"
@@ -564,8 +564,9 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	return true;
 }
 
-// During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright and ends
-// recovery when the rotation for this tick is zero. Otherwise the bank angle determines its up direction.
+// Sets the flyer's orientation from its bank angle or turns it upright during recovery.
+// During recovery, ticks points to an s_character_flight_recovery. Recovery ends when the rotation
+// for this tick is zero.
 // @retail 0x1faa20
 void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks)
 {

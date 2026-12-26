@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /Gr
-// The caller can clear its edit buffer as soon as this returns. The request owns the copy being written.
+// The interface saves edited game variants individually or as part of a batch.
+// Each asynchronous request owns a copy of the variant so the caller can clear its edit buffer immediately.
 
 #include "base_definitions.h"
 #include "game_variant_validation.h"
@@ -13,9 +14,8 @@
 
 #define k_saving_variant_title 0x13000714
 
-// If allocation fails, the game saves synchronously. A standalone save also retries
-// synchronously if the write fails to start. Otherwise its progress screen handles cleanup.
-// Grouped saves leave cleanup to the batch even when the write fails to start.
+// Saves a copy of the variant through a standalone progress screen or a batch that owns the request.
+// Falls back to a synchronous save if allocation fails or a standalone write fails to start.
 // Synchronous fallback can reset the caller's variant to Slayer defaults.
 // @retail 0x215367
 void __stdcall saved_game_store_variant(long controller, long file_index, void *variant, long batch)

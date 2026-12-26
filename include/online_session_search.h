@@ -40,8 +40,9 @@ bool __fastcall online_match_get_found_session(long task_index, s_online_match_s
    unknown session, so the host can discard the listing immediately. */
 long __fastcall online_match_session_delete(s_online_match_session_info const *session, bool *unavailable);
 
-/* During an active search, drops the first measured candidate matching the session ID in the host's
-   reply. Saves its listing ID for later queries if the list of seen sessions has room. */
+/* During an active search, marks the first measured result matching the session ID in the host's
+   reply as seen and drops it as a candidate. If it was unseen, saves its listing ID for later
+   queries unless already recorded or the seen list is full. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
 
 /* Reports the current and last search steps, valid sessions and their public players. */

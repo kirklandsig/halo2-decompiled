@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The online tasks: up to 24 requests to the online service at a time, which are created here, updated
-   once per update of the network, polled by the code that waits for them, and closed. Also the state of the
-   logon. */
+/* Creates, updates and closes requests to the online service and lets callers poll their status. Also keeps
+   the logon status, reports the user's state and receives notifications. The wait screen gets its titles and
+   descriptions here. Start at online_tasks_update, at the end. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"

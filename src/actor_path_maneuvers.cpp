@@ -180,9 +180,9 @@ done:
 	return result;
 }
 
-// When either side will do, try the steering side first or pick one at random at rest.
-// While moving, the lateral steering component must exceed 0.5 in magnitude.
-// Return the chosen direction in mode, or NONE if blocked.
+// Tests whether the actor can evade in the requested direction relative to heading and writes the result
+// to mode, or NONE if blocked. When either side will do, it tries the steering side first or picks one
+// at random at rest. A moving actor with too little lateral steering tries neither side.
 // @retail 0x1f5390
 bool actor_choose_evasion_direction(point2f const *heading, long actor_index, real distance,
 	short *mode, real vertical_distance, bool *vertical_out, s_path_trace_result *trace)
@@ -596,7 +596,7 @@ bool actor_has_animation_mode(long actor_index, long mode)
 	return result;
 }
 
-// Prefer a requested mode over the actor's flags, pursuit and activity.
+// Chooses the unit's animation mode, taking a requested mode before the actor's flags, pursuit and activity.
 // Stationary enemies of the player team fall back to the default stance in retreat.
 // @retail 0x1f5f30
 long actor_choose_animation_mode(long actor_index)
@@ -666,7 +666,7 @@ CHECK_OFFSET(s_actor_move_request, path_entries, 0x30);
 CHECK_OFFSET(s_actor_move_request, blocking_object_index, 0xa0);
 CHECK_SIZE(s_actor_move_request, 0xc4);
 
-// Aim straight at the perch without running a path search.
+// Builds a single-step path straight to the perch without a search. Returns false if the position is missing.
 // @retail 0x1f9490
 bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_actor_move_request *request)
 {
@@ -866,8 +866,8 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	return result;
 }
 
-// Use the lowest jump class on the link, capped by the character's ability.
-// With no mask or a forced jump, start at the character's own speed.
+// Chooses a launch speed and tries to jump to the target. The lowest jump class on the link sets the speed,
+// up to the character's limit. A forced jump or one without a mask starts at the character's own speed.
 // Low jumps can succeed without queuing a jump.
 // @retail 0x1f8160
 bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, point3f const *target, bool force)

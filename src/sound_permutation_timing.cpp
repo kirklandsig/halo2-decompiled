@@ -74,8 +74,8 @@ struct s_sound_playback_pitch_bounds
 	short pitch_upper;
 };
 
-/* Add the smaller endpoint of each pitch interval, even when the endpoints are reversed.
-   This gives the slowest playback rate relative to the natural pitch and the longest time in milliseconds. */
+/* Returns the longest playback time in milliseconds for the given number of bytes of a permutation.
+   Adds the smaller endpoint of each pitch interval, even when the endpoints are reversed. */
 // @retail 0x218b80
 real sound_permutation_duration(s_sound_definition const *definition,
 	s_sound_pitch_range const *permutation_set, long byte_count)
@@ -150,7 +150,8 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real pitch
 	return PIN(pitch, (real)bounds->lower, (real)bounds->upper) == pitch;
 }
 
-// Prefer the previous range when several fit. Return NONE if every range is empty.
+// Chooses a nonempty pitch range whose inner bounds contain the pitch, trying the previous range first.
+// If none fits, the smallest signed distance to the outer bounds wins. Returns NONE if every range is empty.
 // @retail 0x218f50
 short sound_definition_choose_pitch_range(s_sound_definition *playback_definition, short previous, real pitch)
 {

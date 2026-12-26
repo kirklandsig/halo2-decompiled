@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* Scripts place the camera at a scenario point, pan between points, play an animation or look through
    a unit's eyes. This file starts the first three modes and turns all four into camera observer commands.
-   camera_scripting_view.cpp supplies the first-person unit and field of view controls. */
+   It also finds the camera's cluster and requests resources for camera points and animation frames.
+   camera_scripting_view.cpp supplies the first-person unit and field of view controls.
+   Start at camera_scripting_on_director_update, at the end. */
 
 #include "object_kinds.h"
 #include "projection_storage.h"
@@ -65,9 +67,9 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 	out->k = k;
 }
 
-// Start and end rates are multiples of the peak rate. A value of 1 needs no speed change at that end.
-// The peak rate scales the pan to cover the full distance. The function returns false and leaves the
-// profile invalid if the rounded total duration is under one tick or twice the unscaled distance is at most 0.001.
+// Builds a speed profile for a camera pan from its duration, acceleration and deceleration times and end rates.
+// Start and end rates are multiples of the peak rate needed to cover the full distance.
+// Returns false and leaves the profile invalid if the rounded duration or unscaled distance is too small.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)

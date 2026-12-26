@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Machine callbacks turn device power and position into motion for doors and gears.
-   They keep rigid bodies in step with animated nodes and update the portals that
-   control visibility and sound through doors. */
+   They bind pathfinding sectors, move rigid bodies and update portals for visibility and sound.
+   Start at machine_tick. object_play_animation_event handles animation events for objects. */
 
 #include "object_kinds.h"
 #include "string_handles.h"

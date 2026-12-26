@@ -11,7 +11,7 @@ enum
 	k_second_profile_model_name = 0x8000300
 };
 
-// Profiles can store other model indices, but only the two previews have menu labels.
+// Returns the string ID of the model's menu label, or NONE for a model without a preview.
 // @retail 0x2365e0
 long player_model_get_string_id(long model)
 {

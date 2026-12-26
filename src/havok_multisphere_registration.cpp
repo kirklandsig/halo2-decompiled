@@ -16,7 +16,7 @@ enum
 	_agent_callback_linear_cast = 3
 };
 
-// The wildcard covers types 1 through 31 on the other side.
+// Registers multisphere collision agents and queries for either body order.
 // The second registration gives two multispheres the ordinary handlers in place of the swapped ones.
 // @retail 0x2e9030
 void __cdecl havok_multisphere_agent_register(s_havok_collision_dispatcher *table)

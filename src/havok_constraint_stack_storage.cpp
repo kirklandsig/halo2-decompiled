@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// When a body stops being fixed, havok_body_set_motion_type saves pointers to its constraints
-// here until the new island takes them. The array starts in the Havok allocator's stack area.
+// A temporary array of constraint pointers that havok_body_set_motion_type uses when a body stops being fixed.
+// It starts in the Havok allocator's stack area and holds the constraints until the new island takes them.
 #include "havok_constraint_stack_storage.h"
 
 #define k_stack_alignment_mask 15

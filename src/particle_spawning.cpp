@@ -148,9 +148,9 @@ struct s_particle_blend_sample
 	real system_age;
 };
 
-// step_fraction is the fraction of the step before birth. Only world space particles
-// use it to interpolate the emitter's position.
-// A disc that misses the surface still spawns child systems.
+// Makes a particle from the emitter's shape unless the source effect is hidden. step_fraction is the
+// fraction of the step before birth. Only world space particles use it to interpolate the emitter's
+// position. A disc that misses the surface still spawns child systems.
 // @retail 0x247950
 void particle_emitter_spawn_from_shape(s_particle_system_datum *emitting_system,
 	s_particle_emitter_definition const *spawn_definition, dword packed_color, real step_fraction,

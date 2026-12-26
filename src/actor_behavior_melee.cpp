@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Melee attacks of actors: the melee behavior (type 0x10), which runs up to the target and strikes it, the
-   leap melee (0x11), which jumps at it, and three triggers that make an actor pursue its target aggressively
-   (0x42, 0x18 and 0x19). */
+/* Actors run up to their targets and strike them or leap at them. Three triggers enable aggressive pursuit.
+   Start at actor_behavior_melee_move and actor_behavior_leap_melee_move in the second half of the file. */
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -292,8 +291,8 @@ bool __stdcall actor_behavior_melee_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// A flying target waives the minimum leap distance. An actor that cannot shoot
-// also skips the random draw against a flying target.
+// Rates a leap at a target in range once the leap cooldown has passed. A flying target waives the minimum
+// distance and gives the leap urgent priority without a random draw if the actor cannot fire.
 // @retail 0x1aa9f0
 short __stdcall actor_behavior_leap_melee_priority(long actor_index)
 {
@@ -896,8 +895,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	return (short)result;
 }
 
-// Set the strike time from the animation event. A leap uses the configured reach,
-// while a running strike can gain reach from the animation's travel.
+// Resets the melee attack, sets the strike timing and reach and requests a callout if there is a target.
+// A leap uses the configured reach, while a running strike can gain reach from the animation's travel.
 // @retail 0x1aa750
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool is_leap)
 {

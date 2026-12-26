@@ -30,7 +30,8 @@ bool geometry_part_skips_lightmap(long type)
 	return !geometry_part_type_takes_lightmap(type);
 }
 
-// The first pair in the index table selects the bitmap used for surface lighting.
+// Returns the bitmap tag the material's shader selects for surface lighting, or NONE.
+// The first pair in the shader's index table selects the bitmap.
 // @retail 0x13da30
 long geometry_material_get_bitmap(s_material_shader_reference const *material)
 {

@@ -30,8 +30,8 @@ struct s_ai_unit_list
 	long unit_indices[1]; // The count gives the length of this trailing list.
 };
 
-// Units, creatures and other objects known to a clump can leave prop and dialogue references.
-// Deleting a unit also frees its actor.
+// Clears AI references to a deleted object while the AI is active. Units, creatures and objects that
+// have had a prop need clump and dialogue cleanup. Deleting a unit also frees its actor.
 // @retail 0x1c9f30
 void __stdcall ai_on_object_deleted(long object_index)
 {

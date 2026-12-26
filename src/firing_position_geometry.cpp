@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Firing positions can move with an object. Test cover in the coordinates of the edge.
+// The direction a firing position faces and the nearby corner of a pathfinding edge an actor can use
+// as cover. Firing positions can move with an object, so the cover test uses the edge's coordinates.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -30,7 +31,8 @@ enum
 #define k_edge_corner_end_flag 0x20
 #define k_cover_corner_distance_limit 0.4f
 
-// The angles are relative to the supporting object. The faces-up flag always gives world up.
+// Turns the firing position's yaw and pitch into a world direction. The angles are relative to the
+// supporting object, if any. The faces-up flag always gives world up.
 // @retail 0x29d6c0
 bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {
@@ -53,7 +55,8 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 	return &pathfinding->edges[edge_index];
 }
 
-// Turn the edge clockwise a quarter turn as seen from above. A vertical edge has no horizontal normal.
+// Gives the edge's horizontal unit normal, a quarter turn clockwise from the direction of the first
+// vertex to the second as seen from above. Returns false if the edge has no horizontal extent.
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)
 {

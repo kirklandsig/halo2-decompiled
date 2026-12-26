@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* What players do with the things around them: the choice of the object to use, take, enter or turn over,
    picking up weapons, ammunition and power-ups, and the loadout carried from one level to the next. Also
-   hands a player's action to its unit and takes players out of the game. */
+   hands a player's action to its unit and takes players out of the game.
+   Start at player_find_interaction_target and player_touch_nearby_items, near the end. */
 
 #include "items.h"
 #include "tag_groups.h"
@@ -137,9 +138,9 @@ static inline s_object_common_datum *interaction_object_get(s_record_pool *pool,
 
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best);
 
-// best points to the first member of s_player_action_target. Hostile bipeds compete for the separate melee target
-// that follows it. A nonhostile biped can offer a weapon trade instead. The pointers to parameters here and below are
-// written this way to match the original's code.
+// Considers a hostile biped for melee or a nonhostile biped for a weapon trade. best points to the first
+// member of s_player_action_target, followed by the separate melee target index.
+// The pointers to parameters here and below are written this way to match the original's code.
 // @retail 0x1515e0
 void player_interaction_consider_biped(long object_index, long player_index, s_target_candidate *best)
 {
@@ -170,7 +171,8 @@ static inline long game_seconds_to_ticks_round(real seconds)
 	return real_to_long(g_game_time_globals->ticks_per_second * seconds);
 }
 
-// A failed effect leaves a loose power-up available. A carried item is removed by the caller.
+// Tries to apply a power-up to the player and reports and consumes it on success.
+// A failed effect leaves a loose power-up available. The caller removes a carried item even on failure.
 // @retail 0x151ea0
 void player_activate_powerup(long player_index, long object_index)
 {
@@ -308,6 +310,7 @@ void player_reset_weapon_selection(long player_index)
 		local_player_view_clear((s_weapon_selection_globals *)g_player_control_globals, local_index);
 }
 
+// Records whether any player is dead and whether all players are dead.
 // A player waiting for an initial spawn still counts as alive.
 // @retail 0x152340
 void players_update_dead_flags(void)
@@ -754,9 +757,9 @@ void player_interaction_consider_vehicle(long object_index, long player_index, s
 	player_evaluate_vehicle_interaction(object_index, player_index, best);
 }
 
-// The first starting location selects which loadout to update for the next level. Save the main, spare
-// and off-hand weapons and grenades. Seated players keep only the two most recently readied weapons
-// and their grenades. Clear the selected loadout for players without a unit.
+// Saves each player's weapons and grenades for the next level in the loadout selected by the first starting
+// location. Seated players keep only the two most recently readied weapons and their grenades.
+// A player without a unit loses the selected loadout.
 // @retail 0x152660
 void players_save_loadouts(s_game_options *options)
 {
@@ -941,7 +944,8 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Only a flip offer lets the player request a flip. Returns true even if the vehicle refuses.
+// Requests that the target vehicle turn upright, locally or through the host. Returns false without
+// a valid flip offer and true once the request is made, even if the vehicle refuses.
 // @retail 0x151c10
 bool player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate)
 {
@@ -1508,9 +1512,9 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 	(*new_movement_reference)->k = 0.0f;
 }
 
-// An invalid loadout leaves the unit unchanged and returns false. Otherwise replace its weapons and
-// grenades. A weapon failure returns false without undoing successful transfers. The spawn code then
-// replaces the partial loadout with the scenario's starting profile if one is available.
+// Replaces the unit's weapons and grenades with a saved loadout. An invalid loadout returns false without
+// changing the unit. A weapon failure returns false but leaves successful transfers in place until the
+// spawn code replaces the partial loadout with the scenario's starting profile, if available.
 // @retail 0x152bf0
 bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 {
@@ -1555,6 +1559,7 @@ bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 	return result;
 }
 
+// Turns the player's action into controls for the unit, including aim, movement, triggers and weapon selection.
 // Unless the seat disables the transform, seated aim uses the parent unit's up axis.
 // Walking can change the facing without changing the aim.
 // @retail 0x1505f0

@@ -1,5 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The combat group chooses how to fight. Its ranged attack child manages aim, cover and callouts.
+// The combat group chooses how to fight. Its ranged attack child manages aim, fire, cover and callouts.
+// The firing position search also uses the weapon range limits here, and movement checks the line of fire.
+// Start at actor_behavior_combat_choose for the choice of combat action.
 
 #include "actor_behavior_combat.h"
 #include "actor_behavior.h"
@@ -72,6 +74,7 @@ struct s_ranged_attack_slot
 CHECK_SIZE(s_ranged_attack_slot, sizeof(s_slot));
 CHECK_OFFSET(s_ranged_attack_slot, attack, 0xc);
 
+// Gives combat high priority when the actor's current target is an enemy.
 // @retail 0x1aeb60
 short __stdcall actor_behavior_combat_priority(long actor_index)
 {
@@ -203,7 +206,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	return result;
 }
 
-// A faint sighting qualifies a current or just-lost target if the actor can fire.
+// Gives ranged attack high priority when the actor can fire at a current or just-lost target.
+// Even a faint sighting qualifies.
 // @retail 0x1aef40
 short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 {
@@ -260,8 +264,9 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	return true;
 }
 
-// Fall back to hold position if the search fails before first arrival. With poor visibility, finish
-// the attack unless the actor is following a path and wants to keep its claimed firing position.
+// Decides whether to continue the ranged attack. Losing the target ends it. A failed firing position search
+// before first arrival selects hold position. Poor visibility ends the attack unless the actor is following
+// a path and wants to keep its claimed firing position.
 // @retail 0x1af0a0
 short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *slot, s_slot *next_slot)
 {
@@ -296,8 +301,8 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Copy the real distances as long words. The style can override the weapon's default range pair
-// with a one-based choice of ranges or the style's zero-based default.
+// Returns the weapon's minimum and maximum engagement ranges as real values passed in longs.
+// The style can override the weapon's default ranges with a one-based choice or its zero-based default.
 // @retail 0x1af530
 bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long *maximum_range)
 {
@@ -333,7 +338,8 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 	return result;
 }
 
-// Let attackers share the callout delay for a target. Request the cover pose once on arrival.
+// Runs the movement and callout timers during a ranged attack and requests the cover pose once on arrival.
+// Attackers share a further delay between callouts for the same target.
 // @retail 0x1afb30
 void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 {

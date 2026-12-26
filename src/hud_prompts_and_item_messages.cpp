@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
 /* The HUD offers actions for nearby objects, suggests a weapon change and reports pickups.
-   Each local view draws its own prompts, messages and markers. */
+   Each local view draws its own prompts, messages and markers.
+   Start at hud_draw_for_current_player, near the end. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -78,7 +79,8 @@ void __stdcall hud_message_item_announce_single(long definition_index, long loca
 	}
 }
 
-/* Ammunition pickups add the number of rounds the weapon receives. */
+/* Adds the quantity picked up to the player's item message and selects the singular or plural text.
+   Ammunition pickups add the number of rounds the weapon receives. */
 // @retail 0x191ec4
 void __stdcall hud_message_item_announce_quantity(long local_player_index, long definition_index, short count)
 {
@@ -480,8 +482,9 @@ void hud_draw_teammate_marker(long player_index)
 	}
 }
 
-// draw_items updates the prompt in any view. Only first person or following views with a unit draw markers.
-// draw_messages draws the prompt with the messages. The new HUD checks its own visibility.
+// Draws the HUD for the current local view. draw_items updates the prompt in any view, but only first person
+// or following views with a unit draw markers. draw_messages draws the prompt with the messages.
+// The new HUD checks its own visibility.
 // @retail 0x1917eb
 void hud_draw_for_current_player(void)
 {

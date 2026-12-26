@@ -4,7 +4,8 @@
 #include "globals.h"
 #include "game_bsp_end.h"
 
-// Unwind in reverse order while the outgoing structure is still current.
+// Ends play in the current structure BSP and notifies the game subsystems in reverse order.
+// The outgoing structure stays current until the last callback returns.
 // @retail 0x137da0
 void game_bsp_end()
 {

@@ -27,7 +27,7 @@ s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
 byte g_sky_render_cache[0x6a8];
 
-// A hidden object or one pending deletion also hides its descendants.
+// Tells whether the object can be drawn. A hidden object or one pending deletion also hides its descendants.
 // The optional output is true only for the visible unit whose first-person view is being drawn.
 // @retail 0x3d7c0
 bool object_can_be_rendered(long object_index, bool *is_first_person_unit)

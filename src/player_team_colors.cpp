@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// The multiplayer globals supply team colors and fallback names for players.
+// Gets player colors for the menus, HUD and scoreboard and chooses unique player names for the network session.
+// The multiplayer globals supply team colors and fallback names.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -41,8 +42,8 @@ color3f team_get_color(short team)
 	return result;
 }
 
-// Defaults make the first two colors white. Otherwise NONE keeps the player's colors,
-// and a team puts its color first and the player's first color second.
+// Gets the player's colors from the appearance and team. With use_default the first two colors are white.
+// Otherwise NONE keeps the player's colors, and a team puts its color first and the player's first color second.
 // @retail 0x7f790
 void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors)
 {
@@ -99,10 +100,9 @@ bool player_name_choose_random(word *name, long capacity)
 	return result;
 }
 
-// Clears the output before reading the requested name. Tries it first if nonempty,
-// then random names until one is unique after truncation.
-// Returns false after 100 collisions or if the random name list is needed but unavailable.
-// On failure the buffer holds the last candidate, or an empty string if none was tried.
+// Chooses a player name that is unique after truncation. Tries the requested name if nonempty, then random names.
+// Clears the output before reading the request. Returns false if the attempt limit is reached or the list is needed
+// but unavailable. On failure the buffer holds the last candidate, or an empty string if none was tried.
 // @retail 0x7f660
 bool __stdcall player_name_choose_unique(
 	wchar_t *name, long capacity, const wchar_t *requested, long count, const wchar_t **names)

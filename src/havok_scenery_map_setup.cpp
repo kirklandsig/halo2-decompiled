@@ -49,7 +49,7 @@ struct s_mapping_scenario
 	s_mapping_definition *definitions;
 };
 
-// Skip scenery outside a cluster or pending deletion.
+// Rebuilds the lookup from scenario mapping indices to live scenery objects in clusters for the active BSP.
 // The placement check ignores the automatic placement flag but still enforces any explicit BSP mask.
 // Scenario mapping indices start at one. Zero leaves the object out of the table.
 // @retail 0x1edc10

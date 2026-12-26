@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Traces along a straight line across the sectors of the pathfinding data, edge by edge: whether an actor can
-   walk from one point to another, how far, and what is in the way. Also finds the sector under a point. */
+/* Traces a straight line across pathfinding sectors to see how far an actor can walk and what is in the way.
+   Also checks clearance across the width of a route and finds the sector under a point.
+   Start at path_trace_sectors. */
 
 #include "collision_flags.h"
 #include "collision_result.h"
@@ -368,7 +369,8 @@ done:
 	return is_blocked;
 }
 
-// Leave the line parameter untouched when the direction has little component along the plane normal.
+// Finds the parameter where the line meets the plane. Returns false and leaves the parameter untouched
+// when the direction has little component along the plane normal.
 // @retail 0x26d370
 bool line_plane_intersection_parameter(point3f const *point, vector3f const *direction, plane3f const *plane, real *parameter)
 {
@@ -421,7 +423,8 @@ bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_
 		&direction, distance, (s_path_location const *)location, trace);
 }
 
-// Segments shorter than 0.0001 are clear. Otherwise the trace uses the full 3D distance and direction.
+// Checks whether the way from origin to target is blocked across pathfinding sectors. The trace uses
+// the full 3D distance and direction. Segments too short to normalize count as clear.
 // @retail 0x26cbe0
 bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f const *origin,
 	point3f const *target, long sector_index, long target_sector_index,
@@ -632,8 +635,8 @@ long path_probe_ground_along_axis(vector3f const *up, point3f const *point, long
 	return sector_index;
 }
 
-// Probes straight down from half a unit above the point, with an optional path point for the hit. The third
-// parameter is not used.
+// Finds the sector hit by a downward probe starting half a unit above the point, or NONE.
+// The optional output receives a path point for the hit. The third parameter is unused.
 // @retail 0x26d0e0
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused)
 {

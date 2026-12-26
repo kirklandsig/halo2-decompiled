@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The two interfaces through which the particle code reads its tags: one for particles ('prt3'), which are
-   drawn as sprites, and one for particle models ('PRTM'). Each group shares one interface object.
-   A lookup of another tag in the same group points that object at the new tag. */
+   drawn as sprites, and one for particle models ('PRTM'). Start at particle_get_tag_interface in biped_airborne.cpp.
+   It selects the shared interface for the tag's group and points it at the new tag. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -284,8 +284,8 @@ bool c_particle_model_interface::tinted()
 	return TEST_FIELD_BIT(definition->tinted);
 }
 
-// The location's bounding radius uses 1 times the emitter scale for models.
-// Drawing the mesh still applies its three scale properties.
+// Returns a fixed maximum size of one for particle models, so the emitter scale alone sets their contribution
+// to the location's bounding radius. Drawing the mesh still applies its three scale properties.
 // @retail 0x224da0
 real c_particle_model_interface::maximum_size()
 {
@@ -353,7 +353,7 @@ long const *c_particle_interface::shader_reference()
 	return particle()->shaders;
 }
 
-// Sprites also need the particle tag index for the render pass.
+// Draws the particle sprites at one location in the selected shader pass. The pass also needs the particle tag index.
 // @retail 0x2242b0
 void c_particle_interface::render(long particle_system, long particle_location, long stage, long pass)
 {

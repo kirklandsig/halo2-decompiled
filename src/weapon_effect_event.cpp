@@ -57,8 +57,8 @@ struct s_bomb_globals_tag
 };
 CHECK_SIZE(s_bomb_globals_tag, 0x10);
 
-// Play the same five markers as the Assault rules. The callback returns false
-// even when it starts an effect.
+// Plays the Assault bomb's detonation or return effect at the event position.
+// The markers face up or down. The callback returns false even when it starts an effect.
 // @retail 0xa36a0
 bool c_weapon_effect_event::v11(
 	long entity_count, long const *entities, long data_size, void const *payload)

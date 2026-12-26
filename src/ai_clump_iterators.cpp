@@ -69,7 +69,7 @@ s_prop_datum *actor_advance_contact_walk(s_iterator *iterator)
 	return node;
 }
 
-// Walkers keep their last ground location while airborne.
+// Tells whether the biped's ground location can be updated. Only an airborne biped in walking mode must wait.
 // @retail 0x26be60
 bool biped_can_update_ground_location(long object_index)
 {
@@ -82,7 +82,8 @@ bool biped_can_update_ground_location(long object_index)
 	return true;
 }
 
-// For an attached object the outermost parent decides when to refresh the location.
+// Tells whether pathfinding can update the location of the root object.
+// Only a biped or creature in walking mode keeps its last location while airborne.
 // @retail 0x26be90
 bool path_can_update_root_location(long object_index)
 {
@@ -116,6 +117,7 @@ bool path_can_update_root_location(long object_index)
 	}
 }
 
+// Tells whether pathfinding can use the root object's ground contact.
 // A root biped qualifies if it has a ground surface or checked for one this tick.
 // A root creature qualifies unless it is walking and airborne. Other roots never qualify.
 // @retail 0x26bf10

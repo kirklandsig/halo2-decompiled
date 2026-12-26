@@ -13,6 +13,7 @@ struct s_saved_game_file;
 
 // The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
+// Queues a saved file write, copying to a new directory first if the display name changes.
 // A rename waits for the file lock to use the shared copy buffer.
 // The worker tries to delete the old save before writing the main data.
 // @retail 0x2173d0

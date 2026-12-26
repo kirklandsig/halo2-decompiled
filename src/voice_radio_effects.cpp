@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// White or D-pad up opens the team radio. Nearby voices also play through
-// the speakers according to the talker's position relative to the listener.
+// Handles the team radio for voice chat. Tracks local transmissions, finds their listeners and plays
+// the radio sounds. Also sets the volume at each speaker for nearby voices according to the talker's
+// position relative to the listener.
 
 #include "base_definitions.h"
 #include "player_datum.h"
@@ -60,8 +61,8 @@ static inline bool voice_available(void)
 	return g_voice_globals.initialized && g_voice_xhv.initialized;
 }
 
-// Skip the sound if voice is off or the controller lacks permission. Use the controller's headset label
-// when the player's voice is enabled and the output is not set to speakers. Otherwise use the speakers.
+// Plays a radio sound through a local player's headset or the speakers if voice is allowed and output is on.
+// Uses the controller's headset label when the player's voice is enabled and output is not set to speakers.
 // @retail 0x57530
 void c_voice_observer::play_sound(long player_index, long tag_index)
 {
@@ -131,6 +132,7 @@ void c_voice_observer::play_radio_effect(long player_index, long radio_effect_in
 	}
 }
 
+// Checks whether the player has started a radio transmission and is still within its time limit.
 // Speaking extends the silence timer but never the overall time limit.
 // @retail 0x57790
 bool voice_observer_radio_is_open(c_voice_observer *observer, long player_index)

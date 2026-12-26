@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Object placement and animation determine where an object and its nodes are in the world.
    Cluster records let the game find nearby objects. This file also sets initial placement values,
-   updates velocities and configures the two scripted lights. */
+   updates velocities and configures the two scripted lights. Start at object_nodes_build_from_pose, at the end. */
 
 #include "angles.h"
 #include "object_kinds.h"

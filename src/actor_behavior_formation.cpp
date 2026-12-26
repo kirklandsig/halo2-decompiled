@@ -1,7 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The formation, a behavior that 3 to 10 actors run together (0x7e). They gather in fixed places around their
-   leader; once everyone stands ready, the leader moves off and the others keep their places while they
-   fire. */
+/* The formation behavior gathers actors in assigned places and lets them advance together behind a leader.
+   Start at actor_behavior_formation_move, at the end. */
 
 #include "base_definitions.h"
 #include "ai_joint_behaviors.h"
@@ -183,7 +182,7 @@ PRIVATE __forceinline void actor_formation_wedge_position(short index, vector2f 
 	point->y += side * left->j;
 }
 
-// Lines extend ahead of the origin. A wedge spreads out behind it.
+// Computes the position of a member in a line ahead of the origin or a wedge behind it.
 // Other modes leave the point untouched but still report success.
 // @retail 0x1b0e40
 bool actor_formation_place_member(short index, point2f const *origin, vector2f const *forward, point2f *point,
@@ -267,8 +266,8 @@ short actor_formation_get_place_index(short index, s_slot_target_list *list)
 	return result;
 }
 
-// The leader gets place 0 without filling in position. Each follower chooses the nearest place it can claim.
-// A member already there keeps its claim if it is at least 0.1 units closer than the challenger.
+// Chooses the nearest place a follower can claim in the formation. The leader gets the first place
+// without filling in position. A member keeps its claim if it is closer than the challenger by the claim margin.
 // @retail 0x1b1100
 short actor_formation_choose_position(long actor_index, s_formation_slot *state, s_slot_target_list *list, point2f const *origin,
 	vector2f const *forward, vector2f const *left, point2f *position)

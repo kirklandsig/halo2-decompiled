@@ -10,6 +10,7 @@ c_havok_stdio_writer::c_havok_stdio_writer(const char *name)
 	file = fopen(name, "wb");
 }
 
+// Writes the supplied bytes to the file and returns the number written.
 // A short write keeps the stream open if any bytes were written.
 // A zero return from fwrite detaches the file and closes it if the writer owns it.
 // @retail 0x2d7ad0

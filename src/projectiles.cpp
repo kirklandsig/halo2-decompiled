@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A projectile can cross several surfaces in a tick. Flight advances to each
-// contact, resolves the hit and uses the time left for the next trace.
+// The projectile object type, its launch and flight, and the damage and effects of impacts and detonations.
+// Weapons and actors also use the aiming routines here. Start at projectile_on_simulation_tick.
+// Flight can cross several surfaces in a tick, using the time left after each hit for the next trace.
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -234,7 +235,8 @@ void __stdcall projectile_clear_target(long projectile_index, long object_index)
 	}
 }
 
-// Keep the highest priority request. Deletion takes precedence over detonation.
+// Requests detonation or removal at the end of the projectile's flight update.
+// Removal takes precedence over detonation.
 // @retail 0xfaa30
 static inline void projectile_request_end_action(long projectile_index, short action)
 {
@@ -417,7 +419,8 @@ void projectile_update_spin(long projectile_index)
 	}
 }
 
-// A recognized model function is active when its value is positive.
+// Reports lifetime, tracer status, range fraction, acceleration progress or attachment to the model.
+// A positive value means the function is active. Returns false for an unknown name.
 // @retail 0xfbe70
 bool __stdcall projectile_get_function_value(long projectile_index, long name, real *value, bool *active)
 {
@@ -464,7 +467,8 @@ bool __stdcall projectile_get_function_value(long projectile_index, long name, r
 	return result;
 }
 
-// Use the body marker when the target has no marker or the model lacks it.
+// Gets the point to aim at on the target. Uses the body marker if the target names no marker
+// or the model lacks the requested marker.
 // @retail 0xf86f0
 void projectile_get_target_point(s_projectile_target const *target, point3f *point)
 {
@@ -694,7 +698,8 @@ void projectile_play_detonation_sound(long definition_index, point3f const *poin
 	}
 }
 
-// Choose the combined, airburst or surface effect and give it four directions at the same point.
+// Starts the projectile's combined, airburst or surface detonation effect at the given point.
+// Its markers face forward, down, up and backward.
 // @retail 0xfcbc0
 void projectile_spawn_detonation_effect(long definition_index, point3f const *point, vector3f const *forward,
 	s_effect_owner const *owner, bool combined, bool airburst)
@@ -758,7 +763,8 @@ PRIVATE inline void projectile_impact_parameters_reset(s_effect_parameters *para
 	parameters->flags = 0;
 }
 
-// The object part of the projectile tag supplies the material effects for each kind of hit.
+// Selects effects and sounds for the kind of hit and the material struck.
+// The object part of the projectile tag supplies the material effects tag.
 // @retail 0xfd740
 void projectile_get_material_effects(point3f const *point, s_projectile_definition const *definition, long effect_slot,
 	short material_index,
@@ -787,6 +793,7 @@ void projectile_get_material_effects(point3f const *point, s_projectile_definiti
 		*sound2 = NONE;
 }
 
+// Selects effects and sounds for a projectile impact.
 // Replicated multiplayer projectiles bypass the camera distance test on the host.
 // @retail 0xfd7d0
 void projectile_select_collision_effects(long object_index, long *effect0, long *effect1, long *effect2, point3f const *point,
@@ -1032,8 +1039,9 @@ bool projectile_solve_ballistic_arc(real speed, real gravity_scale, point3f cons
 	return projectile_aim_straight(speed, origin, target, direction, distance, speed_out, time_out);
 }
 
-/* Uses the supplied speed or the difficulty-adjusted launch speed. The linear output is false when
-   the ballistic solver is called, even if it falls back to straight aim. Straight aim leaves minimum_speed untouched. */
+/* Finds a straight or ballistic trajectory to the target at the supplied or difficulty-adjusted launch speed.
+   The linear output is false when the ballistic solver is called, even if it falls back to straight aim.
+   Straight aim leaves minimum_speed untouched. */
 // @retail 0xfa6a0
 bool projectile_solve_launch_trajectory(long definition_index, real const *speed_override, point3f const *origin,
 	point3f const *target,
@@ -1360,7 +1368,8 @@ PRIVATE inline long projectile_object_root(long object_index)
 // Byte indexing keeps the two record strides and the width of the packed reference.
 #define PROJECTILE_FOG_REFERENCE(cluster) ((cluster)[offsetof(s_level_cluster, fog_reference)])
 
-// Launch along the placement's forward axis, keeping the velocity inherited from the shooter.
+// Initializes the projectile's target, timers, contrail slot, velocity, spin and underwater state.
+// Adds the launch speed along the forward axis to the velocity inherited from the shooter.
 // @retail 0xf8200
 bool __stdcall projectile_initialize(long projectile_index, byte const *placement, long unused)
 {

@@ -56,8 +56,9 @@ c_reference_name_registry::~c_reference_name_registry()
 	}
 }
 
-// Return the full name length. If it reaches size, the copy has no terminator.
-// A missing name leaves the buffer untouched and returns zero.
+// Copies the object's registered name into the buffer and returns its full length.
+// If the length reaches size, the copy has no terminator. A missing name leaves the buffer untouched
+// and returns zero.
 // @retail 0x2d7120
 unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *object, char *buffer, unsigned int size)
 {
@@ -97,7 +98,7 @@ void c_reference_name_registry::set_name(c_havok_object_base const *object, char
 	}
 }
 
-// Unnamed objects skip the registry lookup.
+// Copies the object's name from the registry and returns its full length. Unnamed objects skip the lookup.
 // @retail 0x2d7210
 unsigned int c_havok_object_base::copy_name(char *buffer, unsigned int size)
 {

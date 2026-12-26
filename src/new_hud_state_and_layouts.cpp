@@ -1,6 +1,7 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* The HUD's state for each local player and the layouts it draws: opacity and fading, shield and ammunition
-   warnings with their sounds, and the conditions and input values that decide what each widget shows. */
+/* The HUD's state for each local player and the layouts it draws: opacity and fading, warning icons and
+   sounds, player colors, score text and the conditions and inputs that decide what each widget shows.
+   Start at new_hud_update at the end, or at new_hud_status_is_loaded and new_hud_status_draw for the layouts. */
 
 #include "object_kinds.h"
 #include "hud_status.h"
@@ -150,7 +151,8 @@ void new_hud_clear_all_drawn_statuses(void)
 	}
 }
 
-// Shield and lock sounds require a living player with shields and a known shield level outside cutscenes.
+// Updates the HUD warning sounds for the player's shield and the primary weapon's target lock.
+// Both require a living player with shields and a known shield level outside cutscenes.
 // Multiplayer ignores a shield that falls but is still full or higher.
 // @retail 0x13a720
 void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *status)

@@ -302,7 +302,8 @@ long c_weapon_type::v5()
 	return k_object_creation_update_mask | k_item_rest_flag | k_weapon_extra_fields_mask;
 }
 
-// Weapons use the same creation fields as items. The second clear matches the original's code.
+// Fills the weapon's creation data from its object, using the same fields as for an item.
+// The second clear matches the original's code.
 // @retail 0xa1eb0
 void c_weapon_type::v26(long object_index, long data_size, s_entity_state *state)
 {
@@ -672,6 +673,7 @@ void c_device_touch_event::v8(long queued_event, long context, long maximum_dist
 	string_format_bounded(buffer, buffer_size, "device-touch: relevance %5.3f", v7(queued_event, context, maximum_distance_bits));
 }
 
+// Writes the absolute indices of the player to remove and the player who requested the removal.
 // @retail 0xa57a0
 void c_game_engine_request_boot_player_event::v9(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -777,7 +779,8 @@ void c_weapon_pickup_event::v9(long data_size, void const *payload, s_bitstream 
 	stream_write_checked(stream, event->pickup_mode, k_weapon_pickup_mode_bits);
 }
 
-// Each hand slot must be NONE or 0 to 3. All eight pickup modes decode, but v11 accepts only modes 3 to 6.
+// Reads a weapon pickup event and rejects invalid hand slots. All pickup modes decode, but v11
+// accepts only those that add or replace a primary or offhand weapon.
 // @retail 0xa33b0
 bool c_weapon_pickup_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
@@ -970,7 +973,7 @@ bool c_game_engine_event::v10(long data_size, void *payload, s_bitstream *stream
 
 extern short g_surface_material_none;
 
-// Without a material effect the material is none and the normal points up.
+// Reads a projectile detonation event. Without a material effect the material is none and the normal points up.
 // @retail 0xa1700
 bool c_projectile_effect_event::v10(long data_size, void *payload, s_bitstream *stream)
 {
@@ -994,7 +997,8 @@ bool c_projectile_effect_event::v10(long data_size, void *payload, s_bitstream *
 	return true;
 }
 
-// Ignore effects for missing definitions and tags outside the projectile group.
+// Plays the projectile effects and sounds requested by the event. Ignores missing definitions
+// and tags outside the projectile group. Always returns true.
 // @retail 0xa17d0
 bool c_projectile_effect_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {

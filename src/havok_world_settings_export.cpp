@@ -64,8 +64,9 @@ struct s_havok_world_settings_snapshot
 	long relaxed_sleep_test_time;
 };
 
-// The description stores the penetration increment as a fraction of the limit. The world
-// constructor multiplies the two to recover the increment. The limit must be nonzero.
+// Copies the running world's simulation settings into a description. It stores the penetration
+// increment as a fraction of the nonzero limit. The world constructor multiplies the two
+// to recover the increment.
 // @retail 0x30c200
 void c_havok_world_settings_reader::havok_world_get_description(s_havok_world_settings_snapshot *out) const
 {

@@ -20,8 +20,8 @@
 #define k_packed_vector_xy_mask 0x7ff
 #define k_packed_vector_xy_bits 11
 
-// The first decal already covers the hit cluster. Link a record for each other cluster reached
-// through the portals until the pool fills. All copies share the first decal's vertex block.
+// Links a copy of the decal into each other cluster its bounding sphere reaches through the portals,
+// stopping when the pool fills. All copies share the first decal's vertex block.
 // @retail 0x180b60
 void __stdcall decal_spread_to_clusters(s_collision_test_result const *placement, real radius_squared, long decal_index)
 {

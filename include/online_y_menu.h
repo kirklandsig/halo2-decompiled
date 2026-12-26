@@ -63,8 +63,8 @@ public:
 	c_list_item_handler handler;
 };
 
-/* The clan tab sorts references to the shared roster. Players who invited the user come first,
-   even when the user has no clan. Players the user invited come last among the players. */
+/* The clan tab resolves sorted references to the shared roster. Players who invited the user come
+   first, even when the user has no clan. Players the user invited come last among the players. */
 class c_y_menu_clan_list : public c_y_menu_list
 {
 public:

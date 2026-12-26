@@ -84,7 +84,8 @@ CHECK_SIZE(s_map_package, 0x2d3fc);
 // Keep the checksum call out of line in the original compiler.
 __declspec(noinline) bool map_file_checksum_valid(s_map_file_header *header);
 
-// The checksum covers the fixed-size package, including the header with its checksum field temporarily set to zero.
+// Checks the map package type and checksum. The caller must supply the complete package.
+// The checksum covers the entire package, including the header with its checksum field temporarily set to zero.
 // @retail 0x19bdc0
 bool map_file_checksum_valid(s_map_file_header *header)
 {
