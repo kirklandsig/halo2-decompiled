@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /Gr
-/* When the game builds a local matchmaking file, it fills seven slots with built-in hoppers.
-   Each hopper combines text from the user interface with level limits, party rules and
-   start delays for each player count. */
+/* When the game builds a local matchmaking file, it fills seven slots with built-in hoppers, the
+   matchmaking playlists. matchmaking_hopper_build_default, at the end, is the place to begin: it has the
+   team sizes, party rules and times of each playlist. The builders above it work out the start delay
+   for each player count, and matchmaking_hopper_build_common adds what all playlists share, the text
+   from the user interface and the level limits. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -60,14 +62,14 @@ struct s_hopper_whole_team_settings
 	long maximum_imbalance;
 };
 
-/* The builders pass the hopper identifier at offset 8 by value. */
+/* The number by which leaderboards know a hopper, from 1 to 100. The builders pass it by value in this record. */
 struct s_hopper_identifier
 {
 	dword value;
 };
 
-/* The builder writes an s_matchmaking_hopper. It passes the identifier by value and copies
-   only the settings for this type, including a single byte for uneven teams in type 3. */
+/* An s_matchmaking_hopper as the builders write it. The settings are split by type, so each builder copies
+   only its own. Teams that any party can join have a single byte for uneven teams there. */
 struct s_built_hopper
 {
 	long type;
@@ -94,7 +96,9 @@ CHECK_SIZE(s_built_hopper, sizeof(s_matchmaking_hopper));
 CHECK_OFFSET(s_built_hopper, required_level, offsetof(s_matchmaking_hopper, required_level));
 CHECK_OFFSET(s_built_hopper, settings, offsetof(s_matchmaking_hopper, players));
 
-/* The shared interface settings select one string list for both hopper names and descriptions. */
+/* The shared interface settings select one string list for both hopper names and descriptions. This short view of
+   s_user_interface_shared_globals (ui_definition.h) has only game_variant_strings.tag_index, under the name
+   string_list_index. The whole record would bring the headers of the menu windows into this file. */
 struct s_hopper_strings_view
 {
 	byte unknown00[0x1c];
@@ -103,7 +107,8 @@ struct s_hopper_strings_view
 
 struct s_user_interface_shared_globals *ui_mode_definition_get(void);
 
-/* This inline form of string_table_get_string leaves the buffer untouched if the table is unloaded. */
+/* Copies one string of the table into the buffer as UTF-16. The buffer stays untouched if the table is unloaded.
+   This is the inline form of string_table_get_string. */
 __forceinline void hopper_string_table_get(s_string_table *table, long first, long count, long string_handle, word *buffer)
 {
 	if (table->loaded)
@@ -116,8 +121,9 @@ __forceinline void hopper_string_table_get(s_string_table *table, long first, lo
 	}
 }
 
-/* The caller checks for NONE before looking up text in the current language, so the lookup
-   can skip the first check in localized_text_copy. */
+/* Copies one string of a string list into the buffer, in the current language. The buffer stays untouched if the
+   table of that language is unloaded. The caller checks tag_index for NONE, so this lookup can skip the first
+   check in localized_text_copy. */
 __forceinline void hopper_string_get(long tag_index, long string_handle, word *buffer)
 {
 	get_current_language();
@@ -186,7 +192,7 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 	}
 }
 
-/* Teams with limits for the size of a party */
+/* Builds a hopper for teams with limits on the size of a party. */
 // @retail 0x193ac0
 void matchmaking_hopper_build_limited_teams(s_built_hopper *hopper, long name_string, long description_string,
 	s_hopper_identifier identifier, long maximum_start_delay_milliseconds,
@@ -201,7 +207,7 @@ void matchmaking_hopper_build_limited_teams(s_built_hopper *hopper, long name_st
 	hopper->settings.party_limited_teams = *settings;
 }
 
-/* Teams that take any party that fits in the match, even if it must split across teams */
+/* Builds a hopper for teams that take any party that fits in the match, even if it must split across teams. */
 // @retail 0x193b30
 void matchmaking_hopper_build_teams(s_built_hopper *hopper, long name_string, long description_string,
 	s_hopper_identifier identifier, long maximum_start_delay_milliseconds,
@@ -216,7 +222,7 @@ void matchmaking_hopper_build_teams(s_built_hopper *hopper, long name_string, lo
 	hopper->settings.team = *settings;
 }
 
-/* Games without teams, for single players only or for any party that fits */
+/* Builds a hopper for games without teams, either for single players only or for any party that fits. */
 // @retail 0x193ba0
 void matchmaking_hopper_build_players(bool solo_only, s_built_hopper *hopper, long name_string,
 	long description_string, s_hopper_identifier identifier, s_matchmaking_hopper_players const *settings,
@@ -233,7 +239,7 @@ void matchmaking_hopper_build_players(bool solo_only, s_built_hopper *hopper, lo
 	hopper->settings.players = *settings;
 }
 
-/* Teams that are one party each. They start without delay at any permitted player count. */
+/* Builds a hopper for teams that are one party each. They start without delay at any permitted player count. */
 // @retail 0x193c00
 void matchmaking_hopper_build_whole_teams(s_built_hopper *hopper, long name_string, long description_string,
 	s_hopper_identifier identifier, s_hopper_whole_team_settings const *settings,

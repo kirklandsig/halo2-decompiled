@@ -1,5 +1,9 @@
 /* An object's model ties its visible parts to collision, physics, animation and damage.
-   A variant chooses which parts appear together, which objects to attach and which voice to use. */
+   The tag itself is s_model_tag_view, at the end, and the records before it are its lists. Three of them have
+   regions. Those of the model (s_model_region_mapping) are its named parts, each with the permutations that can
+   replace it. A variant narrows that choice for each region. It decides which parts appear together, which objects
+   to attach and which voice to use. The regions of s_damage_info take damage of their own, and the stages of their
+   destruction can change the parts. */
 
 #ifndef MODEL_TAG_H
 #define MODEL_TAG_H
@@ -79,40 +83,42 @@ CHECK_OFFSET(s_model_variant, dialogue_tag_index, 0x34);
 struct s_damage_seat;
 struct s_damage_constraint;
 
-/* One stage in the destruction of a region (0x50 bytes). It comes when the damage has brought the region from
-   1 down to vitality_threshold. It puts the model region affected_part_index into damage_state. With a delay,
-   in seconds, effect_index plays first and the stage follows after it. */
+/* One possible stage in the destruction of a damage region (0x50 bytes). vitality_threshold is a share of the
+   region's vitality, which is 1 while the region is untouched. When damage brings it down to the threshold, the game
+   tests the other conditions of the stage, which can put the stage off or skip it for good. A stage that takes
+   place puts the model's part affected_part_index into damage_state, unless one of the two is NONE. A positive
+   delay, in seconds, lets effect_index play first and the stage follow. */
 struct s_damage_info_permutation
 {
 	short unknown00;
-	word constraint_action;
-	dword flags;
+	word constraint_action;  /* Whether to break or loosen the joints of constraint_name, all of them or one. */
+	dword flags;  /* The conditions and results of the stage (k_damage_stage_ in damage.cpp). */
 	real vitality_threshold;
 	byte unknown0c[4];
 	long destruction_effect_index;
 	byte unknown14[4];
-	long area_damage_index;
+	long area_damage_index;  /* damage that the stage does to everything around damage_marker_name, or NONE */
 	byte unknown1c[4];
 	short damage_state;
 	short affected_part_index;
-	long effect_marker_name;
+	long effect_marker_name;  /* where the destruction effect plays */
 	long damage_marker_name;
 	real delay;
 	byte unknown30[4];
 	long effect_index;
-	long delay_effect_marker;
-	long constraint_name;
-	long seat_name;
-	real skip_chance;
-	long child_attachment_marker;
-	real damage_threshold;
+	long delay_effect_marker;  /* where effect_index plays */
+	long constraint_name;  /* a single joint or a group of joints */
+	long seat_name;  /* whoever sits there must get out at once */
+	real skip_chance;  /* 0 to 1 */
+	long child_attachment_marker;  /* The variant's children attached at this marker are destroyed too. */
+	real damage_threshold;  /* The hit must do more than this share of the region's vitality, or no more with a flag. */
 };
 CHECK_SIZE(s_damage_info_permutation, 0x50);
 CHECK_OFFSET(s_damage_info_permutation, effect_index, 0x34);
 CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
 
-/* Vitality is a fraction of the body's maximum. The damage level starts to fall
-   after damage_level_delay seconds. */
+/* A place on the object that takes damage of its own. Vitality is a fraction of the body's maximum. The damage level
+   counts the hits toward the next stage and starts to fall after damage_level_delay seconds. */
 struct s_damage_info_region
 {
 	long name;
@@ -123,17 +129,19 @@ struct s_damage_info_region
 	byte unknown14[0x24 - 0x14];
 	real damage_level_delay;
 	byte unknown28[4];
-	real damage_level_decay_rate;
+	real damage_level_decay_rate;  /* share of a full level per second, or zero to keep the damage */
 	byte unknown30[4];
-	short restored_part_index;
+	short restored_part_index;  /* the model's part that goes back to its first state on repair, or NONE */
 	byte unknown36[2];
 };
 CHECK_SIZE(s_damage_info_region, 0x38);
 CHECK_OFFSET(s_damage_info_region, permutations, 0x10);
 CHECK_OFFSET(s_damage_info_region, damage_level_decay_rate, 0x2c);
 
-/* Damage and shield effects use the first damage block in the model. It governs the object and which hits
-   it takes for its children. */
+/* How much damage an object takes and how its body and shield recover. Damage and shield effects use the first damage
+   block in the model. It governs the object and which hits it takes for its children. The object keeps what is left of
+   body and shield as fractions of the two maximums. A strong hit stuns body or shield, which means that it does not
+   recharge for that many seconds. A character's own settings can replace the times, rates and limits of a unit. */
 struct s_damage_info
 {
 	union
@@ -142,38 +150,38 @@ struct s_damage_info
 		byte flags_low;
 	};
 	byte unknown04[4];
-	short default_region_index;
+	short default_region_index;  /* takes the hits on no particular material */
 	byte unknown0a[7];
-	byte damage_source;
+	byte damage_source;  /* the kind of damage that a stage's area damage is reported as */
 	byte unknown12[0x28 - 0x12];
 	real maximum_body_vitality;
-	real body_stun_damage_threshold;
+	real body_stun_damage_threshold;  /* Damage above this stuns the body. */
 	real body_stun_time;
 	byte unknown34[4];
-	real body_recharge_limit;
+	real body_recharge_limit;  /* the fraction up to which the body recovers by itself */
 	byte unknown3c[0x80 - 0x3c];
 	long first_person_shield_hit_material;
 	byte unknown84[4];
 	long shield_hit_material;
 	real maximum_shield_vitality;
 	byte unknown90[4];
-	real shield_stun_damage_threshold;
+	real shield_stun_damage_threshold;  /* Damage above this stuns the shield. */
 	real shield_stun_time;
 	byte unknown9c[4];
-	real shield_damaged_threshold;
+	real shield_damaged_threshold;  /* the fraction below which shield_damaged_effect plays, once until it is full again */
 	byte unknowna4[4];
 	long shield_damaged_effect;
 	byte unknownac[4];
 	long shield_depleted_effect;
 	byte unknownb4[4];
-	long shield_recharge_effect;
+	long shield_recharge_effect;  /* plays when the shield starts to recover */
 	long region_count;
 	s_damage_info_region *regions;
 	long node_count;
 	byte *nodes;
-	c_surface_material_index shield_material_index;
-	short default_material_index;
-	real shield_recharge_rate;
+	c_surface_material_index shield_material_index;  /* what a hit strikes while the shield holds */
+	short default_material_index;  /* what a hit strikes on no particular material */
+	real shield_recharge_rate;  /* fraction per second, as the next */
 	real body_recharge_rate;
 	long seat_count;
 	s_damage_seat *seats;
@@ -283,14 +291,14 @@ struct s_model_region_mapping
 CHECK_SIZE(s_model_region_mapping, 0x10);
 CHECK_OFFSET(s_model_region_mapping, collision_index, 0x4);
 CHECK_OFFSET(s_model_region_mapping, physics_index, 0x5);
-CHECK_OFFSET(s_model_region_mapping, physics_index, 0x5);
 CHECK_OFFSET(s_model_region_mapping, permutation_count, 0x8);
 CHECK_OFFSET(s_model_region_mapping, permutations, 0xc);
 
-/* Object cleanup also uses a positive fade end distance, in world units.
-   The shadow starts fading at detail_distances[4 - shadow_level]. A shadow level
-   of 4 or more keeps the shadow at any distance. object_choose_detail_level takes detail_distances[i]
-   as the near boundary of level i. */
+/* The distances from the camera, in world units, that set the detail of an object and fade the object and its
+   shadow. If end_distance is positive, the object fades from start_distance to end_distance, and object cleanup
+   reads end_distance too. The shadow fades by itself, from detail_distances[4 - shadow_level] on. A shadow level
+   of 4 or more keeps the shadow at any distance. object_choose_detail_level takes detail_distances[i] as the near
+   boundary of level i. */
 struct s_model_distance_settings
 {
 	real end_distance, start_distance;
