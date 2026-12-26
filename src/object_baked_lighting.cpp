@@ -56,9 +56,9 @@ void object_match_baked_lighting(long object_index)
 			bool match = true;
 			match &= entry->object_type == object->object_type;
 			match &= entry->placement_source == object->placement_source;
-			match &= entry->key == *(dword *)&object->identifier;
+			match &= entry->placement_id == *(dword *)&object->identifier;
 			if (match && entry->placement_source == _placement_source_with_origin_bsp)
-				match &= entry->subkey == object->origin_bsp_index;
+				match &= entry->origin_bsp_index == object->origin_bsp_index;
 			if (match)
 			{
 				object->baked_lighting_index = (short)i;

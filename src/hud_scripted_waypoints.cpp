@@ -218,7 +218,7 @@ void hud_nav_points_draw(long local_player_index)
 			unit_index = NONE;
 
 		// Scripted waypoints require a tag in the HUD globals.
-		if (unit_index != NONE && g_hud_tag_settings->unknown120 != NONE)
+		if (unit_index != NONE && g_hud_tag_settings->scripted_waypoint_tag_index != NONE)
 		{
 			s_nav_points *waypoints = &g_hud_player_waypoints[local_player_index];
 			for (long point_index = 0; (short)point_index < k_nav_points_per_player; ++point_index)

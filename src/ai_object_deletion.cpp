@@ -22,7 +22,7 @@
 // A clump sets this when it creates a prop for the object.
 enum { k_object_has_prop_flag = 2 };
 
-// The unit count and list lie inside unknown341 of s_ai_globals.
+// The unit count and list lie inside s_ai_globals::unit_list_storage.
 struct s_ai_unit_list
 {
 	byte unknown000[0x342];

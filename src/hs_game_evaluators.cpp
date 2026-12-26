@@ -9560,7 +9560,7 @@ void __stdcall hs_player_has_primary_interaction(short function_index, long thre
 	script_value result = { 0 };
 	s_player_control_globals_view *globals = g_player_control_globals;
 	globals->suppression_flags.has_requested_interaction = true;
-	globals->bitsc.has_requested_interaction = true;
+	globals->input_lock_flags.has_requested_interaction = true;
 	result.boolean = TEST_FIELD_BIT(globals->action_flags.has_requested_interaction);
 	hs_thread_return_value(thread_index, result.bits);
 }
@@ -9576,7 +9576,7 @@ void __stdcall hs_player_has_confirm_input(short function_index, long thread_ind
 	script_value result = { 0 };
 	s_player_control_globals_view *globals = g_player_control_globals;
 	globals->suppression_flags.has_confirmed = true;
-	globals->bitsc.has_confirmed = true;
+	globals->input_lock_flags.has_confirmed = true;
 	result.boolean = TEST_FIELD_BIT(globals->action_flags.has_confirmed);
 	hs_thread_return_value(thread_index, result.bits);
 }
@@ -9592,7 +9592,7 @@ void __stdcall hs_player_has_cancel_input(short function_index, long thread_inde
 	script_value result = { 0 };
 	s_player_control_globals_view *globals = g_player_control_globals;
 	globals->suppression_flags.has_cancelled = true;
-	globals->bitsc.has_cancelled = true;
+	globals->input_lock_flags.has_cancelled = true;
 	result.boolean = TEST_FIELD_BIT(globals->action_flags.has_cancelled);
 	hs_thread_return_value(thread_index, result.bits);
 }

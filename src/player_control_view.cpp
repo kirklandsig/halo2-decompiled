@@ -564,7 +564,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 			~(FLAG((long)_interaction_use_held_bit) | FLAG((long)_interaction_use_pressed_bit))) |
 			FLAG((long)_interaction_use_released_bit);
 	}
-	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_requested_interaction))
+	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_requested_interaction))
 	{
 		SET_FLAG(globals->input_lock_mask, (long)_script_interaction_bit,
 			TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
@@ -578,7 +578,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	{
 		action->request_flags &= ~FLAG((long)_input_confirm_bit);
 	}
-	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_confirmed))
+	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_confirmed))
 	{
 		SET_FLAG(globals->input_lock_mask, (long)_script_confirm_bit, TEST_FIELD_BIT(action->request_bits.is_confirm_down));
 		action->request_flags &= ~FLAG((long)_input_confirm_bit);
@@ -588,7 +588,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	{
 		action->request_flags &= ~FLAG((long)_input_cancel_bit);
 	}
-	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_cancelled))
+	else if (TEST_FIELD_BIT(g_player_control_globals->input_lock_flags.has_cancelled))
 	{
 		SET_FLAG(globals->input_lock_mask, (long)_script_cancel_bit, TEST_FIELD_BIT(action->request_bits.is_cancel_down));
 		action->request_flags &= ~FLAG((long)_input_cancel_bit);
@@ -605,19 +605,19 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 		action->pitch_delta = -(real)fabs(action->pitch_delta);
 	}
 
-	if (TEST_FIELD_BIT(globals->bitsc.has_turned_left))
+	if (TEST_FIELD_BIT(globals->input_lock_flags.has_turned_left))
 	{
 		action->yaw_delta = action->yaw_delta > 0.0f ? 0.0f : action->yaw_delta;
 	}
-	if (TEST_FIELD_BIT(globals->bitsc.has_turned_right))
+	if (TEST_FIELD_BIT(globals->input_lock_flags.has_turned_right))
 	{
 		action->yaw_delta = action->yaw_delta > 0.0f ? action->yaw_delta : 0.0f;
 	}
-	if (TEST_FIELD_BIT(globals->bitsc.has_looked_up))
+	if (TEST_FIELD_BIT(globals->input_lock_flags.has_looked_up))
 	{
 		action->pitch_delta = action->pitch_delta > 0.0f ? 0.0f : action->pitch_delta;
 	}
-	if (TEST_FIELD_BIT(globals->bitsc.has_looked_down))
+	if (TEST_FIELD_BIT(globals->input_lock_flags.has_looked_down))
 	{
 		action->pitch_delta = action->pitch_delta > 0.0f ? action->pitch_delta : 0.0f;
 	}
