@@ -38094,3 +38094,13 @@ file	include/biped_airborne.h	include/particle_tag_interface.h
 file	include/biped_airborne.h	include/clamped_inverse_lerp.h
 file	src/biped_interactions.cpp	src/vehicle_seat_impulse.cpp
 file	include/biped_interactions.h	include/vehicle_seat_impulse.h
+file	src/aim_assist_and_behavior_choice.cpp	src/actor_behavior_choice.cpp
+file	src/aim_assist_and_behavior_choice.cpp	src/aim_assist.cpp
+file	include/aim_assist_and_behavior_choice.h	include/actor_behavior_choice.h
+file	include/aim_assist_and_behavior_choice.h	include/aim_assist.h
+file	src/sequence_window_and_falloff.cpp	src/sequence_window.cpp
+file	include/sequence_window_and_falloff.h	include/sequence_window.h
+file	src/actor_behavior_search_and_retreat.cpp	src/actor_behavior_retreat_triggers.cpp
+file	src/actor_behavior_search_and_retreat.cpp	src/actor_behavior_joint_search.cpp
+file	include/actor_behavior_search_and_retreat.h	include/actor_behavior_retreat_triggers.h
+file	include/actor_behavior_search_and_retreat.h	include/actor_behavior_joint_search.h

@@ -98,16 +98,4 @@ bool __fastcall squad_has_firing_position(long actor_index, s_reference referenc
    that actor's movement goal alone. */
 void __stdcall actor_claim_firing_position(long actor_index, s_reference reference);
 
-// actor_select_tracked_props sorts these records when there are more props than tracking slots.
-struct s_tracking_candidate
-{
-	long index;
-	short priority;
-};
-CHECK_SIZE(s_tracking_candidate, 8);
-CHECK_OFFSET(s_tracking_candidate, priority, 4);
-
-/* Sorts tracking candidates by descending priority. Returns -1 even for equal priorities. */
-int __cdecl prop_tracking_compare_priority(void const *first, void const *second);
-
 #endif

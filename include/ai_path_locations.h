@@ -29,4 +29,15 @@ void __fastcall path_get_target_location(long object_index, s_actor_object_obser
    states, probe the remembered position only when uncached. */
 void __stdcall prop_update_path_location(long prop_ref_index);
 
+/* A walking biped keeps its last ground location while airborne. */
+bool __fastcall biped_can_update_ground_location(long object_index);
+
+/* Return false only when the outermost parent is a walking biped or creature in the air.
+   For creatures both root checks use the latest ground contact, before the airborne flag catches up. */
+bool __fastcall path_can_update_root_location(long object_index);
+
+/* A root biped qualifies if it has a ground surface or checked for one this tick. A root creature
+   qualifies unless it is walking and airborne. Other roots never qualify. */
+bool __fastcall path_can_use_ground_contact(long object_index);
+
 #endif

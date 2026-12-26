@@ -27,7 +27,7 @@ All behaviors are listed in `g_actor_behavior_handler_table` in
 
 ## Walking the tree
 
-The walk stands in [aim_assist_and_behavior_choice.cpp](../../src/aim_assist_and_behavior_choice.cpp), next
+The walk stands in [aim_assist.cpp](../../src/aim_assist.cpp), next
 to the aim assistance for players. An actor remembers its branch as a stack of up to four running
 behaviors (`k_actor_behavior_depth`). A swarm has a root of its own.
 
@@ -151,7 +151,7 @@ with `_trigger`.
 | Striking a vehicle from above | `vehicle_melee` | | [actor_behavior_vehicle_melee.cpp](../../src/actor_behavior_vehicle_melee.cpp) |
 | **Grenades**, crouching under fire, the way back into a fight | `retreat_wait`, `joint_rally` | **`infantry_grenade`, `vehicle_grenade`**, `crouch_trigger`, `squad_area_trigger`, `rally_range`, `rally_attention` | [actor_behavior_rally.cpp](../../src/actor_behavior_rally.cpp) |
 | Something stuck to it, **the plan of a grenade throw** | `flee_projectile` | `smash_obstacle` | [actor_behavior_flee_projectile.cpp](../../src/actor_behavior_flee_projectile.cpp) |
-| **All reasons for a retreat**, searching together | `joint_search` | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_search_and_retreat.cpp](../../src/actor_behavior_search_and_retreat.cpp) |
+| **All reasons for a retreat**, searching together | `joint_search` | `retreat_shield`, `retreat_pressure`, `retreat_proximity`, `retreat_outmatched`, `retreat_overheat`, `retreat_surprise`, `retreat_leader`, `retreat_casualty`, `retreat_rally`, `retreat_grenade` | [actor_behavior_joint_search.cpp](../../src/actor_behavior_joint_search.cpp) |
 | The group for retreat | `retreat_group` | `request_support` | [actor_behavior_retreat_group.cpp](../../src/actor_behavior_retreat_group.cpp) |
 | The retreat itself | `retreat` | | [actor_behavior_retreat.cpp](../../src/actor_behavior_retreat.cpp), [actor_behavior_retreat_start.cpp](../../src/actor_behavior_retreat_start.cpp), [actor_retreat_movement.cpp](../../src/actor_retreat_movement.cpp) |
 | **All reasons for cover**, the next place to search | `cover_group`, `search_area` | `cover_pressure`, `cover_proximity`, `cover_outmatched`, `cover_unreachable`, `cover_vehicle`, `cover_rear`, `cover_passenger`, `cover_melee` | [actor_behavior_cover_triggers.cpp](../../src/actor_behavior_cover_triggers.cpp) |

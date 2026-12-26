@@ -78,7 +78,7 @@
 #include "moving_platform_velocity.h"
 #include "unit_eye_position.h"
 #include "collision_queries.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "aim_assist.h"
 #include "actor_firing_patterns.h"
 #include "game_loop.h"
 #include "object_transforms.h"

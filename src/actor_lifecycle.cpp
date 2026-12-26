@@ -63,7 +63,7 @@
 #include "simulation_objects.h"
 #include "swarm.h"
 #include "actor_object_knowledge.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "actor_behavior_choice.h"
 #include "prop_tracking_and_hazards.h"
 #include "dynamic_firing_points.h"
 #include "actor_state_and_controls.h"

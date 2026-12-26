@@ -37,7 +37,6 @@
 #include "actor_behavior.h"
 #include "actor_object_knowledge.h"
 #include "record_pool.h"
-#include "firing_position_ownership.h"
 #include "actor_unit_management.h"
 #include "character_tag_accessors.h"
 #include "ai_clump_iterators.h"
@@ -1178,4 +1177,13 @@ bool __stdcall actor_consider_vehicle_hazard(long actor_index, long prop_ref_ind
 	}
 done:
 	return *result_reference;
+}
+
+// Compares props an actor could track, putting higher priorities first. Even a tie returns a nonzero result.
+// @retail 0x2631f0 standard
+int __cdecl prop_tracking_compare_priority(void const *first, void const *second)
+{
+	short first_priority = ((s_tracking_candidate const *)first)->priority;
+	short second_priority = ((s_tracking_candidate const *)second)->priority;
+	return first_priority < second_priority ? 1 : -1;
 }

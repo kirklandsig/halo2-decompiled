@@ -16,8 +16,10 @@
 #include "path_ground_point.h"
 #include "path_sector_traces.h"
 #include "ai.h"
-#include "ai_clump_iterators.h"
 #include "actor_object_lookup.h"
+#include "unit_record.h"
+#include "biped_airborne.h"
+#include "creature_datum.h"
 
 // Finds the root object's sector and optionally its ground point. Only sector_out receives the sector.
 // A biped or vehicle supplies its own ground contact. Other objects need a downward probe.
@@ -223,4 +225,96 @@ void __stdcall prop_update_path_location(long prop_ref_index)
 			(long *)&observation->path_position, &request.collision);
 		observation->is_path_location_valid = true;
 	}
+}
+
+enum
+{
+	_creature_physics_walking = 1
+};
+
+CHECK_OFFSET(s_biped_record, ground_surface_index, 0x354);
+
+// Tells whether the biped's ground location can be updated. Only an airborne biped in walking mode must wait.
+// @retail 0x26be60
+bool biped_can_update_ground_location(long object_index)
+{
+	s_biped_record *object = (s_biped_record *)OBJECT_DATUM_AT(object_index);
+
+	if (object->physics_mode == _biped_physics_walking)
+	{
+		return (bool)!(object->biped_flags_low & k_biped_airborne_flag);
+	}
+	return true;
+}
+
+// Tells whether pathfinding can update the location of the root object.
+// Returns false only for an airborne biped or creature in walking mode.
+// @retail 0x26be90
+bool path_can_update_root_location(long object_index)
+{
+	long root = NONE;
+
+	while (object_index != NONE)
+	{
+		root = object_index;
+		object_index = OBJECT_DATUM_AT(object_index)->parent_index;
+	}
+
+	s_object_common_datum *object = OBJECT_DATUM_AT(root);
+	long type = object->signed_object_type;
+
+	switch (type)
+	{
+	case _object_kind_biped:
+		if (((s_biped_record *)object)->physics_mode == _biped_physics_walking)
+		{
+			return (bool)!(((s_biped_record *)object)->biped_flags_low & k_biped_airborne_flag);
+		}
+		return true;
+	case _object_kind_creature:
+		if ((byte)((s_creature_datum *)object)->mode == _creature_physics_walking)
+		{
+			return (bool)!(((s_creature_datum *)object)->flags.low & k_creature_contact_airborne_flag);
+		}
+		return true;
+	default:
+		return true;
+	}
+}
+
+// Tells whether pathfinding can use the root object's ground contact.
+// A root biped qualifies if it has a ground surface or checked for one this tick.
+// A root creature qualifies unless it is walking and airborne. Other roots never qualify.
+// @retail 0x26bf10
+bool path_can_use_ground_contact(long object_index)
+{
+	bool root_check_outcome = false;
+	long root = NONE;
+
+	while (object_index != NONE)
+	{
+		root = object_index;
+		object_index = OBJECT_DATUM_AT(object_index)->parent_index;
+	}
+
+	s_object_common_datum *object = OBJECT_DATUM_AT(root);
+	long type = object->signed_object_type;
+
+	switch (type)
+	{
+	case _object_kind_biped:
+		if (((s_biped_record *)object)->ground_surface_index != NONE ||
+			((s_biped_record *)object)->ground_probe_time == g_game_time_globals->game_time)
+			root_check_outcome = true;
+		break;
+	case _object_kind_creature:
+		if ((byte)((s_creature_datum *)object)->mode == _creature_physics_walking)
+			root_check_outcome = (bool)!(((s_creature_datum *)object)->flags.low & k_creature_contact_airborne_flag);
+		else
+			root_check_outcome = true;
+		break;
+	default:
+		return false;
+	}
+	return root_check_outcome;
 }

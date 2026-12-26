@@ -600,3 +600,21 @@ failure:
 		}
 	}
 }
+
+s_record_pool *g_ai_dynamic_firing_points;
+
+// Clears the owner of each dynamic firing point set that belonged to the deleted object.
+// @retail 0x26e370
+void dynamic_firing_points_on_object_deleted(long object_index)
+{
+	s_record_pool_iterator iterator;
+	s_dynamic_firing_set *reference;
+
+	iterator.data = g_ai_dynamic_firing_points;
+	iterator.index = NONE;
+	while ((reference = (s_dynamic_firing_set *)data_iterator_next_inlined(&iterator)) != NULL)
+	{
+		if (reference->owner == object_index)
+			reference->owner = NONE;
+	}
+}

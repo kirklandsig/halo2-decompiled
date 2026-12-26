@@ -14,7 +14,7 @@
 #include "character_tag_accessors.h"
 #include "ai_clumps.h"
 #include "actor_props.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "actor_behavior_choice.h"
 #include "ai.h"
 #include "actor_behavior_command_script.h"
 

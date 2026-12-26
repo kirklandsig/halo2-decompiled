@@ -78,7 +78,7 @@ enum
 };
 enum { k_random_unit_vector_count = 1026 };
 
-/* One bit per behavior type, as in s_flag_bits (aim_assist_and_behavior_choice.h). */
+/* One bit per behavior type, as in s_flag_bits (aim_assist.h). */
 enum { k_actor_behavior_mask_words = 5 };
 
 /* The four edges of the HUD light up to show where damage came from. */

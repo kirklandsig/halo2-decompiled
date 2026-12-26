@@ -4,28 +4,23 @@
    point that an actor aims from. */
 
 #include "base_definitions.h"
-#include "actor_datum.h"
 #include "globals.h"
 #include "real_math_types.h"
 #include "slot_handler.h"
 #include "havok_components.h"
-#include "unit_record.h"
 #include "object_transforms.h"
 #include "vector_products.h"
 #include <math.h>
 #include "character_animation_tracking.h"
 #include "character_motion_input.h"
 #include "vector_magnitudes.h"
-#include "weapons.h"
-#include "unit_eye_position.h"
 
 enum
 {
 	k_character_root_rigid_body_index = 0,
 	_movement_direction_idle = 1,
 	_movement_direction_up = 0xa,
-	_movement_direction_down = 0xb,
-	k_weapon_primary_barrel_index = 0
+	_movement_direction_down = 0xb
 };
 
 #define k_animation_exit_speed_threshold 1.0f
@@ -252,39 +247,4 @@ void character_physics_track_animation_motion(s_tracked_point *tracked,
 	}
 	tracked->velocity = state->target_velocity_vector;
 	tracked->animation_id = state->animation_id;
-}
-
-/* gets the muzzle of the weapon that the unit uses; false without a weapon */
-PRIVATE inline bool actor_weapon_position(long unit_index, point3f *position)
-{
-	s_unit_record *unit = (s_unit_record *)object_get(unit_index);
-	short slot = unit->current_weapon_index;
-	bool result = false;
-
-	if (slot != NONE)
-	{
-		long weapon_index = unit->weapon_object_indices[slot];
-		if (weapon_index != NONE)
-			result = weapon_barrel_get_position(weapon_index, k_weapon_primary_barrel_index, position);
-	}
-	return result;
-}
-
-/* Finds the point an actor aims from. With weapon_holder_index set, uses the weapon holder's muzzle
-   or, failing that, the unit's eyes. Otherwise uses the unit's own muzzle or its head position last
-   recorded by the actor. */
-// @retail 0x1fc710
-void actor_get_aim_origin(long actor_index, point3f *position)
-{
-	s_actor_view *actor = actor_get(actor_index);
-
-	if (actor->weapon_holder_index != NONE)
-	{
-		if (!actor_weapon_position(actor->weapon_holder_index, position))
-			unit_get_eye_position(actor->unit_index, position);
-	}
-	else if (!actor_weapon_position(actor->unit_index, position))
-	{
-		*position = actor->head_position;
-	}
 }

@@ -46,7 +46,7 @@
 #include "squad_management.h"
 #include "actor_behavior_command_script.h"
 #include "actor_behavior.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "actor_behavior_choice.h"
 #include "unit_spoken_lines.h"
 #include "actor_styles.h"
 #include "game_allegiances.h"

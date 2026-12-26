@@ -37,4 +37,8 @@ void __fastcall actor_update_movement_aim(long actor_index);
    peeking from cover may leave its pose to follow the target. */
 void __fastcall actor_update_looking(long actor_index);
 
+/* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
+   Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */
+void __fastcall actor_get_aim_origin(long actor_index, point3f *position);
+
 #endif

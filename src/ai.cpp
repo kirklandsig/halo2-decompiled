@@ -45,7 +45,7 @@
 #include "command_scripts.h"
 #include "vocalization_queue.h"
 #include "ai_direction_tables.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "actor_behavior_choice.h"
 #include "flock_cleanup.h"
 #include "unit_requests.h"
 #include "havok_memory_pools.h"

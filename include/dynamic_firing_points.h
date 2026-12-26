@@ -101,4 +101,7 @@ short __stdcall dynamic_firing_points_collect_markers(
    More than five seconds of failed attachment tests, or entering a vehicle, clears the owner. */
 void __stdcall dynamic_firing_points_update_actor(long actor_index);
 
+/* Clears the deleted object from the sets of dynamic firing points it owned. */
+void __fastcall dynamic_firing_points_on_object_deleted(long object_index);
+
 #endif

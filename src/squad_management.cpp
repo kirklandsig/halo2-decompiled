@@ -16,7 +16,7 @@
 #include "slot_handler.h"
 #include "globals.h"
 #include "squads.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "actor_behavior_choice.h"
 #include <math.h>
 #include <string.h>
 #include "object_iterator.h"

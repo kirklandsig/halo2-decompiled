@@ -23,7 +23,7 @@
 #include "havok_component_main_body.h"
 #include "biped_airborne.h"
 #include "weapons.h"
-#include "aim_assist_and_behavior_choice.h"
+#include "aim_assist.h"
 #include "player_input_lifecycle.h"
 #include "game_loop.h"
 #include "value_limits.h"

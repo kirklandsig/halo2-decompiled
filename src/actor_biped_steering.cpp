@@ -49,7 +49,6 @@
 #include "view_projection_and_weather.h"
 #include "game_time_conversion.h"
 #include "ai_path_locations.h"
-#include "ai_clump_iterators.h"
 #include "vocalization_selection.h"
 #include "unit_facing_axes.h"
 #include "actor_movement_goals.h"

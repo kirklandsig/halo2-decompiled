@@ -1,5 +1,4 @@
-/* When an animation moves a character, physics tracks its position and corrects the velocity each tick.
-   Actors also use the weapon or head position to aim. */
+/* When an animation moves a character, physics tracks its position and corrects the velocity each tick. */
 
 #ifndef CHARACTER_ANIMATION_TRACKING_H
 #define CHARACTER_ANIMATION_TRACKING_H
@@ -31,9 +30,5 @@ void __fastcall character_physics_choose_vertical_direction(
    requests the end of tracking. A pending offset sets the move's placement once. */
 void __fastcall character_physics_track_animation_motion(
 	s_tracked_point *tracked, s_biped_physics_move *output, s_character_physics_motion_input const *state);
-
-/* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
-   Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */
-void __fastcall actor_get_aim_origin(long actor_index, point3f *position);
 
 #endif

@@ -690,8 +690,9 @@ friends_and_clan_lists.cpp
 user_interface_allocator.cpp
 ui_heap_setup.cpp
 ui_heap_release_block.cpp
-sequence_window_and_falloff.cpp
-aim_assist_and_behavior_choice.cpp
+sequence_window.cpp
+aim_assist.cpp
+actor_behavior_choice.cpp
 actor_behavior_evasion.cpp
 actor_dive_direction.cpp
 actor_behavior_dive_trigger.cpp
@@ -713,7 +714,8 @@ actor_behavior_track_target.cpp
 actor_behavior_immediate_finish.cpp
 actor_behavior_patrol.cpp
 actor_behavior_postcombat.cpp
-actor_behavior_search_and_retreat.cpp
+actor_behavior_joint_search.cpp
+actor_behavior_retreat_triggers.cpp
 actor_behavior_retreat_group.cpp
 actor_behavior_target_search.cpp
 actor_behavior_share_sightings.cpp
