@@ -805,6 +805,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 		switch (datum->item)
 		{
 		case _campaign_option_resume:
+			// Resume ignores extra presses while it reads the save.
 			if (!reading)
 			{
 				long profile = player_slot_get_single_profile_index();
@@ -827,6 +828,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			return;
 		case _campaign_option_choose_level:
 		case _campaign_option_first_campaign:
+			// Solo level selection requires exactly one signed-in player.
 			if (player_slot_get_single_signed_in_slot() == NONE)
 			{
 				goto animate;
@@ -843,6 +845,7 @@ void c_campaign_options_list::handle_item(s_controller_reference **controller, l
 			goto animate;
 		case _campaign_option_play_together:
 		case _campaign_option_first_campaign_together:
+			// Cooperative play starts at the sign-in screen.
 			screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0,
 				(word)(1 << (*controller)->controller_index), _window_channel_menu, k_window_channel_shared_window,
 				(long)signin_screen_load_campaign);
@@ -2167,6 +2170,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	unsigned __int64 *xuid;
 
 	this->mode = mode;
+	// The cache can report that the player has no clan.
 	window_manager_get_target_player((s_target_player_selection *)&scratch.target);
 	xuid = feedback_target_xuid(&scratch.target);
 	if (clan_name_cache_find_team(&g_online_clan_name_cache, 0, (const XUID *)xuid, scratch.buffer, &scratch.clan) &&
@@ -2180,6 +2184,7 @@ c_feedback_list::c_feedback_list(word user_flags, long mode) :
 	}
 	data = user_interface_data_new("feedback list", k_feedback_kind_count, sizeof(s_list_item_datum));
 	record_pool_activate(data);
+	// Only the player feedback list offers praise.
 	if (this->mode == _feedback_mode_player)
 	{
 		list_item_add(this, _feedback_good_attitude);
@@ -2551,6 +2556,7 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 {
 	switch (event->param)
 	{
+	// B and Back cancel the whole passcode.
 	case _gamepad_button_b:
 	case _gamepad_button_back:
 		start_animation(_widget_animation_close);
@@ -2590,12 +2596,14 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 
 			if (button != k_not_a_passcode_button)
 			{
+				// The indicator hides which button the player pressed.
 				if (bitmaps[entered_count])
 				{
 					bitmap_widget_set_frame((c_ui_image *)bitmaps[entered_count], 1);
 				}
 				entered_buttons[entered_count] = online_passcode_from_button(button);
 				entered_count++;
+				// The controller that finishes the code supplies the profile.
 				if (entered_count == k_passcode_length)
 				{
 					long player = event->controller_index;
@@ -3113,7 +3121,7 @@ public:
 	bool includes_hoppers;
 	bool includes_saved_files;
 	bool includes_create_item;
-	long unknown_2e24c;
+	long unknown_2e24c; // The constructor sets this to NONE and nothing reads it.
 	c_list_item_handler handler;
 };
 
@@ -3165,6 +3173,7 @@ void c_playlist_saved_game_file_list::fill()
 {
 	long i;
 
+	// Clearing the indices prevents matches against stale playlist names.
 	record_pool_release_all(data);
 	for (i = 0; i < k_listed_playlist_count; i++)
 	{
@@ -3187,6 +3196,7 @@ void c_playlist_saved_game_file_list::fill()
 			{
 				byte block[k_matchmaking_hopper_map_block_size];
 
+				// The list skips hoppers whose map data cannot be read.
 				if (matchmaking_hopper_read_map_block(i, (s_matchmaking_hopper_map_block *)block))
 				{
 					long datum = record_pool_allocate(data);
@@ -3203,6 +3213,7 @@ void c_playlist_saved_game_file_list::fill()
 			}
 		}
 	}
+	// Saved rows keep file indices for later name lookups.
 	if (includes_saved_files)
 	{
 		long files[k_maximum_saved_playlists];
@@ -4100,6 +4111,7 @@ void c_mp_controller_settings_game_list::handle_item(s_controller_reference **co
 		long window;
 		long channel;
 
+		// The setting opens in the pause menu's window.
 		parameters.unused0c = 0;
 		window = get_screen_window_slot();
 		channel = get_screen_channel();
@@ -4126,6 +4138,7 @@ void c_mp_controller_settings_game_list::handle_item(s_controller_reference **co
 			parameters.load = vibration_settings_screen_load_in_game;
 			break;
 		}
+		// Each setting starts with a fresh copy of the player's profile.
 		if (parameters.load)
 		{
 			s_player_profile profile;
@@ -4819,6 +4832,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 		switch (datum->item)
 		{
 		case _friends_option_add_friend:
+			// A new friend request starts with no player selected.
 			if (name)
 			{
 				window_manager_set_target_player(0, _target_player_clan_forget);
@@ -4835,6 +4849,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			parameters.unused0c = 0;
 			if (source && source->actual_count > 0)
 			{
+				// A full or closed squad rules out invitations.
 				if (!online_squad_can_form((*controller)->controller_index))
 				{
 					break;
@@ -4915,6 +4930,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 						break;
 					}
 					member = (s_friend *)iterator.item;
+					// Ordinary messages can include offline friends and squad members.
 					if (member->xuid.qwUserID && !(member->status_flags & k_friend_open_request_flags))
 					{
 						XUID *recipient = &((XUID *)recipient_buffer)[count];
@@ -4947,6 +4963,7 @@ void c_friends_options_list::handle_item(s_controller_reference **controller, lo
 			}
 			break;
 		}
+		// Voice and visibility use the same screens as profile editing.
 		case _friends_option_voice_output:
 		{
 			s_screen_parameters screen_parameters;
