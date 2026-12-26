@@ -1,3 +1,4 @@
+"""Pytest checks MSVC symbol names, function extents and fixups using an in-memory linker map."""
 from linkmap import LinkMap, plain_name
 
 MAP = """ test
@@ -37,6 +38,7 @@ def test_symbols_and_static():
 
 def test_fixups_each_line_starts_absolute_then_deltas():
     m = LinkMap(MAP)
+    # The second line restarts at RVA 0x2000. Its signed delta fffffff0 subtracts 16.
     assert m.rel_fixups == {0x401017, 0x4010bb, 0x4010e5, 0x402000, 0x401ff0}
 
 
@@ -61,7 +63,8 @@ def test_plain_name():
 
 
 def test_plain_name_of_a_this_adjustor_thunk_is_its_members_with_the_offset():
-    # VC7.1 gives the thunk its member's name with the access code W (public), O or G and the offset
+    # After the member name, VC7.1 encodes access and then the adjustment to this.
+    # G/H mean private, O/P protected and W/X public.
     assert plain_name('??_Ec_object@@W7AEPAXI@Z') == "c_object::`deleting destructor'`adjustor{0x8}'"
     assert plain_name('?f@c_havok_game_filter_view@@WM@AEPAV1@K@Z') == "c_havok_game_filter_view::f`adjustor{0xc}'"
     assert plain_name('?f@c@@GBA@AEXXZ') == "c::f`adjustor{0x10}'"

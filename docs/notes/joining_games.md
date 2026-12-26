@@ -3,10 +3,13 @@
 Read `message_join_request_encode` alongside `message_join_request_decode`. Fields travel in a
 different order from the one in memory.
 
-The three nonces identify the destination session, the particular request and the joining party.
-The second nonce lets a retry or cancellation identify the same request. For a reservation, the
-field called `secure_address` can hold a timeout in milliseconds. When the presence bit reads
-zero, the decoder leaves the old address value in place.
+The header starts with `version`, followed by three 64-bit fields. `session_id` identifies the
+destination session, `nonce` identifies the request across retries and cancellation, and
+`party_session_id` identifies the joining party. The 288-bit `member_identity` identifies
+the joining machine.
+
+The bit `reserves_places` indicates whether a reservation timeout follows. If the bit is
+clear, the decoder leaves `reservation_timeout` unchanged. The timeout is in milliseconds.
 
 | Part | Bits in transmission order |
 | --- | --- |
@@ -16,12 +19,15 @@ zero, the decoder leaves the old address value in place.
 | Secure address | 1 presence bit, then 32 if present |
 | Join type | 2 |
 
-The record holds 16 players. The decoder uses the count as read.
+The record holds 16 players. The decoder uses the count as read. Each player sends an XUID,
+a level and a rating. The encoder adds one to the level and rating so zero represents `NONE`.
 
-The added one lets zero stand for `NONE`. Only type 2 continues. Average, maximum and minimum
-level take seven bits each. The four 32-bit fields follow in the order `address0`, `address1`,
-`address3`, `address2`. A presence bit precedes an optional 96-bit identifier. Absence clears
-`xnaddr` for type 2. Other types leave it untouched.
+Only matchmaking requests (type 2) carry more fields. Average, maximum and minimum level
+take seven bits each. The four 32-bit fields follow in this order: `host_downstream_bandwidth`,
+`host_upstream_bandwidth`, `median_round_trip_time`, `search_time`.
+
+A presence bit precedes the optional 96-bit `common_group_id`. For type 2 the decoder clears
+that field if the bit is zero. Other join types leave it untouched.
 
 ## Host election
 

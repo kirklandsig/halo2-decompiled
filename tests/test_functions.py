@@ -1,3 +1,11 @@
+"""Test how functions.discover finds function boundaries in x86 code.
+
+Run pytest tests/test_functions.py. Most tests use synthetic instructions.
+The retail check uses RETAIL_XBE or orig/default.xbe and skips if absent.
+
+Function ends are exclusive. Each jump table is recorded as
+(address, bytes per entry, entry count).
+"""
 from dataclasses import dataclass
 
 import pytest
@@ -9,7 +17,7 @@ from xbe import Section, Xbe
 
 @dataclass
 class FakeImage:
-    """A one-section image: code at 0x1000, optional data section."""
+    """An XBE stand-in with .text at 0x1000 and optional .data at 0x8000."""
     code: bytes
     data: bytes = b''
     entry: int = 0x1000
@@ -28,6 +36,7 @@ class FakeImage:
 
 
 def pad(code, to):
+    """Append int3 bytes until the code is at least `to` bytes long."""
     return code + b'\xcc' * (to - len(code))
 
 
@@ -47,7 +56,7 @@ def test_jump_table_bounded_by_cmp():
         'ff24851c100000'  # 1005 jmp [eax*4 + 0x101c]
         'b801000000c3'    # 100c case 0
         'b802000000c3'    # 1012 case 1
-        '33c0c3'          # 1018 default
+        '33c0c3'          # 1018 case 2 and default
         '90'              # 101b alignment
         '0c100000' '12100000' '18100000')  # 101c table, 3 entries
     found = discover(FakeImage(code))
@@ -57,8 +66,8 @@ def test_jump_table_bounded_by_cmp():
 
 
 def test_switch_without_bound_check_keeps_its_labels_and_table():
-    # a switch over every value of its index has no bound check; its case
-    # labels and its table are the function's, not functions of their own
+    # Without a bound check, discovery must infer the table length from
+    # its entries and keep the case labels and table in this function.
     code = bytes.fromhex(
         '8b442404'                 # 1000 mov eax, [esp + 4]
         'ff248520100000'           # 1004 jmp [eax*4 + 0x1020]
@@ -76,10 +85,10 @@ def test_switch_without_bound_check_keeps_its_labels_and_table():
 
 
 def test_two_level_switch_keeps_its_labels_and_both_tables():
-    # MSVC's two-level switch: a byte index table right after the label table.
-    # As in retail 0x6e1e0 there is no bound check and an index the code never
-    # takes has a null label; the lowest case value (2) is folded into the
-    # index table's displacement.
+    # As in retail 0x6e1e0, MSVC emits two tables and no bound check.
+    # The first case value is 2, so eax + 0x102a reads the first index
+    # at 0x102c. Each byte selects a label at 0x1020. Value 6 selects
+    # the null label and is unreachable.
     code = bytes.fromhex(
         '8b442404'                 # 1000 mov eax, [esp + 4]
         '0fb6882a100000'           # 1004 movzx ecx, byte ptr [eax + 0x102a]
@@ -98,8 +107,8 @@ def test_two_level_switch_keeps_its_labels_and_both_tables():
 
 
 def test_compare_that_does_not_feed_ja_is_not_a_bound_check():
-    # retail 0xe7280: a cmp before the switch sets a flag for setg; its 1 + 1
-    # would cut the three-entry table short
+    # As in retail 0xe7280, setg consumes the flags from cmp.
+    # Treating 1 as the highest case value would give two entries instead of three.
     code = bytes.fromhex(
         '8b442404'                 # 1000 mov eax, [esp + 4]
         '83f801'                   # 1004 cmp eax, 1
@@ -140,7 +149,8 @@ def test_gap_after_packed_functions_becomes_a_function():
 
 
 def test_end_clamped_at_next_start():
-    # 0x1000: call 0x1010 (no return, no ret) falls into 0x1005: xor eax, eax ; ret
+    # The callee at 0x1010 returns. The caller has no ret of its own,
+    # so its trace runs into the seeded function at 0x1005.
     code = pad(bytes.fromhex('e80b000000') + bytes.fromhex('33c0c3'), 0x10) + bytes.fromhex('c3')
     found = discover(FakeImage(code), seeds=[0x1005, 0x1010])
     assert found[0x1000].end == 0x1005 and found[0x1000].calls == {0x1010}
@@ -169,8 +179,8 @@ def test_clamp_drops_calls_tail_jumps_and_tables_past_the_cut():
 
 
 def test_weak_start_inside_strong_function_is_dropped():
-    # 0x1000 (the entry) is 0x20 bytes of nops and a ret; .data points at 0x1010,
-    # a 16-aligned address strictly inside it
+    # The entry contains 31 nops and a ret. The pointer in .data suggests
+    # a second start at 0x1010, a 16-byte boundary inside the nops.
     code = bytes.fromhex('90' * 0x1f + 'c3')
     found = discover(FakeImage(code, data=(0x1010).to_bytes(4, 'little')))
     assert list(found) == [0x1000]
@@ -186,8 +196,8 @@ def test_weak_start_at_padding_is_not_a_function():
 
 
 def test_weak_start_inside_an_earlier_weak_function_is_dropped():
-    # the entry is a lone ret; two weak pointers: 0x1010 (a 0x20-byte inc run, then ret)
-    # and 0x1020 strictly inside it
+    # Both pointers in .data suggest function starts. The first points to
+    # 31 inc instructions and a ret at 0x1010. The second points inside that run.
     code = pad(bytes.fromhex('c3'), 0x10) + bytes.fromhex('40' * 0x1f + 'c3')
     data = (0x1010).to_bytes(4, 'little') + (0x1020).to_bytes(4, 'little')
     found = discover(FakeImage(code, data=data))
@@ -231,10 +241,10 @@ def test_jump_back_after_an_instruction_ending_in_0xcc_stays_inside():
         '55'                # 1000 push ebp
         '8bec'              # 1001 mov ebp, esp
         'f30f1145cc'        # 1003 movss [ebp - 0x34], xmm0
-        '40'                # 1008 inc eax (the loop head)
+        '40'                # 1008 inc eax
         '83f805'            # 1009 cmp eax, 5
         '7d05'              # 100c jge 1013
-        'e9f4ffffff'        # 100e jmp 1008
+        'e9f4ffffff'        # 100e jmp 1007 (the last byte of movss)
         '5d'                # 1013 pop ebp
         'c3')               # 1014 ret
     found = discover(FakeImage(code))
@@ -261,7 +271,8 @@ def test_jump_to_a_frame_set_up_is_a_tail_call():
 
 
 def test_weak_start_inside_an_instruction_of_a_gap_function_is_dropped():
-    # retail 0x232400: data points at the last byte of a ret 4 of a function only the gaps find
+    # In retail, 0x232400 points into a ret 4. Here 0x1010 points into
+    # a mov. Scanning the gap after the entry reveals the whole instruction.
     code = bytes.fromhex(
         'c3'                # 1000 the entry: ret
         + '40' * 13 +       # 1001 inc eax ... (a function nothing references)
@@ -273,8 +284,9 @@ def test_weak_start_inside_an_instruction_of_a_gap_function_is_dropped():
 
 
 def test_pointer_passed_where_a_known_function_is_passed_is_a_function():
-    # retail 0x236973: pushed as the same argument of the same callee as a known function,
-    # with no padding or alignment before it
+    # As at retail 0x236973, the callback has no padding or alignment.
+    # Both calls pass their first argument to 0x1040. The known callback
+    # at 0x1030 identifies 0x1036 as another callback in that argument slot.
     code = pad(bytes.fromhex(
         '6830100000'        # 1000 push 0x1030
         'e836000000'        # 1005 call 0x1040
@@ -292,7 +304,9 @@ def test_pointer_passed_where_a_known_function_is_passed_is_a_function():
 
 
 def test_code_a_followed_jump_reaches_past_the_next_start_is_a_function():
-    # retail 0x238acf: a dispatcher jumps to a function past another, which clamping cuts it from
+    # Like the retail dispatcher that jumps to 0x238acf, the entry jumps
+    # over another function. Cutting the entry at 0x1010 leaves the jump
+    # target at 0x1015 for a second scan of the gaps.
     code = bytes.fromhex(
         '85c0'              # 1000 test eax, eax
         '7405'              # 1002 je 1009

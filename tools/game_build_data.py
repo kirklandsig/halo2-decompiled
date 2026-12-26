@@ -22,7 +22,12 @@ class PointerResult(NamedTuple):
 
 
 def compare_global(ours, theirs, pointers):
-    """Compare equal-length buffers, keeping named placement independent of the content check."""
+    """Return the starting-value verdict and the number of unequal non-pointer bytes.
+
+    pointers maps byte offsets to PointerResults. Skip four bytes per pointer.
+    A wrong named target makes the global differ. A content match alone
+    cannot establish that the pointer reaches the right object.
+    """
     masked = {i for offset in pointers for i in range(offset, offset + 4)}
     differences = sum(a != b for i, (a, b) in enumerate(zip(ours, theirs, strict=True)) if i not in masked)
     if differences or PointerResult('name', 'wrong') in pointers.values():
@@ -33,6 +38,7 @@ def compare_global(ours, theirs, pointers):
 
 
 def pointer_counts(pointers):
+    """Return verdict counts by name and by content, plus details for all but correct named pointers."""
     named, by_content = Counter(), Counter()
     details = []
     for offset, p in pointers.items():
@@ -51,8 +57,12 @@ def section_bytes_left(image, address):
 
 
 class GameData:
-    """The linked data symbols and the retail starts that bound objects and identify pointer targets.
-    names: the addresses of the named globals (global_names.read_globals)."""
+    """Match symbols in the linked image and its map to addresses in the retail XBE.
+
+    functions holds retail function starts from the inventory. markers gives
+    the source names and retail addresses from build.marked_sources().
+    names maps global names to retail addresses from read_globals().
+    """
 
     def __init__(self, image, linkmap, retail, functions, markers, names):
         self.image, self.linkmap, self.retail = image, linkmap, retail
@@ -86,7 +96,12 @@ class GameData:
         return self.boundaries[i] - address if i < len(self.boundaries) else None
 
     def vtable(self, symbol, offset, expected):
-        """Compare relocated slots by function identity, including folded function aliases."""
+        """Compare consecutive relocated slots against the retail table at expected - offset.
+
+        A slot can match any function the linker folded into the same body.
+        A slot with no known retail address leaves the table unverified
+        unless another slot proves it wrong.
+        """
         start, end = self.linkmap.extent(symbol)
         size = 0
         while start + size + 4 <= end and start + size in self.image.fixups:
@@ -96,7 +111,7 @@ class GameData:
         if offset >= size or min(available, section_bytes_left(self.image, start)) < size:
             return PointerResult('unknown', 'unverified')
         ours, theirs = self.image.read(start, size), self.retail.read(base, size)
-        placed = True
+        all_slots_resolved = True
         for pos in range(0, size, 4):
             target = int.from_bytes(ours[pos:pos + 4], 'little')
             value = int.from_bytes(theirs[pos:pos + 4], 'little')
@@ -105,8 +120,8 @@ class GameData:
             if candidates and value not in candidates:
                 return PointerResult('vtable', 'wrong')
             if not candidates:
-                placed = False
-        if not placed:
+                all_slots_resolved = False
+        if not all_slots_resolved:
             return PointerResult('vtable', 'unverified')
         # Adjacent retail tables can run together. Record the next word separately from the slots compared.
         if available >= size + 4 and int.from_bytes(self.retail.read(base + size, 4), 'little') in self.functions:
@@ -140,6 +155,11 @@ class GameData:
         return PointerResult('unknown', 'unverified')
 
     def compare(self, address, symbol):
+        """Compare the linked symbol with the global at retail address.
+
+        Return the verdict, bytes examined, unequal non-pointer bytes and
+        pointer results keyed by byte offset within the global.
+        """
         start, end = self.linkmap.extent(symbol)
         available = min(section_bytes_left(self.image, start), section_bytes_left(self.retail, address))
         if not available:
@@ -162,6 +182,11 @@ class GameData:
         return kind, size, differences, pointers
 
     def write_report(self, path):
+        """Write every linked copy to the TSV and return the summary.
+
+        Only the first non-reference copy at each retail address contributes
+        to the comparison totals. References count as skipped.
+        """
         counts, sizes, all_pointers, content = Counter(), Counter(), Counter(), Counter()
         wrong_globals, content_wrong = set(), set()
         extra_copies = 0

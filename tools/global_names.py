@@ -1,6 +1,7 @@
-"""Resolve retail addresses of globals for the checker and port linker.
+"""Resolve retail addresses for the checker, game build and source audits.
 
-read_globals reads config/globals.csv. global_address also recognizes g_<hex>.
+Pass the table from read_globals() to global_address(name, table).
+If the name is absent, try g_ followed by five to eight lowercase hex digits.
 """
 import csv
 import os

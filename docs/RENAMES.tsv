@@ -31408,7 +31408,7 @@ field	s_local_camera.index	cluster_index
 field	s_local_camera.unknown24	up
 field	s_local_camera.unknown3c	velocity
 field	s_light_definition_defaults.values58	primary_colors_and_intensities
-field	s_light_definition_defaults.indices90	lens_flare_reference
+field	s_light_definition_defaults.indices90	flare_reference
 field	s_light_definition_defaults.indices9c	beam_reference
 field	s_cache_map_fields.unknown04[4]	last_used
 field	s_cache_map_fields.unknown1c[20]	dependencies_required

@@ -1,9 +1,9 @@
 # Sound scenery
 
 `sound_emitter_create` sets the shadowless mask `0x10000` and returns true.
-`sound_emitter_place` copies seven words of `sound_overrides` in order. They start at `0x34` in
-the placement and `0x12c` in the object. They fill the ends of the two records, of sizes `0x50`
-and `0x148`.
+`sound_emitter_place` copies the seven 32-bit values of `sound_overrides` in order.
+They occupy the last `0x1c` bytes of each record, starting at `0x34` in the `0x50`-byte
+placement and `0x12c` in the `0x148`-byte object.
 
 `object_looping_sound_get_location` reads these properties for sound scenery when the loop
 lacks explicit control. It always copies distance mode and height.

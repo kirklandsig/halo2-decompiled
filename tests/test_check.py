@@ -1,3 +1,8 @@
+"""Test tools/check.py with synthetic machine code, linker maps and builds.
+
+Run pytest tests/test_check.py from the repository root. Tests that check
+address targets also read config/globals.csv.
+"""
 import json
 import os
 
@@ -14,6 +19,8 @@ from xbe import Section
 
 
 def test_compare_masks_only_listed_fields():
+    # Both functions start at 0x401000 for this comparison. The four-byte
+    # address between the mov opcode and the ret starts at 0x401001.
     ours = bytes.fromhex('a1' '00204000' 'c3')
     theirs = bytes.fromhex('a1' '88e75500' 'c3')
     assert compare(ours, theirs, masked_offsets(0x401000, 6, {0x401001})) is None
@@ -32,6 +39,12 @@ def test_relative_fields_must_leave_in_retail():
 
 
 def run(full, start, theirs, theirs_va=0x1000, absolute=(), relative=()):
+    """Compare our bytes at start with retail's bytes at theirs_va.
+
+    absolute and relative list field addresses in our image. LO and HI
+    bound the retail address range. Return the status, first differing
+    byte offset or None, listing lines and length of our code.
+    """
     return check_function(full, start, theirs, theirs_va, set(absolute), set(relative), LO, HI)
 
 
@@ -52,6 +65,7 @@ def test_disjoint_field_is_ignored():
 
 
 def test_failed_relative_field_checked_even_when_bytes_equal():
+    # The opcodes match. Our jump leaves the function and retail's jumps back to its start.
     jump_self = bytes.fromhex('e9' 'fbffffff' 'c3')
     jump_out = bytes.fromhex('e9' '10000000' 'c3')
     status, first, _, _ = run(jump_out, 0x401000, jump_self, 0x1000, relative={0x401001})
@@ -70,14 +84,15 @@ def test_difference_score_counts_differing_instructions_and_length():
     differing = sum(1 for line in lines if line.startswith('  !!'))
     assert status == 'todo' and differing >= 1
     assert difference_score(status, lines, length, len(theirs)) == differing + 1
-    # one fewer differing instruction scores lower
-    same_length = bytes.fromhex('b8' '02000000' '90' 'c3')
-    status2, _, lines2, length2 = run(same_length, 0x401000, theirs)
+    # Match retail's mov but keep the extra nop so the one-byte length penalty stays the same.
+    matching_mov = bytes.fromhex('b8' '02000000' '90' 'c3')
+    status2, _, lines2, length2 = run(matching_mov, 0x401000, theirs)
     assert difference_score(status2, lines2, length2, len(theirs)) < difference_score(status, lines, length, len(theirs))
 
 
 def test_failed_field_counts_as_differing_instruction():
-    # two nops differ from retail; with the failed jmp that is three instructions
+    # The two nops already differ from retail, the limit for 'near'.
+    # A difference in the five-byte jmp puts the count over that limit.
     ours = bytes.fromhex('e9' '10000000' '90' '90' 'c3')
     theirs = bytes.fromhex('e9' 'fbffffff' '91' '91' 'c3')
     assert run(ours, 0x401000, theirs, relative={0x401001})[0] == 'todo'
@@ -91,6 +106,7 @@ def test_incomplete_disassembly_is_todo():
 
 
 def test_ours_longer_with_fill_compares_retail_length():
+    # The first cc is the jump displacement. Only the two bytes beyond retail's length are fill.
     assert run(bytes.fromhex('ebcc' 'cccc'), 0x401000, bytes.fromhex('ebcc'))[:2] == ('matched', None)
 
 
@@ -102,10 +118,11 @@ def test_field_beyond_retail_length_is_not_masked(opcode, fixups):
 
 
 def test_jump_table_entries_must_map_to_the_same_offsets():
-    # jmp [eax*4+table]; three case bodies (nop, nop, ret); table of three absolute entries
     def func(base, order):
+        """Build a jump table whose entries point to base plus each case offset in order."""
+        # The jmp [eax*4+table] holds the table address at +3. The cases start at +7, +8 and +9.
         body = bytes.fromhex('ff2485' + (base + 12).to_bytes(4, 'little').hex() + '90' '90' 'c3')
-        # code is 10 bytes (0..9), table at 12? pad two bytes so the table sits at offset 12
+        # Two nops put the three four-byte entries at +12, +16 and +20.
         return body + bytes.fromhex('9090') + b''.join((base + o).to_bytes(4, 'little') for o in order)
     ours = func(0x401000, (7, 8, 9))
     fields = {0x401000 + 12, 0x401000 + 16, 0x401000 + 20, 0x401000 + 3}
@@ -116,8 +133,9 @@ def test_jump_table_entries_must_map_to_the_same_offsets():
 
 
 def _differing_lines(lines):
-    """The differing lines of a listing, as (ours, retail) texts."""
-    return [tuple(side.strip() for side in line[5:].split('|')) for line in lines if line.startswith('  !!')]
+    """Return (ours, retail) text pairs after the listing's five-character '  !! ' prefix."""
+    return [tuple(side.strip() for side in line[5:].split('|'))
+            for line in lines if line.startswith('  !!')]
 
 
 def test_jump_table_entries_that_differ_only_by_layout_do_not_count():
@@ -211,6 +229,7 @@ def test_filtered_run_merges_into_the_report(tmp_path):
 
 
 def run_main(monkeypatch, *argv):
+    """Run check.py in this process with the given arguments. Let the test catch SystemExit."""
     monkeypatch.setattr(check.sys, 'argv', ['check.py', *argv])
     check.main()
 
@@ -238,7 +257,7 @@ class Built(Exception):
 
 @pytest.mark.parametrize('argv, jobs', [([], 1), (['--jobs', '1'], 1), (['--jobs', '6'], 6), (['0x1000', '--jobs', '3'], 3)])
 def test_the_full_check_compiles_as_many_sources_at_once_as_jobs_says(monkeypatch, argv, jobs):
-    """One at a time unless --jobs says otherwise; --fast keeps its own default (above)."""
+    """The full check defaults to one compiler job. The fast check defaults to two."""
     seen = []
 
     def fake_build(*args, **kwargs):
@@ -304,8 +323,11 @@ class Retail:
 
 @pytest.fixture
 def fake_tree(monkeypatch, tmp_path):
-    """A tree with no full build whose reduced image holds f1000 and f4000
-    as a lone ret, as retail has them; records what build.build was asked."""
+    """Return the temporary tree root and a dict that records the arguments to build.build.
+
+    There is no full build. Each function in the reduced image consists
+    of a single ret, just like its counterpart in Retail.
+    """
     (tmp_path / 'config').mkdir()
     (tmp_path / 'build').mkdir()
     for name in ('functions.csv', 'report.json'):
@@ -340,9 +362,10 @@ def test_fast_writes_only_its_own_report(fake_tree, capsys):
 
 
 def test_fast_builds_one_image_of_the_union_of_reduced_units(fake_tree):
-    """One reduced image for every function asked for: each one's source and
-    its callees' all the way down (a stub is a leaf); no callers. It is linked
-    as an .img, never an .exe, and reused when nothing changed."""
+    """Both requested functions share one reduced.img. Follow calls from
+    their sources down to the stubs. Exclude e.cpp, which only calls f1000.
+    Ask the build to reuse the image if its inputs are unchanged.
+    """
     root, asked = fake_tree
     check.fast_check({0x1000, 0x4000}, Retail(), jobs=3, root=str(root))
     assert asked['units'] == {'src/a.cpp', 'src/b.cpp', 'src/c.cpp', 'src/d.cpp', 'src/stubs/s.cpp'}
@@ -373,8 +396,10 @@ class FieldRetail(Retail):
 
 
 def test_fast_applies_the_address_field_rule(fake_tree, monkeypatch, capsys):
-    """mov eax, [g_4e0300]; ret matches retail's bytes, but retail reads
-    another address: the function is near, as in the full check."""
+    """The bytes match after masking the address. Our mov reads g_4e0300
+    and retail's reads g_4e0300 + 4, so the target check changes the
+    status from matched to near.
+    """
     root, _ = fake_tree
     monkeypatch.setattr(check, 'read_rows', lambda path: {va: dict(row, size='6' if va == 0x1000 else '1')
                                                           for va, row in ROWS.items()})
@@ -412,7 +437,10 @@ FIXUPS: 1001 5
 
 
 def test_loop_call_to_a_forwarder_is_a_difference_even_with_identical_displacement():
-    """The loop's global and its other calls relocate. Only the lookup goes to a forwarder."""
+    """Retail's lookup and our forwarder both lie 0x1000 bytes past the
+    start of walk. Calling the forwarder gives the same displacement as
+    retail's call but reaches the wrong function.
+    """
     linkmap = """ Preferred load address is 00400000
  0001:00000000 00001100H .text                   CODE
  0002:00000000 00000004H .data                   DATA
@@ -426,6 +454,11 @@ FIXUPS: 100a 9 9 fe5
 """
 
     def loop(base, field, advance, lookup, select):
+        """Encode walk at base with one global address and three call targets.
+
+        The calls start at offsets 9, 18 and 27. Each displacement starts
+        one byte later, so a wrong lookup first differs at offset 19.
+        """
         return (b'\xa1' + field.to_bytes(4, 'little') + bytes.fromhex('85 c0 74 17')  # guard / done
                 + call(base + 9, advance) + bytes.fromhex('85 c0 74 0e')             # exhausted / done
                 + call(base + 18, lookup) + bytes.fromhex('85 c0 74 ee')            # miss / advance
@@ -457,8 +490,11 @@ FIXUPS: 100a 9 9 fe5
 
 
 def caveat_images(callee_in_full=b'\x33\xc0\xc3'):
-    """target calls callee, then calls something left out (the image base),
-    then reads a global left out; the full build's callee is callee_in_full."""
+    """Return the reduced and full images. Both contain a call from target
+    to callee. In the reduced image an extra call and a global reference
+    point to the image base (0x400000), marking them as unresolved.
+    callee_in_full supplies the callee's bytes in the full image.
+    """
     ours = image(CAVEAT_MAP, {0x401000: call(0x401000, 0x401020) + call(0x401005, 0x400000)
                               + bytes.fromhex('a1') + (0x400000).to_bytes(4, 'little') + b'\xc3',
                               0x401020: b'\x31\xc0\xc3'}, fixups={0x40100b})
@@ -472,6 +508,7 @@ class FakeIdentity:
 
 
 def full_build(full, built, obj_dir):
+    """Wrap the full image with its link time and object directory for timestamp comparisons."""
     return reduced.FullBuild(full.linkmap, full.image, built, str(obj_dir))
 
 
@@ -484,9 +521,10 @@ def test_caveats_name_what_the_reduced_image_leaves_out(tmp_path):
 
 
 def test_caveats_compare_unchanged_code_with_the_last_full_build(tmp_path):
-    """The callee's object went into the full build unchanged, yet its code
-    there differs (xor eax, eax there, xor eax, eax spelled 31 c0 here); the
-    target's own code is compared too, and differs in length."""
+    """Both objects have modification time 1000, before the full link at 2000.
+    The target differs in length. The callee encodes xor eax, eax as 31 c0
+    in the reduced image and 33 c0 in the full image.
+    """
     for name in ('a.obj', 'b.obj'):
         (tmp_path / name).write_bytes(b'')
         os.utime(tmp_path / name, (1000, 1000))
@@ -497,9 +535,9 @@ def test_caveats_compare_unchanged_code_with_the_last_full_build(tmp_path):
         'it builds differently here than in the last full build of the same source; trust the full check for it',
         'its callee 0x2000 builds differently here than in the last full build (link-time code generation '
         'outside the reduced image); trust the full check for it']
-    # sources compiled after the full build (an edit) are not compared
+    # A link at 500 predates both objects, so only the unresolved references produce a caveat.
     assert check.fast_caveats(ours, target, full_build(full, 500, tmp_path), FakeIdentity()) == notes[:1]
-    # nor is code that is the same apart from address fields
+    # Give the callee identical bytes in both images. Only its caveat disappears.
     ours, full = caveat_images(callee_in_full=b'\x31\xc0\xc3')
     assert len(check.fast_caveats(ours, target, full_build(full, 2000, tmp_path), FakeIdentity())) == 2
 

@@ -89,6 +89,8 @@ def parse_args():
 
 
 def print_mutations(results):
+    """Print check_mutations results by decreasing failure count, then by name.
+    Each example pairs the first compiler error with the variant's changed lines."""
     for name, (made, failed, example) in sorted(results.items(), key=lambda r: (-r[1][1], r[0])):
         print(f'{name:28} {made:3} variants, {failed:3} do not compile'
               + (f': {example[0]}' if example else ''))
@@ -97,6 +99,8 @@ def print_mutations(results):
 
 
 def print_result(args, result):
+    """Summarize the search. With --fast, fast_best is the reduced-image
+    score of the variant that scored best in the full build."""
     rate = result.tries / result.seconds if result.seconds else 0
     if args.fast:
         print(f'{result.tries} tries in {result.seconds:.1f}s ({rate:.2f} tries/s); reduced image: best '
@@ -109,7 +113,8 @@ def print_result(args, result):
                   f'{s.repeats} repeats given their code\'s score, {s.failed} copies did not compile, {s.unkeyed} '
                   f'unkeyed; {s.audits} repeats audited, {s.hidden} hidden changes')
         if args.anneal:
-            scores = ', '.join(f'{"failed" if s == WORST else s}: {n}' for s, n in sorted((result.scores or {}).items()))
+            scores = ', '.join(f'{"failed" if score == WORST else score}: {count}'
+                               for score, count in sorted((result.scores or {}).items()))
             print(f'annealing: ended by {result.end}; {result.uphill} worse variants taken, {result.restarts} restarts; '
                   f'variants by reduced-image score: {scores}')
     else:
@@ -118,7 +123,9 @@ def print_result(args, result):
 
 
 def write_improvement(va, args, result):
-    # with --fast too, both scores come from full builds
+    """Print the diff for a strict improvement in the full build, even with --fast.
+    --write saves any such improvement. --write-only-match also requires a
+    score of zero and no unmatched decompiled callees."""
     if result.best < result.baseline:
         diff = ''.join(difflib.unified_diff(result.original.splitlines(True), result.text.splitlines(True),
                                             'a/src', 'b/src'))
@@ -142,11 +149,11 @@ def main():
     va = check.parse_addresses([args.address]).pop()
     context = tuple(check.parse_addresses(args.context))
     if args.check_mutations:
+        # Compile 64 copies at a time by default, as in batch.check_mutations.
         results = check_mutations(va, seed=args.seed, k=args.batch or 64)
         print_mutations(results)
         sys.exit(0)
-    # progress is watched while a run is in flight, so flush each line as it is
-    # printed: redirected output would otherwise arrive only when the run ends
+    # Make progress visible during the search even when stdout goes to a file.
     log = functools.partial(print, flush=True)
     if args.fast:
         result = run_fast(va, args.tries, args.seed, args.time_limit, jobs=args.jobs, depth=args.depth,

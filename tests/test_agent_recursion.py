@@ -1,8 +1,9 @@
-"""Retail differential execution of recursive shape-pair registration.
+"""Compare recursive shape-pair registration in the retail and compiled images.
 
-The recursion and type-name resolver execute normally. Only the diagnostic
-formatter is intercepted, recording its text/arguments and respecting its ABI.
-All tables, alternate graphs and handler values are synthetic.
+Pytest runs both images in Unicorn with the same synthetic dispatcher
+and handlers. The registration code and shape-name lookup run in full.
+A hook records the warning format and arguments and simulates the return
+from the formatter.
 """
 import random
 import struct
@@ -28,6 +29,7 @@ def address(symbols, name):
 
 
 def put(data, va, fmt, *values):
+    """Pack little-endian values into the heap copy at emulated address va."""
     struct.pack_into('<' + fmt, data, va - HEAP, *values)
 
 
@@ -36,6 +38,7 @@ def words(uc, va, count):
 
 
 def string(uc, va):
+    """Read a diagnostic string as bytes, requiring a NUL within 512 bytes."""
     result = bytearray()
     for i in range(512):
         value = uc.mem_read(va + i, 1)[0]
@@ -46,20 +49,34 @@ def string(uc, va):
 
 
 def inputs(seed, mode, alias):
+    """Return the initial heap and six arguments to havok_agent_table_install_pair.
+
+    mode selects ordinary pairs, alternate types or wildcards. A wildcard
+    (-1) covers types 1 through 31. alias puts the input handlers inside
+    the dispatcher's own handler tables.
+    """
     rng = random.Random(seed)
     data = bytearray(rng.randbytes(65536))
     types = [(0, 31), (2, 3), (2, 2), (31, 0), (6, 9), (1, 1)]
     if mode == 'wildcards':
         types = [(-1, 3), (2, -1), (-1, -1)]
     first, second = types[seed % len(types)]
+    # Each edge is (type, alternate). Registering type 2 also installs
+    # handlers for types 6 and 8, then for their dependents.
     edges = [(6, 2), (7, 6), (8, 2), (9, 3), (10, 9), (11, 8)] if mode == 'alternates' else []
     if edges and seed % 5 == 0:
         edges += [(6, 2)]  # Repeated registrations remain ordered, not deduplicated.
+    # alternate_types holds a pointer, a count and capacity for 16 entries.
+    # The high bit tells the dispatcher that someone else owns the storage.
     put(data, OBJECT + 0x4d90, 'III', EDGES, len(edges), 0x80000010)
     for i, edge in enumerate(edges):
         put(data, EDGES + i * 8, 'ii', *edge)
     diagnostic = seed % 2 if (first, second) != (-1, -1) else 0
+    # Seed has_installed_agents with a value the installer must replace
+    # with 1. The next byte enables warnings about less specific overrides.
     put(data, OBJECT + 0x4d8c, 'BB', 0x7f, diagnostic)
+    # Each of the 32 by 32 pair_records holds two registered types and a
+    # char level. Include values on both sides of the signed-byte limit.
     for a in range(32):
         for b in range(32):
             put(data, OBJECT + 0x418c + 3 * (a * 32 + b), 'BBB',
@@ -67,16 +84,21 @@ def inputs(seed, mode, alias):
                 [0, 1, 2, 127, 128, 255][(a + b + seed) % 6])
     handlers = HANDLERS
     if alias:
-        # The handler input overlaps destination table 1, so later loads must
-        # see any earlier stores to those same cells.
+        # Put the input in handler_tables[1], the penetration handlers.
+        # Later loads must see earlier stores to the same cells.
         handlers = OBJECT + 0x118c + 4 * (max(first, 1) * 32 + max(second, 1))
     put(data, handlers, '4I', *(rng.getrandbits(32) for _ in range(4)))
+    # The current pair selects the cells to write. The originally registered
+    # pair and the level go into the records. Pass -1 as a 32-bit stack word.
     args = [handlers, first & 0xffffffff, second & 0xffffffff,
             seed % 32, (seed * 3 + 7) % 32, [0, 1, 2, 126, 127, 128][seed % 6]]
     return data, args
 
 
 def execute(uc, entry, resolver, formatter, data, args):
+    """Run the installer at entry and return the final heap, the arguments
+    of every installation call in order, and the diagnostic trace.
+    """
     uc.mem_write(HEAP, bytes(data))
     uc.mem_write(STACK, b'\xcc' * 65536)
     sp = STACK + 0xe000
@@ -99,6 +121,9 @@ def execute(uc, entry, resolver, formatter, data, args):
 
     def format_message(machine, va, size, user):
         stack = machine.reg_read(UC_X86_REG_ESP)
+        # The four names describe the new pair followed by the old pair.
+        # The installer gives the formatter a limit of 1000 bytes in a
+        # 1024-byte local buffer.
         ret, buffer, capacity, fmt, a, b, c, d = words(machine, stack, 8)
         assert capacity == 1000
         assert STACK <= buffer < STACK + 65536 - 1024
@@ -118,6 +143,7 @@ def execute(uc, entry, resolver, formatter, data, args):
         for handle in handles:
             uc.hook_del(handle)
     assert uc.reg_read(UC_X86_REG_EIP) == STOP
+    # The member function pops the return address and six four-byte arguments.
     assert uc.reg_read(UC_X86_REG_ESP) == sp + 28
     assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
     return bytes(uc.mem_read(HEAP, 65536)), calls, trace

@@ -1,7 +1,8 @@
 """Compare the arguments of unmatched functions with their retail counterparts.
 
 Run python tools/matching/signature_scan.py [VA ...] after a full check.
-Prints differences in argument counts. --all includes register changes too.
+Prints differences in estimated argument counts. --all also shows differences
+in register names, their order of first use or the split between stack and registers.
 """
 import argparse
 import json
@@ -30,10 +31,10 @@ from linkmap import LinkMap
 from pe import Pe
 from xbe import FUNCTIONS_CSV, ROOT, Xbe
 
-# LTCG passes float arguments in XMM registers as readily as integer ones in
-# EAX/ECX/EDX, and callee-saved registers as well (0x1d0cf0 gets its component
-# in EBX). A push of a callee-saved register is its save, not a read of an
-# incoming value, so pushes are excluded for those three.
+# Link-time code generation (LTCG) can pass floats in XMM registers and
+# integers in EAX, ECX, EDX or even callee-saved registers. For example,
+# 0x1d0cf0 receives its component in EBX. Treat pushes of EBX, ESI and EDI
+# as register saves when looking for incoming arguments.
 DESCRIPTION = """Compares the calling signature of each unmatched decompiled function with"""
 
 REGISTERS = (X86_REG_EAX, X86_REG_ECX, X86_REG_EDX,
@@ -93,8 +94,11 @@ def _reads_and_writes(insn, first=False):
 
 
 def signature(md, data, base):
-    """(stack bytes the first ret pops, base registers read before written
-    anywhere in the body) of the machine code data, addressed at base."""
+    """Return (stack argument bytes, tuple of possible argument registers).
+    Disassemble data at base with Capstone detail enabled. Scan in instruction
+    order up to the first ret, ignoring calls. Record each watched register
+    read before its first write. The stack count is the ret immediate, or
+    zero if there is no immediate or no ret."""
     ret = 0
     names = []
     written = set()
@@ -106,17 +110,16 @@ def signature(md, data, base):
                     names.append(md.reg_name(r))
             written.update(writes)
         if insn.mnemonic == 'ret':
-            # A function's epilogues pop the same stack bytes, so the first ret
-            # is representative. Stopping there also keeps jump tables and other
-            # trailing data from being disassembled as instructions (they can
-            # contain byte sequences that look like a different ret).
-            ret = insn.operands[0].imm if insn.operands and insn.operands[0].type == X86_OP_IMM else 0
+            # Assume all exits pop the same argument bytes. Trailing data
+            # can decode as another ret with a different immediate.
+            ret = insn.operands[0].imm if insn.operands and \
+                insn.operands[0].type == X86_OP_IMM else 0
             break
     return ret, tuple(names)
 
 
 def total(ret, registers):
-    """The argument count a signature carries: stack words plus register ones."""
+    """Estimate one argument per four bytes popped and one per register."""
     return ret // 4 + len(registers)
 
 
@@ -126,7 +129,12 @@ def describe(ret, registers):
 
 
 def scan(md, marked, rows, report, image, linkmap, retail, standin_calls, wanted):
-    """Yield the marker, inventory row, report entry and both signatures for each difference."""
+    """Compare marked functions that neither the inventory nor the report
+    marks as matched. An empty wanted set selects all addresses. Skip stubs
+    and functions missing from the inventory or linked image.
+
+    For each difference yield (marker, row, report entry or None, retail
+    signature, built signature)."""
     for m in marked:
         if m.stub or (wanted and m.retail not in wanted):
             continue

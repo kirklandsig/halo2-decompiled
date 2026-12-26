@@ -1,17 +1,19 @@
 # Player input and unit actions
 
-`player_apply_unit_action` changes the action as it goes. A successful flip clears flag 4. Using
-the target gets the first chance at flag 2. If the flag stays set, the next test can use it to
-pick up a weapon. Success also sets bit mask `0x10` in the player's `flags_word`.
+`player_apply_unit_action` clears input bits as it handles them. A successful vehicle flip
+clears `k_use_pressed` (mask `0x04`). When `k_use_held` (mask `0x02`) is set, the player
+first tries to use the target. If that fails, the player tries to pick up a weapon instead.
+Either success clears `k_use_held`. All three successes set `0x10` in the player's `flags_word`.
 
-A secondary pickup tests `0x20` but clears flag 2. Success clears the weapon view and sets
-`0x20` in `flags_word`.
+A secondary pickup tests `k_switch_held` (mask `0x20`) but clears `k_use_held` on success.
+It sets `0x20` in `flags_word` and cancels the local player's pending weapon switch.
 
 On later ticks `player_action_update_latches` uses these two bits to suppress the
 corresponding input until release.
 
-If flag 4 remains set and either hand holds a weapon, reload consumes the flag. The seat exit
-check then tests mask 6. The first second of seat entry blocks exit. A network client (mode 4)
+If `k_use_pressed` remains set and either hand holds a weapon, reload clears that bit.
+The seat exit check then accepts either `k_use_pressed` or `k_use_held` (mask `0x06`).
+The first second of the seat entry animation blocks exit. A network client (mode 4)
 sends a simulation event. Other machines use request `0x1d`.
 
 On foot outside multiplayer the function counts sprint ticks. A tracking weapon can

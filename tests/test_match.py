@@ -1,4 +1,4 @@
-"""Compare small instruction sequences without linking an image."""
+"""Pytest checks match.compare on hand-written x86 instructions without linking an image."""
 from matching import match
 
 

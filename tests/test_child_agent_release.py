@@ -1,4 +1,9 @@
-"""Optional retail comparison of child release, including callback mutation."""
+"""Compare tree-agent cleanup with retail, including the order of child
+releases and the final destruction of the parent.
+
+Run pytest tests/test_child_agent_release.py with Unicorn, the retail XBE
+and a full checker build. test_solver_rows supplies the solver_images fixture.
+"""
 import random
 import struct
 
@@ -25,9 +30,15 @@ def test_child_release_against_retail(solver_images,mutate):
         rng=random.Random(seed)
         count=[0,1,2,3,8,17,24,32][seed%8]
         data=bytearray(b'\xcd'*65536)
-        def put(at,fmt,*values): struct.pack_into('<'+fmt,data,at-HEAP,*values)
+        def put(at,fmt,*values):
+            """Pack little-endian values at an emulated heap address."""
+            struct.pack_into('<'+fmt,data,at-HEAP,*values)
+        # The parent starts at HEAP. Its child array pointer and count start at +12.
+        # Each 12-byte entry holds a key, another word and a child pointer.
         put(HEAP,'I',TABLES)
         put(HEAP+12,'II',0 if count==0 and seed%2 else ENTRIES,count)
+        # Two parent vtables and two child vtables, 64 bytes apart.
+        # The parent destructor is in slot 0 and child release is in slot 5 (+20).
         put(TABLES,'I',DESTROY); put(TABLES+64,'I',ALTERNATE_DESTROY)
         put(TABLES+128+20,'I',RELEASE); put(TABLES+192+20,'I',ALTERNATE_RELEASE)
         for i in range(32):
@@ -38,6 +49,9 @@ def test_child_release_against_retail(solver_images,mutate):
         for uc,start in [(retail,0x2e90b0),(compiled,entry)]:
             uc.mem_write(HEAP,bytes(data)); trace=[]; released=[]
             def hook(machine,pc,size,user):
+                """Simulate the virtual calls and record their receivers and targets.
+                Each child keeps a release count at +4 so repeated releases are visible.
+                """
                 if pc not in (DESTROY,RELEASE,ALTERNATE_RELEASE,ALTERNATE_DESTROY): return
                 sp=machine.reg_read(UC_X86_REG_ESP)
                 this=machine.reg_read(UC_X86_REG_ECX)
@@ -46,6 +60,9 @@ def test_child_release_against_retail(solver_images,mutate):
                     value=struct.unpack('<I',machine.mem_read(this+4,4))[0]
                     machine.mem_write(this+4,struct.pack('<I',value+1))
                     if mutate:
+                        # Cleanup saves the original array bounds before the loop.
+                        # Replace the array and parent vtable, then change a child
+                        # pointer in the original array to test what cleanup rereads.
                         machine.mem_write(HEAP+12,struct.pack('<II',HEAP+8192,0))
                         machine.mem_write(HEAP,struct.pack('<I',TABLES+64))
                         index=min(len(released)+1,31)
@@ -53,6 +70,8 @@ def test_child_release_against_retail(solver_images,mutate):
                         machine.mem_write(ENTRIES+12*index+8,struct.pack('<I',replacement))
                     cleanup=0
                 else:
+                    # delete this passes the deleting destructor a flag of 1.
+                    # It pops that four-byte argument. Child release takes none.
                     flag=struct.unpack('<I',machine.mem_read(sp+4,4))[0]
                     trace.append(('destroy',pc,this,flag)); assert flag==1 and this==HEAP
                     machine.mem_write(HEAP+8,struct.pack('<I',0xfeed1234)); cleanup=4

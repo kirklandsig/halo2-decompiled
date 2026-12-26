@@ -12,12 +12,14 @@ four vertices. The request occupies `0x98` bytes.
 | `0x84` | Alpha pointers. A missing alpha defaults to 1 |
 | `0x94`, `0x96` | Blend mode and point sampling |
 
-The header calls the first word `flags`. The draw reads it as an optional record pointer. The
-record supplies four colours. This path overrides the requested blend mode.
-It reads the blend colour at record offset `0x14`.
+The request's first four bytes form a union of `flags`, `signed_flags` and `blend_constants`.
+The draw uses `blend_constants` as an optional pointer to `s_quad_blend_constants`.
+This record supplies four colours and a blend colour at `0x14`. It overrides the
+requested blend mode.
 
-For the colour at record offset 4, the shader reads `value` at record offset `0x18`. It
-computes alpha as `1 / max(1, 8 * value)`.
+For shader stage 0 the draw replaces the alpha of `colors[1]` at record offset 4 with
+`1 / max(1, 8 * alpha_scale)`. The field `alpha_scale` is at `0x18`. Stage 1 uses
+`colors[1]` unchanged.
 
 Without a record the first bitmap selects the textured path. With neither, the draw uploads
 the existing pixel shader definition.

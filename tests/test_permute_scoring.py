@@ -1,3 +1,8 @@
+"""Check permuter scoring failures, build options and scratch-tree preparation.
+
+Run with pytest tests/test_permute_scoring.py. The tests substitute a fake
+build and use temporary directories, so they need no Xbox SDK or retail image.
+"""
 import os
 
 import build
@@ -7,11 +12,7 @@ from matching.permute import scoring
 
 
 def test_missing_symbol_is_a_failed_variant_not_a_crash(monkeypatch, tmp_path):
-    """A variant the linker folds out of the image scores as a failure.
-
-    check.resolve returns None for that. Scoring used to call extent() on it
-    and raise AttributeError, which aborts the whole search.
-    """
+    """When check.resolve finds no symbol, score the variant WORST so the search can continue."""
     scorer = scoring.Scorer.__new__(scoring.Scorer)
     scorer.va = 0x1000
     scorer.root = str(tmp_path)
@@ -36,8 +37,7 @@ def test_missing_symbol_is_a_failed_variant_not_a_crash(monkeypatch, tmp_path):
 
 
 def test_scorer_builds_in_parallel_and_reuses(monkeypatch, tmp_path):
-    """A scratch build compiles stale sources in parallel and keeps its last
-    image when nothing it was linked from changed, as the plain check does."""
+    """Both scorers request parallel compilation and reuse of an unchanged linked image."""
     calls = []
 
     def fake_build(*args, **kwargs):
@@ -57,8 +57,7 @@ def test_scorer_builds_in_parallel_and_reuses(monkeypatch, tmp_path):
 
 
 def test_prepare_scratch_makes_copied_objects_current(monkeypatch, tmp_path):
-    """A copied object whose working-tree header is newer must not look stale
-    in the scratch tree, or every scratch build recompiles the whole program."""
+    """Stamp copied objects newer than the headers to avoid recompiling the whole scratch tree."""
     root = tmp_path / 'repo'
     for d in ('src', 'include', 'config', 'build/obj'):
         (root / d).mkdir(parents=True, exist_ok=True)
@@ -76,9 +75,10 @@ def test_prepare_scratch_makes_copied_objects_current(monkeypatch, tmp_path):
 
 
 def test_prepare_scratch_drops_an_object_its_source_outdates(monkeypatch, tmp_path):
-    """An object already stale in the working tree (its source edited since the
-    last build) must stay stale in the scratch. Otherwise a stale stub object
-    defines a symbol the edited source now defines too, and the link fails."""
+    """Discard an object if its source is newer, but keep an up-to-date object.
+
+    Reusing a stale stub can give the linker two definitions of the same symbol.
+    """
     root = tmp_path / 'repo'
     for d in ('src/stubs', 'include', 'config', 'build/obj'):
         (root / d).mkdir(parents=True, exist_ok=True)
@@ -116,5 +116,3 @@ def test_prepare_scratch_repoints_generated_units(monkeypatch, tmp_path):
     assert str(scratch / 'src' / 'a.cpp') in text
     assert str(root / 'src' / 'a.cpp') not in text
 
-
-# ------------------------------------------------------------ --fast

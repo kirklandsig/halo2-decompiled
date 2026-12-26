@@ -1,9 +1,11 @@
-"""Signatures of Xbox SDK library functions, for finding them in the retail
-XBE. Each function's bytes come from its library object, with the fields its
-relocations fill in masked, so a match ignores addresses.
+"""Find Xbox SDK functions in the retail XBE by their machine code.
 
-Only libraries of ordinary objects work this way. D3D8 and XGRAPHICS ship as
-LTCG intermediate code and are found by section instead.
+inventory.py calls find_in_dir() on the retail .text section. Each signature
+ignores the bytes that the linker fills in at relocation sites.
+
+This requires ordinary COFF objects. The D3D8 and XGRAPHICS libraries
+used by the build contain link-time code generation (LTCG) intermediate code.
+inventory.py identifies the D3D section by name.
 
     python tools/libsig.py <xdk lib dir> <default.xbe>   count the hits
 """
@@ -31,11 +33,12 @@ def archive_members(data):
     """(name, bytes) for each object in a COFF archive (.lib)."""
     if data[:8] != b'!<arch>\n':
         raise ValueError('not a COFF archive')
-    members, longnames, o = [], b'', 8
-    while o + 60 <= len(data):
-        name = data[o:o + 16].decode('latin-1').rstrip()
-        size = int(data[o + 48:o + 58].decode().strip())
-        body = data[o + 60:o + 60 + size]
+    # The eight-byte archive signature precedes the first 60-byte member header.
+    members, longnames, header_at = [], b'', 8
+    while header_at + 60 <= len(data):
+        name = data[header_at:header_at + 16].decode('latin-1').rstrip()
+        size = int(data[header_at + 48:header_at + 58].decode().strip())
+        body = data[header_at + 60:header_at + 60 + size]
         if name == '//':
             longnames = body
         elif name != '/':
@@ -43,11 +46,17 @@ def archive_members(data):
                 k = int(name[1:])
                 name = longnames[k:longnames.index(b'\0', k)].decode('latin-1')
             members.append((name.rstrip('/'), body))
-        o += 60 + size + (size & 1)
+        header_at += 60 + size + (size & 1)  # odd-sized members have one padding byte
     return members
 
 
 def object_signatures(obj, library='', member=''):
+    """Extract function signatures from the bytes of one i386 COFF object.
+
+    library and member identify the source of each signature. A mask byte
+    of 1 compares the corresponding code byte. A zero skips it.
+    """
+    # COFF sizes in bytes: file header 20, section header 40, symbol 18, relocation 10.
     machine, nsec, _, symtab, nsyms, optsize, _ = struct.unpack_from('<HHIIIHH', obj, 0)
     if machine != 0x14C:
         return []  # import stubs and LTCG intermediate code
@@ -68,6 +77,8 @@ def object_signatures(obj, library='', member=''):
             name = obj[start:obj.index(b'\0', start)].decode('latin-1')
         else:
             name = raw.rstrip(b'\0').decode('latin-1')
+        # Keep defined external symbols (2) and static functions (3, type 0x20)
+        # without auxiliary records. COFF section numbers start at one.
         if section > 0 and (storage == 2 or (storage == 3 and kind == 0x20 and aux == 0)):
             names.setdefault(section - 1, []).append((value, name))
         k += 1 + aux
@@ -115,13 +126,19 @@ def _anchor(sig):
 
 
 def _equal(sig, text, at):
+    """Whether the whole signature fits at byte offset at and all unmasked bytes match."""
     window = text[at:at + len(sig.code)]
     return len(window) == len(sig.code) and all(
         not m or a == b for a, b, m in zip(sig.code, window, sig.mask))
 
 
 def find(signatures, text, text_va):
-    """{va: signature} for the signatures found exactly once in text."""
+    """Map retail addresses to signatures that match exactly once in text.
+
+    text_va is the address of the first byte. The search needs at least
+    four consecutive unmasked bytes as an anchor. If several signatures
+    identify the same address, the last one wins.
+    """
     hits = {}
     for sig in signatures:
         offset, anchor = _anchor(sig)
@@ -139,9 +156,11 @@ def find(signatures, text, text_va):
 
 
 def find_in_dir(lib_dir, text, text_va):
-    """{va: signature} for every signature of the COFF_LIBRARIES in lib_dir that
-    occurs exactly once in text (as find() decides), with one scan of the text.
-    Where two libraries hit the same va, the first in COFF_LIBRARIES wins."""
+    """Search all available COFF_LIBRARIES together using find()'s match criteria.
+
+    Return one signature per retail address. The earliest library in
+    COFF_LIBRARIES wins ties. Within that library, keep the first hit.
+    """
     index = {}  # the anchor's first four bytes -> [[rank, signature, anchor offset, places]]
     for rank, library in enumerate(COFF_LIBRARIES):
         path = os.path.join(lib_dir, library + '.lib')
@@ -150,7 +169,9 @@ def find_in_dir(lib_dir, text, text_va):
                 offset, anchor = _anchor(sig)
                 if len(anchor) >= 4:
                     index.setdefault(struct.unpack('<I', anchor[:4])[0], []).append([rank, sig, offset, []])
-    for shift in range(4):  # every offset, as four runs of aligned dwords
+    # Four starting offsets cover every possible four-byte anchor prefix.
+    # Subtract the anchor's offset to recover the candidate function start.
+    for shift in range(4):
         whole = (len(text) - shift) // 4 * 4
         for k, (dword,) in enumerate(struct.iter_unpack('<I', text[shift:shift + whole])):
             for entry in index.get(dword, ()):

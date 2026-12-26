@@ -16,7 +16,7 @@ set. A light counts as lit only with its enable bit set, a positive radius and s
 
 ## Liquid arcs
 
-A liquid here is an arc drawn as strips of sprites. `liquid_create_or_retarget` needs a marker
+A liquid consists of one or more arcs drawn as strips of sprites. `liquid_create_or_retarget` needs a marker
 name for creation. Kind 2 never returns a new liquid. On a projectile it finds kind 1 liquids in
 the owner's object tree, moves their endpoints to the projectile and restarts the fade.
 
@@ -24,13 +24,18 @@ Only pass zero queues a liquid. A weapon in first person supplies its own marker
 its opacity and uses time -1 to skip ageing. Other liquids fade over a third of a second. An
 item held in hand can show a liquid even when its parent is hidden.
 
-`liquid_draw` draws up to eight copies per arc at evenly spaced angles. Kind 1 uses the supplied
-endpoint and skips the collision trace. Arc length controls amplitude and opacity. Each strip
-has its own colour, size and opacity curves.
+`liquid_draw` draws up to eight copies per arc. A nonzero cone angle spaces the copies evenly
+around the marker's forward axis. Kind 1 uses the supplied endpoint and skips the collision
+trace. Other arcs can stop at the first surface hit.
+
+The fraction of the arc's length reached, clamped to the range 0 to 1, controls amplitude
+and opacity. Each strip has its own colour, size and opacity curves.
 
 `liquid_build_noise_arc` halves the spacing at each finer level. Blending three consecutive
 seeds keeps the line moving smoothly across a phase wrap. A phase advances its seed only once
 even if several cycles elapse. Arcs without an instance advance shared noise by 1/30 second.
-The shared state starts at zero because randomization requires its flag to be set already.
+The shared state starts at zero. `liquid_noise_advance` randomizes it only if
+`g_liquid_shared_noise_randomized` is already true. The only assignment of true is inside
+that same test.
 
 [dynamic_lights.cpp](../../src/dynamic_lights.cpp) · [liquids.cpp](../../src/liquids.cpp) · [liquid_draw.cpp](../../src/liquid_draw.cpp)

@@ -1,3 +1,8 @@
+"""Test how tools/standins.py reads source markers and generates C++ callers.
+
+Run pytest tests/test_standins.py. The tests inspect the generated source
+without compiling it.
+"""
 import pytest
 
 import standins
@@ -15,6 +20,7 @@ def test_scan_reads_markers_and_signatures():
 
 
 def tu(text=SOURCE, classes=()):
+    """Return the translation unit for the sample source and its known class names."""
     return standins.tu_source('/abs/src/crc.cpp', scan(text, 'src/crc.cpp'), 'crc', classes)
 
 
@@ -144,7 +150,8 @@ def test_standard_marker_gives_the_outside_callers_address_escape():
     assert 'void *volatile standin_s_outside_0 = (void *)&request;' in tu
     assert 'bool (c_list::*volatile standin_s_outside_1)(long) const = &c_list::has;' in tu
     assert 'standin_s_outside_2' not in tu
-    # exactly the escape a function called from library code gets
+    # A standard marker and a call from library code must produce the same
+    # global pointer to the function.
     plain = scan(text.replace(' standard', ''), 'src/s.cpp')
     assert not any(m.standard for m in plain)
     assert tu == standins.tu_source('/abs/src/s.cpp', plain, 's', {'chunk'}, set(), {0x218850, 0x1010})
@@ -167,7 +174,8 @@ def test_abstract_marker_calls_the_constructor_on_the_buffer():
     assert [(m.retail, m.kind, m.abstract) for m in marked] == [
         (0x31bbd0, 'constructor', True), (0x2010, 'constructor', False)]
     tu = standins.tu_source('/abs/src/a.cpp', marked, 'a', {'s_description'}, set(), set())
-    # no instantiation of the abstract class, an explicit call instead
+    # MSVC accepts an explicit constructor call on the buffer even though
+    # placement new cannot instantiate an abstract class.
     assert '::new ((void *)standin_a_arguments) c_base(' not in tu
     assert 'void standin_a_0(void) { ((c_base *)standin_a_arguments)->c_base::c_base(' in tu
     # other constructors keep their placement-new stand-in
@@ -208,7 +216,9 @@ def test_standard_marker_on_a_constructor_gets_a_caller_built_without_ltcg():
     assert standins.standard_constructors(marked) == [marked[0]]
     text = standins.standard_source(STANDARD_CONSTRUCTOR, marked, 'l', {'s_item'})
     lines = text.splitlines()
-    # the source's includes, not its code: the constructor's body stays in the LTCG object
+    # C++ cannot take a constructor's address. A separate caller compiled
+    # without link-time code generation (LTCG) preserves its calling convention.
+    # The headers supply the declaration. The body stays in the LTCG object.
     assert lines[1:5] == ['#include <string.h>', '#include "lists.h"', '# include "more.h"', '#include <new>']
     assert 'c_base(flags)' not in text and 'c_other' not in text and 'plain' not in text
     assert ('void standard_l_0(void) { ::new ((void *)standin_l_standard_arguments) c_list('
@@ -240,8 +250,9 @@ def test_tu_reads_class_values_through_a_non_volatile_pointer():
 
 
 def test_class_names_come_from_declarations():
-    found = set().union(*map(standins.class_names, ['struct a { int x; };', 'typedef struct { int y; } b;', 'class c;', 'int d;',
-                               'enum e { f };']))
+    found = set().union(*map(standins.class_names, [
+        'struct a { int x; };', 'typedef struct { int y; } b;',
+        'class c;', 'int d;', 'enum e { f };']))
     assert found == {'a', 'b', 'c'}
 
 
@@ -290,7 +301,8 @@ def test_vcall_marker_names_the_compilers_thunk_and_gets_no_standin():
     assert (thunk.retail, thunk.name, thunk.kind, thunk.params, thunk.stub) == (
         0x234c5f, "`vcall'{0x5c}", 'vcall', [], False)
     tu = standins.tu_source('/abs/src/l.cpp', [thunk, f], 'l')
-    # the source's own code emits the thunk; the other stand-ins keep their numbers
+    # The compiler emits the vcall thunk from the source. Its marker
+    # reserves index 0, so the first generated caller has index 1.
     assert 'standin_l_0' not in tu and 'void standin_l_1(void) { f(' in tu
     assert standins.standin_names([thunk, f])[('src/l.cpp', 0x1010)] == 'standin_l_1'
 
@@ -305,7 +317,8 @@ def test_adjustor_marker_names_the_compilers_this_adjustor_thunk_and_gets_no_sta
     assert (method.name, method.cls, method.kind) == (
         "c_havok_game_filter_view::havok_game_filter_destroy`adjustor{0xc}'", 'c_havok_game_filter_view', 'adjustor')
     tu = standins.tu_source('/abs/src/a.cpp', [deleting, method, f], 'a', {'c_object'}, {'c_object'})
-    # the class's vtable stand-in emits the thunk; the other stand-ins keep their numbers
+    # Both adjustor markers reserve indices. Only c_object is in the
+    # supplied set of polymorphic classes, so it gets a vtable stand-in.
     assert 'standin_a_0' not in tu and 'standin_a_1(' not in tu and 'void standin_a_2(void) { f(' in tu
     assert 'standin_a_vtable_0' in tu
     assert standins.standin_names([deleting, method, f])[('src/a.cpp', 0x1010)] == 'standin_a_2'

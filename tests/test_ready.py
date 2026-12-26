@@ -1,7 +1,13 @@
+"""Test which functions are ready to decompile and which addresses contributors claim.
+
+Run pytest tests/test_ready.py. The tests use sample inventory rows and
+Markdown tables in the format of issue #9.
+"""
 from matching.ready import components, covers, line, parse_claims, ready, without_claims
 
 
 def row(va, calls='', owner='game', status='todo', size=10, name=''):
+    """Build an inventory row from an integer address, callee addresses and size in bytes."""
     return dict(va=f'{va:08x}', size=str(size), owner=owner, status=status, name=name, object='',
                 calls=' '.join(f'{c:08x}' for c in calls))
 
@@ -28,8 +34,8 @@ def test_ready_counts_decompiled_callees_and_skips_decompiled_functions():
     rows = dict([
         (0x10, row(0x10, calls=[0x20])),                       # callee has source, not matched yet
         (0x20, dict(row(0x20, status='near'), source='src/a.cpp')),
-        (0x30, row(0x30, calls=[0x40])),                       # callee has no source: not ready
-        (0x40, row(0x40, calls=[0x50])),                       # callee of 0x40 not decompiled
+        (0x30, row(0x30, calls=[0x40])),                       # waits for 0x40
+        (0x40, row(0x40, calls=[0x50])),                       # waits for the recursive group below
         (0x50, row(0x50, calls=[0x60])),
         (0x60, row(0x60, calls=[0x50])),                       # 0x50/0x60 recursion: ready as a unit
     ])
@@ -42,7 +48,7 @@ def test_ready_for_havok_lists_havok_and_ignores_game_callees():
         (0x20, row(0x20, owner='third:havok', size=4)),                # leaf
         (0x30, row(0x30, owner='third:havok', calls=[0x40], size=6)),  # calls back into the game
         (0x40, row(0x40)),                                             # todo game function
-        (0x50, row(0x50, size=2)),                                     # game leaf: not listed
+        (0x50, row(0x50, size=2)),                                     # listed only for the game
     ])
     assert [r['va'] for r in ready(rows, 'third:havok')] == ['00000020', '00000030']
     assert [r['va'] for r in ready(rows)] == ['00000050', '00000040']
@@ -91,7 +97,7 @@ def test_parse_claims_keeps_active_table_and_drops_finished():
     assert covers(claims, 0x220000) and covers(claims, 0x22bfff)
     assert covers(claims, 0x273f30) and not covers(claims, 0x273f31)
     assert covers(claims, 0x10a660)
-    # lane I's except hole is still claimed, because the UI row lists it
+    # Lane I excludes the UI screens, but the UI lane claims them.
     assert covers(claims, 0x250154) and covers(claims, 0x250155)
     assert covers(claims, 0x2541b2) and covers(claims, 0x2541b3)
     assert not covers(claims, 0x180000)   # Finished section

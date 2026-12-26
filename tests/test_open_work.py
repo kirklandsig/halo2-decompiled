@@ -1,3 +1,8 @@
+"""Pytest checks for the claims filters in open_work and ready.
+
+Both commands read a saved copy of issue #9. open_work excludes personal
+claims, while ready excludes every claimed range.
+"""
 import sys
 
 import pytest
@@ -31,6 +36,7 @@ def test_claim_rows_keeps_who_and_holes():
 
 
 def test_parse_claims_unchanged():
+    """Merge adjacent claims across owners and leave the excluded address free."""
     assert parse_claims(TABLE) == [(0x1000, 0x27ff), (0x2801, 0x2fff)]
 
 
@@ -65,11 +71,16 @@ def test_open_files_leaves_out_disabled_drafts():
 
 
 def test_claim_text_range_or_list():
-    near = {0x2100: row(0x2100, 30, 'near', 'src/b.cpp'), 0x2200: row(0x2200, 50, 'matched', 'src/b.cpp')}
-    assert claim_text(near, ('src/b.cpp', [0x2100, 0x2200], 30, None)) == \
+    """Claim the whole range if the first and last addresses are at most
+    0x2000 bytes apart. Otherwise list only the unmatched functions.
+    """
+    close_rows = {0x2100: row(0x2100, 30, 'near', 'src/b.cpp'),
+                  0x2200: row(0x2200, 50, 'matched', 'src/b.cpp')}
+    assert claim_text(close_rows, ('src/b.cpp', [0x2100, 0x2200], 30, None)) == \
         'Retail range claimed: `0x2100`-`0x2200` (src/b.cpp)'
-    far = {0x2100: row(0x2100, 30, 'near', 'src/b.cpp'), 0x9000: row(0x9000, 50, 'matched', 'src/b.cpp')}
-    assert claim_text(far, ('src/b.cpp', [0x2100, 0x9000], 30, None)) == \
+    distant_rows = {0x2100: row(0x2100, 30, 'near', 'src/b.cpp'),
+                    0x9000: row(0x9000, 50, 'matched', 'src/b.cpp')}
+    assert claim_text(distant_rows, ('src/b.cpp', [0x2100, 0x9000], 30, None)) == \
         'Retail range claimed: `0x2100` (the unmatched functions of src/b.cpp)'
 
 

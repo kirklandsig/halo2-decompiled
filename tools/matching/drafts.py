@@ -1,4 +1,6 @@
-"""Find disabled drafts that the work queues should skip.
+"""Find draft functions that the checker build leaves out.
+
+ready.py and open_work.py call disabled_addresses() to exclude these drafts.
 
 Run python tools/matching/drafts.py [--root src] to list their addresses.
 """
@@ -17,9 +19,8 @@ DESCRIPTION = """Finds draft bodies that are disabled in the source, so ready.py
 
 MARKER = re.compile(r'^\s*//\s*(?:@retail|retail)\s+(0x[0-9a-fA-F]+)\b', re.IGNORECASE)
 DISABLED_COMMENT = re.compile(r'//\s*disabled implementation for\s+(0x[0-9a-fA-F]+)', re.IGNORECASE)
-# A definition, not a call or a prototype: it has a return type before the
-# name, and the signature's closing parenthesis is followed by `{` (possibly
-# on the next line of the same disabled block).
+# Recognise an unmarked function_<address> definition by its return type
+# and opening brace. The signature can span several lines.
 DEFINITION = re.compile(
     r'^[ \t]*(?!return\b)(?:[A-Za-z_]\w*[\s*&]+)+function_([0-9a-fA-F]+)\s*\([^;{}]*\)\s*(?:\r?\n[ \t]*)?\{',
     re.MULTILINE)
@@ -33,7 +34,11 @@ def _expression(text):
 
 
 def disabled_lines(path):
-    """(line number, line) for each line inside a disabled conditional."""
+    """Yield (line number, line) for source lines treated as disabled.
+
+    Only 0 and GAME_BUILD count as false in #if and #elif. Each #elif
+    tests its own expression. #else reverses the preceding branch.
+    A disabled parent disables all its nested branches."""
     stack = []  # one bool per open conditional: is its current branch disabled?
     with open(path, encoding='utf-8', errors='replace') as fh:
         for number, line in enumerate(fh, 1):
@@ -61,7 +66,9 @@ def disabled_lines(path):
 
 
 def disabled_addresses(root=os.path.join(ROOT, 'src')):
-    """{retail va: source path} for drafts disabled inside an `#if 0` block."""
+    """Map retail addresses to .cpp paths under root. Scan the lines from
+    disabled_lines for retail markers, disabled implementation comments
+    and function_<address> definitions."""
     found = {}
     for directory, _, names in os.walk(root):
         for name in sorted(names):

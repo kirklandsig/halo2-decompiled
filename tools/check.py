@@ -1,5 +1,7 @@
 """Builds the project (tools/build.py) and compares every function marked
 "// @retail 0x..." against retail. Run python tools/check.py [VA ...].
+Each VA is a hexadecimal address in the retail executable. Omit the addresses
+to check every marker. Supplying addresses limits the comparison to those functions.
 
 A full check updates config/functions.csv and build/report.json. A --fast
 check writes build/report-fast.json. --scores and --compare-reports work offline.
@@ -37,7 +39,7 @@ def relative_ok(ours, start, theirs, theirs_va, k):
 
 
 def same_callee(ours, start, theirs, theirs_va, k, identity):
-    """Whether the relative field at offset k, if it leaves the function, reaches the same function as retail."""
+    """Reject an external call or jump only if identity can show that its target differs from retail's."""
     mine, target = relative_targets(ours, start, theirs, theirs_va, k)
     if identity is None or start <= mine < start + len(ours):
         return True
@@ -55,6 +57,8 @@ def absolute_ok(ours, start, theirs, theirs_va, k, lo, hi):
 
 
 def compare(ours, theirs, masked):
+    """Return the first differing byte offset outside masked, or None for a match.
+    If the common prefix matches but the lengths differ, return the shorter length."""
     for k in range(min(len(ours), len(theirs))):
         if k not in masked and ours[k] != theirs[k]:
             return k
@@ -67,57 +71,66 @@ def _text(ins):
 
 def _decode(md, data, va, k):
     """The instruction at offset k of data, or None past the end or where nothing decodes."""
+    # A 16-byte window holds even the longest x86 instruction (15 bytes).
     return next(md.disasm(data[k:k + 16], va + k, count=1), None)
 
 
 def differing_instructions(ours, ours_va, theirs, theirs_va, masked, forced=frozenset(), entries=frozenset(), decoded=None):
-    """Returns (count, lines, complete). complete is False when the
-    disassembly does not cover every byte of both sides. entries: the offsets
-    of absolute fields that point inside the function on both sides. No
-    instruction starts with its own address field, so where both sides reach
-    one of these at the same offset the bytes there are a jump table entry:
-    that dword is compared as one line, by the same rule as the instructions,
-    and decoding resumes after it. Entries that differ only by layout are
-    masked, so they do not count, and the instructions after a table line up
-    as they do in the image. decoded: our bytes as the disassembler reads
-    them, when they differ from ours (the comparisons always use ours)."""
+    """Return (number of differing lines, side-by-side listing, complete).
+    complete means the listing covers every byte of both functions.
+
+    Ignore masked byte offsets. Count forced offsets as differences even
+    when the bytes agree. If supplied, decoded replaces ours for disassembly
+    only. Byte comparisons always use ours.
+
+    entries gives offsets of absolute fields that point inside both functions.
+    If both decoders reach one at the same offset, it starts a jump table
+    entry. An instruction's own address field would follow its opcode.
+    Compare the four bytes as one line and resume decoding after them."""
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     lines, count = [], 0
-    oa = ob = 0
-    stuck_a = stuck_b = False
+    our_offset = retail_offset = 0
+    ours_done = retail_done = False
 
     def same_bytes(k, size, y_bytes):
-        return all((k + i) not in forced and ((k + i) in masked or ours[k + i] == y_bytes[i]) for i in range(size))
+        return all((k + i) not in forced
+                   and ((k + i) in masked or ours[k + i] == y_bytes[i])
+                   for i in range(size))
 
     while True:
-        if not (stuck_a or stuck_b) and oa == ob and oa in entries and oa + 4 <= min(len(ours), len(theirs)):
-            same = same_bytes(oa, 4, theirs[ob:ob + 4])
-            x_text, y_text = f'dd {dword(ours, oa):#x}', f'dd {dword(theirs, ob):#x}'
-            oa += 4
-            ob += 4
+        if (not (ours_done or retail_done) and our_offset == retail_offset
+                and our_offset in entries and our_offset + 4 <= min(len(ours), len(theirs))):
+            same = same_bytes(our_offset, 4, theirs[retail_offset:retail_offset + 4])
+            x_text, y_text = f'dd {dword(ours, our_offset):#x}', f'dd {dword(theirs, retail_offset):#x}'
+            our_offset += 4
+            retail_offset += 4
         else:
-            x = None if stuck_a else _decode(md, decoded or ours, ours_va, oa)
-            y = None if stuck_b else _decode(md, theirs, theirs_va, ob)
-            stuck_a, stuck_b = x is None, y is None
+            x = None if ours_done else _decode(md, decoded or ours, ours_va, our_offset)
+            y = None if retail_done else _decode(md, theirs, theirs_va, retail_offset)
+            ours_done, retail_done = x is None, y is None
             if x is None and y is None:
                 break
-            same = x is not None and y is not None and x.size == y.size and same_bytes(oa, x.size, y.bytes)
+            same = x is not None and y is not None and x.size == y.size and same_bytes(our_offset, x.size, y.bytes)
             x_text, y_text = _text(x), _text(y)
-            oa += x.size if x else 0
-            ob += y.size if y else 0
+            our_offset += x.size if x else 0
+            retail_offset += y.size if y else 0
         count += not same
         lines.append(f'  {"  " if same else "!!"} '
                      f'{x_text:<44} | {y_text}')
-    complete = oa == len(ours) and ob == len(theirs)
+    complete = our_offset == len(ours) and retail_offset == len(theirs)
     return count, lines, complete
 
 
 def check_function(full, start, theirs, theirs_va, absolute, relative, lo, hi, identity=None):
-    """Compares one function. Returns (status, first difference or None,
-    disassembly lines, length of our code). identity, if given, also checks
-    that each call out of the function reaches the same function as retail."""
+    """Compare our linked extent (full, including padding) with retail's bytes.
+    absolute and relative give the addresses of fixups in our image. [lo, hi)
+    bounds the retail image. identity checks external call and jump targets.
+
+    Return (status, first differing byte offset or None, listing, our code length).
+    A match is provisional until settle_statuses checks the remaining targets."""
     ours = extract(full, theirs)
-    # a field counts only when it lies wholly inside both extents
+    # Check complete fields by their targets. A field crossing either edge
+    # forces a difference wherever it overlaps the common extent.
     size = min(len(ours), len(theirs))
     fixups = [*absolute, *relative]
     failed = {k for k in field_starts(start, size, absolute)
@@ -187,13 +200,13 @@ def write_report(path, report, merge):
 
 
 def check_one(m, row, ours, retail, identity, standin_calls, targets):
-    """Compares the marked function m (row, its config/functions.csv row) with
-    retail in a built image (ours, a reduced.Image), and prints MATCH, DIFF
-    with a listing, or MISSING. Returns (its report entry, its symbol in the
-    image or None). The entry of a function in the image also lists where its
-    address fields lead (function_targets, given targets, a Targets), for
-    settle_statuses, which prints MATCH or DIFF instead for a function whose
-    status waits for its fields (awaits_targets)."""
+    """Compare marker m in our built image with the retail bytes sized by
+    its inventory row. Return (report entry, linked symbol or None).
+
+    Print MISSING if the symbol is absent, DIFF with a listing if the bytes
+    differ, or MATCH if the bytes agree and no target appears to differ.
+    Otherwise settle_statuses prints the result after it checks the target
+    evidence from the other functions in this run."""
     symbol = resolve(ours.linkmap, m, standin_calls)
     if symbol is None:
         print(f'MISSING {m.retail:08x} {m.name}: not in the image '
@@ -202,7 +215,7 @@ def check_one(m, row, ours, retail, identity, standin_calls, targets):
                     score=None), None
     start, end = ours.linkmap.extent(symbol)
     theirs = retail.read(m.retail, int(row['size']))
-    window = (start - 3, end)  # every fixup that touches the function
+    window = (start - 3, end)  # a four-byte fixup can start three bytes before the function and overlap it
     code = ours.image.read(start, end - start)
     absolute, relative = reduced.fields_within(ours.absolute, *window), reduced.fields_within(ours.relative, *window)
     status, first, lines, length = check_function(
@@ -236,13 +249,12 @@ def same_code(a, a_symbol, b, b_symbol):
 
 
 def fast_caveats(ours, symbol, full, identity):
-    """What may make a reduced image (ours, a reduced.Image) build the function
-    at symbol differently from a full build: calls and references to globals
-    that the reduced image leaves out (unresolved: the full build may inline
-    such a function, or build differently around such a global), and code that
-    differs from the last full build (full, a reduced.FullBuild, or None) for
-    the function itself or a function it calls, where their sources and those
-    of their own callees went into that build unchanged."""
+    """Return warnings about differences a reduced build may introduce.
+
+    Report unresolved calls and global references in symbol. If a previous
+    full build is available, also compare symbol and each direct callee with
+    its full-build counterpart. Only compare a function when its object and
+    those of its direct callees are unchanged."""
     direct, calls = ours.callees(symbol)
     unresolved = ours.unresolved_globals(symbol)
     notes = []
@@ -286,7 +298,12 @@ def inventory_row(marker, rows):
 
 
 def fast_inputs(root, targets, rows, marked, markers):
-    """Include the callees and the sources that pin their calling conventions."""
+    """Choose inputs for one reduced build of the requested functions (targets).
+    marked contains the @retail markers. markers also includes the @stub markers.
+
+    Return (source paths, library symbols to include, last full build or None,
+    caveats by retail address). The full build identifies sources that take
+    function addresses or define names used by the requested functions."""
     units = set().union(*(reduced.reduced_units(m.retail, rows, markers) for m in targets))
     caveats = {m.retail: [] for m in targets}
     full, include = reduced.FullBuild.load(root), ()
@@ -311,6 +328,8 @@ def fast_inputs(root, targets, rows, marked, markers):
 
 
 def fast_report(ours, retail, rows, marked, markers, targets, full, caveats):
+    """Check the requested markers in the reduced image and attach their
+    build caveats. Return the report for settle_statuses to finish."""
     standin_calls = StandinCalls(ours.linkmap, ours.image, marked)
     identity = Identity(ours.linkmap, rows, markers, standin_calls)
     addresses = Targets(identity, ours.image, retail)
@@ -325,11 +344,10 @@ def fast_report(ours, retail, rows, marked, markers, targets, full, caveats):
 
 
 def fast_check(wanted, retail, jobs, root=ROOT, started=None):
-    """--fast: checks the functions marked at the retail addresses in wanted on
-    one reduced image, prints the full check's lines
-    for each, with CAVEAT lines, and writes build/report-fast.json. Returns the
-    exit status: 1 when one differs. started: when the run started
-    (time.perf_counter), for the time line."""
+    """Check all addresses in wanted on one reduced image, compiling up to
+    jobs sources at once. Print results and caveats and write build/report-fast.json.
+    Return 1 if any address lacks a marker or any function fails to match,
+    otherwise 0. started is the perf_counter reading for the start of the run."""
     started = time.perf_counter() if started is None else started
     build.load_parse_cache(os.path.join(root, FAST_PARSED))
     rows = read_rows(os.path.join(root, 'config', 'functions.csv'))
@@ -367,9 +385,9 @@ def fast_check(wanted, retail, jobs, root=ROOT, started=None):
 
 
 def print_scores(path):
-    """--scores: the unmatched functions of the last full check, as CSV (va,
-    score, size, ours, status, source), in address order. A function the
-    image lacks (MISSING) has an empty score."""
+    """Print unmatched entries from the saved full-check report as CSV in
+    address order. Filtered checks can leave entries from earlier runs in
+    this report. A missing function or an unrecorded score leaves score empty."""
     if not os.path.exists(path):
         raise SystemExit(f'{path} not found: run the full check (python tools/check.py) first')
     with open(path, encoding='utf-8') as f:
@@ -384,6 +402,7 @@ def print_scores(path):
 
 
 def parse_args():
+    """Run offline report commands and exit, or return (parser, arguments) for a build check."""
     # `@file` reads arguments one per line, so long address lists stay off the
     # command line (antivirus heuristics flag long runs of hex arguments)
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0], fromfile_prefix_chars='@')
@@ -416,7 +435,7 @@ def parse_args():
 
 
 def verified_retail_path():
-    """Check the configured image before reading any retail bytes."""
+    """Return the configured XBE path after verifying the file's SHA-256 digest."""
     path = retail_xbe_path()
     if not os.path.exists(path):
         raise SystemExit(f'retail XBE not found at {path}: put it at orig/default.xbe or set RETAIL_XBE')
@@ -456,6 +475,9 @@ def full_image(args):
 
 
 def full_check(args, wanted, retail_path):
+    """Check the full image and update the inventory and report. An empty
+    wanted selects every @retail marker. Return 1 if any requested marker
+    is missing or any checked function fails to match, otherwise 0."""
     ours = full_image(args)
     retail = Xbe(retail_path)
     rows = read_rows(FUNCTIONS_CSV)
@@ -477,7 +499,8 @@ def full_check(args, wanted, retail_path):
         claimed.add(m.retail)
         row['source'] = m.path
         report[f'{m.retail:08x}'] = entry
-    # fields are settled across the whole run, so only now are the statuses final
+    # A verified offset into a global in one function can establish that
+    # a smaller offset in another function also lies inside that global.
     demoted = settle_statuses(report)
     update_inventory(rows, claimed, report, wanted)
     write_report(os.path.join(ROOT, 'build', 'report.json'), report, merge=bool(wanted))
@@ -486,6 +509,8 @@ def full_check(args, wanted, retail_path):
 
 
 def update_inventory(rows, claimed, report, wanted):
+    """Save final statuses for the addresses checked. On an unfiltered run,
+    also clear the source and reset the status of rows whose markers disappeared."""
     for va in claimed:
         rows[va]['status'] = report[f'{va:08x}']['status']
     if not wanted:
@@ -496,6 +521,7 @@ def update_inventory(rows, claimed, report, wanted):
 
 
 def print_summary(rows, report, demoted):
+    """Count matches across the inventory and address targets in this run only."""
     def summary(label, subset):
         done = [r for r in subset if r['status'] == 'matched']
         total, matched = sum(int(r['size']) for r in subset), sum(int(r['size']) for r in done)

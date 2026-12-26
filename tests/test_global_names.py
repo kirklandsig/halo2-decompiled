@@ -1,3 +1,8 @@
+"""Test how the checker finds retail addresses for global variables.
+
+Run pytest tests/test_global_names.py. One test checks config/globals.csv
+against the C++ source and headers. The others use sample names and addresses.
+"""
 import csv
 import glob
 import os
@@ -26,6 +31,7 @@ def test_an_address_comes_from_the_table_or_from_the_name():
 def test_the_table_names_variables_of_the_source_one_row_each():
     with open(os.path.join(ROOT, 'config', 'globals.csv'), newline='', encoding='utf-8') as f:
         header, *rows = csv.reader(f)
+    # Check that each table name occurs as a whole word somewhere in the source.
     words = set()
     for path in glob.glob(os.path.join(ROOT, 'src', '**', '*.cpp'), recursive=True) + \
             glob.glob(os.path.join(ROOT, 'include', '**', '*.h'), recursive=True):
@@ -38,6 +44,9 @@ def test_the_table_names_variables_of_the_source_one_row_each():
 
 
 def test_an_address_is_found_where_matching_functions_agree():
+    # Each (name, linked address, object file) maps to references of the form
+    # (implied retail base, referring function's retail address, bytes match).
+    # Only matching functions contribute to the agreement check.
     refs = {('g_clock', 0x9000, 'a.obj'): [(0x46e6b8, 1, True), (0x46e6b8, 2, True), (0x1, 3, False)],
             ('g_two', 0x9100, 'a.obj'): [(0x46e6c0, 1, True), (0x46e6c4, 2, True)],
             ('g_twin', 0x9200, 'a.obj'): [(0x46e700, 1, True)], ('g_twin', 0x9300, 'b.obj'): [(0x46e710, 1, True)],

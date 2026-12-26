@@ -1,3 +1,8 @@
+"""Test game_build's linker diagnostics and handling of failed SDK commands.
+
+Run pytest tests/test_game_build.py. The tests replace sdk_tools.run_once
+so they can check failures and timeouts without running the linker.
+"""
 import subprocess
 
 import pytest

@@ -1,6 +1,8 @@
 """Resolve marked symbols and verify the targets of relocated fields.
 
-settle_statuses combines evidence across the report before assigning final statuses.
+check.py uses resolve to find each marked function in the linker map and
+function_targets to record where its address fields lead. After checking
+all selected functions, it calls settle_statuses to decide their final statuses.
 """
 import re
 from collections import Counter
@@ -54,8 +56,8 @@ def find_marked(linkmap, marked):
 
 
 def resolve(linkmap, marked, standin_calls=None):
-    """The image symbol of a marked function, or None when the linker left it
-    out (folded into an identical function, or unreferenced)."""
+    """Return the marked function's map symbol, or None if no candidate
+    remains. Exit with the candidate names if the marker is ambiguous."""
     hits = find_overload(linkmap, marked, standin_calls)
     if not hits:
         return None
@@ -86,9 +88,9 @@ class StandinCalls:
 
 
 def find_overload(linkmap, marked, standin_calls=None):
-    """find_marked's symbols; when they are overloads that its rules leave
-    ambiguous (a pointer or class parameter, a method or a plain function),
-    the one the marker's stand-in calls, given standin_calls (a StandinCalls)."""
+    """Return the candidates from find_marked. If several remain, keep those
+    that the marker's stand-in calls or jumps to. Keep the original candidates
+    if the stand-in supplies no matching target."""
     hits = find_marked(linkmap, marked)
     if len(hits) > 1 and standin_calls is not None:
         called = standin_calls(marked)
@@ -97,8 +99,9 @@ def find_overload(linkmap, marked, standin_calls=None):
 
 
 def extract(full, theirs):
-    """The code to compare: exactly retail's length when the rest of our
-    extent is fill, otherwise the whole extent minus trailing fill."""
+    """Trim trailing INT3 padding (0xCC) from our linked extent. If everything
+    beyond retail's length is padding, keep that length exactly. A real
+    instruction can itself end in 0xCC."""
     if len(full) >= len(theirs) and set(full[len(theirs):]) <= {0xCC}:
         return full[:len(theirs)]
     return full.rstrip(b'\xcc')
@@ -110,6 +113,7 @@ def field_starts(va, size, fixups):
 
 
 def masked_offsets(va, size, fixups):
+    """Return every byte offset covered by a complete four-byte fixup in [va, va+size)."""
     return {k + i for k in field_starts(va, size, fixups) for i in range(4)}
 
 
@@ -127,7 +131,9 @@ def dword(data, k, signed=False):
 
 
 def relative_targets(ours, start, theirs, theirs_va, k):
-    """(our target, retail's target) of the relative field at offset k."""
+    """Return (our target, retail's target) for the relative field at offset k.
+    The signed displacement is relative to the end of the four-byte field.
+    Both addresses wrap at 32 bits."""
     return ((start + k + 4 + dword(ours, k, signed=True)) & 0xFFFFFFFF,
             (theirs_va + k + 4 + dword(theirs, k, signed=True)) & 0xFFFFFFFF)
 
@@ -173,10 +179,10 @@ class Identity:
         return self.verdict(ours, theirs) != 'differs'
 
     def verdict(self, ours, theirs):
-        """'verified' when markers or names show that ours, in our image, and
-        theirs, in retail, are the same function; 'differs' when they show
-        otherwise; 'unverified' when nothing tells (ours is unmarked and
-        retail's row has no name), which ok lets pass."""
+        """Compare our linked target address with the retail target address.
+        Return 'verified' if markers or names establish a match, 'differs'
+        if they establish a mismatch, or 'unverified' if the evidence is
+        insufficient. ok accepts both 'verified' and 'unverified'."""
         # several names when the linker folded identical functions into one
         symbols = self.linkmap.symbols_at(ours)
         unmarked = [s for s in symbols if s.name not in self.address_of]
@@ -228,30 +234,27 @@ def target_category(symbol):
 
 
 class Targets:
-    """Whether the address fields that leave a function point at the same
-    thing in our image and in retail. An absolute field holds an address
-    inside one of our map symbols, at some offset into it:
-    - a marked function (Identity.address_of): retail's field must hold the
-      marker's address plus that offset;
-    - a global that config/globals.csv lists or that is named for its retail
-      address (g_<hex>): that address plus the offset;
-    - a literal-pool constant (literal_size): retail must hold the constant's
-      bytes where its field points, less the offset.
-    Each rule makes the field verified or different; any other symbol leaves
-    it unverified, by category (target_category). A field that a rule finds
-    different but that lies just past one of the NEARBY symbols before (a
-    loop's end pointer), or just ahead of one after, is verified by that
-    symbol's retail address instead; so is the field of an indexed read
-    (index_scale) that lies whole elements ahead of an array, as the code of
-    array[index - first] does. The map gives no sizes, and link-time
-    code generation leaves static data out of it, so a symbol's extent there
-    can run on over unnamed data: an offset at or past the size that a
-    marker's row, a constant's name or a scalar's type gives is unverified
-    ('past a symbol's end') unless retail agrees, and settle_targets decides
-    an offset into a global of unknown size. A call or jump is as
-    Identity.verdict says, an unverified one in the category 'call'. A
-    differing field keeps a function whose bytes match from matching
-    (settle_statuses); an unverified one does not."""
+    """Check whether address fields that leave a function reach the same
+    targets in our image and in retail. Identity.verdict handles calls and
+    jumps. For an absolute address, look up the symbol that contains it.
+
+    For a marked function or a global with a known retail address, compare
+    the offsets from the symbol's base in the two images. For a literal,
+    subtract the offset from retail's address and compare the literal's bytes.
+    Other symbols leave the field unverified.
+
+    A loop's end pointer can fall inside the next symbol. An indexed read
+    of array[index - first] can put the address field before the array.
+    Before reporting a difference, check whether a nearby symbol explains
+    the same offset in both images.
+
+    The map gives symbol starts but no sizes. An extent can include unnamed
+    data. A mismatch beyond a known size is unverified. For a global of
+    unknown size, settle_targets uses verified offsets from the whole run
+    to decide which mismatches count.
+
+    settle_statuses demotes a byte match if any target differs. Unverified
+    targets leave the match intact."""
 
     def __init__(self, identity, image, retail, globals_table=None):
         self.identity, self.image, self.retail = identity, image, retail
@@ -278,19 +281,18 @@ class Targets:
         size = literal_size(literal.name)
         try:
             return self.retail.read(value - offset, size) == self.image.read(literal.va, size)
-        except ValueError:  # in no section of retail
+        except ValueError:  # the read starts outside the sections of either image
             return False
 
     def absolute(self, mine, value, scale=0):
-        """(verdict, category of an unverified field, our symbol, the retail
-        address expected or None, reach) for an absolute field holding mine in
-        our image and value in retail. reach is (symbol, offset) for a nonzero
-        offset into a global of unknown size, for settle_targets, else None.
-        A field the same distance from its symbol's retail address on both
-        sides is verified, also past the symbol's end; so is one that a rule
-        would find different but that lies the same distance from a nearby
-        symbol's, such as a loop's end pointer past the array before. scale is
-        index_scale's."""
+        """Compare the absolute addresses mine (linked) and value (retail).
+        scale is the element stride from index_scale, or zero.
+
+        Return (verdict, category, linked target label, expected retail
+        address, reach). Only unverified fields have a category. The expected
+        address is None when unknown. For settle_targets, reach records
+        (decorated symbol name, offset) for a nonzero offset into a symbol
+        of unknown size, or None when no such evidence is available."""
         symbols = self.identity.linkmap.symbols_at(mine)
         if not symbols:
             return 'unverified', 'no symbol', f'{mine:#x}', None, None
@@ -311,8 +313,9 @@ class Targets:
         for other in self.identity.linkmap.around(s, NEARBY):
             other_base = self.retail_address(other)
             start, end = self.identity.linkmap.extent(other)
-            # a member of the element just past the end, or just ahead of the start, lies within one element of
-            # it, and an element is no larger than the whole extent
+            # Allow one symbol extent on either side of [start, end).
+            # This covers a member of the array element just before or after
+            # the array, even when we know only an upper bound on element size.
             near = 2 * start - end <= mine < 2 * end - start
             if other_base is not None and near and other_base + mine - other.va == value:
                 return 'verified', None, _label(other, mine - other.va), value, None
@@ -338,9 +341,13 @@ class Targets:
 
 
 def index_scale(code, k):
-    """The scale (2, 4 or 8) of the memory operand [index*scale + field] whose
-    address field is at k, 0 for any other field."""
-    if k < 3 or code[k - 2] & 0xC7 != 0x04 or code[k - 1] & 7 != 5 or code[k - 1] >> 3 & 7 == 4:
+    """Recognise [index*scale + field] from the bytes before offset k.
+    Return 2, 4 or 8 for a scaled index, otherwise 0."""
+    # Leave room for an opcode, a ModR/M byte and a scale-index-base (SIB) byte.
+    # ModR/M must select a SIB with mod=00. In that SIB, base=5 means no
+    # base register, index=4 means no index, and the top two bits encode scale.
+    if (k < 3 or code[k - 2] & 0xC7 != 0x04
+            or code[k - 1] & 7 != 5 or code[k - 1] >> 3 & 7 == 4):
         return 0
     return (0, 2, 4, 8)[code[k - 1] >> 6]
 
@@ -356,7 +363,8 @@ def function_targets(full, start, theirs, theirs_va, absolute, relative, targets
     found = []
     for k in sorted(field_starts(start, size, absolute)):
         if not points_inside(ours, start, theirs, theirs_va, k):
-            found.append((k, dword(theirs, k), *targets.absolute(dword(ours, k), dword(theirs, k), index_scale(ours, k))))
+            found.append((k, dword(theirs, k),
+                          *targets.absolute(dword(ours, k), dword(theirs, k), index_scale(ours, k))))
     for k in sorted(field_starts(start, size, relative)):
         mine, target = relative_targets(ours, start, theirs, theirs_va, k)
         if not start <= mine < start + len(ours):

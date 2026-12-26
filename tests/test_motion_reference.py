@@ -1,7 +1,8 @@
-"""Exercise constructed motion helpers through their registry and delete slots.
+"""Compare the retail and rebuilt motion deactivators' virtual calls in Unicorn.
 
-The existing reference destructor and name virtuals run normally. Only the
-registry's copy/set boundary and allocator release use synthetic callbacks.
+Pytest supplies both images through solver_images. After construction, the
+test replaces the registry's copy_name and set_name and the allocator's
+release_block. The object's own virtual functions run in each image.
 """
 import struct
 
@@ -31,6 +32,7 @@ def words(uc, va, count=1):
 
 
 def returning(uc, consumed):
+    """Return from a simulated x86 call, popping consumed bytes of arguments."""
     sp = uc.reg_read(UC_X86_REG_ESP)
     ret, = words(uc, sp)
     uc.reg_write(UC_X86_REG_ESP, sp + 4 + consumed)
@@ -46,6 +48,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
         for uc, original in [(retail, True), (compiled, False)]:
             uc.mem_write(HEAP, bytes(65536))
             construct(uc, retail_ctor if original else symbol_address(symbols, prefix), kind, seed)
+            # The allocation is 0x60 bytes. Bit 15 tells copy_name to consult the registry.
             uc.mem_write(OBJECT + 4, struct.pack('<H', 0x60 | (0x8000 if seed & 1 else 0)))
             uc.mem_write(0x480118 if original else address(symbols, 'g_havok_memory_allocator'), struct.pack('<I', ALLOCATOR))
             uc.mem_write(0x48011c if original else address(symbols, 'g_havok_object_name_registry'), struct.pack('<I', REGISTRY))
@@ -61,6 +64,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
                 if length:
                     text = b'motion-test'[:length - 1] + b'\0'
                     machine.mem_write(buffer, text)
+                # Return the full length of "motion-test" even when the buffer is too small.
                 machine.reg_write(UC_X86_REG_EAX, 11)
                 machine.reg_write(UC_X86_REG_ECX, 0xcccccccc)
                 machine.reg_write(UC_X86_REG_EDX, 0xdddddddd)
@@ -77,6 +81,7 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
 
             def release(machine, va, size, user):
                 args = words(machine, machine.reg_read(UC_X86_REG_ESP) + 4, 3)
+                # release_block takes the address, allocation size and deactivator tag.
                 assert args == (OBJECT, 0x60, 0x26)
                 assert machine.reg_read(UC_X86_REG_ECX) == ALLOCATOR
                 calls.append(('release', args))
@@ -89,6 +94,11 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
                      (RELEASE, release)]
 
             def call(slot, args, result=False):
+                """Call OBJECT's vtable slot with stack arguments and return EAX.
+
+                Record the heap after every call. Include EAX in the comparison
+                only when result is true.
+                """
                 sp = STACK + 32768
                 uc.mem_write(sp, struct.pack('<' + 'I' * (1 + len(args)), STOP, *args))
                 saved = [UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP]
@@ -109,6 +119,8 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
                 assert uc.reg_read(UC_X86_REG_ESP) == sp + 4 * (1 + len(args))
                 assert all(uc.reg_read(reg) == 0x12345678 for reg in saved)
                 heap = bytearray(uc.mem_read(HEAP, 65536))
+                # Destruction leaves the sized reference's vtable in the object.
+                # Check each image's pointer before putting the retail address in the snapshot.
                 expected = 0x452c30 if slot == 0 else 0x414abc
                 if original:
                     assert words(uc, OBJECT)[0] == expected
@@ -125,10 +137,11 @@ def test_motion_registry_and_deleting_destructor(solver_images, kind):
             name = NAME if seed % 3 else 0
             call(2, [name])
             assert call(1, [BUFFER, length], True) == (11 if name else 0)
-            registration = call(3, [])
-            assert registration == (0x4806f8 if original else address(symbols, 'g_havok_motion_deactivator_type'))
+            type_descriptor = call(3, [])
+            assert type_descriptor == (0x4806f8 if original else address(symbols, 'g_havok_motion_deactivator_type'))
             call(4, [seed])
             assert call(7, [], True) == 2
+            # Slot 0 destroys the object. Bit 0 requests release of its storage too.
             flags = [0, 1, 2, 3, 0x80000001, 0xffffffff][seed % 6]
             assert call(0, [flags], True) == OBJECT
             assert len([c for c in calls if c[0] == 'release']) == bool(flags & 1)

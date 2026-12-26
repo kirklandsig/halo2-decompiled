@@ -1,7 +1,8 @@
-"""Differential settings copies, including overlapping pair storage.
+"""Compare retail and compiled Havok world object property copies in Unicorn.
 
-Array growth and byte copying execute normally. Allocator virtuals supply
-deterministic storage; no function body or copy operation is intercepted.
+Run pytest tests/test_settings_copy.py with the solver_images fixture.
+The test supplies the allocator methods. Both images run their own array
+growth and byte-copy code, including cases with overlapping property pairs.
 """
 import struct
 
@@ -23,6 +24,12 @@ def symbol(mapping, name):
 
 
 def initial(seed, mode, grow):
+    """Return the initial heap and whether copying this case requires allocation.
+
+    Each property has two four-byte fields. Forward and backward shift the
+    destination by one field. Header makes the first copy overwrite the
+    destination array's own data pointer and size.
+    """
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
@@ -40,6 +47,8 @@ def initial(seed, mode, grow):
     put(MEMORY, 'I', TABLE)
     put(TABLE + 4 * 4, '2I', ALLOCATE, RELEASE)
     put(OBJECT + 0x28, 'I', seed if seed % 2 else 0)
+    # The destination owns one slot when growth is required. Otherwise
+    # the high bit marks 64 slots of externally owned storage.
     put(OBJECT + 0x30, '3I', destination, 1, 1 if actual_growth else 0x80000040)
     put(DESCRIPTION, 'I', seed)
     put(DESCRIPTION + 12, 'IiI', source, count, 0x80000040)
@@ -69,6 +78,7 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, result=0xabcdef01):
+        """Return from a simulated allocator call with EAX set to result and pop cleanup argument bytes."""
         for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234),
                            (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(reg, value)
@@ -76,6 +86,7 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def hook(self, uc, pc, size, unused):
+        """Count growth and copy calls and supply the allocator's responses."""
         if pc in self.helpers:
             self.calls[self.helpers[pc]] += 1
         if pc not in (ALLOCATE, RELEASE):
@@ -84,8 +95,10 @@ class Run:
         assert self.grows and uc.reg_read(r.UC_X86_REG_ECX) == MEMORY
         if pc == ALLOCATE:
             size, tag = self.words(sp + 4, 2)
+            # Growth requests two to seven eight-byte properties with the array allocation tag.
             assert 16 <= size <= 56 and tag == 0x12
             self.events.append(('allocate', size, tag))
+            # Change the source during resize to expose which values the copy loop rereads.
             if self.mutate:
                 self.put(DESCRIPTION + 16, 'I', 1)
                 self.put(SOURCE, '2I', 0x12340000 + self.seed, 0x56780000 + self.seed)
@@ -96,6 +109,7 @@ class Run:
             self.done(sp, 12)
 
     def run(self):
+        """Check the calling convention and allocation counts, then return heap bytes, events and call counts."""
         uc = self.uc
         sp = STACK + 0x8000 + self.seed % 4 * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
@@ -122,6 +136,7 @@ class Run:
             uc.hook_del(self.hook_id)
 
 
+# x87 control words for 24-, 53- and 64-bit significands.
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 @pytest.mark.parametrize('mode,grow,mutate', [('separate', False, False), ('separate', True, False),
     ('separate', True, True), ('same', False, False), ('forward', False, False),

@@ -1,3 +1,8 @@
+"""Test how the checker chooses files for a reduced build.
+
+Run pytest tests/test_reduced.py. Sample C++ bodies, call graphs and linker
+maps supply the dependencies that check.py --fast and the permuter need.
+"""
 import pytest
 
 import build
@@ -8,8 +13,8 @@ from standins import Marked
 
 
 def test_d3d_members_linked_as_objects_count_as_library_code():
-    """The map names a library object 'library:object.obj', but a D3D member the
-    build links as an object by its file name alone."""
+    """The map normally lists library members as 'library:object.obj'.
+    The build extracts some D3D members and links them by filename alone."""
     assert reduced.library_object('libcmt:memcpy.obj') and reduced.library_object('pusher.obj')
     assert not reduced.library_object('b.obj')
 
@@ -34,9 +39,10 @@ SOURCES = {'b.obj': 'src/b.cpp', 'c.obj': 'src/c.cpp', 'd.obj': 'src/d.cpp', 'st
 
 
 def test_named_units_take_the_sources_of_what_a_body_uses_by_name():
-    """Called functions (methods too), the constructor a declaration calls, and
-    globals; not stubs, libraries, static functions, the compiler's constants
-    (a float literal's __real@, whose plain name is real) or unused names."""
+    """Include the helper, method, implicit constructor and global used below.
+    Skip stubs, library code, static functions and unused names. The type
+    name real also matches the plain name of __real@40800000, a compiler
+    constant that must not pull in h.obj."""
     body = '''
     s_item item;
     real (&corners)[4] = g_corners;
@@ -51,9 +57,9 @@ def test_named_units_take_the_sources_of_what_a_body_uses_by_name():
 
 
 def test_named_bodies_follow_marked_callees_and_same_source_helpers(tmp_path):
-    """What a static inline helper or a marked callee inlines from another
-    source is named in its body, not in the target's: named_bodies reads
-    those bodies too, and only helpers of the same source that are called."""
+    """A marked callee or a local helper can name a dependency absent from
+    the target's body. Follow the retail call to f2000 and the chain from
+    helper to deep_helper. Skip the uncalled function unused."""
     (tmp_path / 'src').mkdir()
     (tmp_path / 'src' / 'a.cpp').write_text('''
 static inline void helper(long x)
@@ -155,6 +161,7 @@ def test_reduced_units_follow_retail_callees_to_the_given_depth():
 
 
 def test_reduced_units_stop_at_stubs_and_leave_out_callers():
+    """In permute_samples, the stub calls e.cpp and f.cpp calls the target."""
     units = reduced.reduced_units(0x100, GRAPH_ROWS, MARKERS)
     assert 'src/e.cpp' not in units and 'src/f.cpp' not in units
 
@@ -203,7 +210,7 @@ FIXUPS: 1005 60 20
 
 
 class Image:
-    """A Pe stand-in: absolute fixups and the dwords stored in the image."""
+    """A Pe stand-in with absolute fixup addresses and one 32-bit value per address."""
 
     def __init__(self, fixups, dwords):
         self.fixups, self.dwords = fixups, dwords
@@ -213,9 +220,13 @@ class Image:
 
 
 def test_pinning_units_take_address_takers_and_stub_callers():
-    """target calls callee; e.obj's table holds target's address and c.obj
-    takes callee's; a stub calls target; d.obj's LTCG code calls target."""
+    """Address references and stub calls constrain the calling convention.
+    e.obj takes target's address and c.obj takes its callee's address.
+    Both the stub and d.obj call target. Only the stub is built without
+    link-time code generation, so only its call pins the convention."""
     linkmap = LinkMap(PINNING_MAP)
+    # FIXUPS gives the first relative field's offset and two hex deltas.
+    # Each call displacement is relative to the end of its four-byte field.
     image = Image({0x402000, 0x401045}, {
         0x401005: 0x401020 - 0x401009, 0x401065: 0x401000 - 0x401069, 0x401085: 0x401000 - 0x401089,
         0x402000: 0x401000, 0x401045: 0x401020})

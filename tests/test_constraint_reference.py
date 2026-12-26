@@ -1,4 +1,9 @@
-"""Reference teardown after real contact construction, compared with retail."""
+"""Compare constraint destruction with the retail XBE after constructing a contact.
+
+Pytest supplies the retail and checker images through the solver_images
+fixture from test_solver_rows. Unicorn runs either the base destructor or
+the contact destructor, which also releases the contact arrays.
+"""
 import random
 import struct
 
@@ -24,9 +29,12 @@ def test_constraint_reference_teardown(solver_images, derived):
     for seed in range(96):
         data = bytearray(random.Random(seed + 6000).randbytes(65536))
         first, second = [(0, 0), (A, 0), (0, B), (A, B), (A, A), (B, A)][seed % 6]
+        # The low 15 bits hold the object size. Bit 15 marks a registered name.
         put(data, OBJECT + 4, 'H', 0x110 | (0x8000 if seed & 1 else 0))
         put(data, A, 'I', ENTITY_TABLE)
         put(data, B, 'I', ENTITY_TABLE)
+        # Each attached end holds a reference, even when both ends refer to A.
+        # Vary whether another reference survives destruction.
         put(data, A + 6, 'H', (2 if first == second == A else 1) + (seed >> 1 & 1))
         put(data, B + 6, 'H', 1 + (seed >> 2 & 1))
         put(data, ENTITY_TABLE, 'I', DELETE)
@@ -39,7 +47,7 @@ def test_constraint_reference_teardown(solver_images, derived):
             heap = bytearray(execute(uc, 0x31c000 if original else constructor, data, [], OBJECT))
             put(heap, OBJECT + 0xc, 'II', first, second)
             if derived:
-                # Independently exercise each owned array's release bit.
+                # For IDs, points and properties, a set capacity sign bit prevents release.
                 for i, (offset, width) in enumerate([(0x20, 1), (0x34, 32), (0x90, 28)]):
                     put(heap, OBJECT + offset, 'III', HEAP + 0x6000 + i * 0x1000, 0,
                         (seed + 1) | (0x80000000 if seed & (1 << i) else 0))
@@ -54,6 +62,7 @@ def test_constraint_reference_teardown(solver_images, derived):
                 return_from_hook(machine, 4)
 
             def retained(machine, va, size, user):
+                """Answer the cache query when an entity loses its last reference."""
                 entity, = words(machine, machine.reg_read(UC_X86_REG_ESP) + 4, 1)
                 keep = (seed >> 3) & 1
                 calls.append(('retain', entity, keep))

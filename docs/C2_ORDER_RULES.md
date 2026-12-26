@@ -1,27 +1,30 @@
 # Operand order, register ties and frame slots under c2 (VC 7.1)
 
-These are rules we measured on traced compiles with the project's compiler (VC 7.1, c2 back end), on plain `/GL-`
-probes and on a reduced LTCG image of the game. Each rule says what decides the outcome and what a source edit can and cannot move. They are
-observations, not documentation: a counter-example is welcome.
+We traced the c2 back end of the project's compiler (VC 7.1) on small test programs compiled with `/GL-`
+and on a reduced build of the game with link-time code generation (LTCG). These rules describe what we
+observed and which source changes affect the result. Counter-examples are welcome.
 
 ## 1. Commutative operand order (float add and multiply)
 
 c2 sorts the operands of a commutative `ADD`/`MUL` by a rank, highest first, and the sort is stable.
 
-**Ids come from the first appearance.** A symbol gets its id where it first appears in the function's IL, not where it
-is declared.
+**Ids follow the order of first appearance.** c2 assigns a symbol its id when it first encounters the symbol
+in the function's intermediate language (IL). A declaration alone does not give it an id.
 
-- `a + b` walks `a` first.
-- `x += y` walks `y` first.
+- In `a + b`, c2 visits `a` first.
+- In `x += y`, c2 visits `y` first.
 - A member first named inside an inlined helper gets a late id.
-- An early initializer that is later read gives an early id. In 0xfc330 (#2043), `real inverse = 1.0f;` at the top
-  of the block, later `inverse /= count`, ranks the scale below the centre's fields. That is retail's load order.
+- An early initializer gives the variable an early id if the function later reads the initial value.
+  In `projectile_trigger_explosion` at `0xfc330` (#2043), `real inverse_count = 1.0f;` comes before
+  the declaration of `center`. After the loop, `inverse_count /= (real)definition->maximum_attached_count;`
+  gives the scale factor. It ranks below the fields of `center`, so c2 loads each field first, as in retail.
 
-**Variable ids come in chunks of 32**: 1..0x1f, then 0x100.., then 0x1e0... A local whose first appearance is past
-the 31st symbol lands in the next chunk.
+**Variable ids come in groups of 32.** The first group supplies 31 ids, `1` through `0x1f`.
+The 32nd symbol gets `0x100`. The following group starts at `0x1e0`.
 
-**A float load's rank** is `0x10000 | (8 + ((h << 8) & 0xffff))`, where `h` comes from the *address* symbol of the
-load:
+**A float load's rank** is `0x10000 | (8 + ((h << 8) & 0xffff))`. The symbol that holds the load address
+determines `h`. In the table, `low16` means the low 16 bits of the rank. A CSE temp is a temporary that
+c2 uses to hold an expression for reuse during common subexpression elimination.
 
 | Load | Address symbol | Resulting "class" (`low16 >> 13`) |
 |---|---|---|
@@ -35,28 +38,33 @@ written.
 
 - They move in steps of 0x20 as IL size changes elsewhere, which leaves the class unchanged.
 - They move by 1 to 3 when the number of distinct expressions created before them changes.
-- A CSE'd address met earlier gets a lower id. Naming the pointer at the top turns its later field loads into named or
-  early-temp leaves.
+- The earlier c2 encounters a shared address expression, the lower its temporary's id.
+  Naming the pointer at the top of the block lets later field loads use the pointer's own id
+  or the id of an address temporary created early in the block.
 
 **Products and sums of products.** In a product, the higher-ranked operand is loaded first:
 `movss xmm, [hi]; mulss xmm, [lo]`. In a sum of two products, the lower-ranked product is computed first. A product's
-rank is `(max + 2*min + 0x30) & 0xffff`, which wraps.
+rank is `(max + 2*min + 0x30) & 0xffff`, where `max` and `min` are the higher and lower operand ranks.
+The result wraps at 16 bits.
 
 **What this means for source work.**
 
-- Declaration order, per-component spellings, `a = a + b` versus `+=`, and naming a pointer move ids without changing
-  code.
-- Spellings that exist only to shift a temp id are not proposed here; the review rules already exclude them.
-- Members referenced inside a shared inline helper take ids the caller cannot steer without changing the helper for
-  every user. See `actor_find_open_direction` in [actor aim](../src/actor_aim_and_gaze.cpp) and
+- Moving an initializer, writing individual components differently, changing `a = a + b` to `a += b`,
+  or naming a pointer can change the order in which c2 encounters symbols. This can change operand order
+  in the generated code even when the calculation stays the same.
+- The review rules exclude changes whose only purpose is to shift a temporary's id.
+- When a shared inline helper first refers to several members, the helper determines their order of first
+  appearance. Changing that order in the helper affects every caller. See the calls to `dot3f` in
+  `actor_find_open_direction` in [actor aim](../src/actor_aim_and_gaze.cpp) and to `cross3f_staged` in
   `light_shape_build_projections` in [lights](../src/dynamic_lights.cpp).
 
 ## 2. Register colouring ties
 
-When two candidates have the same colouring priority, the tie stamp decides.
+When two values have equal priority for register allocation, c2 uses a number called the tie stamp
+to decide which value gets a register first.
 
-- The stamp follows each value's **earliest definition in the block**, walking the block backwards: the earlier
-  definition gets the higher stamp and is coloured first.
+- c2 scans the block backwards. Each value's stamp depends on its **earliest definition in the block**.
+  The value defined earlier gets the higher stamp and is considered first.
 - Ids, first mentions and declaration order do not change it. A `/arch:SSE` probe with two equal-use float locals shows
   this: swapping the declarations or the operand order at the first use leaves the code, ids, priorities and stamps
   unchanged, while swapping the definitions swaps the stamps.
@@ -65,8 +73,8 @@ When two candidates have the same colouring priority, the tie stamp decides.
 ## 3. Frame slots
 
 - Each IL operand reference to a stack object counts 1, with no loop weighting.
-- **Packing order:** size ascending, then reference count descending. On equal counts, the object that reached that
-  count first goes first.
+- **Packing order:** c2 packs smaller objects first. Among objects of the same size, it packs those with
+  more references first. If the counts also tie, the object that reached the final count first goes first.
 - **Slot choice:** an object joins the most recently created slot it does not interfere with; otherwise it opens a new
   slot.
 - **Interference is recorded at definition points, on one side only.** X's list holds the objects that are live at
@@ -74,8 +82,9 @@ When two candidates have the same colouring priority, the tie stamp decides.
 - **Layout:** frames of 0x80 bytes or less keep slot creation order. Larger frames sort slots by density
   (refs*1000/size, summed over the slot's sharers), densest lowest, with an unstable sort for equal densities.
 
-A slot pair therefore flips only by changing which slot an object joins. That takes one more reference reached
-earlier, a store inside the other object's lifetime, or one variable doing both jobs.
+To change which objects share a slot, change their packing order or their interference. An extra reference
+can change the packing order, as can reaching a tied count earlier. A store while the other object is live
+prevents the two from sharing a slot. Another option is to use one variable for both jobs.
 
 ## 4. Reading a compiler trace
 

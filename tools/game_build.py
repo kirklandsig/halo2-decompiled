@@ -1,7 +1,9 @@
 """Build the whole game with python tools/game_build.py [--stubs] [--data].
 
-Write the linked program, map and build diagnostics under build/game/.
-With --data, compare global starting values and write data.tsv.
+Run without --stubs to find unresolved symbols. Add --stubs to include
+src/stubs/ in the link. Outputs and diagnostics go under build/game/.
+After a successful link, --data compares global starting values with the
+retail XBE and writes data.tsv.
 """
 import argparse
 import json
@@ -39,8 +41,8 @@ UNRESOLVED = re.compile(r'unresolved external symbol (?:"([^"]+)" \(([^)]+)\)|(\
 
 
 def tool(name, args, xdk):
-    """Runs cl or link once and returns (exit code, output); unlike
-    build.run_tool, a failure is returned, not raised."""
+    """Run cl or link once. Return (exit code, stdout followed by stderr)
+    even for a nonzero exit code. A timeout propagates to the caller."""
     command, env = sdk_tools.sdk_tool_command(name, args, xdk)
     returncode, stdout, stderr = sdk_tools.run_once(command, ROOT, env)
     return returncode, stdout + stderr
@@ -55,19 +57,20 @@ def unresolved(text):
 
 
 def inline_helpers(names):
-    """{source path: [lines that keep an out-of-line copy]} for the unresolved
-    names that are functions marked in src/ (written inline in their source)."""
+    """Return C++ lines grouped by source path to keep out-of-line copies
+    of marked functions. Match readable linker names by the function name
+    alone, ignoring class qualifiers and parameter types."""
     wanted = set()
     for readable in names:
         m = re.search(r'(\w+(?:::\w+)?)\(', readable)
         if m:
             wanted.add(m.group(1).rpartition('::')[2])
     emit = {}
-    for k, m in enumerate(build.marked_sources(ROOT)):
-        if m.name.rpartition('::')[2] in wanted:
-            line = address_escape(m, f'game_build_copy_{k}')
+    for k, marker in enumerate(build.marked_sources(ROOT)):
+        if marker.name.rpartition('::')[2] in wanted:
+            line = address_escape(marker, f'game_build_copy_{k}')
             if line:
-                emit.setdefault(m.path, []).append(line)
+                emit.setdefault(marker.path, []).append(line)
     return emit
 
 
@@ -93,6 +96,9 @@ class GameBuild:
         self.exe = os.path.join(OUT, 'game.exe')
 
     def compile_all(self, jobs):
+        """Run lists of compiler arguments in parallel. For each failed job,
+        keep the source path and the last 2,000 characters of diagnostics.
+        Each job ends with the source path followed by its /Fo output option."""
         def run(args):
             rc, text = tool('CL.Exe', args, self.xdk)
             if rc:
@@ -101,6 +107,9 @@ class GameBuild:
             list(pool.map(run, jobs))
 
     def source_job(self, name, emit_lines=None):
+        """Return (object path, compiler arguments) for a filename under src/.
+        The arguments are None for an up-to-date object. With emit_lines,
+        always compile a wrapper that includes the source and adds those lines."""
         path = os.path.join(self.src, name)
         with open(path, encoding='utf-8') as f:
             flags = build.source_flags(build.file_flags(f.read(), name, self.config))
@@ -110,13 +119,17 @@ class GameBuild:
             if not build.stale(obj, [path], self.newest_header):
                 return obj, None
             return obj, ['/c', *flags, *self.includes, path, f'/Fo{obj}']
-        # the source itself, then a global holding each helper's address, with inlining off so the copy stays
+        # Taking each helper's address forces the compiler to emit a callable copy.
         wrapper, obj = os.path.join(self.copies, f'{stem}.cpp'), os.path.join(self.copies, f'{stem}.obj')
         with open(wrapper, 'w', encoding='utf-8') as f:
-            f.write(f'#include "{build.tool_arg(path)}"\n#pragma auto_inline(off)\n' + '\n'.join(emit_lines) + '\n')
+            f.write(f'#include "{build.tool_arg(path)}"\n#pragma auto_inline(off)\n'
+                    + '\n'.join(emit_lines) + '\n')
         return obj, ['/c', *flags, *self.includes, wrapper, f'/Fo{obj}']
 
     def compile_sources(self, stubs):
+        """Collect the objects for linking and compile stale sources, including
+        src/stubs/ when requested. Always compile the generated main that
+        connects the SDK startup code to program_run."""
         jobs = []
         for name in build.source_names(ROOT):
             self.objects[name], job = self.source_job(name)
@@ -139,6 +152,8 @@ class GameBuild:
         print(f'compiled in {time.time() - t:.0f}s, {len(self.failures)} failed', flush=True)
 
     def link(self, d3d):
+        """Link the available objects with the supplied D3D object paths and
+        SDK libraries. Save the linker output and return (exit code, unresolved symbols)."""
         response = os.path.join(OUT, 'link.rsp')
         objects = [*self.objects.values(), *self.stub_objects, self.entry_obj]
         build.write_response(response, (obj for obj in objects if os.path.exists(obj)))
@@ -153,6 +168,9 @@ class GameBuild:
         return rc, unresolved(text)
 
     def link_game(self):
+        """Link once, then retry once if unresolved names match marked helpers.
+        Substitute wrapper objects for the affected sources and return the
+        final link's exit code and unresolved symbols."""
         d3d = build.d3d_objects(ROOT, self.xdk)
         if os.path.exists(self.exe):
             os.remove(self.exe)
@@ -172,8 +190,14 @@ class GameBuild:
 
 
 def report_data(exe):
-    data = GameData(Pe(exe), LinkMap.read(os.path.join(OUT, 'game.map')), Xbe(retail_xbe_path()),
-                    set(read_rows(FUNCTIONS_CSV)), build.marked_sources(ROOT), read_globals())
+    """Compare linked globals and pointer targets with retail. Replace data.tsv
+    only after the complete report has been written, then print its summary."""
+    data = GameData(Pe(exe),
+                    LinkMap.read(os.path.join(OUT, 'game.map')),
+                    Xbe(retail_xbe_path()),
+                    set(read_rows(FUNCTIONS_CSV)),
+                    build.marked_sources(ROOT),
+                    read_globals())
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         report = os.path.join(tmp, 'data.tsv')
         summary = data.write_report(report)

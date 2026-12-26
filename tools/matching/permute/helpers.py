@@ -1,6 +1,9 @@
-"""Find local helpers and macros that can replace or expand a piece of C++.
+"""Replace C++ expressions and stores with helper calls, or expand calls in place.
 
-The typed mutations use these rewrites to generate candidate bodies.
+typed_mutations.mutate calls mut_inline_helper and mut_existing_helper with
+a function body, a random generator and a Context containing the source and
+its headers. Each returns a body with one randomly chosen change, or None
+if no change applies.
 """
 import re
 from collections import Counter
@@ -21,9 +24,11 @@ SIMPLE_ARG = re.compile(r'^\s*(?:[A-Za-z_]\w*|-?\d[\w.]*)\s*$')
 
 
 def _helper_params(params):
-    """The (type, name) pairs of a helper's parameter list, or None when a
-    parameter cannot be named or its type cannot be written as a cast (a
-    reference, an array, a function pointer, a default or '...')."""
+    """Parse a helper's parameter list into (type, name) pairs.
+
+    An empty list or 'void' gives []. Return None for an unrecognized name,
+    a reference, an array, a function pointer, a default argument or '...'.
+    """
     out = []
     for p in [p.strip() for p in params.split(',')] if params.strip() not in ('', 'void') else []:
         m = re.search(r'([A-Za-z_]\w*)\s*$', p)
@@ -34,7 +39,8 @@ def _helper_params(params):
 
 
 def _param_name(name):
-    """A parameter name as a whole word that is not a member after '.' or '->' ('a>b' still reads b)."""
+    """Return a regex that matches name as a whole word except immediately
+    after '.' or '->'. In 'a>b', b still matches."""
     return r'(?<![\w.])(?<!->)%s\b' % re.escape(name)
 
 
@@ -49,8 +55,11 @@ def _volatile_names(body, context):
 
 
 def _plain_arg(a, volatile, context):
-    """A name or literal that reads the same however often it is evaluated: not a volatile
-    local or parameter, and not a macro (an object-like macro can stand for anything)."""
+    """Whether a is a numeric literal or a name we allow expansion to repeat or omit.
+
+    Exclude names in the supplied volatile set and macros defined in the
+    source or its headers. Even an object-like macro can expand to a call.
+    """
     if not SIMPLE_ARG.match(a):
         return False
     a = a.strip()
@@ -60,8 +69,10 @@ def _plain_arg(a, volatile, context):
 
 
 def _declared_more_than_once(name, text):
-    """Whether name has more than one definition or prototype in text (overloads, or a prototype
-    besides the definition): the call might not be the definition the helper table holds."""
+    """Whether text contains more than one declaration of name.
+
+    Count both prototypes and definitions because we cannot resolve overloads.
+    """
     n = 0
     for m in re.finditer(r'^[ \t]*(?:[A-Za-z_][\w:]*[ \t*&]+)+\**[ \t]*%s[ \t]*\(' % re.escape(name), text, re.M):
         words = re.findall(r'[A-Za-z_]\w*', m.group(0))
@@ -71,6 +82,12 @@ def _declared_more_than_once(name, text):
 
 
 def _local_helpers(own, body, context):
+    """Map each helper eligible for inlining in body to (return type, parameters, expression).
+
+    Search the source file alone (own), but check for other declarations
+    in the headers too. Skip expressions with comments or names that the
+    caller's locals or parameters would hide.
+    """
     helpers = {}
     types = declared_types(body, context)
     for m in STATIC_HELPER.finditer(own):
@@ -87,18 +104,16 @@ def _local_helpers(own, body, context):
 
 
 def mut_inline_helper(body, rng, context=None):
-    """A call to a file-local helper (static or PRIVATE) defined in the
-    function's own file whose body is one 'return e;' -> e itself, cast to the
-    helper's return type, with each parameter replaced by its argument cast to
-    the parameter's type (so a narrowing or a float conversion stays). An
-    argument the expression reads other than exactly once must be a plain name
-    or literal, so nothing is evaluated twice and no call is dropped; in an
-    expression with '?', '&&' or '||', where a read can be skipped, every
-    argument must be. A plain name is not a volatile local or a macro. Left
-    alone: a name with more than one definition or prototype (an overload
-    could be the one called), a helper whose expression has a comment, and
-    one whose expression reads a name the function has a local or parameter
-    of (it would read the local)."""
+    """Replace one call to a static or PRIVATE helper in the same source file
+    with its single return expression.
+
+    Cast each argument to its parameter type and the result to the return
+    type to preserve conversions such as narrowing or rounding to float.
+
+    If a parameter occurs zero times or more than once, its argument must
+    pass _plain_arg. Require this of every argument when the expression
+    contains '?', '&&' or '||', which can skip an evaluation.
+    """
     own = getattr(context, 'own', None) if context else None
     if not own:
         return None
@@ -154,19 +169,26 @@ class _Helper:
     params: list       # (type or None, name)
     parts: list        # the expression, or the statements without their ';'
     own: bool          # defined in the function's own file
-    usable: bool       # defined where the function can call it (a header, or its file before it)
+    usable: bool       # may introduce a call here (header, earlier definition or unknown function position)
 
     @cached_property
     def words(self):
-        """The names the code it stands for must contain (its words but the parameters and members)."""
+        """Names to look for in the caller before trying to match this helper.
+
+        Exclude parameters, keywords and words immediately after '.' or '>'.
+        """
         params = {n for _, n in self.params}
         return {w for w in re.findall(r'(?<![\w.>])[A-Za-z_]\w*', ' '.join(self.parts))
                 if w not in params and w not in KEYWORDS}
 
 
 def _number_type(e):
-    """The type of a number literal as the compiler reads it, or None: 0.5f real, 0.5 double,
-    1u and 0x80000000 (too big for long) dword, other integers long."""
+    """Infer a numeric literal's type, or return None for an unrecognized form.
+
+    Treat 0.5f as real and 0.5 as double. Treat integers with a U suffix
+    or a value above 0x7fffffff (the largest signed 32-bit long) as dword.
+    Other integers give long.
+    """
     m = re.fullmatch(r'(?:\d+\.\d*|\.\d+|\d+(?=[eE]))(?:[eE][-+]?\d+)?(?P<f>[fF])?|(?P<i>0[xX][0-9a-fA-F]+|\d+)'
                      r'(?P<s>[uUlL]*)', e)
     if not m:
@@ -179,9 +201,13 @@ def _number_type(e):
 
 
 def _arith_type(expr, types, context):
-    """The type of an arithmetic expression after the usual conversions: real
-    when an operand is real, dword when one is unsigned, long for the other
-    integers, bool for a comparison or a logical operator; None when unknown."""
+    """Estimate the type of expr from local declarations (types) and context.
+
+    Comparisons and logical operators give bool. For arithmetic, double
+    takes precedence over real, then dword over long. Narrow integers
+    promote to long. For shifts, use the left operand's type.
+    Return None when the type cannot be inferred.
+    """
     e = expr.strip()
     if not e:
         return None
@@ -209,24 +235,30 @@ def _arith_type(expr, types, context):
         leaves.append(e[s:k])
         s = k + len(op)
     leaves.append(e[s:])
-    got = [_arith_type(leaf, types, context) for leaf in leaves]
-    if None in got or any(t.endswith('*') for t in got):
+    operand_types = [_arith_type(leaf, types, context) for leaf in leaves]
+    if None in operand_types or any(t.endswith('*') for t in operand_types):
         return None
     if names & {'<<', '>>'}:
-        got = got[:1]
-    if any(t in ('real', 'float', 'double') for t in got):
-        return 'double' if 'double' in got else 'real'
-    if any(_unconst(t) in ('dword', 'unsigned long', 'unsigned int', 'unsigned') for t in got):
+        operand_types = operand_types[:1]
+    if any(t in ('real', 'float', 'double') for t in operand_types):
+        return 'double' if 'double' in operand_types else 'real'
+    if any(_unconst(t) in ('dword', 'unsigned long', 'unsigned int', 'unsigned') for t in operand_types):
         return 'dword'
-    return 'long' if all(t in WIDTHS or t == 'int' for t in got) else None
+    return 'long' if all(t in WIDTHS or t == 'int' for t in operand_types) else None
 
 
 def _same_type(a, b):
+    """Compare known types ignoring const and treating long and int as equivalent."""
     a, b = _unconst(a), _unconst(b)
     return a is not None and a != '' and (a == b or {a, b} <= {'long', 'int'})
 
 
 def _macros(text, own_end, start):
+    """Collect single-line function-like macros with expression bodies.
+
+    own_end separates the source file from its headers in text. start is
+    the position of the function body in that file, or None if unknown.
+    """
     out = []
     for m in MACRO_DEF.finditer(text):
         body, names = m.group('body').strip(), [p.strip() for p in m.group('params').split(',') if p.strip()]
@@ -241,8 +273,11 @@ def _macros(text, own_end, start):
 
 
 def _helpers(context):
-    """The helpers and function-like macros the function's file defines (before
-    the function, to be called) or includes."""
+    """Collect and cache helpers and macros from the source file and its headers.
+
+    Keep later definitions too. The usable flag controls whether a rewrite
+    may introduce a call. Expanding an existing call does not require it.
+    """
     if not context or not context.text:
         return []
     if 'helpers' in context._cache:
@@ -274,27 +309,35 @@ def _helpers(context):
         stmts = stmts[:-1]
         pointers = {n for t, n in params if t.endswith('*')}
         last = re.fullmatch(r'return\s+(?P<p>[A-Za-z_]\w*)', stmts[-1])
+        # A store helper may return a pointer parameter. A standalone call discards that result.
         if last and last.group('p') in pointers and ret != 'void':
             stmts = stmts[:-1]
         elif ret != 'void':
             continue
-        if stmts and all((s_ := HELPER_STORE.fullmatch(s)) and re.match(r'\s*(\w+)', s_.group('lhs')).group(1) in pointers
-                         and '(' not in s_.group('rhs') for s in stmts):
+        if stmts and all((store := HELPER_STORE.fullmatch(s))
+                         and re.match(r'\s*(\w+)', store.group('lhs')).group(1) in pointers
+                         and '(' not in store.group('rhs') for s in stmts):
             out.append(_Helper('stmts', m.group('name'), ret, params, stmts, own, usable))
     out.extend(_macros(text, own_end, start))
     names = Counter(h.name for h in out) + Counter(m.group('name') for m in HELPER_DEF.finditer(text)
                                                     if _helper_params(m.group('params')) is None)
-    out = [h for h in out if names[h.name] == 1]            # an overload, or a macro defined twice: leave it be
+    # Count definitions with unsupported parameters too. They may be overloads.
+    out = [h for h in out if names[h.name] == 1]
     context._cache['helpers'] = out
     return out
 
 
 def _template(part, helper, defined):
-    """A regex for the code a helper's expression or statement stands for: its
-    text with each parameter a capture (a pointer parameter before '->' takes
-    'x.' or 'p->'), whitespace free, parentheses around a parameter optional.
-    defined: the parameters captured so far (later ones are back references).
-    Returns a list of variant patterns (one per choice of the optional parentheses)."""
+    """Build regexes that match one expression or store from helper in the caller.
+
+    Return (pattern, captured names) pairs. Each pattern allows different
+    spacing and a choice of parentheses around parameters. Pass the captured
+    names from earlier stores as defined so repeated uses match the same text.
+
+    A parameter p normally uses capture group h_p. For p->field, capture
+    the object in h_p_o for x.field or the pointer in h_p_p for x->field.
+    _helper_args turns those captures into &x or x respectively.
+    """
     params = {n: t for t, n in helper.params}
     uses = Counter(re.findall(r'(?<![\w.>])[A-Za-z_]\w*', ' '.join(helper.parts)))
     toks = re.findall(r'[A-Za-z_]\w*|\d[\w.]*|->|<<=|>>=|<<|>>|&&|\|\||[-+*/%&|^=!<>]=|\S', part)
@@ -327,6 +370,7 @@ def _template(part, helper, defined):
                 if wrapped:
                     out.append((pat + sep + r'\(\s*' + x + r'\s*\)', seen | {g}))
                 out.append((pat + sep + x, seen | {g}))
+            # Each optional pair of parentheses can double the number of patterns. Keep at most 16.
             variants = out[:16]
             k += 3 if wrapped else (2 if arrow else 1)
             prev_word = False
@@ -336,16 +380,18 @@ def _template(part, helper, defined):
         variants = [(pat + sep + re.escape(tok), seen) for pat, seen in variants]
         prev_word = word
         k += 1
+    # Drop the three characters of the leading \s* so the match starts at the first token.
     return [(pat[3:] if pat.startswith(r'\s*') else pat, seen) for pat, seen in variants]
 
 
 def _seen(variants):
-    """The parameters a template has captured so far (p> for one read as p->)."""
+    """Return the capture keys shared by all variants. 'h_p>' marks a use of p->."""
     return variants[0][1] if variants else set()
 
 
 def _pure(text):
-    """No call, assignment, increment or decrement."""
+    """Check for apparent calls, assignments, increments and decrements.
+    Ignore parenthesized text that looks like a type cast."""
     return CALLEE.search(re.sub(r'\(\s*[A-Za-z_][\w \t]*\**\s*\)', ' ', text)) is None \
         and not re.search(r'(?:\+\+|--|(?<![=!<>])=(?!=))', text)
 
@@ -364,6 +410,11 @@ def _postfix(text):
 
 
 def _whole_operand(body, s, e, atomic):
+    """Check whether body[s:e] can become a call without changing operator grouping.
+
+    If atomic, both the template and the match look like postfix expressions.
+    Otherwise require delimiters that separate the match from adjacent operators.
+    """
     pre, post = body[:s].rstrip(), body[e:].lstrip()
     if atomic:
         return (not re.search(r'(?:[\w)\].]|->)$', pre) or re.search(r'\b(?:return|case)$', pre) is not None) \
@@ -374,8 +425,11 @@ def _whole_operand(body, s, e, atomic):
 
 
 def _collapse_patterns(h, context):
-    """The compiled patterns of the code helper h stands for, and whether that code is a postfix
-    expression (so a call can stand anywhere it does); None when h cannot be collapsed into."""
+    """Return (is_postfix, compiled patterns) for replacing code with a call to h,
+    or None if the helper fails the type or store checks.
+
+    Match consecutive stores with one pattern so captures carry across lines.
+    """
     key = ('collapse', h.name)
     if key in context._cache:
         return context._cache[key]
@@ -429,17 +483,21 @@ def _collapse(body, h, context, types):
 
 
 def _helper_args(m, h, types, context, stmts):
-    """The call's arguments from a template match, or None when the call could
-    compute something else: an argument with a side effect, one whose type is
-    not the parameter's (helpers only), or, for stores (stmts), one that the
-    stores could change (anything but a literal, a local or parameter whose
-    address is not taken, or the address of one). Argument types are the
-    usual conversions' (_arith_type), so (x + y) with real x is real and 0.5
-    is a double. No volatile name may be in the code."""
+    """Recover arguments in parameter order from template match m, or return None.
+
+    Reject matches containing volatile locals or parameters, and arguments
+    containing macro names or apparent side effects. For a function call,
+    check each inferred argument type against the parameter type.
+
+    For stores (stmts), restrict pointer targets to locals or parameters
+    in types. Other arguments must be numeric literals or names in types
+    whose address the body does not take. A store could otherwise change
+    a value before a later statement reads it.
+    """
     body = m.string
     volatile = _volatile_names(body, context)
     if volatile & set(re.findall(r'[A-Za-z_]\w*', m.group(0))):
-        return None                                             # a call would read a volatile name another number of times
+        return None                                             # a call could change the number of volatile reads
     if context and any(re.search(r'^[ \t]*#[ \t]*define[ \t]+%s\b' % re.escape(w), context.text, re.M)
                        for g, v in m.groupdict().items() if g.startswith('h_') and v
                        for w in set(re.findall(r'[A-Za-z_]\w*', v))):
@@ -487,6 +545,12 @@ def _separate_operators(text, before, after):
 
 
 def _expand_macro(h, args, volatile, context):
+    """Substitute args into the macro body without adding casts or grouping.
+
+    The first regex group matches a parenthesized parameter, the second
+    a bare one. Keep parentheses around complex arguments and wherever
+    they may belong to a call or cast.
+    """
     raw = {p: a for (_, p), a in zip(h.params, args)}
     alt = '|'.join(map(re.escape, raw))
 
@@ -504,7 +568,9 @@ def _expand_macro(h, args, volatile, context):
 
 
 def _expand_expression(h, args, types, context):
-    # '&x' for a pointer parameter of x's type reads as x. before a member
+    """Substitute args into the return expression and preserve the helper's
+    parameter and return conversions. For a matching pointer type, passing
+    &x for p turns p->field into x.field."""
     arrows = {p: a.lstrip('&').strip() + '.' for (t, p), a in zip(h.params, args)
               if re.fullmatch(r'&\s*[A-Za-z_]\w*', a) and _same_type(_arith_type(a, types, context), t)}
     lookup = {p: _cast_arg(a, t, types, context) for (t, p), a in zip(h.params, args)}
@@ -518,6 +584,11 @@ def _expand_expression(h, args, types, context):
 
 
 def _expand_statements(body, m, end, h, args, types, volatile, context):
+    """Expand the standalone call from m.start() to end into indented stores.
+
+    Return (line start, position after semicolon, replacement text), or
+    None if the call cannot be expanded as a sequence of statements.
+    """
     line_start = body.rfind('\n', 0, m.start()) + 1
     if body[line_start:m.start()].strip() or not re.match(r'\s*;[ \t]*(?:\n|$)', body[end:]):
         return None                                     # not a statement of its own
@@ -544,6 +615,7 @@ def _expand_statements(body, m, end, h, args, types, volatile, context):
                 ok = False
                 break
             lookup[p] = a if _same_type(_arith_type(a, types, context), t) else f'(({t}){a})'
+    # Reject a call that passes both &x and x. An earlier store through &x could change a later read of x.
     if not ok or {v[:-1] for v in arrows.values() if v.endswith('.')} & set(lookup.values()):
         return None
     indent = body[line_start:m.start()]
@@ -566,14 +638,15 @@ def _expand(body, h, context, types):
         got = _call_args(body, m.end() - 1)
         if got is None:
             continue
-        spans_, end = got
-        args = [body[s:e].strip() for s, e in spans_]
+        arg_spans, end = got
+        args = [body[s:e].strip() for s, e in arg_spans]
         if args == [''] and not h.params:
             args = []
         if len(args) != len(h.params):
             continue
-        # An argument read other than once, or in an expression where a read can be
-        # skipped, must be a plain name or literal (not volatile, not a macro), or for a helper a local's address
+        # Expansion may repeat or skip an argument if its parameter occurs more or less
+        # than once or the body contains a conditional operator. Require a plain argument
+        # in those cases. Helpers also allow &name when name is outside the volatile set.
         if any((conditional or len(re.findall(_param_name(p) if h.kind != 'macro' else r'\b%s\b' % re.escape(p), whole)) != 1)
                and not _plain_arg(a, volatile, context)
                and not (h.kind != 'macro' and re.fullmatch(r'&\s*[A-Za-z_]\w*', a) and a.lstrip('&').strip() not in volatile)
@@ -592,8 +665,11 @@ def _expand(body, h, context, types):
 
 
 def _substitute(text, lookup, arrows):
-    """text with each parameter (not a member so named) replaced in one pass: by arrows[p] where
-    it is followed by '->' and arrows has it, by lookup[p] elsewhere."""
+    """Replace parameters in text in one pass so arguments are never substituted again.
+
+    lookup maps p to its argument text. If arrows contains p, replace the
+    whole prefix p-> with arrows[p]. Skip names immediately after '.' or '->'.
+    """
     if not lookup:
         return text
 
@@ -606,32 +682,31 @@ def _substitute(text, lookup, arrows):
 
 
 def _cast_arg(a, t, types, context):
-    plain = _plain_arg(a, set(), context)                      # a macro name goes in parentheses
+    """Return argument a cast to parameter type t if needed. Parenthesize
+    compound expressions and macro names even when the types agree."""
+    plain = _plain_arg(a, set(), context)
     if _same_type(_arith_type(a, types, context), t):
         return a if plain else f'({a})'
     return f'(({t}){a})' if plain else f'(({t})({a}))'
 
 
 def mut_existing_helper(body, rng, context=None):
-    """Code <-> a call of a helper or function-like macro that the function's
-    file already defines or includes, both ways, only where the two compute the
-    same thing. Collapsing: the code must be the helper's expression (or its
-    run of stores through pointer parameters, or the macro's body) with the
-    parameters substituted, in the same operand order; every argument must be
-    free of side effects and, for a helper, of the parameter's type; the
-    result's type must be the helper's return type; for stores, an argument
-    must be a literal, a local or parameter whose address is not taken, or the
-    address of one. Expanding: a call -> the code, with argument casts
-    and single-read rule (a helper's expression is cast to its return type; a
-    macro is substituted as the preprocessor does, nothing added). Types are
-    the usual conversions' (_arith_type: 0.5 is a double, (x + y) with real x
-    is real). Never: stores in or out of the unbraced body of a control
-    statement, code with a volatile name, a macro in a collapsed argument,
-    code in a comment or a string. Same-file one-expression
-    helpers are mut_inline_helper's to expand, and TEST_FIELD_BIT is
-    mut_test_field_bit's. A helper (not a macro) is left alone where the
-    function has a local or parameter named like a global, type or function
-    the helper's code uses."""
+    """Replace an expression or sequence of stores with a call, or expand
+    an existing call to a helper or function-like macro.
+
+    To introduce a call, match the helper's code in operand order and
+    recover its arguments with _helper_args. For a helper that returns
+    an expression, check that its inferred type agrees with the return type.
+
+    To expand a call, substitute arguments into the helper or macro body.
+    Preserve function argument and result conversions. Macro expansion
+    keeps the grouping specified by the macro. _expand checks arguments
+    that the replacement could evaluate more than once or skip.
+
+    Skip same-file return expressions when expanding calls. mut_inline_helper
+    handles the static and PRIVATE forms it recognizes. mut_test_field_bit
+    handles TEST_FIELD_BIT separately.
+    """
     helpers = _helpers(context)
     if not helpers:
         return None
@@ -640,7 +715,7 @@ def mut_existing_helper(body, rng, context=None):
     words = set(re.findall(r'[A-Za-z_]\w*', body))
     for h in helpers:
         if h.name == 'TEST_FIELD_BIT' or (h.kind != 'macro' and h.words & set(types)):
-            continue  # mut_test_field_bit's; or a name the helper's code reads is a local here, so it would read another
+            continue  # A caller's local can hide a name used by a helper. Macros already resolve names at the call site.
         if h.usable and h.words <= words:
             cands += _collapse(body, h, context, types)
         if not (h.kind == 'expr' and h.own) and h.name in words:

@@ -1,6 +1,9 @@
 """Read source declarations, infer expression types and track statement effects.
 
-function_context supplies the surrounding source and headers for typed mutations.
+search.py and batch.py call function_context with the original source and
+the body offset from reduced.find_body. typed_mutations.py and helpers.py
+use the resulting Context to look up declarations while rewriting the body.
+The lookups use patterns and can miss declarations or confuse scopes.
 """
 import os
 import re
@@ -24,13 +27,14 @@ VARIABLE = re.compile(r'(?P<type>' + TYPE + r')(?P<ptr>' + POINTERS + r')\s*\b(?
 DECLARATION = re.compile(r'^[ \t]*' + VARIABLE.pattern, re.M)
 COMPARISONS = {'==', '!=', '<', '>', '<=', '>='}
 ASSIGNMENTS = {'=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='}
+# _operators takes the first match, so put each operator before its shorter prefixes.
 OPERATORS = ['<<=', '>>=', '->', '&&', '||', '==', '!=', '<=', '>=', '<<', '>>', '+=', '-=', '*=', '/=', '%=', '&=',
              '|=', '^=', '++', '--', '::', '?', ':', '=', '<', '>', '+', '-', '*', '/', '%', '&', '|', '^', ',', '!',
              '~', '.']
 LVALUE = r'[A-Za-z_]\w*(?:\s*(?:\.|->)\s*[A-Za-z_]\w*|\s*\[[^\[\]\n]*\])*'
 ASSIGNMENT = re.compile(r'^\s*(?P<lhs>' + LVALUE + r')\s*(?P<op><<|>>|[-+*/%&|^])?=(?!=)(?P<rhs>.*);\s*$')
 MEMBER_CHAIN = re.compile(r'(?<![\w.])(?<!->)(?P<chain>[A-Za-z_]\w*(?:\s*(?:->|\.)\s*[A-Za-z_]\w*)+)(?!\s*(?:\(|\[|->|\.|\w))')
-# integer types by (width, signedness); bool stands apart
+# Integer type -> (width in bytes, 's' for signed, 'u' for unsigned or 'b' for bool).
 WIDTHS = {'char': (1, 's'), 'signed char': (1, 's'), 'byte': (1, 'u'), 'unsigned char': (1, 'u'), 'bool': (1, 'b'),
           'short': (2, 's'), 'word': (2, 'u'), 'unsigned short': (2, 'u'), 'long': (4, 's'), 'int': (4, 's'),
           'dword': (4, 'u'), 'unsigned long': (4, 'u'), 'unsigned int': (4, 'u'), 'unsigned': (4, 'u')}
@@ -38,16 +42,19 @@ WIDTH_NAMES = {(1, 's'): 'char', (1, 'u'): 'byte', (2, 's'): 'short', (2, 'u'): 
                (4, 'u'): 'dword'}
 INT_NAMES = '|'.join(sorted(WIDTHS, key=len, reverse=True))
 INT_DECL = re.compile(r'^(?P<indent>[ \t]*)(?P<pre>(?:(?:const|volatile|static)\s+)*)(?P<type>' + INT_NAMES +
-                      r')(?P<rest>[ \t]+[A-Za-z_]\w*\s*[;=,].*)$')  # not an array, which goes to pointers
+                      r')(?P<rest>[ \t]+[A-Za-z_]\w*\s*[;=,].*)$')  # mut_retype_wide skips pointers and arrays
 CAST = re.compile(r'(?<![\w)\]])\(\s*(?P<type>' + INT_NAMES + r')\s*(?P<ptr>\**)\s*\)')
 
 
 class Context:
-    """What the typed mutations know beyond the body: the function's parameter
-    list and return type, text (its source file and the headers that file
-    includes) to look up structure fields, globals and callees in, and own
-    (the source file alone; text when not given), and start (where the
-    function's body starts in own, when known)."""
+    """Declarations available to mutations of one function.
+
+    params holds the text between the parameter list's parentheses.
+    returns holds the normalized return type. text contains the source
+    followed by its headers, for looking up fields, globals and callees.
+    own holds the source alone and defaults to text. When known, start is
+    the offset just after the function's opening brace in own.
+    """
 
     def __init__(self, params='', returns='', text='', own=None, start=None):
         self.params, self.returns, self.text = params, returns, text
@@ -56,12 +63,15 @@ class Context:
         self._cache = {}
 
     def _find(self, key, pattern, accept=lambda m: True):
+        """Cache the first match in self.text that accept allows, or None.
+        The key alone identifies the lookup, including its acceptance rule."""
         if key not in self._cache:
             self._cache[key] = next((m for m in re.finditer(pattern, self.text, re.M) if accept(m)), None)
         return self._cache[key]
 
     def global_type(self, name):
-        """The declared type of a global variable, or None."""
+        """Guess a global's type from the first matching declaration, or return None.
+        The search also sees declarations inside functions and structures."""
         m = self._find(('global', name), r'^[ \t]*(?:(?:extern|static)[ \t]+)*' + VARIABLE.pattern.replace(
             r'(?P<name>[A-Za-z_]\w*)', re.escape(name)), _declares)
         return _var_type(m) if m else None
@@ -73,7 +83,8 @@ class Context:
         return _var_type(m) if m else None
 
     def field_type(self, struct, field, depth=0):
-        """The type of a structure's field (looked up in its bases too), or None."""
+        """Return the field's type or None. Follow a single base class at
+        each step, up to four levels from the initial lookup at depth zero."""
         if not struct:  # the expression's type is unknown, so there is no structure to look in
             return None
         key = ('field', struct, field)
@@ -89,7 +100,9 @@ class Context:
             inside = self.text[m.end():close]
             f = re.search(r'^[ \t]*(?P<type>' + TYPE + r')(?P<ptr>' + POINTERS + r')\s*\b' + re.escape(field)
                           + r'\s*(?::\s*\w+\s*)?;', inside, re.M)
-            if not f:  # one of a list ('real i, j, k;', also in an anonymous struct), pointers left out
+            if not f:
+                # Also try lists of plain names, as in 'struct { real i, j, k; };'.
+                # The empty ptr group lets _var_type handle either pattern.
                 f = re.search(r'(?:^|[{;])[ \t]*(?P<type>' + TYPE + r')(?P<ptr>)\s+(?:[A-Za-z_]\w*\s*,\s*)*\b'
                               + re.escape(field) + r'\s*(?:,\s*[A-Za-z_]\w*\s*)*;', inside, re.M)
             if f and f.group('type').split()[0] not in KEYWORDS:
@@ -110,6 +123,8 @@ class Context:
 
 
 def _declares(m):
+    """Reject apparent declarations such as 'return value;' in a named lookup.
+    Unlike _is_declaration, these lookups have no 'name' capture group."""
     return m.group('type').split()[0] not in KEYWORDS
 
 
@@ -127,6 +142,9 @@ def _open_paren(text, close):
 
 
 def _with_includes(text, root, seen):
+    """Return text followed by its quoted includes, recursively.
+    Look under root/include first, then root/src. Record paths in seen
+    so a header contributes its declarations only once."""
     parts = [text]
     for name in re.findall(r'^[ \t]*#[ \t]*include[ \t]*"([^"]+)"', text, re.M):
         for folder in ('include', 'src'):
@@ -141,8 +159,8 @@ def _with_includes(text, root, seen):
 
 
 def function_context(text, start, root=ROOT):
-    """The Context of the function whose body starts at start in text, the
-    source of a file under root."""
+    """Build a Context from the complete source file text and headers under root.
+    start is the offset just after the opening brace, as returned by reduced.find_body."""
     head = re.sub(r'\bconst\s*$', '', text[:start - 1].rstrip()).rstrip()
     params = returns = ''
     if head.endswith(')'):
@@ -157,7 +175,8 @@ def function_context(text, start, root=ROOT):
 
 
 def _normal(type_, stars=0):
-    """A type's text without qualifiers that do not change it here: 'long', 's_item *'."""
+    """Keep const, drop the other words in QUALIFIERS and append stars pointer
+    levels. For example, _normal('const struct s_item', 2) gives 'const s_item **'."""
     words = ' '.join(w for w in type_.split() if w not in QUALIFIERS - {'const'})
     return words + (' ' + '*' * stars if stars else '')
 
@@ -176,7 +195,8 @@ def _struct_name(t):
 
 
 def _var_type(m):
-    """The type a match of TYPE and POINTERS (and an optional array) declares."""
+    """Read the 'type' and 'ptr' groups of a declaration match. Treat an
+    array as a pointer to its element type when inferring expression types."""
     t = _normal(m.group('type'), m.group('ptr').count('*'))
     return _pointer(t) if m.groupdict().get('array') else t
 
@@ -195,7 +215,8 @@ def _squash(text):
 
 
 def _address_taken(text, name):
-    """Whether text takes the address of the variable name (&name, not a && b)."""
+    """Look for a possible address use of name. The pattern skips 'a && b'
+    but also counts bitwise expressions such as 'mask & name'."""
     return re.search(r'(?<!&)&\s*%s\b' % re.escape(name), text) is not None
 
 
@@ -205,7 +226,8 @@ def _parens(expr):
 
 
 def _zero_compared(expr):
-    """(x, '==' or '!=') when expr is x == 0 or x != 0, else None."""
+    """Return (x, operator) for x == 0 or x != 0 when the two-character
+    comparison is the only top-level operator. Otherwise return None."""
     ops = _operators(expr)
     if len(ops) == 1 and ops[0][1] in ('==', '!=') and expr[ops[0][0] + 2:].strip() == '0':
         return expr[:ops[0][0]].strip(), ops[0][1]
@@ -213,7 +235,8 @@ def _zero_compared(expr):
 
 
 def declared_types(body, context=None):
-    """name -> type of the function's parameters and of the locals the body declares."""
+    """Map parameter and local names to inferred types. Parameters take
+    precedence, then the first local declaration of each name in any scope."""
     found = {}
     if context is not None and context.params:
         for a, b in _arg_spans(context.params, 0, len(context.params)):
@@ -228,7 +251,7 @@ def declared_types(body, context=None):
 
 def _arg_spans(text, start, end):
     """(start, end) of each comma-separated part of text[start:end] at nesting depth 0."""
-    spans, depth, i, s = [], 0, start, start
+    spans, depth, i, arg_start = [], 0, start, start
     while i < end:
         j = _skip_literal(text, i)
         if j != i:
@@ -240,10 +263,10 @@ def _arg_spans(text, start, end):
         elif c in ')]}':
             depth -= 1
         elif c == ',' and depth == 0:
-            spans.append((s, i))
-            s = i + 1
+            spans.append((arg_start, i))
+            arg_start = i + 1
         i += 1
-    spans.append((s, end))
+    spans.append((arg_start, end))
     return spans
 
 
@@ -257,8 +280,12 @@ def _is_cast(inner):
 
 
 def _operators(text):
-    """(index, operator) of the binary and ternary operators at nesting depth 0
-    of an expression (a '(' that reads as a cast makes the next operator unary)."""
+    """Return (index, operator) pairs for top-level binary and ternary
+    operators, excluding member access and scope resolution.
+
+    operand records whether an operand can end at the current position.
+    A cast still needs an operand, so the '*' in '(long *)*p' is unary.
+    """
     out, depth, i, operand = [], 0, 0, False
     while i < len(text):
         j = _skip_literal(text, i)
@@ -304,7 +331,10 @@ def _parenthesized(text):
 
 
 def expr_type(expr, types, context=None):
-    """The type of an expression, as far as declarations tell it, or None."""
+    """Guess the type of expr using the name-to-type map from declared_types
+    and optional declarations in context. Return None for unknown types and
+    unsupported expressions. Arithmetic defaults to long regardless of the
+    operand types."""
     e = expr.strip()
     if not e:
         return None
@@ -346,7 +376,9 @@ def expr_type(expr, types, context=None):
 
 
 def _named_type(e, types, context):
-    """Type of a call, variable, member access or indexed expression."""
+    """Look up a call's return type or follow a variable through subscripts
+    and fields. Each subscript or '->' removes one pointer level. Return
+    None for a void call or a step whose type cannot be inferred."""
     m = re.fullmatch(r'(?P<name>[A-Za-z_]\w*)\s*\((?P<args>.*)\)', e, re.S)
     if m:
         if _split_top(e, m.start('args') - 1) != len(e) or context is None:
@@ -436,22 +468,23 @@ def _controlled(body, pos):
 
 
 def _line_start(lines, i):
+    """Offset after line i's indentation in the body joined with one newline per line break."""
     return sum(len(l) + 1 for l in lines[:i]) + len(_indent(lines[i]))
 
 
 def _opens_statement(lines, i):
-    """Whether a declaration can go before line i: the line begins a statement,
-    or it is the whole body of a control statement (_insert_before braces
-    both then)."""
+    """Whether line i starts a statement before which we can insert a declaration.
+    For an unbraced control body, _insert_before wraps both statements in braces."""
     return _starts_statement(lines, i) or _controlled('\n'.join(lines), _line_start(lines, i))
 
 
 def _needs_braces(lines, i):
-    """Whether a declaration put before line i needs braces around the two: line
-    i is the whole body of a control statement, or follows a label, which a
-    declaration cannot, or is a statement (not a declaration) right in a
-    switch, where a later case label would skip the declaration's
-    initialization."""
+    """Whether to wrap the new declaration and line i in a block.
+
+    Keep both statements under the same control statement or label.
+    Also limit the new variable's scope when inserting before a non-declaration
+    directly inside a switch, so a later case cannot skip its initialization.
+    """
     body, pos = '\n'.join(lines), _line_start(lines, i)
     if _controlled(body, pos) or not _starts_statement(lines, i, labels=False):
         return True
@@ -479,7 +512,10 @@ def _statement_line(line):
 
 
 def _effects(stmt):
-    """(variables written, memory written (lvalue texts), names read, makes a call) of a simple statement."""
+    """Estimate a simple statement's effects for _reorderable. Return the
+    names written, member or subscript targets written without whitespace,
+    names read and a flag for a possible call. Count increments, decrements
+    and possible address uses as writes."""
     s = stmt.strip()
     writes, memory = set(), set()
     m = DECLARATION.match(stmt)
@@ -503,9 +539,10 @@ def _effects(stmt):
 
 
 def _reorderable(a, b):
-    """Whether two simple statements can run in either order: neither writes a
-    variable the other reads or writes, nor memory (an lvalue) the other names,
-    and they do not both make calls."""
+    """Whether the two statements pass the checks for swapping them.
+    Reject two calls, conflicting reads and writes of names, and a store
+    whose target text occurs in the other statement. Different expressions
+    can still refer to the same memory."""
     wa, ma, ra, ca = _effects(a)
     wb, mb, rb, cb = _effects(b)
     if (ca and cb) or wa & (wb | rb) or wb & (wa | ra):
@@ -515,6 +552,8 @@ def _reorderable(a, b):
 
 
 def _brace_map(body):
+    """Map each matched brace's offset to its partner's offset in both
+    directions. Ignore braces in comments, strings and character literals."""
     pairs, stack, i = {}, [], 0
     while i < len(body):
         j = _skip_literal(body, i)
@@ -547,6 +586,8 @@ def _enclosing(body, pos, pairs):
 
 
 def _unconst(t):
+    """Normalize a type for comparison by removing const and spaces before
+    pointer stars. An unknown type becomes the empty string."""
     return re.sub(r'\s+', ' ', re.sub(r'\bconst\b', ' ', t or '')).replace(' *', '*').strip()
 
 

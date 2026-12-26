@@ -1,3 +1,8 @@
+"""Test how signature_scan infers arguments from 32-bit x86 instructions.
+
+Run pytest tests/test_signature_scan.py. The samples exercise register
+reads, stack cleanup and instructions that discard an incoming value.
+"""
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
 from matching import signature_scan
@@ -7,6 +12,7 @@ MD.detail = True
 
 
 def sig(code):
+    """Decode hex bytes and return the first ret's argument byte count and the argument register names."""
     return signature_scan.signature(MD, bytes.fromhex(code), 0x1000)
 
 
@@ -43,16 +49,15 @@ def test_xmm_arguments_count():
 
 
 def test_zeroing_idioms_are_writes_not_reads():
-    """`xorps xmm6, xmm6` and `or edx, -1` discard their destination, and
-    `xor ecx, ecx` is a write; none of them makes an argument."""
+    """All three instructions overwrite the destination with a constant.
+    The scanner ignores the read of its previous value."""
     assert sig('0f57f6c3') == (0, ())          # xorps xmm6, xmm6; ret
     assert sig('83caffc3') == (0, ())          # or edx, -1; ret
     assert sig('33c9c3') == (0, ())            # xor ecx, ecx; ret
 
 
 def test_first_ret_wins():
-    """Trailing data can decode as a different ret; the first ret is the
-    function's own and is the one whose pop count matters."""
+    """Stop at the first ret so trailing data cannot change the stack cleanup count."""
     ret, registers = sig('8bc1'      # mov eax, ecx
                          'c20400'    # ret 4
                          'c21800')   # ret 0x18 (data after the function)
@@ -60,7 +65,7 @@ def test_first_ret_wins():
 
 
 def test_register_read_after_many_instructions_counts():
-    """A register argument may be read late, after lots of set-up."""
+    """Scan past the NOPs. The add reads both ECX and the old value of EDX."""
     ret, registers = sig('8b442404'  # mov eax, [esp + 4]
                          + '90' * 30  # 30 nops
                          + '03d1'     # add edx, ecx
@@ -82,7 +87,7 @@ def test_first_push_ecx_is_a_frame_slot():
 
 
 def test_sub_registers_map_to_their_parent():
-    """`cmp di, -1` reads the 16-bit DI, which is the EDI argument."""
+    """A read of DI counts as a read of EDI. A read of AH counts as a read of EAX."""
     assert sig('6683ffffc3') == (0, ('edi',))  # cmp di, -1; ret
     assert sig('f6c401c3') == (0, ('eax',))    # test ah, 1; ret
 

@@ -35,16 +35,16 @@ bool object_can_be_rendered(long object_index, bool *is_first_person_unit)
 	bool result = false;
 	/* Written this way to match the original's code. */
 	volatile bool fallback = false;
-	bool is_first_person;
+	bool drawn_in_first_person;
 	if (!object_or_parent_hidden(object_index))
 	{
 		result = true;
-		is_first_person = object_index == g_target_cache_storage.object_index;
+		drawn_in_first_person = object_index == g_target_cache_storage.object_index;
 	}
 	else
-		is_first_person = fallback;
+		drawn_in_first_person = fallback;
 	if (is_first_person_unit)
-		*is_first_person_unit = is_first_person;
+		*is_first_person_unit = drawn_in_first_person;
 	return result;
 }
 

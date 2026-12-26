@@ -1,8 +1,11 @@
-"""Optional retail differential checks for the shared physics support batch.
+"""Compare Havok math, pair handling and storage routines in the retail XBE and the rebuilt executable.
 
-Needs Unicorn, a retail XBE and a current full build. Allocator, admission and
-pair callbacks are mocked at their observed ABI; the helper bodies and their
-direct dependencies execute from each image without patching their code.
+Run with pytest tests/test_physics_helpers.py. Supply Unicorn, the retail XBE
+and a full check's build/halo2.exe, build/halo2.map and build/report.json.
+
+Unicorn runs each image's code with the same inputs. Mock allocator, filter
+and listener calls record their arguments so the tests can compare the calls
+as well as the resulting memory and return values.
 """
 import json
 import math
@@ -20,6 +23,8 @@ from pe import Pe
 from xbe import Xbe, retail_xbe_path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Fixed addresses in the emulated process let both images use identical pointers.
+# STOP is the return destination. MOCK holds the callback stubs.
 HEAP, STACK, STOP, MOCK = 0x10000000, 0x20000000, 0x30000000, 0x30001000
 OBJECT, INPUT, OUTPUT = HEAP + 0x1000, HEAP + 0x2000, HEAP + 0x2400
 ADDED, REMOVED, NODES = HEAP + 0x2800, HEAP + 0x3000, HEAP + 0x4000
@@ -38,6 +43,7 @@ CLASSES = {"pointer": "c_havok_pointer_array_service", "records": "c_havok_text_
 
 
 def put(memory, address, fmt, *values):
+    """Pack little-endian values into the heap buffer at an emulated address."""
     struct.pack_into("<" + fmt, memory, address - HEAP, *values)
 
 
@@ -58,9 +64,17 @@ def fresh():
 
 
 class Machine:
+    """Run one image in 32-bit x86 emulation.
+
+    entries maps retail function addresses to entry points in this image.
+    tables maps listener and storage class keys to this image's vtables.
+    allocator is the address of the image's global allocator pointer.
+    """
+
     def __init__(self, image, entries, tables, allocator):
         self.image, self.entries, self.tables = image, entries, tables
         self.uc = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_32)
+        # Round the image bounds out to 4096-byte pages, allowing for zero-filled section tails.
         lo = min(s.va for s in image.sections) & ~4095
         hi = (max(s.va + max(s.vsize, s.rsize) for s in image.sections) + 4095) & ~4095
         self.uc.mem_map(lo, hi - lo)
@@ -69,17 +83,26 @@ class Machine:
         for base, size in [(0, 4096), (HEAP, 0x10000), (STACK, 0x10000), (STOP, 0x3000)]:
             self.uc.mem_map(base, size)
         self.uc.mem_write(allocator, struct.pack("<I", ALLOCATOR))
+        # Each mock executes RET imm16 (0xc2). The immediate is the number of argument bytes to pop.
         for address, cleanup in [(ALLOC, 8), (FREE, 12), (ACCEPT, 12), (ADD, 4), (REMOVE, 4),
                                  (NOTIFY_ADD, 8), (NOTIFY_REMOVE, 4)]:
             self.uc.mem_write(address, b"\xc2" + struct.pack("<H", cleanup))
+        # FSTP stores the x87 return value as a float at OUTPUT. The following JMP
+        # is relative to the end of the two instructions, 11 bytes after FLOAT_RETURN.
         self.uc.mem_write(FLOAT_RETURN, b"\xd9\x1d" + struct.pack("<I", OUTPUT) +
                           b"\xe9" + struct.pack("<i", STOP - FLOAT_RETURN - 11))
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self.callback)
 
     def words(self, address, count):
+        """Read count unsigned 32-bit words from emulated memory and return them as a tuple."""
         return struct.unpack("<" + "I" * count, self.uc.mem_read(address, count * 4))
 
     def callback(self, machine, address, size, unused):
+        """Handle a mock call before its RET executes. Unicorn invokes this hook at every instruction.
+
+        ECX holds this. The stack starts with the return address followed by the arguments.
+        Record the call, supply its result and overwrite the caller-saved registers.
+        """
         if address not in (ALLOC, FREE, ACCEPT, ADD, REMOVE, NOTIFY_ADD, NOTIFY_REMOVE):
             return
         sp = machine.reg_read(reg.UC_X86_REG_ESP)
@@ -95,11 +118,15 @@ class Machine:
             self.events.append(("release", *self.words(sp + 4, 3)))
         elif address == ACCEPT:
             assert this == FILTER
+            # accept returns a one-bool record through a hidden result pointer.
+            # Its other arguments point to collidables whose endpoints start at offset 0x10.
             result, first, second = self.words(sp + 4, 3)
             allowed = False
             if first and second:
-                a, b = self.words(first + 0x14, 1)[0], self.words(second + 0x14, 1)[0]
-                allowed = ((a ^ b ^ self.seed) & 3) != 0
+                first_key, second_key = self.words(first + 0x14, 1)[0], self.words(second + 0x14, 1)[0]
+                # Vary acceptance reproducibly. On every third seed, change an accepted
+                # endpoint's kind to check that dispatch looks it up after filtering.
+                allowed = ((first_key ^ second_key ^ self.seed) & 3) != 0
                 if allowed and self.seed % 3 == 0:
                     kind = self.words(first + 0x18, 1)[0]
                     machine.mem_write(first + 0x18, struct.pack("<I", (kind + 1) & 7))
@@ -116,18 +143,28 @@ class Machine:
         else:
             pair = self.words(sp + 4, 1)[0]
             first, second = self.words(pair, 2)
-            a, b = self.words(first + 8, 1)[0], self.words(second + 8, 1)[0]
+            first_kind, second_kind = self.words(first + 8, 1)[0], self.words(second + 8, 1)[0]
             assert this == HANDLERS + (a * 8 + b) * 16
-            self.events.append(("add" if address == ADD else "remove", a * 8 + b, pair, first, second))
+            self.events.append(("add" if address == ADD else "remove",
+                                first_kind * 8 + second_kind, pair, first, second))
         machine.reg_write(reg.UC_X86_REG_EAX, result)
         machine.reg_write(reg.UC_X86_REG_ECX, 0xfeed1234)
         machine.reg_write(reg.UC_X86_REG_EDX, 0xface5678)
 
     def run(self, entry, memory, args=(), this=OBJECT, cleanup=0, precision=0x37f,
             seed=0, capture_float=False):
+        """Call entry with the supplied heap, 32-bit stack arguments and ECX value.
+
+        cleanup counts argument bytes the callee must pop. precision sets the x87
+        control word. The seed varies stack alignment and filter behavior.
+        Return the final heap, callback events and EAX. With capture_float,
+        the heap also holds the floating-point return value at OUTPUT.
+        """
         self.events, self.seed = [], seed
         self.uc.mem_write(HEAP, bytes(memory))
         self.uc.mem_write(STACK, b"\xcc" * 0x10000)
+        # The exception-handler chain starts at address zero in this emulation.
+        # Its end marker must survive the call.
         self.uc.mem_write(0, struct.pack("<I", 0xffffffff))
         sp = STACK + 0x8000 + (seed & 3) * 4
         target = FLOAT_RETURN if capture_float else STOP
@@ -145,6 +182,7 @@ class Machine:
         self.uc.reg_write(reg.UC_X86_REG_FPTAG, 0xffff)
         self.uc.reg_write(reg.UC_X86_REG_FPSW, 0)
         self.uc.reg_write(reg.UC_X86_REG_MXCSR, 0x1f80)
+        # Limit each call to 200,000 instructions so a runaway loop fails the STOP check below.
         self.uc.emu_start(entry, STOP, count=200000)
         assert self.uc.reg_read(reg.UC_X86_REG_EIP) == STOP
         assert self.uc.reg_read(reg.UC_X86_REG_ESP) == sp + 4 + cleanup
@@ -155,6 +193,10 @@ class Machine:
                 self.uc.reg_read(reg.UC_X86_REG_EAX))
 
     def normalize(self, memory, fields):
+        """Verify each (address, kind) vtable pointer, zero it in memory and return the heap as bytes.
+
+        The two images place the same vtables at different addresses.
+        """
         for address, kind in fields:
             pointer = struct.unpack_from("<I", memory, address - HEAP)[0]
             assert pointer == self.tables[kind], (kind, hex(pointer), hex(self.tables[kind]))
@@ -164,6 +206,7 @@ class Machine:
 
 @pytest.fixture(scope="module")
 def machines():
+    """Return the retail and rebuilt machines, using the check report and linker map to pair their functions."""
     path = Path(retail_xbe_path())
     if not path.exists() or not (ROOT / "build/halo2.exe").exists():
         pytest.skip("retail XBE and full build required")
@@ -172,6 +215,7 @@ def machines():
     entries = {}
     for va in TARGETS:
         name = report.get(f"{va:08x}", {}).get("name", "")
+        # An implicit copy constructor can share the requested constructor's plain name.
         candidates = [s for s in mapping.find(name) if "ABV0@@Z" not in s.name] if name else []
         if not candidates:
             pytest.skip("full build does not contain the physics support batch")
@@ -179,14 +223,17 @@ def machines():
         entries[va] = candidates[0].va
     tables = {}
     for kind, name in CLASSES.items():
+        # MSVC prefixes a class's decorated vtable symbol with ??_7.
         matches = {s.va for s in mapping.symbols if s.name.startswith("??_7" + name + "@@")}
         assert len(matches) == 1, (kind, matches)
         tables[kind] = matches.pop()
     allocator = mapping.find("g_havok_memory_allocator")
     assert len(allocator) == 1
+    # 0x480118 is the retail address of g_havok_memory_allocator.
     retail = Machine(Xbe(path), {v: v for v in TARGETS}, RETAIL_TABLES, 0x480118)
     compiled = Machine(Pe(ROOT / "build/halo2.exe"), entries, tables, allocator[0].va)
-    # The factories must install the actual emitted deleting destructors.
+    # Slot 0 in each service vtable holds its deleting destructor.
+    # Slots 1 and 2 in the world listener vtable handle pair additions and removals.
     for machine in [retail, compiled]:
         for kind, va in [("pointer", 0x372730), ("records", 0x3727d0)]:
             assert machine.words(machine.tables[kind], 1)[0] == machine.entries[va]
@@ -197,6 +244,12 @@ def machines():
 
 def compare(machines, va, memory, args=(), cleanup=0, precision=0x37f, seed=0,
             fields=(), return_value=False, capture_float=False):
+    """Run the function at retail address va in both images with copies of the same heap.
+
+    Compare callback events and heap bytes after checking the vtable fields.
+    return_value includes EAX in the comparison. capture_float stores the x87
+    result in the heap for a byte-for-byte comparison.
+    """
     results = []
     for machine in machines:
         initial = bytearray(memory)
@@ -212,6 +265,8 @@ def compare(machines, va, memory, args=(), cleanup=0, precision=0x37f, seed=0,
     assert results[0] == results[1], (hex(va), seed, precision)
 
 
+# Quaternion-to-matrix conversion and approximate atan2, with x87 precision
+# set to 24, 53 and 64 significand bits respectively.
 @pytest.mark.parametrize("va", [0x372500, 0x3725e0])
 @pytest.mark.parametrize("precision", [0x7f, 0x27f, 0x37f])
 def test_physics_math(machines, va, precision):
@@ -220,6 +275,7 @@ def test_physics_math(machines, va, precision):
         rng = random.Random(seed)
         memory = fresh()
         if va == 0x372500:
+            # The quaternion occupies separate storage or overlaps the first or second matrix column.
             source = [INPUT, OBJECT, OBJECT + 16][seed % 3]
             values = [rng.uniform(-2, 2) for _ in range(4)]
             if seed < len(edges):
@@ -234,6 +290,11 @@ def test_physics_math(machines, va, precision):
 
 
 def pair_case(seed):
+    """Return the seeded generator, a heap with 24 endpoints and up to 24 pairs.
+
+    Each endpoint is represented by (unsigned sort key, address). Choosing
+    with replacement permits repeated pairs and pairs with identical endpoints.
+    """
     rng = random.Random(seed)
     memory = fresh()
     handles = []
@@ -252,6 +313,9 @@ def pair_case(seed):
 
 @pytest.mark.parametrize("va", [0x372a80, 0x372b50, 0x3728c0])
 def test_pair_processing(machines, va):
+    """Compare whole-list preparation (0x372b50), inclusive range sorting (0x372a80)
+    and dispatch of sorted additions and removals (0x3728c0).
+    """
     for seed in range(192):
         rng, memory, pairs = pair_case(seed)
         if va == 0x372b50:
@@ -268,6 +332,8 @@ def test_pair_processing(machines, va):
             high = rng.randrange(low, len(pairs))
             compare(machines, va, memory, (ADDED, low, high, 0), seed=seed)
         else:
+            # Dispatch expects the smaller key first in each pair and both lists sorted by key pairs.
+            # Sample the lists independently so a pair can appear in both and cancel out.
             pairs = [(a, b) if a[0] <= b[0] else (b, a) for a, b in pairs]
             added = sorted([p for p in pairs if rng.randrange(3)], key=lambda p: (p[0][0], p[1][0]))
             removed = sorted([p for p in pairs if rng.randrange(3)], key=lambda p: (p[0][0], p[1][0]))
@@ -281,9 +347,15 @@ def test_pair_processing(machines, va):
 @pytest.mark.parametrize("va", [0x372680, 0x3726f0, 0x372730, 0x372760, 0x372790,
                                0x3727d0, 0x372800, 0x3728b0, 0x372a40])
 def test_storage_and_tables(machines, va):
+    """Compare service factories, ordinary and deleting destructors, and listener table setup and teardown.
+
+    The pointer and text services occupy 0x14 and 0x18 bytes respectively.
+    The listener table's embedded listener follows 64 four-byte pointers at offset 0x100.
+    """
     for seed in range(64):
         memory = fresh()
         count, capacity = seed % 7, seed % 7 + seed % 3
+        # A set high bit marks storage the array must leave allocated.
         flags = capacity | (0x80000000 if seed & 1 else 0)
         fields, args, cleanup, returns = [], (), 0, False
         if va in (0x3726f0, 0x372790):
@@ -298,6 +370,8 @@ def test_storage_and_tables(machines, va):
             put(memory, OBJECT, "3I", INPUT, count, flags)
         elif va in (0x372800, 0x3727d0):
             put(memory, OBJECT + 4, "HHI3I", 0x18, 1, 0, INPUT, count, flags)
+            # Distribute the records across three shared strings. Each text pointer follows
+            # a 12-byte header whose reference count stores the number of live references minus one.
             uses = [0] * 3
             for i in range(count):
                 uses[i % 3] += 1
@@ -319,8 +393,8 @@ def test_embedded_handler_contract(machines, slot, kind):
         results = []
         for machine in machines:
             memory = fresh()
-            # A standalone instance of the same empty handler: deleting it
-            # with flag 1 is valid, unlike deleting the embedded member.
+            # Give each listener its own allocation so slot 0 can request deletion.
+            # Slots 1 and 2 report additions and removals. Endpoint type 2 denotes a query volume.
             put(memory, INPUT, "I", machine.tables[kind])
             first, second = NODES + 16, NODES + 80
             put(memory, first, "3I", 0, 1, 2 if seed & 1 else 0)

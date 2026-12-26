@@ -1,8 +1,8 @@
-"""Retail differential tests for island constraint/action registration.
+"""Pytest compares how the retail and checker images reinsert a constrained entity.
 
-The two world setup operations and object virtual callbacks are boundaries.
-Array growth, byte copying, action transfer and stack-array lifetime execute
-their real bodies; only the allocator's virtual operations are synthetic.
+Unicorn runs both images from solver_images. Hooks simulate island assignment,
+broad-phase insertion, constraint and action callbacks, and allocation.
+Array growth, copying, action transfer and temporary storage use each image's code.
 """
 import struct
 
@@ -27,6 +27,11 @@ def symbol(mapping, name):
 
 
 def initial(seed, grow, overflow):
+    """Build the heap for an entity moving from the fixed island to ISLAND.
+
+    The seed selects list lengths, fixed peers and the world's lock byte.
+    grow fills the destination arrays. overflow leaves no free stack storage.
+    """
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
@@ -95,6 +100,10 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, result=0xabcdef01):
+        """Simulate a callback return with result in EAX and cleanup bytes of arguments popped.
+
+        Clobber ECX and EDX to expose callers that rely on their old values.
+        """
         for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234),
                            (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(reg, value)
@@ -102,6 +111,11 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def hook(self, uc, pc, size, unused):
+        """Count helper calls and simulate world, allocator and object callbacks.
+
+        With mutate set, callbacks change list entries and lengths to expose
+        stale values retained across calls.
+        """
         if pc in self.helpers:
             self.helper_calls[self.helpers[pc]] += 1
         if pc not in self.boundaries and pc not in (TYPE, INFO, ADD, MEMBERS, ALLOCATE, RELEASE, OVERFLOW, UNSTACK):
@@ -111,7 +125,7 @@ class Run:
             assert this == WORLD and self.words(sp + 4)[0] == MEMBER
             assert bytes(uc.mem_read(WORLD + 0x12c, 1)) == b'\x01'
             self.events.append((self.boundaries[pc], this, MEMBER))
-            # Registration must load the island after both setup calls.
+            # Both setup hooks leave the member on ISLAND.
             self.put(MEMBER + 0x44, 'I', ISLAND)
             self.done(sp, 4)
         elif pc in (ALLOCATE, OVERFLOW):
@@ -126,6 +140,7 @@ class Run:
                 self.events.append(('allocate', result, amount, 0x12))
                 self.done(sp, 8, result)
             else:
+                # The temporary action-member array starts with 16 four-byte pointers.
                 assert self.overflow and amount == 64
                 self.events.append(('overflow', BLOCK, amount))
                 if self.mutate and self.seed % 2 == 0:
@@ -147,6 +162,7 @@ class Run:
         elif pc == TYPE:
             index = (this - CONSTRAINTS) // 0x40
             assert 0 <= index < 8
+            # Contact constraints (11) do not queue an island merge.
             kind = [0, 1, 10, 11, 12, 0xffffffff][(index + self.seed) % 6]
             self.events.append(('type', index, kind))
             if self.mutate and index == 0:
@@ -170,7 +186,7 @@ class Run:
             self.events.append(('add', constraint, self.words(info, 4)))
             if self.mutate and self.seed % 3 == 0:
                 self.put(ADDED + 4, 'I', 1)
-            # In particular the owner store must reload after this call.
+            # Change added[0] again to check which constraint receives the island pointer.
             if self.mutate and constraint == CONSTRAINTS + 7 * 0x40:
                 self.put(ADDED_DATA, 'I', CONSTRAINTS + 6 * 0x40)
             self.done(sp, 8)
@@ -194,6 +210,7 @@ class Run:
             self.done(sp, 4)
 
     def run(self):
+        """Run reinsertion and return the heap, callback events, helper counts and queued pairs."""
         uc = self.uc
         sp = STACK + 0x8000 + self.seed % 4 * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
@@ -256,6 +273,7 @@ def test_island_registration(solver_images, precision, grow, overflow, mutate):
         assert results[0] == results[1], (seed, grow, overflow, mutate, precision)
         invoked.update(name for name, count in results[0][2] if count)
         kinds.update(e[2] for e in results[0][1] if e[0] == 'type')
+        # A nonfixed first endpoint can pair with itself when the second is fixed.
         self_pair |= (MEMBER, MEMBER) in results[0][3]
     assert kinds == {0, 1, 10, 11, 12, 0xffffffff}
     assert self_pair

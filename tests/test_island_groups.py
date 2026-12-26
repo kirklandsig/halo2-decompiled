@@ -1,4 +1,10 @@
-"""Optional retail execution checks for island grouping and component export."""
+"""Compare Havok island grouping in the retail XBE and the rebuilt executable.
+
+Run pytest tests/test_island_groups.py with Unicorn, the retail XBE and
+the full checker's build/halo2.exe, build/halo2.map and build/report.json.
+Each machine runs the same inputs. A separate graph traversal checks
+which bodies belong to each exported group.
+"""
 import json
 import random
 import struct
@@ -14,35 +20,51 @@ from pe import Pe
 from xbe import Xbe, retail_xbe_path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Both machines use the same virtual addresses. STOP is the return address
+# for each test call. MOCK holds the allocator's return instructions.
 HEAP, STACK, STOP, MOCK = 0x10000000, 0x20000000, 0x30000000, 0x30001000
+
+# The union-find object and four array headers. Each header holds a data
+# pointer, size and capacity. Bit 31 of capacity marks storage owned elsewhere.
 OBJECT, PARENTS, SCRATCH, PAIRS, GROUPS = [HEAP + x for x in (0x100, 0x200, 0x220, 0x240, 0x260)]
+# Backing storage for parents, scratch indices, edge pairs and output groups.
 P_DATA, S_DATA, E_DATA, G_DATA = [HEAP + x for x in (0x3000, 0x4000, 0x5000, 0x6000)]
 ALLOCATOR, TABLE, ARENA = HEAP + 0xf00, HEAP + 0xf40, HEAP + 0x10000
+
+# Retail addresses in order: constructor, join, compress_paths, group linked bodies,
+# destroy the group list, export groups.
 TARGETS = [0x3720a0, 0x3720c0, 0x372180, 0x372200, 0x372300, 0x372390]
 PRESERVED = {reg.UC_X86_REG_EBX: 0x12345678, reg.UC_X86_REG_ESI: 0x23456789,
              reg.UC_X86_REG_EDI: 0x3456789a, reg.UC_X86_REG_EBP: 0x456789ab}
 
 
 def put(memory, address, fmt, *values):
+    """Pack little-endian values into a heap snapshot at a virtual address."""
     struct.pack_into("<" + fmt, memory, address - HEAP, *values)
 
 
 def read(memory, address, count, signed=False):
+    """Read a tuple of 32-bit integers from a heap snapshot at a virtual address."""
     return struct.unpack_from("<" + ("i" if signed else "I") * count, memory, address - HEAP)
 
 
 def fresh():
+    """Make a heap with a union-find object, a placeholder group count and a mock allocator."""
     memory = bytearray(b"\xcd" * 0x40000)
     put(memory, OBJECT, "3I", PARENTS, SCRATCH, 0x55667788)
     put(memory, ALLOCATOR, "I", TABLE)
+    # Allocator slots 0 and 1 allocate and release group indices.
+    # Slots 4 and 5 allocate and release array storage. Slots 2 and 3 are unused.
     put(memory, TABLE, "6I", MOCK, MOCK + 0x10, 0, 0, MOCK + 0x20, MOCK + 0x30)
     return memory
 
 
 class Machine:
+    """Run one image in Unicorn. Map each retail entry address to its address in this image."""
     def __init__(self, image, entries, allocator):
         self.entries = entries
         self.uc = unicorn.Uc(unicorn.UC_ARCH_X86, unicorn.UC_MODE_32)
+        # Round the image bounds out to 4096-byte pages.
         lo = min(s.va for s in image.sections) & ~4095
         hi = (max(s.va + max(s.vsize, s.rsize) for s in image.sections) + 4095) & ~4095
         self.uc.mem_map(lo, hi - lo)
@@ -51,15 +73,23 @@ class Machine:
         for base, size in [(0, 4096), (HEAP, 0x40000), (STACK, 0x10000), (STOP, 0x2000)]:
             self.uc.mem_map(base, size)
         self.uc.mem_write(allocator, struct.pack("<I", ALLOCATOR))
+        # The callback supplies each allocator result. Its ret instruction
+        # removes the argument bytes for that method from the stack.
         for offset, cleanup in [(0, 8), (0x10, 4), (0x20, 8), (0x30, 12)]:
             self.uc.mem_write(MOCK + offset, b"\xc2" + struct.pack("<H", cleanup))
         self.uc.hook_add(unicorn.UC_HOOK_CODE, self.callback)
         self.uc.hook_add(unicorn.UC_HOOK_MEM_WRITE, self.write)
 
     def words(self, address, count):
+        """Read unsigned 32-bit words directly from the running machine."""
         return struct.unpack("<" + "I" * count, self.uc.mem_read(address, count * 4))
 
     def callback(self, machine, address, size, unused):
+        """Handle calls to the mock allocator and record their arguments and results.
+
+        Allocations advance through the arena in 16-byte units. Releases
+        are recorded without reusing storage.
+        """
         if address not in (MOCK, MOCK + 0x10, MOCK + 0x20, MOCK + 0x30):
             return
         assert machine.reg_read(reg.UC_X86_REG_ECX) == ALLOCATOR
@@ -81,16 +111,25 @@ class Machine:
         machine.reg_write(reg.UC_X86_REG_EDX, 0xface5678)
 
     def write(self, machine, access, address, size, value, unused):
+        """Record writes that start in a traced range, keeping only the bits written."""
         if any(lo <= address < hi for lo, hi in self.trace):
             self.writes.append((address, size, value & ((1 << (size * 8)) - 1)))
 
     def reset(self, memory):
+        """Restore the input heap and restart allocations at the beginning of the arena."""
         self.uc.mem_write(HEAP, bytes(memory))
         self.cursor = ARENA
 
     def run(self, va, args=(), this=OBJECT, cleanup=0, seed=0, trace=()):
+        """Call the function identified by its retail address, with `this` in ECX.
+
+        `cleanup` counts stack argument bytes the callee must remove.
+        `seed` varies stack alignment. `trace` lists half-open address ranges.
+        Return the heap, allocator events, traced writes and EAX.
+        """
         self.events, self.writes, self.trace = [], [], trace
         self.uc.mem_write(STACK, b"\xcc" * 0x10000)
+        # Unicorn maps fs:[0] to address zero. Start with an empty exception chain.
         self.uc.mem_write(0, struct.pack("<I", 0xffffffff))
         sp = STACK + 0x8000 + (seed & 3) * 4
         self.uc.mem_write(sp, struct.pack("<" + "I" * (len(args) + 1), STOP, *args))
@@ -100,6 +139,7 @@ class Machine:
             self.uc.reg_write(register, 0)
         self.uc.reg_write(reg.UC_X86_REG_ECX, this)
         self.uc.reg_write(reg.UC_X86_REG_ESP, sp)
+        # Start each call with the same processor flags and x87 and SSE state.
         self.uc.reg_write(reg.UC_X86_REG_EFLAGS, 2)
         self.uc.reg_write(reg.UC_X86_REG_FPCW, 0x37f)
         self.uc.reg_write(reg.UC_X86_REG_FPTAG, 0xffff)
@@ -117,6 +157,11 @@ class Machine:
 
 @pytest.fixture(scope="module")
 def machines():
+    """Return the retail and rebuilt machines, in that order.
+
+    The checker report maps retail addresses to source names. The linker
+    map supplies the addresses of those names in the rebuilt executable.
+    """
     path = Path(retail_xbe_path())
     if not path.exists() or not (ROOT / "build/halo2.exe").exists():
         pytest.skip("retail XBE and a current full build required")
@@ -125,6 +170,7 @@ def machines():
     entries = {}
     for va in TARGETS:
         name = report.get(f"{va:08x}", {}).get("name", "")
+        # A copy constructor can share the constructor's plain name.
         candidates = [s for s in mapping.find(name) if "ABV0@@Z" not in s.name] if name else []
         if not candidates:
             pytest.skip("full build does not contain the island grouping batch")
@@ -132,12 +178,18 @@ def machines():
         entries[va] = candidates[0].va
     allocator = mapping.find("g_havok_memory_allocator")
     assert len(allocator) == 1
+    # g_havok_memory_allocator is at 0x480118 in the retail image.
     return [Machine(Xbe(path), {v: v for v in TARGETS}, 0x480118),
             Machine(Pe(ROOT / "build/halo2.exe"), entries, allocator[0].va)]
 
 
 def compare_step(machines, va, args=(), this=OBJECT, cleanup=0, seed=0,
                  trace=(), returned=False):
+    """Compare both machines' heaps, allocator events and traced writes.
+
+    Check EAX when `returned` is true. Return the retail heap, events and
+    EAX, leaving both machines ready for the next step on the same heap.
+    """
     results = [m.run(va, args, this, cleanup, seed, trace) for m in machines]
     assert results[0][:3] == results[1][:3], (hex(va), seed)
     if returned:
@@ -146,6 +198,11 @@ def compare_step(machines, va, args=(), this=OBJECT, cleanup=0, seed=0,
 
 
 def forest(seed):
+    """Build a chain, a tree rooted at zero or a random forest for join and path compression.
+
+    A root stores its negative group size. Other entries index their parents.
+    Return the random generator, input heap and number of bodies.
+    """
     rng = random.Random(seed)
     count = 1 + seed % 48
     parents = [-1] * count
@@ -176,6 +233,7 @@ def forest(seed):
 def test_group_constructor(machines):
     for seed in range(64):
         memory = fresh()
+        # The constructor must replace both pointers and leave group_count untouched.
         put(memory, OBJECT, "3I", 0xcdcdcdcd, 0xcdcdcdcd, seed * 12345)
         for machine in machines:
             machine.reset(memory)
@@ -192,12 +250,19 @@ def test_forest_updates(machines, va):
         for machine in machines:
             machine.reset(memory)
         args = (rng.randrange(count), rng.randrange(count)) if va == 0x3720c0 else ()
-        trace = [(P_DATA, P_DATA + count * 4), (S_DATA, S_DATA + read(memory, SCRATCH, 3)[1] * 4)]
+        # Compare the order of writes to both arrays as well as their final contents.
+        trace = [(P_DATA, P_DATA + count * 4),
+                 (S_DATA, S_DATA + read(memory, SCRATCH, 3)[1] * 4)]
         compare_step(machines, va, args, cleanup=8 if args else 0, seed=seed,
                      trace=trace, returned=bool(args))
 
 
 def graph(seed):
+    """Build inputs for grouping linked bodies and appending the resulting groups.
+
+    The seed varies the edges, array capacities and storage ownership.
+    Return the heap, body count, edges and number of groups already present.
+    """
     rng = random.Random(seed)
     count = (seed * 7) % 49
     if not count or seed % 5 == 0:
@@ -223,6 +288,8 @@ def graph(seed):
     capacity = max(existing, [0, 1, 4, 64][seed % 4])
     put(memory, GROUPS, "3I", G_DATA if capacity else 0, existing,
         capacity | (0x80000000 if seed & 2 else 0))
+    # Each existing group has a 12-byte header (indices, size, written)
+    # and its own one-element index list.
     for i in range(existing):
         put(memory, G_DATA + i * 12, "3I", HEAP + 0x7000 + i * 64, 1, 1)
         put(memory, HEAP + 0x7000 + i * 64, "I", 1000 + i)
@@ -230,7 +297,11 @@ def graph(seed):
 
 
 def components(count, edges):
-    """Independent graph traversal, without a union-find implementation."""
+    """Find connected components by graph traversal, independently of union-find.
+
+    Return each component's body indices in order, with components ordered
+    by their lowest index to match the export order.
+    """
     neighbors = [set() for _ in range(count)]
     for a, b in edges:
         neighbors[a].add(b)
@@ -272,4 +343,6 @@ def test_component_pipeline(machines):
             assert read(exported, address, 3) == (before[0], 0, before[2])
         assert read(exported, OBJECT + 8, 1)[0] == 0
         _, releases, _ = compare_step(machines, 0x372300, this=GROUPS, seed=seed)
+        # Slot 1 releases each group's index list, including the pre-existing groups.
+        # Slot 5 may also release the array that holds the group headers.
         assert len([event for event in releases if event[:2] == ("release", 1)]) == size

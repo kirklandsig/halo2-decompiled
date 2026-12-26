@@ -1,8 +1,9 @@
-"""Real kind-object construction/factory and teardown, with synthetic services.
+"""Pytest compares the lifetime of a shared Havok deactivator against retail.
 
-The reference destructor executes normally. The registry-name setter and
-allocator are boundary hooks; the incomplete kind-object table is not modeled
-as a complete runtime interface by these tests.
+Unicorn runs the constructor or factory and the destructor or deleting
+destructor in both images from solver_images. Hooks simulate allocation,
+release and removal from the name registry. The reference destructor runs
+in each image.
 """
 import random
 import struct
@@ -23,6 +24,7 @@ ALLOCATE, RELEASE = STOP+0x100, STOP+0x110
 
 
 def invoke(uc, target, args=(), receiver=0):
+    """Call target and return EAX. A nonzero receiver goes in ECX and the method pops args."""
     sp = STACK+0x8000
     uc.mem_write(STACK,b'\xa7'*65536)
     uc.mem_write(sp,struct.pack('<'+'I'*(len(args)+1),STOP,*args))
@@ -39,6 +41,11 @@ def invoke(uc, target, args=(), receiver=0):
 
 
 def run(uc, entries, seed, factory, deleting):
+    """Run one lifetime using the addresses in entries and the state selected by seed.
+
+    Return both heap snapshots and the callback log. Replace each snapshot's
+    vtable pointer with its retail address so the heaps compare byte for byte.
+    """
     data=bytearray(random.Random(seed).randbytes(65536))
     struct.pack_into('<I',data,ALLOCATOR-HEAP,TABLE)
     struct.pack_into('<2I',data,TABLE+16-HEAP,ALLOCATE,RELEASE)
@@ -47,6 +54,10 @@ def run(uc, entries, seed, factory, deleting):
     events=[]
     def words(p,n): return struct.unpack('<'+'I'*n,uc.mem_read(p,4*n))
     def hook(machine,pc,size,user):
+        """Simulate the allocator and set_name(NULL). pop counts argument bytes.
+
+        The deactivator occupies eight bytes and uses allocation tag 0x26.
+        """
         sp=uc.reg_read(UC_X86_REG_ESP);ret=words(sp,1)[0]
         receiver=uc.reg_read(UC_X86_REG_ECX)
         result=0
@@ -79,13 +90,14 @@ def run(uc, entries, seed, factory, deleting):
         assert struct.unpack('<H',uc.mem_read(OBJECT+6,2))[0]==1
         constructed=bytearray(uc.mem_read(HEAP,65536))
         struct.pack_into('<I',constructed,OBJECT-HEAP,0x415100)
+        # Bit 15 marks a registered name. The low 15 bits give the block size.
         flags=[0,8,0x123,0x7fff][seed//2%4] | (0x8000 if seed & 1 else 0)
         count=[0,1,2,0xffff][seed//8%4]
         uc.mem_write(OBJECT+4,struct.pack('<2H',flags,count))
         delete_flags=[0,1,2,3,0xffffffff,0x80000000][seed//16%6]
         if deleting:
-            # Reach the compiler-generated deleting wrapper through the
-            # constructed object's real table.
+            # Vtable slot zero destroys the object. Bit zero of delete_flags
+            # also asks the wrapper to release its storage.
             entry=words(entries['table'],1)[0]
             assert entry==entries['deleting']
             assert invoke(uc,entry,[delete_flags],OBJECT)==OBJECT
@@ -109,20 +121,23 @@ def run(uc, entries, seed, factory, deleting):
 @pytest.mark.parametrize('deleting',[False,True],ids=['destructor','delete'])
 def test_kind_object_lifetime_matches_retail(solver_images,factory,deleting):
     retail,compiled,symbols=solver_images
-    ra=dict(constructor=0x3192c0,factory=0x31c4f0,destructor=0x3192b0,
+    retail_entries=dict(
+            constructor=0x3192c0,factory=0x31c4f0,destructor=0x3192b0,
             deleting=0x3192d0,allocator=0x480118,unregister=0x2d7240,
             table=0x415100,base_table=0x452c30)
     def table(name):
+        """Find the checker vtable by its MSVC-decorated class name."""
         hits={s.va for s in symbols.symbols if s.name=='??_7'+name+'@@6B@'}
         assert len(hits)==1
         return hits.pop()
-    ca=dict(constructor=address(symbols,'c_havok_shared_deactivator::c_havok_shared_deactivator'),
+    compiled_entries=dict(
+            constructor=address(symbols,'c_havok_shared_deactivator::c_havok_shared_deactivator'),
             factory=address(symbols,'havok_deactivator_create_no_sleep'),
             destructor=address(symbols,'c_havok_typed_reference_base::~c_havok_typed_reference_base'),
             deleting=address(symbols,"c_havok_shared_deactivator::`deleting destructor'"),
             allocator=address(symbols,'g_havok_memory_allocator'),unregister=address(symbols,'c_havok_object_base::set_name'),
             table=table('c_havok_shared_deactivator'),base_table=table('c_sized_reference'))
     for seed in range(96):
-        expected=run(retail,ra,seed,factory,deleting)
-        actual=run(compiled,ca,seed,factory,deleting)
+        expected=run(retail,retail_entries,seed,factory,deleting)
+        actual=run(compiled,compiled_entries,seed,factory,deleting)
         assert actual==expected,(seed,factory,deleting)

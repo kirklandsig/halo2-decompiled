@@ -1,7 +1,9 @@
 """Rank functions that may have been inlined into a retail caller.
 
 Run python tools/matching/retail_inlines.py VA to print candidates ranked
-by shared constants, displacements, globals and calls. Check the listing.
+by shared constants, displacements, globals and calls. VA is the caller's
+hexadecimal retail address. Check the candidates against the caller's
+disassembly with python tools/disasm.py VA.
 """
 import argparse
 import math
@@ -22,7 +24,7 @@ from xbe import FUNCTIONS_CSV, ROOT, Xbe, retail_xbe_path
 
 DESCRIPTION = """Lists the functions whose bodies retail may have expanded inline inside a"""
 
-COMMON = 0.05  # a feature more than this share of game functions have is left out
+COMMON = 0.05  # Ignore features that occur in more than 5% of the functions scanned.
 MEMORY = re.compile(r'\[(.*)\]')
 REGISTER = re.compile(r'e[a-ds][xip]|e[sd]i|ebp|esp')
 NUMBER = re.compile(r'[+-]?0x[0-9a-f]+|[+-]?\b\d+\b')
@@ -40,6 +42,8 @@ def features(md, code, va):
             if CONSTANT.fullmatch(operands):
                 out[f'call {int(operands, 0):#x}'] += 1
             continue
+        # Treat immediates as unsigned 32-bit values. Ignore 0 through 2
+        # and the encodings of -256 through -1 as weak evidence of a match.
         if mnemonic == 'push' and CONSTANT.fullmatch(operands):
             value = int(operands, 0) & 0xFFFFFFFF
             if 3 <= value < 0xFFFFFF00:
@@ -53,8 +57,10 @@ def features(md, code, va):
             if m:
                 inner = m.group(1).replace(' ', '')
                 registers = REGISTER.findall(inner)
-                # the displacement: the numbers that are not a scale factor
-                offset = sum(int(n, 0) for n in NUMBER.findall(re.sub(r'\*\d+', '', inner))) & 0xFFFFFFFF
+                # In [ecx + eax*4 + 0x20], the displacement is 0x20.
+                # Keep field offsets of at least four bytes with the sign bit clear.
+                offset = sum(int(n, 0) for n in NUMBER.findall(
+                    re.sub(r'\*\d+', '', inner))) & 0xFFFFFFFF
                 if not registers:
                     out[f'global {offset:#x}'] += 1
                 elif not (registers == ['esp'] or registers == ['ebp']) and 4 <= offset < 0x80000000:
@@ -62,13 +68,16 @@ def features(md, code, va):
             elif CONSTANT.fullmatch(operand):
                 value = int(operand, 0) & 0xFFFFFFFF
                 stack = mnemonic in ('add', 'sub') and 'esp' in operands
-                if not stack and (0x40 < value if mnemonic in ('add', 'sub') else 3 <= value) and value < 0xFFFFFF00:
+                # Ignore stack adjustments and raise the minimum to 65 for add and sub.
+                if not stack and (0x40 < value if mnemonic in ('add', 'sub')
+                                  else 3 <= value) and value < 0xFFFFFF00:
                     out[f'constant {value:#x}'] += 1
     return out
 
 
 def game_features(rows, retail):
-    """{va: Counter of features} of every game function in rows."""
+    """Map retail addresses to feature counts for game functions in rows.
+    Skip zero-sized functions and those whose bytes cannot be read."""
     md = Cs(CS_ARCH_X86, CS_MODE_32)
     out = {}
     for va, row in rows.items():
@@ -81,7 +90,9 @@ def game_features(rows, retail):
 
 
 def named_callees(row, va, root=ROOT):
-    """The functions the target's source calls: those that carry a marker, by the name below it, and any function_<va>."""
+    """Estimate the set of callee addresses from the source named in row.
+    Look for names followed by '(' after va's marker. Match the unqualified
+    names of marked functions and decode function_<va> placeholders."""
     source = row.get('source')
     if not source or not os.path.exists(os.path.join(root, source)):
         return set()
@@ -93,13 +104,19 @@ def named_callees(row, va, root=ROOT):
     end = text.find('\n}', at.end())
     names = {m.name.rpartition('::')[2]: m.retail for m in build.marked_sources(root)}
     called = set(re.findall(r'\b([A-Za-z_]\w*)\s*\(', text[at.end():end]))
-    return {names[n] for n in called if n in names} | {int(m.group(1), 16) for m in map(PLACEHOLDER.fullmatch, called) if m}
+    return {names[n] for n in called if n in names} | {
+        int(m.group(1), 16) for m in map(PLACEHOLDER.fullmatch, called) if m}
 
 
 def rank(va, rows, found, min_features=4, max_size=1200):
-    """[(score, coverage, total weight, F's va, features found, features missing)]
-    for every game function F other than va, best first (see the module
-    docstring)."""
+    """Rank candidates in game_features' result, excluding va and its known
+    callees. Keep functions of 16 to max_size bytes with at least min_features
+    distinct rare features.
+
+    Each feature counts once per function. Rarer features carry more weight.
+    Coverage is the fraction of a candidate's weight also present in va.
+    Return (score, coverage, total weight, candidate VA, shared features,
+    missing features) tuples, highest score first."""
     count = len(found)
     frequency = Counter(k for f in found.values() for k in f)
     target = found[va]

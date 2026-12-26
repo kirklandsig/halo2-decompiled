@@ -1,6 +1,8 @@
-"""Compile many copies together and identify repeated code by its targets.
+"""Compile variants of one function together to avoid scoring repeated code.
 
-BatchSieve.keys returns the code keys. check_mutations reports compile failures.
+With --fast --batch K, search.py calls BatchSieve.keys to identify copies
+that can reuse a score. With --check-mutations, cli.py calls check_mutations
+to count compile failures without linking.
 """
 import dataclasses
 import difflib
@@ -26,7 +28,7 @@ from .mutations import MUTATIONS
 from .scoring import FastScorer, new_scratch, prepare_scratch
 from .typed_mutations import TYPED_MUTATIONS, mutate
 
-BATCH_ROUNDS = 8  # compiles of one batch at most: each drops the copies found not to compile
+BATCH_ROUNDS = 8  # rounds of compiling the survivors, excluding diagnostic compiles
 COPY_FILE = 'permute_batch_copy_'  # the #line name of a copy, when the copies are named apart
 END_FILE = 'permute_batch_end'  # the #line name of what follows the last copy (end-of-file errors)
 COPY_ERROR = re.compile(r'(%s(\d+)|%s)\((\d+)\)\s*:\s*((?:fatal )?error[^\n]*)' % (COPY_FILE, END_FILE))
@@ -41,8 +43,8 @@ class BatchFailed(Exception):
 
 
 def _declarator(text, va):
-    """(start, end): the text from the line after the marker of the function
-    marked // @retail va to the opening brace of its body."""
+    """Return (start, end) so text[start:end] contains the declarator
+    after the @retail marker for va, excluding the opening brace."""
     start, _ = find_body(text, va)
     markers = [m for m in re.finditer(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)\b[^\n]*\n', text, re.M)
                if int(m.group(1), 16) == va and m.end() <= start]
@@ -65,7 +67,7 @@ def batch_copy(text, va, marked, body, j, static=False, origin=None):
     is the function's own."""
     s, e = _declarator(text, va)
     line = text.count('\n', 0, s) + 1
-    # the line breaks after a dropped inline stay, so the lines stay the function's
+    # Keep newlines when removing inline so __LINE__ in the body stays aligned.
     declarator = re.sub(r'(?<![\w:])(?:inline|__inline|__forceinline)\s+', lambda m: '\n' * m.group(0).count('\n'),
                         text[s:e])
     member = marked.name.rpartition('::')[2]
@@ -93,20 +95,22 @@ def batch_copy(text, va, marked, body, j, static=False, origin=None):
 
 
 def _static_method(marked, context):
-    """Whether the class of a method marked declares it static (read from the
-    source and headers in context, a Context)."""
+    """Look for a static declaration with the same member name anywhere
+    in the source and headers in context. The search ignores class scope."""
     member = marked.name.rpartition('::')[2]
     return bool(context and re.search(r'\bstatic\b[^;{}()]*\b%s\s*\(' % re.escape(member), context.text))
 
 
 def code_key(img, symbol):
-    """A key of the code at symbol in img (a reduced.Image) that two links
-    give alike when, and only when, they built the same code: its bytes with
-    every address field zeroed, then what each field points to, named by the
-    symbol it falls in and the offset (an offset within the function itself
-    for its own jumps and tables). Names the compiler numbers per translation
-    unit (string literals, labels) and the copies' own names are kept apart
-    from the number."""
+    """Return a key for comparing copies of symbol across linked images.
+
+    Hash the code with address fields zeroed, together with each field's
+    offset, kind and target. Use an offset for a target inside the copy,
+    a symbol name and offset for an external target, and '?' for an
+    unknown target. Strip copy numbers and compiler-generated counters.
+
+    Equal keys suggest a repeat. The search audits a sample because
+    copies with the same key can score differently when built alone."""
     linkmap, image = img.linkmap, img.image
     start, end = linkmap.extent(symbol)
     code, masked = img.code(symbol)
@@ -131,10 +135,11 @@ def code_key(img, symbol):
 
 
 class BatchSieve:
-    """--batch: builds batches of variants of one function in a FastScorer's
-    scratch root and gives each variant's code key (see code_key), after that
-    scorer has linked the reduced image once (its response file lists the
-    objects the batch is linked with)."""
+    """Build copies of one function in a FastScorer's scratch tree.
+
+    The search proposes up to k variants per batch. Linking requires a
+    previous reduced build because its response file lists the other
+    objects to link. Compile-only checks need no previous link."""
 
     def __init__(self, scorer, k, context=None):
         self.scorer, self.k = scorer, k
@@ -154,13 +159,15 @@ class BatchSieve:
         self.seconds = 0.0
 
     def keys(self, text, bodies, link=True):
-        """The code key of the variant of text (the function's source file)
-        with each of bodies as the function's body: None for one whose copy
-        does not compile (its first error in self.errors), False for one
-        whose code the batch image does not show, or when the compiler's
-        errors outlast BATCH_ROUNDS. link False stops after the compile:
-        True for each copy that compiles. Raises BatchFailed when the batch
-        cannot be built as a whole."""
+        """Build a copy in source text for each replacement body in bodies.
+        Return one result per body, in input order.
+
+        A successful copy gets its code key, or True if link is False.
+        None means the copy failed to compile. self.errors records errors
+        by copy index. False means no key was available, for example
+        because the linker omitted the copy or the retry limit was reached.
+
+        Raise BatchFailed if the batch as a whole cannot be built."""
         started = time.time()
         os.makedirs(self.folder, exist_ok=True)
         if self.inputs is None:
@@ -194,11 +201,12 @@ class BatchSieve:
         return keys
 
     def _source(self, text, bodies, alive, apart=False):
-        """(the batch source: text, then a copy per alive body, {copy: its
-        Marked}). Each copy starts with a #line giving it the function's
-        lines in the source's own name or, apart True, in a name of its own
-        (COPY_FILE<j>, and END_FILE after the last copy), so that the
-        compiler's errors name the copy they are in."""
+        """Append a copy to text for each body index in alive.
+        Return the combined source and a map from copy index to Marked.
+
+        Normally #line names the original file. For diagnostics, apart=True
+        gives each copy a distinct filename and marks the end with END_FILE
+        so compiler errors can be traced to individual copies."""
         out, copies = [text if text.endswith('\n') else text + '\n'], {}
         origin = os.path.abspath(os.path.join(self.root, self.scorer.marked.path))  # as build.tu_source names it
         for j in alive:
@@ -210,13 +218,15 @@ class BatchSieve:
         return ''.join(out), copies
 
     def _failing(self, text, bodies, group, lease, output=None):
-        """The copies in group (more than one, which do not compile together)
-        that do not compile; the first error of each goes to self.errors.
-        output is the compiler's output for group's copies named apart, when
-        that was compiled already. Errors in one copy only are that copy's;
-        errors past the first failing copy may come from it (a brace left
-        open), so the group is split in two and each half compiled alone.
-        Raises BatchFailed when the errors are outside every copy."""
+        """Return the indices of failing copies and record their first errors.
+
+        Reuse output if the group was compiled with distinct #line filenames.
+        Otherwise compile it that way. An unclosed brace can cause errors in
+        later copies or at end of file. When the errors implicate several
+        copies or the end of the file, compile each half separately.
+
+        Raise BatchFailed if renaming makes the errors disappear or a
+        multi-copy group fails without an error in a copy or at EOF."""
         if output is None:
             source, copies = self._source(text, bodies, group, apart=True)
             output = self._compile(text, source, copies, lease)
@@ -243,7 +253,10 @@ class BatchSieve:
         return bad
 
     def _compile(self, text, source, copies, lease):
-        """Compiles the batch; None, or the compiler's output when it fails."""
+        """Read flags from the original text and compile the combined source
+        with stand-in callers for the copies. Return None on success or the
+        compiler output on failure. A missing or incomplete object raises
+        BatchFailed."""
         source_path = os.path.join(self.folder, f'{self.stem}_batch_source.cpp')
         tu_path = os.path.join(self.folder, f'{self.stem}_batch.cpp')
         with open(source_path, 'w', encoding='utf-8', newline='') as f:
@@ -318,11 +331,12 @@ def _first_error(output):
 
 @dataclass
 class SieveStats:
-    """What --batch did: variants with new code (scored on the reduced image),
-    repeats (given their first variant's score, with no build), variants whose
-    copy did not compile, audits (repeats scored anyway) and the hidden
-    changes among them, variants the batch gave no key (scored as without
-    --batch), batches built, and the seconds spent building them."""
+    """Counts and build time for a --batch search.
+
+    New and unkeyed variants get individual scores. Repeats reuse a
+    previous score. Audits score a sample of repeats individually and
+    count a hidden change when the score differs from the stored one.
+    Failed copies do not compile."""
     new: int = 0
     repeats: int = 0
     failed: int = 0
@@ -334,13 +348,15 @@ class SieveStats:
 
 
 def check_mutations(va, per=8, seed=0, k=64, scratch=None, log=print):
-    """--check-mutations: draws up to per distinct single-mutation variants of
-    the function for each mutation (MUTATIONS and TYPED_MUTATIONS), compiles
-    them as batch copies (see BatchSieve; no link), and returns {mutation's
-    name: (variants made, variants that do not compile, the first error and
-    the variant's changed lines)}. A mutation that often makes text that does
-    not compile wastes builds, and its failures point at a bug in it."""
-    own = scratch is None
+    """Test each mutation on the function at va without linking.
+
+    Draw up to per distinct variants for each mutation and compile them
+    in groups of k. Each variant applies one mutation to the original body.
+
+    Map each mutation that produced variants to (made, failed, example).
+    The example is None or the first failure's error and up to four
+    changed lines from its diff."""
+    owns_scratch = scratch is None
     scratch = scratch or new_scratch()
     try:
         root = os.path.join(scratch, 'check')
@@ -357,6 +373,7 @@ def check_mutations(va, per=8, seed=0, k=64, scratch=None, log=print):
         drawn = []
         for mut in MUTATIONS + TYPED_MUTATIONS:
             found = set()
+            # Allow eight attempts per requested variant for duplicates and inapplicable changes.
             for _ in range(per * 8):
                 out = mutate(body, rng, 1, [mut], context)
                 if out is not None and out != body:
@@ -381,5 +398,5 @@ def check_mutations(va, per=8, seed=0, k=64, scratch=None, log=print):
         return results
     finally:
         shutil.rmtree(os.path.join(ROOT, 'build', 'permute', f'{va:08x}'), ignore_errors=True)
-        if own:
+        if owns_scratch:
             shutil.rmtree(scratch, ignore_errors=True)

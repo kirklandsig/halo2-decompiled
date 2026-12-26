@@ -1,7 +1,8 @@
-"""Retail differential checks for bounds-first agent dispatch and lifetimes.
+"""Compare bounding-volume queries in the retail and compiled images.
 
-Shape/child-agent callbacks are synthetic. The query bodies and their actual
-temporary collectors execute from both images, including enabled timer marks.
+Pytest runs both images in Unicorn. A hook supplies shape types and child
+agent responses. Each image runs its own queries, collectors and timer
+writes. The tests compare the heap and the order of calls and timer marks.
 """
 import random
 import struct
@@ -34,6 +35,7 @@ ENTRIES = {
 
 def symbol(symbols, name):
     found = {s.va for s in symbols.find(name)}
+    # Select the constructor that takes pointers to child query bodies.
     if name == 'c_havok_bounding_volume_agent::c_havok_bounding_volume_agent':
         found = {s.va for s in symbols.find(name) if 'PBUs_havok_child_query_body@@' in s.name}
     assert len(found) == 1, (name, found)
@@ -41,14 +43,23 @@ def symbol(symbols, name):
 
 
 def fixture_bytes(seed):
+    """Build the initial heap for a query between bodies A and B.
+
+    A wraps a bounding volume and an inner shape. The seed varies the
+    bodies' keys, placement pointers, parent links and shape types.
+    """
     rng = random.Random(seed)
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
+    # The agent's vtable pointer precedes its allocation size and reference count.
     put(AGENT + 4, 'HH', 20, seed + 1)
+    # Each query body holds its shape, key, placement and parent.
     put(A, '4I', WRAPPER, rng.getrandbits(32), HEAP + 0x1000, 0)
     put(B, '4I', OTHER, rng.getrandbits(32), HEAP + (0x1000 if seed % 2 else 0x1100), A if seed % 3 else 0)
     put(WRAPPER + 12, '2I', BOUND, INNER)
+    # The shape vtable has type() in slot 5. The child agent vtable
+    # starts 64 bytes after the shape vtable.
     put(TABLES + 20, 'I', TYPE)
     for i, shape in enumerate((BOUND, INNER, OTHER, INNER2)):
         put(shape, '2I', TABLES, (seed + i * 7) % 32)
@@ -56,6 +67,9 @@ def fixture_bytes(seed):
         put(TABLES + 64 + i * 4, 'I', callback)
     put(BOUND_AGENT, '2I', TABLES + 64, 0)
     put(INPUT, 'I', DISPATCH)
+    # At offset 0x18c the dispatcher has four 32 by 32 tables of pointers
+    # for creation, penetrations, closest points and linear casts. Give
+    # each slot a distinct address so the hook can recover both indices.
     for index in range(4):
         for pair in range(32 * 32):
             put(DISPATCH + 0x18c + index * 4096 + pair * 4, 'I', HANDLERS + index * 4096 + pair * 4)
@@ -65,6 +79,10 @@ def fixture_bytes(seed):
 
 
 class Run:
+    """Keep one image's heap, callbacks and timer buffer across a sequence
+    of queries. The test sets hit before each query to control whether
+    the bounding volume reports contact.
+    """
     def __init__(self, uc, entries, cursor, limit, table, seed, precision):
         self.uc, self.entries, self.cursor, self.limit, self.table = uc, entries, cursor, limit, table
         self.seed, self.precision = seed, precision
@@ -72,7 +90,8 @@ class Run:
         self.hit, self.step, self.pending = False, 0, None
         uc.mem_write(HEAP, fixture_bytes(seed))
         uc.mem_write(cursor, struct.pack('<I', TIMERS))
-        # Retail tests cursor < limit, even if less than a complete mark remains.
+        # Each mark takes 12 bytes. The writer tests only cursor < limit,
+        # so even a limit one byte ahead of the cursor permits a whole mark.
         self.capacity = [0, 1, 11, 12, 24, 36, 120, 2048][seed % 8]
         uc.mem_write(limit, struct.pack('<I', TIMERS + self.capacity))
         try:
@@ -90,6 +109,9 @@ class Run:
         return struct.unpack('<' + 'I' * n, self.uc.mem_read(at, n * 4))
 
     def finish(self, sp, cleanup, result=0xabcdef01):
+        """Simulate a callback return with result in EAX. cleanup is the
+        number of argument bytes the callee removes from the stack.
+        """
         self.uc.reg_write(r.UC_X86_REG_EAX, result)
         self.uc.reg_write(r.UC_X86_REG_ECX, 0x87654321)
         self.uc.reg_write(r.UC_X86_REG_EDX, 0x10203040)
@@ -97,6 +119,10 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def next_contact(self):
+        """Pass the next contact to the image's collector.add in vtable slot 1.
+        The collector returns to RESUME, which continues the pending query
+        until all contacts have been delivered.
+        """
         sp, cleanup, collector, points, is_cast = self.pending
         if not points:
             if is_cast and self.hit:
@@ -120,7 +146,8 @@ class Run:
 
     def hook(self, machine, pc, size, unused):
         if size == 2 and bytes(machine.mem_read(pc, 2)) == b'\x0f\x31':
-            # Supply a deterministic hardware counter; all writes and cursor updates are real.
+            # Replace RDTSC with a repeatable counter near 32-bit wraparound.
+            # The image has written the label and will store EAX as the time.
             mark = self.words(self.cursor)[0]
             label = self.words(mark)[0]
             text = bytes(machine.mem_read(label, 32)).split(b'\0', 1)[0]
@@ -159,6 +186,9 @@ class Run:
             self.finish(sp, 0)
             return
         is_cast = pc in (CAST, FREE_CAST)
+        # All callbacks here take two bodies and the query input. A filter
+        # stops there. Other calls add a manager or collector, and a cast
+        # also takes a collector for contacts at the start of the path.
         count = 5 if is_cast else 3 if pc == FILTER else 4
         args = self.words(sp + 4, count)
         body, other, query_input = args[:3]
@@ -187,6 +217,8 @@ class Run:
                            self.words(other, 4), args[4] == collector if is_cast else False))
         if bounding:
             if is_cast:
+                # The closest-point collector starts with early_out and the
+                # stored distance at FLT_MAX (0x7f7fffff), and has_hit clear.
                 assert self.words(collector + 4)[0] == 0x7f7fffff
                 assert machine.mem_read(collector + 8, 1) == b'\0'
                 assert self.words(collector + 28)[0] == 0x7f7fffff
@@ -196,8 +228,13 @@ class Run:
             if self.seed % 2:
                 machine.mem_write(A + 4, struct.pack('<I', (self.seed * 65537 + self.step) & 0xffffffff))
                 machine.mem_write(WRAPPER + 16, struct.pack('<I', INNER2 if self.step % 2 else INNER))
+            # The collector accepts the first point unconditionally. A NaN
+            # there prevents later distances from comparing smaller. A NaN
+            # later in the sequence cannot replace a finite distance.
             distances = ([2.0, -1.0, 0.0, float('nan'), -3.0] if self.seed % 3 else
                          [float('nan'), -2.0, float('inf')]) if self.hit else []
+            # A cast reports one point per distance. An overlap reports
+            # only a body pair, so a single placeholder queues that call.
             self.pending = [sp, cleanup, collector, distances if is_cast else ([0] if self.hit else []), is_cast]
             self.next_contact()
         else:
@@ -211,9 +248,15 @@ class Run:
             self.finish(sp, cleanup)
 
     def call(self, va, args, this=0):
+        """Run the entry identified by its retail address and check the
+        calling convention on return. A nonzero this selects a member
+        call with the object in ECX and callee cleanup.
+        """
         uc = self.uc
         sp = STACK + 32768
         uc.mem_write(STACK, b'\xcd' * 65536)
+        # With Unicorn's flat segments, FS:[0] holds the exception-chain
+        # head at address zero. The constructor must restore its terminator.
         uc.mem_write(0, struct.pack('<I', 0xffffffff))
         uc.mem_write(sp, struct.pack('<' + 'I' * (len(args) + 1), STOP, *args))
         saved = (r.UC_X86_REG_EBX, r.UC_X86_REG_ESI, r.UC_X86_REG_EDI, r.UC_X86_REG_EBP)
@@ -241,6 +284,10 @@ class Run:
             assert uc.reg_read(r.UC_X86_REG_EAX) == AGENT
 
     def result(self, constructed):
+        """Return the heap, callback trace, timer events and final cursor.
+        Clear image-specific pointers in the heap copy so the two images
+        can be compared by the objects and labels those pointers identify.
+        """
         data = bytearray(self.uc.mem_read(HEAP, 65536))
         if constructed:
             struct.pack_into('<I', data, 0, 0)  # already verified the actual class table
@@ -248,11 +295,15 @@ class Run:
         assert cursor == TIMERS + 12 * len(self.timer_events)
         for i, (_, timestamp) in enumerate(self.timer_events):
             assert self.words(TIMERS + 12 * i + 4)[0] == timestamp
-            struct.pack_into('<I', data, TIMERS - HEAP + 12 * i, 0)  # compare label contents in trace
+            struct.pack_into('<I', data, TIMERS - HEAP + 12 * i, 0)  # timer_events holds the label text
         return bytes(data), self.trace, self.timer_events, cursor
 
 
 def configurations(solver_images):
+    """Return the Run arguments for each image, in retail then compiled order.
+    Each tuple gives the emulator, entry addresses keyed by retail address,
+    timer cursor and limit addresses, and the agent vtable address.
+    """
     retail, compiled, symbols = solver_images
     entries = {va: symbol(symbols, name) for va, name in ENTRIES.items()}
     table = next(s.va for s in symbols.symbols if s.name == '??_7c_havok_bounding_volume_agent@@6B@')
@@ -262,6 +313,9 @@ def configurations(solver_images):
 
 @pytest.mark.parametrize('precision', [0x007f, 0x027f, 0x037f])
 def test_bounding_agent_stateful_queries(solver_images, precision):
+    """Two runs of consecutive hits should each create one inner agent,
+    reuse it on the next hit and release it on the first miss.
+    """
     for seed in range(64):
         results = []
         for config in configurations(solver_images):
@@ -300,7 +354,8 @@ def test_bounding_agent_free_queries(solver_images, precision, va):
                 if va == 0x2e7710:
                     run.uc.mem_write(OUTPUT, struct.pack('<IB', TABLES + 128, 0))
                     run.uc.mem_write(TABLES + 128 + 4, struct.pack('<I', TYPE))
-                    # Use the real flag collector operation, not a synthetic implementation.
+                    # Install this image's flag collector vtable so add() sets
+                    # the hit flag in the byte immediately after the pointer.
                     actual_flag_table = 0x4129cc if config[0] is solver_images[0] else next(
                         s.va for s in solver_images[2].symbols if s.name == '??_7c_havok_flag_body_pair_collector@@6B@')
                     run.uc.mem_write(OUTPUT, struct.pack('<I', actual_flag_table))

@@ -1,8 +1,10 @@
 # Looping sound tracks
 
-The game has room for 128 loops and 64 pooled controllers. Loops with the same owner share a
-controller. The first user seeds its random sequence. The last release frees it. There is also a
-fallback outside the pool.
+The game has room for 128 loops and 64 pooled controllers. For loops attached to an
+object, definition flag `0x10` or `0x20` makes the object the controller owner. Loops
+with the same owner share a controller. The first user seeds its random sequence. The
+last release frees it. Loops without a controller index use a shared fallback outside
+the pool.
 
 In `c_synchronized_sound_group`, the salt takes the first two bytes. A seven-bit reference count
 shares byte 2 with the source update flag. A seven-bit synchronization count shares byte 3 with
@@ -30,8 +32,9 @@ the loop.
 
 ## Detail sounds
 
-Flag `0x4` on a detail skips the first random delay. Otherwise the period in seconds becomes a
-deadline on the sound clock. `looping_sound_choose_offset` draws distance first. Zero distance
+Flag `0x4` on a detail sound skips the first random delay. Otherwise the game draws a
+delay between the two period limits, converts seconds to milliseconds and adds the delay
+to the sound clock. `looping_sound_choose_offset` draws distance first. Zero distance
 gives the zero vector and consumes no further draws. Otherwise pitch comes next and yaw last.
 
 [sound_playback.cpp](../../src/sound_playback.cpp) · [looping_sounds.cpp](../../src/looping_sounds.cpp)

@@ -63,7 +63,9 @@ def test_markers_are_read_again_when_a_source_changes(tmp_path):
     assert [m.retail for m in build.marked_sources(str(tmp_path))] == [0x163ba0, 0x163c00, 0x259d0]
     source.write_text(SOURCE.replace('0x163c00', '0x163c10'))
     stat = source.stat()
-    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10 ** 9))  # a later write, whatever the clock's resolution
+    # The edit leaves the file size unchanged. Advance the modification time by one second
+    # so the parse cache sees a different key.
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10 ** 9))
     assert [m.retail for m in build.marked_sources(str(tmp_path))] == [0x163ba0, 0x163c10, 0x259d0]
 
 
@@ -85,16 +87,19 @@ def test_ballast_source_is_unreferenced_code_only():
     text = build.ballast_source(3)
     assert [line.split('(')[0] for line in text.splitlines() if line.startswith('void ')] == [
         'void ltcg_ballast_0', 'void ltcg_ballast_1', 'void ltcg_ballast_2']
-    # nothing in it is kept in the image: its only global is static, and no
-    # function calls another or takes an address
+    # The ballast adds code for the inliner to consider. The linker can discard
+    # the functions and their private array because nothing needs them.
     assert 'static volatile long ltcg_ballast_v[64];' in text
     assert 'ltcg_ballast_0(' not in text.replace('void ltcg_ballast_0(', '')
     assert '&ltcg' not in text and 'pragma' not in text
 
 
 def fake_lib_tool(monkeypatch, members):
-    """Stands in for the SDK's lib tool: /LIST prints the members, /EXTRACT
-    writes the member's name to the /OUT file. Returns each run's first argument."""
+    """Replace build.run_tool and return a list that records each call's first argument.
+
+    /LIST returns the supplied member names. /EXTRACT writes a COFF object
+    followed by the member name so the test can identify what was extracted.
+    """
     runs = []
 
     def run_tool(tool, args, cwd, xdk):
@@ -118,12 +123,14 @@ def test_d3d_objects_are_extracted_in_order_once_per_library(tmp_path, monkeypat
     paths = build.d3d_objects(str(tmp_path), str(xdk))
     assert paths == [str(tmp_path / 'build' / 'd3d8ltcg' / f'{stem}.obj') for stem in build.D3D_OBJECTS]
     assert Path(paths[0]).read_bytes() == COFF + b'obj\\i386\\d3ddev.obj' and len(runs) == 26
-    assert build.d3d_objects(str(tmp_path), str(xdk)) == paths and len(runs) == 26  # kept
+    # Each extraction takes one /LIST and 25 /EXTRACT calls. Reuse takes none.
+    assert build.d3d_objects(str(tmp_path), str(xdk)) == paths and len(runs) == 26
     Path(paths[-1]).write_bytes(COFF[:-1])
     assert build.d3d_objects(str(tmp_path), str(xdk)) == paths
     assert all(map(build.object_file_ok, paths)) and len(runs) == 52
     stat = library.stat()
-    os.utime(library, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10 ** 9))  # a new library
+    # Advance the modification time by one second to invalidate the extraction stamp.
+    os.utime(library, ns=(stat.st_atime_ns, stat.st_mtime_ns + 10 ** 9))
     build.d3d_objects(str(tmp_path), str(xdk))
     assert len(runs) == 78
 
@@ -150,8 +157,10 @@ def test_build_refuses_a_source_named_like_a_d3d_member(tmp_path):
 
 # ------------------------------------------- objects and parallel builds
 
-# whole objects as the SDK writes them: an i386 COFF object (one section, no
-# symbols, a bare string table) and an anonymous /GL object with 8 data bytes
+# Minimal objects for object_file_ok. Both use the i386 machine code 0x14C.
+# COFF has a 20-byte header and one 40-byte section header. With no symbols,
+# the string table starts at byte 60 and holds only its 4-byte length.
+# The anonymous /GL object has a 32-byte header followed by 8 data bytes.
 COFF = struct.pack('<HHIIIHH', 0x14C, 1, 0, 60, 0, 0, 0) + bytes(40) + struct.pack('<I', 4)
 ANON = struct.pack('<HHHHI16sI', 0, 0xFFFF, 1, 0x14C, 0, bytes(16), 8) + bytes(8)
 SOURCES = ['a', 'b', 'c', 'd', 'e', 'f']
@@ -169,7 +178,9 @@ def test_whole_objects_pass_and_empty_cut_or_foreign_ones_do_not(tmp_path):
 
 
 def fake_tree(tmp_path, monkeypatch, sources=SOURCES):
-    """A tree with plain sources, one stub, and no D3D members, for build() with FakeTools."""
+    """Create a .cpp file per source stem and one stub. Disable D3D extraction
+    and return the source root and SDK directory as strings for build().
+    """
     root = tmp_path / 'tree'
     (root / 'src' / 'stubs').mkdir(parents=True)
     for stem in sources:
@@ -185,10 +196,13 @@ def fake_tree(tmp_path, monkeypatch, sources=SOURCES):
 
 
 class FakeTools:
-    """Stands in for run_tool. CL.Exe writes what write(object name, attempt)
-    returns to its /Fo path (None: nothing), after write has run (it may sleep
-    or raise); Link.Exe records its arguments and the objects of its response
-    file."""
+    """Replace build.run_tool and record compile starts, finishes and links.
+
+    For each compile, write(object_name, attempt) supplies the bytes for the
+    /Fo path. Attempts start at one for each object. The callback can delay
+    the compile, raise an error or return None to leave the output untouched.
+    Each entry in links holds the linker arguments and response file lines.
+    """
 
     def __init__(self, monkeypatch, write=lambda name, attempt: COFF):
         self.write, self.compiled, self.finished, self.links = write, [], [], []
@@ -215,6 +229,7 @@ class FakeTools:
 
 
 def linked_names(link):
+    """Return the object file names in order from one entry in FakeTools.links."""
     return [line.strip('"').replace('\\', '/').rsplit('/', 1)[-1] for line in link[1]]
 
 
@@ -252,9 +267,9 @@ def test_legacy_library_worker_counts_compile_sequentially(tmp_path, monkeypatch
 @pytest.mark.parametrize('jobs', [1, 3])
 def test_a_compile_that_exits_0_without_a_whole_object_is_run_once_more(tmp_path, monkeypatch, capsys, jobs):
     root, xdk = fake_tree(tmp_path, monkeypatch)
-    nothing_then_whole = {'c.obj': None, 'e.obj': COFF[:30]}
-    tools = FakeTools(monkeypatch, lambda name, attempt: nothing_then_whole.get(name) if attempt == 1 and
-                      name in nothing_then_whole else COFF)
+    first_outputs = {'c.obj': None, 'e.obj': COFF[:30]}
+    tools = FakeTools(monkeypatch, lambda name, attempt: first_outputs.get(name) if attempt == 1 and
+                      name in first_outputs else COFF)
     build.build(root, xdk, jobs=jobs)
     assert tools.compiled.count('c.obj') == tools.compiled.count('e.obj') == 2 and len(tools.links) == 1
     err = capsys.readouterr().err
@@ -312,6 +327,7 @@ def test_an_interrupted_parallel_build_starts_no_more_compiles(tmp_path, monkeyp
     tools = FakeTools(monkeypatch, write)
     with pytest.raises(KeyboardInterrupt):
         build.build(root, xdk, jobs=2)
+    # Allow at most two batches of two starts before the interrupt stops submission.
     assert len(tools.compiled) <= 4 and not tools.links
     obj_dir = os.path.join(root, 'build', 'obj')
     assert all(build.object_file_ok(os.path.join(obj_dir, n)) for n in os.listdir(obj_dir) if n.endswith('.obj'))
@@ -394,7 +410,11 @@ def test_cleanup_failure_preserves_compiler_error(tmp_path, monkeypatch):
 
 def test_impossible_object_bounds(tmp_path):
     obj = tmp_path / 'test.obj'
-    for data in (ANON[:28] + bytes(4), COFF[:-4] + bytes(4), COFF[:8] + bytes(4) + COFF[12:],
+    # Reject a zero data size, a zero string table length, and symbol table
+    # offsets that point into the header or beyond the file.
+    for data in (ANON[:28] + bytes(4),
+                 COFF[:-4] + bytes(4),
+                 COFF[:8] + bytes(4) + COFF[12:],
                  COFF[:8] + struct.pack('<I', 0xffffffff) + COFF[12:]):
         obj.write_bytes(data)
         assert not build.object_file_ok(obj)
@@ -440,11 +460,14 @@ def test_interrupt_during_submission_joins_and_cancels(monkeypatch):
 def test_section_extent_and_short_read_are_refused(tmp_path, monkeypatch):
     obj = tmp_path / 'a.obj'
     data = bytearray(COFF)
+    # At byte 36, give the section 40 bytes of raw data starting at byte 60,
+    # where the symbol table is supposed to begin.
     struct.pack_into('<II', data, 36, 40, 60)
     obj.write_bytes(data)
     assert not build.object_file_ok(obj)
     obj.write_bytes(COFF)
     with obj.open('rb', buffering=0) as reader:
+        # Simulate losing the four-byte string table length after the size check.
         class TruncatedDuringRead:
             def read(self, count):
                 return reader.read(count) if count != 4 else b''
@@ -471,7 +494,13 @@ def test_abandoned_link_disables_reuse(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('interrupted_tool', ['CL.Exe', 'Link.Exe'])
 def test_immediate_restart_keeps_abandoned_writer_out_of_the_new_build(tmp_path, monkeypatch, interrupted_tool):
-    """Kill the actual build parent while its supervised SDK stand-in holds old input."""
+    """Check that a restarted build waits for the old writer and publishes fresh input.
+
+    driver.py runs the build. sdk.py copies the source into the object and
+    the object into the image. The selected tool signals ready after reading
+    its input, then waits for release while the test kills its build parent
+    and starts another build.
+    """
     import sys
 
     root, xdk = fake_tree(tmp_path, monkeypatch, sources=['a'])
@@ -520,7 +549,7 @@ if tool == 'Link.Exe':
 if run == 'old' and tool == delayed:
     (d/'old-published').touch()
 """.replace("COFF_HEX", COFF.hex()))
-    d = Path(root)
+    root_path = Path(root)
     def launch(run):
         return subprocess.Popen([sys.executable, '-B', str(driver), os.path.dirname(build.__file__), root,
                                  xdk, str(fake), run, interrupted_tool])
@@ -532,19 +561,21 @@ if run == 'old' and tool == delayed:
 
     old = launch('old')
     try:
-        await_file(d/'ready')
+        await_file(root_path/'ready')
         old.kill()
         assert old.wait(5) != 0
         # Probe the live supervisor's lease before releasing its SDK stand-in.
-        locks = [d/'build/.writer.lock']
+        locks = [root_path/'build/.writer.lock']
         if interrupted_tool == 'Link.Exe':
-            locks.append(d/'build/halo2.exe.lock')
+            locks.append(root_path/'build/halo2.exe.lock')
         for lock in locks:
             if os.name == 'nt':
                 import _winapi
                 # The CRT's open() maps sharing violations to EACCES and can
                 # discard the Win32 error code. Probe the open handle directly.
                 with pytest.raises(PermissionError) as error:
+                    # Request read access to the existing file and allow all sharing.
+                    # The supervisor's exclusive handle should still prevent the open.
                     handle = _winapi.CreateFile(str(lock), 0x80000000, 7, 0, 3, 0x80, 0)
                     _winapi.CloseHandle(handle)
                 assert error.value.winerror == 32  # ERROR_SHARING_VIOLATION
@@ -555,21 +586,22 @@ if run == 'old' and tool == delayed:
         source.write_text('int second;')
         new = launch('new')
         try:
-            await_file(d/'new-started')
+            await_file(root_path/'new-started')
         finally:
-            (d/'release').touch()
+            (root_path/'release').touch()
         assert new.wait(20) == 0
     finally:
-        (d/'release').touch()
+        (root_path/'release').touch()
         if old.poll() is None:
             old.kill()
             old.wait(5)
-    assert (d/'build/halo2.exe').read_bytes().endswith(b'int second;')
-    assert not list((d/'build').rglob('*.building'))
+    assert (root_path/'build/halo2.exe').read_bytes().endswith(b'int second;')
+    assert not list((root_path/'build').rglob('*.building'))
 
 
 def test_compiler_keeps_its_output_after_trailing_environment_flags(tmp_path, monkeypatch):
     obj = str(tmp_path / 'build output.obj')
+    # CL reads _CL_ after the command line, so the build's /Fo must come last there too.
     original = '/O1 /Foforeign.obj'
     monkeypatch.setenv('_CL_', original)
     seen = []
@@ -673,5 +705,6 @@ def test_parse_cache_round_trip(tmp_path, monkeypatch):
     build.load_parse_cache(str(tmp_path / 'cache' / 'parsed.pickle'))
     assert build._read(str(source), 'size', derive) == len(source.read_text()) and len(calls) == 1
     source.write_text('// changed\n')
+    # Force a distinct modification time. Its direction is immaterial to the cache.
     os.utime(source, (5000, 5000))
     assert build._read(str(source), 'size', derive) == len('// changed\n') and len(calls) == 2

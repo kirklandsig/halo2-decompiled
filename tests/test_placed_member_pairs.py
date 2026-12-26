@@ -1,8 +1,9 @@
-"""Placed-member bounds/pairs with real recorder virtuals and array lifetime.
+"""Compare retail and compiled Havok entity insertion in Unicorn.
 
-Shape bounds, broadphase, dispatcher and group collector are explicit synthetic
-boundaries. The dispatcher feeds real add/remove virtuals on the temporary
-recorder; the contributor-owned group collector implementation is untouched.
+Run pytest tests/test_placed_member_pairs.py with the solver_images fixture.
+The test supplies bounds, overlap queries, dispatch and island collection.
+It runs the recorder's add and remove methods and checks the temporary
+arrays' lifetimes, the final heap and the sequence of calls.
 """
 import struct
 
@@ -28,12 +29,14 @@ def symbol(mapping, name):
 
 
 def initial(seed, overflow):
+    """Build the heap for one case. Overflow leaves the allocator's stack full."""
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
     put(WORLD + 0xc4, 'I', FINDER)
     put(WORLD + 0xcc, '2I', TOLERANCE, LISTENER if seed % 3 else 0)
     put(WORLD + 0x138, 'I', DISPATCH)
+    # The temporary array holds 16 eight-byte pairs, a 128-byte stack block.
     put(WORLD + 0x234, 'I', 16)
     put(MEMBER + 12, '3I', 0 if seed % 17 == 0 else SHAPE, 0, MOTION)
     put(MEMBER + 0x40, 'B', seed % 2)
@@ -53,6 +56,8 @@ def initial(seed, overflow):
         put(other + 32, 'I', owner)
         put(owner + 0x40, 'B', int((seed + i) % 7 == 0))
         put(owner + 0x44, 'I', GROUPS[i % 6])
+    # Each island has separate addition and removal queues at 0x80 and 0x8c.
+    # The high capacity bit marks the 16 slots as externally owned.
     for i, group in enumerate(GROUPS):
         put(group + 0x80, '3I', HEAP + 0x5000 + i * 0x100, 0, 0x80000010)
         put(group + 0x8c, '3I', HEAP + 0x5080 + i * 0x100, 0, 0x80000010)
@@ -73,6 +78,7 @@ class Run:
             uc.mem_map(0, 4096)
         except Exception:
             pass
+        # A write through a null pointer can change this word. Check it on return.
         self.put(0, 'I', 0x12345678)
         self.put(allocator, 'I', MEMORY)
         self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
@@ -84,12 +90,18 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, result=0xabcdef01):
+        """Return from a simulated call with EAX set to result and pop cleanup argument bytes."""
         for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234), (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(reg, value)
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def next_callback(self):
+        """Enter the next recorder method or return from the simulated dispatcher.
+
+        Each method returns to NEXT, where the hook resumes this queue.
+        dispatch_sp preserves the dispatcher's original return address.
+        """
         if self.queue:
             slot, pair = self.queue.pop(0)
             table = self.words(self.recorder)[0]
@@ -110,6 +122,11 @@ class Run:
             self.done(self.dispatch_sp, 20)
 
     def hook(self, uc, pc, size, unused):
+        """Count helper calls and simulate the allocator and collision services.
+
+        With mutate set, callbacks change the member's fixed flag, the world's
+        dispatcher and an island's pending count while insertion is in progress.
+        """
         if pc in self.helpers:
             self.calls[self.helpers[pc]] += 1
         if pc == NEXT:
@@ -142,10 +159,14 @@ class Run:
         elif pc == self.dispatch:
             assert receiver == DISPATCH
             data, count, removed, removed_count, listener = self.words(sp + 4, 5)
-            assert (data, count, removed, removed_count, listener) == (STACK_BLOCK, self.count, 0, 0, LISTENER + 8 if self.seed % 3 else 0)
+            # The filter interface is the listener's second base, eight bytes in.
+            assert (data, count, removed, removed_count, listener) == (
+                STACK_BLOCK, self.count, 0, 0, LISTENER + 8 if self.seed % 3 else 0)
             self.dispatch_sp = sp
             self.recorder = self.words(DISPATCH + 0x24)[0]
-            assert self.words(self.recorder + 4, 4) == (MEMBER + 12, self.recorder + 20, 0, 0x80000004)
+            # The recorder starts with the collidable and four inline island slots.
+            assert self.words(self.recorder + 4, 4) == (
+                MEMBER + 12, self.recorder + 20, 0, 0x80000004)
             self.events.append(('dispatch', tuple(self.words(data, count * 2)), listener))
             self.queue = [(1, data + i * 8) for i in range(count)]
             if self.seed % 3 == 1:
@@ -181,6 +202,7 @@ class Run:
             self.done(sp, 12)
 
     def run(self):
+        """Check the calling convention and cleanup, then return heap bytes, events and call counts."""
         uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
         self.put(sp, '2I', STOP, MEMBER)
@@ -208,6 +230,7 @@ class Run:
             uc.hook_del(self.hook_id)
 
 
+# x87 control words for 24-, 53- and 64-bit significands.
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 @pytest.mark.parametrize('overflow,mutate', [(False, False), (True, False), (False, True), (True, True)])
 def test_placed_member_pairs(solver_images, precision, overflow, mutate):

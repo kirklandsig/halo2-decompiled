@@ -10,9 +10,10 @@ offset to its height and marks it.
 The first linked node serves as the body's reference. The body skips descendants of that node.
 For a node outside that subtree the game also applies the child frame.
 
-A local set of eight words marks each moved node and its ancestors. Word `node >> 5` holds bit
-`node & 31`. If any node moves, a second pass restores missing ancestors below the root from
-the default pose. It saves relative poses when storage exists.
+A separate mask, `restore_mask`, contains eight 32-bit words. It marks each updated node
+and its ancestors at bit `node & 31` of word `node >> 5`. If the first pass writes any
+transform, a second pass restores missing ancestors below the root from the default pose.
+It saves each node's pose relative to its parent when storage exists.
 
 `object_nodes_build_from_pose` builds remaining descendants from their parents. The machine
 branch of `object_update_after_physics` skips that step.

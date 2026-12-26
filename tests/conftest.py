@@ -1,3 +1,8 @@
+"""Pytest loads this file before collecting tests.
+
+Add tools to the import path and provide fixtures for the retail executable,
+the Xbox SDK and the two commands that try temporary source edits.
+"""
 import os
 import sys
 
@@ -26,7 +31,11 @@ def xdk_dir():
 
 @pytest.fixture
 def check_probe_status(monkeypatch):
-    """Both source probes must reject edits before opening a dirty file."""
+    """Return a check for frame_probe or flag_sweep.
+
+    Simulate Git reporting a modified source and check that the command
+    exits. Then check that an empty status marks the source as clean.
+    """
     def check(command):
         class Done:
             stdout = ' M src/x.cpp\n'

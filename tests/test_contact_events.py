@@ -1,8 +1,8 @@
-"""Differential execution of contact callbacks, with synthetic motion/listeners.
+"""Compare contact creation and refresh in the retail XBE and checker image.
 
-Requires the optional Unicorn dependency and a full checker image. Listener
-dispatch is intercepted at its existing function boundary; the callbacks under
-test execute normally. No retail executable bytes are stored here.
+Pytest's contact_images fixture loads both images and the checker's linker
+map. Unicorn runs the managers' add and processed methods. Hooks supply
+velocities and record the events sent to the world and each entity.
 """
 import os
 import random
@@ -56,6 +56,7 @@ def contact_images():
 
 
 def contact_case(va, seed):
+    """Return a seeded heap and stack arguments for the method at retail address va."""
     rng = random.Random(seed)
     data = bytearray(65536)
 
@@ -85,6 +86,7 @@ def contact_case(va, seed):
         put(MANAGER + 0xc, 'II', *ENTITIES)
         args = [*BODIES, INPUT, POINT]
     else:
+        # The constraint manager decrements this countdown before testing for zero.
         put(MANAGER + 0xc, 'i', [0, 1, 2, -1][seed // 4 % 4])
         put(MANAGER + 0x30, 'I', IDS)
         put(MANAGER + 0x44, 'I', POINTS)
@@ -103,6 +105,11 @@ def contact_case(va, seed):
 
 
 def run_contact(uc, entry, dispatch, va, data, args):
+    """Run entry in this image. The retail address va identifies the method.
+
+    dispatch maps this image's notification addresses to listener groups.
+    Return the heap, events, motion queries and contact ID (None for processed).
+    """
     uc.mem_write(HEAP, bytes(data))
     uc.mem_write(STACK, b'\xcd' * 65536)
     sp = STACK + 32768
@@ -133,10 +140,11 @@ def run_contact(uc, entry, dispatch, va, data, args):
             cleanup = 12
         else:
             kind = dispatch[address]
-            world = 0 if kind == 'world' else first
-            uc.mem_write(second + 0x10, struct.pack('<I', world))
+            receiving_entity = 0 if kind == 'world' else first
+            uc.mem_write(second + 0x10, struct.pack('<I', receiving_entity))
             if va == 0x318a90:
                 point = struct.unpack('<I', uc.mem_read(second + 0x14, 4))[0]
+                # Compare the copied point's contents in place of its stack address.
                 event = (bytes(uc.mem_read(second, 20)), bytes(uc.mem_read(point, 32)),
                          bytes(uc.mem_read(second + 0x18, 8)))
                 # Later listeners must observe changes to the temporary event

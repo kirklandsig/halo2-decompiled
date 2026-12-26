@@ -1,4 +1,8 @@
-"""Optional retail checks of motion construction and the sibling constructor."""
+"""Pytest compares two Havok motion constructors against retail in Unicorn.
+
+The mean-velocity constructor calls the diagonal-inertia constructor.
+The test compares their heap writes in both images from solver_images.
+"""
 import random
 import struct
 
@@ -12,7 +16,9 @@ from unicorn.x86_const import (
 )
 from test_solver_rows import HEAP, STACK, STOP, solver_images  # noqa: F401
 
-@pytest.mark.parametrize('retail_va,class_name',[(0x31ad80,'c_havok_diagonal_inertia_motion'),(0x31a870,'c_havok_mean_velocity_motion')])
+@pytest.mark.parametrize('retail_va,class_name',[
+    (0x31ad80,'c_havok_diagonal_inertia_motion'),
+    (0x31a870,'c_havok_mean_velocity_motion')])
 @pytest.mark.parametrize('precision',[0x7f,0x27f,0x37f])
 def test_motion_construction_against_retail(solver_images,retail_va,class_name,precision):
     retail,compiled,symbols=solver_images
@@ -22,12 +28,15 @@ def test_motion_construction_against_retail(solver_images,retail_va,class_name,p
     tables={s.va for s in symbols.symbols if s.name.startswith('??_7'+class_name+'@@')}
     assert len(tables)==1
     table=tables.pop()
-    # The retail base constructor installs a normal x86 exception frame.
+    # The base constructor links its exception frame through FS:[0].
+    # Unicorn maps that address to zero. Check that the chain is restored on return.
     for uc in (retail,compiled):
         if not any(low==0 for low,high,permissions in uc.mem_regions()): uc.mem_map(0,4096)
     for seed in range(64):
         rng=random.Random(seed)
         data=bytearray(rng.randbytes(65536))
+        # The motion occupies the first 0x110 heap bytes. Vary whether
+        # the position and orientation inputs overlap the object being built.
         position=HEAP+[1024,0xc0,0x20,1024][seed%4]
         orientation=HEAP+[1040,0xf0,0x30,0x100][seed%4]
         values=[rng.uniform(-4,4) for _ in range(8)]
@@ -60,4 +69,6 @@ def test_motion_construction_against_retail(solver_images,retail_va,class_name,p
             # The generated class-table address relocates between the images.
             result[:4]=bytes(4)
             results.append(result)
-        assert results[0]==results[1],(seed,precision,class_name,next((i for i,(a,b) in enumerate(zip(*results)) if a!=b),None))
+        assert results[0]==results[1],(
+            seed,precision,class_name,
+            next((i for i,(a,b) in enumerate(zip(*results)) if a!=b),None))

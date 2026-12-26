@@ -1,4 +1,8 @@
-"""Shared C++ samples, call graph and simulated search for permuter tests."""
+"""C++ samples and a simulated search for the permuter tests.
+
+The reduced-build tests also use the marked function and call graph to
+check which function bodies and source files the tools select.
+"""
 import random
 
 import reduced
@@ -29,6 +33,7 @@ long g(void) { return 0; }
 
 
 def body():
+    """Return the text between the outer braces of f in SOURCE."""
     start, end = reduced.find_body(SOURCE, 0x1234)
     return SOURCE[start:end]
 
@@ -41,9 +46,10 @@ def marker(va, path, stub=False):
     return Marked(path, va, f'function_{va:x}', 'void', [], stub)
 
 
-# 0x100 calls 0x200 (decompiled) and 0x300 (a stub); 0x200 calls 0x400, which
-# calls 0x500; 0x300's own callee 0x600 must not be followed (stubs are built
-# without LTCG); 0x700 (library code) has no marker; 0x800 calls 0x100.
+# A reduced build for 0x100 follows 0x200 through 0x400 to 0x500.
+# It includes the stub at 0x300 but stops there because stubs are built
+# without link-time code generation. It omits the unmarked library callee
+# at 0x700 and the caller at 0x800.
 CALLS = {0x100: '00000200 00000300 00000700', 0x200: '00000400', 0x300: '00000600', 0x400: '00000500',
          0x500: '', 0x600: '', 0x700: '', 0x800: '00000100'}
 GRAPH_ROWS = {va: {'va': f'{va:08x}', 'calls': calls} for va, calls in CALLS.items()}
@@ -53,7 +59,12 @@ MARKERS = [marker(0x100, 'src/a.cpp'), marker(0x200, 'src/b.cpp'), marker(0x300,
 
 
 def make_search(full, log=None):
-    """A FastSearch over body 'B' (full score 4) whose confirming build scores with full (a dict)."""
+    """Return a FastSearch and the list of texts it submits for confirmation.
+
+    The original body 'B' scores 4 in the full build and 5 in the reduced
+    build. full maps each complete candidate text, such as '<C>', to its
+    full-build score.
+    """
     confirmed = []
 
     def confirm(text):
@@ -144,11 +155,14 @@ PARAMS = 's_thing *thing, long index, short count'
 
 
 def sample_context():
+    """Give typed mutations the declarations in HEADER and the signature long f(PARAMS)."""
     return context.Context(PARAMS, 'long', HEADER)
 
 
 def outputs(mut, body, seeds=40):
-    """The distinct results of a typed mutation over many seeds; each must still parse."""
+    """Return the distinct bodies produced by mut for seeds 0 through seeds - 1.
+    Skip attempts that return None and check each result with parses.
+    """
     found = set()
     for seed in range(seeds):
         out = mut(body, random.Random(seed), sample_context())
@@ -159,7 +173,10 @@ def outputs(mut, body, seeds=40):
 
 
 def parses(body):
-    """Balanced braces, parentheses and brackets, and find_body takes the body back whole."""
+    """Check that each opening delimiter occurs as often as its closing
+    delimiter and that find_body recovers the entire body. The counts
+    include comments and strings and do not check nesting.
+    """
     if any(body.count(a) != body.count(b) for a, b in ('{}', '()', '[]')):
         return False
     text = f'// @retail 0x1234\nlong f({PARAMS})\n{{{body}}}\n'

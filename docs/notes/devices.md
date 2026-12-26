@@ -1,8 +1,9 @@
 # Switches and light fixtures
 
-`control_place_from_scenario` subtracts one from the HUD string list index.
-`control_touched_by_unit` activates a control on trigger 0. Without a target group there is no
-value to request.
+The scenario numbers HUD string overrides from 1, with 0 for none.
+`control_place_from_scenario` subtracts one to get the control's index.
+`control_touched_by_unit` activates controls whose trigger is 0 (touch). A control without a
+target group makes no request.
 
 | Control | Requested group value |
 | --- | --- |

@@ -1,53 +1,53 @@
 # Matching near misses with an agent and parallel lanes
 
-This is how the Havok matches of 2026-11-16 (#1204 to #1228) were made: the
-tooling, the loop, how a planning session adapts the setup to each new chunk of
-code, and the compiler behaviour that the matches came from, each with the
-function that proved it. It adds to [DECOMPILING.md](DECOMPILING.md); it does
-not replace anything there.
+This guide supplements [DECOMPILING.md](DECOMPILING.md). It explains how to
+divide up near misses, test variants and recognise compiler behaviour from
+the differences in the listings.
 
-Everything here was measured on MSVC 7.1 (13.10.3077) with this project's
-flags. The rules are what the compiler was seen to do, not what its
-documentation says, and each one names the function where it can be checked.
+The examples come from the Havok matches of 2026-11-16 (#1204 to #1228).
+The compiler rules come from measurements on MSVC 7.1 (13.10.3077) with
+this project's flags. The function addresses let you check the examples.
 
 ## The setup in one paragraph
 
-One coordinator session of Claude Code (model Claude Fable 5.2, or Claude
-Opus 5.5 when that was what was available; default settings) and four to eight
-background subagents, called lanes here. A lane owns a short list of functions
-and a theme. Lanes never edit the repository and never run git: they write
-whole-file variants of a source file into a scratch folder, score them, and
-hand back a report. The coordinator merges the best variant, runs
-`tools/check.py --fast` on the function and on every other `// @retail` marker
-of the file, writes the score note, commits, and opens the pull request.
+One Claude Code session coordinates four to eight background subagents,
+called lanes here. The Havok runs used Claude Fable 5.2 or, when unavailable,
+Claude Opus 5.5, both with default settings.
+
+Each lane gets a short list of functions and a theme. Lanes never edit the
+repository or run git. They write complete variants of a source file in a
+scratch folder, score them and report back. The coordinator merges the best
+variant and runs `python tools/check.py --fast <va> [<va> ...]` with all the
+`// @retail` addresses in the file. After verification the coordinator writes
+the score note, commits and opens the pull request.
 
 ## Planning sessions: adapting the setup to each chunk of code
 
-The setup is not fixed. Before each new chunk of code (a library, a subsystem,
-a family of functions) the coordinator runs one planning session, and what that
-session produces decides how the lanes work. With Fable 5.2 this is a session
-in plan mode: the model may only read, and it must hand back a written plan
-before it changes anything. The plan for a chunk answers six questions.
+Before starting a library, subsystem or family of functions, the coordinator
+plans how the lanes will work. In Fable 5.2's plan mode the model may only
+read until it returns a written plan. The plan answers six questions.
 
-1. **How is this code built, and what is the cheapest honest score?**
-   Havok files are compiled without `/GL`, so one object file is the whole
-   truth: compile the `.cpp`, read the function out of the COFF with
-   relocations masked, compare. About two seconds a variant. Game functions are
-   whole-program code: the function only exists after the link, so the score
-   has to come from the reduced image of `check.py --fast`, 10 to 40 seconds a
-   variant. The planning session picks the backend and says what a variant
-   costs, because that sets the size of a variant family (200 for Havok, 8 to
-   12 for game code).
+1. **How is this code built, and how quickly can we score a variant reliably?**
+   Check the file's `@flags`. Havok uses `/GL-`, so the compiler emits the
+   machine code in the `.obj` file. Read the function from that COFF object
+   and compare it with retail, ignoring the address bytes the linker fills in.
+   This takes about two seconds per variant.
+   Most game files use `/GL`, which leaves code generation to the linker.
+   `python tools/check.py --fast <va>` links a smaller program containing the
+   function and its dependencies. This takes 10 to 40 seconds per variant.
+   The time per variant sets the batch size, about 200 for Havok and 8 to
+   12 for game code.
 2. **Does the cheap score agree with the project's check?** Calibrate before
    any lane starts: score a dozen functions that are already matched (they must
    come out matched) and a handful of unmatched ones (the number must equal
    what `tools/check.py` prints). A backend that disagrees is fixed or dropped
    in the planning session, not discovered by a lane three hours in.
-3. **What can a change here break, and what is the gate?** For Havok the gate
-   is the other markers of the same file. For game code a change can alter
-   other functions through the whole-program link, so the gate is a full image
-   compared function by function with a saved baseline: the target gained,
-   nothing lost, no other score moved.
+3. **Which other functions must we check?** For Havok, check every other
+   marked function in the file. For game code, the linker can change functions
+   in other files too. Save the full check's `build/report.json` before editing.
+   Run the full check again after editing and compare the two reports by
+   address. The target must improve, every previous match must hold and every
+   other score must stay the same.
 4. **Which functions, and grouped by what?** Not by score. The session reads
    the first divergence of each open function and sorts them by cause: wrong
    callee-saved register, wrong scratch register, wrong stack slot, operand
@@ -59,9 +59,9 @@ before it changes anything. The plan for a chunk answers six questions.
    one technique over many functions; finishing near misses), the dead ends
    already known for each function, and a time box. Themed lanes found the
    matches. Lanes told only "try again" found almost nothing.
-6. **What do others work on?** The session reads the open pull requests, and
-   while functions were still open the claims issue, and takes other people's
-   functions out before any lane starts.
+6. **Which functions are others working on?** Check the open pull requests
+   and exclude those functions before starting any lane. The Havok runs also
+   checked the issue where contributors claimed unfinished functions.
 
 The plan also fixes the stop rule (one round per theme; a second round only
 where a lane reports a new structural lead) so the work ends instead of
@@ -75,29 +75,32 @@ Two habits make the planning sessions pay off:
   coordinator adds it to the guide before starting the next lane. Seven of the
   later matches came from a rule that an earlier lane had found the same
   evening on a different function.
-- **Re-plan when the tools change, not on a timer.** After the reference
-  barrier (below) was found, functions that earlier lanes had declared stuck
-  were given to new lanes with one instruction: the old "source spelling
-  cannot fix it" conclusions predate this technique, so test them again. Two
-  of those matched.
+- **Revisit dead ends when a new technique appears.** Binding a reference
+  to a local can stop the compiler from folding its value back into an
+  expression. With this technique, new lanes matched two functions that
+  earlier lanes had given up on.
 
 ## Scoring
 
-Three numbers per variant, because the project's score alone misleads on large
-changes:
+The lanes use three measures. Lower is better.
 
-- `lock`: the lockstep count `tools/check.py` prints. It is positional, so one
-  instruction inserted early makes everything after it count as different. A
-  correct rewrite can score 250 where a wrong body scores 240.
-- `dist`: an aligned edit distance between the two listings.
-- `sem`: the multiset difference of masked instructions: which operations one
-  side has and the other lacks, whatever their order and registers.
+- `lock` is the project's difference score. For a listing it counts the `!!`
+  lines and adds the absolute difference in length in bytes. If the bytes
+  match but address targets differ, each differing field costs one point.
+  The checker compares instructions in order, so an early insertion can put
+  the rest of the listing out of step. A correct rewrite can score 250 where
+  a wrong body scores 240.
+- `dist` measures how many edits it takes to align the two listings.
+- `sem` counts the instructions each side has in excess of the other,
+  ignoring their order and register choices. Repeated instructions count.
 
-Steer by `sem` and `dist`, confirm by `lock`, and let `tools/check.py --fast`
-on the function and its file's other markers be the judge. Several older "tried,
-got worse" notes in the sources were judged by `lock` alone and turned out to
-be the right shape (`0x2fb150`: the clean rewrite scored 257 against the old
-body's 243, and was two changes away from 22).
+Use `sem` and `dist` to choose variants, then compare their `lock` scores.
+Run the fast check on the function and the file's other markers. Confirm
+the result with `python tools/check.py <va> [<va> ...]` before keeping it.
+
+Several earlier attempts looked worse by `lock` alone. At `0x2fb150` the
+clean rewrite scored 257 against the old body's 243, but two more changes
+brought it down to 22.
 
 Every scored variant goes into a small database keyed by the hash of its
 source, so no lane compiles the same text twice and the next lane can read
@@ -105,11 +108,11 @@ what was tried.
 
 ## The loop for one function
 
-1. Read the retail listing at the first difference and the instructions only
-   retail has. Ask what source would make the compiler emit exactly that.
-2. Write the hypothesis as a family: a script that takes the product of a few
-   independent choices (which reads become locals, where they are declared,
-   which helper form) and writes one whole-file variant per combination.
+1. Find the first difference in the listings and the instructions missing
+   from your build. What source would make the compiler emit them?
+2. Write a script that varies a few independent choices, such as which reads
+   become locals, where to declare them and which helper to use. Write one
+   complete source file for each combination. Together these form a family.
 3. Score the family in one batch. Read the best variant's listing, not only
    its number.
 4. Stop after about 30 minutes without movement and report what did not work,
@@ -187,10 +190,11 @@ It does not stop strength reduction of a loop counter (`0x2fe550`).
 
 ### Callee-saved registers follow weighted use counts
 
-Priority is roughly the number of uses, times two per loop level (a block's
-weight is 2 to the power of its loop depth, measured in the back end), divided by
-the basic blocks the value spans; esi, edi, ebx, ebp are handed out in that
-order. Push order means nothing. Two consequences:
+To estimate a value's priority, count each use with a weight of 2 raised to
+the loop depth of its block, as measured in the compiler back end. Divide
+the total by the number of basic blocks the value spans. The compiler assigns
+esi, edi, ebx and ebp in that order. The order of the pushes does not tell
+you which value got priority. Two consequences follow.
 
 - A redundant loop guard written `if (0 < n) { for (...) }` (for a
   down-counting loop, `if (0 <= n - 1)`) emits no code but changes the
@@ -218,11 +222,18 @@ operation, and its declaration order sets the registers (`0x306b90`,
 
 ### Stack layout
 
-Four-byte cells sit at the bottom and aggregates above them, sorted by size.
-Declaration order of uninitialised locals moves nothing. What does move slots:
+In these examples, four-byte cells sit at the bottom and aggregates above
+them. The compiler packs objects in increasing size order. Frames up to
+`0x80` bytes keep the order in which slots were created. Larger frames put
+the slots with the most references per byte lowest. See `C2_ORDER_RULES.md`
+for the packing rules.
+
+Reordering uninitialised declarations alone leaves the slots in place.
+The following changes can move them.
 
 - Locals in separate `{}` blocks can share or separate slots. Giving each of
-  three groups its own `edge` and `lengths` took `0x306580` from 149 to 101.
+  three groups its own `edge_separation` and `inverse_lengths` took `0x306580`
+  from 149 to 101.
 - A one-byte struct result read through an inline member (`found.is_set()`)
   is laid out as an aggregate; read as a field it is a narrow scalar at the
   bottom, which shifts every four-byte home (`0x307c40`, 24 to 5).
@@ -246,27 +257,31 @@ Declaration order of uninitialised locals moves nothing. What does move slots:
 ### Things that did not work
 
 - The permuter on these functions: almost nothing in many hours.
-- Reordering statements to fix register differences. Registers follow use
-  counts and the rotation, not statement order.
+- Reordering statements did not fix these register differences. The use
+  counts and scratch-register rotation mattered here. When priorities tie,
+  the order of definitions can decide which value gets a register first.
 - Duplicate `if` guards (only loop guards move registers).
 - Compiler flags for the folding cases: `/G5`, `/G6`, `/G7`, `/O1`, `/Oa`,
   `/Ow` all fold the same way.
 
 ## Game functions
 
-The same loop works on game code with two changes that the planning session
-for it made: the score comes from the reduced image, and nothing is proposed
-without a full image compared with a baseline. `0xe8c10` was matched this way
-with the reference barrier; the comparison showed that function gained and no
-other function's score changed.
+Score game variants on the reduced image. Before proposing a change, compare
+the full reports with
+`python tools/check.py --compare-reports build/before.json build/report.json`.
+Here `build/before.json` is the full report saved before editing.
+
+At `0xe8c10`, binding `pool` to the local `objects` kept the two inlined
+lookups separate. The function matched and every other score stayed the same.
 
 ## Limits
 
 - These are observations from about fifty functions. A rule that held ten
   times can still fail on the eleventh; check it against the listing.
-- A few functions survived hundreds of variants with every technique here
-  (`0x2f3030`, `0x300290`, `0x3072f0`). Their differences depend on the
-  context a helper is inlined into, not on how the helper is written.
-- The work in this note was done without the XDK, so the Havok results were
-  checked with `tools/check.py --fast` and the full check was left to the
-  maintainers.
+- In these runs, hundreds of variants failed to match `0x2f3030`, `0x300290`
+  and `0x3072f0`. The differences depended on the context in which the
+  compiler inlined a helper. All three functions match in the finished tree.
+- The authors report working without the Xbox Development Kit (XDK) and
+  leaving the full Havok check to the maintainers. They used
+  `tools/check.py --fast` for verification. In this tree even the fast check
+  requires the XDK compiler and libraries.

@@ -1,8 +1,11 @@
-"""Reads an MSVC linker map: its symbols (public and static), the extent of
-each section, and the relative fields /MAPINFO:FIXUPS lists.
+"""Read public and static symbols, section extents and fixups from an MSVC linker map.
 
-FIXUPS lines give one absolute RVA, then signed 32-bit deltas; each field
-is the previous one plus the delta.
+reduced.py and game_build.py open map files with LinkMap.read(path).
+LinkMap(text) accepts the map contents directly.
+
+Each FIXUPS line starts with an address relative to the image base (RVA).
+Each signed 32-bit delta gives the distance to the next field. rel_fixups
+holds the resulting virtual addresses, including the image base.
 """
 import bisect
 import re
@@ -51,6 +54,8 @@ def plain_name(decorated):
     if decorated.startswith('?') and not decorated.startswith('??_9'):
         rest = decorated.split('@@', 1)[1] if '@@' in decorated else ''
         if m := ADJUSTOR.match(rest):
+            # Replace the thunk code and adjustment with the ordinary virtual
+            # member code 'U' so plain_name can decode the underlying member.
             return plain_name(decorated[:-len(rest)] + 'U' + rest[m.end(1):]) + adjustor_suffix(decode_number(m.group(1)))
     if m := VCALL.match(decorated):
         return f"`vcall'{{{decode_number(m.group(1)):#x}}}"
@@ -131,7 +136,7 @@ class LinkMap:
         return symbol.va, vas[i] if i < len(vas) else self.section_end(symbol.section)
 
     def symbol_at(self, va):
-        """The symbol whose extent contains va (normally va is its start), else None."""
+        """Return the symbol containing va, or None. For aliases, take the last in map order."""
         i = bisect.bisect_right(self._addresses, va)
         if i == 0:
             return None
@@ -158,4 +163,6 @@ class LinkMap:
     def find(self, plain):
         """The symbols with this plain name, one per address (the compiler
         aliases ??_G and ??_E, for instance)."""
+        # Reverse insertion lets the first symbol in map order win each address.
+        # Reverse the values again to undo the backwards traversal.
         return list({s.va: s for s in reversed(self._by_plain.get(plain, ()))}.values())[::-1]

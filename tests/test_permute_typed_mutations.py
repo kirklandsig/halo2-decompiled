@@ -1,3 +1,9 @@
+"""Check type-aware C++ rewrites against the declarations in permute_samples.HEADER.
+
+Run with pytest tests/test_permute_typed_mutations.py. Only the final syntax
+check needs the Xbox SDK. The first two tests exercise the default mutation
+selection, which uses the untyped mutations.
+"""
 import random
 
 import pytest
@@ -8,6 +14,7 @@ from permute_samples import HEADER, PARAMS, body, outputs, parses, rng, sample_c
 
 
 def test_mutate_favours_the_edits_that_worked_before():
+    """Argument swaps have weight 6. Require them in over a quarter of 300 single-edit trials."""
     body = '\n\tlong a = 1;\n\tlong b = 2;\n\tx = a + b;\n\tf(a, b);\n'
     firsts = [typed_mutations.mutate(body, random.Random(s), count=1) for s in range(300)]
     swapped = sum(1 for out in firsts if out is not None and 'f(b, a);' in out)
@@ -20,16 +27,16 @@ def test_mutate_is_deterministic_and_valid_looking():
     assert first[0] == first[1] == first[2] and first[0] != b
     for seed in range(30):
         out = typed_mutations.mutate(b, random.Random(seed))
-        # A parenthesised expression replaced by a temporary drops its brackets
-        # (mut_introduce_temp): the code's brackets need only balance, and a
-        # brace in a comment or string is not a bracket.
+        # Introducing a temporary can remove parentheses. Compare opening and closing
+        # counts within the result, ignoring comments and literals.
         if out is not None:
             code = mutations._code_only(out)
             assert code.count('{') == code.count('}') and code.count('(') == code.count(')')
 
 
-# (mutation, body, the results it must give): each body is valid C++ in
-# long f(s_thing *thing, long index, short count) after HEADER, and so is each result
+# Each case gives a mutation, an input body and the set of distinct rewrites expected over 40 seeds.
+# An empty set means the mutation must decline every time. The SDK test checks each input and
+# result as the body of a long function with PARAMS after HEADER.
 CASES = [
     (typed_mutations.mut_reorder_fields, '\n\tthing->value = 0;\n\tthing->count = 1;\n\treturn 0;\n',
      {'\n\tthing->count = 1;\n\tthing->value = 0;\n\treturn 0;\n'}),
@@ -113,7 +120,8 @@ CASES = [
     # 'if (*value)': the if's own parentheses stay
     (typed_mutations.mut_remove_alias, '\n\tlong *value = &thing->value;\n\tif (*value)\n\t\treturn 1;\n\treturn 0;\n',
      {'\n\tif (thing->value)\n\t\treturn 1;\n\treturn 0;\n'}),
-    # a subscript on a field is a load, so the call blocks; the reference case stays
+    # store could change the pointer in thing->point. Recomputing point[0] after the call
+    # could reach a different object, so the reference must stay.
     (typed_mutations.mut_remove_alias, '\n\ts_point &point = thing->point[0];\n\tstore(point.x, true);\n\treturn point.y;\n',
      set()),
     (typed_mutations.mut_remove_alias, '\n\tlong *value = &thing->value;\n\tstore(*value, true);\n\treturn helper(*value, 0);\n',
@@ -158,8 +166,8 @@ def test_typed_mutations_cover_every_one():
 
 def test_do_while_round_trip():
     body = '\n\twhile (index > 0)\n\t{\n\t\tindex--;\n\t}\n\treturn index;\n'
-    there = typed_mutations.mut_do_while(body, rng(), sample_context())
-    assert typed_mutations.mut_do_while(there, rng(), sample_context()) == body
+    do_while_body = typed_mutations.mut_do_while(body, rng(), sample_context())
+    assert typed_mutations.mut_do_while(do_while_body, rng(), sample_context()) == body
 
 
 def test_typed_mutations_leave_alone_what_they_must():
@@ -176,12 +184,13 @@ def test_typed_mutations_leave_alone_what_they_must():
     # an argument whose type nothing declares, and trivial ones
     assert typed_mutations.mut_hoist_argument('\n\tstore(unknown->field, true);\n', rng(), ctx) is None
     assert typed_mutations.mut_hoist_argument('\n\tstore(index, true);\n', rng(), ctx) is None
-    # mut_inline_temp's own types
+    # mut_inline_temp already handles long temporaries, so mut_inline_local skips this declaration.
     assert typed_mutations.mut_inline_local('\n\tlong t = index + 1;\n\treturn t;\n', rng(), ctx) is None
-    # a loop between the assignment and the return
+    # Returning from inside the loop would skip any remaining iterations.
     assert typed_mutations.mut_early_return('\n\tlong result = 0;\n\twhile (index)\n\t{\n\t\tresult = 1;\n\t}\n'
                                     '\treturn result;\n', rng(), ctx) is None
-    # a loop between the declaration and its uses would start the value again each time round; a use outside
+    # Moving total into the loop would reset it on every iteration.
+    # Moving it into the if would put the final return outside its scope.
     assert typed_mutations.mut_narrow_scope('\n\tlong total = 0;\n\twhile (thing)\n\t{\n\t\ttotal += 1;\n\t}\n\treturn 0;\n',
                                     rng(), ctx) is None
     assert typed_mutations.mut_narrow_scope('\n\tlong total = 0;\n\tif (thing)\n\t{\n\t\ttotal = 1;\n\t}\n\treturn total;\n',
@@ -199,20 +208,20 @@ def test_typed_mutations_leave_alone_what_they_must():
     assert typed_mutations.mut_single_exit('\n\tlong r = 0;\n\tif (index)\n\t\treturn 1;\n\treturn r;\n', rng(), ctx) is None
     assert typed_mutations.mut_single_exit('\n\tif (index)\n\t\treturn 1;\n\treturn 2;\n', rng(),
                                    context.Context(PARAMS, 'void', HEADER)) is None
-    # the last return the unbraced body of a while or an if: two statements would go there
+    # Replacing the final return with an assignment and a return would leave only
+    # the assignment under the control of the unbraced while or if.
     assert typed_mutations.mut_single_exit('\n\tif (index)\n\t\treturn 1;\n\twhile (thing)\n\t\treturn thing->value;\n',
                                    rng(), ctx) is None
     assert typed_mutations.mut_single_exit('\n\tif (index)\n\t\treturn 1;\n\tif (thing)\n\t\treturn thing->value;\n',
                                    rng(), ctx) is None
-    # no TEST_FIELD_BIT in the file, or a field that is not the whole condition
+    # The macro must be available and the field itself must be tested. Here the comparison tests a value.
     assert typed_mutations.mut_test_field_bit('\n\tif (thing->ready)\n\t\treturn 1;\n\treturn 0;\n', rng(),
                                       context.Context(PARAMS, 'long', '')) is None
     assert typed_mutations.mut_test_field_bit('\n\tif (thing->value > 2)\n\t\treturn 1;\n\treturn 0;\n', rng(), ctx) is None
     # the macro is undone only where it is tested, not where its bool is stored
     assert typed_mutations.mut_test_field_bit('\n\tlong n = TEST_FIELD_BIT(thing->count);\n\treturn n;\n', rng(), ctx) is None
-    # an alias stays when what it points at could move: its root or index written, the pointer itself moved,
-    # its address taken, a call between and a pointer loaded from memory in the chain; or when a const
-    # reference binds a converted copy, or the name is declared twice
+    # Keep the alias if recomputing its address could reach a different object or another pointer could change it.
+    # Also keep references bound to converted temporaries and aliases with a second declaration of the same name.
     assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->value;\n\tthing = g_thing;\n\treturn *value;\n', rng(), ctx) is None
     # a subscript on a pointer field is a memory load: a call or a store in the range blocks it
     assert typed_mutations.mut_remove_alias('\n\tlong *value = &thing->point[index].x;\n\tstore(1, true);\n\treturn *value;\n', rng(),
@@ -244,8 +253,8 @@ def test_mutate_survives_bodies_the_typed_mutations_cannot_parse():
 
 @pytest.mark.sdk
 def test_typed_mutation_results_compile(xdk_dir, tmp_path):
-    """Every body and result in CASES compiles (cl /Zs) as a function after HEADER."""
-    bodies = {b for _, b, expected in CASES for b in [b, *expected]}
+    """Use the SDK compiler's /Zs syntax check on every distinct input and expected output."""
+    bodies = {variant for _, original, expected in CASES for variant in [original, *expected]}
     source = HEADER + ''.join(f'long f{k}({PARAMS})\n{{{b}}}\n\n' for k, b in enumerate(sorted(bodies)))
     path = tmp_path / 'typed.cpp'
     path.write_text(source)

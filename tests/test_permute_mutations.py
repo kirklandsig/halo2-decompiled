@@ -1,3 +1,8 @@
+"""Check the permuter's C++ rewrites that need no type information.
+
+Run with pytest tests/test_permute_mutations.py. Each mutation returns
+a rewritten function body or None when it finds no applicable rewrite.
+"""
 import random
 import re
 
@@ -33,6 +38,7 @@ def test_shared_constant_uses_its_literal_type():
 def test_shared_constant_ignores_comments_and_strings():
     src = '\n\t// NONE\n\tx = "NONE";\n\ty = NONE;\n\tz = NONE;\n'
     out = mutations.mut_shared_constant(src, rng())
+    # NONE remains in the comment, string and initializer. tmp0 has one declaration and two uses.
     assert out.count('NONE') == 3 and out.count('tmp0') == 3
     assert '// NONE' in out and '"NONE"' in out
 
@@ -51,6 +57,7 @@ def test_retype_changes_one_declaration():
 
 
 def test_introduce_and_inline_temp_roundtrip():
+    """Check extraction and inlining on separate examples, including a temporary that is reassigned."""
     src = '\n\tlong r = (a + b) & ~3;\n\treturn r;\n'
     out = mutations.mut_introduce_temp(src, rng())
     assert re.search(r'tmp0 = a \+ b;', out) and 'tmp0 & ~3' in out
@@ -181,6 +188,7 @@ def test_swap_args_trades_two_arguments():
 
 
 def test_volatile_forms_both_ways():
+    """Toggle volatile on individual loads and stores, then on the type a pointer points to."""
     read = mutations.mut_volatile_read
     assert read('\n\tlong x = p->f;\n', rng()) == '\n\tlong x = *(volatile long *)&p->f;\n'
     assert read('\n\tlong x = *(volatile long *)&p->f;\n', rng()) == '\n\tlong x = p->f;\n'
@@ -207,6 +215,7 @@ IDIOMS = '''
 
 
 def test_idiom_mutations_keep_the_body_balanced():
+    """Sample 200 seeds and require more than 20 distinct rewrites to exercise a variety of edits."""
     seen = set()
     for seed in range(200):
         out = typed_mutations.mutate(IDIOMS, random.Random(seed))

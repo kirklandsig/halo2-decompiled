@@ -1,8 +1,8 @@
 # When the linker expands a call, and what `inline` changes at the call
 
 These are measurements of the project's compiler (VC 7.1, c2 13.10.3077) and of retail's listing, made on
-2026-12-22. "Inferred" marks what was not measured. They are observations, not documentation: a counter-example is
-welcome. Addresses are offsets into c2.dll.
+2026-12-22. These are observations of compiler behaviour. Counter-examples are welcome.
+Addresses of compiler routines are offsets into `c2.dll`. Game functions use their retail virtual addresses.
 
 Builds: main r1606 with a stand-in for the SDK's libraries, so the counts are ours and not those of `tools/check.py`
 on a machine with the real SDK. The tables behind this page are on the branch `inline-limit-data` of
@@ -12,12 +12,11 @@ andrewnakas/halo2-decompiled.
 
 - Retail's calls and expansions fit an inlining limit of **64**, which is the compiler's own default for a program of
   this size. `tools/build.py` sets `INLINE_THRESHOLD = 81`, which gives **71**.
-- A callee whose final cost is 64 to 70 is therefore expanded in our build and called in retail. About 150 of the
-  `inline_depth` and `noinline` workarounds in `src/` exist only because of that.
-- Switching in the measured build loses 164 matches, because helpers written for this project were shaped at 71. With 64 files
-  edited, 35 stay lost.
-- So this page is mainly for diagnosis: when a call and an expansion disagree and the final cost is 64 to 70, the
-  limit is the reason, not the source.
+- At a final cost of 64 to 70, our build normally expands the call. Retail keeps the call at 254 of the 301 sites
+  measured. The difference accounts for about 150 `inline_depth` and `noinline` workarounds in `src/`.
+- Lowering the limit from 71 to 64 in the measured build loses 164 matches. Many helpers in this project depend
+  on a limit of 71. After edits to 64 files, 35 of the original matches are still lost.
+- When our build expands a call that retail keeps, check the limit first if the final cost is 64 to 70.
 
 ## 1. The cost of a call
 
@@ -56,13 +55,17 @@ sources and listed every site whose callee has a copy of its own in retail and w
 | 71 to 74 | 182 | 20 |
 | 75 to 79 | 263 | 19 |
 
-The decision turns between 63 and 64. From 64 to 70, where a limit of 71 expands everything, retail calls 254 of 301.
+The balance shifts from mostly expansions to mostly calls between 63 and 64.
+At costs of 64 to 70, all 301 sites pass the cost test at 71. Retail keeps 254 calls and expands 47.
 
 **Checks that do not use the table:**
-- `0x66050`, `0x73530`, `0x741f0`, `0x90880` and `0x6dcc0` hold an `inline_depth(0)` pair around a call of `0x192e60`.
-  At 64 all five match without it. Four need no other edit; `0x90880` also needs `0x1931a0`'s parameters as
-  (description, count).
-- `0x14f820` matches at 64 with `0xccd20` in an ordinary file. At 71 it needs a file of its own with `/Ob1`.
+- In r1606, `0x66050`, `0x73530`, `0x741f0`, `0x90880` and `0x6dcc0` disable inlining around a call to
+  `0x192e60` (`matchmaking_hopper_get`). At 64 all five match without the `inline_depth` pragmas.
+  Four need no other edit. In that experiment `0x90880` also needs the arguments to `0x1931a0` in the
+  order `(description, count)`. In the current source, `session_search_get_lowest_level` takes the hopper
+  first and passes it second to `0x1931a0` (`matchmaking_hopper_lowest_matched_rating`).
+- At 64, `0x14f820` matches with its callee `0xccd20` in an ordinary file. At 71 the callee needs
+  its own file with `/Ob1` (`src/unit_carried_item_removal.cpp`).
 - In the measured build, nine callees of functions that differed from retail cost 64 to 70. Retail calls eight of them.
 - Our matches of `0x260670` and `0xcd7b0` need `while` loops at 71, to keep the frequency of the code after them low.
   At 64 both match with plain `for` loops instead (reduced image only).
@@ -79,10 +82,11 @@ no explanation; all 11 are calls below 64, so they do not fit 71 either.
 | `INLINE_THRESHOLD = 74` | 64 | 12,517 | 164 |
 | the same with 64 files edited | 64 | 12,649 | 35 |
 
-- 105 of the 164 have a helper that retail does not have as a function and that costs 64 to 70 at the site. Seven have
-  `0x7af40`, sixteen another real function that is 1 to 6 too dear as written.
-- The 64 files include 36 helpers marked `__forceinline`. That is a diagnostic which shows where the helper is too
-  dear, not a proposal.
+- Of the 164 lost matches, 105 use a helper that costs 64 to 70 at the call site and has no separate function
+  in retail. Seven use `0x7af40`. Another sixteen use a function present in retail whose cost needs to fall
+  by 1 to 6 for c2 to expand it.
+- The 64 edited files include 36 helpers marked `__forceinline` to test whether their cost prevents expansion.
+  The experiment does not recommend keeping those annotations.
 - Two repairs with a reason of their own: `0x7af40` with `case NONE:` and `case k_ipv4_address_length:` as two cases
   has the same bytes and costs 63 instead of 65. The online task lookup through the shared `datum_get_inlined`, which
   takes the pool as a parameter, costs 51 instead of 61.
@@ -98,16 +102,19 @@ So retail's call sites show how a callee was declared:
 - A caller reloads such a register, or avoids it, although the callee never writes it: the callee was probably
   `inline`.
 
-`0x22c0d0` is an example: it reloads EDX after `0x22c330`, which never writes EDX. With `0x22c330` as an `inline`
-member it matches (80 without).
+In `src/havok_fixed_memory.cpp`, `0x22c0d0` (`allocate_aligned`) reloads EDX after calling `0x22c330`
+(`havok_fixed_memory_place_block`), which never writes EDX. The caller matches when the member is `inline`.
+Without `inline`, the caller's difference score is 80.
 
-Over the whole listing, 226 functions are shown to be ordinary this way, 13 of main's `inline` marks are confirmed and
-none is contradicted. Havok's functions are compiled without link-time code generation and have no record.
+Across the listing, this test identifies 226 functions as non-`inline`. It supports 13 `inline` declarations
+on main and contradicts none. The Havok library is compiled without link-time code generation (`/GL-`),
+so its functions have no register record. The allocator above is compiled with `/GL`.
 
 ## 5. What makes the numbers of temporaries grow
 
-Several last rows (operand order of an address sum or of a product) depend on the number of a temporary passing 0x400
-or 0x800. The numbers grow with each operation of the body and of everything expanded in it.
+Some of the last differences in the listings are in the order of operands in an address sum or a product.
+That order can change when the compiler's ID for a temporary crosses 0x400 or 0x800. Each operation in the
+function, including operations from calls expanded into it, advances the numbering.
 
 - The same lookup written again at each use adds about 7 each time. The compiler folds it, and the code usually stays
   the same.
@@ -115,6 +122,9 @@ or 0x800. The numbers grow with each operation of the body and of everything exp
 - Naming a value adds no operation, because the load's temporary becomes the symbol. But named symbols take numbers
   in groups of 32, so enough new names tip a group.
 
-Which of the two helps depends on the function, so measure both. `0xcd7b0` went from 5 to 0 with its lookups written
-at each use, as in the functions around it; naming values there moved nothing. `0xdc5c0` went from 1 to 0 with 83 more
-symbols, about 40 of them named values; writing its lookups again changed the code.
+Try both repeating lookups and naming their results. Measure the difference score each time.
+
+- At `0xcd7b0`, repeating the lookups at each use, as neighbouring functions do, brings the score from 5 to 0.
+  Naming values has no effect.
+- At `0xdc5c0`, adding 83 symbols, about 40 of them named values, brings the score from 1 to 0.
+  Repeating the lookups changes the generated code.

@@ -1,3 +1,8 @@
+"""Pytest checks masked's comparison of source literals and script signatures with retail.
+
+The unit tests use short source fragments and synthetic records.
+The final test runs the script audit against the local retail XBE.
+"""
 import struct
 
 import pytest
@@ -7,6 +12,7 @@ from masked import (bodies, explain, f32, hs_types, main, near_miss, numbers, sc
 
 
 def test_numbers_reads_floats_integers_and_macros():
+    # The literal scanner accepts decimal integers and skips hexadecimal addresses.
     found = numbers('x * 0.5f + k_half + 3 + 0x10', {'k_half': '0.25f'})
     assert found == {0.5, 0.25, 3.0}
 
@@ -20,6 +26,7 @@ def test_near_miss_flags_a_value_one_float_step_away():
     assert near_miss(square, {0.01, 0.1}) == 0.01
     assert near_miss(f32(0.01), {0.01}) is None
     assert near_miss(0.5, {0.25}) is None
+    # Both decimal spellings round to the largest finite single-precision float.
     assert near_miss(f32(3.4028234663852886e+38), {3.4028235e+38}) is None
 
 
@@ -54,13 +61,17 @@ class Image:
         self.data = data
 
     def read(self, va, size):
+        """Return size bytes from the record keyed by va, padding missing bytes with zeros."""
         chunk = self.data.get(va, b'')
         return (chunk + bytes(size))[:size]
 
 
 def test_script_differences_compare_each_field():
     types = {'_hs_type_void': 4, '_hs_type_real': 6, '_hs_type_point_reference': 28}
-    image = Image({0x100: struct.pack('<hHIIhh', 4, 1, 0x2a6b30, 0x200, 1, 28), 0x200: b'<point>\0'})
+    # s_hs_builtin_signature holds the return type, flags, evaluator address,
+    # usage string address, parameter count and parameter types.
+    image = Image({0x100: struct.pack('<hHIIhh', 4, 1, 0x2a6b30, 0x200, 1, 28),
+                   0x200: b'<point>\0'})
     fields = split_top('_hs_type_void, 0, function_2a6b30, "<point>", 1, { _hs_type_real }')
     assert script_differences(fields, 0x100, image, types, {}) == [
         ('flags', '0', 1), ('parameter types', '{ _hs_type_real }', '{ _hs_type_point_reference }')]

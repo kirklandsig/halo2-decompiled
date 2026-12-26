@@ -1,13 +1,17 @@
 # Creature death
 
-`damage_build_object_report` passes the damage report to `creature_on_lethal_damage`. Bit 0 of
-the flags gates both the timer and the controller notice.
+`damage_build_object_report` passes the damage report and the accumulator's flags to
+`creature_on_lethal_damage`. Only when bit 0 (`k_damage_result_body_depleted`) is set
+can the creature start its death timer or notify its controller.
 
 If either death time in the tag is positive, the creature takes a sample from the
-deterministic seed. The high 16 bits of the updated seed divided by 65535 give a fraction
-between the two times, including the endpoints. The code multiplies seconds by the tick rate
-and rounds with `fistp` before storing `destruction_ticks` as a short. If the sample rounds to
-zero, `creature_update` skips the countdown entirely.
+deterministic seed. Dividing the high 16 bits of the updated seed by 65535 gives a fraction
+from zero to one, inclusive. The creature uses that fraction to interpolate between the
+two death times. It multiplies the result by the tick rate, rounds with `fistp` and stores
+the count as a short in `destruction_ticks`.
+
+`creature_update` skips a zero count. Otherwise it decrements the count and calls
+`damage_destroy_object` when the result reaches zero or below.
 
 A creature with a controller also reports the damage category and the owner's object index. This
 happens even when neither time is positive.

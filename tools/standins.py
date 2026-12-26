@@ -1,14 +1,18 @@
 """Parse @retail and @stub markers and generate C++ callers for the checker.
 
-tu_source includes the original source so the callers see the same declarations.
+tools/build.py uses scan() to read markers from C++ source files. For each
+source with @retail markers, tu_source() generates a translation unit that
+includes the source and adds callers to keep the marked functions in the
+linked image. The checker uses standin_names() to identify overloads.
 """
 import os
 import re
 from dataclasses import dataclass
 
 # A marker can name a compiler-generated symbol directly. Otherwise the
-# following declaration supplies the signature. "standard" pins the calling
-# convention and "abstract" calls the constructor without instantiating it.
+# following definition supplies the signature. "standard" preserves the
+# calling convention under link-time code generation (LTCG). "abstract"
+# calls the constructor directly on the buffer without creating an instance.
 MARKER = re.compile(
     r'^\s*//\s*@(?P<tag>retail|stub)\s+(?P<address>0x[0-9a-fA-F]+)'
     r'(?:\s+(?P<deleting>deleting)(?:\s+(?P<deleting_class>[A-Za-z_][\w:]*))?'
@@ -21,11 +25,18 @@ MARKER = re.compile(
 DELETING = "`deleting destructor'"  # the compiler's deleting destructor (??_G or ??_E), as linkmap names it
 
 
+# Both generated buffers have 16 slots. Each argument starts 16 bytes
+# after the previous one, regardless of its C++ type.
 ARGUMENT_STRIDE = 16
 
 
 @dataclass
 class Marked:
+    """One source marker, its retail virtual address and its C++ signature.
+
+    name is the plain name used by linkmap. params holds the fixed parameter
+    types in declaration order, without parameter names or default values.
+    """
     path: str
     retail: int
     name: str
@@ -41,6 +52,7 @@ class Marked:
 
 
 def _split_params(text):
+    """Split a parameter list at commas outside parentheses, brackets and template arguments."""
     parts, depth, current = [], 0, ''
     for ch in text:
         if ch in '(<[':
@@ -58,7 +70,8 @@ def _split_params(text):
 
 
 def _param_type(param):
-    """'unsigned long *crc_reference' -> 'unsigned long *'."""
+    """Extract the type from a parameter declaration, dropping any default
+    value and treating an array parameter as a pointer."""
     param = param.split('=')[0].strip()
     m = re.match(r'^(.*?)([A-Za-z_]\w*)\s*(\[\s*\d*\s*\])?$', param)
     if m and m.group(1).strip() and not m.group(1).strip().endswith(('struct', 'union', 'enum')):
@@ -99,28 +112,31 @@ def _kind(name):
 
 
 def _read_signature(lines, i, path, marker):
+    """Build a Marked from the marker at lines[i] and the following function
+    definition. Report invalid signatures and marker combinations with path
+    and a one-based line number."""
     header = ''
     for later in lines[i + 1:]:
         header += ' ' + later.split('//')[0]
         if '{' in later:
             break
-    # a block comment between the marker and the function is not part of its header (its words would be
-    # read as the function's name and parameters); one left open, or holding a '{', stops the build here
+    # Strip block comments before matching the function name. The first
+    # '{' ends the header even inside a comment, leaving an unmatched '/*'.
     header = re.sub(r'/\*.*?\*/', ' ', header.split('{')[0])
     if '/*' in header or '*/' in header:
         raise SystemExit(f'{path}:{i + 2}: a block comment after @{marker["tag"]} {marker["address"]} runs into the '
                          f'function; put the note above the marker as // lines')
     header = ' '.join(header.split())
-    h = HEADER.match(header)
-    inner = h and _balanced(header, h.end() - 1)
+    signature = HEADER.match(header)
+    inner = signature and _balanced(header, signature.end() - 1)
     if inner is None:
         raise SystemExit(f'{path}:{i + 2}: cannot read the function after @{marker["tag"]} {marker["address"]}')
     params = [_param_type(p) for p in _split_params(inner) if p != '...']  # a stand-in passes no variadic arguments
     if params == ['void']:
         params = []
-    name = h.group(2)
+    name = signature.group(2)
     cls, kind = _kind(name)
-    returns = ' '.join(QUALIFIERS.sub(' ', h.group(1)).split())
+    returns = ' '.join(QUALIFIERS.sub(' ', signature.group(1)).split())
     if kind in ('constructor', 'destructor'):
         returns = ''
     if marker["deleting"]:  # "deleting": the deleting destructor the compiler builds around this destructor
@@ -134,14 +150,19 @@ def _read_signature(lines, i, path, marker):
     abstract = bool(marker["abstract"])
     if abstract and (marker["tag"] == 'stub' or kind != 'constructor'):
         raise SystemExit(f'{path}:{i + 1}: "abstract" marks a decompiled constructor, not {name}')
-    trailer = header[h.end() + len(inner) + 1:]
-    convention = CONVENTION.search(h.group(1))
-    return Marked(path, int(marker["address"], 16), name, returns or ('int' if kind == 'function' else ''),
-                  params, marker["tag"] == 'stub', cls, kind, bool(re.match(r'\s*const\b', trailer)),
+    trailer = header[signature.end() + len(inner) + 1:]
+    convention = CONVENTION.search(signature.group(1))
+    return Marked(path, int(marker["address"], 16), name,
+                  returns or ('int' if kind == 'function' else ''),
+                  params, marker["tag"] == 'stub', cls, kind,
+                  bool(re.match(r'\s*const\b', trailer)),
                   standard, abstract, convention.group(1) if convention else '')
 
 
 def scan(text, path):
+    """Return the @retail and @stub markers in source order as a list of
+    Marked objects. text is the source itself. path identifies it in the
+    results and in error messages."""
     lines = text.splitlines()
     found = []
     for i, line in enumerate(lines):
@@ -169,6 +190,8 @@ def scan(text, path):
         if marker["adjustor"]:
             if stub:
                 raise SystemExit(f'{path}:{i + 1}: "adjustor" marks a thunk the build emits, not a stub')
+            # A class alone names its deleting destructor. Class::member
+            # names a specific method. The base offset accepts decimal or hex.
             cls, _, member = marker["adjustor"].rpartition('::')
             if not cls:
                 cls, member = member, DELETING
@@ -197,7 +220,9 @@ def class_names(text):
 
 
 def class_bodies(text):
-    """(name, has a virtual member, bases, has a pure virtual member) of each class defined in text."""
+    """Return (name, declares_virtual, base_names, declares_pure_virtual)
+    for each class or struct definition the scanner recognizes in text.
+    Both flags describe the body alone. Inheritance is handled separately."""
     out = []
     for m in CLASS_BODY.finditer(text):
         body = _balanced(text, m.end() - 1, '{', '}') or ''
@@ -207,7 +232,9 @@ def class_bodies(text):
 
 
 def polymorphic_classes(bodies):
-    """Instantiable classes with virtual members of their own or inherited."""
+    """Combine the class_bodies() results from all sources and headers.
+    Return names of classes with declared or inherited virtual members,
+    excluding those whose own bodies declare a pure virtual member."""
     found = {}
     for found_in_text in bodies:
         for name, own, bases, pure in found_in_text:
@@ -222,10 +249,10 @@ def polymorphic_classes(bodies):
 
 
 def vtable_classes(marked, polymorphic):
-    """The classes, in order, whose vtables a source's stand-ins emit. A class
-    with a marked constructor needs none: that constructor's stand-in emits the
-    vtable, and copy-constructing would add a second, implicit constructor with
-    the same plain name."""
+    """Return the classes that need a copy-construction stand-in, in order
+    of first appearance in this source's markers. A marked constructor
+    already emits the vtable. Copy-construction would introduce an implicit
+    constructor with the same plain name."""
     constructed = {m.cls for m in marked if m.kind == 'constructor'}
     out = []
     for m in marked:
@@ -236,17 +263,18 @@ def vtable_classes(marked, polymorphic):
 
 
 def _is_class(kind, classes):
+    """Does the type spelling start with a class, struct or union keyword
+    or contain a name from the set of known class types?"""
     words = re.findall(r'[A-Za-z_]\w*', kind)
     return bool(words) and (words[0] in ('struct', 'class', 'union') or any(w in classes for w in words))
 
 
 def _argument(kind, offset, prefix, classes):
     """An expression reading one parameter of type `kind` from the argument buffer.
-    Scalars and pointers are read through a volatile pointer, so the optimizer
-    cannot fold them. A class or struct passed by value cannot be copied from
-    volatile storage (no volatile copy constructor), so it is read through a
-    plain pointer: the buffer itself stays volatile-declared, and the value
-    still comes from memory the optimizer knows nothing about."""
+    offset is in bytes. Scalars and pointers use volatile loads to prevent
+    constant folding. A reference loads a pointer and dereferences it.
+    For a class passed by value, the cast removes volatile so the ordinary
+    copy constructor can accept the source object."""
     place = f'standin_{prefix}_arguments + {offset}'
     if kind.endswith('&'):
         return f'**({kind[:-1].strip()} * volatile *)({place})'
@@ -256,10 +284,12 @@ def _argument(kind, offset, prefix, classes):
 
 
 def outside_callees(rows):
-    """Game functions that retail calls from library or third-party code. A
-    caller decompiled in src/ is game code whatever its owner says (the
-    inventory can mistake a small game function for a library one, as with
-    0x22ec84), and src/ builds it with LTCG, so it does not count."""
+    """Return the retail addresses of game functions called by library or
+    third-party code, using the rows from inventory.read_rows().
+
+    Ignore exception-handling stubs and any caller with a source path.
+    A library signature alone can misidentify game code. For example,
+    0x22ec84 has the same bytes as CTcpSocket::HasConnectedChild."""
     out = set()
     for r in rows.values():
         if r['owner'] not in ('game', 'eh') and not r.get('source'):
@@ -269,7 +299,9 @@ def outside_callees(rows):
 
 
 def address_escape(m, name):
-    """A global that holds a marked function's address, or None when it has none."""
+    """Return a C++ declaration for a volatile global called name that holds
+    the address of function or method m. Taking its address preserves its
+    calling convention under LTCG. Other marker kinds return None."""
     if m.kind == 'function':
         return f'void *volatile {name} = (void *)&{m.name};'
     if m.kind == 'method':
@@ -291,13 +323,17 @@ def vtable_caller_name(stem, index):
 
 
 def callers(marked):
-    """Keep the marker index even for thunks emitted by the source or the vtable."""
+    """Yield (index, marker) for each marker that needs a caller. Thunks
+    occupy an index in the source but get no caller of their own."""
     for index, marker in enumerate(marked):
         if marker.kind not in ('vcall', 'adjustor'):
             yield index, marker
 
 
 def _emit_caller(out, m, k, prefix, buffer, classes, keep_results):
+    """Append the C++ caller for marker m at source index k to out.
+    prefix identifies the source and buffer names its argument storage.
+    keep_results also saves class results for builds without /GL."""
     args = ', '.join(_argument(p, ARGUMENT_STRIDE * n, prefix, classes) for n, p in enumerate(m.params))
     member = m.name.rpartition('::')[2]
     if m.kind == 'constructor' and m.abstract:
@@ -328,15 +364,19 @@ def _emit_caller(out, m, k, prefix, buffer, classes, keep_results):
 
 
 def tu_source(source_abs, marked, prefix, classes=(), polymorphic=(), outside=(), keep_results=False):
-    """The translation unit that holds a source and its stand-ins: the source
-    itself; one function per class with a vtable that copy-constructs it,
-    which emits the vtable (before the pragmas below, so the compiler-made
-    members it brings in, such as implicit and deleting destructors, are
-    inlined as in retail); with inlining off, a global holding the address of
-    each marked function retail calls from outside LTCG or whose marker says
-    "standard" (data, which the checker never compares); and one function per
-    marked function that calls it with values read from a volatile buffer, so
-    the call stays out of line."""
+    """Return C++ source that includes source_abs and adds stand-ins for
+    marked. prefix is the source file's stem. build.tu_inputs() supplies
+    classes, polymorphic and outside.
+
+    Emit the copy constructors selected by vtable_classes() before turning
+    off inlining. This lets the compiler inline implicit and deleting
+    destructors as in retail.
+
+    For functions and methods marked "standard" or listed in outside, store
+    their addresses in globals to preserve their calling conventions.
+    The checker ignores this data. The remaining callers use arguments
+    from a volatile buffer and keep the calls out of line. keep_results
+    preserves calls that return class values when compiling without /GL."""
     buffer = f'standin_{prefix}_arguments'
     vtables = vtable_classes(marked, polymorphic)
     out = [f'/* generated by tools/build.py: {os.path.basename(source_abs)} with its stand-in callers */',
@@ -349,7 +389,8 @@ def tu_source(source_abs, marked, prefix, classes=(), polymorphic=(), outside=()
         out.append(f'void {vtable_caller_name(prefix, j)}(void) {{ ::new ((void *){buffer}) {cls}({copied}); }}')
     out += ['#pragma auto_inline(off)', '#pragma inline_depth(0)']
     for k, m in enumerate(marked):
-        escape = (m.retail in outside or m.standard) and not m.stub and address_escape(m, f'standin_{prefix}_outside_{k}')
+        escape = (m.retail in outside or m.standard) and not m.stub and address_escape(
+            m, f'standin_{prefix}_outside_{k}')
         if escape:
             out.append(escape)
     for k, m in callers(marked):
@@ -363,16 +404,19 @@ def standard_constructors(marked):
 
 
 def standard_source(source_text, marked, prefix, classes=()):
-    """The source of the object that keeps the standard (thiscall) convention
-    of each constructor marked "standard" (standard_constructors): C++ cannot
-    take a constructor's address, so instead a caller built without LTCG, as
-    the stubs are, calls it, and link-time code generation keeps the standard
-    convention of a function that code outside it calls. The object holds that
-    caller alone: the source's #include lines (the class must be declared in a
-    header the source includes; the constructor's body stays in the source's
-    own LTCG object) and one function per constructor that constructs into a
-    volatile buffer. Nothing calls those functions; the linker keeps them, as
-    it keeps the stubs, since they are not packaged as COMDATs."""
+    """Generate a separate C++ caller for each constructor marked "standard".
+
+    C++ cannot take a constructor's address. The build compiles these
+    callers without LTCG so the constructors keep the standard thiscall
+    convention when called from outside the LTCG object.
+
+    Copy the #include lines from source_text so the callers can see the
+    class declarations. Each class must be declared in an included header.
+    The constructor bodies stay in the original source's LTCG object.
+
+    Each caller constructs an object in a volatile buffer. Nothing calls
+    these functions, but the linker keeps them because the compiler does
+    not package them as separate COMDATs."""
     buffer = f'standin_{prefix}_standard_arguments'
     out = ['/* generated by tools/build.py: callers built without LTCG that keep the standard convention of the '
            'constructors marked "standard" */']
@@ -392,9 +436,9 @@ def standard_object(stem):
 
 
 def standin_names(marked):
-    """{(path, retail address): the name of its stand-in} for markers listed as
-    marked_sources() lists them: the k-th marker of src/<stem>.cpp has
-    standin_<stem>_<k>."""
+    """Map (path, retail address) to the caller name for each marker from
+    build.marked_sources(). Number markers from zero within each source.
+    Thunks receive names here even though callers() skips them."""
     names, counts = {}, {}
     for m in marked:
         k = counts[m.path] = counts.get(m.path, -1) + 1

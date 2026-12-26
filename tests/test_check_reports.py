@@ -1,4 +1,7 @@
-"""Offline report comparison through the public checker CLI, using invented rows."""
+"""Test check.py --compare-reports offline with synthetic and checker-generated rows.
+
+Run pytest tests/test_check_reports.py from the repository root.
+"""
 import json
 import sys
 from types import SimpleNamespace
@@ -11,15 +14,18 @@ from standins import Marked
 
 
 def row(status='matched', **fields):
+    """Start with an eight-byte match and override only the supplied fields, even for 'todo'."""
     return dict({'status': status, 'ours': 8, 'size': 8, 'first_difference': None, 'score': 0}, **fields)
 
 
 def save(path, data):
+    """Write a JSON report and return its path as a command-line argument."""
     path.write_text(json.dumps(data), encoding='utf-8')
     return str(path)
 
 
 def run(monkeypatch, *args):
+    """Run check.py in this process and return the exit code from SystemExit."""
     monkeypatch.setattr(sys, 'argv', ['check.py', *args])
     with pytest.raises(SystemExit) as result:
         check.main()
@@ -210,11 +216,11 @@ def test_rejects_even_empty_caveats_on_a_later_row(tmp_path, monkeypatch, capsys
 def test_filtered_reports_can_look_complete(tmp_path, monkeypatch, capsys):
     before = save(tmp_path / 'before', {'10': row(), '20': row()})
     after = str(tmp_path / 'after')
-    # Addressed run with no prior report: a valid subset. Missing addresses count as removals.
+    # With no existing report, checking only 0x10 makes 0x20 look removed.
     check.write_report(after, {'10': row()}, merge=True)
     assert run(monkeypatch, '--compare-reports', before, after, '--exit-on-loss') == 1
     assert 'removed, lost' in capsys.readouterr().out
-    # The next addressed run carries forward the old 10 row. JSON has no run identity to expose this.
+    # Checking only 0x20 keeps the old row for 0x10. The report cannot show that the rows come from different runs.
     check.write_report(after, {'20': row()}, merge=True)
     assert run(monkeypatch, '--compare-reports', before, after, '--exit-on-loss') == 0
     assert capsys.readouterr().out.endswith('No changes.\n')
@@ -252,6 +258,7 @@ def test_invalid_arguments(monkeypatch, capsys, args):
 
 
 def test_legacy_scores_dispatch_and_fast_abbreviation(tmp_path, monkeypatch, capsys):
+    # --scores exits before --fast checks for addresses. The abbreviation --fa alone reaches that check.
     monkeypatch.setattr(check, 'ROOT', str(tmp_path))
     (tmp_path / 'build').mkdir()
     save(tmp_path / 'build/report.json', {'10': row('todo', score=None, source='src/a.cpp')})

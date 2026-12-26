@@ -1,7 +1,8 @@
 """Run check.py on temporary source variants for flag_sweep and frame_probe.
 
-restore_source preserves the original line endings. A hard kill can bypass
-cleanup, so both commands require a clean source before writing.
+Both commands check dirty before probing. They read the original source
+with read_source and write variants inside a restore_source block.
+The source keeps its line endings. A hard kill can bypass restoration.
 """
 import os
 import re
@@ -16,6 +17,7 @@ SCORE = re.compile(r'score (\d+)')
 
 
 def dirty(path):
+    """Return whether git status lists changes for path relative to ROOT."""
     done = subprocess.run(['git', 'status', '--porcelain', '--', path],
                           cwd=ROOT, capture_output=True, text=True)
     return bool(done.stdout.strip())
@@ -33,6 +35,7 @@ def write_source(path, text):
 
 @contextmanager
 def restore_source(path, original):
+    """Write the caller's original text back on leaving the block, even on an exception."""
     try:
         yield
     finally:
@@ -40,6 +43,9 @@ def restore_source(path, original):
 
 
 def run_check(targets, full, timeout):
+    """Check the integer retail addresses in targets, using --fast unless full.
+    Return stdout followed by stderr even when the checker exits with an
+    error, or None if the check exceeds timeout seconds."""
     command = [sys.executable, os.path.join(ROOT, 'tools', 'check.py')]
     if not full:
         command.append('--fast')
@@ -52,7 +58,8 @@ def run_check(targets, full, timeout):
 
 
 def result_lines(output):
-    """Yield addresses and (status, score) pairs in checker order."""
+    """Yield (integer address, (status, score)) for each MATCH or DIFF line
+    in checker order. A missing score counts as zero."""
     for line in output.splitlines():
         match = RESULT.match(line)
         if match:
@@ -61,6 +68,8 @@ def result_lines(output):
 
 
 def failure(output, limit):
+    """Return the first recognized compiler error, clipped to limit characters,
+    or 'timed out' for None and 'no result' for other output."""
     if output is None:
         return 'timed out'
     for line in output.splitlines():
@@ -70,5 +79,6 @@ def failure(output, limit):
 
 
 def progress(stream, label, message):
+    """Flush each result immediately, using the probes' 44-character label column."""
     stream.write(f'{label:44}  {message}\n')
     stream.flush()
