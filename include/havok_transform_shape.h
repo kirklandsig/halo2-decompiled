@@ -48,7 +48,7 @@ public:
 		g_havok_block_allocator->release_block(object, k_transform_shape_size, block_category);
 #else
 		g_havok_block_allocator->release_block(object,
-			((c_havok_referenced_object *)object)->memory_size, block_category);
+			((c_havok_referenced_object *)object)->size_and_flags, block_category);
 #endif
 	}
 

@@ -21,16 +21,15 @@ struct s_havok_ray_body_motion
 
 struct s_havok_bounded_ray_body;
 
-// The shape receives both endpoints in its own frame. A collection uses filter_data to decide
-// which children to test, with collision_filter as the ray's filter key.
+// A shape receives local endpoints. Collections use filter through s_havok_collection_ray_input.
 struct s_havok_shape_local_ray
 {
-	s_havok_shape_local_ray() : filter_data(0) {}
+	s_havok_shape_local_ray() : filter(0) {}
 
 	__m128 from;
 	__m128 to;
 	long collision_filter;
-	void const *filter_data;
+	void const *filter;
 };
 
 class c_havok_bounded_ray_target
@@ -105,11 +104,11 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 	if (ray->filter_children && filter_owner->filter != 0)
 	{
 		// The world's collision filter has its ray-versus-child interface at offset 0x10.
-		local.filter_data = filter_owner->filter + 0x10;
+		local.filter = filter_owner->filter + 0x10;
 	}
 	else
 	{
-		local.filter_data = 0;
+		local.filter = 0;
 	}
 	s_havok_bounded_ray_body **body = bodies;
 	for (int remaining_after_current = body_count - 1; remaining_after_current >= 0; remaining_after_current--, body++)

@@ -12,14 +12,6 @@ enum
 	_havok_shape_kind_capsule = 7
 };
 
-enum
-{
-	_havok_agent_handler_create = 0,
-	_havok_agent_handler_penetrations = 1,
-	_havok_agent_handler_closest_points = 2,
-	_havok_agent_handler_linear_cast = 3
-};
-
 // The linear cast uses the shared pair routine, which calls the registered closest points handler
 // at each step of the sweep.
 // @retail 0x2f42b0

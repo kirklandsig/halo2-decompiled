@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
 // Strict and relaxed timers poll the island's entities to decide when the island can sleep. Every
-// entity must have a deactivator and vote in favor. Timer A runs the strict test and timer B
-// runs the relaxed test. If both are due, only A consumes a period.
+// entity must have a deactivator and vote in favor. If both tests are due, only the strict timer consumes a period.
 
 enum
 {
@@ -26,8 +25,8 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual s_havok_deactivation_vote slot_5(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
-	virtual s_havok_deactivation_vote slot_6(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
+	virtual s_havok_deactivation_vote strict_sleep_test(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
+	virtual s_havok_deactivation_vote relaxed_sleep_test(s_havok_deactivation_entity *entry) { return s_havok_deactivation_vote(); }
 };
 
 struct s_havok_deactivation_entity
@@ -36,11 +35,12 @@ struct s_havok_deactivation_entity
 	c_havok_entity_deactivation_tests *deactivator;
 };
 
+// The world copies the periods and the island clears the timers as words. Both count float seconds here.
 struct s_havok_deactivation_periods
 {
 	char unknown0[0x30];
-	float period_a;
-	float period_b;
+	float strict_sleep_check_time;
+	float relaxed_sleep_check_time;
 };
 
 class c_havok_island_deactivation_timers
@@ -49,10 +49,10 @@ public:
 	char unknown0[0x20];
 	s_havok_deactivation_periods const *settings;
 	char unknown24[8];
-	char rounds;
+	char successful_check_count;
 	char unknown2d[7];
-	float timer_a;
-	float timer_b;
+	float short_deactivation_time;
+	float long_deactivation_time;
 	s_havok_deactivation_entity **entries;
 	long count;
 
@@ -64,21 +64,21 @@ public:
 // @retail 0x316b30
 s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step_seconds)
 {
-	timer_a += *step_seconds;
-	float const relaxed_timer = timer_b + *step_seconds;
-	timer_b = relaxed_timer;
+	short_deactivation_time += *step_seconds;
+	float const relaxed_timer = long_deactivation_time + *step_seconds;
+	long_deactivation_time = relaxed_timer;
 	s_havok_deactivation_periods const *world_periods = settings;
-	bool const strict_check_due = timer_a > world_periods->period_a;
-	bool const relaxed_check_due = relaxed_timer > world_periods->period_b;
+	bool const strict_check_due = short_deactivation_time > world_periods->strict_sleep_check_time;
+	bool const relaxed_check_due = relaxed_timer > world_periods->relaxed_sleep_check_time;
 
 	// Poll every deactivator even after a failed vote so each can update its reference pose.
 	if (strict_check_due)
 	{
-		timer_a -= world_periods->period_a;
+		short_deactivation_time -= world_periods->strict_sleep_check_time;
 		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{
-			if (!entries[i]->deactivator || !entries[i]->deactivator->slot_5(entries[i]).value)
+			if (!entries[i]->deactivator || !entries[i]->deactivator->strict_sleep_test(entries[i]).value)
 			{
 				all_can_sleep = false;
 			}
@@ -87,21 +87,21 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 		{
 			return false;
 		}
-		if (rounds < k_havok_strict_sleep_prior_rounds)
+		if (successful_check_count < k_havok_strict_sleep_prior_rounds)
 		{
-			rounds++;
+			successful_check_count++;
 			return false;
 		}
-		rounds = 0;
+		successful_check_count = 0;
 		return true;
 	}
 	if (relaxed_check_due)
 	{
-		timer_b = relaxed_timer - world_periods->period_b;
+		long_deactivation_time = relaxed_timer - world_periods->relaxed_sleep_check_time;
 		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{
-			if (!entries[i]->deactivator || !entries[i]->deactivator->slot_6(entries[i]).value)
+			if (!entries[i]->deactivator || !entries[i]->deactivator->relaxed_sleep_test(entries[i]).value)
 			{
 				all_can_sleep = false;
 			}

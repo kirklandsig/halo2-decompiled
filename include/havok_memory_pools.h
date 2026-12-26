@@ -38,7 +38,8 @@ struct s_havok_refcount_header
 	long reference_count;
 };
 
-/* Fixed buffers and page pools share the same scratch stack operations. */
+/* Fixed buffers and page pools save the scratch stack as four words at a time.
+   c_havok_memory_allocator in havok_referenced_objects.h names the four words separately. */
 class c_havok_abstract_allocator : public s_havok_refcount_header
 {
 public:
@@ -94,7 +95,7 @@ struct s_havok_pool_list
 };
 
 /* The page pool groups free blocks by size so it can reuse them for later requests.
-   The statistics view s_havok_page_pool_view skips the unused class zero in each array. */
+   The statistics skip the unused class zero in each array. */
 class c_havok_page_pool_allocator : public c_havok_abstract_allocator
 {
 public:

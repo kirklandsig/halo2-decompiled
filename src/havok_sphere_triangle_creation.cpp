@@ -19,27 +19,6 @@ c_havok_triangle_sphere_agent *__cdecl havok_triangle_sphere_agent_create(s_havo
 	return new c_havok_triangle_sphere_agent(triangle_body, contact_owner);
 }
 
-// Both shapes supply a radius. Only the triangle supplies corners.
-struct s_havok_sphere_triangle_test_shape
-{
-	char unknown0[0xc];
-	float radius;
-	__m128 corners[3];
-};
-
-struct s_havok_sphere_triangle_test_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_sphere_triangle_test_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_sphere_triangle_test_transform transform;
-};
-
 struct s_havok_sphere_triangle_test_point
 {
 	__m128 value;
@@ -58,21 +37,6 @@ struct s_havok_sphere_triangle_test_point
 		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
 		value = _mm_add_ps(_mm_add_ps(x, y), z);
 	}
-};
-
-struct s_havok_sphere_triangle_test_body
-{
-	s_havok_sphere_triangle_test_shape const *shape;
-	long key;
-	s_havok_sphere_triangle_test_placement const *placement;
-	s_havok_sphere_triangle_test_body const *parent;
-};
-
-struct s_havok_sphere_triangle_test_input
-{
-	long field_0;
-	long field_4;
-	float tolerance;
 };
 
 // The fourth component of the point holds the signed separation after subtracting both radii.

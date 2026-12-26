@@ -7,8 +7,6 @@
 #include <float.h>
 #include <xmmintrin.h>
 
-#define k_havok_pair_agent_tag 0x1a
-
 struct s_havok_child_query_body;
 struct s_havok_sphere_capsule_body;
 
@@ -29,7 +27,7 @@ public:
 	static void operator delete(void *block)
 	{
 		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_body_pair_collector),
-			k_havok_pair_agent_tag);
+			k_havok_pair_agent_memory_class);
 	}
 	c_havok_collision_body_pair_collector() : early_out(false) {}
 	virtual ~c_havok_collision_body_pair_collector() {}
@@ -54,7 +52,7 @@ public:
 	static void operator delete(void *block)
 	{
 		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_point_collector),
-			k_havok_pair_agent_tag);
+			k_havok_pair_agent_memory_class);
 	}
 	c_havok_collision_point_collector() : early_out(FLT_MAX) {}
 	virtual ~c_havok_collision_point_collector() {}

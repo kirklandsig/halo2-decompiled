@@ -26,7 +26,6 @@ enum
 #define k_physics_entry_section_holds_body_flag 1
 #define k_rigid_body_no_level_collision_flag 8
 #define k_rigid_body_has_replacement_flag 0x20
-#define k_havok_component_phantoms_active_bit 13
 #define k_havok_component_replacement_available_flag 0x80000
 #define k_havok_component_replacement_active_flag 0x100000
 

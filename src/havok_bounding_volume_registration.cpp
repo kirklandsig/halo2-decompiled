@@ -6,16 +6,7 @@
 
 enum e_havok_shape_type
 {
-	_havok_shape_type_all = -1,
 	_havok_shape_type_bounding_volume = 0x11
-};
-
-enum e_havok_agent_handler
-{
-	_havok_agent_handler_create = 0,
-	_havok_agent_handler_penetrations,
-	_havok_agent_handler_closest_points,
-	_havok_agent_handler_linear_cast
 };
 
 // Install the swapped handlers first. Both registrations cover a pair of bounding volumes,

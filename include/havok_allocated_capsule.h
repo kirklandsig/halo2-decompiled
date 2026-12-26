@@ -30,9 +30,9 @@ public:
 	/* Remove any registered name and restore the allocation size before freeing the shape. */
 	virtual ~c_havok_allocated_capsule()
 	{
-		if (memory_size & k_havok_object_has_name_flag)
+		if (size_and_flags & k_havok_object_has_name_flag)
 		{
-			memory_size &= (long)k_havok_object_size_mask;
+			size_and_flags &= (long)k_havok_object_size_mask;
 			c_havok_allocated_capsule::set_name(0);
 		}
 	}

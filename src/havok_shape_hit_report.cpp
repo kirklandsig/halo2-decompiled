@@ -12,7 +12,7 @@ struct s_havok_collected_hit
 {
 	__m128 normal;
 	long shape_key;
-	long hit_fraction;
+	long hit_fraction; // Float bits, copied from the collector before the cast.
 };
 
 struct s_havok_body_rotation_view
@@ -33,7 +33,7 @@ class c_havok_ray_hit_collector
 public:
 	virtual void add(s_havok_hit_body_view const *body, s_havok_collected_hit const *hit) {}
 
-	long early_out_fraction;
+	long early_out_fraction; // Float bits. Each shape decides how to use this limit.
 };
 
 class c_havok_castable_shape

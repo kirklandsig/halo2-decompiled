@@ -39,7 +39,8 @@ typedef s_havok_referenced_child s_havok_child_filter_pair;
 HAVOK_GROWABLE_ARRAY(havok_child_pairs, s_havok_child_filter_pair);
 HAVOK_GROWABLE_ARRAY(havok_shape_references, c_havok_referenced_object *);
 
-/* The description stores child shapes and their filters in parallel arrays. */
+/* The description stores child shapes and their filters in parallel arrays. The defaults
+   and cleanup callbacks handle the array storage. s_havok_shape_list_settings reads filter keys. */
 struct s_havok_shape_list_info
 {
 	union

@@ -27,7 +27,7 @@ public:
 	/* Write the inertia matrix in body coordinates. */
 	virtual void slot_9(void *local_inertia) = 0;
 
-	unsigned short memory_size;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
 	long solver_body_offset;
 	float sweep_radius;
@@ -68,7 +68,8 @@ public:
 };
 
 /* Creation and updates share these fields. The creation view in havok_body_motion_selection.cpp
-   reads damping as floats. Updates copy the same words as bits. */
+   reads damping as floats. Updates copy the same words as bits.
+   The factory and motion selection views of s_havok_body_description read floats directly. */
 struct s_havok_body_motion_description : s_havok_entity_description
 {
 	__m128 transform_translation;

@@ -47,6 +47,7 @@ struct s_havok_world_object_description
 };
 
 /* These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties. */
+/* This view of c_havok_world_object copies individual settings without constructing a handle. */
 class c_havok_object_property_view
 {
 public:

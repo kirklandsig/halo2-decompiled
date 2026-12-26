@@ -9,52 +9,23 @@
 #include "havok_sphere_triangle_penetrations.h"
 #include "havok_triangle_distance_queries.h"
 
-// Both shapes supply a radius. Only the triangle supplies corners.
-struct s_havok_sphere_triangle_overlap_shape
-{
-	char unknown0[0xc];
-	float radius;
-	__m128 corners[3];
-};
-
-struct s_havok_sphere_triangle_overlap_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_sphere_triangle_overlap_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_sphere_triangle_overlap_transform transform;
-};
-
-struct s_havok_sphere_triangle_overlap_body
-{
-	s_havok_sphere_triangle_overlap_shape const *shape;
-	long key;
-	s_havok_sphere_triangle_overlap_placement const *placement;
-	s_havok_sphere_triangle_overlap_body const *parent;
-};
-
 class c_havok_sphere_triangle_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_sphere_triangle_overlap_body const *a, s_havok_sphere_triangle_overlap_body const *b) {}
+	virtual void slot_1(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b) {}
 };
 
 // The agent reuses the projection terms it computed when the pair formed.
 // @retail 0x2f1560
 void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
-	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)sphere_body;
-	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)triangle_body;
+	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
+	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
-	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
-	s_havok_sphere_triangle_overlap_transform const *frame = &b->placement->transform;
+	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
+	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
+	s_havok_sphere_triangle_test_transform const *frame = &b->placement->transform;
 	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];
@@ -79,13 +50,13 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, vo
 void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void const *triangle_body, void const *input, void *collector)
 {
 	float terms[4];
-	s_havok_sphere_triangle_overlap_body const *a = (s_havok_sphere_triangle_overlap_body const *)sphere_body;
-	s_havok_sphere_triangle_overlap_body const *b = (s_havok_sphere_triangle_overlap_body const *)triangle_body;
+	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
+	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_overlap_shape const *sphere = a->shape;
-	s_havok_sphere_triangle_overlap_shape const *triangle = b->shape;
+	s_havok_sphere_triangle_test_shape const *sphere = a->shape;
+	s_havok_sphere_triangle_test_shape const *triangle = b->shape;
 	havok_triangle_prepare_barycentric_terms(triangle->corners, terms);
-	s_havok_sphere_triangle_overlap_transform const *frame = &b->placement->transform;
+	s_havok_sphere_triangle_test_transform const *frame = &b->placement->transform;
 	__m128 const world_offset = _mm_sub_ps(a->placement->transform.position, frame->position);
 	__m128 row0 = frame->axes[0];
 	__m128 row1 = frame->axes[1];

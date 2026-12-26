@@ -153,34 +153,35 @@ struct s_havok_pair_filter_world
 
 struct s_havok_overlap_key_pair
 {
-	s_havok_overlap_sort_key *a;
-	s_havok_overlap_sort_key *b;
+	s_havok_overlap_sort_key *first;
+	s_havok_overlap_sort_key *second;
 };
 
+// The merge reads the sort keys of the endpoints in s_havok_island_agent_entry.
 struct s_havok_sorted_pair_record
 {
-	s_havok_overlap_sort_key *a;
-	s_havok_overlap_sort_key *b;
+	s_havok_overlap_sort_key *first;
+	s_havok_overlap_sort_key *second;
 	s_havok_overlap_agent *agent;
 	long search_step;
 };
 
 inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
-	if (pair->a->id > record->a->id)
+	if (pair->first->id > record->first->id)
 	{
 		return true;
 	}
-	if (record->a->id != pair->a->id)
+	if (record->first->id != pair->first->id)
 	{
 		return false;
 	}
-	return record->b->id < pair->b->id;
+	return record->second->id < pair->second->id;
 }
 
 inline bool havok_overlap_has_same_objects(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
-	return record->a->id == pair->a->id && record->b->id == pair->b->id;
+	return record->first->id == pair->first->id && record->second->id == pair->second->id;
 }
 
 inline void havok_overlap_record_copy(s_havok_sorted_pair_record &to, s_havok_sorted_pair_record const &from)
@@ -228,10 +229,10 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 
 	// Recover the enclosing collidables for dispatch. The record itself stores their sort keys.
 	s_havok_sorted_pair_record *record = out;
-	s_havok_overlap_collidable *first_collidable = static_cast<s_havok_overlap_collidable *>(pair->a);
-	s_havok_overlap_collidable *second_collidable = static_cast<s_havok_overlap_collidable *>(pair->b);
-	record->a = first_collidable;
-	record->b = second_collidable;
+	s_havok_overlap_collidable *first_collidable = static_cast<s_havok_overlap_collidable *>(pair->first);
+	s_havok_overlap_collidable *second_collidable = static_cast<s_havok_overlap_collidable *>(pair->second);
+	record->first = first_collidable;
+	record->second = second_collidable;
 	s_havok_overlap_pair_entity *first = first_collidable->entity;
 	s_havok_overlap_pair_entity *second = second_collidable->entity;
 

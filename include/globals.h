@@ -1271,7 +1271,10 @@ struct s_structure_bsp_tag
 	s_structure_instance_definition *instance_definitions;
 	long instance_count;
 	s_structure_geometry_instance *instances;
-	byte unknown148[0x214 - 0x148];
+	byte unknown148[0x204 - 0x148];
+	long field_204;  /* Positive when the level supplies a surface tree. */
+	long surface_tree_handle;
+	byte unknown20c[0x214 - 0x20c];
 	long water_plane_count;
 	s_water_plane_view *water_planes;
 	byte unknown21c[0x22c - 0x21c];
@@ -1280,6 +1283,7 @@ struct s_structure_bsp_tag
 };
 
 CHECK_SIZE(s_structure_bsp_tag, 0x234);
+CHECK_OFFSET(s_structure_bsp_tag, surface_tree_handle, 0x208);
 CHECK_OFFSET(s_structure_bsp_tag, bsp, 0x18);
 CHECK_OFFSET(s_structure_bsp_tag, leaf_count, 0x2c);
 CHECK_OFFSET(s_structure_bsp_tag, leaves, 0x30);

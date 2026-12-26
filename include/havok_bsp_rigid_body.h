@@ -4,6 +4,7 @@
 #ifndef HAVOK_BSP_RIGID_BODY_H
 #define HAVOK_BSP_RIGID_BODY_H
 
+#include "havok_shape_type_names.h"
 #include "shape_query_base.h"
 #include "havok_referenced_objects.h"
 #include "layout_checks.h"
@@ -11,8 +12,7 @@
 
 enum
 {
-	k_havok_level_shape_memory_tag = 0x22,
-	k_havok_child_wrapper_kind = 0x14
+	k_havok_level_shape_memory_tag = 0x22
 };
 
 /* Surface shapes built in caller storage start with one reference. */

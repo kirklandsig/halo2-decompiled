@@ -40,7 +40,7 @@ struct s_havok_solver_motion_result
 	char unknown00[0x10];
 	__m128 next_linear_velocity;
 	__m128 next_angular_velocity;
-	char unknown30[0x10];
+	__m128 inverse_inertia;
 	__m128 accumulated_linear;
 	__m128 accumulated_angular;
 	char unknown60[0x20];

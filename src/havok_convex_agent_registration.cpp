@@ -8,14 +8,6 @@
 #include "havok_convex_pair_queries.h"
 #include "havok_pair_linear_cast.h"
 
-enum e_havok_agent_handler_slot
-{
-	_havok_agent_handler_create = 0,
-	_havok_agent_handler_penetrations = 1,
-	_havok_agent_handler_closest_points = 2,
-	_havok_agent_handler_linear_cast = 3
-};
-
 enum e_havok_shape_kind
 {
 	_havok_shape_kind_convex = 1

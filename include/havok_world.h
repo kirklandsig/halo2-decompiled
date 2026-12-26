@@ -159,7 +159,7 @@ public:
 		c_havok_body_group *fixed_island_bodies;
 	};
 
-	/* Intervals between the two sleep tests, in seconds. Both fields hold the bits of floats. */
+	/* The world copies the two intervals as words. s_havok_deactivation_periods reads float seconds. */
 	long strict_sleep_check_time;
 	long relaxed_sleep_check_time;
 

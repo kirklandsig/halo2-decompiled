@@ -3,7 +3,6 @@
 // The array can grow into a separate block while it still holds the stack allocation.
 #include "havok_contact_stack_storage.h"
 
-#define k_havok_stack_alignment_mask 15
 
 // Requests that exceed the free stack space go to the allocator's overflow handler in slot 9.
 inline void *havok_contact_stack_allocate(long size)

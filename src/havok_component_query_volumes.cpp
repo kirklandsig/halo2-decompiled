@@ -96,7 +96,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 						info.collision_shape = shape;
 						info.collision_filter = ((component->object_index + 1) << k_collision_filter_group_shift) | _collision_layer_vehicle;
 						havok_transform_from_matrix((s_havok_transform *)&info.transform, &matrix);
-						component->query_shape_volume = (hkRigidBody *)::new (
+						component->query_shape_volume = (c_havok_placed_query_shape *)::new (
 							contact_query_allocate(sizeof(c_contact_query_transform_volume)))
 							c_contact_query_transform_volume(&info);
 					}
@@ -155,7 +155,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	while (goes_up ? remaining_steps >= 0 : remaining_steps <= 0)
 	{
 		presence.found = false;
-		((hkRigidBody *)volume)->query_shape_set_transform(pose);
+		((c_havok_placed_query_shape *)volume)->query_shape_set_transform(pose);
 		((c_contact_query_dispatch *)volume)->query(&presence);
 		if (!presence.found)
 		{

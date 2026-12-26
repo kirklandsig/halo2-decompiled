@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Each ray keeps its contact ID across successive hits on the convex shape.
 // A miss releases the ID so the next hit must request a new one.
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_agent_queries.h"
 #include "havok_multiray_shape.h"

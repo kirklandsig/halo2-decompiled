@@ -46,7 +46,7 @@ public:
 
 PRIVATE __forceinline long havok_bsp_get_surface_tree()
 {
- return *(long *)((byte *)g_loaded_level_section + 0x208);
+ return g_loaded_level_section->surface_tree_handle;
 }
 
 // A simulation rebuild skips the scenery map update. When the BSP has a surface tree,
@@ -59,8 +59,7 @@ void havok_bsp_create_structure_shapes()
  if (!g_havok_rebuilding_simulation) havok_scenery_map_rebuild();
  havok_bsp_create_fixed_body();
 
- // A positive value at 0x204 makes the surface tree handle at 0x208 available.
- if (*(long *)((byte *)g_loaded_level_section + 0x204) > 0)
+ if (g_loaded_level_section->field_204 > 0)
  {
   c_havok_bsp_surface_collection *surface_collection =
    (c_havok_bsp_surface_collection *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);

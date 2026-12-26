@@ -28,7 +28,7 @@ class c_havok_swept_shape
 {
 public:
 	byte field_0[4];
-	word memory_size;
+	word size_and_flags;
 	byte field_6[0x3a];
 	c_havok_swept_shape(long wrapped_shape, void *owner, real speed_threshold);
 	void havok_swept_shape_set_settings(s_havok_sweep_settings const *settings);
@@ -44,7 +44,7 @@ c_havok_swept_shape *havok_shape_create_swept_child(long wrapped_shape, void *ow
 	(void)&requested_threshold;
 	c_havok_swept_shape *swept_shape = (c_havok_swept_shape *)
 		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x40, 0x22);
-	swept_shape->memory_size = 0x40;
+	swept_shape->size_and_flags = 0x40;
 	swept_shape = new (swept_shape) c_havok_swept_shape(wrapped_shape, owner, 10.0f);
 
 	// The constructor already retained the child. Applying the settings leaves that reference alone.

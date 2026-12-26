@@ -9,7 +9,6 @@ enum
 {
 	k_havok_response_type_count = 8,
 	k_havok_agent_handler_count = 4,
-	_havok_shape_type_all = -1,
 	k_havok_first_shape_type = 1,
 	k_havok_shape_type_count = 32,
 	k_havok_override_warning_buffer_size = 1024,

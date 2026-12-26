@@ -15,12 +15,16 @@ struct s_havok_shape_filter_entry
 	long value;
 };
 
+// Filter updates read the second array of s_havok_shape_list_info as keys.
 struct s_havok_shape_list_settings
 {
 	long user_value;
-	char field_4[0xc];
-	long *values;
-	int count;
+	char child_shapes[0xc];
+	struct
+	{
+		long *data;
+		int size;
+	} child_filters;
 };
 
 class c_havok_shape_list_filters
@@ -39,11 +43,11 @@ void c_havok_shape_list_filters::havok_shape_list_apply_filters(s_havok_shape_li
 {
 	((c_havok_shape_user_value *)this)->havok_shape_set_user_value(&description->user_value);
 	int child_count = count;
-	if (description->count == child_count)
+	if (description->child_filters.size == child_count)
 	{
 		for (int i = 0; i < child_count; i++)
 		{
-			entries[i].value = description->values[i];
+			entries[i].value = description->child_filters.data[i];
 		}
 	}
 }

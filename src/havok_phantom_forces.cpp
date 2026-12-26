@@ -90,10 +90,10 @@ PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_o
 // @retail 0x1d24a0
 void __stdcall havok_component_apply_phantom_forces(s_havok_component *component, float force_scale)
 {
- // Phantom shapes set 0x4000, replacement bodies set 0x100000 and active phantom forces set 0x2000 to suppress replacement.
- if (!(component->flags & 0x104000)) return;
+ // Active phantom forces suppress replacement bodies.
+ if (!(component->flags & k_havok_component_phantom_or_replacement_mask)) return;
  bool enabled = !(fabsf(force_scale) < 0.0001f);
- bool just_enabled = enabled && !(bool)((component->flags >> 13) & 1);
+ bool just_enabled = enabled && !(bool)((component->flags >> k_havok_component_phantoms_active_bit) & 1);
  bool has_response = false;
  real peak_ratio = 0.0f;
  if (component->phantom_overlaps && enabled)
@@ -328,6 +328,6 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
  }
  component->phantom_activity = (byte)(activity < 0 ? 0 : activity > 255 ? 255 : activity);
  component->phantom_speed_ratio = (byte)(speed_ratio < 0 ? 0 : speed_ratio > 255 ? 255 : speed_ratio);
- if (enabled) component->flags |= 0x2000;
- else component->flags &= ~0x2000;
+ if (enabled) component->flags |= k_havok_component_phantoms_active_flag;
+ else component->flags &= ~k_havok_component_phantoms_active_flag;
 }

@@ -263,7 +263,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 			s_havok_spring_description info;
 			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad);
-			info.length = spring->rest_length;
+			info.rest_length = spring->rest_length;
 			constraint = (s_havok_constraint_entities *)new c_component_joint_3(&info);
 		}
 		break;

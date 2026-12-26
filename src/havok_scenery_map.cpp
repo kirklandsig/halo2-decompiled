@@ -10,5 +10,5 @@ long *g_havok_scenery_map;
 // @retail 0x1c2670
 void havok_scenery_map_clear(void)
 {
-	memset(g_havok_scenery_map, 0xff, 0x7d0 * sizeof(long));
+	memset(g_havok_scenery_map, 0xff, k_havok_scenery_map_capacity * sizeof(long));
 }

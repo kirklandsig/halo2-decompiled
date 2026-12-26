@@ -4,6 +4,16 @@
 #ifndef HAVOK_SHAPE_TYPE_NAMES_H
 #define HAVOK_SHAPE_TYPE_NAMES_H
 
+/* The dispatcher selects handlers by the two shape types. */
+enum
+{
+	_havok_shape_type_sphere = 4,
+	_havok_shape_type_triangle = 5,
+	_havok_shape_type_box = 6,
+	_havok_shape_type_capsule = 7,
+	k_havok_child_wrapper_kind = 0x14
+};
+
 /* Shape kinds whose children the dimension and ray queries visit. */
 enum
 {

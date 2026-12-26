@@ -4,6 +4,7 @@
 
 #include "havok_segment_closest_points.h"
 #include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_bounded_pair_agent.h"
 #include "array_construction.h"
 #include "havok_growable_array.h"
@@ -16,8 +17,7 @@
 enum
 {
 	_havok_memory_tag_pair_agent = 0x1a,
-	k_capsule_contact_slot_count = 3,
-	k_invalid_contact_id = 0xffff
+	k_capsule_contact_slot_count = 3
 };
 
 // Flags marking which segment endpoints the closest point was clamped to (after any axis reversal).
@@ -42,14 +42,14 @@ class c_havok_capsule_capsule_agent : public c_havok_tree_agent_base
 public:
 	HAVOK_REFERENCED_NEW(_havok_memory_tag_pair_agent)
 
-	// Contact IDs assigned by the contact manager; unused slots hold k_invalid_contact_id.
+	// Contact IDs assigned by the contact manager; unused slots hold k_havok_contact_id_none.
 	unsigned short indices[k_capsule_contact_slot_count];
 
 	c_havok_capsule_capsule_agent(long contact_manager_) : c_havok_tree_agent_base(contact_manager_)
 	{
-		indices[0] = k_invalid_contact_id;
-		indices[1] = k_invalid_contact_id;
-		indices[2] = k_invalid_contact_id;
+		indices[0] = k_havok_contact_id_none;
+		indices[1] = k_havok_contact_id_none;
+		indices[2] = k_havok_contact_id_none;
 	}
 
 	void havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results);
@@ -489,11 +489,11 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 	{
 		if (point->point.m128_f32[3] < input->tolerance)
 		{
-			if (*id == k_invalid_contact_id)
+			if (*id == k_havok_contact_id_none)
 			{
 				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(
 					first_body, second_body, input, point);
-				if (*id == k_invalid_contact_id)
+				if (*id == k_havok_contact_id_none)
 				{
 					goto next;
 				}
@@ -505,10 +505,10 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
 				kept.id = *id;
 			}
 		}
-		else if (*id != k_invalid_contact_id)
+		else if (*id != k_havok_contact_id_none)
 		{
 			((c_havok_capsule_capsule_contact_owner *)contact_manager)->release_id(*id);
-			*id = k_invalid_contact_id;
+			*id = k_havok_contact_id_none;
 		}
 	next:
 		id++;

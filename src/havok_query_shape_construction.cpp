@@ -10,7 +10,7 @@ c_havok_placed_query_shape::c_havok_placed_query_shape(s_havok_placed_shape_desc
 	: c_havok_overlap_volume((c_havok_referenced_object *)description->collision_shape, 2)
 {
 	bounds.havok_query_bounds_reset();
-	list.filter_key = description->collision_filter;
+	list.collision_filter = description->collision_filter;
 	s_havok_collidable_body &state = body;
 	// A query placement starts two vectors before its transform. The two bounds occupy those slots here.
 	state.placement = (long)&bounds;

@@ -32,7 +32,7 @@ void c_havok_three_contact_view::havok_three_contact_agent_cleanup()
 	for (int i = 0; i < k_capsule_triangle_contact_count; i++)
 	{
 		unsigned short id = ids[i];
-		if (id != c_havok_capsule_triangle_agent::k_invalid_contact_id)
+		if (id != k_havok_contact_id_none)
 		{
 			owner->release_id(id);
 		}

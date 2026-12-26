@@ -2,6 +2,7 @@
 // The multisphere agent keeps each sphere's contact ID while it stays within tolerance of the
 // triangle. Each update places the contact on the sphere's surface in world space.
 
+#include "havok_shape_type_names.h"
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 #include "havok_triangle_distance.h"

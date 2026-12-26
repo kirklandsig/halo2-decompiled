@@ -1685,13 +1685,6 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
 
 short g_havok_entity_iteration_depth;
 
-struct s_physics_pool_statistics
-{
-    long allocated, pages, used_pages, page_size, free_size;
-    real used_fraction;
-    struct s_entry { long size, stride, count, used; } entries[16];
-    long metadata_size, entry_count;
-};
 struct s_havok_world_islands;
 struct s_havok_island_entity_iterator
 {

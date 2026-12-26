@@ -131,8 +131,8 @@ struct s_havok_world_settings
 	long cast_iteration_count;
 	bool allows_island_sleep;
 	char unknown85[3];
-	long strict_sleep_test_time;
-	long relaxed_sleep_test_time;
+	long strict_sleep_check_time;
+	long relaxed_sleep_check_time;
 };
 
 // The version identifies the Havok build used by the caller. A mismatch triggers a report
@@ -158,8 +158,8 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	gravity = description.gravity_vector;
 	uses_separate_islands = description.uses_separate_islands;
 	allows_island_deactivation = description.allows_island_sleep;
-	strict_sleep_check_time = description.strict_sleep_test_time;
-	relaxed_sleep_check_time = description.relaxed_sleep_test_time;
+	strict_sleep_check_time = description.strict_sleep_check_time;
+	relaxed_sleep_check_time = description.relaxed_sleep_check_time;
 	broadphase_minimum = description.bounds_minimum;
 	broadphase_maximum = description.bounds_maximum;
 	sweep_division_count = description.grid_subdivision_count;

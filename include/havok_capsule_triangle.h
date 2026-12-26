@@ -4,6 +4,7 @@
 #ifndef HAVOK_CAPSULE_TRIANGLE_H
 #define HAVOK_CAPSULE_TRIANGLE_H
 
+#include "havok_shape_type_names.h"
 #include "havok_agent_queries.h"
 #include "shape_pair_queries.h"
 #include "layout_checks.h"
@@ -33,8 +34,6 @@ enum { k_capsule_triangle_contact_count = 3 };
 class c_havok_capsule_triangle_agent : public c_shape_pair_queries
 {
 public:
-	enum { k_invalid_contact_id = 0xffff };
-
 	/* The update reads the manager through a typed pointer. Cleanup needs only the IDs. */
 	unsigned short ids[k_capsule_triangle_contact_count];
 	s_havok_triangle_measures measures;
@@ -42,9 +41,9 @@ public:
 	__forceinline c_havok_capsule_triangle_agent(s_havok_capsule_query_triangle const **triangle, long manager) :
 		c_shape_pair_queries(manager)
 	{
-		ids[0] = k_invalid_contact_id;
-		ids[1] = k_invalid_contact_id;
-		ids[2] = k_invalid_contact_id;
+		ids[0] = k_havok_contact_id_none;
+		ids[1] = k_havok_contact_id_none;
+		ids[2] = k_havok_contact_id_none;
 		havok_triangle_get_normalization_factors((*triangle)->vertices, &measures);
 	}
 	virtual void get_penetrations(

@@ -22,6 +22,11 @@ enum
 #define k_contact_listener_offset 4
 #define k_havok_component_in_world_flag 0x20
 #define k_havok_component_uses_physics_model_flag 0x800
+#define k_havok_component_phantoms_active_bit 13
+#define k_havok_component_phantoms_active_flag (1 << k_havok_component_phantoms_active_bit)
+/* Components with phantoms (0x4000) or using a replacement body (0x100000). */
+#define k_havok_component_phantom_or_replacement_mask 0x104000
+
 #define k_havok_datum_index_mask 0xffff
 #define k_havok_array_tag 0x12
 #define k_havok_array_capacity_mask 0x7fffffff
@@ -210,8 +215,6 @@ class c_havok_body_group;
 class hkRigidBody
 {
 public:
-	/* Moves a query shape in the world and updates overlaps with the world collision tolerance. */
-	void query_shape_set_transform(hkTransform const &transform);
 	/* Returns false for a sleeping island or a body without an island. */
 	hkBool body_is_simulating(void) const;
 	/* In a world, cancels pending sleep and wakes the island unless it is fixed. */
@@ -555,7 +558,7 @@ struct s_havok_component
 	s_havok_component_phantom_overlap_array *phantom_overlaps;
 	/* For vehicles, query_shape_volume holds the friction point query volume moved by
 	   havok_component_transform_set. The second volume is a box. */
-	hkRigidBody *query_shape_volume;
+	class c_havok_placed_query_shape *query_shape_volume;
 	long query_bounds_volume;
 
 	/* Leaves the world if necessary, then releases the bodies and the phantom overlap list. */

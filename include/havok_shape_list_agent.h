@@ -4,6 +4,7 @@
 #ifndef HAVOK_SHAPE_LIST_AGENT_H
 #define HAVOK_SHAPE_LIST_AGENT_H
 
+#include "havok_agent_table.h"
 #include "pair_agent_allocation.h"
 #include "havok_growable_array.h"
 #include "havok_sized_reference.h"
@@ -70,14 +71,26 @@ struct s_havok_list_agent_context;
 typedef c_havok_list_child_agent *(__cdecl *s_havok_list_agent_factory)(s_havok_list_child_body const *child,
 	c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context, long shared_contact_manager);
 
-/* The dispatcher indexes factories by child type then partner type. This view declares only the first row. */
+/* Both list factory tables start with the dispatcher header, contact factories and type masks.
+   The query callbacks in havok_shape_list_agent_queries.cpp use their own child body types. */
+struct s_havok_list_dispatcher_header
+{
+	char dispatcher_base[0xc];
+	c_havok_referenced_object *shared[s_havok_collision_dispatcher::k_havok_response_type_count]
+		[s_havok_collision_dispatcher::k_havok_response_type_count];
+	unsigned long type_mask[s_havok_collision_dispatcher::k_havok_shape_type_count];
+};
+
+/* The dispatcher indexes factories by child type then partner type. */
 struct s_havok_list_agent_dispatcher
 {
-	enum { k_havok_shape_type_count = 32 };
-
-	char unknown0[0x18c];
-	s_havok_list_agent_factory handlers[1][k_havok_shape_type_count];
+	s_havok_list_dispatcher_header header;
+	s_havok_list_agent_factory handlers[s_havok_collision_dispatcher::k_havok_shape_type_count]
+		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
+
+CHECK_OFFSET(s_havok_list_agent_dispatcher, handlers, 0x18c);
+CHECK_SIZE(s_havok_list_agent_dispatcher, 0x118c);
 
 /* The filter returns true for children that can collide with the other body. */
 struct s_havok_list_filter_result
@@ -211,6 +224,23 @@ public:
 	/* Put the list first before checking its children against the other body. */
 	void havok_shape_list_agent_update_filter_swapped(s_havok_shape_list_other_shape **other,
 		s_havok_shape_list_side const *description, s_havok_shape_list_query_input const *context);
+};
+
+/* Cleanup uses only the start of children and calls the deleting destructor through slot zero.
+   The full agent above owns the array and its inline storage. */
+class c_havok_shape_list_releasable_child;
+class c_havok_shape_list_cleanup_view
+{
+public:
+	virtual void slot0(int flags) = 0;
+
+	unsigned short size_and_flags;
+	unsigned short reference_count;
+	long contact_manager;
+	c_havok_shape_list_releasable_child **children;
+	int child_count;
+
+	void havok_shape_list_agent_cleanup();
 };
 
 #endif

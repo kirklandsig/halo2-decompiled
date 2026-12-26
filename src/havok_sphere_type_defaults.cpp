@@ -16,6 +16,7 @@ struct s_havok_convex_description : s_havok_shape_description
 	s_havok_convex_description();
 };
 
+// The sphere uses the first two fields of s_havok_rounded_primitive_settings.
 struct s_havok_radius_description : s_havok_convex_description
 {
 	float radius;

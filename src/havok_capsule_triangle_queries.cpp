@@ -5,6 +5,7 @@
 // buffer has room.
 #include "havok_segment_closest_points.h"
 #include "havok_capsule_endpoints.h"
+#include "havok_shape_type_names.h"
 #include "havok_agent_queries.h"
 #include "array_construction.h"
 #include "havok_timer_marks.h"
@@ -20,8 +21,7 @@
 enum
 {
 	k_triangle_corner_count = 3,
-	k_triangle_edge_count = 3,
-	k_invalid_contact_id = 0xffff
+	k_triangle_edge_count = 3
 };
 
 enum
@@ -532,7 +532,7 @@ struct s_havok_capsule_triangle_results
 };
 
 // The contact manager of the pair, which gives out the ids of contacts and takes them back. The id
-// k_invalid_contact_id means that it did not take the contact.
+// k_havok_contact_id_none means that it did not take the contact.
 class c_havok_capsule_triangle_contact_owner
 {
 public:
@@ -541,7 +541,7 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-// The agent as the update sees it: the contact manager, the ids of the three contacts (k_invalid_contact_id
+// The agent as the update sees it: the contact manager, the ids of the three contacts (k_havok_contact_id_none
 // for none), and the triangle's measures.
 struct s_havok_capsule_triangle_agent_layout
 {
@@ -565,10 +565,10 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 	{
 		if (points[i].point(3) < ((s_havok_capsule_triangle_input const *)input)->tolerance)
 		{
-			if (agent->ids[i] == k_invalid_contact_id)
+			if (agent->ids[i] == k_havok_contact_id_none)
 			{
 				agent->ids[i] = agent->owner->add_contact(capsule_body, triangle_body, input, (s_havok_capsule_segment_contact *)&points[i]);
-				if (agent->ids[i] == k_invalid_contact_id)
+				if (agent->ids[i] == k_havok_contact_id_none)
 				{
 					continue;
 				}
@@ -578,10 +578,10 @@ void c_havok_capsule_triangle_update::havok_capsule_triangle_agent_update(void c
 			kept.normal = points[i].normal.value;
 			kept.id = agent->ids[i];
 		}
-		else if (agent->ids[i] != k_invalid_contact_id)
+		else if (agent->ids[i] != k_havok_contact_id_none)
 		{
 			agent->owner->release_id(agent->ids[i]);
-			agent->ids[i] = k_invalid_contact_id;
+			agent->ids[i] = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");

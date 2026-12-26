@@ -26,9 +26,6 @@ enum
 	_havok_sweep_slot_upper_x = 5
 };
 
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_stack_alignment_mask 15
 #define k_havok_sweep_quantized_ceiling 65532.0f
 #define k_havok_sweep_quantized_step 1.52597204e-05f
 #define k_havok_sweep_coordinate_bits 16

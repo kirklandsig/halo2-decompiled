@@ -17,7 +17,7 @@ s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *entry, c_havok_
 }
 
 c_havok_simulation_island::c_havok_simulation_island(long)
-	: dirty(false), is_awake(false), successful_check_count(false), can_add_pairs_directly(false)
+	: dirty(false), is_awake(false), successful_check_count(0), can_add_pairs_directly(false)
 {
 }
 

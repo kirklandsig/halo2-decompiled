@@ -95,7 +95,7 @@ void c_havok_spring::export_description(s_havok_spring_description *description)
 	export_base(description);
 	description->pivot_a = pivot_a;
 	description->pivot_b = pivot_b;
-	description->length = length;
+	description->rest_length = rest_length;
 }
 
 // @retail 0x314b50
@@ -104,7 +104,7 @@ void c_havok_spring::import_description(s_havok_spring_description const *descri
 	import_base(description);
 	pivot_a = description->pivot_a;
 	pivot_b = description->pivot_b;
-	length = description->length;
+	rest_length = description->rest_length;
 }
 
 // @retail 0x314950
@@ -117,7 +117,7 @@ s_havok_solver_result *c_havok_spring::runtime()
 // @retail 0x314960
 s_havok_bool_result c_havok_spring::valid() const
 {
-	if (length <= 0.0f)
+	if (rest_length <= 0.0f)
 		return false;
 	return true;
 }

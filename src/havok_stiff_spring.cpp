@@ -9,6 +9,7 @@ struct c_transformed_point
  void transform(const void *matrix, const __m128 *point);
 };
 
+// This view of s_havok_spring_description uses the rigid bodies to transform the pivots.
 struct s_havok_spring_anchors
 {
  hkRigidBody *body_a;

@@ -25,10 +25,11 @@ struct s_havok_empty_shape_array
 	s_havok_empty_shape_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
 };
 
+// Initialize both arrays of s_havok_shape_list_info without allocating entries.
 struct s_havok_empty_list_description : s_havok_convex_description
 {
-	s_havok_empty_shape_array first;
-	s_havok_empty_shape_array second;
+	s_havok_empty_shape_array child_shapes;
+	s_havok_empty_shape_array child_filters;
 };
 
 // The caller supplies the memory for the description.

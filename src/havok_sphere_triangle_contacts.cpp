@@ -2,47 +2,13 @@
 // A sphere and a triangle share one contact ID while their separation stays below the tolerance.
 // The agent transforms the triangle's corners into world space to find the contact point.
 #include "havok_collision_output.h"
+#include "havok_shape_type_names.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
 #include "havok_triangle_distance.h"
 #include "havok_timer_marks.h"
 #include "havok_sphere_triangle.h"
-
-// Both shapes supply a radius. Only the triangle supplies corners.
-struct s_havok_sphere_triangle_update_shape
-{
-	char unknown0[0xc];
-	float radius;
-	__m128 corners[3];
-};
-
-struct s_havok_sphere_triangle_update_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
-
-struct s_havok_sphere_triangle_update_placement
-{
-	__m128 field_0;
-	__m128 field_10;
-	s_havok_sphere_triangle_update_transform transform;
-};
-
-struct s_havok_sphere_triangle_update_body
-{
-	s_havok_sphere_triangle_update_shape const *shape;
-	long key;
-	s_havok_sphere_triangle_update_placement const *placement;
-	s_havok_sphere_triangle_update_body const *parent;
-};
-
-struct s_havok_sphere_triangle_update_input
-{
-	char unknown0[8];
-	float tolerance;
-};
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_triangle_kept_contacts, s_havok_agent_contact_point);
 
@@ -56,7 +22,7 @@ struct s_havok_sphere_triangle_update_point
 {
 	__m128 value;
 
-	void set_transformed(s_havok_sphere_triangle_update_transform const *transform, __m128 const *point)
+	void set_transformed(s_havok_sphere_triangle_test_transform const *transform, __m128 const *point)
 	{
 		__m128 p = *point;
 		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
@@ -72,17 +38,17 @@ struct s_havok_sphere_triangle_update_point
 void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, void const *triangle_body, void const *query, s_havok_collision_output *collector)
 {
 	havok_timer_try_append("TtSphereTriangle");
-	s_havok_sphere_triangle_update_body const *a = (s_havok_sphere_triangle_update_body const *)sphere_body;
-	s_havok_sphere_triangle_update_body const *b = (s_havok_sphere_triangle_update_body const *)triangle_body;
-	s_havok_sphere_triangle_update_input const *input = (s_havok_sphere_triangle_update_input const *)query;
+	s_havok_sphere_triangle_test_body const *a = (s_havok_sphere_triangle_test_body const *)sphere_body;
+	s_havok_sphere_triangle_test_body const *b = (s_havok_sphere_triangle_test_body const *)triangle_body;
+	s_havok_sphere_triangle_test_input const *input = (s_havok_sphere_triangle_test_input const *)query;
 	s_havok_sphere_triangle_results *results = (s_havok_sphere_triangle_results *)collector;
 	s_havok_agent_contact_point *contact = &results->points->next_slot();
 	int contact_kind;
 	{
-		s_havok_sphere_triangle_update_shape const *sphere = a->shape;
-		s_havok_sphere_triangle_update_shape const *triangle = b->shape;
+		s_havok_sphere_triangle_test_shape const *sphere = a->shape;
+		s_havok_sphere_triangle_test_shape const *triangle = b->shape;
 		__m128 const *centre = &a->placement->transform.position;
-		s_havok_sphere_triangle_update_transform const *frame = &b->placement->transform;
+		s_havok_sphere_triangle_test_transform const *frame = &b->placement->transform;
 		s_havok_sphere_triangle_update_point corners[3];
 		__m128 const *vertex = triangle->corners;
 		s_havok_sphere_triangle_update_point *corner = corners;
@@ -114,13 +80,13 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 	}
 	if (contact_kind != 0)
 	{
-		if (id == 0xffff)
+		if (id == k_havok_contact_id_none)
 		{
 			// The shared owner takes the capsule contact type. Both records start with position, normal and ID.
 			id = owner->add_contact(a, b, input, (s_havok_sphere_capsule_kept_contact *)contact);
 		}
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			contact->id = held;
 		}
@@ -133,10 +99,10 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 	{
 		results->points->size--;
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			owner->release_id(held);
-			id = 0xffff;
+			id = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");

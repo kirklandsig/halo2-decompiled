@@ -15,7 +15,7 @@ void c_havok_ball_socket::build(s_havok_solver_input const *input, s_havok_solve
 		&pivot_a, &pivot_b, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 }
 
-// One row along the line between the two pivots holds them `length` apart. The distance comes from the
+// One row along the line between the two pivots holds them `rest_length` apart. The distance comes from the
 // processor's estimate of an inverse square root, refined once. The solver stores the target length
 // minus the measured distance, multiplied by error_scale.
 // @retail 0x3149e0
@@ -42,5 +42,5 @@ void c_havok_spring::build(s_havok_solver_input const *input, s_havok_solver_out
 	row.axis = _mm_mul_ps(inverse_distance, delta);
 	havok_solver_add_linear_correction(&row, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	// The cursor has advanced one row. Replace that row's projected separation with the spring error.
-	havok_solver_set_spring_error(length - distance, (__m128 const *)input, (s_havok_joint_operation_cursors const *)output, 1);
+	havok_solver_set_spring_error(rest_length - distance, (__m128 const *)input, (s_havok_joint_operation_cursors const *)output, 1);
 }

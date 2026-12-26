@@ -16,12 +16,13 @@ enum
 	k_havok_prismatic_results = 7
 };
 
-/* A spring description starts with zero pivots and zero rest length. */
+/* A spring description starts with zero pivots and zero rest length. s_havok_spring_anchors
+   uses typed body pointers to measure the distance between the pivots. */
 struct s_havok_spring_description : s_havok_rigid_constraint_description
 {
 	__m128 pivot_a;
 	__m128 pivot_b;
-	float length; /* Rest length in world units. */
+	float rest_length; /* Rest length in world units. */
 	s_havok_spring_description();
 };
 
@@ -77,7 +78,7 @@ public:
 	c_havok_spring(s_havok_spring_description const *description);
 	__m128 pivot_a;
 	__m128 pivot_b;
-	float length; /* Rest length in world units. */
+	float rest_length; /* Rest length in world units. */
 	s_havok_solver_result results[k_havok_spring_results];
 
 	virtual void *get_type_descriptor();

@@ -55,7 +55,7 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 	ops[3] = values.a;
 	ops[4] = values.b;
 	ops[1] = (unsigned long)term;
-	ops[0] = k_havok_header_opcode;
+	ops[0] = k_havok_solver_header_opcode;
 	ops[2] = 0;
 	ops[5] = 0;
 	output->ops = ops + 6;
@@ -94,7 +94,7 @@ void __cdecl havok_solver_begin_joint(s_havok_joint_solver_pair const *input, s_
 	ops->results = results;
 	ops->body_b = b;
 	ops->result_stride = result_stride;
-	ops->opcode = k_havok_header_opcode;
+	ops->opcode = k_havok_solver_header_opcode;
 	ops->term = term;
 	output->ops = (unsigned char *)(ops + 1);
 }

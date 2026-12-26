@@ -28,6 +28,16 @@ struct s_havok_agent_override_check
 
 typedef void (__cdecl *s_havok_agent_callback)(void);
 
+enum e_havok_agent_handler_slot
+{
+	_havok_agent_handler_create = 0,
+	_havok_agent_handler_penetrations = 1,
+	_havok_agent_handler_closest_points = 2,
+	_havok_agent_handler_linear_cast = 3
+};
+
+enum { _havok_shape_type_all = -1 };
+
 /* Each pair supplies handlers for creation, penetration, closest points and linear casts, in that order. */
 struct s_havok_agent_callbacks
 {

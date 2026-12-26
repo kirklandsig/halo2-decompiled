@@ -26,17 +26,8 @@ enum
 	k_havok_vector_lane_count = 4
 };
 
-enum e_havok_agent_handler_slot
-{
-	_havok_agent_handler_create = 0,
-	_havok_agent_handler_penetrations = 1,
-	_havok_agent_handler_closest_points = 2,
-	_havok_agent_handler_linear_cast = 3
-};
-
 enum e_havok_shape_type
 {
-	_havok_shape_type_all = -1,
 	_havok_shape_type_collection = 2
 };
 

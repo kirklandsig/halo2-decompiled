@@ -74,7 +74,8 @@ struct s_havok_contact_property
 };
 
 /* Friction along two tangents and about the normal is shared by the pair. The solver stores
-   each impulse beside its bias. A single contact point has no spin row. The constraint sets the
+   each impulse beside its bias. A single contact point has no spin row.
+   s_havok_contact_friction_state reads the tangent arrays as aligned vectors. The constraint sets the
    alignment here. s_havok_contact_friction_state in havok_solver_rows.cpp uses aligned vectors. */
 struct s_havok_contact_solver_data
 {

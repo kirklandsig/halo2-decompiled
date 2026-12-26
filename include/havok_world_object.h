@@ -9,11 +9,11 @@
 /* Each world object owns its property array. Collision callbacks follow owner back to that object. */
 struct s_havok_world_object_properties
 {
-	long filter_key; // Low five bits select the collision layer. Matching nonzero upper halves exclude a pair.
+	long collision_filter; // Low five bits select the collision layer. Matching nonzero upper halves exclude a pair.
 	void *owner;
 	c_havok_object_property_array elements;
 
-	s_havok_world_object_properties() : filter_key(0), owner(0) {}
+	s_havok_world_object_properties() : collision_filter(0), owner(0) {}
 	~s_havok_world_object_properties() { elements.release(); }
 };
 
@@ -41,7 +41,8 @@ struct s_havok_broadphase_record
 };
 
 /* Entities and query volumes share this base. The world pointer is zero before insertion and after
-   removal. */
+   removal. Unlike c_havok_world_shape_owner, this view constructs the handle separately and
+   keeps the collision filter with the property list. */
 class c_havok_world_object : public c_reference_object
 {
 public:

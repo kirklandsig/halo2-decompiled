@@ -33,7 +33,7 @@ c_havok_buffered_writer::~c_havok_buffered_writer()
 	}
 	if (owns_buffer)
 	{
-		g_havok_block_allocator->release_aligned(buffer);
+		g_havok_block_allocator->deallocate_aligned(buffer);
 	}
 }
 

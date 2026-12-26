@@ -5,9 +5,6 @@
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 
-#define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_array_unowned_flag 0x80000000
-#define k_havok_stack_alignment_mask 15
 
 enum
 {

@@ -32,6 +32,7 @@ public:
    The triangle description adds a third corner after these two vectors.
    This view reads the radius as a float. s_havok_box_description and s_havok_capsule_values
    copy its bits as a word. The box description ends before second. */
+/* A sphere uses only the user value and radius, as in s_havok_radius_description. */
 struct s_havok_rounded_primitive_settings : s_havok_shape_description_header
 {
 	float radius;

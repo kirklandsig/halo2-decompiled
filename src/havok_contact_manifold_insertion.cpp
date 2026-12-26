@@ -2,6 +2,7 @@
 // Each new contact updates a nearby point or gets its own ID. When a fifth point arrives,
 // the manifold keeps a spread of points across the contact area and returns unused IDs.
 
+#include "havok_shape_type_names.h"
 #include <xmmintrin.h>
 #include "single_contact_pair.h"
 #include "havok_convex_pair.h"
@@ -12,8 +13,7 @@
 
 enum
 {
-	k_manifold_reduction_point_count = 5,
-	k_invalid_contact_id = 0xffff
+	k_manifold_reduction_point_count = 5
 };
 
 inline float havok_manifold_length_squared(__m128 vector)
@@ -240,7 +240,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	contact.normal = slot->normal_and_distance;
 	unsigned short const id = owner->add_contact(body_a, body_b, input, &contact);
 	// Store the accepted ID and reduce the manifold when a fifth point arrives.
-	if (id != k_invalid_contact_id)
+	if (id != k_havok_contact_id_none)
 	{
 		// The high bits of 0.5f keep the identifier lane finite when the entire vector is used in arithmetic.
 		slot->id_and_flags = id | k_finite_float_id_high_bits;

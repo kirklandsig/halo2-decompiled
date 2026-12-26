@@ -205,7 +205,10 @@ public:
 		s_havok_query_transform const &transform, float tolerance, s_havok_query_volume_bounds *bounds) const {}
 };
 
-/* The placed volume computes bounds from its shape, transform and the world's tolerance. */
+struct hkTransform;
+
+/* The placed volume computes bounds from its shape, transform and the world's tolerance.
+   havok_transform_query_volume.h uses the listener base for body list maintenance. */
 class c_havok_placed_query_shape : public c_havok_overlap_volume
 {
 public:
@@ -229,6 +232,8 @@ public:
 	void *shape_kind; /* Integer shape kind used as a row index in the world's query tables. */
 	s_havok_query_volume_bounds bounds; /* Start of body.placement. Queries compute fresh bounds separately. */
 	s_havok_query_transform transform;
+
+	void query_shape_set_transform(hkTransform const &transform);
 
 	/* The caller supplies an empty property list because the object appends its properties. */
 	void havok_query_shape_get_description(s_havok_placed_shape_description *description) const;

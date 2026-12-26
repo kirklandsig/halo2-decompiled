@@ -60,14 +60,14 @@ struct s_havok_broadphase_filter_info
 	long sweep_box_index;
 	long object_id;
 	long type;
-	long filter; /* Collision key. The low five bits select a layer. Equal nonzero upper halves exclude a pair. */
+	long collision_filter; /* Collision key. The low five bits select a layer. Equal nonzero upper halves exclude a pair. */
 
 	__forceinline s_havok_broadphase_filter_info() : sweep_box_index(0), object_id(0),
-		type(k_havok_broadphase_volume_kind), filter(0) {}
+		type(k_havok_broadphase_volume_kind), collision_filter(0) {}
 	explicit s_havok_broadphase_filter_info(long broadphase_type) : sweep_box_index(0), type(broadphase_type)
 	{
 		object_id = 0;
-		filter = 0;
+		collision_filter = 0;
 	}
 };
 
@@ -86,7 +86,8 @@ struct s_havok_world_collidable
 	}
 };
 
-/* World objects and query volumes keep their collision shape and properties together. */
+/* c_havok_world_object separates the handle and property list. This constructor groups
+   them in the collidable and takes the broad phase type from the description. */
 class c_havok_world_shape_owner : public c_reference_object
 {
 public:

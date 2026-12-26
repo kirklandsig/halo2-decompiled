@@ -31,7 +31,7 @@ c_reference_name_registry *__cdecl havok_object_name_registry_create()
 void __cdecl havok_service_free(void *object)
 {
 	g_havok_block_allocator->release_block(object,
-		((c_reference_name_registry *)object)->memory_size, _havok_memory_class_service);
+		((c_reference_name_registry *)object)->size_and_flags, _havok_memory_class_service);
 }
 
 // @retail 0x2d70f0 destructor s_havok_name_table

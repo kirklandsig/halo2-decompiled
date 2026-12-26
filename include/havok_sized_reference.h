@@ -5,11 +5,12 @@
 
 #include "havok_referenced_objects.h"
 
-/* Services and agents return their block with the size in bytes recorded at allocation. */
+/* The header matches c_havok_referenced_object. Services and agents here share a delete
+   operator that returns their block under the reference memory class. */
 class c_sized_reference_base
 {
 public:
-	unsigned short memory_size;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
 
 	c_sized_reference_base() { reference_count = 1; }
@@ -20,7 +21,7 @@ public:
 	static void __cdecl operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_sized_reference_base *)object)->memory_size, k_havok_reference_memory_class);
+			((c_sized_reference_base *)object)->size_and_flags, k_havok_reference_memory_class);
 	}
 };
 

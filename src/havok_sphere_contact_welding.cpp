@@ -2,6 +2,8 @@
 // The sphere welder filters triangle contacts in a wrapped collection. It keeps face hits
 // and discards edge or vertex hits already covered by a closer or equally close contact.
 // Other shapes report their contacts directly.
+#include "havok_triangle_contact_stack.h"
+#include "havok_shape_type_names.h"
 #include "havok_bounded_pair_agent.h"
 #include "havok_growable_array.h"
 #include "havok_agent_queries.h"
@@ -114,8 +116,7 @@ struct s_havok_sphere_weld_input
 	s_havok_contact_plane_settings const *settings;
 };
 
-// Each part keeps its contact ID, or 0xffff if it has none. Triangle agents also cache the terms
-// for computing barycentric weights in the triangle's plane.
+// The welder reads id and terms from c_havok_sphere_triangle_agent and calls slot 4 for other parts.
 class c_havok_triangle_part_agent
 {
 public:
@@ -125,11 +126,11 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
 
-	unsigned short memory_size;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
-	long field_8;
+	long owner;
 	unsigned short id;
-	float terms[4];
+	float terms[k_havok_triangle_term_count];
 };
 
 class c_havok_triangle_contact_manager
@@ -154,30 +155,6 @@ public:
 	}
 };
 
-struct s_havok_triangle_contact_vector
-{
-	__m128 value;
-
-	s_havok_triangle_contact_vector() {}
-	s_havok_triangle_contact_vector(s_havok_triangle_contact_vector const &other) : value(other.value) {}
-	void operator=(s_havok_triangle_contact_vector const &other)
-	{
-		value = other.value;
-	}
-};
-
-// The fourth component of the point holds the signed separation. The query returns 0 for a miss,
-// 1 for a face hit and 2 for an edge or vertex hit.
-struct s_havok_triangle_contact_candidate
-{
-	s_havok_triangle_contact_vector point;
-	s_havok_triangle_contact_vector normal;
-	c_havok_triangle_part_agent *agent;
-	c_havok_sphere_weld_shape const *part;
-	long key;
-	long found;
-};
-
 struct s_havok_sphere_weld_hit
 {
 	s_havok_triangle_contact_vector point;
@@ -187,33 +164,6 @@ struct s_havok_sphere_weld_hit
 };
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_weld_hits, s_havok_sphere_weld_hit);
-
-struct s_havok_triangle_contact_array
-{
-	s_havok_triangle_contact_candidate *data;
-	long size;
-	unsigned long capacity_and_flags;
-
-	s_havok_triangle_contact_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
-	~s_havok_triangle_contact_array()
-	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-		{
-			g_havok_block_allocator->release_block(data,
-				(capacity_and_flags & 0x7fffffff) * sizeof(s_havok_triangle_contact_candidate), 0x12);
-		}
-	}
-};
-
-// The allocator's stack provides the initial storage for the 48-byte candidates.
-struct s_havok_triangle_contact_stack : s_havok_triangle_contact_array
-{
-	s_havok_triangle_contact_candidate *stack_block;
-	long stack_capacity;
-
-	s_havok_triangle_contact_stack(long capacity);
-	~s_havok_triangle_contact_stack();
-};
 
 struct s_havok_sphere_triangle_test_body;
 struct s_havok_sphere_triangle_test_input;
@@ -364,7 +314,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 			s_havok_triangle_contact_candidate const *kept = &contacts.data[k];
 			hit->point = kept->point;
 			hit->normal = kept->normal;
-			if (contacts.data[k].agent->id == 0xffff)
+			if (contacts.data[k].agent->id == k_havok_contact_id_none)
 			{
 				part.parent = b;
 				part.placement = b->placement;
@@ -375,7 +325,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 				added->agent->id = agents->manager->add(a, &part, input, hit);
 			}
 			unsigned short const id = contacts.data[k].agent->id;
-			if (id != 0xffff)
+			if (id != k_havok_contact_id_none)
 			{
 				hit->id = id;
 			}
@@ -387,10 +337,10 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		else
 		{
 			unsigned short const id = contacts.data[k].agent->id;
-			if (id != 0xffff)
+			if (id != k_havok_contact_id_none)
 			{
 				agents->manager->remove(id);
-				contacts.data[k].agent->id = 0xffff;
+				contacts.data[k].agent->id = k_havok_contact_id_none;
 			}
 		}
 	}

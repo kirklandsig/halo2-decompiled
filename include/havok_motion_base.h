@@ -27,7 +27,7 @@ void __cdecl havok_motion_free_storage(s_havok_motion_allocation *object);
 	{ \
 		c_havok_referenced_object *object = (c_havok_referenced_object *) \
 			g_havok_block_allocator->allocate_block(size, k_havok_motion_tag); \
-		object->memory_size = (unsigned short)size; \
+		object->size_and_flags = (unsigned short)size; \
 		return object; \
 	}
 
@@ -211,7 +211,7 @@ public:
 
 	static void operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->memory_size,
+		g_havok_block_allocator->release_block(object, ((c_havok_referenced_object *)object)->size_and_flags,
 			k_havok_motion_tag);
 	}
 

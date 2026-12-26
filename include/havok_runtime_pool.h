@@ -3,8 +3,17 @@
 #ifndef HAVOK_RUNTIME_POOL_H
 #define HAVOK_RUNTIME_POOL_H
 
+#include "base_definitions.h"
+
 class c_havok_abstract_allocator;
-struct s_physics_pool_statistics;
+
+struct s_physics_pool_statistics
+{
+	long allocated, pages, used_pages, page_size, free_size;
+	real used_fraction;
+	struct s_entry { long size, stride, count, used; } entries[16];
+	long metadata_size, entry_count;
+};
 
 /* Pass the runtime page pool. Report its page count, free bytes on the current small-block page
    and the fraction of all 118 pages occupied by live blocks. The free count includes the end address,

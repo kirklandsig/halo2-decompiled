@@ -61,8 +61,8 @@ struct s_havok_world_settings
 	long cast_iteration_count;
 	s_havok_world_setting_flag allows_sleep_by_default;
 	char unknown85[3];
-	float strict_sleep_test_time;
-	float relaxed_sleep_test_time;
+	float strict_sleep_check_time;
+	float relaxed_sleep_check_time;
 
 	s_havok_world_settings();
 };
@@ -97,6 +97,6 @@ s_havok_world_settings::s_havok_world_settings()
 	cast_iteration_count = 20;
 	allows_sleep_by_default = true;
 	// The two periods are in seconds. Each island tracks its own time between sleep tests.
-	strict_sleep_test_time = 0.2f;
-	relaxed_sleep_test_time = 10.0f;
+	strict_sleep_check_time = 0.2f;
+	relaxed_sleep_check_time = 10.0f;
 }

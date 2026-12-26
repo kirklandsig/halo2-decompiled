@@ -16,6 +16,7 @@
 #include "havok_components.h"
 #include "havok_node_states.h"
 #include "physics_model_body_groups.h"
+#include "havok_transform_query_volume.h"
 #include <string.h>
 #include <math.h>
 #include <new>
@@ -102,13 +103,10 @@ enum
 
 #define k_havok_component_tracks_contacts_flag 1
 #define k_havok_component_machine_flag 0x80
-#define k_havok_component_phantoms_active_flag 0x2000
 #define k_havok_component_has_movable_body_flag 0x8000
 #define k_havok_component_built_active_flag 0x20000
 #define k_havok_component_has_replacement_body_flag 0x80000
 #define k_havok_component_using_replacement_body_flag 0x100000
-/* Combines has-phantoms (0x4000) and using-replacement-body (0x100000). */
-#define k_havok_component_phantom_or_replacement_mask 0x104000
 
 #define k_havok_rigid_body_records_impacts_flag 1
 
@@ -634,7 +632,7 @@ void havok_component_delete(long component_index)
 // @retail 0x1cfac0
 void havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix)
 {
-	hkRigidBody *query_shape_volume = component->query_shape_volume;
+	c_havok_placed_query_shape *query_shape_volume = component->query_shape_volume;
 
 	if (query_shape_volume)
 	{
@@ -3164,7 +3162,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 		clear_position->z = direction.k * radius + target->z;
 		body_transform.m_translation.set(clear_position->x, clear_position->y, clear_position->z);
 		presence.found = false;
-		((hkRigidBody *)shape_volume)->query_shape_set_transform(body_transform);
+		((c_havok_placed_query_shape *)shape_volume)->query_shape_set_transform(body_transform);
 		((c_contact_query_dispatch *)shape_volume)->query(&presence);
 		if (presence.found)
 			continue;

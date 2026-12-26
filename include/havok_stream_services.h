@@ -51,7 +51,7 @@ public:
 	static void __cdecl operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_havok_standard_streams *)object)->memory_size, block_category);
+			((c_havok_standard_streams *)object)->size_and_flags, block_category);
 	}
 	enum allocation_category { block_category = k_havok_service_allocation_tag };
 	static void *operator new(unsigned int size, allocation_category category = block_category)

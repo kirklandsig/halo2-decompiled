@@ -77,9 +77,9 @@ public:
 	/* Bit 15 of the block size tells the destructor to release the triangle's registered name. */
 	virtual ~c_havok_allocated_triangle()
 	{
-		if (memory_size & 0x8000)
+		if (size_and_flags & 0x8000)
 		{
-			memory_size &= 0x7fff;
+			size_and_flags &= 0x7fff;
 			part()->c_havok_object_base::set_name(0);
 		}
 	}

@@ -76,7 +76,7 @@ public:
 	virtual void slot_5() {}
 	virtual void entities(void *list) {}
 
-	unsigned short memory_size;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
 	long field_8;
 	c_havok_island_entity_remover *world;

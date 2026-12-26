@@ -2,6 +2,7 @@
 // The dispatcher groups shape types that can share collision handlers.
 // It also holds a reference to each response object in its table.
 
+#include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
 #include "havok_dispatcher_type_hierarchy.h"
 
@@ -15,10 +16,6 @@ enum e_havok_shape_type
 	_havok_shape_type_convex = 1,
 	_havok_shape_type_collection = 2,
 	_havok_shape_type_tree = 3,
-	_havok_shape_type_sphere = 4,
-	_havok_shape_type_triangle = 5,
-	_havok_shape_type_box = 6,
-	_havok_shape_type_capsule = 7,
 	_havok_shape_type_convex_hull = 8,
 	_havok_shape_type_list = 10,
 	_havok_shape_type_triangle_collection = 11,

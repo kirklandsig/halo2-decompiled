@@ -24,7 +24,7 @@ __forceinline c_havok_shared_deactivator::c_havok_shared_deactivator()
 c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep()
 {
 	c_havok_shared_deactivator *object = (c_havok_shared_deactivator *)g_havok_block_allocator->allocate_block(
-		sizeof(c_havok_shared_deactivator), 0x26);
+		sizeof(c_havok_shared_deactivator), k_havok_deactivator_tag);
 	object->size_and_flags = sizeof(c_havok_shared_deactivator);
 	return ::new (object) c_havok_shared_deactivator;
 }

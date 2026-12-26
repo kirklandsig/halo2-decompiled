@@ -102,9 +102,9 @@ struct s_havok_linear_jacobian_row
 #define _havok_rows_linear_pair_and_angular 6
 
 /* The first words that the builders write. 0x51407 has rows 5, a size of 0x14 bytes and kind 7. The size of a callback
-   is added when it is written. */
+   is added when it is written. Joint, contact and modifier operations start with the same six-word header. */
 #define k_havok_end_opcode 0x400
-#define k_havok_header_opcode 0x11801
+#define k_havok_solver_header_opcode 0x11801
 #define k_havok_contact_normal_opcode 0x30402
 #define k_havok_contact_normal_pair_opcode 0x50803
 #define k_havok_linear_friction_opcode 0x30806

@@ -41,7 +41,7 @@ c_havok_buffered_reader::~c_havok_buffered_reader()
 			}
 		}
 	}
-	g_havok_block_allocator->release_aligned(buffer);
+	g_havok_block_allocator->deallocate_aligned(buffer);
 }
 
 // @retail 0x2d9bd0 deleting c_havok_buffered_reader

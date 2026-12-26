@@ -45,6 +45,7 @@ public:
 	char unknown2a[0x30 - 0x2a];
 	bool can_add_pairs_directly;
 	char unknown31[0x34 - 0x31];
+	// Waking clears the float bits of both timers in c_havok_simulation_island.
 	long short_deactivation_time;
 	long long_deactivation_time;
 };

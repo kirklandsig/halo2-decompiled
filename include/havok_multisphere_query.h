@@ -81,12 +81,12 @@ public:
 	{
 		c_havok_agent_base *object = (c_havok_agent_base *)g_havok_block_allocator->allocate_block(size,
 			k_havok_pair_agent_memory_class);
-		object->memory_size = (unsigned short)size;
+		object->size_and_flags = (unsigned short)size;
 		return object;
 	}
 	static void __cdecl operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_havok_agent_base *)object)->memory_size,
+		g_havok_block_allocator->release_block(object, ((c_havok_agent_base *)object)->size_and_flags,
 			k_havok_pair_agent_memory_class);
 	}
 	void *contact_manager;

@@ -1,15 +1,7 @@
 // @flags /O2 /GL-
 // Collision queries use a relative transform to express one frame in the coordinates of another.
 
-#include <xmmintrin.h>
-
-struct c_query_transform
-{
-	__m128 axes[3];
-	__m128 position;
-
-	void inverse_product(const c_query_transform *a, const c_query_transform *b);
-};
+#include "havok_query_transform.h"
 
 // Transposing the axes gives the inverse rotation.
 inline void havok_transform_get_axis_rows(const c_query_transform *t, __m128 &row0, __m128 &row1, __m128 &row2)

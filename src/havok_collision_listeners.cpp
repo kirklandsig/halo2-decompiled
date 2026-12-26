@@ -393,11 +393,12 @@ public:
 	c_havok_deactivator_kind *kind;
 };
 
+// The listener view of s_havok_island_agent_entry can release and replace the agent.
 struct s_havok_collision_pair_entry
 {
 	byte *first;
 	byte *second;
-	c_havok_pair_agent *resource;
+	c_havok_pair_agent *agent;
 	long search_step;
 };
 
@@ -432,14 +433,14 @@ void c_havok_island_listener::on_island_deactivated(s_havok_island_collision_vie
 		if (havok_pair_get_rigid_body(island->entries[i].first)->m_fixed ||
 			havok_pair_get_rigid_body(island->entries[i].second)->m_fixed)
 		{
-			c_havok_pair_agent *agent = island->entries[i].resource;
+			c_havok_pair_agent *agent = island->entries[i].agent;
 			if (agent)
 			{
 				c_havok_pair_agent *contact_manager = agent->owner;
 				agent->release();
 				contact_manager->finish();
 			}
-			island->entries[i].resource = NULL;
+			island->entries[i].agent = NULL;
 		}
 	}
 	for (long i = 0; i < island->item_count; i++)
@@ -587,7 +588,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 	for (long i = 0; i < island->count; i++)
 	{
 		s_havok_collision_pair_entry *entry = &island->entries[i];
-		if (!entry->resource)
+		if (!entry->agent)
 		{
 			s_havok_overlap_body *first = (s_havok_overlap_body *)(entry->first - k_havok_overlap_body_pair_offset);
 			s_havok_overlap_body *second = (s_havok_overlap_body *)(island->entries[i].second - k_havok_overlap_body_pair_offset);
@@ -598,7 +599,7 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			if (context->filter_object &&
 				!((c_havok_body_pair_filter *)context->filter_object->body_pair_filter)->test0(first, second).m_bool)
 			{
-				island->entries[i].resource = NULL;
+				island->entries[i].agent = NULL;
 				continue;
 			}
 			s_havok_agent_dispatcher *dispatch = island->context->dispatch;
@@ -612,8 +613,8 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 			long second_shape = (*(c_havok_shape_type_query **)second)->type();
 			t_havok_collision_agent_factory create = table->callbacks[first_shape * k_havok_shape_type_count + second_shape];
 			s_havok_collision_pair_entry *destination = &island->entries[i];
-			destination->resource = create(first, second, dispatch, owner);
-			c_havok_pair_agent **resource = &island->entries[i].resource;
+			destination->agent = create(first, second, dispatch, owner);
+			c_havok_pair_agent **resource = &island->entries[i].agent;
 			if (*resource && (*resource)->owner)
 			{
 				hkRigidBody *active_first = first->type == _havok_collidable_kind_rigid_body ? (hkRigidBody *)first->entity : NULL;

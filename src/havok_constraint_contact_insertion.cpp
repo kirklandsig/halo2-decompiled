@@ -2,6 +2,7 @@
 // Havok (third-party physics library): adding a new contact point to the contact constraint of two bodies,
 // with the friction and restitution of their materials, and telling the listeners about it.
 #include "havok_contact_response.h"
+#include "havok_shape_type_names.h"
 #include "havok_constraint_manager.h"
 #include "havok_motion_accessors.h"
 #include <math.h>
@@ -11,7 +12,6 @@
 enum
 {
 	k_maximum_count_before_add = 250,
-	k_invalid_contact_id = 0xffff,
 	k_contact_property_friction_offset = 8,
 	k_contact_property_restitution_offset = 12,
 	k_contact_property_biased_separation_offset = 20
@@ -22,17 +22,9 @@ struct s_havok_world_constraint_view
 	void *havok_world_add_constraint(void *);
 };
 
-struct s_havok_contact_body_node
+static __forceinline s_havok_contact_entity_body const *havok_contact_get_root_body(s_havok_contact_entity_body const *start)
 {
-	unsigned char unknown0[0xc];
-	s_havok_contact_body_node const *parent;
-	unsigned char unknown10[0x10];
-	s_havok_contact_entity *entity;
-};
-
-static __forceinline s_havok_contact_body_node const *havok_contact_get_root_body(s_havok_contact_entity_body const *start)
-{
-	s_havok_contact_body_node const *body = (s_havok_contact_body_node const *)start;
+	s_havok_contact_entity_body const *body = start;
 	while (body->parent)
 	{
 		body = body->parent;
@@ -71,7 +63,7 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	long count = contacts().property_count;
 	if (count > k_maximum_count_before_add)
 	{
-		return k_invalid_contact_id;
+		return k_havok_contact_id_none;
 	}
 	s_havok_contact_entity *entity_a = havok_contact_get_root_body(first)->entity;
 	s_havok_contact_entity *entity_b = havok_contact_get_root_body(second)->entity;
@@ -124,7 +116,7 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 		if (event.rejected == _contact_event_rejected)
 		{
 			remove((unsigned short)id);
-			return k_invalid_contact_id;
+			return k_havok_contact_id_none;
 		}
 	}
 
