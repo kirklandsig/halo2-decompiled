@@ -1,16 +1,11 @@
 // @flags /O2 /GL- /GX
 // Filling a rigid body's description with its default values, and destroying a rigid body together with its
 // motion. Havok is a third-party physics library.
+#include "havok_motion_kinds.h"
 #include <new>
 #include "havok_body_motion_entity.h"
 #include "havok_motion_description.h"
 #include "havok_body_description_and_destruction.h"
-
-enum
-{
-	_havok_motion_kind_keyframed = 6,
-	_havok_motion_kind_fixed = 7
-};
 
 // The caller supplies storage for the full description. Its constructor in havok_rigid_body_defaults.cpp
 // sets unit mass, identity rotation and inertia, and zero velocities.

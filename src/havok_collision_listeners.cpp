@@ -3,6 +3,7 @@
 // (islands) wake or fall asleep. They also track overflow memory use during collision detection and
 // island merges. The game can walk the bodies of active islands, inactive islands or both.
 #include "havok_contact_response.h"
+#include "havok_motion_kinds.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_body_mass.h"
@@ -28,8 +29,6 @@ enum
 	_havok_deactivator_kind_shared = 1,
 	_havok_deactivator_kind_individual = 2,
 	_havok_shape_kind_surface = 0x18,
-	_havok_motion_kind_keyframed = 6,
-	_havok_motion_kind_fixed = 7,
 	_havok_island_walk_active = 0,
 	_havok_island_walk_inactive = 1,
 	_havok_island_walk_all = 2
@@ -399,10 +398,10 @@ struct s_havok_collision_pair_entry
 	byte *first;
 	byte *second;
 	c_havok_pair_agent *resource;
-	long search_step_count;
+	long search_step;
 };
 
-// An island: items are its bodies and entries its pairs. search_step_count belongs to the search for the time
+// An island: items are its bodies and entries its pairs. search_step belongs to the search for the time
 // of the first contact; NONE turns that search off for the pair.
 struct s_havok_island_collision_view
 {
@@ -623,12 +622,12 @@ void c_havok_island_listener::on_island_activated(s_havok_island_collision_view 
 					(active_second->m_motion->kind_code() != _havok_motion_kind_keyframed && !active_second->m_fixed))
 				{
 					if (island->context->filter()->test1(first, second).m_bool)
-						island->entries[i].search_step_count = 0;
+						island->entries[i].search_step = 0;
 					else
-						island->entries[i].search_step_count = NONE;
+						island->entries[i].search_step = NONE;
 				}
 				else
-					island->entries[i].search_step_count = NONE;
+					island->entries[i].search_step = NONE;
 			}
 			else
 			{

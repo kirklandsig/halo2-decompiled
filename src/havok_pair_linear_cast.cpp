@@ -4,6 +4,7 @@
 // without crossing the plane that separates the shapes.
 
 #include <xmmintrin.h>
+#include "havok_agent_table.h"
 #include "havok_agent_queries.h"
 #include "havok_closest_hit_collector.h"
 #include "havok_pair_linear_cast.h"
@@ -129,9 +130,13 @@ typedef void (__cdecl *s_havok_cast_proximity_callback)(s_havok_linear_cast_body
 struct s_havok_cast_dispatch_table
 {
 	char unknown0[0x218c];
-	// This is the start of the dispatcher's 32 by 32 closest-point table, with one row declared here.
-	s_havok_cast_proximity_callback handlers[1][32];
+	// The third of the dispatcher's four tables selects a closest-point query by both shape types.
+	s_havok_cast_proximity_callback handlers[s_havok_collision_dispatcher::k_havok_shape_type_count]
+		[s_havok_collision_dispatcher::k_havok_shape_type_count];
 };
+
+CHECK_LAYOUT(offsetof(s_havok_cast_dispatch_table, handlers) ==
+	offsetof(s_havok_collision_dispatcher, handler_tables) + 2 * sizeof(((s_havok_cast_dispatch_table *)0)->handlers));
 
 struct s_havok_linear_cast_limits
 {
@@ -142,13 +147,14 @@ struct s_havok_linear_cast_limits
 
 struct s_havok_cast_distance_query
 {
-	s_havok_cast_dispatch_table const *table;
-	long field_4;
+	s_havok_cast_dispatch_table const *dispatcher;
+	long collision_filter;
 	float tolerance;
 	s_havok_linear_cast_limits const *config;
 };
 
-// direction is the full displacement. The volume cast supplies its length as extra_tolerance
+// Reversed casts copy these floats as words in s_havok_swapped_cast_query or s_havok_linear_cast_query.
+// The volume cast supplies the length of direction as extra_tolerance
 // so the first query can find a gap as large as the sweep plus the requested tolerance.
 // The optional starting-contact collector still uses the requested tolerance alone.
 struct s_havok_linear_cast_input
@@ -184,7 +190,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	header.tolerance += input->extra_tolerance;
 	long const first_type = a->shape->type();
 	long const second_type = b->shape->type();
-	s_havok_cast_proximity_callback const handler = input->header.table->handlers[first_type][second_type];
+	s_havok_cast_proximity_callback const handler = input->header.dispatcher->handlers[first_type][second_type];
 	handler(a, b, &header, &closest);
 	if (!closest.has_hit)
 	{

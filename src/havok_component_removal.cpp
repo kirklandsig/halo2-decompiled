@@ -85,7 +85,7 @@ void havok_component_remove_from_world(s_havok_component *component)
 		hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
 		((c_havok_body_activation_listeners *)body)->havok_body_remove_activation_listener(g_havok_component_listener);
 		if ((component->flags & k_component_tracks_contacts_flag) && !body->m_fixed &&
-			body->m_motion->kind_code() != _havok_motion_keyframed)
+			body->m_motion->kind_code() != _havok_motion_kind_keyframed)
 			((c_physics_body_island_view *)body)->entity_observer_detach(
 				(c_havok_entity_observer *)(g_havok_component_listener ?
 					g_havok_component_listener + k_contact_listener_offset : NULL));

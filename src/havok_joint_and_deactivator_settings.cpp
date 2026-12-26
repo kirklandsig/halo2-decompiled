@@ -23,13 +23,10 @@ enum
 {
 	k_ball_socket_operation_bytes = 0x24,
 	k_ball_socket_term_bytes = 0x90,
-	k_ball_socket_result_count = 3,
 	k_spring_operation_bytes = 0x1c,
 	k_spring_term_bytes = 0x30,
-	k_spring_result_count = 1,
 	k_prismatic_operation_bytes = 0x40,
 	k_prismatic_term_bytes = 0x120,
-	k_prismatic_result_count = 7,
 	k_havok_transform_float_count = 16
 };
 
@@ -89,7 +86,7 @@ void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_ball_socket_operation_bytes;
 	output->term_bytes = k_ball_socket_term_bytes;
-	output->result_count = k_ball_socket_result_count;
+	output->result_count = k_havok_ball_socket_results;
 }
 
 // @retail 0x314980
@@ -131,7 +128,7 @@ void c_havok_spring::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_spring_operation_bytes;
 	output->term_bytes = k_spring_term_bytes;
-	output->result_count = k_spring_result_count;
+	output->result_count = k_havok_spring_results;
 }
 
 // The aligned stores preserve the original's copy order before validation.
@@ -189,7 +186,7 @@ void c_havok_prismatic::info(s_havok_constraint_info *output) const
 	output->maximum_term_bytes = 0;
 	output->operation_bytes = k_prismatic_operation_bytes;
 	output->term_bytes = k_prismatic_term_bytes;
-	output->result_count = k_prismatic_result_count;
+	output->result_count = k_havok_prismatic_results;
 }
 
 // @retail 0x314450

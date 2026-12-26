@@ -4,14 +4,16 @@
 #define HAVOK_PART_BUFFER_RELEASE_INLINE
 #include "stack_array_storage.h"
 #include "physics_allocator.h"
+#include "havok_referenced_objects.h"
 
 // Each reserved entry takes 256 bytes, including entries the array has yet to use.
 // @retail 0x2f9b10
 inline s_havok_part_buffer_array::~s_havok_part_buffer_array()
 {
-	if ((capacity & 0x80000000) == 0)
+	if ((capacity & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & 0x7fffffff) * 0x100, 0x12);
+		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * k_havok_part_buffer_size,
+			k_havok_array_block_tag);
 	}
 }
 #endif

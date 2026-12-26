@@ -27,19 +27,19 @@ void __cdecl havok_multisphere_query_closest_points_swapped(s_havok_child_query_
 void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_body const *other_body, s_havok_child_query_body const *multisphere_body, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector)
 {
 	s_havok_linear_cast_query flipped_input;
-	flipped_input.collision = input->collision;
+	flipped_input.header = input->header;
 	flipped_input.minimum_approach = input->minimum_approach;
-	flipped_input.path_length = input->path_length;
-	flipped_input.path = _mm_xor_ps(input->path, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_flip_cast_collector flipped(input->path, collector);
+	flipped_input.extra_tolerance = input->extra_tolerance;
+	flipped_input.direction = _mm_xor_ps(input->direction, *(const __m128 *)g_havok_vector_sign_mask);
+	c_havok_flip_cast_collector flipped(input->direction, collector);
 	if (start_collector)
 	{
-		c_havok_flip_cast_collector flipped_start(input->path, start_collector);
+		c_havok_flip_cast_collector flipped_start(input->direction, start_collector);
 		havok_multisphere_query_linear_cast(multisphere_body, other_body,
-			&flipped_input.collision.dispatcher, &flipped, &flipped_start);
+			&flipped_input.header.dispatcher, &flipped, &flipped_start);
 	}
 	else
 	{
-		havok_multisphere_query_linear_cast(multisphere_body, other_body, &flipped_input.collision.dispatcher, &flipped, 0);
+		havok_multisphere_query_linear_cast(multisphere_body, other_body, &flipped_input.header.dispatcher, &flipped, 0);
 	}
 }

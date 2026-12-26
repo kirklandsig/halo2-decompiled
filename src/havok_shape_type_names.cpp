@@ -31,7 +31,7 @@ char const *__cdecl havok_shape_type_get_name(long type)
 	case 18: return "HK_SHAPE_PLANE";
 	case 19: return "HK_SHAPE_MOPP";
 	case 21: return "HK_SHAPE_TRANSFORM";
-	case 22: return "HK_SHAPE_PHANTOM_CALLBACK";
+	case _havok_shape_kind_contact_listener: return "HK_SHAPE_PHANTOM_CALLBACK";
 	case 23: return "HK_SHAPE_UTILITY_CONVEX_SWEEP";
 	case 24: return "HK_SHAPE_USER0";
 	case 25: return "HK_SHAPE_USER1";

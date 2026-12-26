@@ -14,10 +14,11 @@ public:
 	virtual void release_id(unsigned long id) = 0;
 };
 
+// Cleanup reads the validity byte of s_havok_multiray_contact_entry directly as a bool.
 struct s_havok_multiray_cleanup_entry
 {
-	bool active;
-	char field_1;
+	bool valid;
+	char unknown1;
 	unsigned short id;
 };
 
@@ -30,7 +31,7 @@ void c_havok_multiray_cleanup_view::havok_multiray_convex_agent_cleanup()
 	for (int i = 0; i < entry_count; i++)
 	{
 		s_havok_multiray_cleanup_entry *entry = &entries[i];
-		if (entry->active)
+		if (entry->valid)
 		{
 			owner->release_id(entry->id);
 		}

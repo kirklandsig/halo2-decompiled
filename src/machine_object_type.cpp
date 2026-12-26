@@ -702,7 +702,7 @@ PRIVATE void machine_keyframe_rigid_bodies(long machine_index, bool snap_immedia
 
 	for (long i = 0; i < component->rigid_bodies.size; i++)
 	{
-		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed &&
+		if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_kind_keyframed &&
 			component->rigid_bodies[i].model_body_count > 0)
 		{
 			byte *physics = matrices.physics_model_data;
@@ -747,7 +747,7 @@ PRIVATE void machine_release_rigid_bodies(long machine_index)
 
 		for (long i = 0; i < component->rigid_bodies.size; i++)
 		{
-			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed)
+			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_kind_keyframed)
 			{
 				havok_component_rigid_body_linear_velocity_set(i, component, g_real_math_zero_vector3d);
 				havok_component_rigid_body_angular_velocity_set(i, component, g_real_math_zero_vector3d);

@@ -64,8 +64,6 @@ enum
 	k_havok_child_shape_buffer_quads = 16,
 	k_maximum_component_contacts = 28,
 
-	_havok_motion_fixed = 7,
-
 	_havok_constraint_hinge = 0,
 	_havok_constraint_limited_hinge = 1,
 	_havok_constraint_ragdoll = 2,
@@ -901,7 +899,7 @@ real s_havok_component::rigid_body_mass_get(long rigid_body_index)
 // @retail 0x1d0c00
 inline bool s_havok_component::rigid_body_keyframed(long rigid_body_index)
 {
-	return havok_component_rigid_body_get(rigid_body_index, this)->m_motion->kind_code() == _havok_motion_keyframed;
+	return havok_component_rigid_body_get(rigid_body_index, this)->m_motion->kind_code() == _havok_motion_kind_keyframed;
 }
 
 // Wakes a body and sets its velocity. A fixed body is left alone.
@@ -1004,7 +1002,7 @@ bool havok_component_main_rigid_body_movable(s_havok_component *component)
 
 	if (rigid_body_index != NONE)
 	{
-		result = havok_component_rigid_body_get(rigid_body_index, component)->m_motion->kind_code() != _havok_motion_keyframed &&
+		result = havok_component_rigid_body_get(rigid_body_index, component)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
 			!havok_component_rigid_body_get(rigid_body_index, component)->m_fixed;
 	}
 	return result;
@@ -1424,7 +1422,7 @@ void havok_component_rigid_body_add(hkRigidBody *body, s_havok_component *compon
 	havok_component_rigid_body_state_update(body_index, component);
 	havok_entity_component_index_set((hkEntity *)body, object->havok_component_index);
 	havok_entity_rigid_body_index_set((hkEntity *)body, *(s_havok_property_word const *)&body_index);
-	if (body->m_motion->kind_code() != _havok_motion_fixed && body->m_motion->kind_code() != _havok_motion_keyframed)
+	if (body->m_motion->kind_code() != _havok_motion_kind_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
 		component->flags |= k_havok_component_has_movable_body_flag;
 }
 
@@ -2576,7 +2574,7 @@ void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword
 			for (long j = 0; j < component->rigid_bodies.data[i].model_body_count; j++)
 			{
 				s_component_node_body_link *link = &physics->bodies[component->rigid_bodies.data[i].model_body_indices[j]];
-				if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_keyframed)
+				if (link->node == NONE || havok_component_rigid_body_get(i, component)->m_motion->kind_code() == _havok_motion_kind_keyframed)
 					continue;
 				long node = link->node;
 				if ((*updated_reference)[node >> 5] & (1 << (node & 31)))
@@ -2703,7 +2701,7 @@ void havok_component_step_velocities(s_havok_component *component)
 			vehicle_scale_impulse(component->object_index, &gravity_change);
 		for (long i = 0; i < component->rigid_bodies.size; i++)
 		{
-			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() != _havok_motion_keyframed)
+			if (havok_component_rigid_body_get(i, component)->m_motion->kind_code() != _havok_motion_kind_keyframed)
 			{
 				vector3f linear;
 				vector3f angular;
@@ -2716,7 +2714,7 @@ void havok_component_step_velocities(s_havok_component *component)
 			havok_component_rigid_body_state_update(i, component);
 			if (havok_component_rigid_body_get(i, component)->body_is_simulating().m_bool &&
 				!TEST_FIELD_BIT(component->ignores_gravity) &&
-				havok_component_rigid_body_get(i, component)->m_motion->kind_code() != _havok_motion_keyframed &&
+				havok_component_rigid_body_get(i, component)->m_motion->kind_code() != _havok_motion_kind_keyframed &&
 				!havok_component_rigid_body_get(i, component)->m_fixed)
 				component->rigid_body_linear_velocity_change(i, &gravity_change);
 		}

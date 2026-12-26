@@ -2,20 +2,7 @@
 // A linear cast stores its displacement, travel distance and tolerance together.
 // Only the three spatial components contribute to the distance. The pair cast adds that
 // distance to its search tolerance. The caller passes the requested float tolerance by its bits.
-#include <xmmintrin.h>
-
-class c_havok_linear_cast_path
-{
-public:
-	char unknown0[8];
-	long tolerance;
-	char unknownc[4];
-	__m128 vector;
-	char unknown20[4];
-	float length;
-
-	void set(__m128 const *displacement, long tolerance_bits);
-};
+#include "havok_linear_cast_path.h"
 
 // @retail 0x30b710
 void c_havok_linear_cast_path::set(__m128 const *displacement, long tolerance_bits)

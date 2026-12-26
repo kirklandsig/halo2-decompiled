@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The multiray agent casts each ray in the convex shape's local frame and reports hits in world space.
 #include "havok_timer_marks.h"
+#include "havok_multiray_shape.h"
 #include <xmmintrin.h>
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -27,20 +28,6 @@ struct c_query_transform
 		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
-};
-
-// The fourth component of the start point holds the ray length.
-struct s_havok_multiray_agent_ray
-{
-	__m128 start;
-	__m128 end;
-};
-
-struct s_havok_multiray_agent_shape
-{
-	char unknown0[0x10];
-	s_havok_multiray_agent_ray const *rays;
-	int ray_count;
 };
 
 struct s_havok_multiray_agent_cast_input
@@ -126,7 +113,7 @@ void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(
 	void const *input, c_havok_multiray_agent_collector *collector)
 {
 	havok_timer_try_append("TtmultiRay-cvx");
-	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)ray_body->shape;
+	s_havok_multiray_shape const *rays = (s_havok_multiray_shape const *)ray_body->shape;
 	c_havok_multiray_agent_convex const *convex = (c_havok_multiray_agent_convex const *)convex_body->shape;
 	c_query_transform multiray_in_convex;
 	multiray_in_convex.inverse_product(&convex_body->motion->transform, &ray_body->motion->transform);

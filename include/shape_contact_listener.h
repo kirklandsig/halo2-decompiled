@@ -5,11 +5,10 @@
 #define SHAPE_CONTACT_LISTENER_H
 
 #include "havok_object_base.h"
+#include "havok_shape_type_names.h"
 #include "counted_shape_collection.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
-
-enum { _havok_shape_kind_contact_listener = 0x16 };
 
 struct s_havok_bounds_transform;
 struct s_contact_body;

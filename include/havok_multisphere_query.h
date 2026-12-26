@@ -10,13 +10,7 @@
 #include "havok_transform_agent.h"
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
-
-enum
-{
-	k_havok_splat_x = 0,
-	k_havok_splat_y = 0x55,
-	k_havok_splat_z = 0xaa
-};
+#include "havok_matrix_compare.h"
 
 /* Each query reuses a temporary sphere, setting its radius before testing each child. */
 class c_havok_sphere_shape : public c_havok_object_base

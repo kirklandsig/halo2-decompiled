@@ -2,7 +2,6 @@
 // MOPP queries use the tree as the second body. Closest-point queries can reverse the pair,
 // while linear casts sweep the moving body's bounding box through the tree's grid.
 #include "havok_timer_marks.h"
-#include <xmmintrin.h>
 #include "havok_grid_sweep.h"
 #include "havok_flip_collectors.h"
 #include "havok_mopp_cast.h"

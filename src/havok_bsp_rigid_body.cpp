@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 // Builds the fixed physics body of the level.
+#include "havok_motion_kinds.h"
 #include "base_definitions.h"
 #include "havok_components.h"
 #include "havok_bsp_shape_owner.h"
@@ -21,11 +22,6 @@ enum e_havok_memory_tag
 enum e_havok_collision_layer
 {
 	_havok_collision_layer_fixed = 1
-};
-
-enum e_havok_dynamics_mode
-{
-	_havok_dynamics_mode_fixed = 7
 };
 
 // The allocator returns a block of size bytes. The tag identifies its use.
@@ -130,7 +126,7 @@ void havok_bsp_create_fixed_body()
 	s_havok_body_description description;
 	description.collision_shape = (s_havok_shape_wrapper *)(g_havok_bsp_wrap_shape_enabled ? (void *)wrapper : (void *)shape_owner);
 	description.collision_filter = _havok_collision_layer_fixed;
-	description.dynamics_kind = _havok_dynamics_mode_fixed;
+	description.dynamics_kind = _havok_motion_kind_fixed;
 	c_havok_rigid_body *body = (c_havok_rigid_body *)
 		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
 			sizeof(c_havok_rigid_body), _havok_memory_tag_entity);

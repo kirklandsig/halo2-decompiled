@@ -27,7 +27,11 @@ public:
 	/* Write the inertia matrix in body coordinates. */
 	virtual void slot_9(void *local_inertia) = 0;
 
-	char unknown4[0x14 - 0x4];
+	unsigned short memory_size;
+	unsigned short reference_count;
+	long solver_body_offset;
+	float sweep_radius;
+	float inverse_inertia;
 
 	/* Damping rates per second, copied as floating-point bits. */
 	long linear_damping;
@@ -63,7 +67,8 @@ public:
 	virtual int slot_7() = 0;
 };
 
-/* The caller supplies this description to create a rigid body or update its settings. */
+/* Creation and updates share these fields. The creation view in havok_body_motion_selection.cpp
+   reads damping as floats. Updates copy the same words as bits. */
 struct s_havok_body_motion_description : s_havok_entity_description
 {
 	__m128 transform_translation;

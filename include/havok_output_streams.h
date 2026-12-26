@@ -13,9 +13,14 @@ public:
 	virtual c_havok_text_stream *slot_1() { return 0; }
 };
 
+struct c_havok_flushable_stream;
+
 /* The query asks the text stream to flush its destination. */
 struct c_havok_text_stream_flush_view
 {
+	char unknown0[0x8];
+	c_havok_flushable_stream *stream;
+
 	/* The buffered writer supplies no return value. Callers ignore the result. */
 	long havok_text_stream_flush_target();
 };

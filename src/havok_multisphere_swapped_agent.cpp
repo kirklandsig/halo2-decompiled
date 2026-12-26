@@ -70,14 +70,14 @@ void c_havok_multisphere_agent_swapped::havok_multisphere_agent_linear_cast(s_ha
 {
 	s_havok_linear_cast_query const *cast_input = (s_havok_linear_cast_query const *)input;
 	s_havok_linear_cast_query flipped_input;
-	flipped_input.collision = cast_input->collision;
+	flipped_input.header = cast_input->header;
 	flipped_input.minimum_approach = cast_input->minimum_approach;
-	flipped_input.path_length = cast_input->path_length;
-	flipped_input.path = _mm_xor_ps(cast_input->path, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_flip_cast_collector flipped(cast_input->path, (c_havok_collision_point_collector *)collector);
+	flipped_input.extra_tolerance = cast_input->extra_tolerance;
+	flipped_input.direction = _mm_xor_ps(cast_input->direction, *(const __m128 *)g_havok_vector_sign_mask);
+	c_havok_flip_cast_collector flipped(cast_input->direction, (c_havok_collision_point_collector *)collector);
 	if (start_collector)
 	{
-		c_havok_flip_cast_collector flipped_start(cast_input->path, (c_havok_collision_point_collector *)start_collector);
+		c_havok_flip_cast_collector flipped_start(cast_input->direction, (c_havok_collision_point_collector *)start_collector);
 		c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(
 			(s_havok_child_query_body const *)multisphere_body, other_body, &flipped_input, &flipped, &flipped_start);
 	}

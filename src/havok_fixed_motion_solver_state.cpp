@@ -46,9 +46,9 @@ void const *c_havok_fixed_motion::read_state(s_havok_motion_step const *step, fl
 
 // Clearing the source leaves the previously copied centres and sweep radius in place.
 // @retail 0x31a7b0
-void c_havok_keyframed_motion::set_source(c_havok_keyframed_motion *new_source)
+void c_havok_keyframed_motion::set_source(c_motion_dispatch *new_source)
 {
-	source = new_source;
+	saved_dynamic_motion = new_source;
 	if (new_source)
 	{
 		sweep_radius = new_source->sweep_radius;

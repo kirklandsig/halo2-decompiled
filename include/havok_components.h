@@ -8,13 +8,13 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_boolean.h"
+#include "havok_motion_kinds.h"
 #include "game_time_step.h"
 #include <xmmintrin.h>
 
 enum
 {
 	k_havok_component_maximum_count = 0x200,
-	_havok_motion_keyframed = 6,
 	k_havok_model_body_inline_count = 4,
 	k_havok_contact_key_bytes = 8
 };

@@ -4,6 +4,8 @@
 #ifndef HAVOK_PAIR_RECORDER_H
 #define HAVOK_PAIR_RECORDER_H
 
+#include "havok_collidable_body.h"
+#include "layout_checks.h"
 #include "havok_growable_array.h"
 
 /* Both additions and removals use links embedded in the two collidables. */
@@ -24,6 +26,8 @@ public:
 
 	void havok_island_queue_pair_removal(s_havok_broadphase_collision_pair const *pair);
 };
+
+CHECK_OFFSET(c_havok_island_pair_removals, pairs, 0x8c);
 
 HAVOK_GROWABLE_ARRAY(island_pair_additions, s_havok_broadphase_collision_pair);
 
@@ -52,15 +56,20 @@ struct s_havok_broadphase_pair_link
 /* The pair filter steps back by this header to reach the collidable from its endpoint. */
 struct s_havok_collidable_shape_header
 {
-	char unknown0[0x10];
+	s_havok_collidable_body body;
 };
 
-/* The recorder follows the link back to the collidable and then to its owning entity. */
+/* The recorder splits s_havok_world_collidable at the sweep link so a cast can recover the owner. */
 struct s_havok_pair_collidable : s_havok_collidable_shape_header, s_havok_broadphase_pair_link
 {
-	char unknown14[0x20 - 0x14];
+	long object_id;
+	long type;
+	long filter;
 	s_havok_pair_owner_entity *owner;
 };
+
+CHECK_SIZE(s_havok_collidable_shape_header, 0x10);
+CHECK_OFFSET(s_havok_pair_collidable, owner, 0x20);
 
 /* The fixed body recorder keeps the islands it must update, in order of first encounter. */
 struct s_havok_affected_island_list
@@ -107,10 +116,6 @@ public:
 		s_havok_broadphase_pair_link *link = pair->first == body_link ? pair->second : pair->first;
 		return static_cast<s_havok_pair_collidable *>(link);
 	}
-
-	/* The two callbacks queue additions and removals separately on the other body's island. */
-	void havok_recorder_queue_new_overlap(s_havok_broadphase_collision_pair const *pair);
-	void havok_island_on_pair_removed(s_havok_broadphase_collision_pair const *pair);
 };
 
 #endif

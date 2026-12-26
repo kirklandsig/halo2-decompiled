@@ -18,11 +18,6 @@
 
 enum
 {
-	_havok_motion_fixed = 7
-};
-
-enum
-{
 	k_maximum_bodies_per_group = 64,
 	k_physics_unlisted_body_group = 256,
 	k_physics_body_group_count = 257
@@ -124,7 +119,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long m
 	s_physics_rigid_body *rigid_body = &owner->model->rigid_bodies[rigid_body_index];
 	long result;
 
-	if (motion_kind == _havok_motion_fixed)
+	if (motion_kind == _havok_motion_kind_fixed)
 	{
 		switch (type)
 		{
@@ -157,7 +152,7 @@ long havok_component_select_collision_layer(s_havok_component *component, long m
 			_collision_layer_biped_depleted : _collision_layer_biped;
 		break;
 	case _object_kind_machine:
-		if (motion_kind == _havok_motion_keyframed)
+		if (motion_kind == _havok_motion_kind_keyframed)
 		{
 			result = _collision_layer_machine_keyframed;
 		}
@@ -278,7 +273,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 			else
 				first_body = NONE;
 			// The first body determines whether the destination node is keyframed.
-			if (first_body != NONE && (motion_kinds[first_body] == _havok_motion_keyframed || (visited[next >> 5] & (1 << (next & 31)))))
+			if (first_body != NONE && (motion_kinds[first_body] == _havok_motion_kind_keyframed || (visited[next >> 5] & (1 << (next & 31)))))
 				continue;
 			// A constrained link also needs a constraint that is neither loosened nor broken.
 			// It need not be the flagged constraint that put the link in the mask.
@@ -293,7 +288,7 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 					char next_body = groups->groups[next].bodies[0];
 					__assume(this_body != NONE);
 					// An unconstrained link cannot join groups if either first body is fixed.
-					open = motion_kinds[this_body] != _havok_motion_fixed && motion_kinds[next_body] != _havok_motion_fixed;
+					open = motion_kinds[this_body] != _havok_motion_kind_fixed && motion_kinds[next_body] != _havok_motion_kind_fixed;
 				}
 				else
 					open = entry_section_open(component, entry);
@@ -315,30 +310,6 @@ void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_mod
 #include "havok_reference.h"
 #include "child_transform_placement.h"
 #include <new>
-
-/* the volume, mass, center of mass and inertia of one part, or of several together */
-struct s_physics_mass
-{
-	real volume;
-	real mass;
-	byte unknown08[8];
-	hkVector4 center;
-	hkRotation inertia;
-};
-
-/* one part's mass and its placement in the frame of the group's first body */
-struct s_physics_mass_entry
-{
-	s_physics_mass mass;
-	hkTransform transform;
-};
-
-struct s_physics_mass_array
-{
-	s_physics_mass_entry *data;
-	long size;
-	long capacity;
-};
 
 /* the physics memory allocator, as called here */
 class c_physics_allocation_view
@@ -436,7 +407,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     {
         long first_index = body_indices[0];
         // When building a list, keep shape trees (0x13) only if the first body is fixed or keyframed.
-        bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_fixed || motion_kinds[first_index] == _havok_motion_keyframed;
+        bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_kind_fixed || motion_kinds[first_index] == _havok_motion_kind_keyframed;
         c_havok_reference_counted *result;
         long bodies_without_impacts;
         if (count == 1)

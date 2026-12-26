@@ -4,6 +4,7 @@
 #include "havok_referenced_objects.h"
 #include "havok_agent_table.h"
 #include "havok_phantom_agent.h"
+#include "havok_shape_type_names.h"
 
 class c_havok_phantom_overlap_listener
 {
@@ -43,11 +44,11 @@ public:
 // @retail 0x2ed770
 void c_havok_phantom_agent_view::havok_phantom_agent_cleanup()
 {
-	if (type_a == 0x16)
+	if (type_a == _havok_shape_kind_contact_listener)
 	{
 		side_a->slot11(root_a, root_b);
 	}
-	if (type_b == 0x16)
+	if (type_b == _havok_shape_kind_contact_listener)
 	{
 		side_b->slot11(root_b, root_a);
 	}
@@ -191,18 +192,18 @@ c_havok_phantom_agent::c_havok_phantom_agent(s_havok_collidable_view const *a, s
 	type_b = b->shape->shape_kind();
 }
 
-// Each shape of kind 0x16 receives the new pair and becomes the listener for its side.
+// Each phantom receives the new pair and becomes the listener for its side.
 // @retail 0x2ed8b0
 c_havok_phantom_agent *__cdecl havok_phantom_agent_create(s_havok_collidable_view const *a, s_havok_collidable_view const *b, long collision_input, long manager)
 {
 	c_havok_phantom_agent *pair = new c_havok_phantom_agent(a, b, manager);
-	if (pair->type_a == 0x16)
+	if (pair->type_a == _havok_shape_kind_contact_listener)
 	{
 		c_havok_phantom_shape_view *shape = a->shape;
 		shape->pair_added(havok_collidable_get_root(a), havok_collidable_get_root(b), collision_input);
 		pair->side_a = shape;
 	}
-	if (pair->type_b == 0x16)
+	if (pair->type_b == _havok_shape_kind_contact_listener)
 	{
 		c_havok_phantom_shape_view *shape = b->shape;
 		shape->pair_added(havok_collidable_get_root(b), havok_collidable_get_root(a), collision_input);
@@ -225,7 +226,7 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 {
 }
 
-// Type 22 is the phantom callback shape tested as 0x16 above. The wildcard -1 covers types 1 through 31.
+// The wildcard -1 covers types 1 through 31.
 // @retail 0x2ed9b0
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 {
@@ -234,6 +235,6 @@ void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 	handlers.handler[1] = (s_havok_agent_callback)havok_phantom_query_penetrations;
 	handlers.handler[2] = havok_phantom_ignore_closest_points;
 	handlers.handler[3] = havok_phantom_ignore_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, 22, -1);
-	table->havok_agent_table_register_pair(&handlers, -1, 22);
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_kind_contact_listener, -1);
+	table->havok_agent_table_register_pair(&handlers, -1, _havok_shape_kind_contact_listener);
 }

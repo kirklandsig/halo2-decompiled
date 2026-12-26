@@ -2,14 +2,9 @@
 // Applying the motion part of a description to a rigid body that already exists: the kind of motion, the
 // velocities, mass, damping and deactivator, and the body's friction and restitution.
 // Havok is a third-party physics library.
+#include "havok_motion_kinds.h"
 #include "havok_motion_description.h"
 #include "havok_components.h"
-
-enum
-{
-	_havok_motion_kind_keyframed = 6,
-	_havok_motion_kind_fixed = 7
-};
 
 // These motion slots let the body apply the settings in its description.
 class c_havok_motion_settings_target

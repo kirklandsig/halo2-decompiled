@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Impulses change a body's velocity immediately. Accumulated forces and torque take effect when the
 // body advances its velocities or prepares a record for the solver.
+#include "havok_matrix_transpose.h"
 #include "havok_diagonal_motion.h"
 #include <xmmintrin.h>
 
@@ -31,14 +32,6 @@ struct s_havok_body_velocity_vector
 struct s_havok_velocity_step
 {
 	float delta_time;
-};
-
-class c_havok_transposed_matrix
-{
-public:
-	float rows[3][4];
-
-	void set_transpose(const c_havok_transposed_matrix &other);
 };
 
 // This view of s_havok_motion_output gives the axes a matrix transpose operation.
@@ -197,11 +190,11 @@ s_havok_diagonal_solver_state *c_havok_diagonal_body_dynamics::havok_diagonal_mo
 	out->linear_velocity = linear_velocity.value;
 	out->centre = centre;
 	__m128 const world_angular_velocity = angular_velocity.value;
-	__m128 const *rows = (__m128 const *)out->axes.rows;
+	__m128 const *columns = (__m128 const *)out->axes.columns;
 	out->angular_velocity = _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(rows[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x00)),
-		_mm_mul_ps(rows[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x55))),
-		_mm_mul_ps(rows[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0xaa)));
+		_mm_mul_ps(columns[0], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x00)),
+		_mm_mul_ps(columns[1], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0x55))),
+		_mm_mul_ps(columns[2], _mm_shuffle_ps(world_angular_velocity, world_angular_velocity, 0xaa)));
 	out->axes_already_local = 0;
 	return out + 1;
 }

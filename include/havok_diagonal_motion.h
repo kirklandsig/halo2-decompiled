@@ -33,7 +33,7 @@ public:
 	HAVOK_OPERATOR_NEW
 	__m128 saved_linear;
 	__m128 saved_angular;
-	s_havok_inverse_mass_properties diagonal;
+	s_havok_inverse_mass_properties diagonal; /* One vector in c_havok_motion_force_view. */
 	union
 	{
 		__m128 accumulated_force;

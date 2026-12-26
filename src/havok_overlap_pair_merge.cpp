@@ -3,13 +3,13 @@
 // wake an island, queue an island merge and acquire a collision agent.
 
 #include "havok_boolean.h"
+#include "havok_motion_kinds.h"
 
 enum
 {
 	k_havok_response_type_count = 8,
 	k_havok_shape_type_count = 32,
 	k_invalid_island_index = -1,
-	_havok_motion_kind_keyframed = 6,
 	k_first_contact_search_disabled = -1
 };
 
@@ -236,7 +236,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	s_havok_overlap_pair_entity *second = second_collidable->entity;
 
 	// The listener starts 0x1c bytes into the current island. Check whether the other island
-	// has already processed its pairs this step.
+	// can accept pairs directly.
 	if (first->island != second->island)
 	{
 		s_havok_overlap_island_state *const current_island = (s_havok_overlap_island_state *)((char *)this - k_island_merger_offset);

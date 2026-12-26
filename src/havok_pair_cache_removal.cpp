@@ -67,7 +67,7 @@ struct s_havok_pair_agent_record
 	c_havok_pair_collidable *first;
 	c_havok_pair_collidable *second;
 	c_havok_cached_pair_agent *agent;
-	long field_c;
+	long search_step;
 };
 
 struct s_havok_pending_pair_list

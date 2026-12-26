@@ -10,7 +10,7 @@ c_havok_multiray_convex_agent::c_havok_multiray_convex_agent(s_havok_multiray_bo
 	parts.resize(ray_count);
 	for (long i = 0; i < ray_count; i++)
 	{
-		parts.data[i].active = 0;
+		parts.data[i].valid.value = 0;
 	}
 }
 

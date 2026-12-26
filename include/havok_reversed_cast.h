@@ -12,12 +12,13 @@ enum { k_havok_vector_lane_count = 4 };
 struct s_havok_swapped_cast_header
 {
 	long dispatcher;
-	long filter;
+	long collision_filter;
 	long tolerance; /* Float bits. */
 	long config;
 };
 
-/* The reversed query negates the full displacement and copies both distance limits as float bits. */
+/* Like s_havok_linear_cast_query, this copies the distance limits of s_havok_linear_cast_input
+   as float bits. Here the dispatcher is copied as a word too. */
 struct s_havok_swapped_cast_query
 {
 	s_havok_swapped_cast_header header;

@@ -7,8 +7,8 @@
 #include <xmmintrin.h>
 #include "layout_checks.h"
 #include "havok_collision_output.h"
-#include "pair_agent_base.h"
 #include "havok_shape_type_names.h"
+#include "pair_agent_base.h"
 
 class c_havok_transform_child_agent;
 class c_havok_part_agent;
@@ -183,8 +183,10 @@ struct s_havok_ray_contact_validity
 	}
 };
 
+enum { k_havok_inline_ray_contacts = 4 };
+
 /* A ray keeps its contact ID across hits. A miss releases the ID and clears valid without
-   clearing id. Read id only while valid is set. */
+   clearing id. Read id only while valid is set. The cleanup view reads valid as a bool. */
 struct s_havok_multiray_contact_entry
 {
 	s_havok_ray_contact_validity valid;
@@ -213,12 +215,10 @@ CHECK_SIZE(s_havok_multiray_contact_array, 0xc);
 class c_havok_multiray_update_view
 {
 public:
-	enum { k_havok_ray_inline_capacity = 4 };
-
 	char unknown0[8];
 	c_havok_multiray_contact_owner *manager;
 	s_havok_multiray_contact_array entries;
-	s_havok_multiray_contact_entry inline_entries[k_havok_ray_inline_capacity];
+	s_havok_multiray_contact_entry inline_entries[k_havok_inline_ray_contacts];
 
 	void havok_multiray_convex_agent_update(
 		void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector);

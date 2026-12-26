@@ -4,12 +4,23 @@
 #ifndef HAVOK_MASK_FILTER_CALLBACKS_H
 #define HAVOK_MASK_FILTER_CALLBACKS_H
 
-class c_havok_mask_filter_view;
-struct s_havok_mask_filter_settings;
+#include "havok_mask_filter_description.h"
+
+// The callbacks only need the data after the interfaces of c_havok_collision_group_filter.
+class c_havok_mask_filter_view
+{
+public:
+	char unknown0[0x18];
+	long field_18;
+	unsigned long enabled[k_collision_group_count];
+
+	void get(s_havok_mask_filter_description *out) const;
+	void set(const s_havok_mask_filter_description *in);
+};
 
 void __cdecl havok_mask_filter_export_settings(
-	c_havok_mask_filter_view const *object, s_havok_mask_filter_settings *out);
+	c_havok_mask_filter_view const *object, s_havok_mask_filter_description *out);
 void __cdecl havok_mask_filter_apply_settings(
-	c_havok_mask_filter_view *object, const s_havok_mask_filter_settings *in);
+	c_havok_mask_filter_view *object, const s_havok_mask_filter_description *in);
 
 #endif

@@ -78,7 +78,7 @@ void havok_component_add_to_world(s_havok_component *component)
   ((s_havok_body_activation_listeners *)body)->havok_body_add_activation_listener(g_havok_component_listener);
   // Fixed and keyframed bodies skip contact reports.
   // A zero delay reports every step.
-  if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != _havok_motion_keyframed)
+  if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
   {
    ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener(
     (long)(g_havok_component_listener ? g_havok_component_listener + k_contact_listener_offset : NULL));

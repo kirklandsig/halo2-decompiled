@@ -13,6 +13,8 @@ enum
 	k_havok_stack_state_words = 4,
 	k_havok_overflow_payload_index = 3,
 	k_havok_page_storage_bytes = 0xf0340 - 0x330,
+	k_pool_page_limit = 0x76,
+	k_pool_page_size = 0x2000,
 	k_havok_page_class_count = 17, /* Slot zero is unused. */
 	k_havok_small_request_limit = 0x200,
 	k_havok_large_class_count = 8,
@@ -20,6 +22,8 @@ enum
 	k_havok_startup_buffer_bytes = 0x15000
 };
 
+/* All 118 pages of 8192 bytes, including space left unused in small-block pages. */
+#define k_havok_pool_capacity_bytes 966656.0f
 #define k_pool_pages_start_offset 0x4010
 #define k_havok_fixed_size_mask 0x0ffffffc
 
@@ -78,18 +82,19 @@ public:
 	long scratch_stack_state[k_havok_stack_state_words];
 };
 
-/* The page pool keeps one counter per size class. A failed refill still counts as an allocation. */
+/* The page pool keeps one counter per size class. A failed refill still counts as an allocation, as in the original. */
 struct s_havok_pool_list
 {
 	s_havok_pool_list()
 	{
-		first = 0;
+		count = 0;
 	}
 
-	long first;
+	long count;
 };
 
-/* The page pool groups free blocks by size so it can reuse them for later requests. */
+/* The page pool groups free blocks by size so it can reuse them for later requests.
+   The statistics view s_havok_page_pool_view skips the unused class zero in each array. */
 class c_havok_page_pool_allocator : public c_havok_abstract_allocator
 {
 public:

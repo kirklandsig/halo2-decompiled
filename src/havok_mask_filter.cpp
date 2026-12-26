@@ -6,13 +6,7 @@
 
 #include "pair_filter_class.h"
 
-enum
-{
-	k_collision_group_count = 32
-};
-
 #define k_shape_kind_collection_bit 2
-#define k_all_collision_groups_mask 0xffffffff
 
 class c_havok_filtered_collection
 {
@@ -81,17 +75,13 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 	return 0;
 }
 
-struct s_havok_mask_filter_description
-{
-	long field_0;
-	unsigned long enabled[k_collision_group_count];
-};
 // @retail 0x2dfbc0 deleting c_havok_collision_group_filter
 // @retail 0x2dfba0 adjustor c_havok_collision_group_filter 0xc
 // @retail 0x2dfbb0 adjustor c_havok_collision_group_filter 0x10
 
 // Four interface pointers precede field_18. The 32 masks end at offset 0x9c.
 // These checks cover storage layout only.
+CHECK_SIZE(s_havok_mask_filter_description, 0x84);
 CHECK_SIZE(c_havok_collision_group_filter, 0x9c);
 CHECK_OFFSET(c_havok_collision_group_filter, field_18, 0x18);
 CHECK_OFFSET(c_havok_collision_group_filter, enabled, 0x1c);

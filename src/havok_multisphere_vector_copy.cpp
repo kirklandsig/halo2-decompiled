@@ -7,6 +7,7 @@
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_sphere_vector_array, __m128);
 
+// Export appends vectors. The release callback sees the same array as c_havok_multisphere_array_owner.
 struct s_havok_multisphere_description
 {
 	long user_value;

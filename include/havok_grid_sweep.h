@@ -3,6 +3,7 @@
 #ifndef HAVOK_GRID_SWEEP_H
 #define HAVOK_GRID_SWEEP_H
 
+#include "layout_checks.h"
 #include <xmmintrin.h>
 
 struct s_havok_sweep_grid;
@@ -11,7 +12,8 @@ class c_havok_swept_shape_type;
 struct s_havok_sweep_grid_holder;
 
 /* Setup reads the shape pointers at the start of each body. Traversal uses s_havok_tree_cast_input
-   to read the filter and target body too. The half extents include padding. */
+   to read the filter and target body too. The endpoints trace the box center and the half extents
+   include padding. */
 struct s_havok_grid_sweep_input
 {
 	__m128 start;
@@ -38,6 +40,9 @@ public:
 	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector);
 };
 
+CHECK_OFFSET(s_havok_grid_sweep_input, cast, 0x30);
+CHECK_SIZE(c_havok_grid_sweep_walker, 0x30);
+
 struct s_havok_sweep_vector
 {
 	__m128 value;
@@ -50,6 +55,7 @@ struct s_havok_sweep_vector
 
 // Scale and offset convert positions relative to the grid origin to local coordinates.
 // Each branch tracks the box reach along axes and diagonals, the leaf key base and a command value.
+// Three-axis splits start with three times the sum of the unscaled half extents.
 struct s_havok_grid_sweep_state
 {
 	s_havok_sweep_vector offset;

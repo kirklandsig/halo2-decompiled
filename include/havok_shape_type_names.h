@@ -12,6 +12,8 @@ enum
 	k_havok_triangle_collection_kind = 11
 };
 
+enum { _havok_shape_kind_contact_listener = 0x16 };
+
 /* Sphere and triangle agents cache four barycentric terms from the three corners.
    A multisphere agent keeps one contact ID per sphere. An unused ID is 0xffff. */
 enum

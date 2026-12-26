@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok combines the volume, mass, centre of mass and inertia of parts in a common frame.
 #include <xmmintrin.h>
+#include "havok_matrix_add.h"
 #include "havok_mass_and_inertia.h"
 
 enum e_havok_mass_result
@@ -24,8 +25,6 @@ void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float 
 	inertia[2] = inertia[8];
 }
 
-struct hkRotation;
-
 struct c_transformed_point
 {
 	__m128 value;
@@ -37,38 +36,6 @@ struct s_havok_rotation_matrix
 	__m128 columns[3];
 	// Express the tensor in the new frame by computing R * M * R^T.
 	void havok_tensor_turn_by_rotation(hkRotation const *rotation);
-};
-
-class c_havok_matrix_sum
-{
-public:
-	__m128 rows[3];
-
-	void add(const c_havok_matrix_sum &other);
-};
-
-struct s_physics_mass
-{
-	float volume;
-	float mass;
-	char unknown08[8];
-	__m128 center;
-	__m128 inertia[3];
-};
-
-struct s_physics_mass_entry
-{
-	s_physics_mass mass;
-	// Passing rotation to transform also supplies the translation in the fourth column.
-	__m128 rotation[3];
-	__m128 translation;
-};
-
-struct s_physics_mass_array
-{
-	s_physics_mass_entry *data;
-	long size;
-	long capacity;
 };
 
 static inline __m128 havok_vector_repeat_mass(float value)
@@ -89,7 +56,7 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 	for (int index = 0; index < array->size; index++)
 	{
 		c_transformed_point centre_in_common_frame;
-		centre_in_common_frame.transform(array->data[index].rotation, &array->data[index].mass.center);
+		centre_in_common_frame.transform(&array->data[index].transform, &array->data[index].mass.center.m_quad);
 		center = _mm_add_ps(center, _mm_mul_ps(havok_vector_repeat_mass(array->data[index].mass.mass), centre_in_common_frame.value));
 		total_mass += array->data[index].mass.mass;
 		total_volume += array->data[index].mass.volume;
@@ -99,25 +66,25 @@ long __cdecl havok_parts_sum_mass_and_inertia(s_physics_mass_array const *array,
 		return _havok_mass_result_failure;
 	}
 	center = _mm_mul_ps(havok_vector_repeat_mass(1.0f / total_mass), center);
-	result->center = center;
+	result->center.m_quad = center;
 	result->mass = total_mass;
 	result->volume = total_volume;
 
-	c_havok_matrix_sum *sum = (c_havok_matrix_sum *)result->inertia;
-	sum->rows[0] = _mm_setzero_ps();
-	sum->rows[1] = _mm_setzero_ps();
-	sum->rows[2] = _mm_setzero_ps();
+	c_havok_matrix_sum *sum = (c_havok_matrix_sum *)&result->inertia;
+	sum->columns[0] = _mm_setzero_ps();
+	sum->columns[1] = _mm_setzero_ps();
+	sum->columns[2] = _mm_setzero_ps();
 	for (int part = 0; part < array->size; part++)
 	{
 		s_havok_rotation_matrix inertia;
-		inertia.columns[0] = array->data[part].mass.inertia[0];
-		inertia.columns[1] = array->data[part].mass.inertia[1];
-		inertia.columns[2] = array->data[part].mass.inertia[2];
-		inertia.havok_tensor_turn_by_rotation((hkRotation const *)array->data[part].rotation);
+		inertia.columns[0] = array->data[part].mass.inertia.m_col0.m_quad;
+		inertia.columns[1] = array->data[part].mass.inertia.m_col1.m_quad;
+		inertia.columns[2] = array->data[part].mass.inertia.m_col2.m_quad;
+		inertia.havok_tensor_turn_by_rotation((hkRotation const *)&array->data[part].transform.m_rotation);
 
 		// Shift the rotated tensor from this part's centre to the combined centre of mass.
 		c_transformed_point offset;
-		offset.transform(array->data[part].rotation, &array->data[part].mass.center);
+		offset.transform(&array->data[part].transform, &array->data[part].mass.center.m_quad);
 		offset.value = _mm_sub_ps(offset.value, center);
 		havok_inertia_add_point_mass((float const *)&offset, array->data[part].mass.mass, (float *)&inertia);
 		sum->add(*(c_havok_matrix_sum const *)&inertia);

@@ -14,17 +14,6 @@
 #include "havok_motion_accessors.h"
 #include "havok_constraint_stack_storage.h"
 
-enum e_havok_motion_kind
-{
-	_havok_motion_kind_any_dynamic = 1,
-	_havok_motion_kind_sphere = 2,
-	_havok_motion_kind_scaled_sphere = 3,
-	_havok_motion_kind_diagonal_inertia = 4,
-	_havok_motion_kind_mean_velocity = 5,
-	_havok_motion_kind_keyframed = 6,
-	_havok_motion_kind_fixed = 7
-};
-
 enum
 {
 	k_havok_detached_constraint_stack_capacity = 0x10

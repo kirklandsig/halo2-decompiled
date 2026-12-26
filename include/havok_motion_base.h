@@ -7,6 +7,7 @@
 #include "havok_world_object_descriptions.h"
 #include "layout_checks.h"
 
+#define k_havok_direct_sweep_increment 1000000.0f
 #define k_havok_motion_tag 0x29
 
 enum

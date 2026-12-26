@@ -242,7 +242,6 @@ struct s_havok_type_description_words;
 struct s_havok_swept_shape_values;
 struct s_havok_sweep_settings;
 struct s_havok_tree_shape_values;
-struct s_havok_mask_filter_settings;
 struct s_havok_shape_list_settings;
 struct s_havok_shape_export_values;
 struct s_havok_triangle_description;
