@@ -3,7 +3,11 @@
 #ifndef TEAM_BALANCING_H
 #define TEAM_BALANCING_H
 
-/* With use_parties, players sharing a party index stay together. */
+/* Assign up to 16 players to one to four teams. With use_parties, equal party indices (0 to 15)
+   keep players together. Otherwise each player forms a party. With flag_parties, parties in the
+   inclusive size range flag_minimum to flag_maximum can swap only with others in that range.
+   optimize tries swaps to balance counts and weights. Write team indices in player order on success.
+   If the initial assignment exceeds maximum_team_size, return false and leave team_indices alone. */
 bool __fastcall balance_teams(
 	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize,

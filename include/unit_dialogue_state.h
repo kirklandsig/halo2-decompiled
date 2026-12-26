@@ -1,3 +1,6 @@
+/* A unit reserves its voice from the start of a line through the pause after it.
+   The vocalization queue and damage reactions can interrupt it. */
+
 #ifndef UNIT_DIALOGUE_STATE_H
 #define UNIT_DIALOGUE_STATE_H
 
@@ -9,9 +12,9 @@
 /* The target of a spoken line and the details of the event reported to listeners. */
 struct s_vocalization_context
 {
-	short rule_group_index;
+	short rule_group_index; /* NONE without a dialogue rule */
 	byte unknown02[0x2];
-	long target_index;
+	long target_index; /* NONE without a target */
 	s_ai_event_payload listener_event;
 };
 CHECK_SIZE(s_vocalization_context, 0x1c);
@@ -19,18 +22,17 @@ CHECK_OFFSET(s_vocalization_context, rule_group_index, 0x0);
 CHECK_OFFSET(s_vocalization_context, target_index, 0x4);
 CHECK_OFFSET(s_vocalization_context, listener_event, 0x8);
 
-/* A line for unit_dialogue_start. A higher priority usually interrupts a lower one.
-   Only priority 15 works for a dead unit. The first delay counts ticks until listeners hear of
-   the line, the second counts ticks after playback. The record index identifies the vocalization. */
+/* unit_dialogue_start copies the accepted line. Higher priority wins. Priorities 13 and 14 also win ties.
+   A pain cry (12) waits for listeners to hear a line of priority 10 or 11. Only 15 can speak after death. */
 struct s_unit_dialogue_request
 {
 	short priority;
 	union
 	{
-		short entry_index;
+		short entry_index; /* NONE when adopting a sound already playing */
 		word entry_word;
 	};
-	long sound_tag_index;
+	long sound_tag_index; /* NONE for a silent line */
 	short notification_delay_ticks;
 	short post_playback_delay_ticks;
 	union
@@ -39,7 +41,7 @@ struct s_unit_dialogue_request
 		short permutation_index;
 	};
 	byte unknown0e[0x2];
-	long record_index;
+	long record_index; /* vocalization queue record, NONE for an unqueued line */
 	s_vocalization_context context;
 };
 CHECK_SIZE(s_unit_dialogue_request, 0x30);
@@ -54,26 +56,27 @@ CHECK_OFFSET(s_unit_dialogue_request, permutation_index, 0xc);
 CHECK_OFFSET(s_unit_dialogue_request, record_index, 0x10);
 CHECK_OFFSET(s_unit_dialogue_request, context, 0x14);
 
+/* The model supplies the voice. The unit keeps its current line and the delays between pain cries here. */
 struct s_unit_dialogue_state
 {
-	long tag_index;
+	long tag_index; /* dialogue tag chosen for the model variant, or NONE */
 	long definition_name;
 	long playback_label;
-	s_unit_dialogue_request request;
-	short cry_memory_ticks;
+	s_unit_dialogue_request request; /* priority zero frees the speaker */
+	short cry_memory_ticks; /* cry_count falls by one when the timer expires */
 	short cry_count;
 	short cry_pause_ticks;
 	short severe_cry_ticks;
-	long unknown44;
-	byte started;
+	long unknown44; /* starts at NONE, returned through previous by unit_dialogue_can_start */
+	byte started; /* set on the first update after the line is accepted */
 	byte listeners_notified;
 	byte sound_finished;
 	byte unknown4b[0x1];
-	short sound_ticks;
-	short notification_ticks;
-	short pause_ticks;
+	short sound_ticks; /* ticks left in the line, even for a silent line */
+	short notification_ticks; /* ticks until listeners hear of the line */
+	short pause_ticks; /* counts down after playback */
 	byte unknown52[0x2];
-	long playing_sound_index;
+	long playing_sound_index; /* NONE until a sound starts */
 };
 CHECK_SIZE(s_unit_dialogue_state, 0x58);
 CHECK_OFFSET(s_unit_dialogue_state, tag_index, 0x0);

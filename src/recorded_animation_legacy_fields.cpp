@@ -26,7 +26,7 @@ enum e_recorded_animation_legacy_shared_event
 // @retail 0x29f180
 void __stdcall recorded_animation_on_legacy_stance(byte *control, byte *event, byte **cursor)
 {
-	((s_unit_control_input *)control)->name = ((s_recorded_animation_short_event const *)event)->stance;
+	((s_unit_control_input *)control)->stance_name = ((s_recorded_animation_short_event const *)event)->stance;
 	*cursor += (long)sizeof(s_recorded_animation_short_event);
 }
 

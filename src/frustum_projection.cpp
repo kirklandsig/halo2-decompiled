@@ -111,10 +111,10 @@ void score_row_draw_icon(s_text_widget_a const *widget)
 		bounds.bottom += g_render_view_storage.camera.top;
 		if (widget->text[0] == _score_icon_player)
 			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x54c),
-				*(long *)(runtime_globals + 0x554), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
+				*(long *)(runtime_globals + 0x554), 0, *(long *)widget->icon_player_index, widget->text_color.alpha);
 		else if (widget->text[0] == _score_icon_dead)
 			new_hud_draw_player_icon((s_bitmap_quad_bounds const *)&bounds, *(long *)(runtime_globals + 0x55c),
-				*(long *)(runtime_globals + 0x564), 0, *(long *)widget->icon_player_index, widget->color_b.alpha);
+				*(long *)(runtime_globals + 0x564), 0, *(long *)widget->icon_player_index, widget->text_color.alpha);
 	}
 }
 
@@ -138,10 +138,10 @@ void s_text_widget_a::initialize(const short_rectangle2d *rectangle, const color
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *background_color;
-	this->color_b = *text_color;
+	this->background_color = *background_color;
+	this->text_color = *text_color;
 	unicode_string_copy(this->text, text, copy_limit);
-	this->flag = centered;
+	this->centered = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
 	text_bounds.left += k_text_widget_horizontal_margin;
@@ -156,10 +156,10 @@ void s_text_widget_b::initialize(const short_rectangle2d *rectangle, const color
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *background_color;
-	this->color_b = *text_color;
+	this->background_color = *background_color;
+	this->text_color = *text_color;
 	unicode_string_copy(this->text, text, copy_limit);
-	this->flag = centered;
+	this->centered = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
 	text_bounds.left += k_text_widget_horizontal_margin;
@@ -174,10 +174,10 @@ void s_text_widget_c::initialize(const short_rectangle2d *rectangle, const color
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *background_color;
-	this->color_b = *text_color;
+	this->background_color = *background_color;
+	this->text_color = *text_color;
 	unicode_string_copy(this->text, text, copy_limit);
-	this->flag = centered;
+	this->centered = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
 	text_bounds.left += k_text_widget_horizontal_margin;
@@ -192,10 +192,10 @@ void s_text_widget_d::initialize(const short_rectangle2d *rectangle, const color
 	bounds.right--;
 	bounds.bottom--;
 	this->bounds = bounds;
-	this->color_a = *background_color;
-	this->color_b = *text_color;
+	this->background_color = *background_color;
+	this->text_color = *text_color;
 	unicode_string_copy(this->text, text, copy_limit);
-	this->flag = centered;
+	this->centered = centered;
 	text_bounds = bounds;
 	text_bounds.top--;
 	text_bounds.left += k_text_widget_horizontal_margin;
@@ -890,7 +890,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		color = *(color4f *)g_color_argb_black;
 		bounds.left = widget->bounds.left + k_connection_border_inset;
 		bounds.right = widget->bounds.right - k_connection_border_inset;
-		color.alpha = widget->color_b.alpha;
+		color.alpha = widget->text_color.alpha;
 		bounds.top = widget->bounds.bottom - k_connection_field_top_offset;
 		bounds.bottom = widget->bounds.bottom - k_connection_border_inset;
 		solid_rectangle_draw(&bounds, &color);
@@ -911,7 +911,7 @@ void connection_widget_draw(s_text_widget_c const *widget)
 		{
 			color = *g_color_argb_red;
 		}
-		color.alpha = widget->color_b.alpha;
+		color.alpha = widget->text_color.alpha;
 		for (i = bar_count; i > 0; i--)
 		{
 			solid_rectangle_draw(&bounds, &color);

@@ -1238,7 +1238,7 @@ void unit_control_state_set_defaults(s_unit_control_input *state)
 {
 	memset(state, 0, sizeof(*state));
 	state->aiming_mode = _unit_aim_default;
-	state->name = _animation_mode_default;
+	state->stance_name = _animation_mode_default;
 	state->weapon_set_identifier = NONE;
 	state->main_hand_slot = NONE;
 	state->offhand_slot = NONE;
@@ -2150,7 +2150,7 @@ void unit_apply_control_state(long object_index, void *control)
 	unit->look_goal = state->head_direction;
 	unit->aim_goal = state->target_direction;
 	unit->facing_goal = state->desired_heading;
-	unit->stance_name = state->name;
+	unit->stance_name = state->stance_name;
 	unit->eye_target_point = state->eye_target_point;
 	unit->aim_target = state->tail;
 }

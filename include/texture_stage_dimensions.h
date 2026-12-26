@@ -1,13 +1,15 @@
-/* The renderer records the pixel dimensions of the last bitmap or render target selected for each
-   of the four texture stages in src/render_device.cpp. */
+/* Screen effects use the dimensions of each selected bitmap or render target to scale texture coordinates. */
 
 #ifndef TEXTURE_STAGE_DIMENSIONS_H
 #define TEXTURE_STAGE_DIMENSIONS_H
 
+#include "texture_stage_storage.h"
+
+/* The renderer records width and height in pixels by stage. */
 struct s_texture_stage_dimensions
 {
-	long width[4];
-	long height[4];
+	long width[k_texture_stage_count];
+	long height[k_texture_stage_count];
 };
 
 extern s_texture_stage_dimensions g_texture_stage_dimensions;

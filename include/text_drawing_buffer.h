@@ -1,31 +1,11 @@
-/* The cells of the scoreboard (src/game_engine_scoreboard.cpp), each a rectangle with a background and a
-   text, and the buffer for formatting the texts. The functions are in src/frustum_projection.cpp. */
+/* Scoreboard cells hold a background, a text rectangle and space for a value, label, connection icon or title. */
 
 #ifndef TEXT_DRAWING_BUFFER_H
 #define TEXT_DRAWING_BUFFER_H
 
 #include "base_definitions.h"
 #include "real_math_types.h"
-
 #include "camera_storage.h"
-
-// Defines a cell with room for the given number of characters. color_a is the color of the background and
-// color_b that of the text. flag chooses the justification of the text.
-#define TEXT_WIDGET(name, count) \
-struct name \
-{ \
-	short_rectangle2d bounds; \
-	byte flag; \
-	byte unknown09; \
-	short_rectangle2d text_bounds; \
-	color4f color_a; \
-	color4f color_b; \
-	byte icon_player_index[4]; \
-	word text[count]; \
-	byte valid; \
-\
-	void initialize(const short_rectangle2d *rectangle, const color4f *color_a, const color4f *color_b, const word *text, long text_length, bool flag); \
-}
 
 enum
 {
@@ -35,16 +15,37 @@ enum
 	k_scoreboard_title_capacity = 80
 };
 
+/* The scoreboard keeps one cell per column. initialize marks it valid and copies at most
+   text_length - 1 characters. Pass the capacity including the terminator. */
+#define TEXT_WIDGET(name, count) \
+struct name \
+{ \
+	short_rectangle2d bounds; \
+	byte centered; \
+	byte unknown09; \
+	short_rectangle2d text_bounds; \
+	color4f background_color; \
+	color4f text_color; \
+	byte icon_player_index[sizeof(long)]; /* player whose icon the scoreboard draws */ \
+	word text[count]; \
+	byte valid; \
+\
+	void initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, \
+		const word *text, long text_length, bool centered); \
+}
+
 TEXT_WIDGET(s_text_widget_a, k_scoreboard_value_capacity);
 TEXT_WIDGET(s_text_widget_b, k_scoreboard_label_capacity);
 TEXT_WIDGET(s_text_widget_c, k_scoreboard_connection_capacity);
 TEXT_WIDGET(s_text_widget_d, k_scoreboard_title_capacity);
 
+/* Scratch space for formatting scores and positions. */
 struct s_text_buffer
 {
-	word text[0x50];
+	word text[k_scoreboard_title_capacity];
 };
 
+/* Return buffer with up to 79 characters and a terminator. */
 s_text_buffer *text_buffer_format(s_text_buffer *buffer, const word *format, ...);
 
 #endif

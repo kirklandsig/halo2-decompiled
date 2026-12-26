@@ -1007,7 +1007,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 		else
 			row->icon.text[0] = dim ? _score_icon_none : _score_icon_player;
 		*(long *)row->icon.icon_player_index = player_index;
-		row->icon.color_b.alpha = alpha;
+		row->icon.text_color.alpha = alpha;
 	}
 	else
 	{
@@ -1072,7 +1072,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 			row->connection.initialize(&bounds, &row_background, &row_text_color, (const word *)L"",
 				k_scoreboard_connection_capacity, true);
 			row->connection.text[0] = (word)quality;
-			row->connection.color_b.alpha = alpha;
+			row->connection.text_color.alpha = alpha;
 		}
 	}
 }
@@ -1360,7 +1360,7 @@ PRIVATE __forceinline bool scoreboard_cell_is_valid(s_text_widget_a const *cell,
 PRIVATE __forceinline void scoreboard_draw_cell_background(s_text_widget_a const *cell, long capacity)
 {
 	if (scoreboard_cell_is_valid(cell, capacity))
-		solid_rectangle_draw(&cell->bounds, &cell->color_a);
+		solid_rectangle_draw(&cell->bounds, &cell->background_color);
 }
 
 PRIVATE __forceinline void scoreboard_draw_cell_text(s_text_widget_a const *cell, long capacity)
@@ -1369,8 +1369,9 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_text_widget_a const *cell
 	{
 		g_text_draw_state.style = NONE;
 		g_text_draw_state.flags = 0;
-		g_text_draw_state.justification = cell->flag ? k_scoreboard_alternate_justification : k_scoreboard_default_justification;
-		text_set_color(&cell->color_b);
+		g_text_draw_state.justification = cell->centered ?
+			k_scoreboard_alternate_justification : k_scoreboard_default_justification;
+		text_set_color(&cell->text_color);
 		text_draw_string(&cell->text_bounds, cell->text, NULL, NULL, 0, 1.0f, 0, NULL);
 	}
 }

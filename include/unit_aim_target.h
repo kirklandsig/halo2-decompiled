@@ -1,18 +1,20 @@
+/* The object and model target under the unit's sights, used by weapon lock and the HUD. */
+
 #ifndef UNIT_AIM_TARGET_H
 #define UNIT_AIM_TARGET_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* what a unit's aim is locked on, and how strongly for each hand: the end of its control input
-   (s_unit_control_input) */
+/* Each tick the unit copies this part of s_unit_control_input into aim_target.
+   All three indices start at NONE. */
 struct s_unit_state_tail
 {
 	long target_object_index;
-	long target_marker_index;
+	long target_marker_index; /* index in the target model's array of s_model_target */
 	long aimed_player_index;
 	byte unknown0c[0x18 - 0xc];
-	short aim_flags;
+	short aim_flags; /* flags and both scores come from the player's targeting weights */
 	byte unknown1a[2];
 	real primary_aim_strength;
 	real secondary_aim_strength;

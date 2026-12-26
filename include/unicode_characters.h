@@ -1,14 +1,9 @@
-/* The type of a single unicode character, and the copying of the game's strings, which have 16-bit
-   characters (unicode_strings.cpp). */
+/* Characters used by the game's fonts and line breaks, and copying text into a fixed buffer. */
 
 #ifndef UNICODE_CHARACTERS_H
 #define UNICODE_CHARACTERS_H
 
-/* a whole character in 32 bits */
-struct utf32
-{
-	long value;
-};
+#include "base_definitions.h"
 
 enum
 {
@@ -20,7 +15,13 @@ enum
 	k_last_private_use_character = 0xf8ff
 };
 
-/* maximum_count is the size of the destination in characters, with the terminator */
+/* The line break tests take one decoded character on each side of a possible break. */
+struct utf32
+{
+	long value;
+};
+
+/* Copy up to maximum_count - 1 words and zero the rest. The destination needs room for at least one word. */
 void unicode_string_copy(word *destination, const word *source, long maximum_count);
 
 #endif

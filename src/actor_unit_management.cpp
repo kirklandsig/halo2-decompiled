@@ -181,7 +181,7 @@ void actor_neutralize_unit_controls(long unit_index)
 {
 	s_unit_control_input state;
 	unit_control_state_set_defaults(&state);
-	state.name = _animation_mode_after_script;
+	state.stance_name = _animation_mode_after_script;
 	state.aiming_mode = k_neutral_aiming_mode;
 	object_get_facing_vector(unit_index, &state.desired_heading);
 	s_unit_record *unit = (s_unit_record *)ai_object_get(unit_index);

@@ -20,7 +20,7 @@ enum
 // @retail 0x29ec30
 void __stdcall recorded_animation_on_stance(long controller, byte *control, long header, char **cursor)
 {
-	((s_unit_control_input *)control)->name = **cursor;
+	((s_unit_control_input *)control)->stance_name = **cursor;
 	(*cursor)++;
 }
 

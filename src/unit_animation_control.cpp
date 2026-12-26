@@ -2120,14 +2120,14 @@ void __stdcall unit_adjust_node_matrices(long unit_index, long node_count, trans
 }
 
 __declspec(noinline) bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_index,
-	long unit_index, long priority, void const *extra);
+	long unit_index, long priority, void const *context);
 
-/* Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. extra, which may
+/* Makes the unit say an entry of its dialogue, or the fallback one if entry_index is NONE. context, which may
    be null, says what the line is about (an s_vocalization_context). Returns false if the unit has no
    such line or may not say it now. */
 // @retail 0x114b60
 bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_index, long unit_index, long priority,
-	void const *extra)
+	void const *context)
 {
 	bool result = false;
 	if (entry_index == NONE)
@@ -2144,9 +2144,9 @@ bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_
 			request.sound_tag_index = definition_index;
 			request.post_playback_delay_ticks = dialogue_seconds_to_ticks(k_dialogue_pause_seconds);
 			request.record_index = NONE;
-			if (extra)
+			if (context)
 			{
-				memcpy(&request.context, extra, sizeof(request.context));
+				memcpy(&request.context, context, sizeof(request.context));
 			}
 			else
 			{
@@ -2162,9 +2162,10 @@ bool unit_dialogue_submit_fallback_then_entry(short fallback_index, short entry_
 }
 
 // This entry point takes the requested line before its fallback.
-bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority, void const *extra)
+bool unit_dialogue_request_entry(short entry_index, short fallback_index, long unit_index, long priority,
+	void const *context)
 {
-	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, extra);
+	return unit_dialogue_submit_fallback_then_entry(fallback_index, entry_index, unit_index, priority, context);
 }
 
 // Death cries bypass the injury timers. A severe flinch that starts a line

@@ -1,4 +1,4 @@
-/* The scenario's trigger volumes: boxes placed in the world or on a node of an object. */
+/* The scenario places box-shaped trigger volumes in the world or on an object's node. */
 
 #ifndef TRIGGER_VOLUMES_H
 #define TRIGGER_VOLUMES_H
@@ -6,13 +6,14 @@
 struct transform4x3f;
 union point3f;
 
+/* Write the volume-to-world transform. Leave it untouched and return false if the named object
+   or its attachment node is missing. */
 bool __fastcall trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
 
-/* Tells whether a point is inside a trigger volume; a point on a face is outside. The point is brought
-   into the volume's space as matrix4x3_unapply_point does. */
+/* Test a world point strictly inside the box. A point on a face, a missing transform or zero scale fails. */
 bool __fastcall trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
-/* Tells whether the center of an object is inside a trigger volume. */
+/* Test the center of the object's bounds. NONE is always outside. */
 bool __fastcall trigger_volume_contains_object(long object_index, long trigger_volume_index);
 
 #endif

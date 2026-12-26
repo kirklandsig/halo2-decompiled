@@ -1,6 +1,5 @@
-/* The data that the multiplayer teleporters (src/teleporters.cpp) read. A teleporter is a pair of scenario
-   markers with the same key: an entrance (marker type 7) and an exit (marker type 8). The pairs are kept in
-   the state of the match (the teleporters of s_multiplayer_match_state, globals.h). */
+/* Multiplayer teleporters pair the first entrance and exit with the same scenario key.
+   The match keeps the pairs and their recharge and blocked-message timers in s_multiplayer_match_state. */
 
 #ifndef TELEPORTERS_H
 #define TELEPORTERS_H
@@ -9,7 +8,7 @@
 #include "globals.h"
 #include "layout_checks.h"
 
-/* the bits of a player's flags that the teleporters use; the host sends the first one to the clients */
+/* The host tells clients which players are blocking exits. */
 enum e_teleporter_player_flags
 {
 	_teleporter_player_blocking_teleporter_bit = 2, /* stands on an exit someone tried to use */
@@ -17,7 +16,7 @@ enum e_teleporter_player_flags
 	_teleporter_player_teleported_bit = 8,          /* A tick without near_entrance clears this bit. */
 };
 
-/* a player (an element of g_player_records) as the teleporters see it */
+/* The teleporter reads these fields of each player in g_player_records. */
 struct s_teleporter_player
 {
 	short identifier;
@@ -37,24 +36,24 @@ struct s_teleporter_player
 	byte unknown04[0x28 - 0x4];
 	short local_index; /* the local player's index, NONE when remote */
 	byte unknown2a[0x2c - 0x2a];
-	long unit_index;
+	long unit_index; /* NONE until the player has a unit */
 	byte unknown30[0x21c - 0x30];
 };
 CHECK_OFFSET(s_teleporter_player, local_index, 0x28);
 CHECK_OFFSET(s_teleporter_player, unit_index, 0x2c);
 CHECK_SIZE(s_teleporter_player, 0x21c);
 
-/* the iterator of player_iterator_next_with_unit, which steps through the players who have a unit */
+/* player_iterator_next_with_unit visits every player with a unit, even one who has left the game. */
 struct s_teleporter_player_iterator
 {
 	s_teleporter_player *player;
 	s_record_pool *data;
-	long datum_index;
-	long index;
+	long datum_index; /* player index including the identifier */
+	long index; /* slot in the player pool */
 };
 CHECK_SIZE(s_teleporter_player_iterator, 0x10);
 
-/* an object as the teleporters read it */
+/* The exit test reads the blocking unit from the object pool. */
 struct s_teleporter_object
 {
 	byte unknown00[0x14];
@@ -66,8 +65,8 @@ struct s_teleporter_object
 	byte unknownab[0x13c - 0xab];
 	union
 	{
-		long player_index; /* the player controlling the unit */
-		short player_index_short;
+		long player_index; /* controlling player, or NONE */
+		short player_index_short; /* slot sent to game_engine_player_mark_changed */
 	};
 };
 CHECK_OFFSET(s_teleporter_object, parent_index, 0x14);
@@ -75,7 +74,7 @@ CHECK_OFFSET(s_teleporter_object, forward, 0x70);
 CHECK_OFFSET(s_teleporter_object, type, 0xaa);
 CHECK_OFFSET(s_teleporter_object, player_index, 0x13c);
 
-/* an element of g_object_headers */
+/* Each entry in g_object_headers points to the object that owns the shape. */
 struct s_teleporter_object_header
 {
 	byte unknown00[8];
@@ -83,8 +82,7 @@ struct s_teleporter_object_header
 };
 CHECK_SIZE(s_teleporter_object_header, 0xc);
 
-/* the shape in which a point lies deepest (s_shape_result, collision_shape_tests.cpp), and the object it
-   belongs to, or NONE */
+/* The exit test gets the object whose shape contains the exit point most deeply, or NONE. */
 struct s_teleporter_exit_shape
 {
 	long object_index;
@@ -92,7 +90,7 @@ struct s_teleporter_exit_shape
 };
 CHECK_SIZE(s_teleporter_exit_shape, 0x30);
 
-/* the constants of the multiplayer globals that the teleporters read */
+/* The multiplayer globals set the recharge time and supply the warning shown at a blocked exit. */
 struct s_teleporter_constants
 {
 	byte unknown00[4];
@@ -103,7 +101,7 @@ struct s_teleporter_constants
 CHECK_OFFSET(s_teleporter_constants, recharge_seconds, 0x4);
 CHECK_OFFSET(s_teleporter_constants, blocked_message, 0xf8);
 
-/* the part of the multiplayer globals tag that points to the constants */
+/* The first runtime block points to the multiplayer constants. */
 struct s_teleporter_runtime
 {
 	byte unknown00[0x534];
@@ -111,7 +109,7 @@ struct s_teleporter_runtime
 };
 CHECK_OFFSET(s_teleporter_runtime, constants, 0x534);
 
-/* the multiplayer globals tag, whose index is in g_globals_tag, as the teleporters read it */
+/* g_globals_tag names the multiplayer globals tag. */
 struct s_teleporter_globals_definition
 {
 	byte unknown00[8];
@@ -123,11 +121,12 @@ CHECK_SIZE(s_teleporter_globals_definition, 0x10);
 /* Shows a local player the message that the exit of the teleporter is blocked. */
 void __fastcall teleporter_display_blocked_message(long player_index);
 
-/* Builds the teleporters of the map from the markers of the scenario. */
+/* Keep complete pairs in key order and reset both timers. */
 void __fastcall teleporters_initialize();
 
-/* A player can teleport again after a tick without a mark from any ready entrance. Check all entrances
-   before moving anyone so a player cannot travel twice in the same tick. */
+/* Each ready entrance tries only the nearest player on foot within half a world unit.
+   Test every entrance before moving anyone. A tick without an entrance mark allows another trip.
+   A blocked exit sends a warning. A successful trip starts the recharge timer. */
 void __fastcall teleporters_update(void);
 
 #endif

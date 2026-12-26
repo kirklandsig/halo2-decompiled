@@ -1021,7 +1021,8 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 			return;
 		}
 	}
-	if (index >= 0 && index < g_postgame_player_count && !XOnlineUserGuestNumber(g_postgame_players[index].id.c))
+	if (index >= 0 && index < g_postgame_player_count &&
+		!XOnlineUserGuestNumber(g_postgame_players[index].id.xuid_flags))
 	{
 		s_target_player_selection request;
 		s_screen_parameters message;
@@ -1033,7 +1034,7 @@ void c_postgame_statistics_list::handle_item(s_controller_reference **controller
 		unicode_string_to_ascii(g_postgame_players[index].name, request.player.gamertag, XONLINE_GAMERTAG_SIZE);
 		request.player.gamertag[XONLINE_GAMERTAG_SIZE - 1] = 0;
 		window_manager_set_target_player(&request, _target_player_clan_forget);
-		if (request.id.b | request.id.a)
+		if (request.id.xuid_high | request.id.xuid_low)
 		{
 			screen_parameters_initialize(&message, 0, 0, 1 << (*controller)->controller_index, _window_channel_submenu,
 				k_window_channel_shared_window, (long)y_menu_select_postgame_player);

@@ -5,22 +5,22 @@
 
 #include "base_definitions.h"
 
-/* total holds the ticks of the finished runs; the present run counts from start unless stopped is set. */
+/* The caller keeps this counter across runs. Only a running counter adds ticks since start. */
 struct timing_counter
 {
-	__int64 total;
-	__int64 start;
+	__int64 total; /* processor ticks in completed runs */
+	__int64 start; /* timestamp of the last start or resume */
 	bool stopped;
 };
 
-/* Clears a counter and starts it. */
-timing_counter *__fastcall timing_counter_start(timing_counter *c);
+/* Clear the counter, start it and return it. */
+timing_counter *__fastcall timing_counter_start(timing_counter *counter);
 
-/* Lets a stopped counter run on and returns the ticks counted so far. */
-__int64 __fastcall timing_counter_resume(timing_counter *c);
+/* Return the ticks counted so far. Resume a stopped counter and leave a running one alone. */
+__int64 __fastcall timing_counter_resume(timing_counter *counter);
 
 /* Stops a counter and returns its total in ticks. A run that would come out negative counts as 0. */
-__int64 __fastcall timing_counter_stop(timing_counter *c);
+__int64 __fastcall timing_counter_stop(timing_counter *counter);
 
 /* Converts time stamp ticks to seconds, at 733,333,333 ticks to a second. */
 double __fastcall timing_ticks_to_seconds(__int64 ticks);

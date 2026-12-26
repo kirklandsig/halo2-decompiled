@@ -1,7 +1,5 @@
-/* The animation data of a unit, as src/unit_animation_access.cpp reads it. A unit holds two blocks of it: the
-   animation state (animation_state.h), which plays the base animation, and the animation control, whose
-   channels and layers add other animations to the base one. The unit stores the offset of each block from its
-   own start. */
+/* A unit plays its base pose on the animation state. Its animation control adds actions, weapon poses,
+   flinches, speech and movement from a vehicle. */
 
 #ifndef UNIT_ANIMATION_ACCESS_H
 #define UNIT_ANIMATION_ACCESS_H
@@ -12,29 +10,7 @@
 #include "animation_playback_sampling.h"
 #include "layout_checks.h"
 
-struct s_animated_unit
-{
-	long definition_index;
-	byte unknown004[0xb3 - 4];
-	byte awake_countdown; /* keeps a new object awake; unit_animation_get_timing fails until it is 0 */
-	byte unknown0b4[0x12a - 0xb4];
-	short animation_state_offset;
-	byte unknown12c[0x14c - 0x12c];
-	long stance_name; /* a string id that unit_animation_mode_from_stance turns into a mode */
-	byte unknown150[0x33e - 0x150];
-	short control_offset;
-};
-CHECK_OFFSET(s_animated_unit, animation_state_offset, 0x12a);
-CHECK_OFFSET(s_animated_unit, stance_name, 0x14c);
-CHECK_SIZE(s_animated_unit, 0x340);
-
-struct s_animated_unit_header
-{
-	byte unknown00[8];
-	s_animated_unit *unit;
-};
-
-// These channels add to the pose. The base animation has its own channels in s_animation_state.
+/* The first two overlays play actions. The last plays a flinch or the default overlay. */
 enum
 {
 	_unit_overlay_action = 0,
@@ -47,6 +23,30 @@ enum
 	k_periodic_frame_countdown_limit = 7
 };
 
+/* The animation blocks start at byte offsets from the start of the unit. */
+struct s_animated_unit
+{
+	long definition_index;
+	byte unknown004[0xb3 - 4];
+	byte awake_countdown; /* ticks a new unit must stay awake before timing queries can succeed */
+	byte unknown0b4[0x12a - 0xb4];
+	short animation_state_offset; /* NONE without an animation state */
+	byte unknown12c[0x14c - 0x12c];
+	long stance_name; /* a string id that unit_animation_mode_from_stance turns into a mode */
+	byte unknown150[0x33e - 0x150];
+	short control_offset;
+};
+CHECK_OFFSET(s_animated_unit, animation_state_offset, 0x12a);
+CHECK_OFFSET(s_animated_unit, stance_name, 0x14c);
+CHECK_SIZE(s_animated_unit, 0x340);
+
+/* Entry in g_object_headers for an animated unit. */
+struct s_animated_unit_header
+{
+	byte unknown00[8];
+	s_animated_unit *unit;
+};
+
 /* A sound adds the first frame of triggered_animation and up to twelve frames of periodic_animation
    to the pose. At zero weight, countdown values 6 through 1 briefly show frame 17 of periodic_animation
    if it exists. */
@@ -54,10 +54,10 @@ struct s_unit_animation_periodic_layer
 {
 	c_animation_in_graph triggered_animation;
 	c_animation_in_graph periodic_animation;
-	long sound_tag_index;
+	long sound_tag_index; /* NONE lets the sound layer fade away */
 	real sound_time_seconds;
-	real layer_weight;
-	signed char frames[k_lipsync_sample_count];
+	real layer_weight; /* 0 to 1 for the whole layer */
+	signed char frames[k_lipsync_sample_count]; /* frames chosen by the strongest sound curves */
 	signed char blend_weights[k_lipsync_sample_count]; /* in units of 1/128 */
 };
 CHECK_OFFSET(s_unit_animation_periodic_layer, sound_time_seconds, 0xc);
@@ -65,7 +65,7 @@ CHECK_OFFSET(s_unit_animation_periodic_layer, frames, 0x14);
 CHECK_OFFSET(s_unit_animation_periodic_layer, blend_weights, 0x20);
 CHECK_SIZE(s_unit_animation_periodic_layer, 0x2c);
 
-/* A blend of 13 named channels toward one of them. Each channel has two frames of the animation. */
+/* The unit blends toward one of 13 named channels. Each occupies two frames of the same animation. */
 struct s_unit_animation_channel_blend
 {
 	c_animation_in_graph animation;
@@ -79,27 +79,33 @@ struct s_unit_animation_channel_blend
 CHECK_OFFSET(s_unit_animation_channel_blend, weights, 0x12);
 CHECK_SIZE(s_unit_animation_channel_blend, 0x20);
 
+/* Each unit keeps one control block alongside its base animation. The angle limits run
+   right, left, down and up in radians. Each slot times one fade. */
 struct s_unit_animation_control
 {
-	word : 5;
+	word playing_impulse : 1;
+	word has_ride_overlays : 1;
+	word holds_death_pose : 1;
+	word : 2;
 	word aim_limits_on : 1;
 	word look_limits_on : 1;
 	word is_playing_hit_reaction : 1;
-	word : 8;
-	byte countdown; /* Values 6 through 1 mark the periodic frame's display window. */
+	word releases_on_end : 1;
+	word : 7;
+	byte countdown; /* held at 255 during fade-out, then counts down and restarts at 30 to 254 ticks */
 	char stance_request_delay; /* This counts requests that still return the current mode. */
 	real aim_angle_limits[k_aim_limit_count];
 	real look_angle_limits[k_aim_limit_count];
 	byte unknown24[4];
-	long attached_object_index;
-	long next_mode;
+	long attached_object_index; /* object the scripted animation follows, or NONE */
+	long next_mode; /* NONE leaves the requested mode alone */
 	s_unit_animation_periodic_layer periodic_layer;
 	s_unit_animation_channel_blend channel_blend;
-	short first_eye_node_index;
+	short first_eye_node_index; /* either eye can be NONE if its node is missing */
 	short second_eye_node_index;
 	s_unit_animation_slot slots[k_unit_fade_count];
-	long weapon_class;
-	long weapon_type;
+	long weapon_class; /* original class of the first weapon when holding two, otherwise NONE */
+	long weapon_type; /* type of the offhand weapon, otherwise NONE */
 	c_animation_channel channels[k_unit_overlay_channel_count];
 	c_animation_in_graph raised_aim_animation;
 	c_animation_in_graph lowered_aim_animation;
@@ -123,19 +129,21 @@ CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
 CHECK_OFFSET(s_unit_animation_control, overlays, 0x118);
 CHECK_SIZE(s_unit_animation_control, 0x124);
 
-#define ANIMATED_UNIT_GET(index) (((s_animated_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
+#define ANIMATED_UNIT_GET(index) \
+	(((s_animated_unit_header *)g_object_headers->data)[(index) & k_record_pool_index_mask].unit)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
 #define UNIT_ANIMATION_CONTROL(unit) ((s_unit_animation_control *)((byte *)(unit) + (unit)->control_offset))
-#define ANIMATION_GRAPH_OF(index) ((s_graph_tag *)g_tag_instances[(index) & 0xffff].bytes)
+#define ANIMATION_GRAPH_OF(index) ((s_graph_tag *)g_tag_instances[(index) & k_animation_graph_index_mask].bytes)
 
+/* Blend to the named channel over seconds. The default name and unknown names fade out every channel. */
 void unit_animation_channel_blend_set_by_name(long unit_index, long name, real weight, real seconds);
 
 /* Requires a periodic animation and either a sound layer weight of at least 0.0001 or a countdown of 1 to
    6 ticks. At zero weight those ticks show frame 17 if it exists. */
 bool __fastcall unit_animation_periodic_layer_active(long unit_index);
 
-/* Returns the time of the base animation in seconds, or 0 without one. duration, which may be null, gets
-   its length. */
+/* Return the base animation's position and optionally its full duration in seconds.
+   Both are zero without a clip. */
 real __fastcall unit_animation_get_elapsed_time(long unit_index, real *duration);
 
 /* Returns the time in seconds of the base animation's first primary event, or -1 if it has none. */
@@ -149,16 +157,22 @@ bool __fastcall unit_is_playing_hit_reaction(long unit_index);
    Returns false if no animation plays. */
 bool __fastcall unit_animation_seek(long unit_index, real time, bool from_end);
 
-/* Tells where the base animation is relative to its primary event (with primary) or its secondary one: 2
-   before the event, 1 from its frame on, 0 if there is no animation or no such event. */
+/* Compare the nearest whole frame to the primary or secondary event. Return _before_animation_event,
+   _animation_event_reached from the event frame onward, or _animation_event_absent without a clip or event. */
 long __fastcall unit_animation_get_event_phase(long unit_index, bool primary);
 
+/* Unknown stances keep the current mode. alternate selects a crouch for the default and after-script stances.
+   After the first change, four requests preload the next mode while returning the current one.
+   Vertical movement and no_request skip this delay. */
 long __fastcall unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request);
 
 /* Tells whether the unit's graph has an animation for a mode and set with the unit's weapon. */
 bool __fastcall unit_animation_has_action(long unit_index, long mode, long set);
 
+/* Look for an overlay with the current weapon. A missing current stance uses the default mode. */
 byte __fastcall unit_animation_has_overlay(long unit_index, long mode, long set);
+
+/* The weapon is supported if the graph supplies an idle animation for it. */
 byte __fastcall unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type);
 
 /* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it
@@ -167,7 +181,9 @@ byte __fastcall unit_animation_supports_weapon(long unit_index, long mode, long 
 bool __fastcall unit_animation_get_start_matrix(
 	long unit_index, long mode, long set, long lookup_flags, transform4x3f *matrix, bool any_weapon);
 
-/* Tries an overlay if the base lookup fails. */
+/* Measure the base clip or, failing that, an action overlay. Both distances are optional.
+   Without a primary event, event_ticks is NONE and event_distance is zero. A missing clip or
+   a unit still in its awake countdown returns false and leaves the outputs alone. */
 bool __fastcall unit_animation_get_timing(
 	long unit_index, long mode, long set, short *event_ticks, real *event_distance, short *duration_ticks,
 	real *total_distance);

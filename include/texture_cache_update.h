@@ -1,6 +1,4 @@
-/* The texture cache's update for each frame, as an inline function. Most code calls
-   texture_cache_update_frame (src/xbox_texture_cache_update.cpp), but havok_physical_pool_get has the update
-   in place. */
+/* Each frame and each retry for borrowed memory gives the texture cache a chance to load bitmaps. */
 
 #ifndef TEXTURE_CACHE_UPDATE_H
 #define TEXTURE_CACHE_UPDATE_H
@@ -8,12 +6,21 @@
 #include "base_definitions.h"
 #include <xtl.h>
 
-extern dword g_texture_cache_next_bias_time;
+enum { k_texture_cache_bias_interval_ms = 200 };
+
+extern dword g_texture_cache_next_bias_time; /* GetTickCount deadline in milliseconds */
 extern long g_texture_cache_frame_load_count;
 
+/* Call each borrower with an update callback. Restart the walk if it returns its block. */
 void texture_cache_update_locks(void);
+
+/* Process up to five requests unless the read queue is busy. Drop each even if loading fails. */
 void texture_cache_load_predicted_bitmaps(void);
+
+/* Advance the page clock and forget recent textures when the frame number wraps. */
 void texture_cache_advance_frame(void);
+
+/* With dynamic scaling, adjust the level bias between 0 and 2 according to page use and load failures. */
 void texture_cache_update_scale(void);
 
 /* Updates the blocks that are lent out, loads predicted bitmaps and counts the frame. The first update
@@ -25,7 +32,7 @@ static inline void texture_cache_update_inlined(void)
 	texture_cache_advance_frame();
 	if (GetTickCount() > g_texture_cache_next_bias_time)
 	{
-		g_texture_cache_next_bias_time = GetTickCount() + 200;
+		g_texture_cache_next_bias_time = GetTickCount() + k_texture_cache_bias_interval_ms;
 		texture_cache_update_scale();
 	}
 	g_texture_cache_frame_load_count = 0;
