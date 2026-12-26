@@ -1,4 +1,5 @@
-/* A session gives each machine up to four player slots and reserves places for players still joining. */
+/* The host assigns players to machines, reserves open places and sends changes to the roster.
+   During a host election the peers compare which machines each candidate can reach. */
 
 #ifndef NETWORK_SESSION_MEMBERSHIP_H
 #define NETWORK_SESSION_MEMBERSHIP_H
@@ -18,12 +19,26 @@ struct s_session_id;
 void __fastcall network_session_add_player(
 	c_network_game_session *session, long member_index, const XUID *xuid, long player_index, long slot);
 
-/* An active reservation holds the player's place again after the player leaves. */
+/* Free the player slot. On the host a matching active reservation holds the place again. */
 void __fastcall network_session_remove_player(c_network_game_session *session, long player_index);
 
+/* Remove the player and advance both the roster version and its change count. */
+void __fastcall network_session_remove_player_and_update(c_network_game_session *session, long player_index);
+
+/* Expire active reservations older than their timeout in milliseconds. NONE keeps a place indefinitely. */
+void __fastcall network_session_expire_reservations(c_network_game_session *session);
+
+/* Joined players already count against the limit, so only unfilled reservations cost extra slots. */
+long __fastcall network_session_get_open_slot_count(c_network_game_session *session);
+
 /* A change of host keeps the roster but discards reservations and pending acknowledgements. Clearing the
-   saved versions makes the next membership and settings updates complete copies. */
+   saved versions forces full updates. With reset_limits, restore both limits to 16 and count the change. */
 void __fastcall network_session_reset_membership(c_network_game_session *session, bool reset_limits);
+
+/* The host matches machines by identity so that moving a member preserves its players. With no previous
+   list, the update introduces every member and player and names the leader. */
+void __stdcall network_session_build_membership_update(
+	c_network_game_session *session, const byte *current_data, const byte *previous_data, byte *update_data);
 
 /* The session keeps the reason, an e_network_session_disconnect_reason, for the session manager. */
 void __fastcall network_session_disconnect(c_network_game_session *session, long reason);
@@ -34,36 +49,6 @@ void __fastcall network_session_clear_peer(c_network_game_session *session, long
 /* A change of connection clears local player refusals and lets the next clock request go out at once. */
 void __fastcall network_session_reset_refusals_and_clock(c_network_game_session *session);
 
-/* The first proposal names this machine as host and puts it in slot zero of its own map. The local_member
-   field identifies the previous host so peers can recognize the same election. */
-long __fastcall network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map);
-
-/* The timeout is in milliseconds. A reservation with a timeout of NONE never expires. */
-void __fastcall network_session_expire_reservations(c_network_game_session *session);
-
-/* Joined players already count against the limit, so only unfilled reservations cost extra slots. */
-long __fastcall network_session_get_open_slot_count(c_network_game_session *session);
-
-long __fastcall session_peer_map_find_machine(s_session_peer_map *map, const s_session_member_identity *member);
-
-/* These two return the index of the player or machine in the summary, or NONE. The user address points to an
-   XUID. The ID of a machine is that of the party that brought it. */
-long __stdcall session_summary_find_player(s_session_summary *summary, long user_address);
-long __stdcall session_summary_find_machine(s_session_summary *summary, const s_session_id *id);
-
-bool __fastcall session_summary_has_any_player(s_session_summary *summary, const XUID *users, long user_count);
-
-/* Matchmaking uses the highest level on this machine to calculate the lowest compatible level. */
-long __fastcall session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index);
-
-long __fastcall session_summary_find_machine_group(s_session_summary *summary, const XUID *group_id);
-
-/* Each player must belong to a listed machine. Levels fit in 7 bits and ratings in 30 bits. Either value
-   can also be NONE, which the encoder represents with a clear presence bit. */
-bool __fastcall session_summary_valid(const s_session_summary *summary);
-
-void __fastcall network_session_remove_player_and_update(c_network_game_session *session, long player_index);
-
 /* A peer taking over as host starts with fresh limits and waits for every
    member with a channel to confirm the current mode. */
 void __fastcall network_session_enter_state_hosting(c_network_game_session *session);
@@ -72,10 +57,12 @@ void __fastcall network_session_enter_state_hosting(c_network_game_session *sess
    network_session_update_election. */
 void __fastcall network_session_enter_state_election(c_network_game_session *session);
 
-/* The machine and all its players must fit and be new to the summary. */
-bool __fastcall session_summary_add_machine(
-	s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count,
-	XUID *players, const long *hopper_ratings, const long *hopper_levels);
+/* Propose this machine as host, put it in slot zero of the map and return its session member index.
+   The previous_host identity and membership version identify the election. */
+long __fastcall network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map);
+
+/* Return the last map slot with this machine address, or NONE. */
+long __fastcall session_peer_map_find_machine(s_session_peer_map *map, const s_session_member_identity *member);
 
 /* An exchange between two peers adds evidence of reachability only if one is the proposed host. The result
    is true when the other peer gains a bit in the map. */
@@ -87,14 +74,32 @@ bool __fastcall session_peer_map_update_reachable(
 bool __fastcall session_peer_map_set_connected(
 	s_session_peer_map *map, const s_session_member_identity *member, bool connected);
 
+/* These two return the index of the player or machine in the summary, or NONE. The user address points to an
+   XUID. The ID of a machine is that of the party that brought it. */
+long __stdcall session_summary_find_player(s_session_summary *summary, long user_address);
+long __stdcall session_summary_find_machine(s_session_summary *summary, const s_session_id *id);
+
+bool __fastcall session_summary_has_any_player(s_session_summary *summary, const XUID *users, long user_count);
+
+/* Return the first machine with this clan ID, or NONE. */
+long __fastcall session_summary_find_machine_group(s_session_summary *summary, const XUID *group_id);
+
+/* Return the highest playlist level on this machine, or NONE if no player has one. */
+long __fastcall session_summary_get_machine_highest_value(s_session_summary *summary, long machine_index);
+
 /* For any playlist but the first, a player's level can rise to the lowest level that can match the highest
    level on the same machine. An unknown level stays unknown. */
 long __fastcall session_summary_get_player_value(
 	s_session_summary *summary, long player_index, long hopper_index);
 
-/* The host matches machines by identity so that moving a member preserves its players. With no previous
-   list, the update introduces every member and player and names the leader. */
-void __stdcall network_session_build_membership_update(
-	c_network_game_session *session, const byte *current, const byte *previous, byte *update);
+/* Each player must belong to a listed machine. Levels fit in 7 bits and ratings in 30 bits. Either value
+   can also be NONE, which the encoder represents with a clear presence bit. */
+bool __fastcall session_summary_valid(const s_session_summary *summary);
+
+/* Append a party and timestamp its arrival. Leave the summary alone if it lacks room or already lists
+   the machine or any of these players. */
+bool __fastcall session_summary_add_machine(
+	s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count,
+	XUID *players, const long *hopper_ratings, const long *hopper_levels);
 
 #endif

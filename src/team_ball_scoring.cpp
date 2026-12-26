@@ -96,7 +96,7 @@ bool oddball_get_home_position(point3f *position, long ball_index)
 // Counts kills of ball carriers and kills by ball carriers. The killer can earn both on one kill.
 // Betrayals and suicides do not count.
 // @retail 0x2bcc10
-void c_ball_possession_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long)
+void c_ball_possession_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award)
 {
 	if (player_find_unit_item_of_type(victim, _weapon_objective_ball) != NONE &&
 		!suicide_or_betrayal && killer != NONE && killer != victim)
@@ -186,7 +186,7 @@ void oddball_spawn_ball(long ball_index)
 
 // Both spawn weights use the center of the ball's bounds. The map can override each weight separately.
 // @retail 0x2bcd50
-void c_ball_possession_engine::add_spawn_influences(long unused, long list_pointer)
+void c_ball_possession_engine::add_spawn_influences(long player_index, long list_pointer)
 {
 	for (long ball_index = 0; ball_index < g_current_game->mode_setting; ball_index++)
 	{

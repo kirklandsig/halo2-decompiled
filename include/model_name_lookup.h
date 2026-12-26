@@ -7,7 +7,10 @@
 #include "base_definitions.h"
 #include "string_handles.h"
 
+/* With _string_id_none, take the first variant if there is one. */
 long model_find_variant(long model_index, string_handle name);
+
+/* Regions and permutations require a name. */
 long model_find_region(long model_index, string_handle name);
 long model_region_find_permutation(long region_index, long model_index, string_handle name);
 

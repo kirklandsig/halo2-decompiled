@@ -6,7 +6,7 @@
 struct s_network_session_membership;
 class c_network_game_session;
 
-/* Leadership here always refers to the party, even while a match is in progress. */
+/* Return true if the manager is running and this machine leads the party, even during a match. */
 bool __fastcall network_session_manager_is_leader(void);
 
 /* The returned block belongs to the session. The optional outputs give the local and host indices. */

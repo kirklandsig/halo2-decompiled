@@ -14,7 +14,7 @@ enum
 
 // Game modes can override the normal player speed.
 // @retail 0x24dd50
-real c_game_engine::get_player_speed_multiplier(long)
+real c_game_engine::get_player_speed_multiplier(long player_index)
 {
 	return 1.0f;
 }

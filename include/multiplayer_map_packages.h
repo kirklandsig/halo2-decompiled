@@ -1,35 +1,39 @@
-/* The level lists use separate pools of campaign and multiplayer handles. */
+/* The game keeps separate lists of campaign and multiplayer maps. Downloaded map packages can add
+   a multiplayer map or replace one with the same map ID. */
 
 #ifndef MULTIPLAYER_MAP_PACKAGES_H
 #define MULTIPLAYER_MAP_PACKAGES_H
 
 #include "base_definitions.h"
 
-/* the room in the two level lists */
 enum
 {
 	k_campaign_level_limit = 20,
-	k_multiplayer_level_limit = 50
+	k_multiplayer_level_limit = 50,
+	k_content_path_capacity = 0x104,
+	k_content_display_name_capacity = 0x80
 };
 
-/* A directory of downloaded content */
+/* One directory and display name from the search for downloaded content. Both include room for a terminator. */
 struct s_content_item
 {
-	char directory[0x104];
-	wchar_t display_name[0x80];
+	char directory[k_content_path_capacity];
+	wchar_t display_name[k_content_display_name_capacity];
 };
 
+/* The map loader joins the directory and map file name here before copying the path into the list. */
 struct s_level_path
 {
-	char string[0x104];
+	char string[k_content_path_capacity];
 };
 
-/* Entry 13 of g_game_subsystem_callback_table manages both pools across map loads. */
+/* Allocate both pools of level handles. They survive map changes. */
 void level_handle_tables_initialize(void);
 
 void level_handle_tables_dispose(void);
 
-/* A missing, unreadable or rejected patch makes level_load_content_maps flag a main menu error. */
+/* Read patch.lvl in the content directory. Return true if the map was installed, even if its preview
+   could not be updated. A missing or invalid package or a full list with no matching map returns false. */
 bool __stdcall level_load_map_patch(s_content_item *item);
 
 #endif

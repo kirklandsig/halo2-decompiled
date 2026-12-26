@@ -31427,3 +31427,4 @@ field	s_light_settings.unknown10[4]	shadow_filter_mode
 field	s_light_settings.unknown80[0]	external_index_3
 field	s_light_settings.unknown80[10]	external_index_2
 field	s_light_settings.unknown80[14]	projection_mode
+field	s_bink_sound_settings.unknown0000	is_initialized

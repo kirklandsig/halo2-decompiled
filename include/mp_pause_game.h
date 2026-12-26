@@ -6,8 +6,8 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* In custom games, Change Teams requires bit 6 and either bit 0 or bit 5
-   in the session settings at offset 0x48. */
+/* The pause menu reads the session's game variant. Custom games offer Change Teams when switching
+   is allowed and teams are enabled or players can play without a team. */
 struct s_mp_pause_session_view
 {
 	byte unknown00[0x48];
@@ -21,6 +21,7 @@ CHECK_SIZE(s_mp_pause_session_view, 0x4c);
 class c_ui_screen;
 struct s_screen_parameters;
 
+/* Create the screen for the requested users, queue it in their window and return it. */
 c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters);
 
 #endif

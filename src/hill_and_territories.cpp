@@ -321,7 +321,7 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 // Records kills of hill occupants and kills from inside the hill. A kill can count
 // toward both. Suicides and betrayals count toward neither.
 // @retail 0x2bda60
-void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool betrayal, long)
+void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool betrayal, long award)
 {
 	if (((s_player_datum *)(g_player_records->data +
 		(victim_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
@@ -339,7 +339,7 @@ void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bo
 
 // Starts the replicated hill state with hill zero and an empty occupant mask.
 // @retail 0x2bdb40
-void c_hill_game_engine::initialize_mode_state(long, s_stats *state_pointer)
+void c_hill_game_engine::initialize_mode_state(long state_size, s_stats *state_pointer)
 {
 	s_hill_state_update *update = (s_hill_state_update *)state_pointer;
 
@@ -349,7 +349,7 @@ void c_hill_game_engine::initialize_mode_state(long, s_stats *state_pointer)
 
 // Copies requested changes into the update and returns the changed field mask through flags.
 // @retail 0x2bdb80
-void c_hill_game_engine::build_mode_update(dword *flags, long, long update_address)
+void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long update_address)
 {
 	s_hill_state_update *update = (s_hill_state_update *)update_address;
 	long result = 0;
@@ -380,7 +380,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long, long update_addre
 
 // Applies a hill update on a client. Only a new hill index requires rebuilding the boundary.
 // @retail 0x2bdc00
-bool c_hill_game_engine::apply_mode_update(dword flags, long, long update_address)
+bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long update_address)
 {
 	s_hill_state_update *update = (s_hill_state_update *)update_address;
 	dword shared_mask = flags & k_match_update_mask;
@@ -1720,7 +1720,7 @@ void c_territories_game_engine::update()
 
 // Both hill influences use the center, each with its own radii and weight for scoring spawn points.
 // @retail 0x2bdb00
-void c_hill_game_engine::add_spawn_influences(long unused, long list_pointer)
+void c_hill_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
 	long count = g_hill_game_state->polygon.count;
 

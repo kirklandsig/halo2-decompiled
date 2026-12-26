@@ -313,7 +313,7 @@ bool ball_is_away_from_home(long ball_index)
 }
 
 // @retail 0x72c70
-void c_game_engine::on_round_state_changed(long)
+void c_game_engine::on_round_state_changed(long round_state)
 {
 }
 
@@ -341,7 +341,7 @@ void c_game_engine::on_authority_transfer()
 
 // Writes the text for a token in the message of an event and returns its length; the default knows no tokens.
 // @retail 0x241510
-long c_game_engine::get_event_token_text(long, long, long, long, long)
+long c_game_engine::get_event_token_text(long token, long token_length, long event, long destination, long remaining)
 {
 	return 0;
 }
@@ -353,19 +353,19 @@ bool c_game_engine::prepare_round()
 }
 
 // @retail 0x24dc50
-void c_game_engine::add_spawn_influences(long, long)
+void c_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
 }
 
 // A mode can extend the round here. The default keeps the original clock.
 // @retail 0x24dd40
-long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool, bool)
+long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool updates_overtime, bool allows_overtime)
 {
 	return ticks_remaining;
 }
 
 // @retail 0x24dd60
-long c_game_engine::get_objective_top_scorer(long)
+long c_game_engine::get_objective_top_scorer(long object_index)
 {
 	return NONE;
 }
@@ -378,14 +378,14 @@ bool c_game_engine::teams_are_hostile(short team, short other_team)
 
 // Gives the event to announce for a kill; the default has none.
 // @retail 0x24dd90
-long c_game_engine::get_kill_event(long, long, bool)
+long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool betrayal)
 {
 	return NONE;
 }
 
 // The default bonuses apply to every player in the variant.
 // @retail 0x24dda0
-bool c_game_engine::player_has_bonus(long, long bonus_type)
+bool c_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
 	bool result = false;
 	if (bonus_type == _player_bonus_extra_damage)
@@ -399,7 +399,7 @@ bool c_game_engine::player_has_bonus(long, long bonus_type)
 
 // Gives the engine's status message for a player; the default has none.
 // @retail 0x24de40
-long c_game_engine::get_player_status_message(long, byte *allow_override)
+long c_game_engine::get_player_status_message(long player_index, byte *allow_override)
 {
 	*allow_override = true;
 	return NONE;
@@ -407,7 +407,7 @@ long c_game_engine::get_player_status_message(long, byte *allow_override)
 
 // Sets the sent state of a player to its first values: a speed factor of 1, no last betrayer and all else 0.
 // @retail 0x24de50
-void c_game_engine::initialize_player_state(long, long, real *state)
+void c_game_engine::initialize_player_state(long player_slot, long state_size, real *state)
 {
 	memset(state, 0, sizeof(s_player_update));
 	((s_player_update *)state)->speed_scale = 1.0f;
@@ -515,7 +515,7 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 
 // Apply the fields sent by the host. An empty player slot rejects the update.
 // @retail 0x24e0e0
-bool c_game_engine::apply_player_update(short player_slot, dword mask, long, s_player_update *update)
+bool c_game_engine::apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update)
 {
 	long slot = player_slot;
 	s_player_datum *player = player_try_get(slot);

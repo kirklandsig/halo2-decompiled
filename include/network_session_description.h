@@ -1,5 +1,5 @@
-/* The host builds a 0x714-byte session description in network_session_build_browser_summary.
-   Search replies and quality of service probes carry its packed form. */
+/* A party advertises its name, map, open slots, players and scores to the session browser.
+   The host sends the same listing in search replies and quality of service probes. */
 
 #ifndef NETWORK_SESSION_DESCRIPTION_H
 #define NETWORK_SESSION_DESCRIPTION_H
@@ -9,19 +9,19 @@
 #include <stddef.h>
 #include <xtl.h>
 #include "layout_checks.h"
-
-struct s_bitstream;
+#include "network_session_records.h"
 
 enum
 {
 	k_session_description_version = 2,
 	k_session_description_maximum_build = 0xfffe,
 	k_session_description_lobby_mode_limit = 5,
-	k_session_description_name_length = 32,
-	k_session_description_maximum_players = 16,
+	k_session_description_name_length = k_session_player_name_length,
+	k_session_description_maximum_players = MAXIMUM_PLAYERS_PER_SESSION,
 	k_session_description_maximum_teams = 8,
+	k_session_description_optional_bytes = 12,
 
-	/* how many bits this description and that of a matchmaking session (s_session_description_payload) use */
+	/* Bit widths shared with the matchmaking probe reply in s_session_description_payload. */
 	k_description_version_bits = 8,
 	k_description_unlisted_bits = 2,
 	k_description_protocol_bits = 3,
@@ -38,12 +38,15 @@ enum e_session_clock_kind
 	k_session_clock_kind_count
 };
 
+struct s_bitstream;
+
 /* The user ID (XUID) with which a session's player record begins. */
 struct s_session_player_identifier
 {
-	word words[6];
+	word words[sizeof(XUID) / sizeof(word)];
 };
 
+/* The host fills the parallel player lists in display order. Only player_count entries are in use. */
 struct s_session_description
 {
 	short version;           /* always k_session_description_version */
@@ -71,7 +74,11 @@ struct s_session_description
 	long campaign_id;        /* NONE for a multiplayer game */
 	long difficulty;         /* 0 through 3, or NONE */
 	long map_id;
-	union { bool teams; byte teams_byte; };
+	union
+	{
+		bool teams;
+		byte teams_byte;
+	};
 	byte unknownb1[3];
 	long clock_kind;         /* an e_session_clock_kind */
 	long clock_seconds;
@@ -80,12 +87,12 @@ struct s_session_description
 	wchar_t player_names[k_session_description_maximum_players][k_session_description_name_length];
 	byte unknown57e[2];
 	long player_scores[k_session_description_maximum_players];
-	short player_teams[k_session_description_maximum_players];
+	short player_teams[k_session_description_maximum_players];  /* NONE for no team */
 	s_player_appearance player_appearances[k_session_description_maximum_players];
 	dword team_mask;         /* Each set bit selects a team score. */
 	long team_scores[k_session_description_maximum_teams];
-	bool optional_data_present;
-	byte optional_data[12];  /* The flag controls transmission. The host leaves both fields zero. */
+	bool optional_data_present;  /* the host leaves this clear */
+	byte optional_data[k_session_description_optional_bytes];  /* omitted when the flag is clear */
 };
 
 CHECK_SIZE(s_session_player_identifier, 12);
@@ -127,9 +134,13 @@ CHECK_OFFSET(s_session_description, optional_data_present, 0x704);
 CHECK_OFFSET(s_session_description, optional_data, 0x705);
 CHECK_OFFSET(s_session_description, teams_byte, 0xb0);
 
-/* Checks the ranges of the settings, slot counts and roster size. */
+/* Check settings and roster size. Each slot count has its own limit, with no check on their sum. */
 bool session_description_valid(const s_session_description *description);
-bool __stdcall session_description_decode(s_bitstream *stream, void *description);
+
+/* Unpack a listing. Reject bad roster counts, stream overflow or settings outside the accepted ranges. */
+bool __stdcall session_description_decode(s_bitstream *stream, void *session);
+
+/* Read size bytes from a probe reply. A missing or empty buffer returns false. */
 bool session_description_decode_buffer(long size, const byte *data, void *description);
 
 #endif

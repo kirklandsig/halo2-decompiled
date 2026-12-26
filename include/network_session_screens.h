@@ -1,4 +1,5 @@
-/* The squad browser lets players host a game or join a squad. */
+/* Players find squads over System Link or enter matchmaking. The lobby shows the map, rules,
+   player list and team choices while the leader sets up the game. */
 
 #ifndef NETWORK_SESSION_SCREENS_H
 #define NETWORK_SESSION_SCREENS_H
@@ -9,14 +10,12 @@ class c_ui_screen;
 struct s_screen_parameters;
 struct s_game_variant;
 
-/* Only the leader sees Start and Settings. They regain focus when the leader is also the host, no local
-   player is choosing a team and the game is not starting. */
-void __fastcall session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen);
-
-void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);
-c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
-bool __stdcall dialog_callback_accept(long controller);
+/* Queue the requested screen in its window and return the new screen. */
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
+c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
+
+/* Accept the dialog for any controller. */
+bool __stdcall dialog_callback_accept(long controller);
 
 /* The leader's editing flag stays set until the last screen in the shared submenu window closes. */
 void __fastcall session_lobby_clear_leader_in_settings(void);
@@ -32,19 +31,26 @@ bool __fastcall session_lobby_repair_custom_game(void);
 /* The team selector always has at least one choice, even if the map or game type is missing. */
 long __fastcall session_lobby_get_maximum_teams(void);
 
-bool __fastcall session_state_text_is_pulsing(long value);
+/* Pulse the status text for map failures, invalid teams and playlist restrictions. */
+bool __fastcall session_state_text_is_pulsing(long status);
 
-/* The low bit of the variant flags enables team selection in custom games. */
+/* Return 1 for a custom game with teams enabled, otherwise 0. */
 long __fastcall session_lobby_is_team_game(s_game_variant *variant);
+
+/* While the lobby is open, only the leader sees Start and Settings. Restore focus for the local lobby
+   leader when no local player is choosing a team and the game is not starting. */
+void __fastcall session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen);
+
+void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);
 
 /* The campaign lobby shows the selected difficulty and offers results if the last game has players. */
 void __fastcall session_lobby_screen_update_campaign_info(c_ui_widget *screen);
 
-/* Bitmap 2 shows the campaign or multiplayer map. Matchmaking clears it while the lobby waits. */
+/* Show the selected map preview. Clear it while the lobby waits in matchmaking. */
 void __fastcall session_lobby_screen_update_map_image(c_ui_widget *screen);
 
-/* A local player's pending team choice overrides the party's team and adds a team name to the row. The
-   lobby hides all unused slots, including their voice icons. */
+/* Show count players in list order. Match their indices against local_list to show pending team choices.
+   Hide unused rows and their voice icons. */
 void __fastcall session_lobby_screen_update_player_list(
 	c_session_lobby_screen *screen, long lobby_mode, s_game_variant *variant, long *players,
 	long *local_list, long count);

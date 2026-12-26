@@ -10,20 +10,24 @@ struct s_network_observer;
 struct s_estimate_configuration;
 struct s_qos_result;
 
-/* Bandwidth estimates, session latency and connection quality use the same trimmed mean. */
+/* Drop the configured fraction from each end and return the integer mean. Supply at most 128 samples
+   and leave at least one after trimming. */
 long __fastcall samples_trimmed_mean(const long *samples, long count);
 
-/* Online logon enables the estimate. */
+/* Keep the observer and settings, clear the samples and return true. Online logon enables estimation. */
 bool __fastcall bandwidth_estimate_initialize(
 	s_network_observer *observer, s_estimate_configuration *configuration);
 
-/* A quality probe to another machine has measured how fast this one can send. */
+/* Save the upstream rate in bits per second and recalculate the player limit. Replace the oldest probe
+   when the history fills. */
 void __stdcall bandwidth_estimate_add_probe_result(const s_qos_result *result);
 
 /* Measurement runs only while this machine hosts a distributed game. */
 void __fastcall bandwidth_estimate_update(void);
 
-/* The estimate starts at the lower of the average peak and the average smoothed rate less a reserve. */
+/* Start with the lower of the average peak upload rate and the average smoothed rate less a reserve.
+   Probes can supply a missing estimate or raise it in steps. The rate sets the player limit. Without
+   an estimate, allow a full session. */
 void __fastcall bandwidth_estimate_recalculate(void);
 
 #endif

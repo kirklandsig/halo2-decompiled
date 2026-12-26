@@ -36,7 +36,8 @@ static __forceinline bool session_member_score_order(const s_session_member *fir
 // The member with more bits set in its reachability mask wins. Ties favor fewer local players.
 // The bandwidth and latency score matters only when both counts match.
 // @retail 0x619b0
-bool network_session_member_is_better_host(const s_session_member *members,
+bool network_session_member_is_better_host(
+	const s_session_member *members,
 	long first_index, long second_index, long member_count)
 {
 	const s_session_member *first = &members[first_index];
