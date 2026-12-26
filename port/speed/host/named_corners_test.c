@@ -278,7 +278,7 @@ static int test_same_triangles(struct test_draw const *d, struct port_triangle *
 }
 
 /* Checks that port_named_inside leaves the same triangles in the same order
-   as the device after removing those past a side of the rectangle.
+   as the device after removing those more than a pixel past a side of the rectangle.
    It removes them from NAMED's corner list in place. */
 static int test_same_inside(struct test_draw const *d, struct port_triangle const *now,
 	struct port_named_triangles const *named, unsigned past)

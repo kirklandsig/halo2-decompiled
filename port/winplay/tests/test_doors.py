@@ -150,8 +150,8 @@ def level_stay():
 @check
 def level_door_hunt():
     """Checks that the unit goes after an enemy holding a door open and returns to the volume to pass the script's wait.
-    It waits DOOR_HUNT_AFTER seconds in the box before going after the enemy. With nobody in the door's reach or the
-    fight off, the unit stands."""
+    It waits at least DOOR_HUNT_AFTER seconds in the box before going after the enemy. With nobody in the door's
+    reach or the fight off, the unit stands."""
     class ShutWorld(SquadWorld):
         """Volume 9's wait passes once the unit is in its box and the enemy at the door is gone."""
         def read(self):
@@ -224,8 +224,8 @@ def level_door_holders():
 
 @check
 def level_leave_door():
-    """Checks that the player's unit moves farther into the volume to let a door it holds open shut and pass the wait.
-    The walk ends just inside the volume, within the door's reach. Without the rule the unit stands there."""
+    """Checks that the player's unit moves farther into the volume to get out of the door's reach and pass the wait.
+    The initial walk ends just inside the volume, within the door's reach. Without the rule the unit stands there."""
     door = [3.0, 0.4, 1.3]
 
     class OwnWorld(FireWorld):

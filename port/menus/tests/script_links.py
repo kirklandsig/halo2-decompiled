@@ -113,9 +113,9 @@ def new_leader_starts(leader, others, handed):
 
 
 def third_leaves_before_the_leader(third, leader, quits):
-    """Checks that the third copy leaves the session before the leader presses B on the post-game statistics.
-    After the quit at QUITS, the third copy sets its handicap and the leader ends the game.
-    Returns the times of the game's end and the leader's B in seconds from the level's start."""
+    """Checks that the scripts schedule the third copy's leave request before the leader's B on the post-game statistics.
+    After the quit at QUITS, the scripts schedule the third copy's handicap choice and the leader's request to end
+    the game. Returns the times of the leader's end request and B in seconds from the level's start."""
     handicap = in_game_seconds(third, 0x2d, "a-button")
     ends = in_game_seconds(leader, 0x7, "a-button", "ends the game")
     assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
@@ -500,8 +500,8 @@ def a_new_hosts_second_game_keeps_its_order():
 @check
 def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     """Checks the scripts in which a guest joins or the leader changes the game type between games in the same lobby.
-    The timing allows for startup map copies, a late level start and the finish countdown. Each copy opens change teams
-    only in the second game to show that the new variant allows it."""
+    The timing allows for startup map copies, a late level start and the finish countdown. In the scripts that change
+    the game type, each copy opens change teams only in the second game to show that the new variant allows it."""
     paths = scripts_by_name()
     source = read_file(os.path.join(ROOT, "src", "network_session_screens.cpp"))
     m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)

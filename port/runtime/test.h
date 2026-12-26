@@ -1,8 +1,8 @@
 /* port/runtime/test.h: the checks and helpers shared by the runtime's test programs. The tests
-   are compiled the way the game's objects are (Microsoft ABI, the platform
+   that use this header are compiled the way the game's objects are (Microsoft ABI, the platform
    layer's <xtl.h>), so the game's calls go through its own declarations
    and symbols. Each check prints one line, "PASS <call> <what>" or
-   "FAIL <call> <what> (line <number>)", which port/runtime/test.py counts per call. */
+   "FAIL <call> <what> (line <number>)", which port/runtime/test.py uses to report passing and failing calls. */
 #ifndef PORT_RUNTIME_TEST_H
 #define PORT_RUNTIME_TEST_H
 

@@ -5,8 +5,9 @@
 #include <math.h>
 
 /* Sets the gains and filter step in BANDS for the low and high frequencies.
-   When the highs are quieter, the low-pass brings them to HIGH at HZ.
-   Otherwise HIGH is the level well above HZ. */
+   When HIGH is below 0.9999 times LOW, the low-pass brings the level at HZ
+   to HIGH or 0.001 times LOW, whichever is greater.
+   Otherwise the level well above HZ is HIGH, or LOW when the gains are nearly equal. */
 void sound_bands_set(struct sound_bands *bands, double low, double high, double hz)
 {
     static const double open_step = 7. / 8;

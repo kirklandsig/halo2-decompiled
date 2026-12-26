@@ -194,7 +194,7 @@ static void speed_copy_maps(void)
 
 /* Appends each thread's name, processor time and wait for a processor to ROWS.
    Each row gives milliseconds, thread id, user ticks, system ticks, name and
-   milliseconds spent ready to run (-1 where the scheduler keeps no count). */
+   milliseconds spent ready to run (-1 if the scheduler's count cannot be read). */
 static void speed_threads(FILE *rows)
 {
 	DIR *dir = opendir("/proc/self/task");
@@ -348,7 +348,7 @@ __attribute__((destructor)) static void speed_end(void)
 		speed_drain();
 }
 
-/* Writes the last samples and ends the process with the game's exit status.
+/* Tries to write the last samples if sampling is on and ends the process with the game's exit status.
    The game calls _exit from an exit-time function (port/link/start.cpp) before
    any destructor or exit-time function the constructor below could register. */
 void _exit(int status)

@@ -52,7 +52,7 @@ static void port_check_block(void *object, long size, long tag, char const *what
 	port_check(words[3] == 1, "and is held once");
 }
 
-/* Constructs and installs the test allocator explicitly because this build skips global constructors. */
+/* Constructs and installs the test allocator explicitly. */
 static void port_make_memory(void)
 {
 	static long room[sizeof(c_port_memory) / sizeof(long)];

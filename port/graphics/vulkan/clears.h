@@ -20,7 +20,7 @@ static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD
 	}
 }
 
-/* Prepares the target's image for a clear and starts recording commands. Returns NULL on failure.
+/* Prepares the target's image for a clear and starts recording commands if needed. Returns NULL on failure.
    When whole is set, the clear writes every part of each pixel. If it covers the entire image,
    the upload from memory or the carry buffer can be skipped unless the check needs a shadow copy. */
 static struct port_vulkan_image *port_vk_clear_image(struct port_target const *target, DWORD x, DWORD y, DWORD width,

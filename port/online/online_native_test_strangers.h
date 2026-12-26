@@ -24,8 +24,8 @@ static bool send_forged(DWORD source, unsigned port, int kind, const XNADDR *sen
 }
 
 /* Checks that a departing copy's close message reaches the peer after the session
-   key is released and that the old route then expires. The observer sends the
-   message a frame after network_session_close releases the key. */
+   key is released and that the old route then expires. The observer can send the
+   message after network_session_close releases the key. */
 static void last_word(void)
 {
 	unsigned base = 0, far_base = 0;

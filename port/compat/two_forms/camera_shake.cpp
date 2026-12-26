@@ -1,5 +1,5 @@
 // Tests the camera shake that camera_effects_apply_motion produces and how far it advances the random seed.
-// The angles share one random draw and the offsets share another.
+// With GAME_BUILD on, the angles share one random draw and the offsets share another.
 // @part a differ: the camera shake
 
 #include "../../../src/camera_effects.cpp"

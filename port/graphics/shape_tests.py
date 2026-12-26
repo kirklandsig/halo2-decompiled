@@ -414,8 +414,8 @@ def check_own_made(got, check):
 
 
 def check_own_again(got, check):
-    """Check which pipelines the device releases and rebuilds when the game's passes are drawn again after a level loads.
-    The "again" columns count the level's passes, unused pipelines released before the first draws, used ones released
+    """Checks how many pipelines the device releases and rebuilds when the game's passes are drawn again after a level loads.
+    The "again" columns count passes used in levels, unused pipelines released before the first draws, used ones released
     afterward, and pipelines made at the second and third draws. The third draws must make none."""
     # ("late" has them from the list "seed" left, which fills its room: those go before the first draws)
     for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES), ("late", OWN_PASSES)):

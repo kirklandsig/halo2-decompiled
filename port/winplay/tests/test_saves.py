@@ -95,8 +95,9 @@ def saves_copied():
 
 @check
 def level_from_save():
-    """Checks when --saves-from starts playing the saved level. Play begins immediately if the trigger volume count
-    matches the way file's, or after RESUME_OTHER seconds if it differs. The menus alone never start play."""
+    """Checks how early --saves-from starts playing the saved level. Play begins no earlier than the level's
+    arrival if the trigger volume count matches the way file's, or RESUME_OTHER seconds later if it differs.
+    The menus alone never start play."""
     for resume, begins in ((30, 60.0), (31, 60.0 + view.RESUME_OTHER)):
         w, a, _ = save_run(at=(), resume=resume, menu=60.0)
         first = a.level.hops[0]["read at"]

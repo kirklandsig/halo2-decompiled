@@ -737,8 +737,8 @@ class FrameTest:
                   "%d draws compared with their triangles written out, none different" % (*plain[:3], checked[3]), counts)
 
     def texture_bytes(self, counts):
-        """Check that Vulkan creates and fills byte images only with the texture bytes setting on.
-        The plain run must create float images, and neither run may fail to stage bytes."""
+        """Checks that Vulkan creates and fills byte images only with the texture bytes setting on.
+        The plain run must create float images, and neither run may fall back to float images after staging fails."""
         floats, made = counts.get("vulkan"), counts.get(BYTES_MODE)
         self.told(made and floats and made[2] >= made[0] > 0 and made[3] == 0 and floats[1] > 0 and
                   floats[0] == floats[2] == floats[3] == 0, "textures' images of bytes",

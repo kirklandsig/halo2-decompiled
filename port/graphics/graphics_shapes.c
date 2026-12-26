@@ -104,7 +104,7 @@ static int port_shapes_put_head(FILE *file)
 }
 
 /* Checks whether the file looks like an interrupted first write and can be replaced.
-   The whole file must be empty, a matching partial header or all zeros. */
+   The whole file must be empty, all zeros or at most one header long with the available name bytes correct. */
 static int port_shapes_begun(FILE *file)
 {
 	static char const name[] = PORT_SHAPES_NAME;
@@ -309,7 +309,7 @@ void const *port_shapes_at(int i)
 	return i >= 0 && i < port_shapes_count ? port_shapes_records + (size_t)i * port_shapes_size : NULL;
 }
 
-/* Appends a shape record the first time this run uses it. The caller supplies each record once.
+/* Appends a shape record for this run. The caller handles duplicate records.
    Nothing is added with no open list or after a failed write. */
 void port_shapes_add(void const *record)
 {

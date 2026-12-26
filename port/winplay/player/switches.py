@@ -86,7 +86,7 @@ class Switches:
         return got
 
     def press_step(self, view, pad, now, second, r):
-        """Tries to operate unpressed switches beside places the unit has passed.
+        """Tries to operate unpressed switches beside places earlier than the current place on the way.
         Returns True while working a switch and False to resume walking, possibly back to a missed switch."""
         k, u = self.kept, r["unit centre"]
         for j, at in sorted((k.get("presses") or {}).items()):

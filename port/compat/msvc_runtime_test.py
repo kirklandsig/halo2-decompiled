@@ -14,8 +14,8 @@ Compare random numbers printed by print_test.c with print_model.py for floats
 and the Linux C library for integers.
 
 Windows builds need lld-link and 32-bit Windows DLLs. The default DLLs are Wine's.
-Running under Wine requires an existing, up-to-date prefix. Without one the driver
-only links the Windows programs. Build files and logs go in build/port/msvc-runtime/.
+Running under Wine requires an existing prefix that is up to date or has updates disabled.
+Otherwise the driver only links the Windows programs. Build files and logs go in build/port/msvc-runtime/.
 The exit status is 0 if no check or build step fails."""
 
 import argparse

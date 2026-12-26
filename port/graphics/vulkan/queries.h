@@ -170,7 +170,7 @@ static void port_vk_queries_read_to(uint64_t end)
 	}
 }
 
-/* Reads all outstanding queries into their visibility tests once the card has finished everything. */
+/* Tries to read all outstanding queries into their visibility tests once the card has finished everything. */
 static void port_vk_queries_read(void)
 {
 	port_vk_queries_read_to(port_vk_query_used);

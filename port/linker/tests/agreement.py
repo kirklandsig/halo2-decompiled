@@ -406,8 +406,9 @@ REACH_EXPECTED = {
 
 
 def check_reach(link, compile_cmd, out, compiler):
-    """Checks that port/link/reach.py reports reads and writes past the ends of variables and the calls that lead there.
-    Also checks that after_global distinguishes neighbors at their original offsets from those the link moved."""
+    """Checks that after_global distinguishes neighbors at their original offsets from those the link moved.
+    With clang, also checks that port/link/reach.py reports reads and writes past the ends of variables
+    and the calls that lead there."""
     bad = []
     # g_401000 occupies four bytes. The global at +8 has its original offset in the game. The one at +12 does not.
     image = [(0x1000, 4, "?g_401000@@3JA"), (0x1008, 4, "?g_401008@@3JA"), (0x100c, 4, "?g_402000@@3JA")]

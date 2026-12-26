@@ -4,9 +4,10 @@
 
    The file: what is written comes back whole, for the same card and driver
    alone. With any of its bytes turned, cut off at any length or a byte too
-   long it gives nothing and is gone. Bytes that are not a driver's, or are too
-   many, are not written, and the old file stays when a new one cannot be
-   written. With the setting at 0 nothing is read, written or deleted.
+   long it gives nothing and is gone. Bytes with an invalid driver header,
+   too few bytes or too many are not written, and the old file stays when
+   a new one cannot be written. With the setting at 0 nothing is read,
+   written or deleted.
 
    The folder: the driver is told of it only where the port's own folder is
    there and the player has set nothing about the driver's store; and threads

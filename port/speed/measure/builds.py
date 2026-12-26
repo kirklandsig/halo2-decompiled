@@ -62,8 +62,8 @@ def llvm_tool(name):
 
 
 def build_quiet_card_windows(folder):
-    """Build the Vulkan stand-in as vulkan-1.dll in FOLDER beside the Windows executable.
-    Generate import libraries from the DLL and function names in QUIET_WINDOWS_CALLS."""
+    """Builds the Vulkan stand-in as vulkan-1.dll in FOLDER.
+    Generates import libraries from the DLL and function names in QUIET_WINDOWS_CALLS."""
     folder, work = os.path.abspath(folder), os.path.join(folder, "quiet")
     os.makedirs(work, exist_ok=True)
     libraries, card = [], os.path.join(work, "card.obj")

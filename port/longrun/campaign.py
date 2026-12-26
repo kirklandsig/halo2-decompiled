@@ -50,7 +50,7 @@ class Leave:
         self.at, self.send, self.note, self.began, self.out = at, send, note, None, None
 
     def hold(self, seconds, state, lines, pid):
-        """Takes over from the level driver to save and leave the campaign, then closes the game from the menu.
+        """Takes over from the level driver to request a save and exit, then signals the game to close outside the campaign.
         Returns True from AT on unless AT is zero. LINES are the driver's presses to select and confirm the exit."""
         if not self.at or seconds < self.at:
             return False

@@ -196,7 +196,7 @@ def tutorial_two_volumes():
 
 @check
 def tutorial_after_the_device():
-    """Checks that the player waits for the device to lower, then follows the rest of the route with full pushes
+    """Checks that the script allows time for the device to lower, then uses full pushes for the rest of the route
     and ends with the stick centered."""
     t = Tutorial()
     rest = t.next_level[4:]

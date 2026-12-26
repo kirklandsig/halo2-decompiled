@@ -71,8 +71,8 @@ class Hunts:
         return parts is not None and volume_inside(u, *parts)[0]
 
     def hunt_step(self, view, pad, now, second, r):
-        """Takes a step toward an enemy or asks the planner for a way to one.
-        Returns True if the unit takes a step or the planner needs more time.
+        """Asks the unit to step toward an enemy or asks the planner for a way to one.
+        Returns True if it sends a walking push, requests a plan or waits for an answer or a retry.
         A plan ready to walk is left in self.kept for the caller's next pass."""
         h, u = self.hunt, r.get("unit centre")
         if self.flight_waited() or h is None or not self.fight_on or self.vital is None or u is None or \

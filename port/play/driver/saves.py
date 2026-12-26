@@ -24,8 +24,9 @@ class Saves:
 
     def save_asked_for(self, seconds, tick, pos, goal):
         """Starts a save requested by save-now or due at the second named by save_by. True when begun.
-        The file waits for a recent checkpoint unless it says "at once", and through the scene that puts the unit
-        into a flying vehicle, where the pause does not open. Starting the requested save removes the file."""
+        The file waits for a recent checkpoint unless it says "at once", with tick zero as the default checkpoint.
+        It waits through the scene that puts the unit into a flying vehicle, where the pause does not open.
+        The driver removes the file before starting the requested save."""
         s = self.s
         ask = os.path.join(self.folder, "save-now") if self.folder and goal != "scene7" else None
         if ask and os.path.exists(ask):

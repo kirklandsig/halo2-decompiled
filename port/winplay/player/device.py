@@ -181,7 +181,8 @@ class DeviceAnswer(Pushes):
 
     def note_groups(self, r):
         """Tracks the control's group and the group read through its "position group" handle.
-        Records when the control first becomes usable and when its group first reads as set."""
+        When the position group watches and game memory are available, records when the control first
+        reads as usable and when its group first reads as set."""
         value = r["group"]
         self.first_group = value if self.first_group is None else self.first_group
         self.highest = value if self.highest is None else max(self.highest, value)

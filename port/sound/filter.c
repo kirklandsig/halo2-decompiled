@@ -78,8 +78,8 @@ static double evaluate(struct sound_biquad *s, double x)
 }
 
 /* Configures filter F from D and returns whether the samples need filtering.
-   A low-pass at its highest cutoff without resonance keeps its channels
-   but needs no stage. */
+   A low-pass alone at its highest cutoff without resonance on both channels
+   keeps its channel count but needs no stage. */
 static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
 {
     int combined = d->dwMode == DSFILTER_MODE_MULTI && channels == 1;

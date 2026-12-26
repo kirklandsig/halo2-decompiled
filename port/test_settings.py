@@ -63,7 +63,8 @@ def without(environment=None, keep=()):
 def fresh(windows=False, **settings):
     """Returns an environment for one program with the test's root and
     the supplied settings in place of the caller's port settings.
-    With windows=True, prefixes the root with Wine's Z: drive."""
+    With windows=True, prefixes the test's root with Wine's Z: drive.
+    A supplied root overrides the result."""
     root = ("Z:" if windows else "") + os.environ[ROOT_SETTING]
     return dict(dict(without(), **{ROOT_SETTING: root}), **settings)
 
@@ -108,7 +109,7 @@ def _inside(path, folder):
 
 
 def program(words, folder=None):
-    """Returns the program under BUILD that the command starts, or None.
+    """Returns the first file under BUILD that it recognizes as a program among the words it checks, or None.
     Resolves paths relative to folder or the current directory and looks
     past the first word only if its file name begins with an entry in STARTERS."""
     words = [words] if isinstance(words, (str, bytes, os.PathLike)) else list(words)

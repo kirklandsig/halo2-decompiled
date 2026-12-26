@@ -265,8 +265,8 @@ void port_app_callback(void (*call)(void *), void *argument)
 }
 
 /* Leaves the current worker or callback if the game is finishing.
-   The host outlives the game, so short waits let sleeping workers check for shutdown
-   after file, frame and sound output finishes. Either wait can leave without returning. */
+   The host outlives the game, so short waits let sleeping workers check for shutdown.
+   Either wait can leave without returning. */
 static void leave_if_finishing(void)
 {
 	if (port_app_finishing())

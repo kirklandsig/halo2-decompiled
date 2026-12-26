@@ -124,7 +124,8 @@ static char const *pattern_of(DWORD number, DWORD rows[32])
 
 static DWORD colors[2][HEIGHT][WIDTH], depths[2][HEIGHT][WIDTH];
 
-/* Draws and presents the scene, saves color and depth in slot `way` and returns the visibility count.
+/* Draws the scene, saves color and depth in slot `way`, presents the scene and returns the visibility count
+   or 0xffffffff if the visibility test fails.
    The first slot holds the scene without stipple and the second holds it with stipple. */
 static UINT drawn(DWORD number, int way, D3DSurface *depth)
 {

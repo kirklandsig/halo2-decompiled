@@ -85,7 +85,7 @@ struct port_mix
 
 /* Finds or adds a value and returns its index shifted left one bit.
    The low bit of a reference means negation. Constants carry their own sign.
-   A full table sets m->failed and gives 0, also a valid reference. */
+   If a new value does not fit, it sets m->failed and returns 0, also a valid reference. */
 static int port_mix_value_of(struct port_mix *m, int op, int a, int b, int c, float number, float low, float high)
 {
 	struct port_mix_value *v;
@@ -731,7 +731,8 @@ static struct port_mix_do port_mix_lists[PORT_PLAN_POOL + 1][PORT_MIX_DO_MOST];
 /* ---- the program as machine code ---- */
 
 /* Emits an AVX or SSE instruction's prefix and opcode. AVX encodes the first source
-   register in the prefix (-1 if absent). With twice, SSE uses the destination as its first source.
+   register in the prefix when present. The caller passes -1 when it is absent.
+   With twice, SSE operations with two sources use the destination as their first source.
    port_mix_place encodes the other operand relative to ecx for constants or eax for the span, or as a register. */
 static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int first)
 {

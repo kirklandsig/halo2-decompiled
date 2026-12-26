@@ -289,8 +289,8 @@ static unsigned long made_at_draws(void)
 }
 
 /* Draws every pass in a cell of its own and returns the total number of
-   pipelines made at these draws. For each pass it records the cell's
-   checksum in sums and the number of pipelines made at its draw in made. */
+   attempts to make pipelines at these draws. For each pass it records the cell's
+   checksum in sums and the number of attempts at its draw in made. */
 static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 {
 	enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN };

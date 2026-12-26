@@ -1,6 +1,6 @@
-/* Counts each function's calls per picture on the main loop thread for update_rate_test.py.
-   Groups pictures by game type and update count, varying the display rate during play to vary that count.
-   The hooks use only integer registers because they run inside game functions. */
+/* Counts each function's calls per picture on the main loop thread for update_rate_test.py. Groups pictures by game
+   type and update count, varying the game's assumed display rate during play to vary that count. The hooks use only
+   integer registers because they run inside game functions. */
 
 #define _DEFAULT_SOURCE
 #include <limits.h>

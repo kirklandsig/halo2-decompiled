@@ -76,7 +76,7 @@ def drawn_for(raw, at, code):
 def find_records(probe, records, seconds):
     """Scans the game's stacks for marker RECORDS drawn for the probe's player for up to SECONDS of real time.
     Returns ({record index: address}, scan count). Markers exist briefly, and local players reuse the same
-    stack space. Once a match identifies the drawing thread, only its stack is scanned."""
+    stack space. Once a match identifies the drawing thread, later scans check only its stack."""
     found, count, end = {}, 0, time.time() + seconds
     while time.time() < end and len(found) < len(records):
         count += 1

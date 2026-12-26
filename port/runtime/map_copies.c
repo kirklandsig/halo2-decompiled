@@ -102,7 +102,7 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 	return good;
 }
 
-/* Invalidates copies whose headers differ from their source maps' headers.
+/* Invalidates copies whose headers differ from their source maps' headers apart from the path and time of last use.
    A player can replace a map at the same path with one in another language.
    Keeps the copy if either header cannot be read. */
 static void port_copies_compare(void)
@@ -354,7 +354,7 @@ static void port_flusher_finish(struct port_file *file)
 
 /* Waits for this file's background flush with port_flusher_lock held.
    The deadline is ms milliseconds away, with zero meaning no deadline.
-   Returns 1 if the game needs the file thread, 0 on completion or timeout. */
+   Returns 1 if the game thread has been polling long enough, 0 on completion or timeout. */
 static int port_flusher_wait(struct port_file *file, int ms)
 {
 	const int64_t end = port_monotonic_ms() + ms;

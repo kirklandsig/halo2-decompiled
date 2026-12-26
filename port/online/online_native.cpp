@@ -57,8 +57,10 @@ int __stdcall XNetCleanup(void)
 }
 
 /* Reports the link as active when the port has a host address and the
-   game's ports are available. Polled every frame, it also reads waiting
-   QoS probes, answers and hellos and sends this copy's hello when due. */
+   game's ports are available. The first poll after a bind failure on a
+   configured base still reports the link as active if it has an address.
+   Polled every frame, it also reads waiting QoS probes, answers and hellos
+   and sends this copy's hello when due. */
 DWORD __stdcall XNetGetEthernetLinkStatus(void)
 {
 	port_read_anew();

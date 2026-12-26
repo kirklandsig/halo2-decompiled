@@ -278,8 +278,8 @@ def team_offsets_in_the_consoles_layout():
 @check
 def team_bits_from_the_source():
     """Checks the runner's team bits against the game's variant flags, pause menu, settings and defaults.
-    The pause menu allows a switch when the variant permits switching and either enables teams or allows no team.
-    Also checks the length of the finish countdown."""
+    In a custom game the pause menu allows a switch when the variant permits switching and either enables teams
+    or allows no team. Also checks the length of the finish countdown."""
     header = read_file(os.path.join(ROOT, "include", "game_variant_validation.h"))
     view = header[header.index("dword rule_flags;", header.index("struct s_game_variant\n")):]
     view = view[:view.index("};")]

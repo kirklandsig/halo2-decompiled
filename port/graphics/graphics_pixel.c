@@ -948,8 +948,8 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 }
 
 /* Calculates a triangle's level of detail one stage at a time, using
-   the logarithm of the texture coordinate change. Stages that work out
-   their level at each pixel get zero here. */
+   the logarithm of the texture coordinate change. Cube map and
+   dot-product lookups get zero here. */
 static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {

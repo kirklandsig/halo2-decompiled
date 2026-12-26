@@ -228,8 +228,8 @@ static VkBuffer buffer_of(VkDeviceSize size, VkFlags uses)
 }
 
 /* Creates a buffer and binds it to memory of its own. For a copy destination it prefers cached memory
-   that meets the other requirements. The stand-in reports slow reads from uncached memory when cached
-   memory is available. */
+   that meets the other requirements. The stand-in reports an uncached copy destination when its memory
+   is mapped and cached, coherent memory visible to the host is available. */
 static VkBuffer whole_buffer(VkFlags uses, VkFlags with, VkFlags without, VkDeviceMemory *memory)
 {
 	VkBuffer const buffer = buffer_of(BYTES, uses);

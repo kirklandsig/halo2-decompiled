@@ -32,9 +32,9 @@ class Plans:
         self.plan_tries = {}                        # the tries counted against a wait or an enemy, including those forfeited
 
     def stale(self, key, place, r):
-        """Whether the unit has moved too far from PLACE to use the planner's answer for KEY.
-        The tolerance is halved near edges. The answer counts as current on a moving deck or after
-        PLAN_STALES consecutive discards for this key."""
+        """Checks whether the unit has moved too far from PLACE to use the planner's answer for KEY.
+        The tolerance is halved when the way file's "edges" rule applies. The answer counts as current
+        while the deck is active or after PLAN_STALES consecutive discards for this key."""
         u, n = r.get("unit centre"), self.plan_stale.get(key, 0)
         if u is None or place is None or self.deck is not None or n >= PLAN_STALES or \
                 flat(u, place) <= (PLAN_LEFT / 2.0 if self.by_edges() else PLAN_LEFT):

@@ -108,8 +108,8 @@ static int port_file_put(char const *path, void const *bytes, size_t count, char
 	return 0;
 }
 
-/* Writes the window's packed rows to a BMP file. They have already gone through
-   the gamma ramp, so it passes frame 0 to port_frame_picture to leave their colors alone. */
+/* Writes the window's packed rows to a BMP file. The window's gamma processing
+   comes first, so it passes frame 0 to port_frame_picture to leave their colors alone. */
 static int port_frame_write(char const *path, unsigned char const *pixels, DWORD width, DWORD height)
 {
 	struct port_frame_job job;
@@ -317,7 +317,7 @@ static void port_frame_queued_compare(struct port_target const *target)
 		port_graphics_note("graphics: a frame for the file copied in the queue differs from the memory after a wait");
 }
 
-/* Finishes the queued frame copy and hands the picture to the writer.
+/* Waits for the queued frame copy and hands the picture to the writer.
    graphics_present.c also calls it after a run of skipped presents. */
 void port_frame_queued_hand(void)
 {

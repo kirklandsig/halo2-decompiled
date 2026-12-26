@@ -444,8 +444,8 @@ static void check_own_seat(long own, long own_seat)
 }
 
 /* Reports which players sat in vehicles and checks that this copy's player
-   got a seat if it had a try that counts. Runs after the first cycle's tries
-   are over */
+   got a seat if it had a try that counts. Runs after a test of more than
+   33 seconds with the varied actions */
 static void check_seats(long own, bool hosting)
 {
 	long own_seat = 0;

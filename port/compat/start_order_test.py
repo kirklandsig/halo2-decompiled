@@ -118,7 +118,8 @@ class Program:
 
     def differ(self, one, other):
         """Returns the names of variables whose bytes differ between two runs.
-        Assigns each changed byte to the last variable starting at or below its address."""
+        Assigns each changed byte to the last variable starting at or below its address,
+        or to the first variable if none starts that low."""
         names = set()
         for (start, a), (_, b) in zip(one, other):
             for i in range(0, len(a), 4096):

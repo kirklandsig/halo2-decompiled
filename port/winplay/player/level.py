@@ -580,7 +580,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.back_at = second
 
     def forget_moment(self, gt):
-        """Resets each part of the player when the level goes back to game time GT.
+        """Resets the parts of the player that define anew when the level goes back to game time GT.
         Forgets the waits passed or left alone but keeps the volumes passed and structures left by GT."""
         self.drop_wait()
         for part in PARTS:

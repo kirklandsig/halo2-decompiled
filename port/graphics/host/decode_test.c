@@ -7,7 +7,8 @@
    of two among them. A byte divided by its channel's steps has to be the value, bit
    for bit; a format with no such bytes must say so and write nothing. The two images
    made for the card, texel by texel and in groups of four, must hold these texels.
-   The counts follow on a line of their own, with the time a texel took each way. */
+   The counts follow on a line of their own, with each method's total time for all
+   formats divided by the number of texels in formats that have such bytes. */
 
 #define _GNU_SOURCE
 #include <stdint.h>

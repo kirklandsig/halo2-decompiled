@@ -718,7 +718,7 @@ static void port_complain_of(int number, const char *name, const char *words)
 	free(text.data);
 }
 
-/* Reports the allowed values and the default when a setting has an invalid value. */
+/* Prepares a report of the allowed values and the default when a setting has an invalid value. */
 static void port_complain_of_value(int number, const char *name, const struct port_setting_row *row,
 	const struct port_text *value)
 {

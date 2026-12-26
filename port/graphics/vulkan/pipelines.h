@@ -398,8 +398,8 @@ void port_vulkan_pipeline_counts(unsigned long counts[5])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* Records a shape in the file when a draw first requests it, even if the draw
-   uses its open form. Counts a repeated hash as a rebuild and skips the write. */
+/* Asks to record a shape in the file when a draw first gets its pipeline or uses
+   its open form while waiting for it. Counts a previously stored hash as a rebuild and skips the write. */
 static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 {
 	static uint32_t added[PORT_VULKAN_PIPELINES];

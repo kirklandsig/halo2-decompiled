@@ -191,8 +191,9 @@ def walker(at):
 
 @check
 def driven_last_fight_far():
-    """Checks how the unit draws out a distant opponent.
-    It jumps the block on the way to the opening, waits there and moves closer if the opponent stays still."""
+    """Checks how the driver tries to draw out a distant opponent.
+    It requests a jump over the block on the way to the opening, waits at the opening and requests a move
+    closer if the opponent stays still."""
     ring, foe = last_fight.ring_place, (-35.0, 206.0, 21.0)
     d, pushes = walker(-46.0)
     look_on_floor(d, 5000, foe)

@@ -528,8 +528,9 @@ static void other_targets(void)
 	TEST_CHECK("frame", "the sixth frame is the fourth again (its buffer), byte for byte", shown_holds_expected());
 }
 
-/* Checks that locking a surface after the texture cache reclaims its memory leaves the next user's data intact.
-   When texture_cache_take_back_block reclaims the memory, XPhysicalProtect tells Vulkan to discard the image. */
+/* Checks that locking a surface after a simulated return of its memory to the texture cache leaves
+   the next user's data intact. When texture_cache_take_back_block reclaims the memory,
+   XPhysicalProtect tells Vulkan to discard the image. */
 static void memory_handed_on(void)
 {
 	DWORD const size = 640 * 480 * 4;

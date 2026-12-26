@@ -453,7 +453,8 @@ static void port_raster_drain(void)
 	port_raster_drain_until(0, PORT_WAIT_ALL);
 }
 
-/* Returns the pixels already drawn but not yet added to port_target_counts.pixels, without waiting for draws. */
+/* Returns the pixel count accumulated for completed queued draws but not yet added to port_target_counts.pixels,
+   without waiting for draws. */
 unsigned long port_raster_queued_pixels(void)
 {
 	unsigned long written;

@@ -314,7 +314,7 @@ static DWORD blended_frames(void)
 }
 
 /* Checks that blended draws give the same picture across the point where draw numbers
-   wrap around or change sign as they do when repeated after it. */
+   wrap around or reach 2^31 as they do when repeated after it. */
 static void wrap_part(void)
 {
 	DWORD across, after;
@@ -896,7 +896,7 @@ static void bias_part(void)
 /* ---- tint ---- */
 
 /* Loads and selects a vertex program that places screen_flash_draw's tint rectangle over the whole view.
-   It transforms the corners with the first four vectors sent for the view. Changing the view size
+   It transforms the corners with the first four vectors sent starting at register 81. Changing the view size
    exposes a wrong starting register or a count taken in floats instead of vectors. */
 static void use_tint_program(void)
 {

@@ -77,7 +77,8 @@ static void test_step(DWORD w[4], DWORD vector_op, DWORD scalar_op, DWORD consta
 		(scalar_mask << 16) | (output_mask << 12) | (1u << 11) | (output << 3) | (from_scalar << 2) | flags;
 }
 
-/* Runs the program each way the vertex stage supports and returns 1 if every vertex has the expected position.
+/* Tests the program on one vertex, four vertices and full blocks with generated code disabled and then enabled
+   for the blocks. Returns 1 if block execution is available and every vertex has the expected position.
    STEPS starts with a spare header word followed by COUNT instructions. Each vertex gets the same inputs. */
 static int test_known(DWORD const *steps, DWORD count, float const input[2][4], float const expected[4])
 {

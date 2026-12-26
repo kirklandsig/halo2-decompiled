@@ -18,7 +18,7 @@ LEVEL = {"name": "made up", "thousand": 90000, "friends": (), "switches": (), "g
 
 class Flyer:
     """Simulates one player who walks in the direction of the stick and flies forward in the direction of the view.
-    upon counts samples spent standing on a vehicle. climbed records that count when the player boards."""
+    upon counts samples on foot within 0.7 horizontally of a vehicle. climbed records that count when the player boards."""
 
     def __init__(self, at):
         self.at, self.yaw, self.pitch, self.stick, self.car = list(at), 0.0, 0.0, (0.0, 0.0), None

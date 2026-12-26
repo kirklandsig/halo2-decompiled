@@ -20,7 +20,7 @@ WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
 
 
 class Boarding:
-    """Chooses a vehicle for the unit, walks it to a seat, tries to get in and gets it out of unwanted seats.
+    """Chooses a vehicle for the unit, walks it to a seat and tries to get it in and out of unwanted seats.
     s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
     TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from."""
 
@@ -176,7 +176,7 @@ class Boarding:
     def not_boarded(self, tick, pos, b, v):
         """Gives up the attempt to board the vehicle and records when the unit may try again.
         The wait is shorter without a press, shortest if the vehicle is too far away.
-        After a press it waits AGAIN ticks, and after TRIES presses it refuses the vehicle."""
+        After a press it rules out the vehicle through tick + AGAIN, and after TRIES presses it refuses the vehicle."""
         s = self.s
         self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
             tick, "%.2f away" % flat(v.place, pos) if v else "gone or taken", b["walks"], b["tries"], self.where(pos)))

@@ -4,10 +4,11 @@
 
    A copy starts, runs its frames and signs in as the system link game test's do
    (system_link_game_test_run.h and the headers beside it). Here each copy
-   signs in PORT_TEST_LOCAL controllers (1 to 4) with a profile each: the
-   first before it looks for the session and the others in the lobby, where
-   their players would press START (the game's main menu takes one signed-in
-   player and no more, c_main_menu_screen::on_loaded 0x230b32). Each player has
+   signs in PORT_TEST_LOCAL controllers (1 to 4) with a profile each, except
+   in scene 4, which signs in only the first. The first signs in before the
+   copy looks for the session and the others in the lobby, where their players
+   would press START (the game's main menu takes one signed-in player and no
+   more, c_main_menu_screen::on_loaded 0x230b32). Each player has
    a gamepad that walks, jumps, shoots and throws grenades, so players die and
    come back.
 
@@ -36,10 +37,10 @@
         looks at what became of its game, leaves what is left of it, and
         joins again
 
-   With PORT_TEST_VOICE 1 the first player of every copy has the scripted
-   headset and everybody talks (full_house_test_voice.h): in the lobby each in
-   turn and then all at once, and in the map one at a time, or two with
-   four or more talkers.
+   With PORT_TEST_VOICE 1 the test expects the first player of every copy
+   to have the scripted headset. The players with headsets talk
+   (full_house_test_voice.h) in the lobby each in turn and then all at once,
+   and in the map one at a time, or two with four or more talkers.
 
    PORT_TEST_VARIANT is the kind of game, 0 (slayer) to 6. The others are
    about more than the fighting: full_house_test_objective.h says how the
@@ -51,7 +52,8 @@
 
    PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_DRIVE, PORT_TEST_HITS and
    PORT_TEST_MUTE at 1 add what full_house_test_world.h, _board.h, _drive.h,
-   _hits.h and _mute.h tell of, and the mouse settings of port/window
+   _hits.h and _mute.h tell of. Muting also requires voice and more than one
+   local player. The mouse settings of port/window
    give a copy what _mouse.h does. In every game a
    copy writes down who jumps on its screen (_jumps.h).
 
@@ -62,9 +64,9 @@
    (DIR/NAME-samples: the count, a word with bits for the players of this
    copy, three words more, then the samples: the game time, the wall clock,
    a word with bits for the players with a unit, a word unused, and 16
-   places). After the game each copy writes what its results screen shows
-   (DIR/NAME-results, a line of text for each player): the script compares
-   them.
+   places). After the game each copy still in the session writes what its
+   results screen shows (DIR/NAME-results, a line of text for each player):
+   the script compares them.
 
    Usage: full_house_test host|client DIR MAP_ID PATH (a client has the map
    too: it may lead later). The settings are the game test's PORT_TEST_MEMBERS,
@@ -585,7 +587,7 @@ long network_session_interface_get_members_status(long *progress);
 
 /* checks that the lobby says whether this machine or another lacks the map
    and that the host cannot start the countdown. With PORT_TEST_LACKS 1 the
-   last client lacks the first map, so the host moves on to the next one */
+   test expects the last client to lack the first map and advances the map list */
 static void one_lacks_the_map(long map_id, const char *map_path, bool lacks)
 {
 	if (leads())

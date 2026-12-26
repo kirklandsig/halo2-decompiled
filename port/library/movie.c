@@ -190,7 +190,8 @@ static void film_report_once(const char *name, const char *why)
         fprintf(stderr, "film: %s: %s\n", name, why);
 }
 
-/* Explains the loading screen and dark picture at startup if the first call reports a missing film. */
+/* Explains the loading screen and dark picture at startup if the first call reports a missing film
+   or unavailable decoders. */
 static void film_report_start(int missing)
 {
     static int said;
@@ -330,7 +331,8 @@ static int film_queue_samples(void *context, const int16_t *samples, unsigned fr
 }
 
 /* Decodes a sound packet and queues its samples, filling any shortfall with silence to keep later sound in sync.
-   If the declared length exceeds two seconds of sound, the previous packet's length stands in. */
+   If the declared length exceeds two seconds of sound, the previous packet's length stands in,
+   or zero for the first packet. */
 static int film_feed_packet(struct film *film, uint32_t bytes)
 {
     enum { silence_frames = 256 };
@@ -378,7 +380,8 @@ static void *film_feeder(void *given)
     return NULL;
 }
 
-/* Pauses the sound stream and starts the feeder thread to fill the queue before playback begins. */
+/* Pauses the sound stream and starts the feeder thread to fill the queue.
+   Playback can begin before the thread fills it. */
 static void film_sound_start(struct film *film)
 {
     if (!film->stream)

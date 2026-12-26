@@ -564,8 +564,8 @@ static void begin_picture(void)
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
 }
 
-/* part one checks each stage's texture read against the rule for every way the four parts can be signed.
-   It tries pairs of bytes, compressed textures and textures of whole colors. */
+/* part one checks the texture reads of stages 1 through 3 against the rule for every way the four parts
+   of stage 0's texture can be signed. It tries pairs of bytes, compressed textures and textures of whole colors. */
 static void reads_by_rule(void)
 {
 	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };

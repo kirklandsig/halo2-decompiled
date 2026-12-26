@@ -149,7 +149,8 @@ def thread_table(image):
 def thread_census(pid, table=None):
     """Reports who started each live thread when known and which fault signals it blocks.
     In threads, blocked lists signals blocked in every successful read, passing those blocked in only some.
-    what holds the thread's table flags or None. taken is the table counter or None, read the distinct positive ids read."""
+    what holds the thread's table flags or None. taken is the table counter or None.
+    read is the number of distinct positive thread IDs read from the table."""
     rows, taken = {}, None
     if table:
         try:

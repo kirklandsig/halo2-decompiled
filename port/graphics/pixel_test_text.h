@@ -319,7 +319,7 @@ static void test_cull_mode(void)
 }
 
 /* Tests the pixel program's input and output mappings, then the final combiner's choice of constants.
-   The first program inverts the input color, multiplies it by C0, then doubles the result and clamps each channel.
+   The first program inverts the RGB input, multiplies it by C0, then doubles the result and clamps each RGB channel.
    The second uses the vertex alpha to select a final combiner constant. */
 static void test_program_mappings(void)
 {

@@ -69,7 +69,7 @@ static void port_record_at_exit(void)
 		port_record_write();
 }
 
-/* Starts recording when HALO2_PORT_PUSH_RECORD names an output file.
+/* Starts recording when HALO2_PORT_PUSH_RECORD names an output file and the path fits in the recorder's buffer.
    Later push buffers share the first recording's file and counts. */
 void port_record_open(void)
 {

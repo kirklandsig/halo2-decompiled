@@ -51,9 +51,10 @@ KEEP_PLAIN_INLINE = "#undef __forceinline\n#define __forceinline inline\n"
 
 
 def keep_statement(k, mangled, demangled, q, form):
-    """Return (template text, statement) to make the compiler emit function q, or (None, reason).
-    "plain" takes its address and "typed" selects an overload. "call" uses placeholder arguments because
-    a virtual function's address can name a thunk. The generated function never runs."""
+    """Returns (template text, statement) to make the compiler emit function q, or (None, reason).
+    Except for constructors and destructors, "plain" takes its address and "typed" selects an overload.
+    "call" uses placeholder arguments because a virtual function's address can name a thunk.
+    The generated function never runs."""
     ident = q.split("::")[-1]
     scope = q.rsplit("::", 1)[0] if "::" in q else ""
     sig = split_signature(demangled)

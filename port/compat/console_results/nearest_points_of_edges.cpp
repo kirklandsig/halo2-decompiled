@@ -1,4 +1,4 @@
-// Checks the closest points on two edges of touching bodies against the console's results.
+// Checks the closest points on two line segments against the console's results.
 // Compares the endpoint flags, the x component of the offset and the squared distance.
 
 #include "../../../src/havok_segment_closest_points.cpp"

@@ -317,7 +317,8 @@ void port_pixel_note(char const *message)
 		port_graphics_note(message);
 }
 
-/* Fills the sampler's mip level table down to one texel or the end of video memory.
+/* Fills the sampler's mip level table with the available levels that fit in the table and video memory,
+   stopping at one texel or the end of a face.
    A linear texture has one level. Device textures use the device's offsets (graphics_formats.c).
    The game's map data packs levels together. Each level has the same offset within each face. */
 static void port_sampler_setup_mips(struct port_sampler *s, struct D3DPixelContainer const *texture,

@@ -152,7 +152,8 @@ struct port_progress port_status(void)
 	return progress;
 }
 
-/* Requests a pause or a resume and waits for the game to acknowledge it or stop.
+/* Requests a pause or a resume and waits for the game to acknowledge it,
+   a stop request or the end of the game.
    The game acknowledges a pause at a frame boundary. The host serializes control calls. */
 static int set_paused(int pause)
 {

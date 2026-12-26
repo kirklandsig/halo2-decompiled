@@ -138,7 +138,7 @@ static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD
 	}
 }
 
-/* Marks the carry buffer's bytes [start, end) as busy until the command finishes.
+/* Marks the carry buffer's bytes [start, end) as busy until the backend waits for all outstanding commands.
    If the ranges no longer fit in the table, the whole buffer counts as busy. */
 static void port_vk_carry_busy_add(DWORD start, DWORD end)
 {

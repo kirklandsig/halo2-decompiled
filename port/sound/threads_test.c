@@ -10,7 +10,7 @@
      priority   for its priority (urgent.h; Windows)
      overflow   for nothing: it uses up the thread's stack, and the program
                 ends by the fault, with the runtime's report on the standard
-                error (Linux)
+                error if the alternate signal stack is enabled (Linux)
 
    The first two print CLOCK_THREAD or FEED_THREAD with the word and what was
    found, then DONE. */
@@ -55,7 +55,7 @@ static int deep(int level)
 }
 
 /* Records the sound thread's alternate signal stack size on Linux or its priority on Windows.
-   Runs once, off the main thread, and uses up the stack if an overflow was requested. */
+   Acts only on the first call off the main thread and uses up the stack if an overflow was requested. */
 static void visit(void)
 {
     if (this_thread() == main_thread || __sync_lock_test_and_set(&entered, 1))

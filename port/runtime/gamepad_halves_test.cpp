@@ -47,9 +47,9 @@ static const char g_line[] = "030000007e0500001720000001800000,A Half On Its Sid
 static const char *const g_call = "port_evdev_attach";
 static stand_in *const g_pads = g_stand_ins;
 
-/* Returns the mask of occupied ports after LONGEST milliseconds or as soon
-   as it matches WANTED. Each occupied port sets one bit, so ~0u makes it
-   wait the full time. */
+/* Returns the mask of occupied ports after up to LONGEST / 2 polls, with
+   at least one poll, stopping when it matches WANTED. Each poll waits two
+   milliseconds. Each occupied port sets one bit, so ~0u makes it use all the polls. */
 static DWORD ports(DWORD wanted, long longest = 3000)
 {
 	static DWORD there;

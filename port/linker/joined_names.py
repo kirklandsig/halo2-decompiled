@@ -87,8 +87,8 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
 
 
 def inside_plan(tables, index, whole, known=True, bases=None):
-    """Return a verdict for each global that starts inside another object and a list of absent known pairs.
-    Report absent pairs only when whole is true, meaning the link requested every game file.
+    """Returns a verdict for each pair of a global and an object it starts inside, and a list of absent known pairs.
+    Reports absent pairs only when whole is true, meaning the link requested every game file.
     known selects the usual list (True), no list (False) or a supplied dict. bases comes from inside_fields."""
     objs = {}
 

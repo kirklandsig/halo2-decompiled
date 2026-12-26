@@ -312,8 +312,9 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 }
 
 /* Returns the source's state with queued presses, giving the game a read up between presses.
-   A released analog button comes back at its highest pressure. After a long gap it drops queued
-   gamepad presses but keeps one per button from other sources, as scripted frames can take seconds. Lock held. */
+   A queued press of a released analog button comes back at the highest pressure recorded for that button.
+   After a long gap it drops queued gamepad presses but keeps one per button from other sources,
+   as scripted frames can take seconds. Lock held. */
 static struct port_input_gamepad port_input_taken(struct port_input_presses *presses,
 	int device, const struct port_input_gamepad *pad)
 {

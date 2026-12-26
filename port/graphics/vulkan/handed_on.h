@@ -3,7 +3,7 @@
 
    The game calls the platform's page protection right after it has handed a part
    of its physical memory on (port/runtime/host_memory.h lists the callers), and
-   the runtime passes each such call on to here:
+   the runtime passes successful calls on to here while the callback is installed:
 
    - the texture cache lends a block, and takes it back (texture_cache_borrow_memory,
      texture_cache_take_back_block);
@@ -18,7 +18,7 @@
    was, and the game stops at the first damaged one. The protection asked for makes
    no difference: each call follows a handing on, and a write back would fault on
    pages made read-only, as the movie player's are. A texture that was made from
-   the memory stays, as it is compared with the memory before it is read again. */
+   the memory stays, as its kept copy can be compared with the memory on a later read. */
 
 /* the images over LENGTH bytes from PHYSICAL on, and what is carried for that
    memory, go; returns how many images held pixels */

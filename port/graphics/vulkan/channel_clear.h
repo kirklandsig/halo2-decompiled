@@ -34,9 +34,9 @@ static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD h
 	return at;
 }
 
-/* Clears the color channels selected by mask with a rectangle that covers the same pixels as the software clear.
-   Visibility tests ignore this draw. Returns 0 for a software clear, 1 if done,
-   or 2 if the caller must also clear memory for the check. */
+/* Records a draw to clear the color channels selected by mask with a rectangle that covers the same pixels
+   as the software clear. Visibility tests ignore this draw. Returns 0 for a software clear, 1 if the backend
+   handles the clear, or 2 if the caller must also clear memory for the check. */
 int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color)
 {

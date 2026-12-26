@@ -133,8 +133,8 @@ def inventory(header, nm, callers, log):
 
 
 def check_source_calls(declared, virtual):
-    """Check that the game's source calls every declared function and virtual method.
-    Accept the full or member name and check the receiver of each virtual call."""
+    """Checks the game's source for each declared function and virtual method name followed by an opening parenthesis.
+    Accepts the full or member name and checks for a call on the expected receiver for each virtual method."""
     called = set()
     for folder in (ROOT / "src", ROOT / "include"):
         for path in folder.rglob("*"):

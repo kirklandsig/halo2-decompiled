@@ -257,7 +257,7 @@ static void port_vk_code_more(void)
 }
 
 /* Stops the pipeline cache writer and releases the cache when the device closes.
-   The writer saves pending changes unless the device was lost or hangs. A hung driver may hold the
+   The writer tries to save pending changes unless the device was lost or hangs. A hung driver may hold the
    thread, so after two seconds it is detached like the threads that make shapes (port_vk_shapes_stop). */
 static void port_vk_code_close(void)
 {

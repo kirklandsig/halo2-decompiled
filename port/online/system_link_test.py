@@ -121,7 +121,7 @@ class Copy:
 
     def end(self, deadline, tell_kind):
         """Waits for the copy, prints the end of its output and returns whether it exited successfully.
-        Stops a POSIX copy that runs past the group's deadline but gives Windows extra time to end itself.
+        Gives a POSIX copy at least one second to finish before stopping it and gives Windows extra time to end itself.
         tell_kind labels Windows copies in mixed runs."""
         if self.on_windows:
             code = whole_game.wait_windows(self.process, deadline + whole_game.WINDOWS_GRACE_SECONDS - time.time())

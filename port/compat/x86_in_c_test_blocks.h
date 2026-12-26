@@ -1,4 +1,4 @@
-/* Matching wrappers for x86_in_c_test.cpp to test each assembly block and its replacement.
+/* Provides wrappers for x86_in_c_test.cpp to test each assembly block in BLOCKS and its replacement.
    IN selects the generated .call file on every processor or the .inc file on 32-bit x86.
    CALLED selects the wrapper for product. Local names must match BLOCKS in x86_in_c_test.py. */
 

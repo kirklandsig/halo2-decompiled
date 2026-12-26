@@ -191,7 +191,7 @@ static int port_system_is_down(int key)
 }
 
 /* Detects the synthetic left Ctrl that Windows sends before right Alt on some layouts.
-   A right Alt message immediately following with the same timestamp identifies the Ctrl
+   A right Alt message with the same timestamp as the next keyboard message identifies the Ctrl
    message to leave out so it cannot trigger a game action. */
 static int port_system_made_up_control(void)
 {
@@ -203,7 +203,7 @@ static int port_system_made_up_control(void)
 }
 
 /* Sends the game the first Shift release that Windows can omit when both keys are down.
-   The release is missing if the game still tracks both keys but Windows reports just one down. */
+   The release is missing if the window still tracks both keys but Windows reports just one down. */
 static void port_system_check_shifts(void)
 {
 	int left, right;

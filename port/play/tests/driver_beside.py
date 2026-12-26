@@ -39,7 +39,8 @@ def driver_dry_run():
 
 @check
 def driver_dry_run_for_more_players():
-    """Checks that a dry run sets HALO2_PORT_CAMPAIGN_PLAYERS for three or four players but leaves it unset for two."""
+    """Checks that a dry run shows HALO2_PORT_CAMPAIGN_PLAYERS set to three or four for that many players
+    but does not show it set to two for two players."""
     for players in ("2", "3", "4"):
         _, text = capture(["--script", "split-campaign", "--name", "drv", "--out", os.path.join(scratch(), "drive-dry"),
                            "--drive", "--drive-opt", "players=" + players, "--dry-run"])

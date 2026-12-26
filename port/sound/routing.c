@@ -333,9 +333,9 @@ static int glide_sounding(const struct sound_glide *glide, unsigned route, uint3
     return 0;
 }
 
-/* Sets all of a silent route's gains to zero and gives the bits of its paths.
-   Even the paths its bin does not use stay known at zero, so a level that
-   comes back glides up from nothing. */
+/* Sets all of a silent route's target gains to zero and gives the bits of its paths.
+   The bits include even the paths its bin does not use, so a level that
+   comes back can glide up from nothing. */
 static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
 {
     for (unsigned path = route_paths * route; path < route_paths * route + route_paths; ++path) {
@@ -347,7 +347,8 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
 
 /* Gives each side's scale for combining a mono voice's front and rear bins on two speakers, or zero to use fold.
    The same samples add in level, so the scale preserves their combined power as sound_driver_channel_update counts it.
-   A lone rear bin on one side keeps its level so a player's voice does not jump as its quietest bin drops out or returns. */
+   With a front bin listed, a lone rear bin on one side keeps its level so a player's voice does not jump
+   as its quietest bin drops out or returns. */
 static struct sound_pair front_and_rear(const struct voice_settings *v, const struct front_rear *split)
 {
     double front[2] = {0, 0}, rear[2] = {0, 0};
@@ -388,7 +389,7 @@ struct route_block {
 };
 
 /* Gives PATH's gain for this block on its way to TO. With glides enabled,
-   records that the path was routed and whether its target gain moved. */
+   records that the path was routed and flags the block if its target gain moved. */
 static struct path_gain block_gain(struct route_block *block, unsigned path, struct sound_pair to)
 {
     struct path_gain gain;
@@ -565,8 +566,8 @@ void sound_route(struct sound_mix *mix, const struct voice_settings *voice, unsi
     sound_route_paths(mix, &input, samples, samples, frames);
 }
 
-/* Starts a new route in a playing talker's list at zero gain (voice_source.c).
-   It has been silent until then, so its level glides up from nothing. */
+/* Sets the starting gain of a new route in a talker's list to zero (voice_source.c).
+   If the talker is playing continuously with glides enabled, its level glides up from nothing. */
 void sound_glide_joins(struct sound_glide *glide, unsigned route, DWORD bin)
 {
     glide->bin[route] = bin;

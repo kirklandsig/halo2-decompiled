@@ -135,8 +135,8 @@ def spec_row(spec, values, reads):
 
 def step_rows(rows, samples, spans):
     """Summarizes the movement of watched points and directions for each step of the second script across rounds.
-    Uses completed spans of at least one second. Each span gives a point's path excluding jumps or a direction's
-    change from first read to last."""
+    Uses completed spans of at least one second. With at least two readings of a watched value, a span gives
+    a point's path excluding jumps or a direction's change from first read to last."""
     got = {}
     for start, end, _, what, script_step in spans:
         if script_step is None or end is None or end - start < 1.0:

@@ -183,7 +183,7 @@ static void port_vk_words_of_image(struct port_vulkan_image *image, VkBufferImag
 		count, regions);
 }
 
-/* Runs the conversion shader on the pixels copied into the shared buffer.
+/* Records a dispatch of the conversion shader on the pixels copied into the shared buffer.
    The shader waits for the input copy. The caller supplies the barrier before copying the output. */
 static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], uint32_t groups)
 {
@@ -198,7 +198,7 @@ static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], ui
 	vkCmdDispatch(port_vk_commands, groups, 1, 1);
 }
 
-/* Copies the image's words from byte offset `from` in the compute buffer
+/* Records a copy of the image's words from byte offset `from` in the compute buffer
    to the image's physical address in the carry buffer. */
 static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceSize from)
 {

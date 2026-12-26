@@ -268,7 +268,7 @@ static int stream_step(void)
     return !!timing + !!drain;
 }
 
-/* Runs one turn of the server's main loop, advancing the connection,
+/* Runs one turn of the client library's main loop, advancing the connection,
    describing the sink or handling stream requests. With WAIT set, an idle
    ready stream waits for room for another piece. */
 int pa_mainloop_iterate(void *loop, int wait, int *result)

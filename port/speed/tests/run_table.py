@@ -1,4 +1,4 @@
-"""Tests run.py's command for the play harness and the main table it produces from made-up runs."""
+"""Tests the command for the play harness and the main table produced from made-up runs."""
 import json
 import os
 import re

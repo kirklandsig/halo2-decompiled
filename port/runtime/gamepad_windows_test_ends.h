@@ -123,7 +123,7 @@ static DWORD __stdcall overflow_thread(void *unused)
 
 /* Tests that a crash, timeout or stack overflow stops the motors before the program ends.
    On overflow the crash filter uses reserved stack space and a fresh thread reports the crash
-   and stops the motors on its own stack. A timeout also runs the runtime's stop at exit. */
+   and stops the motors on its own stack. A timeout that reaches exit also runs the runtime's stop there. */
 static int run_way_out(const char *mode, void *library)
 {
 	bool crash = test_same(mode, "crash");

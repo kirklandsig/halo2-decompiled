@@ -92,9 +92,8 @@ def level_retreat_way():
 
 @check
 def level_climb():
-    """Checks that lowering the aim to compensate for the rise of the view during bursts lands more shots and ends the
-    fight sooner. The view comes down between bursts. Tilts made while firing do not teach how the look stick tilts
-    the view."""
+    """Checks that lowering the aim to compensate for the rise of the view during bursts improves the hit rate
+    and ends the fight sooner. Tilts made while firing do not teach how the look stick tilts the view."""
     go = lambda **kw: fire_world_run(watcher=FightWatcher, kind=ClimbWorld, foe_until=1e9, fight=True, hit=0.03,
                                      foe=(0.5, 5.2, 1.0), limit=200.0, **kw)
     w, lv = go()
@@ -1074,9 +1073,8 @@ def sight_run(planner, high=1.0, limit=300.0):
 
 @check
 def level_sight():
-    """Checks that the unit asks for a way to a hidden enemy but holds its fire until the planner says the enemy is
-    visible. Once the enemy is gone the wait for the squad's end passes. Without the planner the unit fires from the
-    start."""
+    """Checks that the unit asks for a way to a hidden enemy and fires its first burst more than 20 seconds later
+    than it does without the planner. Once the enemy is gone the wait for the squad's end passes."""
     def first(lv):
         return min([r["run second"] for r in lv.rows if "a burst" in r["what"]] or [1e9])
     planner = SightPlanner(160)

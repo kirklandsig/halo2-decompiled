@@ -192,7 +192,8 @@ static int port_library_take_again(void)
 	return port_library.relative_mouse(1) == 0;
 }
 
-/* Records mouse motion and tries to recapture the mouse after a long pause if it was captured. */
+/* Tries to recapture the mouse after a long pause if it was captured and records the time of the motion
+   unless recapture fails. */
 static void port_library_motion_came(double now)
 {
 	if (port_library_mouse.captured && now - port_library_mouse.moved_at >= PORT_LIBRARY_AWAY && !port_library_take_again())

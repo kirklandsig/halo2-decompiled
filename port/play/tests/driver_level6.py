@@ -159,7 +159,8 @@ def great_machine_is_started():
 @check
 def room_below_is_hunted_through():
     """The unit hunts in the lower room with a full or nearly full shield and otherwise rests until the door opens.
-    It ignores enemies high above the room or in a side opening and reaches one on the ring by the ramp on its side."""
+    It ignores enemies high above the room or in a side opening. The driver plans a route to an enemy on the ring
+    by the ramp on that enemy's side."""
     w = Waits("arena6", since=1800, actors=[], hunts={})
     d = w.d
     went, d.approach = [], lambda *a, **k: went.append(a[0])

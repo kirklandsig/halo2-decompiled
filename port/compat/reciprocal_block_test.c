@@ -1,6 +1,6 @@
 /* reciprocal_test.py runs these checks on the runtime's replacements for reciprocal instructions in assembly.
    Each call must match an empty call except for the selected instruction or table result and the x87 pointers.
-   A mark below the stack reveals a table lookup even when both paths give the same answer. */
+   A mark below the stack reveals use of the table path even when both paths give the same answer. */
 
 #include <stdio.h>
 #include <string.h>

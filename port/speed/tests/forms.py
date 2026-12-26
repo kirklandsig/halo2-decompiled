@@ -1,5 +1,5 @@
-"""Checks of compare_forms.py and its helpers for the speed test runner, without the game.
-They cover a form's settings, the order and averages of turns, and access to a running program's memory."""
+"""Tests drawing configurations and their measurement for the speed test runner, without the game.
+The checks cover a form's settings, the order and averages of turns, and access to a running program's memory."""
 import argparse
 import os
 import shutil

@@ -94,7 +94,7 @@ def own_environment():
 
 
 def build_image(args, tag, log_path):
-    """Build the Windows executables and return the linker's exit status.
+    """Builds the Windows executables and returns the build script's exit status.
     Wine runs only if asked for through --link-arg."""
     with open(log_path, "w") as log:
         proc = subprocess.Popen(link_command(args, tag), cwd=ROOT, env=dict(own_environment(), PYTHONDONTWRITEBYTECODE="1"),

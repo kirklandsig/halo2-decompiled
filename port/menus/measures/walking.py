@@ -33,8 +33,8 @@ def apart(a, b):
 
 
 class Ground:
-    """A shared map of the ground the run's players have walked and the routes between their positions.
-    PLACES stores a position in each cell of width CELL. WAYS links cells a player can walk between.
+    """A shared map of the ground the run's players have walked and the routes they have found or inferred.
+    PLACES stores a position in each cell of width CELL. WAYS links cells a player may be able to walk between.
     A steep drop gives a one-way link."""
 
     CELL, NOTED, BROKEN = 0.8, 0.4, 1.6

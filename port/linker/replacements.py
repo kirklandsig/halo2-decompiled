@@ -56,7 +56,8 @@ def port_replacements(tables, built, port_built):
 
 
 def replaced_in_image(image, rows, tables, port_built, unlink):
-    """Checks which replacements the linked program keeps, adds the location and verdict to each row and returns the count.
+    """Checks which replacements the linked program keeps and returns the count.
+    Adds location and verdict columns to each row, leaving both blank for names not marked as replaced.
     For a function, compares its bytes with the port's object file, ignoring the words the linker fills in.
     For a table pointer, checks that its first word points into a symbol defined by the port's object file."""
     port_of = dict((r["file"], r["object"]) for r in port_built)

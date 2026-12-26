@@ -350,7 +350,7 @@ class Platform:
 
     def lure(self, tick, pos):
         """Calls the unit back to the front without a fight so enemies follow it up the slope one at a time.
-        The return begins when a nearby enemy sees the unit low on the slope or after a shot or throw.
+        The return requires a nearby enemy to see the unit, either low on the slope or after a shot or throw.
         Returns True while fighting is suppressed on the way back."""
         s, at, since = self.s, self.body_frame(pos), self.s.get("lured")
         if s.get("on_deck") is None or at is None:

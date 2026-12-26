@@ -225,7 +225,7 @@ print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
 @check
 def map_letters_side_by_side():
     """Checks that concurrent runs agree on a shared key with each map and letter listed once, even when the runs
-    assign letters in different orders. A duplicate name keeps its first letter, but both letters remain reserved.
+    request letters in different orders. A duplicate name keeps its first letter, but both letters remain reserved.
     A stale lock can be reclaimed."""
     work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
     try:

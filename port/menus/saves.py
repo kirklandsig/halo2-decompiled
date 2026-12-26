@@ -231,7 +231,7 @@ def steps_table(keep, log, end=None, start=None):
 
 
 def watch(folder, going, look=None, pause=0.0002):
-    """Watches the saves in FOLDER while GOING() says to continue.
+    """Watches the saves in FOLDER and checks GOING() after every 256 samples to decide whether to continue.
     Returns the first state and each change as (monotonic milliseconds, state).
     Samples LOOK() every PAUSE seconds, using saves_in(FOLDER) by default."""
     look = look or (lambda: saves_in(folder))

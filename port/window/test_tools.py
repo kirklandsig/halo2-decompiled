@@ -174,7 +174,7 @@ def key_states(text):
 def key_states_differ(ours, theirs):
     """Compares two runs of the same key script and reports unequal read counts, the first difference or None.
     Buttons and stick keys must match at each read. Mouse speed may be a read early or late because
-    a window thread on a busy host can have the motion ready before the read it was scripted for."""
+    the time between mouse samples can differ between runs."""
     if len(ours) != len(theirs):
         return "%d reads against %d" % (len(ours), len(theirs))
     for number, (a, b) in enumerate(zip(ours, theirs), 1):

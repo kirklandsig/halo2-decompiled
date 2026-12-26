@@ -744,8 +744,8 @@ static int port_wide_grey_of(int grey, int borders, DWORD word)
 }
 
 /* Returns a safe upper bound on rho, the squared change in texels per pixel, for skipping the minification
-   test. With bias B, minification starts when 0.5 * log2(rho) + B > 0. The bound allows for rounding in
-   the logarithm and is zero when there is no safe bound. */
+   test. Unless minification is forced, it starts when 0.5 * log2(rho) + B > 0 for nonzero bias B or when
+   rho > 1 for zero bias. The bound allows for rounding in the logarithm and is zero when no bound is used. */
 static float port_plan_near_most(float const numbers[8])
 {
 	if (numbers[6] > 0.5f || !(numbers[2] > -16.0f && numbers[2] < 16.0f))
@@ -907,9 +907,10 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 	}
 }
 
-/* Chooses how to shade this draw's spans and records the inputs the rasterizer must supply in plan->wide_reads.
-   plan->wide selects a pixel at a time (0), parallel texture stages and combiners (1), per-pixel texture reads
-   with parallel combiners (2), or parallel shading with dot products that use earlier stages' results (3). */
+/* Chooses how to shade this draw's spans and records the inputs for wide shading in plan->wide_reads when enabled.
+   plan->wide selects the ordinary rasterizer path (0), parallel texture stages and combiners (1), per-pixel
+   texture reads with parallel combiners (2), or parallel shading with dot products that use earlier stages'
+   results (3). */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;

@@ -209,7 +209,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return (playing && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
-    // Pauses play and asks whether to resume or leave the game.
+    // Requests a pause and asks whether to resume or leave the game.
     // A thumb on the controls can trigger Back by accident.
     public void onBackPressed() {
         audio.block();

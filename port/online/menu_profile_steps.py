@@ -179,7 +179,8 @@ class ProfileSteps:
 
     def after_signin_at_once(self, t, screens):
         """Handles the dialog after a saved profile's automatic sign-in attempt.
-        If the accounts step comes next, it cancels so the plan can take the same profile again.
+        If the accounts step comes next, the plan allows a saved profile and it has not already retaken one,
+        it cancels so the plan can take the same profile again.
         No service answers here, and the game tries automatic sign-in only once a run."""
         following = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
         if self.profile_want != "new" and following is not None and following[0] == "accounts" and not self.profile_retaken:

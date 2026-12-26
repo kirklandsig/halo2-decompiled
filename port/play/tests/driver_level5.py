@@ -100,7 +100,8 @@ class Aboard:
         return bool(self.asked) and self.asked[-1][0] == name and (way is None or len(self.asked[-1][2]) == len(way))
 
     def by(self, way):
-        """Checks the last requested route against way in the platform's frame, up to the end of the shorter route."""
+        """Checks the last requested route against way converted from the platform's frame to the start's frame,
+        up to the end of the shorter route."""
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
     def foe(self, q, sight=3, squad=84):
@@ -503,9 +504,9 @@ def steps_end_on_the_floor():
 
 @check
 def bursting_weapon_on_board():
-    """On board, the driver switches away from an explosive weapon if the other has rounds and enough time has
-    passed since the last switch. Repeated bursts do not make it switch back. It also keeps grenades for enemies
-    farther away than it does off the platform."""
+    """Checks that on board the driver requests a switch away from an explosive weapon if the other has rounds
+    and enough time has passed since the last switch. Repeated bursts do not make it request a switch back.
+    It also keeps grenades for enemies farther away than it does off the platform."""
     d = on_level5("aboard5", team=1, actors=[])
     for on, weapon, rounds, tick, changes in ((9000, 7, (8, 144), 9100, True), (9000, 7, (8, 144), 9130, False),
                                               (9000, 7, (8, 144), 9170, True), (None, 7, (8, 144), 9300, False),

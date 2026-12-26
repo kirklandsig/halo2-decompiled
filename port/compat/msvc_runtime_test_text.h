@@ -117,8 +117,8 @@ static void test_print_floats(void)
 	}
 }
 
-/* Checks that padding preserves the digits and that excessive widths
-   and precisions are capped, even with the most negative int as a width. */
+/* Checks that padding preserves the digits and that excessive widths and precisions
+   give the expected output, even with the most negative int as a width. */
 static void test_print_widths(void)
 {
 	static char wide_text[700];

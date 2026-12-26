@@ -103,8 +103,8 @@ def slow_host(run, kind):
 
 
 def held_host(run, kind):
-    """Check that every frame reaches the host in order when a write stalls longer than the host's reserve lasts.
-    The server's client library reports no underrun, and the mixer's queue never runs empty."""
+    """Checks that every frame reaches the host in order when a write stalls longer than the host's reserve lasts.
+    Allows zero reported underruns for PulseAudio and requires at least one for the other outputs."""
     spells = run.spells(kind)
     held = [spell for spell in spells if spell[2] >= HELD_HOST_MS * 1000]
     others = [spell for spell in spells if spell not in held]

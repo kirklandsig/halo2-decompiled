@@ -148,7 +148,7 @@ void port_frames_counts_of(struct port_frames_counts *out)
 
 /* Sets the frame interval and visibility wait for frames_test.cpp as if
    supplied through HALO2_PORT_DRAW_FRAMES and HALO2_PORT_VISIBILITY_WAIT
-   (-1 for unset). Counts the current frame as drawn and starts the interval here. */
+   (-1 for unset). Marks the current frame for drawing and starts the interval here. */
 void port_frames_choose(char const *value, int visibility_wait)
 {
 	if (port_frames_mode < 0)

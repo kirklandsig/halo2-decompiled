@@ -645,7 +645,8 @@ static void mode_keys(const char *mirrored_text)
 
 /* Reads the leading decimal digits of a walk test argument. test.py supplies
    the expected positive axis value and the walk key's position. The walk key
-   limits the left stick to HALO2_PORT_WINDOW_WALK of its travel beyond the dead zone. */
+   limits how far the keys push each left stick axis to HALO2_PORT_WINDOW_WALK
+   of its travel beyond the dead zone. */
 static int walk_number(const char *text)
 {
 	int value = 0;

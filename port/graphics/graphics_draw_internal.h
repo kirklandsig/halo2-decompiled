@@ -55,7 +55,7 @@ static inline float port_packed_part(DWORD value, int shift, int bits)
 
 /* Decodes one vertex attribute into a register. Missing parts keep their defaults
    from (0, 0, 0, 1). Returns 0 for an unknown type.
-   graphics_streams.c checks its faster readers against this one. */
+   graphics_streams.c checks its planned vertex reader against this one. */
 static inline int port_attribute_read(DWORD type, DWORD count, BYTE const *p, float value[4])
 {
 	unsigned k;

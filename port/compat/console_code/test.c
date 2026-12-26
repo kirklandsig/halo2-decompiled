@@ -86,8 +86,8 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 }
 
 /* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.
-   Returns a negative reason code if the comparison fails or the differences leave the calling convention ambiguous.
-   Prints details when told is set. */
+   Returns a negative reason code if learning fails, no calling convention scores above zero or several tie for
+   first place and the functions differ. Prints details when told is set and a convention scores above zero. */
 static int differences(struct function const *f, unsigned many, int told)
 {
 	static struct trial input;

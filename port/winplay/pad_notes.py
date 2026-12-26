@@ -81,8 +81,8 @@ def second_down(pressed):
 # ---- what the game can have taken
 
 def title_frame(progress, before=None):
-    """Find the title screen's first frame from the loading pause in the frame notes.
-    Return (second after the pause, frame number, second before the pause), or None if no pause qualifies.
+    """Estimates the title screen's first frame from the loading pause in the frame notes.
+    Returns (second after the pause, frame number, second before the pause), or None if no pause qualifies.
     If given, BEFORE is the time of the second button press. The pause must start before it but may end later."""
     for (a, first), (b, last) in zip(progress, progress[1:]):
         if before is not None and a >= before:

@@ -199,7 +199,7 @@ BOOL WINAPI port_CloseHandle(HANDLE object)
 #ifdef PORT_APP
 /* Closes the searches and files left open when the app stops the game.
    All threads that used them have ended, and nothing uses the table
-   afterward. An unfinished save is discarded and the previous save stays. */
+   afterward. An unfinished save in a separate file is discarded and the previous save stays. */
 void port_app_files_close(void)
 {
 	for (int i = 0; i < PORT_HANDLE_COUNT; i++)

@@ -361,8 +361,9 @@ float power_of_two(float x) { return 0.99f * (float)pow(2.0f, -2.0f * x); }
 
 
 def multiplies_with(link, command, source, obj):
-    """Returns the instruction the compile command uses to multiply doubles, 'mulsd' for SSE2 or 'fmul' for x87.
-    Returns 'neither' if it finds neither instruction, or the first compiler error if compilation fails."""
+    """Returns 'mulsd' if the disassembly contains an instruction starting with 'mulsd', otherwise 'fmul'
+    if it contains one starting with 'fmul'. Returns 'neither' if it finds neither, or the first compiler
+    error if compilation fails."""
     q = link.run(command + ["-c", "-o", rel(obj), rel(source)])
     if q.returncode:
         return link.first_error(q.stderr)[2]

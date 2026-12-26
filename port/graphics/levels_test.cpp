@@ -294,7 +294,8 @@ static void refused_part(int again)
 }
 
 /* Tests whether pipeline building stops when the device is lost for good.
-   Reports the thread counts as the extra workers finish and the number of shapes built after the loss. */
+   Reports the thread counts as the extra workers finish and the total number of shapes built at two times
+   after the loss. */
 static void ends_part(void)
 {
 	level_counts counts;

@@ -396,9 +396,9 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 	return (rho != rho) & at->live;
 }
 
-/* Calculates a span's flat texture levels, cube map level inputs and texture coordinates with their changes.
-   Returns zero for a NaN in a live pixel's coordinates, changes or rho so the caller retries pixel by pixel.
-   The compiler can swap operands of a sum or product, changing which of two NaNs survives. */
+/* Calculates a span's flat texture levels, cube map level inputs and texture coordinates with their changes. Returns
+   zero for a NaN in a live pixel's saved coordinates, saved changes or rho so the caller retries pixel by pixel. The
+   compiler can swap operands of a sum or product, changing which of two NaNs survives. */
 static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
 	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])

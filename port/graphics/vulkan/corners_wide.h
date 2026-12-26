@@ -35,7 +35,7 @@ static int port_vk_past_at(float rho, float const numbers[8])
 	return port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers) > 0.25f;
 }
 
-/* Finds the smallest rho at which the stage reads past level 0. Returns 0 if every rho passes
+/* Finds the smallest rho at which the stage counts as reading past level 0. Returns 0 if every rho passes
    and sets *never if none passes. The test is monotonic, so a binary search of the float bits works.
    The cache omits the first two numbers because they only scale rho. */
 static float port_vk_past_from(float const numbers[8], int *never)

@@ -1,6 +1,6 @@
-/* Host code that threadstack_game_test.cpp calls to start threads, take a thread census
-   or cause a fault at exit in the stack checks (../endings.py). Built as the port's C
-   files are. */
+/* Host code that threadstack_game_test.cpp calls to start threads, prepare for a thread
+   census or cause a fault at exit in the stack checks (../endings.py). Built as the
+   port's C files are. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>

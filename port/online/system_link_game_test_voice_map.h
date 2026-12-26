@@ -263,7 +263,7 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 
 /* The host tries to put every other player on foot inside or outside the talker's
    reach. Nobody moves unless the talker is on foot. voice_place_player avoids
-   short moves because they do not hold on both copies (docs/system_link_game.md) */
+   short moves because they do not hold on both copies */
 static void voice_place(long talker, bool inside)
 {
 	real centre[3];
@@ -312,8 +312,8 @@ enum
 };
 
 /* Makes this copy's headset talk in its player's turn and updates the turn's
-   counts each frame. With placing, the host puts the other players in their
-   places as each turn begins after the first round */
+   counts each frame. With placing, the host tries to put the other players in
+   their places as each turn begins after the first round */
 static void voice_frame(long own, bool placing)
 {
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;

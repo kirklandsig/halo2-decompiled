@@ -136,8 +136,8 @@ static void *started(void *given)
 	return result;
 }
 
-/* Creates a thread and queues it to run at the current simulated time.
-   Its creator keeps running until it sleeps, waits for a thread or exits. */
+/* Creates a thread and, with the simulated clock, queues it to run at the current simulated time.
+   In that case its creator keeps running until it sleeps, waits for a thread or exits. */
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*start)(void *), void *given)
 {
 	int i, failed;

@@ -1,4 +1,5 @@
-// Checks that an actor ends its inspection without raising its weapon when its target has no tracking record.
+// Checks that an actor ends its inspection without requesting that its weapon be raised
+// when its target has no tracking record.
 
 #include "../../../src/actor_behavior_inspect.cpp"
 #include "check.h"

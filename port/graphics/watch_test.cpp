@@ -794,7 +794,7 @@ static int again_count_wrong(int n, int unknown)
 
 /* Tests drawing and visibility counts through device loss and recovery, skipping picture checks on frames with a loss.
    Checks the expected losses (LOSSES), reopenings (OPENED) and final backend state (ON) when starting with Vulkan.
-   Waits REST milliseconds per frame while the device is absent or another card is in use. */
+   Waits REST milliseconds per frame while the device is marked lost or another card is in use. */
 static void again_part(int losses, int opened, int on, int rest)
 {
 	enum { FRAMES = 40, MOST = 1200 };
@@ -1188,8 +1188,8 @@ static int work_read(void)
 }
 
 /* Sets up the texture stages and pixel shader for a draw in the work test.
-   The shader multiplies the first texture, or the vertex color in its place, by the vertex color
-   and adds the second texture if present. */
+   For RGB the shader multiplies the first texture, or the vertex color in its place, by the vertex color
+   and adds the second texture if present. Alpha comes from the first texture or the vertex color. */
 static void work_program(int const read[2])
 {
 	DWORD modes = 0;

@@ -16,22 +16,24 @@
    words that go wrong is printed, and is why no shader divides here.
 
    The inverse in exact steps (graphics_shader_spirv.c's port_nearest_inverse, the
-   same steps here in C) takes any quotient within some steps of the true
-   one and gives the nearest float to it, from whole numbers alone. It is
-   held against the processor's own division for each of the 8,388,608
-   fractions a number can have, with the first quotient pushed up to three
-   steps below the true one and four above it, and with that of a card's
-   reciprocal, which is a step up at times (port_card_inverse); then for
-   random numbers of all sizes and both signs.
+   same steps here in C) corrects a nearby quotient to the nearest float
+   using whole numbers within its exponent and error limits. Outside those
+   limits it keeps the first quotient. It is held against the processor's
+   own division for each of the 8,388,608 fractions a number can have,
+   with the first quotient pushed up to three steps below the true one
+   and four above it, and with that of a card's reciprocal, which is a
+   step up at times (port_card_inverse); then for random numbers of both
+   signs with biased exponents from 1 through 252.
    The square root (port_nearest_root) is held against the processor's for the
    same fractions at an odd and an even exponent, from ten steps below to ten
-   above, then for random numbers of all sizes.
+   above in steps of five, or steps of one for every sixteenth input, then
+   for random positive normal numbers.
 
-   A whole number over one of the constants a texel's bytes, bits or
-   halves are divided by (255, 63, 31, 15, 127, 127.5, 65535, 32767) is
-   made the depth buffer's way, of two products and their sum
-   (graphics_shader.h's PORT_OVER_255 and its like); every such number is held
-   here against the plain division. */
+   A whole number, or also a half-integer for 127.5, over one of the constants
+   a texel's bytes, bits or halves are divided by (255, 63, 31, 15, 127,
+   127.5, 65535, 32767) is made the depth buffer's way, of two products
+   and their sum (graphics_shader.h's PORT_OVER_255 and its like); every
+   such number is held here against the plain division. */
 
 #define _GNU_SOURCE
 #include <math.h>

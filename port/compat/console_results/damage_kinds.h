@@ -1,4 +1,4 @@
-/* Supplies the damage_kind_*.cpp tests with a shared check that every damage kind and flag combination survives.
+/* Supplies the damage_kind_*.cpp tests with a shared check that every damage kind and modifier combination survives.
    The console copies the whole byte even where the field is declared bool. Unoptimized clang can copy only
    the low bit. */
 

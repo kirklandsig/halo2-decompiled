@@ -21,7 +21,7 @@ from .wine import WINDOWS_FIND_EVERY, WINDOWS_MAP_SECTION_RE, windows_image_proc
 
 
 def windows_progress_fields(probe, win, rows):
-    """Finds the addresses and formats of the Windows program's progress counters from the linker map.
+    """Finds the Windows program's progress counters using the linker map and compiled field offsets and sizes.
     Returns ([(label, address, struct format)], a note on unreadable counters). Windows and Linux can lay out
     the same struct differently, so it compiles the offsets and sizes for Windows and reads them from .data."""
     addresses = dict((n, a) for a, n in rows)

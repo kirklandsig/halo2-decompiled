@@ -62,8 +62,8 @@ void port_save_folder_flush(const char *folder)
 
 /* ---- a folder away ---- */
 
-/* Removes a folder and its contents recursively, leaving the file named by last until the end.
-   If an unlink here fails for a reason other than a missing file, it keeps last so a later scan
+/* Tries to remove a folder and its contents recursively, leaving the file named by last until the end.
+   If an unlink in this folder fails for a reason other than a missing file, it keeps last so a later scan
    can find the deletion marker. */
 static void port_remove_tree(const char *folder, const char *last)
 {

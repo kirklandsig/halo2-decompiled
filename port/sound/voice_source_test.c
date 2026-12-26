@@ -230,7 +230,7 @@ static void late_talk(void)
 }
 
 /* Checks that batches of speech arriving with varying network delays
-   stop breaking up words after the first few seconds of playback. */
+   cause at most three mid-word breaks, all in the first ten seconds of playback. */
 static void late_batches(void)
 {
     static int16_t more[8000];

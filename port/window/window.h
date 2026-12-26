@@ -24,8 +24,9 @@ extern "C" {
 #define PORT_WINDOW_FORMAT_LINEAR_B 0x1eu
 
 /* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
-   The presenting thread calls this once per frame, with rows top first and pitch in bytes between row starts.
-   Returns 1 if the frame was shown and 0 otherwise. The game can go on without a window. */
+   The presenting thread calls this for each frame it passes to the window, with rows top first and pitch in bytes
+   between row starts. Returns 1 if the last attempt to show the frame succeeded and 0 otherwise.
+   The game can go on without a window. */
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format);
 

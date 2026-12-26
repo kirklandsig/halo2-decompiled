@@ -197,8 +197,8 @@ static void look(const char *what, const char *path, DWORD size, int which)
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
 
 /* Renames a save as the game does, starting with a zero-filled profile and copying any campaign.
-   It deletes the old save before writing the numbered profile. If left_out is true, it stops
-   after the delete to simulate an unfinished rename. */
+   It requests deletion of the old save before writing the numbered profile. If left_out is true, it stops
+   after the request to simulate an unfinished rename. */
 static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
 {
 	static BYTE copy[CAMPAIGN + MARK];

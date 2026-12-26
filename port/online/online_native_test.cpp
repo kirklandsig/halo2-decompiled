@@ -701,9 +701,10 @@ static void numbers_tell_nothing(long s, long reader)
 	check(count == 16 && !told, "broadcasts: the number of one says nothing of the next one's");
 }
 
-/* Checks that a system link broadcast reaches this copy's base and each
-   base in PORT_ONLINE_LINK_BASES once and skips an unlisted base. The
-   endpoints share a process (system_link_test.py runs the game in two). */
+/* Checks that a system link broadcast reaches this copy's base, reaches
+   the listed base once and skips an unlisted base. The endpoints share
+   a process (system_link_test.py runs three copies for discovery and two
+   for joining). */
 static void broadcasts(void)
 {
 	unsigned own = 0, listed = 0, unlisted = 0;

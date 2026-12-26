@@ -313,8 +313,8 @@ def rack_gone_to_again():
 
 @check
 def each_rack_once():
-    """Checks that the driver visits each weapon rack only once until enough time passes or the level is set back.
-    From the far side of the doorway it goes back through the door only when low on rounds."""
+    """Checks that the driver selects each weapon rack only once until enough time passes or the level is set back.
+    From the far side of the doorway it chooses a route back through the door only when low on rounds."""
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)
     d.s["rounds"] = (0, 0)

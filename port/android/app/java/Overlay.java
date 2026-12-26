@@ -166,7 +166,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
     }
 
     // Sends the current touch controls to the game and schedules the next sample if needed.
-    // Button changes go through immediately. Each drag sample lasts about one game frame.
+    // Button presses go through immediately. Each drag sample lasts about one game frame.
     // A nonzero previous marks the start of a pending sample.
     private void send(long now) {
         Bridge.pad(0, touch.snapshot(now));

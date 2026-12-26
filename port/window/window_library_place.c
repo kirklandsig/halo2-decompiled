@@ -28,7 +28,8 @@
 #define PORT_LIBRARY_LEAST_WIDTH 64
 #define PORT_LIBRARY_LEAST_HEIGHT 48
 
-/* Opens a centered, resizable window sized from the first display's usable space when known, allowing for the frame. */
+/* Opens a centered, resizable window. With automatic scaling it uses the first display's usable space
+   when known, allowing for the frame. */
 int port_library_make_window(int own_pixels)
 {
 	struct port_library_rect usable;

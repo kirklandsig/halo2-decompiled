@@ -1213,7 +1213,8 @@ DIR *port_host_opendir(const char *path)
 	return directory;
 }
 
-/* Returns the next entry in the folder, or NULL at the end or on error.
+/* Returns the next entry in the folder, or NULL at the end or if the search fails.
+   If name conversion fails, the entry has an empty name.
    Outside UTF-8, a letter the code page lacks may come back as a similar
    letter or "?", so the name listed may not open the same file. */
 struct dirent *port_host_readdir(DIR *directory)

@@ -557,9 +557,9 @@ static int port_report_busy(struct port_report_pad *pad, int *taken)
 	return 0;
 }
 
-/* Waits up to MILLISECONDS for the pad's pending write to finish and returns
-   1 if it is still busy. Uses the clock because a sleep of a millisecond
-   can take sixteen. */
+/* Waits for the pad's pending write to finish or for the deadline MILLISECONDS
+   away to pass and returns 1 if it is still busy. Uses the clock because a
+   sleep of a millisecond can take sixteen. */
 static int port_report_busy_for(struct port_report_pad *pad, int milliseconds)
 {
 	const struct timespec step = {0, 1000000L};

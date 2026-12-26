@@ -378,7 +378,7 @@ static long resident_kb(void)
 
 static unsigned threads_at_start;
 
-/* Reports the process's open file descriptors, thread count and memory use.
+/* Reports the entry counts in /proc/self/fd and /proc/self/task and the process's memory use.
    After close, it gives joined threads time to disappear from /proc before reporting extra threads. */
 static void holdings(const char *when, int closed)
 {

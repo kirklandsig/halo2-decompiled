@@ -91,7 +91,7 @@ int port_mac_getcpuclockid(pthread_t thread, clockid_t *clock)
     return ENOTSUP;
 }
 
-/* Reports that reserving disk space is unsupported here. The file grows as it is written. */
+/* Reports that reserving disk space is unsupported here. The caller has already set the file's length. */
 int port_mac_fallocate(int file, int mode, long long at, long long size)
 {
     (void)file, (void)mode, (void)at, (void)size;

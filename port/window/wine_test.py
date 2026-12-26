@@ -297,7 +297,7 @@ def wine_state_file(r):
 
 
 def wine_display_none(r):
-    """Checks that the window reports unknown free space at opening and refuses full screen exactly once."""
+    """Checks that the window reports unknown free space at opening and logs one refusal of full screen."""
     checks = []
     said = sum("full screen cannot be had here" in line for line in r.lines)
     checks.append(("PASS" if said == 1 and "as the display's free room is not known" in r.said else "FAIL",

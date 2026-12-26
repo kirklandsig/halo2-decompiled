@@ -154,7 +154,7 @@ class Game:
         self.map = self.letters.setdefault(self.map_key, chr(65 + len(self.letters))) if name else None
 
     def row_of(self, widget):
-        """Returns the row in focus, or None if neither the focused widget nor any parent checked is a list item.
+        """Returns the row in focus, or None if it finds no list item or the item's datum is missing or invalid.
         Starts with the focused widget and takes the first list item on the way up."""
         for _ in range(8):
             if not widget:

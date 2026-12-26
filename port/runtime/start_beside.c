@@ -1,15 +1,15 @@
 /* port/runtime/start_beside.c: lets the game's Linux start-up run play.sh
-   beside the program when the environment names no copy of the game.
+   beside the program when HALO2_PORT_DRIVE_D is unset or empty.
 
    A player's folder (port/link/player_folder.py) holds the program and its
-   start file, play.sh, which finds the player's copy of the game and asks for
-   the window, the graphics card and the sound. A file manager opens play.sh as
-   a text and starts the program itself, which then has none of these. So where
-   play.sh lies beside the program and the environment names no copy of the
-   game (HALO2_PORT_DRIVE_D), the program becomes play.sh, which starts it
-   again with that setting.
+   start file, play.sh, which asks the program to find the player's copy of
+   the game and asks for the window, the graphics card and the sound. A file
+   manager may open play.sh as text and start the program itself, which then
+   lacks the settings the script would supply. So where play.sh lies beside
+   the program and HALO2_PORT_DRIVE_D is unset or empty, the program tries to
+   run play.sh in its place, which starts it again with that setting.
 
-   Only that setting is asked for: a player may have another one of the port's
+   Only that setting is checked. A player may have another one of the port's
    in the whole desktop's environment (the window's size, say), and play.sh
    leaves those as they are. */
 #ifdef __linux__

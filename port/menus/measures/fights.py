@@ -316,9 +316,9 @@ class Fight:
 
 
 class FightForLives(Fight):
-    """Fights until other players have lost TIMES lives. With STRIKES the player only strikes.
-    ATTACKS(game, player) says whom it may attack. JUDGE receives the list of other players seen to lose
-    their lives and returns the verdicts for them."""
+    """Fights for a count of TIMES lives, using the player's score gain to catch deaths missed as a round ends.
+    With STRIKES the player only strikes. ATTACKS(game, player) says whom it may attack.
+    JUDGE receives the list of other players seen to lose their lives and returns the verdicts for them."""
 
     LAST_TICKS = 15         # (a point comes some ticks after the life)
 

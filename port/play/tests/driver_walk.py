@@ -27,7 +27,7 @@ def jumps(sent):
 
 @check
 def walks_go_where_they_are_aimed():
-    """Checks that the driver's pushes give the requested direction and pace at every angle to the view.
+    """Checks that the driver's pushes give the requested direction and pace at five-degree intervals around the view.
     The game subtracts each axis's dead zone separately, so an uncorrected push can send the unit off course."""
     d, sent, _ = on_way(LANDING)
     for degrees in range(-180, 180, 5):
@@ -139,7 +139,7 @@ def way_over_an_edge():
 @check
 def way_up_to_an_edge():
     """Checks that the driver slows to half pace near the edge of a drop and aims to stop short without jumping.
-    Farther away or at the foot of a ramp, it uses the usual pushes."""
+    Farther away or on the approach to a ramp, it uses the usual pushes."""
     for y, at, slow in ((0.0, 0.3, True), (0.0, -0.4, True), (0.0, -0.7, False), (-2.0, 0.3, False)):
         d, sent, _ = before_a_drop(y, 0.0)
         d.approach(9, FAR_BOX, (0.0, at, 0.0), AHEAD, 1000, 1.0)

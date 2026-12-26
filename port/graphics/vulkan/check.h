@@ -68,7 +68,8 @@ static void port_vk_colour_differs(struct port_vk_compared *found, struct port_v
 		port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR_BLENDED : PORT_VKP_SMALL_BLENDED]++;
 }
 
-/* Counts depth and stencil differences separately. The low byte holds the stencil. */
+/* Counts depth differences of more than one step and stencil differences separately.
+   The low byte holds the stencil. */
 static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
 {
 	int const apart = abs((int)(pixel->drawn >> 8) - (int)(pixel->kept >> 8));

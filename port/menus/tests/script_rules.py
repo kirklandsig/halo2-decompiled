@@ -121,7 +121,7 @@ def rows_named_fit_the_lists():
 
 @check
 def scripts_never_choose_the_campaign():
-    """Checks that every script with --campaign reaches a campaign screen and that all other scripts avoid the campaign.
+    """Checks that every script with --campaign names a campaign screen and that all other scripts avoid the campaign.
     The campaign has the focus on the first visit to the main menu, so A or start before a d-pad move selects it."""
     campaign = [path for path in scripts() if CAMPAIGN in script_settings(path)[0]]
     others = [path for path in scripts() if path not in campaign]
@@ -219,9 +219,9 @@ def scripts_tap_the_dpad():
 
 @check
 def scripts_hold_buttons_past_a_slow_frame():
-    """Checks that scripts hold A, B, X, Y and start through a slow menu frame and leave time between presses.
-    A short press can fall between frames on a busy machine. A long hold acts only on the first frame, so it never
-    repeats."""
+    """Checks that presses of A, B, X, Y and start other than taps last through a slow menu frame and leave time
+    before the next timed press. A short press can fall between frames on a busy machine. A long hold acts only
+    on the first frame, so it never repeats."""
     for path in scripts():
         ps = presses(steps_of(path))
         for a, b in zip(ps, ps[1:] + [None]):

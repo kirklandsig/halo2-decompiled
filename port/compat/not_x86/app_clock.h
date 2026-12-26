@@ -1,6 +1,6 @@
 /* The app's frame boundary pause and the game clocks and waits that account for it.
    The game's wall and elapsed clocks stand still during a pause.
-   The host's wait functions need absolute deadlines in system time. */
+   The host's wait functions need absolute deadlines expressed in system time when waits are absolute. */
 #include "../../runtime/host_paths.h"
 extern void sound_lock_and_mix(void), sound_unlock(void);
 static unsigned outputs_in_progress;

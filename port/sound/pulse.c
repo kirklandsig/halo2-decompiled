@@ -93,7 +93,7 @@ static int has(const struct pa_channel_map *map, int position)
     return 0;
 }
 
-/* Records whether the sink's speaker map supports six channels or only stereo.
+/* Records whether the sink's speaker map qualifies for six-channel or stereo output.
    Six requires the front pair, the center, the low frequency channel and a
    rear or side pair. A call with LAST set ends the list or reports failure. */
 static void sink_described(struct pa_context *context, const struct pulse_sink *sink, int last, void *data)

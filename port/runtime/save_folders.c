@@ -309,7 +309,7 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 
 /* At startup, sets aside room for a campaign when possible and removes bare save folders after a day.
    An interrupted save can leave a named folder that the game never lists, so the player cannot delete it.
-   Only folders named as port_save_make names them and without player data qualify (port_save_is_bare). */
+   Only folders named with eight uppercase hex digits and without player data qualify (port_save_is_bare). */
 void port_saves_start(void)
 {
 	char host_root[PORT_PATH_SIZE];

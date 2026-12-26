@@ -490,7 +490,7 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 
 /* Decides whether a texture stage uses this state in its current mode.
    The border color counts only where a coordinate uses border addressing,
-   and the third coordinate counts only for a volume texture. */
+   and the third coordinate counts only in mode 2. */
 static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 {
 	if (state == D3DTSS_ADDRESSW)

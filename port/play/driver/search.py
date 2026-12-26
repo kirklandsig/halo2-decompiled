@@ -181,7 +181,7 @@ class Search:
 
     def settle_step(self, pend, pos, tick, moved, want):
         """Judges a completed search step and decides whether to retry it or close the edge in both directions.
-        A short step that makes enough progress within the starting cell gets another try up to a limit.
+        A short step that moves far enough within the starting cell leaves the edge open up to a limit.
         From the configured jump goal onward, a blocked step there can get one retry with a jump."""
         search, floor, start, to = self.s["search"], pend["floor"], pend["cell"], pend["to"]
         now, now_floor, key = self.cell_of(search, pos), self.floor_of(search, pos), (start, to, floor)

@@ -68,7 +68,7 @@ static unsigned long const port_bodies[][32] =
 };
 
 /* Runs one surface velocity test and writes the body's velocity and packed state to out.
-   The first count moving materials are tried with an extra contact of the first material and supporting contacts.
+   The first count moving materials are tried with an extra contact of the first material and possible support contacts.
    A set flag disables pushes. Bit m of have says whether material m supplies a velocity. */
 static void port_body(float const *in, float *out, unsigned count, unsigned flag, unsigned have)
 {

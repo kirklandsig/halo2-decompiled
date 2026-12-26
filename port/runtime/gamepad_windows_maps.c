@@ -159,7 +159,7 @@ static const char *port_joy_line(const char *line, const char *end, unsigned lon
 	return line + 33;
 }
 
-/* Returns the fields after the GUID in the last map line for the model,
+/* Returns the fields after the GUID in the last applicable Windows map line for the model,
    or NULL. On a match, sets *length to the number of bytes in those fields. */
 static const char *port_joy_text_map(const char *text, unsigned long model, size_t *length)
 {
@@ -334,8 +334,8 @@ static const char *port_joy_number(const char *text, const char *end, unsigned c
 	return digits ? text : NULL;
 }
 
-/* Adds a map field to the pad's bindings if it names a game control
-   and a joystick button, axis or hat direction that can supply it. */
+/* Adds a map field to the pad's bindings if there is room and it recognizes
+   the game control and the joystick button, axis or hat direction named. */
 static void port_joy_bind(struct port_joypad *pad, const char *key, size_t key_length,
 	const char *value, const char *end)
 {

@@ -228,7 +228,7 @@ static int wave_none(struct port_voice_device *device)
 }
 
 /* Allocates the headset's recording or playback device. The first block
-   opens the system's default device through wave_none. */
+   tries to open the system's default device through wave_none. */
 struct port_voice_device *port_voice_device_open(int record, const char *what)
 {
 	struct port_voice_device *device;

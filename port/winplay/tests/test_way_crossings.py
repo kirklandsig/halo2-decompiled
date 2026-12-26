@@ -99,7 +99,7 @@ class GapWorld(WallWorld):
 class SlowGapWorld(GapWorld):
     """GapWorld in which a slow fall over the gap can look like a landing at first.
     The unit stays at landing height until the left stick returns to neutral, then drops a little on each
-    read while the stick is neutral."""
+    read while the stick is neutral until it has fallen 3 units."""
 
     def settle(self):
         GapWorld.settle(self)

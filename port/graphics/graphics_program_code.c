@@ -253,7 +253,8 @@ static int port_invalid_flag_take(void)
 
 /* Runs the compiled code for one block and returns whether to keep its results. A machine multiply can give
    NaN where port_row_mul gives zero, so the code checks for NaNs that could affect a result and the caller
-   uses the loops if the invalid-operation flag is set. Testing the flag once per block saves testing every product. */
+   uses the loops if the invalid-operation flag is set. Clearing the flag before the block and testing it afterward
+   saves testing every product. */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups)
 {
 	port_row_code_counted[PORT_CODE_RUN]++;

@@ -347,7 +347,7 @@ static void port_line_first(const struct port_packs *found, struct port_line *li
 		LINE_ADD(line, " %d line%s on them are left out here.", left_out, port_plural(left_out));
 }
 
-/* Logs the map pack counts, faults and details of each pack. Repeats the report only when it changes,
+/* Logs the map pack counts and as many fault and pack details as fit. Repeats the report only when it changes,
    since the game searches each time it returns to its menu. */
 static void port_packs_say(const struct port_packs *found)
 {

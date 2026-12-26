@@ -184,8 +184,8 @@ HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 def with_host_fp(cmd, mode):
     """Applies --host-fp to a port C command. The folder mode leaves it unchanged. The sse mode adds missing
-    HOST_FP_FLAGS unless cmd sets -mfpmath or disables SSE. On Linux, -mstackrealign aligns only the callee's frame.
-    For 16 bytes of arguments or more, port/link/game_runtime.c uses PORT_GAME_READ to load each separately."""
+    HOST_FP_FLAGS unless a flag starts with -mfpmath= or -mno-sse. On Linux, -mstackrealign aligns only the callee's frame.
+    For 16 bytes of fixed arguments or more, port/link/game_runtime.c uses PORT_GAME_READ to load each separately."""
     if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
         return list(cmd)
     return list(cmd) + [f for f in HOST_FP_FLAGS if f not in cmd]

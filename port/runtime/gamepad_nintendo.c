@@ -304,9 +304,10 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
 	pair[1] = from[1] >> 4 | from[2] << 4;
 }
 
-/* Finds each stick axis's minimum, center and maximum from the player's marked calibration,
-   the maker's or the defaults, in that order. The left stick stores positive travel, center
-   and negative travel. The right stores center, negative travel and positive travel. */
+/* Finds each stick axis's minimum, center and maximum from the player's marked calibration
+   or, if absent, the maker's. It uses defaults for missing or invalid measurements.
+   The left stick stores positive travel, center and negative travel.
+   The right stores center, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
 {
 	int stick, axis;

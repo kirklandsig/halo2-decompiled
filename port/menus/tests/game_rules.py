@@ -362,7 +362,8 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
 
     def played(won, more=True, wrong=0):
         """Plays a made-up game whose first round ends in a tie and returns the faults that judge_end reports.
-        WON credits the first player with the tied round. MORE lets play continue until that player has enough wins."""
+        WON credits the first player with the tied round. MORE lets play continue until that player has enough wins
+        unless WRONG cuts the game short."""
         game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
         wins = 0
         game.run(50)

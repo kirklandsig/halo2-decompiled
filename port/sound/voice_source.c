@@ -165,7 +165,8 @@ static int listed(const DSMIXBINVOLUMEPAIR *list, DWORD count, DWORD bin, DWORD 
 }
 
 /* Sets a talker's routes, keeping bins in place because the mixer tracks levels by position (routing.c).
-   As the game omits the quietest speaker, old bins fade out and new ones start at silence.
+   As the game omits the quietest speaker, bins dropped from a playing talker's list fade out
+   and new ones start at silence when the mixer glides between levels.
    Uses the supplied list directly if it repeats a bin or the combined list would be too long. */
 void SOUND_VOICE_CALL sound_voice_route(unsigned talker, const struct port_dsmixbins *bins)
 {
@@ -261,8 +262,8 @@ unsigned SOUND_VOICE_CALL sound_voice_held(unsigned talker)
     return held;
 }
 
-/* Gives the engine the milliseconds left to wait for a missing piece, including the startup wait.
-   A recent mid-word break gives 0 even with new samples waiting to play.
+/* Gives the engine the milliseconds of queued sound left to play, including the startup wait.
+   A recent mid-word break gives 0 until playback resumes, even with new samples waiting to play.
    An inactive or invalid talker gives -1. */
 int SOUND_VOICE_CALL sound_voice_left(unsigned talker)
 {

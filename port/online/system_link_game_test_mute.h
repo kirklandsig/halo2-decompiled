@@ -80,8 +80,8 @@ static void mute_list(long player, long controller = 0)
 }
 
 /* Clears the player's account flag after the game reads the mute list. The
-   mute marks stay. With the flag set the game would ask the online service
-   whether the account may talk, and there is no such service here */
+   mute marks stay. With the flag set the game checks whether the account
+   may talk. It allows voice in a system link lobby */
 static void mute_list_read(long controller = 0)
 {
 	g_player_slots[controller].live = false;

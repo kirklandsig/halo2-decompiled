@@ -49,8 +49,9 @@ ACTION = "press x-button 35t"
 
 class OtherPlayer:
     """Controls another player's gamepad to follow the first player on foot or in a vehicle.
-    "trail" holds the places still to follow and "past" those already passed. "sits" records the vehicle,
-    the seat and what the vehicle is on. "refused" holds vehicles it gave up on or that have only one seat."""
+    "trail" holds the places still to follow and "past" the recent places passed or skipped. "sits" records
+    what the unit sits in, the seat and what it sits on. "refused" holds vehicles it gave up on or that
+    have only one seat for a player."""
 
     def __init__(self, send, log, pad):
         self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)

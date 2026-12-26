@@ -155,9 +155,9 @@ class Planner(Surfaces):
         return out[::-1], end is not None
 
     def places(self, way):
-        """Shortens WAY by combining straight walking steps up to LEG apart.
-        Returns (place, how) pairs after the start without skipping jumps, drops or crossing a column
-        that held up the unit."""
+        """Shortens WAY by combining walking steps into straight legs up to LEG apart horizontally.
+        Returns (place, how) pairs after the start without skipping jumps or drops.
+        Rejects a shortcut if a sample along it falls in a column that held up the unit."""
         w, out, i, cell = self.ways, [], 0, self.source.CELL
         held = set(p[:2] for p in w.worse)
 

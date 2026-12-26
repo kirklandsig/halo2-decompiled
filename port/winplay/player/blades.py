@@ -121,7 +121,7 @@ class Blades:
 
     def end_cut(self, second, r):
         """Ends the attempt to strike down the object and records the outcome.
-        The object is gone, out of reach or no longer among those the way calls for."""
+        The object no longer appears among the nearby targets the player can read."""
         c, self.cut = self.cut, None
         health = self.thing_health(c["object"])
         if health > 0.0:

@@ -55,8 +55,8 @@ static bool aim_turned(double right, double down)
 	return same;
 }
 
-/* Simulates one second of mouse motion to the right and down, spread
-   over the given number of frames with the same number of reports in each. */
+/* Simulates one second of mouse motion, spread over the given number
+   of frames with the same number of reports in each. */
 static void aim_second(int right, int down, int pictures, int reports)
 {
 	int steps = pictures * reports, x = 0, y = 0;

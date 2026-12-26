@@ -271,7 +271,8 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	port_resource_free(r);
 }
 
-/* Frees a stage's old texture or palette once the game has released it and no stage still uses it. */
+/* Frees a stage's old device-created texture or palette if its reference count is zero,
+   it is not a frame buffer and no stage still uses it. */
 void port_resource_unset(void *header)
 {
 	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
@@ -343,20 +344,21 @@ void port_resource_wait_counts(unsigned long counts[3])
 	memcpy(counts, port_resource_waits, sizeof(port_resource_waits));
 }
 
-/* Waits for queued work that uses the resource's memory and marks the memory the game may change.
+/* Waits for queued work and marks the memory the game may change.
    The game asks before it writes over
-   or frees the tested resource's memory: render_target_release and render_targets_update test an
+   or frees the tested resource's memory. render_target_release and render_targets_update test an
    entry's texture and level surfaces before freeing its data (render_target_release limits the
    number of tries), and texture_cache_block_delete lets the texture cache's block go once
-   texture_cache_entry_busy says no. Most busy tests write nothing at all: the memory pools ask
-   every block at each allocation which can go. So a texture or a surface (the common word's type,
-   graphics_core.h) marks the kept textures over its own memory alone (port_memory_changes_of): its
-   header's every face and level at the device's layout (port_container_bytes), widened to whole
-   pages, as the caches' blocks are.
+   texture_cache_entry_busy says no. Most busy tests write nothing at all because the memory pools ask
+   every block at each allocation which can go. A texture or surface with a known range in video memory
+   (the common word's type, graphics_core.h) marks the kept textures over its own memory alone
+   (port_memory_changes_of). The range covers every face and level at the device's layout
+   (port_container_bytes), widened to whole pages, as the caches' blocks are.
 
    The geometry cache asks about its blocks' vertex words through headers of type 0
-   (fixup_group_is_busy), which give their start but no size. Such a test moves the whole
-   epoch, and so does any other kind of header (a palette, a header with no size). */
+   (fixup_group_is_busy), which give their start but no size. On the software path the wait can
+   cover just the first page. Such a test moves the whole epoch, and so does a test of any other
+   header without a known range in video memory. */
 static void port_busy_memory(struct D3DResource const *resource)
 {
 	DWORD const within = PORT_VIDEO_PAGE - 1;   /* an address's bits within its page */

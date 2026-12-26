@@ -1,7 +1,8 @@
 /* port/graphics/host/shapes_test.c: a host test that test.py runs to check how graphics_shapes.c keeps
    a run's shapes for the next run. Runs one after
    another on one file: what a run adds comes back in that run's order, the last run's first; damaged files, and one
-   whose read fails half-way, give what is whole in them and are mended; a file that is something else is left as it was;
+   whose read stops partway through the last entry, give the complete valid entries read and are mended;
+   a file that is something else is left as it was;
    and random runs agree with a plain model of the list. The test removes the file SHAPES_TEST_FILE names. */
 
 #define _GNU_SOURCE
@@ -119,7 +120,7 @@ static void order_and_room(void)
 }
 
 /* Checks that the reader drops a truncated entry or one with a changed bit, keeps the remaining shapes
-   in order and repairs the file. A later run must still be able to add to the repaired file. */
+   in order and repairs the file. The run that repairs the truncated file must still be able to add to it. */
 static void damaged_entries(void)
 {
 	int const cut[] = { 9, 5, 3 }, more[] = { 11 }, mended[] = { 11, 9, 5, 3 }, left[] = { 11, 9, 3 };

@@ -667,8 +667,8 @@ static unsigned port_pipe_draw_held(unsigned band, unsigned limit, unsigned long
 
 /* ---- a draw handed to its bands ---- */
 
-/* Finds the earlier draws this draw must wait for. Lists those it must wait for in full
-   in MET and returns their count. For row waits it combines the required bands in NEEDS
+/* Finds the earlier draws this draw may need to wait for. Lists those that require a full wait
+   if unfinished in MET and returns their count. For row waits it combines the required bands in NEEDS
    and sets UNTIL to one past the last such draw. */
 static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long number, unsigned long met[PORT_PIPE_DRAWS])
 {
@@ -818,7 +818,7 @@ static int port_pipe_hand_waits(void)
 
 /* Hands ready draws to their bands one thread at a time and returns the number handed over.
    A thread holding a band takes at most LIMIT draws. With LIMIT zero it can take any number
-   and draw an open band itself, so the first hand-over calls one fewer thread. */
+   and draw an open band itself, so the first hand-over requests one fewer worker if it opens any bands. */
 static unsigned port_pipe_hand_some(unsigned limit)
 {
 	unsigned did = 0;

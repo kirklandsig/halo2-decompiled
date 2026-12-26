@@ -4,7 +4,7 @@ It compiles the Mac's own calls and the port's C files, applying the second pass
 After link_game.py, it uses build/port/macos/stand_ins.txt to build the table of names the Mac supplies, including libm's.
 
     --silent   for tests: build/port/macos/loader-silent, whose sound output can reach only the stand-in for Apple's
-               audio calls (sound/coreaudio_stand_in.c). The loader links the real frameworks."""
+               audio calls (sound/coreaudio_stand_in.c). Only the normal loader links the real audio frameworks."""
 
 import concurrent.futures
 import importlib.util

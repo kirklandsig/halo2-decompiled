@@ -187,9 +187,9 @@ static unsigned wave_holding(void)
     return frames;
 }
 
-/* Closes the wave device even if draining it fails. With PLAYED set, it first
-   restarts a paused device and waits for the remaining blocks in submission
-   order. */
+/* Tries to close the wave device even if draining it fails. With PLAYED set, it first
+   tries to restart a paused device and waits for the remaining blocks in submission
+   order until a restart or wait fails. */
 static void wave_finish(int played)
 {
     if (!device)

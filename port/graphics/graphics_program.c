@@ -603,8 +603,9 @@ static int port_program_blocks_on(void)
 }
 
 /* Checks whether the selected vertex program can run in blocks. It must write no constants and use only
-   known operations. Each lane follows port_program_run_steps, with a shortcut for exponents alone
-   (port_row_exponent). HALO2_PORT_VERTEX_PLAN=check compares each lane with the words' interpreter. */
+   known operations. Each lane follows port_program_run_steps, with a shortcut for powers and logarithms
+   that do not need the z component (port_row_exponent).
+   HALO2_PORT_VERTEX_PLAN=check compares each lane with the words' interpreter. */
 int port_program_four_ready(void)
 {
 	struct port_program_blocks *found = &port_program_blocks;

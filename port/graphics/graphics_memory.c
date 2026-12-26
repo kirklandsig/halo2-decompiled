@@ -214,7 +214,7 @@ __attribute__((constructor(102))) static void port_addresses_count(void)
 }
 #endif
 
-/* Returns 1 if the process has at least MEGABYTES of free address space
+/* Returns 1 if the process has an estimated MEGABYTES or more of free address space
    in total, or if the estimate is unavailable. Any thread may ask.
    Reserving space to test it could briefly deprive the driver of it. */
 int port_addresses_left(unsigned megabytes)

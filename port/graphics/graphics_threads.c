@@ -65,8 +65,9 @@ long port_raster_fast_ones(long const *pace, long count)
 	return fast;
 }
 
-/* Estimates how many drawing threads are worth starting. Counts allowed processors with at least half the
-   capacity of the fastest, or uses the processor count when capacity is unknown. A frame waits for its
+/* Estimates how many drawing threads are worth starting. Among up to 256 allowed processors with capacity
+   readings, it counts those with at least half the capacity of the fastest. It uses the processor count
+   if it cannot get the allowed set, open a capacity file or read any capacities. A frame waits for its
    slowest band, so a slow phone core can hold the last band longer than it saves on earlier bands. */
 static long port_raster_threads_worth(void)
 {
@@ -484,7 +485,7 @@ static void *port_pipe_thread(void *argument)
 }
 
 /* Starts the drawing workers, using HALO2_PORT_RASTER_THREADS or a count based on the available processors.
-   Sets the initial active count before starting any worker. Returns 0 if none starts. */
+   Sets a lower initial active limit before starting any worker if needed. Returns 0 if none starts. */
 int port_pipe_start(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");

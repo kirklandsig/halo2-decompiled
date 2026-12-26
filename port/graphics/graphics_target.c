@@ -350,7 +350,8 @@ static struct port_late_target *port_late_target_of(struct port_target const *ta
 }
 
 /* Records a request for the target and decides whether to keep drawing into it if the frame is skipped.
-   All requests for it in the frame get the same answer. drawn counts drawn frames, swaps all completed frames. */
+   Requests for it in the same frame reuse the answer while its entry remains in the list.
+   drawn counts drawn frames, swaps all completed frames. */
 static int port_late_target_asked(struct port_target const *target, unsigned long drawn)
 {
 	struct port_late_target *late = port_late_target_of(target);
@@ -516,7 +517,7 @@ static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3D
 	return 1;
 }
 
-/* Clears the target's color on the Vulkan image, with a clear for all channels or a masked draw for some.
+/* Requests a color clear on the Vulkan image, with a clear for all channels or a masked draw for some.
    at holds the left, top, right and bottom edges. Returns 0 if the caller must clear memory for the check
    or because Vulkan did not handle the clear. */
 static int port_backend_clear(struct port_target const *target, DWORD const at[4], DWORD mask, D3DCOLOR color)

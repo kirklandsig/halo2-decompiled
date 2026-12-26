@@ -116,8 +116,8 @@ static int port_save_campaign_is_a_copy(const char *folder)
 }
 
 /* Checks whether the save's folder holds player data, apart from its name and picture.
-   A nonempty campaign counts even on its own. Beside an empty or zero-filled main file,
-   it counts unless another save has the same campaign, as in an unfinished rename. */
+   A nonempty campaign outside a .port-new- file counts even on its own. Beside an empty or zero-filled main file,
+   it counts unless another save has a campaign of the same size with the same last 20 bytes. */
 int port_save_has_files(const char *folder)
 {
 	char path[PORT_PATH_SIZE + 256];
@@ -284,7 +284,7 @@ static int port_save_half_made(const char *folder)
 
 /* Reads the save's display name and says whether the save can be listed under it.
    It never invents a missing name because the game expects its own word for the kind
-   of save in one of its languages, or it calls the save damaged and offers to delete it. */
+   of save in one of its languages, or it treats the save as unreadable and offers to delete it. */
 int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];

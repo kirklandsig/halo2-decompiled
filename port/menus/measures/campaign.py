@@ -1,5 +1,5 @@
 """The campaign steps of the menu tests check difficulty, subtitles, scene skips and checkpoints.
-They compare the level and game clock before and after a restart, revert or resume."""
+They compare the level before and after a restart, revert or resume and check the game clock on return."""
 import math
 import struct
 import zlib

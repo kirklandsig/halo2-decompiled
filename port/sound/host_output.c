@@ -98,8 +98,8 @@ static void rest(unsigned long us)
     pthread_mutex_lock(&lock);
 }
 
-/* Waits for the thread to set DONE and returns whether it did, under the lock.
-   Each poll counts at most look_ms toward the timeout of US microseconds,
+/* Waits for DONE to be set and returns whether it was set, under the lock.
+   Each poll counts at most look_ms milliseconds toward the timeout of US microseconds,
    so a sleeping PC need not use up the wait. */
 static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 {

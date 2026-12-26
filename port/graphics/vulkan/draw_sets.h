@@ -76,7 +76,7 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 }
 
 /* Fills one uniform slot with the draw's shader constants. Each PORT_U_ offset in graphics_shader.h
-   counts vectors of four floats. The texture images supply their channel divisors. */
+   counts vectors of four floats. It uses the texture images' channel divisors when available and 255 otherwise. */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *uniforms)
 {

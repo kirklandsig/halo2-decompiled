@@ -222,7 +222,7 @@ static void METHOD release(LPDIRECTSOUNDSTREAM s)
 enum { stream_playing = 1 << 16 };
 
 /* Reports whether the stream can take a packet, is paused or is still playing.
-   A stream waiting for more packets still counts as playing until the game
+   An unpaused stream waiting for more packets still counts as playing until the game
    marks the end of the batch. */
 static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 {

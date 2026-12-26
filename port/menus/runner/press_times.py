@@ -146,8 +146,8 @@ def read_samples(path):
 
 
 def read_parts(path):
-    """Reads the graphics device's timings and counts for each frame from HALO2_PORT_GRAPHICS_TIMES.
-    Divides every value by a million to convert timings to seconds. frame_rows skips the scaled counts."""
+    """Reads the graphics device's timings and counts for each frame from the file at PATH.
+    Divides each timing and count by a million to convert timings to seconds. frame_rows skips the scaled counts."""
     got = {}
     try:
         with open(path) as f:

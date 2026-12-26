@@ -466,8 +466,9 @@ static void *port_vk_ask_main(void *unused)
 }
 
 /* Starts a thread to see which card can be opened. While another card draws it tries only the first.
-   After a loss it allows another card after a wait, trying that one first if the first came back no good.
-   Returns 0 if the thread cannot start. At shutdown it returns 1 without starting a thread. */
+   After a loss it allows another card after a wait, or tries another card first without that wait
+   if the first came back no good. Returns 0 if the thread cannot start.
+   At shutdown it returns 1 without starting a thread. */
 static int port_vk_ask_begin(void)
 {
 	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;

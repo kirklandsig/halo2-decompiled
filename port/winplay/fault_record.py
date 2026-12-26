@@ -265,9 +265,9 @@ class FaultRecord:
         return None
 
     def poll(self, pid, now):
-        """Enables core files once the image's process is known and checks its working directory during the run.
+        """Tries to enable core files once the image's process is known and checks its working directory during the run.
         Tries to turn off core files if the directory leaves the run's folder.
-        Periodically records each thread's name and the signals it blocks."""
+        Periodically records thread names and the signals the threads block, keeping at most NAMES_MOST entries."""
         if self.problem or pid is None:
             return
         if self.pid is None:

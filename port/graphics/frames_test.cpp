@@ -266,7 +266,7 @@ static DWORD sum_of(DWORD color)
 	return sum;
 }
 
-/* Checks that drawn frames still reach the frame file when the host falls behind.
+/* Checks that the frame file count reaches at least three when the host falls behind.
    Blended quads keep the host busy while frames are skipped. An opaque quad on top
    gives each drawn frame a known checksum. */
 static int heavy_frames(void)

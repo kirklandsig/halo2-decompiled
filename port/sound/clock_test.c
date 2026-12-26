@@ -186,8 +186,8 @@ static void print_times(uint64_t start)
 }
 
 /* Plays two buffers and a stream across simulated slow game frames.
-   Calls DirectSoundDoWork after each pause and reports how far the device
-   advances on its own and when the packet completions arrive. */
+   Calls DirectSoundDoWork after each pause and reports how many pauses
+   the device advances through on its own and when the packet completions arrive. */
 static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned count)
 {
     unsigned moved = 0, before = 0, after = 0;

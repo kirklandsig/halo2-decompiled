@@ -231,8 +231,8 @@ static void port_net_look_at_cards(void)
 	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
 }
 
-/* Refreshes the list of network cards and the way out for the checks made
-   on every datagram. Asks once a second unless the host failed to give the list. */
+/* Refreshes the list of network cards and the way out for address checks
+   and broadcasts. Asks once a second unless the host failed to give the list. */
 static void port_net_know_cards(void)
 {
 	struct timespec now;

@@ -9,7 +9,8 @@ menu_pad.c's "steer" lines in the pad file. Nothing writes to game memory.
 - Ways finds routes over that grid by walking, dropping and jumping.
 - Fighter prefers the nearest visible enemy, falling back to the nearest
   living enemy. It steers, aims and attacks through the gamepad. A player
-  low on ammunition can instead head for the last enemy's fallen weapon.
+  low on ammunition can instead head for the last known position of its
+  last enemy.
 
 All routes come from the loaded map. No map-specific locations are stored.
 """

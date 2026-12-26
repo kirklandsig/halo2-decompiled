@@ -284,7 +284,7 @@ CAR = 0x50007               # the vehicle's handle
 class Rider:
     """Simulates the second player's attempt to take a seat beside the first in a vehicle. The seat is offered
     only near the door and facing the chosen direction. With no door there is no offer. leaves gives the tick
-    when the first player leaves the vehicle and walks away, and seats gives the known seat count."""
+    from which the first player appears outside the vehicle and away from it, and seats gives the known seat count."""
 
     PLACE = (3.0, 0.0, 0.0)
 

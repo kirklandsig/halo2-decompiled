@@ -170,8 +170,8 @@ class WindowsProgram:
             pass
 
     def stop(self, game):
-        """Stops the game without telling the other players, as {program stops} asks.
-        The same interrupt as end() lets the game close its sockets on exit. Wine keeps running."""
+        """Asks the game to stop without telling the other players, as {program stops} asks.
+        The same interrupt as end() lets the game close its sockets on exit. The runner leaves Wine alone."""
         self.end(game)
 
     def close(self):

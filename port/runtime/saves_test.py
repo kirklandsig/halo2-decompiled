@@ -140,9 +140,9 @@ def cut(host):
 
 
 def new_name(host, row):
-    """Test whether each restart finds exactly one whole save after an interrupted rename.
-    At every ROWS-th host call starting at row + 1, end the program ("plain"),
-    cut the power ("power") or fill the disk ("filled")."""
+    """Returns a function that records what each restart finds after an interrupted rename.
+    At every ROWS-th watched host call starting at row + 1, the test ends the program ("plain"),
+    simulates a power cut ("power") or simulates a full disk ("filled")."""
     def run(part):
         part.start("rename", "end")         # the save itself
         step, part.calls, part.listed, part.answers = row + 1, None, [], []
