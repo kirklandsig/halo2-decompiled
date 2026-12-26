@@ -79,7 +79,7 @@ struct s_havok_convex_contact_result
 
 /* The agent keeps the pair's search state and contacts between steps. The first three lanes of
    separation hold the world normal. The fourth holds the gap left before the next search. */
-class c_havok_convex_pair_agent : public c_valued_pair_query
+class c_havok_convex_pair_agent : public c_havok_pair_agent_with_contact_manager
 {
 public:
 	s_havok_convex_search_state state;

@@ -23,6 +23,7 @@
 #include "ui_widgets.h"
 #include "record_pool.h"
 
+/* Tells whether the recent players tab is the open one (settings_and_options_screens.cpp). */
 inline __declspec(noinline) long y_menu_recent_players_list_is_current(c_online_y_menu_screen *screen);
 
 /* Fills in a recent player's row, only while the tab shows. The session icon needs the player to be in the
@@ -45,8 +46,8 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		byte zero[sizeof(XUID)] = { 0 };
 		word display_name[k_ui_text_capacity];
 		display_name[0] = 0;
-		bool has_identifier = memcmp(&datum->player, zero, sizeof(zero)) != 0;
-		XUID const *xuid = (XUID const *)&datum->player;
+		bool has_identifier = memcmp(&datum->player.identity, zero, sizeof(zero)) != 0;
+		XUID const *xuid = (XUID const *)&datum->player.identity;
 		bool in_session = false;
 		dword friend_flags = 0;
 		if (has_identifier)
@@ -90,7 +91,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 			s_online_message_entry *message = &messages[i];
 			XUID const *sender = 0;
 			if (message)
-				sender = (XUID const *)message;
+				sender = (XUID const *)&message->sender;
 			if (xuid_equal(xuid, sender, false) && (message->flags & _online_message_game_invite_flag))
 			{
 				has_game_invite = true;
@@ -180,7 +181,8 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 		s_widget_item layout;
 		if (has_identifier)
 		{
-			dword values[4];
+			dword values[k_ui_appearance_words];
+			// xuid is also the address of the whole cached player, whose colors, model and emblem follow the ID.
 			player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source const *)xuid);
 			widget_item_set_value_range(datum->player.highest_level, &layout);
 			word *name_text = datum->player.name;

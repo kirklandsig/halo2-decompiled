@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
 /* The online tasks that read and write statistics, and those that register an online round, extend it and
-   report its results. Each function that starts a task returns the task's index, or NONE. */
+   report its results. A round is a game whose results the service arbitrates: each machine registers for it
+   and sends its own report. Each function that starts a task returns the task's index, or NONE. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -65,7 +66,9 @@ done:
 	return result;
 }
 
-/* The read fills the buffers referenced by specs and uses extra_buffer for additional data. */
+/* Collects the results of online_stats_read and returns true if the service supplies them.
+   The task must have results or be finished, and the console must still be connected.
+   The results go into the buffers that specs points to, and extra_buffer takes additional data. */
 // @retail 0x92330
 bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word count, byte *extra_buffer,
 	word extra_size)
@@ -81,8 +84,8 @@ bool online_stats_read_result(long task_index, XONLINE_STAT_SPEC *specs, word co
 	return result;
 }
 
-/* Matchmaking uses this task to save changed player settings. The caller checks the result
-   with online_stats_write_succeeded before marking the settings as saved. */
+/* Starts a task that writes statistics. Matchmaking uses it to save changed player settings and
+   checks the result with online_stats_write_succeeded before marking the settings as saved. */
 // @retail 0x923c0
 long online_stats_write(XONLINE_STAT_SPEC const *specs, word count)
 {
@@ -167,8 +170,9 @@ long online_round_register(bool teams_enabled, XNKID const *session_id, ULONGLON
 	return task_index;
 }
 
-/* The same as online_task_new_if_logged_on, which the original has here once more.
-   Keep the allocation and the lookup together so both inline at the call site. */
+/* Reserves and clears an online task while connected. Returns its index, or NONE when signed out or
+   when no task is free. The original has online_task_new_if_logged_on here once more. The allocation
+   and the lookup stand together so that both are inlined where this is called. */
 static __forceinline long online_task_allocate_if_logged_on()
 {
 	long task_index;
@@ -250,7 +254,8 @@ bool online_task_service_unavailable(long task_index)
 	return result;
 }
 
-/* Requests an extension in seconds. online_round_update passes the full registration time. */
+/* Starts a task that asks the service to extend a round's registration. online_round_update passes the
+   full registration time as seconds. */
 // @retail 0x927b0
 long online_round_extend(XNKID const *session_id, ULONGLONG const *round_key, word seconds)
 {

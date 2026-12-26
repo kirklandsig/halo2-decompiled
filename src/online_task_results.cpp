@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the interface shows of an online task: the progress of a transfer, and the dialog for the result the task
-   failed with. */
+/* What the interface shows of an online task: the progress of a file transfer, and the dialog for a result of
+   the online service. Most of the dialogs report an error. One tells that a message for the account is waiting. */
 
 #include "base_definitions.h"
 #include "online_tasks.h"
@@ -18,15 +18,17 @@ struct s_online_error_dialog
 };
 CHECK_SIZE(s_online_error_dialog, 8);
 
-#define k_change_users_error_of_a_user 0x80151300
 #define k_online_percent_to_fraction 0.01f
 
 enum
 {
 	k_online_error_dialog_count = 40,
-	_dialog_other_online_error = 0x6f
+	_dialog_other_online_error = 0x6f,
+	_dialog_change_users_error = 0x9b      /* also for result 0x80151101, whose cause is unknown */
 };
 
+/* The rows with two bare numbers are results that nothing else in the game tests, with dialogs that nothing else
+   opens. Their texts are in the game's data, so what they report is unknown from the source. */
 s_online_error_dialog g_online_error_dialog_table[k_online_error_dialog_count] =
 {
 	{ 0x80152100, 0x5e },
@@ -62,13 +64,13 @@ s_online_error_dialog g_online_error_dialog_table[k_online_error_dialog_count] =
 	{ XONLINE_E_LOGON_CONNECTION_LOST, _dialog_online_connection_lost },
 	{ XONLINE_E_LOGON_KICKED_BY_DUPLICATE_LOGON, _dialog_signed_in_elsewhere },
 	{ XONLINE_E_LOGON_INVALID_USER, _dialog_invalid_online_account },
-	{ 0x80151101, 0x9b },
+	{ 0x80151101, _dialog_change_users_error },
 	{ XONLINE_S_LOGON_USER_HAS_MESSAGE, _dialog_account_message_waiting },
 	{ XONLINE_E_LOGON_USER_ACCOUNT_REQUIRES_MANAGEMENT, _dialog_account_needs_attention },
 	{ 0x8015b004, 0x9e },
 	{ 0x8015b005, 0x9f },
 	{ 0x8015b006, 0xa0 },
-	{ k_change_users_error_of_a_user, 0x9b },
+	{ k_change_users_error_of_a_user, _dialog_change_users_error },
 };
 
 /* Reports storage transfer progress from 0 to 1. If the task is gone or the progress cannot be read,

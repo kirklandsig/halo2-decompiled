@@ -11,7 +11,7 @@
 // On the second side a triangle contributes all three corners and any other shape one support vertex.
 // @retail 0x2ee2e0
 c_havok_convex_pair_agent::c_havok_convex_pair_agent(s_havok_transform_agent_side const *first, s_havok_transform_agent_side const *second, long contact_owner) :
-	c_valued_pair_query(contact_owner)
+	c_havok_pair_agent_with_contact_manager(contact_owner)
 {
 	s_havok_transform_wrapper_view const *first_shape = first->shape;
 	s_havok_transform_wrapper_view const *second_shape = second->shape;

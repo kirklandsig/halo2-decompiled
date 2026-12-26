@@ -41,10 +41,10 @@ public:
 class c_havok_single_contact_owner;
 
 /* A pair agent that keeps the contact manager of its pair. contact_manager and owner are the same value. */
-class c_valued_pair_query : public c_havok_pair_cast_agent
+class c_havok_pair_agent_with_contact_manager : public c_havok_pair_cast_agent
 {
 public:
-	explicit c_valued_pair_query(long manager) : contact_manager(manager) {}
+	explicit c_havok_pair_agent_with_contact_manager(long manager) : contact_manager(manager) {}
 	union
 	{
 		long contact_manager;

@@ -37,8 +37,9 @@ long __fastcall online_team_member_remove(long controller_index, XUID const *tea
    results, or zero while disconnected or without results. */
 void __fastcall online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 
-/* Use the returned task index for online_team_members_enumerate_get_results and
-   online_team_member_get_details. Both read results only once it is finished. */
+/* Start a request for the members of one clan. Return the task index, or NONE if the request cannot
+   start. online_team_members_enumerate_get_results and online_team_member_get_details take that index.
+   Both give results only while connected and once the task has finished without failing. */
 long __fastcall online_team_members_enumerate(long controller_index, XUID const *team);
 
 /* Supply the capacity of members in count. Receive zero until the task finishes successfully

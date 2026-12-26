@@ -80,10 +80,10 @@ struct s_havok_transform_factory_table
 };
 
 /* Both body orders keep the contact manager of the original pair. */
-class c_havok_transform_agent_base : public c_valued_pair_query
+class c_havok_transform_agent_base : public c_havok_pair_agent_with_contact_manager
 {
 public:
-	c_havok_transform_agent_base(long pair_manager) : c_valued_pair_query(pair_manager) {}
+	c_havok_transform_agent_base(long pair_manager) : c_havok_pair_agent_with_contact_manager(pair_manager) {}
 };
 
 /* With the wrapper first, the child agent receives the original pair order. */

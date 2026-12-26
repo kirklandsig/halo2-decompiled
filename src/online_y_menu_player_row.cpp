@@ -129,7 +129,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 				XUID const *other = NULL;
 				if (entry)
 				{
-					other = (XUID const *)entry;
+					other = (XUID const *)&entry->sender;
 				}
 				if (xuid_equal(xuid, other, false))
 				{
@@ -534,7 +534,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	/* The player's emblem and level. The lookup adds missing players to the cache. */
 	s_recent_player player;
 	s_widget_item layout;
-	dword values[4];
+	dword values[k_ui_appearance_words];
 	layout.flags = 0;
 	player_configuration_cache_get_player((s_cached_player_identity *)&datum->xuid, &player);
 	player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source *)&player);
