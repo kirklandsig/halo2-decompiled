@@ -52,8 +52,8 @@ class Progress:
         """What counts as getting on: a wait passed, a script that does another thing, a place further along the way than any
         before, or a new place."""
         u = r.get("unit centre")
-        wait = self.stand_for or self.target
-        doing = repr(sorted((t[2], repr(t[3])) for t in threads or [] if wait and t[1] == wait[0]))
+        script, _ = self.stand_for or self.target or (None, None)
+        doing = repr(sorted((t.function, repr(t.expression)) for t in threads or [] if script is not None and t.script == script))
         mark = (len(self.passed), len(self.went), len(self.levels), len(self.backs), doing)
         if self.gain_at is None or mark != self.gain_mark:
             self.gain_mark, self.gain_places, self.gain_along = mark, [list(u)] if u else [], {}

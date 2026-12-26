@@ -56,7 +56,7 @@ class Blades:
             return []
         passed, got = [v for _, v in self.passed], []
         for vol, rule in rules.items():
-            if vol in passed or not self.globals_read(rule["tests"])[0]:
+            if vol in passed or not self.globals_hold(rule["tests"]):
                 continue
             for thing, mark in rule["things"]:
                 at = w.named_object(mark)
@@ -113,6 +113,10 @@ class Blades:
         note = {"volume": at["volume"], "object": at["object"], "run second": round(second, 1), "strokes": 0, "blades": 0,
                 "health": round(at["health"], 3), "gone": None}
         self.cuts.append(note)
+        #   object, health, note        the thing, what was left of it at the last blow that told, and its note in the report
+        #   vain, tilts, last           the blows in a row that took nothing, the looks up or down for one, and when the last was
+        #   goes                        {a blade's index, or the thing's: {plans, pushes}}: the ways asked for and the pushes
+        #   asked, asked at, to, walk   the question for a way, since when, where that leads, and the way as it is walked
         self.cut = {"object": at["object"], "note": note, "health": at["health"], "vain": 0, "tilts": 0, "last": None,
                     "goes": {}, "walk": None, "asked": None}
         self.end_hunt("something is to be struck down", second)

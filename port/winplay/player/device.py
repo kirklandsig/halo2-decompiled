@@ -106,7 +106,7 @@ class DeviceAnswer(Pushes):
                                     # handle the control holds (device_can_be_operated: the control can be used only
                                     # while that value is 1.0)
         self.power_specs = None
-        self.power_state = None     # the power group's value and flags, newest
+        self.power, self.power_flags = None, None      # the power group's value and flags, newest
         self.power_changes = []     # [(run second, value)] as it changed
         self.usable_at = None       # run second the control was first usable (device_can_be_operated's tests)
         self.waiting_since, self.waited = None, 0.0     # stood before it until it is usable: since when, and in all
@@ -134,11 +134,11 @@ class DeviceAnswer(Pushes):
 
     def usable(self, r):
         """The game's own tests of whether the control can be used, as far as the reads tell; None where they do not."""
-        if not self.power_state or self.power_state[0] is None:
+        if self.power is None:
             return None
         flags = r.get("group flags")
         dev = r.get("device flags")
-        return self.power_state[0] == 1.0 and not (flags is not None and flags & 3 == 3) and \
+        return self.power == 1.0 and not (flags is not None and flags & 3 == 3) and \
             not (dev is not None and dev & 2)
 
     def enter(self, second):
@@ -153,8 +153,7 @@ class DeviceAnswer(Pushes):
                         "to the control": round(flat(r["point"], r["centre"]), 2),
                         "to the flag": round(flat(r["point"], r["flag"]), 2),
                         "group": None if r.get("group") is None else round(r["group"], 3),
-                        "power group": None if not self.power_state or self.power_state[0] is None
-                        else round(self.power_state[0], 3)})
+                        "power group": None if self.power is None else round(self.power, 3)})
             if r.get("forward") and r.get("direction"):
                 # the view against the control's forward vector: a one-sided control with a facing marker rejects a view
                 # pointing along the marker's forward vector (control_is_usable_from_direction)
@@ -196,7 +195,7 @@ class DeviceAnswer(Pushes):
             return
         power_now, flags = [self.watcher.value(spec) for spec in self.power_specs]
         if power_now is not None:           # (a read that fails, at the run's end, keeps the last value)
-            self.power_state = (power_now, flags)
+            self.power, self.power_flags = power_now, flags
             if (not self.power_changes or self.power_changes[-1][1] != power_now) and \
                     len(self.power_changes) < CHANGES_KEPT:
                 self.power_changes.append((round(r["second"], 1), power_now))
@@ -289,7 +288,7 @@ class DeviceAnswer(Pushes):
         if self.waiting_since is None:
             self.waiting_since = second
             self._row(second, "waiting: the control's power group reads %s, not 1.0" % (
-                "-" if not self.power_state or self.power_state[0] is None else "%g" % self.power_state[0]), r)
+                "-" if self.power is None else "%g" % self.power), r)
         elif second - self.waiting_since >= DEVICE_WAIT_STEP:
             self._row(second, "not usable after %.0f s here: the next stand point" % (second - self.waiting_since), r)
             self.waited += second - self.waiting_since
@@ -382,8 +381,7 @@ class DeviceAnswer(Pushes):
                 "group": self.group, "object": self.obj, "group first read": self.first_group,
                 "group highest": self.highest, "group set at run second": self.set_at,
                 "group indices": self.indices,
-                "power group value": None if not self.power_state else self.power_state[0],
-                "power group flags": None if not self.power_state else self.power_state[1],
+                "power group value": self.power, "power group flags": self.power_flags,
                 "power group changes": self.power_changes, "usable from run second": self.usable_at,
                 "seconds waited": round(self.waited + (0.0 if self.waiting_since is None else
                                                       max(0.0, self.last_second - self.waiting_since)), 1),

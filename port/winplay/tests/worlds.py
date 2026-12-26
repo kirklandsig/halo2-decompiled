@@ -3,6 +3,7 @@
 import struct
 
 from winplay import geometry
+from winplay.follow_pad import made_again
 
 
 class ScriptMemory:
@@ -97,7 +98,7 @@ class DeviceWorld:
         return [m.cos(p) * m.cos(y), m.cos(p) * m.sin(y), m.sin(p)]
 
     def _note(self, line):
-        self.made_lines[line] = (self.t, self.made_lines.get(line, (0, 0))[1] + 1)
+        self.made_lines[line] = made_again(self.made_lines.get(line), self.t)
 
     def target_taken(self):
         """segment_intersects_sphere and control_is_usable_from_direction's tests, as the game makes them for the action

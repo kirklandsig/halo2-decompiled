@@ -46,9 +46,10 @@ class Retreat:
             return None
         q = world_to_frame(self.frame, u)
         for c in self.ways["covers"]:
-            b, z = c["box"], c["places"][0][2]
-            low, high = b[4:6] if len(b) > 4 else (z - COVER_HIGH, z + COVER_HIGH)
-            if b[0] <= q[0] <= b[1] and b[2] <= q[1] <= b[3] and low <= q[2] <= high:
+            x0, x1, y0, y1, *heights = c["box"]
+            z = c["places"][0][2]
+            low, high = heights or (z - COVER_HIGH, z + COVER_HIGH)
+            if x0 <= q[0] <= x1 and y0 <= q[1] <= y1 and low <= q[2] <= high:
                 return c
         return None
 
@@ -232,6 +233,12 @@ class Retreat:
         note["places"] += len(path)
         if cover is not None:
             note["cover"] = cover["volume"]
+        #   places, at, tries           the places back, the index of the one gone to, and the pushes toward it
+        #   from                        the index in the track that it ends at: another one goes back from there
+        #   walked                      the places it has gone by, for the way forward again
+        #   stand, body                 since when it stands at the end, and the body left as it began
+        #   shown, rose                 the shield at the last read of the stand, and when it last rose
+        #   cover, note                 the volume of the cover line it goes by, None along the track; its note in the report
         self.retreat = {"places": path, "at": 0, "tries": 0, "stand": None, "from": end, "body": v.get("body", 1.0),
                         "note": note, "walked": self.retreat["walked"] if self.retreat is not None else [],
                         "cover": None if cover is None else cover["volume"]}
@@ -283,6 +290,7 @@ class Retreat:
     def join_nearest(k, u):
         """The way K goes on from its place nearest the unit at U."""
         near = [(flat(u, q), j) for j, q in enumerate(k["places"]) if abs(u[2] - q[2]) <= WAY_HIGH]
-        if near and min(near)[0] <= WAY_JOIN:
-            k["at"], k["fails"], k["backs"] = min(near)[1], 0, 0
+        away, at = min(near) if near else (math.inf, None)
+        if away <= WAY_JOIN:
+            k["at"], k["fails"], k["backs"] = at, 0, 0
             k["note"]["rejoined"] = k["note"].get("rejoined", 0) + 1

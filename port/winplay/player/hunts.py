@@ -58,10 +58,10 @@ class Hunts:
         for rank, group in enumerate(goals[1:]):
             for vol in group:
                 rule = afters.get(vol) if vol in flies and vol not in self.flown else None
-                if rule is None or self.globals_read(rule["tests"])[0]:
+                if rule is None or self.globals_hold(rule["tests"]):
                     continue
                 before = [v for v in goals[rank] if not isinstance(v, str)]
-                if self.passed[-1][1] in before if self.passed else any(self.in_box(v, self.unit_at) for v in before):
+                if self.last_passed() in before if self.passed else any(self.in_box(v, self.unit_at) for v in before):
                     return True
         return False
 

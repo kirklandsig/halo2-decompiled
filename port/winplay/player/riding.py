@@ -214,7 +214,7 @@ class Riding:
     def begin_flight(self, seat, at, second, r):
         """The unit sits in a vehicle: the flight to the volume gone for, or the one the seat was taken for, or, after a set
         back into a seat, the one an "onward" line leads to. False while there is time for the scripts to ask for one."""
-        vol = self.target[1] if self.target is not None else None
+        _, vol = self.target or (None, None)
         if self.fly_way(vol) is None and self.boarding is not None:
             vol = self.boarding["volume"]
         elif self.fly_way(vol) is None and vol is None:
@@ -231,6 +231,10 @@ class Riding:
         self.end_fight("in a vehicle", second, r)
         self.end_way("in a vehicle", second, r)
         self.push = None
+        #   volume, way, whole, at      where it leads, its places, whether they are the way file's, and the index of the next one
+        #   was, still, back            the unit's place at the last read that it had moved at, when, and until when it goes back
+        #   out, till, told             when the button to get out was held, until when the last turn lasts, and when the log was
+        #                               last told
         self.flight = {"volume": vol, "way": way or [at], "at": begins, "note": note, "whole": bool(way), "was": at,
                        "still": second, "till": -1e9, "back": -1e9, "out": -1e9, "told": -1e9}
         self._row(second, "in a vehicle's seat %d: %s" % (seat["seat"], "a flight of %d places, from place %d" % (

@@ -134,11 +134,11 @@ class Deck:
 
     def stands_there_now(self, second, height):
         """Whether the unit, at HEIGHT in the object's frame, has come down and stands."""
-        seen = self.deck_height
-        if seen is None or abs(seen[1] - height) > DECK_STILL:
+        since, last = self.deck_height or (None, None)
+        if since is None or abs(last - height) > DECK_STILL:
             self.deck_height = (second, height)
             return False
-        return second - seen[0] >= DECK_SETTLED
+        return second - since >= DECK_SETTLED
 
     def begin_deck(self, second, r, at):
         """The unit is on board: the way, search, retreat and errands for weapons are over."""
@@ -147,6 +147,15 @@ class Deck:
             ("posts", "calls", "throws", "downs", "ups", "roofs", "hides", "passed over"), 0), to=None, ended=None)
         if len(self.decks) < DECK_NOTES:
             self.decks.append(note)
+        #   since, on at                when it came on board, and when it was last seen there
+        #   phase                       what it does: "post", "roof", "hide", or "down" to the lower floor
+        #   walk                        the walk along a deck line, None at its end
+        #   post at, fought, roofed     when it was last at its post, in a fight, and on the roof
+        #   calls, called               the calls in a row that brought nobody, and when the last one was
+        #   up, foot at, for wait       when it was sent up again for its shield, since when it stands on the lower floor, and
+        #                               whether it went there for a wait
+        #   waits, released, side       whether a script waits for the volume there, whether that has passed, and the roof's side
+        #   throws, threw               the grenades thrown at one group, and when the last one was
         self.deck = {"since": second, "on at": second, "phase": "post", "note": note, "walk": None, "calls": 0,
                      "post at": NEVER, "fought": NEVER, "called": None, "released": False, "waits": True, "up": None,
                      "roofed": NEVER, "foot at": None}

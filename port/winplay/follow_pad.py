@@ -7,6 +7,7 @@ is written into the run's process, and every step is made on the game's own game
 (--then) are added one at a time, each after the previous round's last action line is noted, and the answers' steps as
 they choose them."""
 
+import collections
 import os
 import re
 import time
@@ -31,6 +32,15 @@ def follow_known(path=SCRIPT_SOURCE):
         return False
 
 
+# a line of the copy the runtime has made: when its newest note was seen, and how many it has
+Made = collections.namedtuple("Made", "at notes")
+
+
+def made_again(made, at):
+    """The Made of a line with one more note, seen at AT; MADE: the one before, or None."""
+    return Made(at, (made.notes if made else 0) + 1)
+
+
 class FollowPad:
     """The run's script copy at PATH. LINES: the run's lines as they come, with the runtime's notes of the steps it made;
     FIRST_EVENTS: the first script's steps; THEN: the second script's plan, THEN_RAWS: its lines; LIMIT: no round is added
@@ -48,9 +58,9 @@ class FollowPad:
         self.rounds, self.later_line = 0, None  # the rounds added; the copy's line at which the second one begins
         self.notes_seen, self.made_lines = 0, {}  # the notes with a line number; a line: (when its newest note was seen, how many)
         # the step whose note lets the next round go, and whether it is a button's coming up
-        last = first_events[-1] if first_events else None
-        self.wait = (last[2], last[3] == "up") if last else None
-        self.first_end = last[0] if last else 0.0
+        ends, _, line, what, *_ = first_events[-1] if first_events else (0.0, None, None, None)
+        self.wait = (line, what == "up") if first_events else None
+        self.first_end = ends
         self.shift = None           # the newest round's start, a script second
         self.problem = None
 
@@ -100,8 +110,10 @@ class FollowPad:
     def play(self, now, steps):
         """Steps chosen now, [(line, action, words, note[, time])], added with "+0" or the time given; the copy's line
         of each. The given line numbers are ignored."""
-        lines = ["%s %s%s%s" % (step[4] if len(step) > 4 and step[4] else "+0", step[1], "".join(" " + w for w in step[2]),
-                                "  # " + step[3] if step[3] else "") for step in steps]
+        lines = []
+        for _, action, words, note, *given in steps:
+            when, = given or ("+0",)
+            lines.append("%s %s%s%s" % (when or "+0", action, "".join(" " + w for w in words), "  # " + note if note else ""))
         if not lines:
             return []
         first = self.append(lines)
@@ -132,8 +144,9 @@ class FollowPad:
                 continue
             self.notes_seen += 1
             line = int(m.group(2))
-            self.made_lines[line] = (when, self.made_lines.get(line, (0, 0))[1] + 1)
-            if self.wait and line == self.wait[0] and (not self.wait[1] or re.search(r" up( |$)", m.group(3))):
+            self.made_lines[line] = made_again(self.made_lines.get(line), when)
+            waited, by_release = self.wait or (None, None)
+            if line == waited and (not by_release or re.search(r" up( |$)", m.group(3))):
                 done = float(m.group(1))        # (the script second it was made at)
         if not self.then or self.rounds >= self.then["rounds"] or \
                 self.limit is not None and self.second(now) > self.limit:

@@ -152,6 +152,18 @@ class Fight:
                 "answering": None if self.target is None else list(self.target)}
         if len(self.fights) < FIGHTS_KEPT:
             self.fights.append(note)
+        # (from the target on, what is kept of the one that is aimed at)
+        #   from, note                  when it began, and its note in the report
+        #   target                      the index of the enemy aimed at, None between two
+        #   dry, told at                the bursts in a row that took nothing from it, and when one last did
+        #   fired                       {index, total, weapon, second, ...}: the last burst or blow, until it is judged
+        #   tilts, charges, missed      the pushes up or down for it, the walks up to it, and whether a blow missed it
+        #   low, struck                 (weapon, height) that the view was to be at after a push with the trigger held; (index,
+        #                               strength) of the enemy last struck at
+        #   finish                      since when one that is down is finished off
+        # and of the steady aim (aim.py): aim, the push that is out, {at, v, long, view, more, held, near, lines}; slow, what the
+        # game's aim help leaves of the turns; seen at and speed, the enemy's last (index, second, place) and how fast it goes;
+        # quick, tap and held from, the trigger's pulls; aim told, when the log was last told
         self.fight = {"from": second, "target": None, "dry": 0, "fired": None, "tilts": 0, "charges": 0, "note": note}
         self._row(second, "a fight begins: %d enem%s within %g, the nearest %.2f away%s" % (
             len(foes), "y" if len(foes) == 1 else "ies", LEVEL_FIGHT_RANGE, foes[0]["distance"],
@@ -222,8 +234,8 @@ class Fight:
         fell = fired["total"] - (o["body"] + o["shield"] if o is not None else 0.0)
         if fired.get("rounds") is not None:
             left = next((rounds_of(x) for x in self.held_arms() if x["index"] == weapon), fired["rounds"])
-            row = self.told.setdefault((weapon, fired["near"]), [0, 0, 0.0])
-            row[0], row[1], row[2] = row[0] + 1, row[1] + max(0, fired["rounds"] - left), row[2] + max(0.0, fell)
+            bursts, rounds, took = self.told.get((weapon, fired["near"]), (0, 0, 0.0))
+            self.told[weapon, fired["near"]] = bursts + 1, rounds + max(0, fired["rounds"] - left), took + max(0.0, fell)
         if o is None or fell >= TOLD_LEAST:
             note["taken"] = round(note["taken"] + max(0.0, fell), 2)
             f["dry"], f["told at"], self.dry_by[weapon] = 0, second, 0
@@ -311,18 +323,18 @@ class Fight:
         pulls, may_have_rounds = self.pulls(hand), hand is None or not self.empty(hand)
         away = max(flat(p, o["at"]), 0.2)
         level = tilt = math.degrees(math.atan2(o["at"][2] - p[2], away)) - pitch
-        low, weapon = f.pop("low", None), None if hand is None else hand["index"]
+        (low_of, low), weapon = f.pop("low", None) or (None, None), None if hand is None else hand["index"]
         if not pulls:
             climb = self.climbs.get(weapon, 0.0)
-            if low is not None and low[0] == weapon:
-                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low[1] - level)) - climb)
+            if low is not None and low_of == weapon:
+                climb = self.climbs[weapon] = climb + 0.5 * (max(0.0, min(CLIMB_MOST, low - level)) - climb)
             tilt -= climb / 2.0
         f["quick"] = pulls and self.triggers.get(hand.get("kind")) in TRIGGER_QUICK
         keep = shield and o["distance"] <= KEEP_OFF and not unarmed and may_have_rounds and self.deck is None and \
             self.footing(r["unit centre"], bearing(o["at"], r["unit centre"]), FOOTING_BACK)
         # (a small enemy under the view is missed by blow after blow: after one that took nothing the unit fires instead)
-        struck = f.pop("struck", None)
-        if struck is not None and any(b["index"] == struck[0] and b["body"] + b["shield"] >= struck[1] - 0.05 for b in foes):
+        struck, had = f.pop("struck", None) or (None, None)
+        if struck is not None and any(b["index"] == struck and b["body"] + b["shield"] >= had - 0.05 for b in foes):
             f["missed"] = True
         f["note"]["backed"] = f["note"].get("backed", 0) + (1 if keep else 0)
         return types.SimpleNamespace(
@@ -380,9 +392,9 @@ class Fight:
             reads = extra.get("reads") or FIGHT_NUDGE
             part = min(abs(s.tilt), max(self.pitch_rate, 0.5) * reads) if kind in ("tilt", "fire") else 0.0
             self.fight["low"] = (None if s.hand is None else s.hand["index"], s.level - math.copysign(part, s.tilt))
-        if held or self.trigger_may_be_on or any(step[1][:1] == ["right-trigger"] for step in steps):
+        if held or self.trigger_may_be_on or any(words[:1] == ["right-trigger"] for _, words, *_ in steps):
             extra["fired"] = True
-        if held and any(step[0] == "down" for step in steps):
+        if held and any(action == "down" for action, *_ in steps):
             self.trigger_may_be_on = True
         self._push(view, pad, now, second, r, kind, steps, "the level: the fight, %s%s" % (
             words, ", backing away" if s.keep else ""), notes=notes, hold=held, go=s.keep, quick=True, **extra)

@@ -63,8 +63,9 @@ class Vitals:
         handle = self.watch_value(PLAYER_UNIT_HANDLE)
         me = w.object_address(handle) if handle not in (None, -1) else None
         if not me:
-            if self.unit_was is not None and second - self.unit_was[1] <= STRIKE_AFTER:
-                self.read_strikes(w, w.object_address(self.unit_was[0]), second, True)
+            last_handle, last_second = self.unit_was or (None, None)
+            if last_handle is not None and second - last_second <= STRIKE_AFTER:
+                self.read_strikes(w, w.object_address(last_handle), second, True)
             return
         raw, at, team = w.read_at(me + OBJECT_VITALITY, 16), w.read_at(me + UNIT_CENTRE, 12), w.read_at(me + OBJECT_TEAM, 2)
         if raw is None or at is None:
@@ -126,15 +127,15 @@ class Vitals:
 
     def note_read(self, before, v, second):
         """The read kept for the report when it is another than the one BEFORE, and as a hit when the unit lost something."""
-        lost = (before["body"] - v["body"], before["shield"] - v["shield"]) if before is not None else (0.0, 0.0)
-        if (before is None or abs(lost[0]) >= 0.01 or abs(lost[1]) >= 0.05 or
+        body, shield = (before["body"] - v["body"], before["shield"] - v["shield"]) if before is not None else (0.0, 0.0)
+        if (before is None or abs(body) >= 0.01 or abs(shield) >= 0.05 or
                 before["others within"] != v["others within"]) and len(self.vital_rows) < ROWS_KEPT:
             self.vital_rows.append([v["second"], v["game time"], v["body"], v["shield"], v["place"], v["others within"],
                                     v["nearest"][0][0] if v["nearest"] else None])
-        if (lost[1] >= HIT_DROP or lost[0] >= 0.01) and len(self.hits) < HITS_KEPT:
+        if (shield >= HIT_DROP or body >= 0.01) and len(self.hits) < HITS_KEPT:
             self.hits.append(dict(((k, v[k]) for k in ("game time", "body", "shield", "place", "others within", "nearest")),
-                                  **dict(self.doing(), fell=[round(x, 3) for x in lost], **{"run second": v["second"]})))
-        if lost[1] >= 0.02 or lost[0] >= 0.01:
+                                  **dict(self.doing(), fell=[round(body, 3), round(shield, 3)], **{"run second": v["second"]})))
+        if shield >= 0.02 or body >= 0.01:
             self.hit_at = second
 
     def doing(self):
@@ -179,7 +180,7 @@ class Vitals:
                 "height": round(o["height"], 1), "kind": struct.unpack_from("<I", raw)[0] & 0xffff, "sit in it": sits,
                 "carried": parent != 0xffff, "wreck": bool(raw[0x10a] & 4), "closed": bool(raw[0x135] & 0x10),
                 "upright": round(struct.unpack_from("<f", raw, 0x84)[0], 2), "peace": o["peace"],
-                "speed": round(m.get("speed", 0.0), 1), "after": self.passed[-1][1] if self.passed else None}
+                "speed": round(m.get("speed", 0.0), 1), "after": self.last_passed()}
 
     def read_strikes(self, w, me, second, after):
         """The last that hurt the unit at ME, by the game's own record; AFTER: the player has no unit any more."""
@@ -188,13 +189,15 @@ class Vitals:
         if raw is None or vitality is None:
             return
         got = [struct.unpack_from("<ifii", raw, UNIT_STRIKE_SIZE * k) for k in range(4)]
-        got = sorted((q for q in got if q[0] > 0 and q[1] == q[1] and 0.0 < q[1] < 1e6), reverse=True)
-        known, by = dict((o["index"], o) for o in self.others), []
+        got = sorted(((time, amount, handle, more) for time, amount, handle, more in got if time > 0 and 0.0 < amount < 1e6),
+                     reverse=True)
+        known, by, newest = dict((o["index"], o) for o in self.others), [], max((time for time, *_ in got), default=0)
+        own, _ = self.unit_was or (None, None)
         for time, amount, handle, _ in got:
             index = None if handle == -1 else handle & 0xffff
             o, tag = known.get(handle & 0xffff), None if index is None else w.read_at(w.object_address(handle) or 0, 4)
-            by.append({"ago": got[0][0] - time, "amount": round(amount, 2), "index": index,
-                       "itself": self.unit_was is not None and handle == self.unit_was[0],
+            by.append({"ago": newest - time, "amount": round(amount, 2), "index": index,
+                       "itself": own is not None and handle == own,
                        "definition": None if tag is None else struct.unpack("<I", tag)[0] & 0xffff,
                        "kind": o and o["kind"], "away": o and round(o["distance"], 2), "peace": o and o["peace"]})
         if by or after:

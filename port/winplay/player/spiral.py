@@ -40,6 +40,6 @@ class Spiral:
         got = self.window(samples, p["began"], second)
         self.rows.append({"run second": round(p["began"], 1), "phase": "walk", "what": "walk %d, %g s" % (
             self.leg + 1, p["ends"] - p["began"]), "answered": None, "up-down change": None,
-            "moved": round(max(distance(got[0][1], q) for _, q, _ in got), 2) if got else None})
+            "moved": round(max(distance(got[0].point, read.point) for read in got), 2) if got else None})
         self.leg += 1
         self.push = {"kind": "turn", "ends": second + max(WALK_TURN * self.pace, self.frame_time)}
