@@ -11,7 +11,7 @@ from winplay.geometry import angles, bearing, box_centre, box_parts, flat, off, 
 from winplay.memory import short16
 from winplay.watched import WATCH_IDLE
 from winplay.player.common import (
-    FOLLOW_STEP_READS, FOLLOW_SWEEP, FOLLOW_UNDER, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, VOLUME_SETTLED)
+    ASIDE_READS, ASIDE_SIDES, BESIDE, VOLUME_COUNT_SPEC, VOLUME_NONE, VOLUME_PLAYER, VOLUME_SETTLED)
 from winplay.player.device import DeviceAnswer
 
 VOLUME_INDEX = 0                # the trigger volume
@@ -25,8 +25,8 @@ VOLUME_AIM = 15.0               # degrees: turn before walking if farther off, u
 VOLUME_WALK_READS = 8           # the most reads of a walk push
 VOLUME_STALL = 60.0             # seconds without coming 0.1 nearer the way point: on to the next
 VOLUME_LIFT_STILL = 10.0        # carried up out of the box's top: the height still this long is the lift's end
-VOLUME_MOST = 16                # --volume-next: the volumes watched (the second level has 7)
-VOLUME_FLOOR = 1.0              # --volume-next: a box the unit's centre is no more than this below or above
+VOLUME_MOST = 16                # the volumes watched (the second level has 7)
+VOLUME_FLOOR = 1.0              # a box the unit's centre is no more than this below or above
 GLOBALS_KEPT = 60               # the changes of the script global the report keeps
 VOLUME_ROW_KEYS = ("run second", "what", "turned", "moved", "to the way point", "to the centre", "way point",
                    "inside")
@@ -48,8 +48,8 @@ def volume_specs(index=VOLUME_INDEX, player=VOLUME_PLAYER, global_index=VOLUME_G
 
 
 def volume_specs_all(most=VOLUME_MOST):
-    """--volume-next's watches: each of the first MOST volumes' object name, forward, up, position and extents, by index and
-    role."""
+    """The watches for the walk after the lift: each of the first MOST volumes' object name, forward, up, position and extents,
+    by index and role."""
     got = {}
     for k in range(most):
         one = volume_specs(k, VOLUME_PLAYER, -1)
@@ -69,13 +69,13 @@ class VolumeAnswer(DeviceAnswer):
         DeviceAnswer.__init__(self, cols)
         self.init_args = (cols, index, global_index, wait_most, others)
         self.index, self.global_index, self.wait_most = index, global_index, wait_most
-        self.volumes_watched = others     # --volume-next: {volume index: {role: column}} of every watched volume
+        self.volumes_watched = others     # {volume index: {role: column}} of every watched volume
         self.live_to = None         # each row's reader while the run goes (level-live.tsv)
         self.state = "waiting"      # waiting, walk, inside, lifted, carried, on an object, no such volume,
                                     # another level
         self.lifted_at, self.lift_height, self.lift_still, self.lift_top = None, None, None, None
         self.sought = [index]       # the volumes gone for, in turn
-        self.hops = []              # --volume-next: [{index, distance, began, inside at}]
+        self.hops = []              # the walks after the lift: [{index, distance, began, inside at}]
         self.first_polled_at = None  # run second the device test was answered (the volume answer first polled)
         self.base, self.global_now = None, None     # the global's value then, and now
         self.began, self.began_why = None, None     # run second the walk began, and why
@@ -277,7 +277,7 @@ class VolumeAnswer(DeviceAnswer):
         return None
 
     def next_volume(self, second, r):
-        """The nearest other volume on the floor the lift has stopped at, gone for (--volume-next); False when there is none,
+        """The nearest other volume on the floor the lift has stopped at, gone for; False when there is none,
         and the player stands."""
         unit, count, near = r["unit centre"], r.get("volume count"), []
         for k, cols in sorted(self.volumes_watched.items()):
@@ -340,8 +340,8 @@ class VolumeAnswer(DeviceAnswer):
         if self.blocked >= 2:
             self.sweep += 1
             self.steps_aside += 1
-            self.step_aside(view, pad, now, second, r, FOLLOW_SWEEP[(self.sweep - 1) % len(FOLLOW_SWEEP)], FOLLOW_STEP_READS)
-        elif abs(want) > VOLUME_AIM and left >= FOLLOW_UNDER:
+            self.step_aside(view, pad, now, second, r, ASIDE_SIDES[(self.sweep - 1) % len(ASIDE_SIDES)], ASIDE_READS)
+        elif abs(want) > VOLUME_AIM and left >= BESIDE:
             self.turns += 1
             self._turn(view, pad, now, second, r, want, "toward way point %d" % (self.at + 1))
         else:
@@ -371,6 +371,6 @@ class VolumeAnswer(DeviceAnswer):
                 "lift top": None if self.lift_top is None else round(self.lift_top, 2),
                 "carried at run second": self.carried_at,
                 "carried most": None if self.carry_most is None else round(self.carry_most, 2),
-                "next": bool(self.volumes_watched is not None or self.hops), "hops": self.hops,
+                "hops": self.hops,
                 "degrees per read": round(self.turn_rate, 2), "walk per read": round(self.walk_rate, 3),
                 "problem": self.problem}

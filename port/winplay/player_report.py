@@ -1,11 +1,10 @@
 """port/winplay/player_report.py: the report's lines for what the player did in the first level played: the look tests, the
-control, the guide and the volume (player/view.py and the answers it hands on to). The level answer's are in level_report.py.
+control and the volume (player/view.py and the answers it hands on to). The level answer's are in level_report.py.
 """
 
 from winplay.level_report import level_text, walk_table
 from winplay.player.device import DEVICE_ROW_KEYS
-from winplay.player.guide import FOLLOW_ROW_KEYS
-from winplay.player.look_counts import LOOK_NORMAL_AT
+from winplay.player.look_tests import LOOK_NORMAL_AT
 from winplay.report_words import listed, shown, table
 
 ROWS_SHOWN, LOOK_ROWS_SHOWN = 120, 80
@@ -17,13 +16,9 @@ def answer_text(a):
         a["look pushes"], a["look answers"], a["walk tries"],
         "no walk (the phase at the end: %s)" % a["phase at the end"] if a["walks from run second"] is None else
         "walking from run second %.0f, %d walks of the spiral" % (a["walks from run second"], a["spiral walks"]))]
-    if a["look by"] == "counts":
-        lines.append(counts_line(a))
+    lines.append(counts_line(a))
     if a["reverts"] is not None:
         lines.append(reverts_line(a))
-    if a["skip presses"] is not None:
-        lines.append("--skip-scenes: %d presses of the A button (a read each) before the player's view answered a tap." %
-                     a["skip presses"])
     if a["second-view reads dropped"]:
         lines.append("Camera reads of the render view's second view, dropped: %d." % a["second-view reads dropped"])
 
@@ -36,7 +31,7 @@ def answer_text(a):
         [["%.0f" % r["run second"], r["phase"], r["what"], shown(r.get("stick"), "%+d"), answered(r),
           shown(r.get("up-down change"), "%+.1f"), shown(r.get("moved"), "%.2f")] for r in a["rows"]],
         LOOK_ROWS_SHOWN, "answer.tsv")
-    for name, text in (("device", device_text), ("follow", follow_text), ("volume", volume_text), ("level", level_text)):
+    for name, text in (("device", device_text), ("volume", volume_text), ("level", level_text)):
         if a[name]:
             lines += text(a[name])
     return lines
@@ -85,30 +80,6 @@ def device_text(d):
          "View on forward", "Group", "Power group"), rows, ROWS_SHOWN, "device.tsv")
 
 
-def follow_text(f):
-    """The guide followed."""
-    buttons = "the action button" if f["buttons"] in (None, ["x-button"]) else \
-        "the buttons %s in turn" % " ".join(f["buttons"])
-    lines = ["", "The follow answer (--answer-follow, object %d): %s; %d walks, %d turns, %d steps aside%s; near the guide %d "
-             "times, %.0f s in all; the guide %.2f to %.2f away (flat); the guide's path %.2f, %s from where it was first read; "
-             "the player's path %.2f, %s from where the follow began" % (
-                 f["object"], shown(f["began at run second"], "began at run second %.0f",
-                                    "never began (the device test not answered)"),
-                 f["walks"], f["turns"], f["steps aside"],
-                 "" if f["presses"] is None else ", %d presses of %s" % (f["presses"], buttons), f["times near"],
-                 f["seconds near"], f["nearest"] or 0.0, f["farthest"] or 0.0, f["guide path"],
-                 shown(f["guide from start"], "%.2f"), f["player path"], shown(f["player from start"], "%.2f"))]
-    if f["began at run second"] is not None and not f["guide read"]:
-        lines.append("The guide's place was never read (its header empty, or at the origin).")
-    if f["problem"]:
-        lines.append(f["problem"] + ".")
-    if f["guide moves"]:
-        lines.append("The guide's moves of 0.5 or more (run seconds): %s." % listed([t for t, _ in f["guide moves"][:60]], "%.0f"))
-    rows = [["%.0f" % r["run second"], r["what"]] + [shown(r.get(k)) for k in FOLLOW_ROW_KEYS[2:7]] for r in f["rows"]]
-    return lines + [""] + table(("Run second", "What", "Turned", "Up-down", "Moved", "To the guide", "Guide moved"), rows,
-                                ROWS_SHOWN, "follow.tsv")
-
-
 def volume_text(v):
     """The first level's trigger volume walked into."""
     began, inside = v["began at run second"], v["inside at run second"]
@@ -135,7 +106,7 @@ def volume_text(v):
     if v["another level at run second"] is not None:
         lines.append("Another level from run second %.0f (the level's volume count changed): the answer stopped." %
                      v["another level at run second"])
-    lines += ["--volume-next: volume %d (its box %s), %.2f away (flat) when the walk to it began at run second %.0f; %s." % (
+    lines += ["After the lift volume %d (its box %s), %.2f away (flat) when the walk to it began at run second %.0f; %s." % (
         h["index"], listed(h["extents"], "%.2f", " by "), h["distance"], h["began"],
         shown(h.get("inside at"), "inside at run second %.0f", "never inside")) for h in v["hops"]]
     if v["global"] >= 0:

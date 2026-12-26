@@ -2,6 +2,7 @@
 them."""
 
 import struct
+import types
 
 from winplay import geometry, memory
 from winplay.player import arms, common, device, look, weapons
@@ -350,3 +351,36 @@ class ArmsWatcher(FightWatcher):
             return struct.pack("<3f", *w.lying[0]) if at == memory.UNIT_CENTRE else \
                 struct.pack("<I", 4 | (weapons.ITEM_KEPT if w.kept else 0)) if at == weapons.ITEM_FLAGS else struct.pack("<i", -1)
         return FightWatcher.read_at(self, address, size)
+
+
+# ---- a level answer of no run, asked by hand
+
+VIEW = types.SimpleNamespace(inverted=False, frame_time=0.05)
+
+
+def at_east(x, y=0.0):
+    """The unit's read at (X, Y), looking east."""
+    return {"unit centre": [x, y, 1.0], "point": [0.0, 0.0, 1.6], "direction": [1.0, 0.0, 0.0], "second": 10.0}
+
+
+def quiet_answer():
+    """A level answer of no run: it says nothing and pushes nothing."""
+    w = FightWorld([0.0, 0.0, 1.6], {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (9,))
+    lv = answer_of(w, FightWatcher)
+    lv._row, lv._push = lambda *args: None, lambda *args, **kw: None
+    return lv
+
+
+def track_east(count, start=0.0):
+    """COUNT places one unit apart on the way east from START, the first with the shield full."""
+    return [{"at": [x + start, 0.0, 1.0], "full": x == 0, "second": 1.0} for x in range(count)]
+
+
+def beside_enemy(away, shield=0.0):
+    """A quiet_answer() with one enemy AWAY to the east and volume 27 in its list of hops."""
+    lv = quiet_answer()
+    lv.last_second, lv.hops = 10.0, [{"index": 27}]
+    lv.vital = {"second": 10.0, "body": 1.0, "shield": 1.0, "max shield": 1.0, "place": None}
+    lv.others = [{"distance": away, "kind": 0, "same team": False, "index": 4, "team": 0, "peace": False,
+                  "height": 0.0, "at": [away, 0.0, 1.0], "body": 1.0, "shield": shield}]
+    return lv

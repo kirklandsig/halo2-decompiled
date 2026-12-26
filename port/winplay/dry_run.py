@@ -33,21 +33,11 @@ def level_words(args):
 
 def answers_words(args):
     """What the answers do, in their order."""
-    text = "the view answer's steps (the look tests by %s)" % (
-        "the level's counts" if args.look_by == "counts" else "the camera")
+    text = "the view answer's steps"
     if args.answer_device:
-        text += " and the device answer's (object %d, group %d, flag %d)" % (
-            args.device_object, args.device_group, args.device_flag)
-    if args.answer_follow:
-        press = "" if not args.follow_press else ", the action button" if args.follow_buttons == ["x-button"] else \
-            ", the buttons %s in turn" % " ".join(args.follow_buttons)
-        text += ", then the follow answer's (object %d, near %g%s)" % (args.follow_object, args.follow_near, press)
-    if args.answer_volume is not None:
-        text += ", then the volume answer's (trigger volume %d, %s)" % (
-            args.answer_volume, "at once" if args.volume_global < 0 else
-            "once global %d changes, %g s at most" % (args.volume_global, args.volume_wait))
-        if args.volume_next:
-            text += "; after a lift, the nearest volume on the new floor"
+        text += " and the device answer's"
+    if args.answer_volume:
+        text += ", then the volume answer's"
         if args.answer_level:
             text += "; then, in another level, the level answer's (its waits on a trigger volume, read from its script " \
                 "threads%s)" % level_words(args)
@@ -59,10 +49,6 @@ def answers_words(args):
 def gamepad_text(run):
     """Who plays the gamepad, when it is not the run's own script alone."""
     args = run.args
-    if run.live_pad:
-        return "gamepad: the harness plays it through port/runtime's stand-in library (%s), from %s%s" % (
-            run.pad_note, "the script copy" if run.script else "no script",
-            "; then the view answer from the camera" if args.answer_view else "")
     added = answers_words(args) if args.answer_view else "the second script a round at a time" if run.then else "nothing"
     return "gamepad: port/runtime's script reader follows the run's copy (%s=1); the harness adds %s to it as the run " \
         "goes" % (FOLLOW_SETTING, added)
@@ -84,7 +70,7 @@ def dry_run_text(run):
             args.scripts, ", with every script's body" if args.script_bodies else ""))
     if run.then:
         lines.append("second script: %s" % then_text(run.settings["then"], run.delay)[len("; then "):])
-    if run.live_pad or run.follow:
+    if run.follow:
         lines.append(gamepad_text(run))
     if args.fault_record:
         lines.append("fault record: on (the host's record of an end by a signal, with none of the process's memory in it, "

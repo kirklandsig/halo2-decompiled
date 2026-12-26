@@ -131,7 +131,7 @@ def driven_checkpoint_not():
         unit.s.update(state)
         unit.play(20)
         assert "keeping" not in unit.s and not unit.said, state
-    ride, still = WithRule(), 1008 + checkpoint.SINCE_LIFT
+    ride, still = WithRule(), 1008 + checkpoint.CARRIED_TICKS
     ride.s["actors"] = []
     for tick, height, stops in ((1000, 0.0, True), (1004, 1.0, False), (1008, 2.0, False), (1012, 2.0, False), (still, 2.0, True)):
         assert ride.asked_at(tick, (1.0, 0.0, height)) is stops, tick
@@ -184,7 +184,7 @@ def driven_checkpoint_from_whom():
     behind it the unit goes on at once, and does not wait for another request right away."""
     told = WithRule()
     told.s["actors"] = [(5, 58, 7, (20.0, 0.0, 0.0), 0, 1.0)]
-    looked = 1000 + checkpoint.LOOK
+    looked = 1000 + checkpoint.NEXT_LOOK
     for tick, holds, back in ((1000, checkpoint.NOBODY, False), (1004, 77, False), (looked, 77, True)):
         assert told.asked_at(tick, (1.0, 0.0, 0.0), holds) and bool(told.s.get("retreat_path")) is back, tick
     held = WithRule()
@@ -200,9 +200,9 @@ def driven_checkpoint_without_end():
     here, foes = (1.0, 0.0, 0.0), lambda away: [(5, 58, 7, (1.0 + away, 0.0, 0.0), 3, 1.0)]
     barred = WithRule()
     barred.stage, barred.s["actors"] = 2, foes(8.0)
-    stops = [barred.asked_at(tick, here) for tick in range(1000, 1000 + checkpoint.LASTS, 4)]
+    stops = [barred.asked_at(tick, here) for tick in range(1000, 1000 + checkpoint.REQUEST_LASTS, 4)]
     assert stops[0] and not stops[-1] and barred.s["kept_at"] > 1000, stops
-    unit, later = WithRule(), 1044 + checkpoint.AGAIN
+    unit, later = WithRule(), 1044 + checkpoint.NEXT_STOP
     unit.stage = 2
     for request, tick, away, back in ((1000, 1000, 8.0, True), (1000, 1040, 1.0, False), (1000, 1044, 3.0, False),
                                       (1000, later, 8.0, False), (later + 400, later + 400, 8.0, True), (1000, 1000, 8.0, True)):

@@ -4,7 +4,7 @@ These are the furthest points reached by two automatic players under Wine. `run.
 and way files. `driven.py` uses [the driver from port/play](../../play/docs/driver.md) with the extra rules
 in `driver_rules/`.
 
-The campaign runs below used easy difficulty, the software renderer and one frame drawn in 11.
+Unless said otherwise the campaign runs below used easy difficulty, the software renderer and one frame drawn in 11.
 From the eighth level on the program could start at a chosen level. Neither C library showed a difference
 in play or a crash or hang in these runs.
 
@@ -20,13 +20,13 @@ in play or a crash or hang in these runs.
 | ninth | | whole | volume 82, the first ship, the last hall |
 | tenth | | whole | volume 35's checkpoint, volumes 39 and 40 |
 | eleventh | | whole | volume 42 |
-| twelfth | | whole only when helped through its last hall | its round room, its last hall |
-| thirteenth | | whole, in two saved games | volume 20, and the slope behind volume 33 for a unit that fights there |
+| twelfth | | whole, in three parts | its round room, its last hall for a unit that stands and fights |
+| thirteenth | | whole | volume 20, and the slope behind volume 33 for a unit that fights there |
 | fourteenth | | whole | the bridge to its first room, the ring behind its first door |
 | last | to the ledge over the shore | whole; then its last scenes, the film and the title by themselves | the room at volume 53, the ledge behind it, the hall with seven guards, the last fight |
 
-In a run marked "helped" the unit could take no damage and its enemies fell at once. That run shows that
-the program can reach the end. The driver has yet to win that level unaided.
+**With help,** where it is said below, means that nothing could harm the first player's unit and that its enemies fell at
+once. Such a run shows what the program does there, and not that the driver can win.
 
 **More than one player on one screen,** by the driver, nobody helped. Two have won the third, fourth and fifth level in
 one sitting. Three and four have gone into the third. The others only walk after the first one and never fire. A player
@@ -37,12 +37,22 @@ that is what ends a sitting.
 its score, one by its time limit and one from the pause screen. In the network runs both programs showed
 the results in the same second, then returned to the lobby for the next game.
 
-**Memory.** In runs of two and a half hours the number of open files and threads stayed steady.
-Memory use varied with the level. With `--graphics vulkan` on a software Vulkan driver the largest
-free block of addresses was much smaller than with `--graphics software`.
+**The whole campaign in one sitting.** A trial copy of the game, which is not in this folder, ended each level after
+three minutes with the call that a level's own script uses. One player went so through all fifteen levels to the main
+menu, two and four on one screen from the third, in 46 to 54 minutes and with no crash or hang.
+
+**Memory.** In runs of two and a half hours the number of open files and threads stayed steady. With
+`--graphics software` the program holds 390 to 490 MB in every level. With `--graphics vulkan` on a software Vulkan
+driver 1.2 to 1.5 MB stay for every pipeline ever made: after all fifteen levels 2,090 MB, with 124 MB as the largest
+free piece of addresses. A longer sitting there needs `--graphics software`.
+
+**Drawn both ways.** With `--env HALO2_PORT_GRAPHICS_CHECK=1` the graphics path and the software path draw the same
+frame and are compared. In play from the third level to the last 1,370 frames were compared, and 114 of two players on
+one screen: none was different.
 
 **On heroic** the driver plays the first two levels without a life lost. In the third, three to five enemies behind a
-corner on the way from volume 16 to 46 took every life.
+corner on the way from volume 16 to 46 took every life. On legendary the eighth to the last level were played with help,
+up to 15 minutes each.
 
 **Films and sound.** With [the film decoder's two files](../../library/docs/movies.md#the-windows-decoder) beside the
 Windows executable, the program played all three films through and decoded their sound. Without the
@@ -84,16 +94,20 @@ libraries it skipped the films and wrote one line to the log. The Wine setup use
 11. **The eleventh level's volume 42**, where guns far out of reach took seven of thirteen lives before the unit ran in
     and back and waited in cover, and the ride over the gap, which took two, one of them with both weapons dry just
     before the landing.
-12. **The twelfth level's last hall**, a bridge five wide with nothing beside it. Its volume 74 brings two groups and
-    volume 75 two more, however many of the first are left; two of the last lose nothing to shots from the front and end
-    most lives. The last fight behind it need not be won: a unit with nobody left behind it stood on the bridge,
-    untouched, for the ten minutes its script waits, and ran to the level's end. Two bridges before that are narrow and
-    have no rail.
+12. **The twelfth level's last hall**, a bridge five wide with nothing beside it. Volume 74 brings two groups there
+    and volume 75 two more, however many of the first are left. Two of the last to come lose next to nothing to shots
+    and blows, those from behind included: units that fought them stood there for ten minutes, or lost a life. The
+    gate behind them opens for whoever walks up to it, and five units of five ran past them to it with no life lost.
+    The fight behind it, ten enemies in two groups, need not be won either: a unit waits on the bridge for the ten
+    minutes that the level's script does, and then runs through to the level's end. Two bridges before that are narrow
+    and have no rail.
 13. **The thirteenth level's slope behind volume 33.** New enemies come down it until the unit is at its top. It ran up
     the whole of it once, with rounds in hand, and lost no life; units that fought there, or came with nothing left to
     fire, lost one after the other. Before that, volume 20 can take many lives too.
 14. **The fourteenth level's ring**, behind its first door: two controls, a dozen enemies and no checkpoint between, on
-   floors with open sides. A unit steps off them in a fight, as off the bridge to the level's first room.
+   floors with open sides. A unit steps off them in a fight, as off the bridge to the level's first room. Under that bridge
+   is a floor that no known way leads up from. A unit can live through the fall, and the game makes checkpoints down there
+   too: then only the level begun anew helps.
 
 ## Never tried
 

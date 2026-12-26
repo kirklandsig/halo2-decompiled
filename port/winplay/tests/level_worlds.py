@@ -142,7 +142,15 @@ class LevelWorld(VolumeWorld):
 
 def answer_of(w, watcher=LevelWatcher, scripts_every=2.0, **kw):
     """A level answer that reads the world W by the class WATCHER, its scripts each SCRIPTS_EVERY seconds."""
-    return level.LevelAnswer({"point": 0, "direction": 1, "unit centre": 22}, LevelScripts(w, scripts_every), watcher(w), **kw)
+    cols = {role: VOLUME_COLS[role] for role in ("point", "direction", "unit centre")}
+    return level.LevelAnswer(cols, LevelScripts(w, scripts_every), watcher(w), **kw)
+
+
+def still_answer():
+    """A level answer of no run, to ask by hand; it keeps no rows."""
+    lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {15: ((8.0, -3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}, (15,)))
+    lv._row = lambda *args: None
+    return lv
 
 
 def play(w, lv, limit, read_every=0.5, begins=0.0, over=lambda: False):
@@ -352,6 +360,46 @@ def stair_level(shift=(0.0, 0.0), island=True):
     boxes = {7: ((1.01 + sx, 1.59 + sy, 3.34), 0.0, (2.02, 3.18, 1.42), 0xffff)}
     return {"boxes": boxes, "walls": tuple(walls), "surfaces": surfaces, "holes": holes,
             "start": [-1.4 + sx, -4.8 + sy, 1.6]}
+
+
+class StructureWorld(LevelWorld):
+    """LevelWorld with the level's structure index and its table of structure changes: TABLE is [(volume, from, to)], NOW the
+    index of the current structure. Once script 40's volume waits are passed it waits on the structure index (a sleep until
+    function 13 of function 510 and WANTED) until the index is WANTED or more. The index changes to a row's other structure
+    in the read that finds the unit inside the row's volume while the row's structure is the current one (not for a volume in
+    DEAD); CHANGED lists the rows taken. With EARLY, script 44 waits on the index from the level's start. With FINISHED,
+    script 40's thread stays in the list once the index is WANTED, its sleep -1; with LOOP, script 44 then waits for the
+    index to be 0 again (a script that waits on it in a loop)."""
+
+    def __init__(self, start, boxes, waits, scene_end=20.0, also=None, table=(), wanted=2, dead=(), early=False,
+                 finished=False, loop=False, **world):
+        LevelWorld.__init__(self, start, boxes, waits, scene_end, also, **world)
+        self.table, self.wanted, self.now, self.changed = [tuple(r) for r in table], wanted, 0, []
+        self.dead, self.early, self.finished, self.loop = set(dead), early, finished, loop
+
+    def read(self):
+        LevelWorld.read(self)
+        for k, (vol, a, b) in enumerate(self.table):
+            if a == self.now and vol not in self.dead and self.inside_box(vol):
+                self.now = b
+                self.changed.append((k, round(self.t, 1)))
+                break
+
+    def threads(self):
+        got = LevelWorld.threads(self)
+        wait = ("call", 13, None, [("call", 510, None, []), ("value", 5, self.wanted)])
+        if self.now < self.wanted:
+            if self.early:
+                got.append((0x002c0004, 44, 13, wait, 0, [13, 21, 0]))
+            if not self.waits:
+                got.insert(0, (0x00280000, 40, 13, wait, 0, [13, 21, 0]))
+        else:
+            if self.finished:
+                got.insert(0, (0x00280000, 40, None, None, -1, []))
+            if self.loop:
+                back = ("call", 13, None, [("call", 510, None, []), ("value", 5, 0)])
+                got.append((0x002c0004, 44, 13, back, 0, [13, 21, 0]))
+        return got
 
 
 class BackWorld(LevelWorld):

@@ -13,11 +13,18 @@ from winplay.driver_rules import Rule, at_arm, goal_now, leave_fight, no_way_bac
 
 LEVEL = 112                     # the ninth level, by its count of trigger volumes
 GOAL, STEP = "board9", "board"  # the driver's name for its last fight, and the word of its step
-BEFORE, FOOT = 6080, "foot9"    # the ramp up to it has rails: a goal beside its foot, or the driver's way leads against their end
+
+# The ramp up to that fight has rails, and the driver's own way leads against their end: a goal of ours beside the ramp's foot,
+# after the volume before it, leads round them
+BEFORE, FOOT = 6080, "foot9"
 FOOT_AT = (-9.0, 128.4, 18.4)
-FAR, UP, DOWN = 9.0, 2.4, 2.0   # so far off, and so far above or below the unit, the car is in reach
-GIVE_UP, PAUSE = 400, 200       # ticks the car may be in reach and not be boarded before the guards count again, and then till the next try
-BLOW = 14                       # ticks between two presses for a blow on the car
+
+# the car is in reach
+REACH_FAR = 9.0                 # when it is no farther off than this,
+REACH_UP, REACH_DOWN = 2.4, 2.0     # and no more than so far above or below the unit
+TRY_TICKS = 400                 # in reach for so long and not boarded, the guards count again,
+TRY_PAUSE = 200                 # for so long, until the next try
+BLOW_EVERY = 14                 # ticks between two presses for a blow on the car
 
 
 def step_now(driver):
@@ -37,7 +44,7 @@ def chief(driver, pos):
 
 def in_reach(pos, place):
     """Whether a car at a place can be walked up to and boarded from here."""
-    return math.dist(place[:2], pos[:2]) <= FAR and -DOWN <= place[2] - pos[2] <= UP
+    return math.dist(place[:2], pos[:2]) <= REACH_FAR and -REACH_DOWN <= place[2] - pos[2] <= REACH_UP
 
 
 def car_first(driver, tick, pos):
@@ -48,9 +55,9 @@ def car_first(driver, tick, pos):
         s.pop("car_since", None)
         return False
     since = s.get("car_since")
-    if since is None or since > tick or tick - since > GIVE_UP + PAUSE:
+    if since is None or since > tick or tick - since > TRY_TICKS + TRY_PAUSE:
         since = s["car_since"] = tick
-    return tick - since <= GIVE_UP
+    return tick - since <= TRY_TICKS
 
 
 class Boarding(Rule):
@@ -104,7 +111,7 @@ class Boarding(Rule):
         if not s.get("later_on") or s["later_on"] > tick:
             s["later_on"] = tick
             self.log("%.1f s t%d: on the car, seat %d, at %s" % (seconds, tick, s["seat"]["seat"], self.where(pos)))
-        if not 0 <= tick - s.get("blow_at", -1000) < BLOW:
+        if not 0 <= tick - s.get("blow_at", -1000) < BLOW_EVERY:
             s["blow_at"] = tick
             stand_still(self, "+0 press b-button 4t")
 

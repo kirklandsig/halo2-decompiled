@@ -60,7 +60,7 @@ class Fight:
     """The fight, one push at a time."""
 
     def fresh(self):
-        self.fight_on = True                        # whether there is any (--no-fight)
+        self.fight_on = True                        # (the checks also play without the rule)
         self.fight, self.fights = None, []          # the one that is on; each one's note
         self.climbs = {}                            # how far a held trigger lifts the view from push to push, by weapon
         self.turn_fast = None                       # degrees a read with the look stick right over, learnt

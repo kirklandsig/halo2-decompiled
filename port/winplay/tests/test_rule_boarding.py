@@ -40,8 +40,8 @@ def boarding_car_first():
     assert tried(d, 110, (5.0, 0.0, 1.0), (1.0, 0.0, 0.0))[0] == (False, True, False, False), "one at arm's length is let be"
     for car in ((5.0, 0.0, 3.0), (12.0, 0.0, 0.0), (5.0, 0.0, -3.0)):
         assert tried(d, 120, car, (3.0, 0.0, 0.0))[0] == (True,) * 4, "a car out of reach at %s" % (car,)
-    seen = [tried(d, 200 + k, (5.0, 0.0, 1.0))[0][1] for k in (0, boarding.GIVE_UP, boarding.GIVE_UP + 1,
-                                                              boarding.GIVE_UP + boarding.PAUSE + 1)]
+    seen = [tried(d, 200 + k, (5.0, 0.0, 1.0))[0][1] for k in (0, boarding.TRY_TICKS, boarding.TRY_TICKS + 1,
+                                                              boarding.TRY_TICKS + boarding.TRY_PAUSE + 1)]
     assert seen == [False, False, True, False], seen
     assert tried(d, 50, (5.0, 0.0, 1.0))[0][1] is False and d.s["car_since"] == 50, "a time of before a set back kept"
 
@@ -53,11 +53,11 @@ def boarding_blows():
     got, calls = tried(d, 60, (0.5, 0.0, 0.5), (0.5, 0.0, 0.0))
     assert got[:2] == (False, False) and calls[0] == "end", (got, calls)
     d.sent[:] = []
-    for tick in range(60, 60 + 3 * boarding.BLOW, 2):
+    for tick in range(60, 60 + 3 * boarding.BLOW_EVERY, 2):
         d.later_board(0.0, tick, {}, HERE, HERE, (137,))
     assert len(d.sent) == 3 and all(x[-1] == "+0 press b-button 4t" for x in d.sent) and "board" not in d.calls, d.sent
     assert d.s["later_on"] == 60 and "seat 1" in d.said[-1], d.said
-    return "a blow every %d ticks" % boarding.BLOW
+    return "a blow every %d ticks" % boarding.BLOW_EVERY
 
 
 @check

@@ -18,20 +18,30 @@ CRAWLS = (((-6.5, -2.5, 171.5, 177.7, 23.45), ((-4.4, 174.5), (-4.85, 175.4), (-
           ((-6.5, -2.5, 177.7, 181.0, 23.45), ((-4.95, 179.0), (-4.85, 177.5), (-4.85, 176.4)), (-3.3, 176.4)),
           ((0.4, 7.0, 162.0, 170.0, 22.1), ((3.4, 164.6), (3.05, 166.1)), (3.75, 164.9)))
 SAVED = -4.5                    # the save's ledge begins here; a fight's steps to the side lead off it
-# Opponent's squad and three script globals for the countdown, enough damage this window and the end of the fight.
-CHIEF, WINDOW, ENOUGH, OVER = 102, "g3", "g15", "g20"
+CHIEF = 102                     # the opponent's squad
+# three numbers of the level's script: what is left of the window in which the opponent can be hurt, whether it has been hurt
+# enough in this one, and whether the fight is over
+WINDOW, ENOUGH, OVER = "g3", "g15", "g20"
 
-MIDDLE, RING, INNER = (-29.0, 198.0), 10.1, 8.3     # floor centre, walking radius and inner edge of the ring
-# OPENINGS gives the centre angles in degrees. OPEN is the angle to either edge of an opening.
-# WALL gives the inner and outer radii of the wall between the ring and the inner floor.
-# Each pillar or block has (degrees past an opening, inner radius, outer radius, half width).
-OPENINGS, OPEN, WALL, PILLARS, BLOCKS = (31.0, 121.0, 211.0, 301.0), 11.0, (7.7, 8.7), (14.0, 3.6, 7.6, 1.1), (
-    9.0, 9.0, 10.5, 0.6)
+# The round floor, seen from above; angles in degrees round its middle
+MIDDLE = (-29.0, 198.0)
+RING = 10.1                     # how far from the middle the unit walks, on the ring
+INNER = 8.3                     # and where the ring begins: nearer the middle the unit is inside the wall
+WALL = (7.7, 8.7)               # the inner and the outer side of the wall between the ring and the floor within
+OPENINGS = (31.0, 121.0, 211.0, 301.0)      # the middles of the openings in that wall,
+OPEN = 11.0                     # each so far to either side
+# what stands there once for each opening: (degrees past the opening, inner side, outer side, half its width)
+PILLARS = (14.0, 3.6, 7.6, 1.1)
+BLOCKS = (9.0, 9.0, 10.5, 0.6)
 JUMPED = (3.0, 13.0)            # so many degrees before a block's middle the unit jumps, for it is 0.7 high
-STILL = 300                     # ticks the last opponent stands in one place before the unit draws it out
-SHOT = 14.0                     # it is fired at from so far in a window;
-TOUCH, SOON = 4.5, 32           # nearer than this the unit walks on in a window too; the script that runs just before a window
-CLOSE, TURN = 9.0, 25.0         # nearer than this it walks on, by so many degrees round the floor at a time
+
+# The fight on it
+SHOT = 14.0                     # the opponent is fired at from no farther off
+CLOSE = 9.0                     # nearer than this the unit walks away from it,
+TURN = 25.0                     # so many degrees round the floor at a time,
+TOUCH = 4.5                     # and nearer than this in a window too
+SOON = 32                       # the script that runs just before a window
+STILL = 300                     # ticks the opponent stands in one place before the unit draws it out
 
 
 # ---- the round floor

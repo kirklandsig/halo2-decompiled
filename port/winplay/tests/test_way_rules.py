@@ -397,22 +397,18 @@ def with_look_record(watcher):
 def level_look_walk():
     """A walk steered by the look's own record. Where a picture comes only each 0.8 s, a push is judged soon after it ends,
     with the camera still behind, and a view turned since the last picture does not send the unit the wrong way.
-    Without the record, or with --camera-walk, the walk goes by the camera."""
+    Without the record the walk goes by the camera."""
     boxes = {9: ((9.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
-    begin = level.LevelAnswer.__init__
 
-    def go(record=True, look=True):
-        def noted(self, *a, **k):
-            begin(self, *a, **k)
-            self.look_walk = look
+    def go(record=True):
         world = type("Late", (LateWorld,), {"record": record, "watcher_class": with_look_record(LevelWatcher)})
         with put_back(DeviceWorld):
-            level.LevelAnswer.__init__, DeviceWorld.FRAME = noted, 0.1
+            DeviceWorld.FRAME = 0.1
             w, a = level_world_run(kind=world, boxes=boxes, limit=400.0, walk=0.2)
-        assert [p[0] for p in w.passed] == [9, 12] and a.level.by_look == (record and look), (w.passed, record, look)
+        assert [p[0] for p in w.passed] == [9, 12] and a.level.by_look == record, (w.passed, record)
         return w.passed[1][1] - 20.0
-    by_look, no_record, by_camera = go(), go(record=False), go(look=False)
-    assert no_record == by_camera and by_look < 0.85 * by_camera, (by_look, no_record, by_camera)
+    by_look, by_camera = go(), go(record=False)
+    assert by_look < 0.85 * by_camera, (by_look, by_camera)
     turned = geometry.turned_to([0.6, 0.0, 0.8], 90.0)
     assert turned[2] == 0.8 and abs(turned[1] - 0.6) < 1e-9, turned
     return "both volumes in %.0f s by the look, %.0f s by the camera, a picture each 0.8 s" % (by_look, by_camera)
@@ -619,7 +615,7 @@ def pit_run(limit=400.0, on=True, **pit):
 def level_go_back():
     """A unit that fell off a way to a floor no way leads up from, or that does not get on, goes back to the level's own
     checkpoint by the game's save and quit, counted in the report with no set back and no copy; three times in a row from one
-    checkpoint at most; not with --no-go-back."""
+    checkpoint at most; not without the rule."""
     w, lv, back, copies = pit_run()
     s = lv.summary()
     assert w.fell == 1 and w.passed[-1][0] == 12 and len(back) == 1 and "dropped" in back[0]["back"] and \

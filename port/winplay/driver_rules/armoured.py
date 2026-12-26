@@ -1,0 +1,190 @@
+"""port/winplay/driver_rules/armoured.py: enemies that blows and shots from the front do next to nothing to.
+
+They come in pairs. The unit does not go up to one again: it steps back farther than from others, fires, and throws its
+grenades at it, which it fetches where they lie. With nobody else to fight, or with nothing in hand, it runs on past."""
+
+import math
+
+from winplay.driver_rules import Rule, goal_now
+from winplay.driver_rules.arms import (
+    LOOK_EVERY, PLACE_AT, WALK_STEPS, WAY_TICKS, beside, lately, loose, no_nearer, since_when, step_of, straight)
+from winplay.driver_rules.stretches import NEAR
+
+EQUIPMENT_KIND = 3              # the kind of what is taken up by walking over it, grenades above all, in the list of objects
+
+# which squads count as armoured. The pair in the twelfth level's last hall needs no trial: {goal: its squad}
+KNOWN = {9075: (225,), 9018: (225,), 9047: (225,)}
+BLOWS = 5                       # so many blows, none of which took more than
+BLOW_LITTLE = 0.1               # this of its body and shield together, make a squad armoured
+BLOWS_KEPT = 1500               # ticks after which blows without effect are forgotten
+SQUAD_MOST = 2                  # a squad of more than so many is not armoured,
+HARM = 0.3                      # nor one of which a unit lost so much between two looks
+BLOW_REACH = 1.0                # a blow at an enemy farther off than this may have missed, and does not count
+
+# the fight with one, in the game's lengths and ticks
+KEEP_APART = 4.5                # the unit steps back from one that is nearer than this
+THROW_FROM, THROW_TO = 3.0, 8.0     # one between these distances gets a grenade
+THROW_EVERY = 60                # ticks between two grenades
+GRENADES_WANTED = 25.0          # with an armoured enemy so near the unit fetches grenades that lie about,
+GRENADE_FIRST = 9.0             # one so near even before it goes on fighting,
+ENEMY_BESIDE = 2.5              # unless an enemy is as near as this
+
+# the run past one
+RUN_NEAR = 6.0                  # the unit runs when one is so near
+RUN_TICKS = 500
+RUN_PAUSE = 300                 # ticks from the end of one run to the next
+
+
+def held_up(s, handle, far, tick):
+    """Whether the straight walk to a grenade comes no nearer (no_nearer). It starts anew for another grenade, and after a
+    fight on the way."""
+    walk = s.get("bomb_walk")
+    if not walk or walk["to"] != handle or not 0 <= tick - walk["last"] <= LOOK_EVERY:
+        walk = s["bomb_walk"] = {"to": handle}
+    walk["last"] = tick
+    return no_nearer(walk, far, tick)
+
+
+class Armoured(Rule):
+    """The driver's fights with them."""
+
+    USES = ("dry", "enemy", "fetches_first", "fight", "later_go", "later_sample", "later_walk", "log", "looks_again", "memory",
+            "pool", "push", "run_for", "throw", "where")
+    NEEDS = ("levels.ARMOURED",)
+
+    # ---- the grenades
+
+    def later_sample(self, seconds, tick, reads, scripts, pos, fw):
+        if self.s.get("later") and tick is not None and pos is not None and "play" in self.s:
+            self.look_for_grenades(tick, reads, pos)
+        return super().later_sample(seconds, tick, reads, scripts, pos, fw)
+
+    def look_for_grenades(self, tick, reads, pos):
+        """With an armoured enemy about and hardly a grenade left, the nearest loose equipment is taken for a grenade.
+        The unit walks over it to pick it up."""
+        s = self.s
+        hard, have = s.get("armoured") or (), s.get("grenades")
+        if have is None or sum(have) > 1 or not any(
+                a[1] in hard and math.dist(a[3], pos) <= GRENADES_WANTED for a in s.get("actors") or ()):
+            s["bomb"] = None
+        elif self.looks_again("bombs_looked", tick):
+            went, was = s.setdefault("bombs_went", {}), s.get("bomb")
+            near = [g[:2] for g in loose(self, reads, EQUIPMENT_KIND, PLACE_AT + 12)
+                    if beside(g[1], pos) and not lately(went, g[0], tick)]
+            g = s["bomb"] = min(near, key=lambda g: math.dist(g[1], pos), default=None)
+            if g and (not was or was[0] != g[0]):
+                self.log("t%d %d grenades in hand, %d lie near: one %.1f away at %s" % (
+                    tick, sum(have), len(near), math.dist(g[1], pos), self.where(g[1])))
+
+    def later_walk(self, seconds, tick, reads, pos, fw, goal):
+        s, g = self.s, self.s.get("bomb")
+        if not g or step_of(self, goal) not in WALK_STEPS:
+            super().later_walk(seconds, tick, reads, pos, fw, goal)
+            return
+        far, plain = math.dist(g[1][:2], pos[:2]), straight(self, pos, g[1])
+        if far < 0.4 or tick - since_when(s, "bomb_way", g[0], tick) > WAY_TICKS or plain and held_up(s, g[0], far, tick):
+            s["bombs_went"][g[0]], s["bomb"] = tick, None       # (come to, or out of reach)
+            super().later_walk(seconds, tick, reads, pos, fw, goal)
+        elif plain:
+            self.push(pos, fw, g[1], 8, tick, "later")
+            s.pop("pending", None)
+            s["later_moves"] = True
+        else:
+            self.later_go(seconds, tick, reads, pos, fw, ("foe", g[0]), {"point": tuple(g[1]), "near": 0.3})
+
+    def throw(self, f, tick, pos, d, a):
+        # (the driver itself keeps them for two enemies together or one with more strength than these have)
+        s = self.s
+        if a[1] not in s.get("armoured", ()):
+            return super().throw(f, tick, pos, d, a)
+        friend_there = any(not self.enemy(b[2]) and math.dist(b[3], pos) > 0.5 and math.dist(b[3], a[3]) <= 2.0
+                           for b in s.get("actors") or ())
+        if friend_there or not THROW_FROM <= d <= THROW_TO or not any(s.get("grenades") or ()) or \
+                0 <= tick - s.get("threw", -THROW_EVERY) < THROW_EVERY:
+            return None
+        s["threw"] = tick
+        self.log("t%d a grenade at an armoured one, %.1f away, %s left of it" % (tick, d, a[5] if len(a) > 5 else "-"))
+        return "press left-trigger 4t"
+
+    # ---- the fight
+
+    def fight(self, seconds, tick, pos, fw, *more, **named):
+        s, around = self.s, self.s.get("actors")
+        if not s.get("later"):
+            return super().fight(seconds, tick, pos, fw, *more, **named)
+        bomb = s.get("bomb")
+        if bomb and math.dist(bomb[1], pos) <= GRENADE_FIRST and not any(
+                self.enemy(a[2]) and math.dist(a[3], pos) <= ENEMY_BESIDE for a in around or ()):
+            return False                        # (that first: shots win nothing)
+        hard = self.note_armoured(tick, around or ())
+        if self.runs_past(seconds, tick, pos, around or (), hard):
+            return False
+        if self.dry():
+            s["actors"] = [a for a in around or () if a[1] not in hard and s["unhurt"].get(a[0], {}).get("n", 0) < BLOWS]
+        usual, before = self.o, (s.get("fight") or {}).get("blows", 0)
+        goal, known = goal_now(self), self.parts.levels.ARMOURED
+        table = known.get(goal, ())
+        near = min((a for a in around or () if self.enemy(a[2])), key=lambda a: math.dist(a[3], pos), default=None)
+        if near and near[1] in hard and not self.dry():
+            # (from farther off, and fired at, which the driver's own table would have it do only at arm's length)
+            s["at_armour"], self.o = True, dict(usual, step_away=KEEP_APART, melee=0.0, charge=0, dry=0)
+            known[goal] = tuple(q for q in table if q not in hard)
+        try:
+            return super().fight(seconds, tick, pos, fw, *more, **named)
+        finally:
+            self.o, s["actors"] = usual, around
+            if s.pop("at_armour", None):
+                known[goal] = table
+            self.note_blow(tick, pos, before)
+
+    def runs_past(self, seconds, tick, pos, around, hard):
+        """With one near and nobody else to fight, or nothing in hand, on the way to a volume: a run past it, not every
+        moment."""
+        s, dry = self.s, self.dry()
+        one = any(a[1] in hard and math.dist(a[3], pos) <= RUN_NEAR for a in around)
+        others = any(self.enemy(a[2]) and a[1] not in hard and math.dist(a[3], pos) <= NEAR for a in around)
+        if not one or others and not dry or self.fetches_first(tick, pos) or not isinstance(goal_now(self), int) or \
+                0 <= tick - s.get("ran_past", -RUN_TICKS) < RUN_TICKS + RUN_PAUSE:
+            return False
+        s["ran_past"] = tick
+        self.run_for(seconds, tick, pos, "%s, and one beside it that blows do not hurt" % (
+            "nothing in hand" if dry else "nobody else to fight"), RUN_TICKS)
+        return True
+
+    def note_armoured(self, tick, around):
+        """The squads found armoured: they stay so for the level, and are put into the driver's own table of those it does not
+        go up to, which it keeps by goal. One of which more than a pair is there, or that has come to harm, is not armoured
+        after all: blows had only missed it."""
+        s, goal, known = self.s, goal_now(self), self.parts.levels.ARMOURED
+        sure = KNOWN.get(goal, ())
+        s["unhurt"] = dict((k, v) for k, v in s.get("unhurt", {}).items() if 0 <= tick - v["t"] < BLOWS_KEPT)
+        hard, marks, was = s.setdefault("armoured", set()), s.setdefault("armoured_at", set()), s.get("hard_left", {})
+        hard.update(sure)
+        left = s["hard_left"] = dict((a[0], a[5]) for a in around if a[1] in hard and len(a) > 5 and a[5] is not None)
+        for squad in [q for q in hard if q not in sure and (sum(a[1] == q for a in around) > SQUAD_MOST or any(
+                a[1] == q and was.get(a[0], 0.0) - left.get(a[0], 9.0) >= HARM for a in around))]:
+            hard.discard(squad)
+            for g in [g for g, q in marks if q == squad]:
+                known[g] = tuple(q for q in known.get(g, ()) if q != squad)
+                marks.discard((g, squad))
+            self.log("t%d squad %s is not armoured after all" % (tick, squad))
+        for squad in sorted(hard - set(known.get(goal, ()))):
+            known[goal] = tuple(known.get(goal, ())) + (squad,)
+            marks.add((goal, squad))
+        return hard
+
+    def note_blow(self, tick, pos, before):
+        """Count blows at close quarters since the last clear loss of strength."""
+        s, f = self.s, self.s.get("fight") or {}
+        around, unhurt = s.get("actors") or (), s["unhurt"]
+        a = next((a for a in around if a[0] == f.get("target")), None)
+        if not a or f.get("blows", 0) <= before or len(a) < 6 or a[5] is None or math.dist(a[3], pos) > BLOW_REACH:
+            return
+        v = unhurt.get(a[0])
+        if not v or a[5] < v["left"] - BLOW_LITTLE:
+            v = unhurt[a[0]] = {"n": 0, "left": a[5]}
+        v["n"], v["t"] = v["n"] + 1, tick
+        if v["n"] == BLOWS and sum(b[1] == a[1] for b in around) <= SQUAD_MOST:
+            self.log("t%d %d blows took nothing from actor %d (squad %s): not gone up to, and let be with nothing in hand" % (
+                tick, BLOWS, a[0], a[1]))
+            s["armoured"].add(a[1])

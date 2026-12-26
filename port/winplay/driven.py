@@ -31,6 +31,7 @@ if PORT not in sys.path:
     sys.path.append(PORT)
 
 from winplay.driver_rules import with_rules  # noqa: E402
+from winplay.driver_rules.armoured import Armoured  # noqa: E402
 from winplay.driver_rules.arms import Arms  # noqa: E402
 from winplay.driver_rules.boarding import Boarding  # noqa: E402
 from winplay.driver_rules.checkpoint import Checkpoint  # noqa: E402
@@ -53,7 +54,7 @@ RECORD = 600                    # seconds between two rows of held.tsv
 RECORD_HEAD = ("second", "resident MB", "private MB", "addresses MB", "largest free piece MB", "host file handles",
                "threads", "mapped pieces", "server file handles")
 # the later ones ask before the earlier ones
-RULES = (LastFight, Arms, Boarding, Stretches, Checkpoint)
+RULES = (LastFight, Arms, Armoured, Boarding, Stretches, Checkpoint)
 
 
 class View:

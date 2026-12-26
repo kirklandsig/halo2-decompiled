@@ -29,10 +29,10 @@ DEVICE_TURN_READS = 6           # the most reads of a turn, and of a tilt
 DEVICE_PRESS_READS = 4          # reads a button is held
 DEVICE_DEAD = 0.275             # where a stick's dead zone ends
 DEVICE_LOST = 20.0              # a push whose end the runtime has not noted after this long is taken to be over
-FOLLOW_UNDER = 0.3              # nearer than this (flat) a bearing means nothing: no turn or tilt
+BESIDE = 0.3                    # nearer than this (flat) a bearing means nothing: no turn or tilt
 # the sides of the steps aside, one for each two blocked walks (1: right): farther each way in turn
-FOLLOW_SWEEP = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
-FOLLOW_STEP_READS = 6
+ASIDE_SIDES = (1, 1, 1, -1, -1, -1, -1, -1, -1, 1, 1, 1, 1, 1, 1, 1, 1, 1)
+ASIDE_READS = 6
 LEVEL_SEARCH_READS = 12         # the usual limit on reads of a walk push in the later levels
 # no push of the aim is shorter than so many seconds, nor than so many of the game's frames: the game holds the stick for the
 # whole of a frame, so a push for less than that turns the view too far, and the next one back again

@@ -15,13 +15,12 @@ from winplay.wine import LOADER_SETTING, PREFIX_SETTING, default_prefix, prefix_
 from winplay.pad_scripts import DIFFICULTIES, THEN_GAP, difficulty_lines, find_then, timed_script
 from winplay.memory import WATCH_ALIASES, WATCH_EVERY, WATCH_KINDS, watch_specs
 from winplay.script_threads import SCRIPTS_EVERY
-from winplay.player.common import DEVICE_FLAG, LEVEL_CELL, LEVEL_VOLUME_TESTS, VOLUME_PLAYER
+from winplay.player.common import LEVEL_CELL
 from winplay.player.way_files import read_ways
-from winplay.player.look_counts import LOOK_COUNTS, SKIP_EVERY
+from winplay.player.look_tests import LOOK_COUNTS
 from winplay.player.reverts import REVERT_SPECS
-from winplay.player.device import DEVICE_GROUP, DEVICE_NEAR, DEVICE_OBJECT, device_specs
-from winplay.player.guide import FOLLOW_NEAR, FOLLOW_OBJECT, FOLLOW_PRESS_EVERY, follow_specs
-from winplay.player.volume import VOLUME_GLOBAL, VOLUME_INDEX, VOLUME_WAIT_MOST, volume_specs, volume_specs_all
+from winplay.player.device import device_specs
+from winplay.player.volume import volume_specs, volume_specs_all
 from winplay.player.structures import structure_specs
 from winplay.player.searching import LEVEL_FINE_CELL
 from winplay.player.saves import SAVE_ASK
@@ -30,9 +29,6 @@ from winplay.title_times import TITLE_MARGIN
 NAME_RE = re.compile(r"^[\w.-]+$")
 ANSWER_WATCH_EVERY = 0.5        # seconds between two reads for the answers, unless --watch-every differs from its default
 ANSWER_FRAME_EVERY = 60.0       # and between two kept frames, when none is asked for
-# the buttons --follow-buttons may name, by port/runtime's script names; the start and back buttons open menus
-FOLLOW_BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button", "left-trigger",
-                  "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right", "left-thumb", "right-thumb")
 PLAN_SOURCE = os.path.join(ROOT, "port", "online", "menu_fight.py")
 
 
@@ -97,53 +93,22 @@ def pad_options(ap):
     ap.add_argument("--then-at", type=float, metavar="SECONDS",
                     help="the first script's second at which it begins (default: %g s after its last step)" % THEN_GAP)
     ap.add_argument("--then-repeat", action="store_true", help="the second script again and again, to the time limit")
-    ap.add_argument("--pad", choices=("script", "follow", "live"), default="script",
+    ap.add_argument("--pad", choices=("script", "follow"), default="script",
                     help="script (the default): the program reads the run's script; follow: it goes on reading, and the harness "
-                         "adds lines to it; live: the harness itself, through a stand-in gamepad library")
-    ap.add_argument("--pad-library", metavar="FILE",
-                    help="with --pad live: this library, not one built from port/runtime's source")
+                         "adds lines to it")
 
 
 def first_level_options(ap):
     """The answers to the first two levels' tests, from what is read of the going game."""
     ap = ap.add_argument_group("the first two levels")
     ap.add_argument("--answer-view", action="store_true",
-                    help="the look tests, and then a walk in a widening square (with --pad follow or live)")
-    ap.add_argument("--look-by", choices=("counts", "camera"), default=None,
-                    help="what judges a look test: the level's own counts (the default with --pad follow), or the camera")
-    ap.add_argument("--skip-scenes", action="store_true",
-                    help="tap the A button every %g s until the player's own view is there" % SKIP_EVERY)
+                    help="the look tests, and then a walk in a widening square (with --pad follow)")
     ap.add_argument("--answer-revert", action="store_true", help="the look tests again after the level was set back to them")
     ap.add_argument("--answer-device", action="store_true",
                     help="the tutorial's control: to its front, the view onto it, the action button (with --pad follow)")
-    ap.add_argument("--device-object", type=int, default=DEVICE_OBJECT, metavar="INDEX",
-                    help="the control's object (default: %(default)s)")
-    ap.add_argument("--device-group", type=int, default=DEVICE_GROUP, metavar="INDEX",
-                    help="the device group the test waits for (default: %(default)s)")
-    ap.add_argument("--device-flag", type=int, default=DEVICE_FLAG, metavar="INDEX",
-                    help="the cutscene flag the place test measures from (default: %(default)s)")
-    ap.add_argument("--device-near", type=float, default=DEVICE_NEAR, metavar="DISTANCE",
-                    help="so near that flag the walk hands over to this answer (default: %(default)g)")
-    ap.add_argument("--answer-follow", action="store_true", help="then after the level's guide, wherever it goes")
-    ap.add_argument("--follow-object", type=int, default=FOLLOW_OBJECT, metavar="INDEX",
-                    help="the guide's object (default: %(default)s)")
-    ap.add_argument("--follow-near", type=float, default=FOLLOW_NEAR, metavar="DISTANCE",
-                    help="near enough to the guide (default: %(default)g)")
-    ap.add_argument("--follow-press", action="store_true", help="press a button now and then while near the guide")
-    ap.add_argument("--follow-buttons", default="x-button", metavar="NAMES",
-                    help="which ones, in turn, as a comma list (default: %%(default)s; any of %s)" % ", ".join(FOLLOW_BUTTONS))
-    ap.add_argument("--follow-press-every", type=float, default=FOLLOW_PRESS_EVERY, metavar="SECONDS",
-                    help="seconds between two (default: %(default)g)")
-    ap.add_argument("--answer-volume", type=int, nargs="?", const=VOLUME_INDEX, default=None, metavar="INDEX",
-                    help="then back by the player's own path into this trigger volume (%d when no number is given)" % VOLUME_INDEX)
-    ap.add_argument("--volume-player", type=int, default=VOLUME_PLAYER, metavar="INDEX",
-                    help="the object of the player's unit (default: %(default)s)")
-    ap.add_argument("--volume-global", type=int, default=VOLUME_GLOBAL, metavar="INDEX",
-                    help="the script global whose change begins that walk (default: %(default)s; -1: at once)")
-    ap.add_argument("--volume-wait", type=float, default=VOLUME_WAIT_MOST, metavar="SECONDS",
-                    help="it begins after so long at most, changed or not (default: %(default)g)")
-    ap.add_argument("--volume-next", action="store_true",
-                    help="after the lift that follows, into the nearest volume on the new floor")
+    ap.add_argument("--answer-volume", action="store_true",
+                    help="then back by the player's own path into the trigger volume that the level waits for, "
+                         "and after the lift that follows into the nearest one on the new floor")
 
 
 def level_options(ap):
@@ -152,8 +117,8 @@ def level_options(ap):
     ap.add_argument("--answer-level", action="store_true",
                     help="play every level after the second by what its scripts wait for (with --answer-volume and --scripts)")
     ap.add_argument("--level-way", metavar="FILE", action="append", default=[],
-                    help="a way file: the ways to walk, and what else is known of one level; once for each level. The README "
-                         "has its lines, and port/winplay/ways the files")
+                    help="a way file: the ways to walk, and what else is known of one level; once for each level. "
+                         "docs/way_files.md has its lines, and port/winplay/ways the files")
     ap.add_argument("--plan-ways", nargs="?", const=PLAN_SOURCE, metavar="FILE",
                     help="where the file has no way, one planned over the level's mesh (plan.py, with the classes of "
                          "port/online/menu_fight.py or of FILE)")
@@ -161,13 +126,6 @@ def level_options(ap):
                     help="where nothing else leads, a search over cells of this size (default: %(default)g; 0: none)")
     ap.add_argument("--level-fine", type=float, default=LEVEL_FINE_CELL, metavar="SIZE",
                     help="the finer search near a box on another floor (default: %(default)g; 0: none)")
-    ap.add_argument("--level-tests", default=",".join(str(t) for t in LEVEL_VOLUME_TESTS), metavar="INDEXES",
-                    help="the script functions that test a volume (default: %(default)s)")
-    ap.add_argument("--no-fight", action="store_true", help="only walk, and go back for the shield")
-    ap.add_argument("--no-retreat", action="store_true", help="do not go back when the shield runs low")
-    ap.add_argument("--no-go-back", action="store_true",
-                    help="leave a unit that is stuck where it is, and do not go back to the level's checkpoint for it")
-    ap.add_argument("--camera-walk", action="store_true", help="steer the walk by the camera, not by the look's own record")
     ap.add_argument("--save-at", default="", metavar="VOLUMES",
                     help="the game's own save and quit, and back, before these volumes are gone for (a comma list); a file %s "
                          "in the run's folder asks for one at once" % SAVE_ASK)
@@ -286,12 +244,6 @@ def check_numbers(args):
         if kept is not None and not NAME_RE.match(kept):
             refuse("--keep-saves and --saves-from take a name of letters, digits, '.', '_' and '-'")
     try:
-        args.level_tests = tuple(int(t, 0) for t in args.level_tests.split(",") if t.strip())
-        if not args.level_tests or not all(0 <= t < 0x1000 for t in args.level_tests):
-            raise ValueError
-    except ValueError:
-        refuse("--level-tests is a comma list of script function indexes (0 to 4095)")
-    try:
         args.save_at = numbers(args.save_at)
     except ValueError:
         refuse("--save-at is a comma list of trigger volumes")
@@ -334,10 +286,8 @@ def check_scripts(args, play):
     elif args.then_at is not None or args.then_repeat:
         refuse("--then-at and --then-repeat need --then")
     if args.pad == "follow" and not follow_known(args.script_source):
-        refuse("--pad follow: port/runtime's script reader does not follow its file (%s is not in %s); --pad live plays "
-               "the pad through the stand-in library instead" % (FOLLOW_SETTING, os.path.relpath(args.script_source, ROOT)))
-    if args.pad_library and args.pad != "live":
-        refuse("--pad-library needs --pad live")
+        refuse("--pad follow: port/runtime's script reader does not follow its file (%s is not in %s)" % (
+            FOLLOW_SETTING, os.path.relpath(args.script_source, ROOT)))
     return script, steps
 
 
@@ -346,14 +296,8 @@ def needs(args):
     for wanted, there, words in (
             (args.answer_device, args.answer_view, "--answer-device needs --answer-view (the device test comes after the "
              "look tests and the walk)"),
-            (args.skip_scenes, args.answer_view, "--skip-scenes needs --answer-view (its presses stop once a look tap moves "
-             "the view)"),
-            (args.follow_press, args.answer_follow, "--follow-press needs --answer-follow"),
-            (args.answer_follow, args.answer_device, "--answer-follow needs --answer-device (the follow begins once the "
-             "device test is answered)"),
-            (args.answer_volume is not None, args.answer_device, "--answer-volume needs --answer-device (the walk begins "
-             "once the device test is answered)"),
-            (args.volume_next, args.answer_volume is not None, "--volume-next needs --answer-volume"),
+            (args.answer_volume, args.answer_device, "--answer-volume needs --answer-device (the walk begins once "
+             "the device test is answered)"),
             (args.answer_level, args.answer_view, "--answer-level needs --answer-view, --answer-device and --answer-volume"),
             (args.level_way, args.answer_level, "--level-way needs --answer-level"),
             (args.plan_ways, args.answer_level, "--plan-ways needs --answer-level"),
@@ -367,23 +311,7 @@ def needs(args):
 
 def check_ranges(args):
     """The numbers of the answers' options."""
-    args.follow_buttons = [b.strip() for b in args.follow_buttons.split(",") if b.strip()]
-    bad = [b for b in args.follow_buttons if b not in FOLLOW_BUTTONS]
-    if bad or not args.follow_buttons:
-        refuse("--follow-buttons names buttons of: %s (not %s)" % (", ".join(FOLLOW_BUTTONS), ", ".join(bad) or "none"))
-    index = lambda n: 0 <= n < 0x10000
-    volume = args.answer_volume is not None
     for good, words in (
-            (2.0 <= args.follow_press_every <= 600.0, "--follow-press-every is 2 to 600 seconds"),
-            (not volume or index(args.answer_volume) and index(args.volume_player),
-             "--answer-volume and --volume-player are indices from 0"),
-            (not volume or -1 <= args.volume_global < 0x1000, "--volume-global is a script global's index from 0, or -1"),
-            (not volume or 0.0 <= args.volume_wait <= 7200.0, "--volume-wait is 0 to 7200 seconds"),
-            (not args.answer_device or index(args.device_object) and index(args.device_group) and index(args.device_flag),
-             "--device-object, --device-group and --device-flag are indices from 0"),
-            (not args.answer_device or 0.5 <= args.device_near <= 50.0, "--device-near is a distance from 0.5 to 50"),
-            (not args.answer_follow or index(args.follow_object), "--follow-object is an index from 0"),
-            (not args.answer_follow or 0.5 <= args.follow_near <= 20.0, "--follow-near is a distance from 0.5 to 20"),
             (args.level_cell == 0 or 0.25 <= args.level_cell <= 8,
              "--level-cell is 0 (no search) or a cell's width from 0.25 to 8"),
             (args.level_fine == 0 or 0.2 <= args.level_fine <= 2,
@@ -395,26 +323,13 @@ def check_ranges(args):
 
 def check_answers(args):
     """The answers fit together and with the gamepad; what they read joins the watched values."""
-    if args.answer_volume is not None and args.answer_follow:
-        refuse("--answer-volume and --answer-follow both take over after the device test: name one")
     if not args.answer_view:
         return
-    if args.pad not in ("follow", "live"):
-        refuse("--answer-view needs --pad follow or --pad live (the harness chooses the presses as the run goes)")
+    if args.pad != "follow":
+        refuse("--answer-view needs --pad follow (the harness chooses the presses as the run goes)")
     if args.then:
         refuse("--answer-view takes the second script's place: no --then with it")
-    args.look_by = args.look_by or ("counts" if args.pad == "follow" else "camera")
-    if args.look_by == "counts" and args.pad != "follow":
-        refuse("--look-by counts needs --pad follow (its taps are timed in the game's reads); --look-by camera with --pad "
-               "live")
-    if args.skip_scenes and args.look_by != "counts":
-        refuse("--skip-scenes needs --look-by counts (its presses stop once a tap moves the view)")
-    if args.answer_device and args.pad != "follow":
-        refuse("--answer-device needs --pad follow (its pushes are timed in the game's reads, which the runtime's script "
-               "reader counts)")
-    if args.answer_revert and args.look_by != "counts":
-        refuse("--answer-revert needs --look-by counts (the look tests are known passed by the level's counts)")
-    if args.answer_level and (args.answer_volume is None or not args.scripts):
+    if args.answer_level and not (args.answer_volume and args.scripts):
         refuse("--answer-level needs --answer-volume (it takes over once that answer has seen another level) and --scripts "
                "(it reads the level's waits from the script threads)")
     for spec in answers_watch(args):
@@ -428,17 +343,12 @@ def check_answers(args):
 
 def answers_watch(args):
     """What the answers read, as watch specs."""
-    specs = ["camera"]
-    if args.look_by == "counts":
-        specs += LOOK_COUNTS
+    specs = ["camera", *LOOK_COUNTS]
     if args.answer_device:
-        specs += device_specs(args.device_object, args.device_group, args.device_flag).values()
-    if args.answer_follow:
-        specs += follow_specs(args.follow_object).values()
-    if args.answer_volume is not None:
-        specs += volume_specs(args.answer_volume, args.volume_player, args.volume_global).values()
-        if args.volume_next:
-            specs += [spec for one in volume_specs_all().values() for spec in one.values()]
+        specs += device_specs().values()
+    if args.answer_volume:
+        specs += volume_specs().values()
+        specs += [spec for one in volume_specs_all().values() for spec in one.values()]
     if args.answer_revert:
         specs += REVERT_SPECS
     if args.answer_level:

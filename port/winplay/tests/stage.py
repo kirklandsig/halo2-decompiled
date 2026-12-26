@@ -85,6 +85,7 @@ for library in ("msvcrt", "ucrtbase"):
         f.write(" 0001:00002000       ?caller_example@@YAXXZ     0000000000403000     %s.obj\n" % source)
         f.write(" 0001:00002100       ?g_render_view_storage@@3Us_render_view_storage@@A 0000000000403100     "
                 "%s.obj\n" % source)
+        f.write(" 0001:00002200       ?g_hs_global_values@@3PAXA     0000000000403200     %s.obj\n" % source)
         f.write(" 0002:00000000       ?g_example@@3HA            0000000000404000     %s.obj\n" % source)
     print("  %s.dll: image-%s.exe linked, 13312 bytes; 0 names missing (none)" % (library, library))
 '''
@@ -256,20 +257,29 @@ if mode == "follow":
     # port/runtime's script reader as it follows its file: the lines there
     # at the start, then every 50 ms the whole lines added (a +TIME on the
     # first of them counts from that read, on the others from the line
-    # before), each step made and noted when due; and the level of the live
-    # mode (three look tests, the view down, up, down; then the move stick
-    # walks), played from the script's sticks. FAKE_PAD_SEEN gets the steps
-    # made, the tests passed, the point and the lines read
-    import math, mmap
+    # before), each step made and noted when due; and from FAKE_LEVEL_AT on
+    # a level, played from the script's sticks: four look tests (the view
+    # up, down, up, down), each passed by the view 15 degrees that way, a
+    # pushed look stick moving it 900 degrees a second, and counted in the
+    # script global 17; then the move stick walks. FAKE_PAD_SEEN gets the
+    # steps made, the tests passed, the point and the lines read
+    import ctypes, math, mmap
     image = open(args[0], "rb")
-    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
-    at_view = 0x3100
+    # (below 4 GB, by Linux's MAP_32BIT, since the harness reads pointers of 32 bits)
+    view = mmap.mmap(image.fileno(), 0, flags=mmap.MAP_PRIVATE | 0x40, prot=mmap.PROT_READ | mmap.PROT_WRITE)
+    at_view, count = 0x3100, 0x33f4
+    # (the pool of the script globals: the pointer to its record, and that one's to the values)
+    base = ctypes.addressof(ctypes.c_char.from_buffer(view))
+    struct.pack_into("<I", view, 0x3200, base + 0x3210)
+    struct.pack_into("<I", view, 0x3254, base + count - 0x2174)
     path = host(script)
     followed = os.environ.get("HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW") == "1"
     began = last = time.time()
     limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
     level_at = float(os.environ.get("FAKE_LEVEL_AT", "3"))
     steps, offset, lines_read, previous = [], 0, 0, 0.0
+    def held(amount):       # seconds, or "Nr" of the game's reads and "Nt" of its ticks, 30 a second
+        return int(amount[:-1]) / 30.0 if amount[-1] in "rt" else float(amount)
     def take(text, base):
         global lines_read, previous
         first = True
@@ -279,12 +289,12 @@ if mode == "follow":
             if not words:
                 continue
             if words[0].startswith("+"):
-                t = (base if first and base is not None else previous) + float(words[0][1:])
+                t = (base if first and base is not None else previous) + held(words[0][1:])
             else:
                 t = float(words[0])
             first, previous = False, t
             if words[1] == "press":
-                hold = float(words[3]) if len(words) > 3 else 0.5
+                hold = held(words[3]) if len(words) > 3 else 0.5
                 steps.append([t, lines_read, "%s down" % words[2], None])
                 steps.append([t + hold, lines_read, "%s up" % words[2], None])
             elif words[1] == "stick":
@@ -301,7 +311,7 @@ if mode == "follow":
         script, lines_read, len(steps), "; the file is followed" if followed else ""))
     sys.stderr.flush()
     made, sticks, next_read = [], {"left": (0.0, 0.0), "right": (0.0, 0.0)}, 0.0
-    pitch, x, test, still_until, passed = 0.0, 5.0, 0, 0.0, False
+    pitch, x, test = 0.0, 5.0, 0
     struct.pack_into("<6f", view, at_view, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
     while time.time() - began < limit:
         now = time.time()
@@ -328,13 +338,11 @@ if mode == "follow":
         sys.stderr.flush()
         ry, ly = sticks["right"][1], sticks["left"][1]
         if t >= level_at:
-            if now >= still_until:
-                pitch = max(-85.0, min(85.0, pitch + ry * 300.0 * dt))
-                if test < 3 and pitch * (-1, 1, -1)[test] > 30:
-                    test, passed = test + 1, True
-                if passed and ry == 0:
-                    still_until, passed = now + 1.0, False
-            if test >= 3:
+            pitch = max(-85.0, min(85.0, pitch + ry * 900.0 * dt))
+            if test < 4 and pitch * (1, -1, 1, -1)[test] >= 15.0:
+                test += 1
+                struct.pack_into("<i", view, count, test)
+            if test >= 4:
                 x += ly * 2.0 * dt
             r = math.radians(pitch)
             struct.pack_into("<6f", view, at_view, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
@@ -342,53 +350,6 @@ if mode == "follow":
     with open(os.environ["FAKE_PAD_SEEN"], "w") as f:
         json.dump({"made": [[round(s[0], 2), s[1], s[2]] for s in made], "tests": test, "x": x,
                    "lines read": lines_read}, f)
-    sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
-                     % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
-    sys.exit(5)
-if mode == "live":
-    # the live pad: the image's file mapped (the harness finds the process
-    # by its header) and the stand-in gamepad library's file mapped as a
-    # program's private copy, whose first record the harness writes. A
-    # level comes at FAKE_LEVEL_AT: three look tests (the view down, up,
-    # down), each passed by the view going 30 degrees that way, the view
-    # held still for a second once the stick is let go after each, a pushed
-    # look stick moving it
-    # 300 degrees a second (FAKE_INVERTED: the other way); then the look
-    # is free and the move stick moves the point. Every change of the buttons is noted in
-    # FAKE_PAD_SEEN, and the tests passed at the end
-    import math, mmap
-    image = open(args[0], "rb")
-    view = mmap.mmap(image.fileno(), 0, access=mmap.ACCESS_COPY)
-    library = open(host(os.environ["HALO2_PORT_GAMEPAD_LIBRARY"]), "rb")
-    pad = mmap.mmap(library.fileno(), 0, access=mmap.ACCESS_COPY)
-    at, record = 0x3100, 0x400
-    began = last = time.time()
-    limit = float(os.environ["HALO2_PORT_WINDOWS_SECONDS"])
-    level_at = float(os.environ.get("FAKE_LEVEL_AT", "3"))
-    sign = -1.0 if os.environ.get("FAKE_INVERTED") else 1.0
-    pitch, x, test, still_until, passed, seen, buttons_before = 0.0, 5.0, 0, 0.0, False, [], None
-    struct.pack_into("<6f", view, at, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0)
-    while time.time() - began < limit:
-        now = time.time()
-        dt, last, t = now - last, now, now - began
-        plugged, buttons, lt, rt, lx, ly, rx, ry = struct.unpack_from("<iHBBhhhh", pad, record)
-        if (plugged, buttons) != buttons_before:
-            seen.append([round(t, 2), plugged, buttons])
-            buttons_before = (plugged, buttons)
-        if t >= level_at:
-            if now >= still_until:
-                pitch = max(-85.0, min(85.0, pitch + sign * ry / 32767.0 * 300.0 * dt))
-                if test < 3 and pitch * (-1, 1, -1)[test] > 30:
-                    test, passed = test + 1, True
-                if passed and ry == 0:
-                    still_until, passed = now + 1.0, False
-            if test >= 3:
-                x += ly / 32767.0 * 2.0 * dt
-            r = math.radians(pitch)
-            struct.pack_into("<6f", view, at, x, 2.0, 3.0, math.cos(r), 0.0, math.sin(r))
-        time.sleep(0.02)
-    with open(os.environ["FAKE_PAD_SEEN"], "w") as f:
-        json.dump({"seen": seen, "tests": test, "x": x}, f)
     sys.stderr.write("port windows: still running after %s s; the program ends itself\n"
                      % os.environ["HALO2_PORT_WINDOWS_SECONDS"])
     sys.exit(5)

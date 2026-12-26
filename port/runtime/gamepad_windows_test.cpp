@@ -24,8 +24,7 @@
 
 /* ---- what both sides share: the gamepads of the gamepad library ---- */
 
-/* port/winplay/pad_library.py reads this record's layout and the button
-   bits below from the source text for --pad live. */
+/* one gamepad as the test sets it and the library shows it */
 struct fake_gamepad
 {
 	/* set by the test */

@@ -326,8 +326,8 @@ def level_flight_lines():
     """Checks that the way file reader accepts "or", "press", "once", "board" and "fly" lines and rejects
     a "fly" without a "board" and an "or" without a way."""
     ways = ways_of(FLY_LINES + "or 9 1 1 0 0 3 0 0\npress 9 1 1 0\n")
-    assert ways["once"] == {9, 12} and ways["ors"] == {9: [[[1.0, 0.0, 0.0], [3.0, 0.0, 0.0]]]} and ways["presses"] == {9: [[1.0, 1.0, 0.0]]} and \
-        ways["boards"][9] == [[4.0, 3.0, 0.0]] and len(ways["flies"][9]) == 5, ways
+    assert ways["once"] == {9, 12} and ways["ors"] == {9: [[[1.0, 0.0, 0.0], [3.0, 0.0, 0.0]]]} and \
+        ways["presses"] == {9: [[1.0, 1.0, 0.0]]} and ways["boards"][9] == [[4.0, 3.0, 0.0]] and len(ways["flies"][9]) == 5, ways
     for bad in ("fly 9 1 2 3\n", "or 9 1 1 2 3\n"):
         try:
             ways_of(bad)

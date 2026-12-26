@@ -68,8 +68,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     first player's unit's; SCRIPTS: the run's ScriptReader; WATCHER: the run's Watcher, by which all else is read."""
 
     name = "level"
-    look_walk = True            # whether the walk is steered by the look's own record (--camera-walk: not)
-    by_look = False             # whether the newest read was
+    by_look = False             # whether the newest read gave the player's look by its own record
 
     def __init__(self, cols, scripts, watcher=None, tests=LEVEL_VOLUME_TESTS, cell=LEVEL_CELL, fine=LEVEL_FINE_CELL,
                  ways=None):
@@ -105,7 +104,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         if r is None:
             return None
         r.update(self.box or {})
-        look = self.look_now() if self.look_walk else None
+        look = self.look_now()
         self.by_look = look is not None
         return dict(r, camera=r["direction"], direction=turned_to(r["direction"], look[1])) if self.by_look else r
 
@@ -136,6 +135,13 @@ class LevelAnswer(*PARTS, VolumeAnswer):
 
     def poll(self, view, pad, now, second, samples):
         """One look at the level, reading and noting what each part needs until one takes over."""
+        got = self.read_all(view, pad, now, second, samples)
+        if got is not None:
+            self.do_first(view, pad, now, second, samples, *got)
+
+    def read_all(self, view, pad, now, second, samples):
+        """(the newest read, the scripts), with what follows from each noted, or None where the look is over with that: a save
+        under way, a set back, a flight, a push not judged yet, or a wait that has passed."""
         self.last_second = second
         if self.first_polled_at is None:
             self.first_polled_at = second
@@ -143,11 +149,11 @@ class LevelAnswer(*PARTS, VolumeAnswer):
                 not self.dashing(second):
             self.let_go(view, pad, now, "the fight is over")
         if self.save_step(view, pad, now, second):
-            return
+            return None
         self.take_learnt(view)
         scripts = self.read_scripts(second)
         if scripts.fresh and self.clock_went_back(view, pad, now, second):
-            return
+            return None
         if scripts.fresh and self.target is not None and self.change is None:
             self.gone = 0 if self.target in scripts.tests else self.gone + 1
         self.read_vitals(second)
@@ -155,20 +161,24 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.answer_plans(second)
         r = self.read(samples)
         if r is None:
-            return
+            return None
         self.unit_at = r["unit centre"]
         self.read_carrier(second)
         if self.fly_step(view, pad, now, second, r):
-            return
+            return None
         self.read_sight(second, r)
         if self.push:
             r = self.after_push(view, pad, now, second, samples, r)
             if r is None:
-                return
+                return None
         if scripts.tests:
             scripts = scripts._replace(tests=self.standing_boxes(scripts.tests, second, r))
         if self.target is not None and self.wait_over(second, r, scripts.fresh):
-            return
+            return None
+        return r, scripts
+
+    def do_first(self, view, pad, now, second, samples, r, scripts):
+        """The first thing there is to do: what the unit needs, a rest, an errand, a stand, or a step toward the volume."""
         seen = self.view_given(samples, r)
         if seen and self.unit_step(view, pad, now, second, r, scripts):
             return
@@ -199,7 +209,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         """The push that is out judged once it is over; the read to go on by at once after a dash's, else None."""
         p = self.push
         settle = max(QUICK_SETTLE, view.frame_time) if p.get("quick") else max(SETTLE, 2.0 * view.frame_time)
-        if self.look_walk and self.by_look and p["kind"] in ("walk", "turn"):
+        if self.by_look and p["kind"] in ("walk", "turn"):
             settle = min(settle, LOOK_WALK_SETTLE)
         if not self.push_ended(pad, now, second, settle):
             return None
@@ -614,8 +624,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             "state at the end": self.state, "tests": list(self.tests), "cell": self.cell, "fine cell": self.fine_cell,
             "structure tables": self.tables, "way file": self.way_file_summary() if self.ways else None,
             "structure changes": [dict(c) for c in self.changes],
-            "endless": dict((str(k), list(q)) for k, q in self.endless.items()), "stuck": self.stuck_on,
-            "walk by the look": self.look_walk, "searches": self.searches, "set back": self.backs, "levels": self.levels,
+            "endless": dict((str(k), list(q)) for k, q in self.endless.items()),
+            "searches": self.searches, "set back": self.backs, "levels": self.levels,
             "saves": self.saves, "plans": self.plans, "sights": list(self.sights),
             "planner": None if self.planner is None else self.planner.problem or "at work",
             "began at run second": None if self.first_polled_at is None else round(self.first_polled_at, 1),

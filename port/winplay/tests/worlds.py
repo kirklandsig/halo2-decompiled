@@ -1,5 +1,4 @@
-"""port/winplay/tests/worlds.py: stand-ins for the first two levels: a control to use, a guide to follow, volumes on two
-floors."""
+"""port/winplay/tests/worlds.py: stand-ins for the first two levels: a control to use, and volumes on two floors."""
 
 import struct
 
@@ -185,44 +184,6 @@ DEVICE_COLS = {"point": 0, "direction": 1, "flag": 2, "type": 3, "centre": 4, "r
                "group flags": 12, "group": 13}
 
 
-class FollowWorld(DeviceWorld):
-    """DeviceWorld with the level's guide: it stands at its first place, then from LEAVES seconds walks the way's corners at
-    SPEED a second; its place reads at the origin while GONE (no object yet). BOX: [x0, y0, x1, y1], a block the player
-    cannot walk into."""
-
-    def __init__(self, start, guide=(12.0, 2.0), way=(), leaves=1e9, speed=0.4, box=None, gone=False, **world):
-        DeviceWorld.__init__(self, start, **world)
-        self.guide = [guide[0], guide[1], 1.0]
-        self.way, self.leaves, self.speed, self.box, self.gone = [list(p) for p in way], leaves, speed, box, gone
-
-    def read(self):
-        before = list(self.eye)
-        DeviceWorld.read(self)
-        b = self.box
-        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
-            self.eye = before
-        if self.t >= self.leaves and self.way:
-            left = self.speed * DeviceWorld.FRAME
-            while left > 0 and self.way:
-                tx, ty = self.way[0]
-                dx, dy = tx - self.guide[0], ty - self.guide[1]
-                n = (dx * dx + dy * dy) ** 0.5
-                if n <= left:
-                    self.guide[0], self.guide[1] = tx, ty
-                    self.way.pop(0)
-                    left -= n
-                else:
-                    self.guide[0] += dx / n * left
-                    self.guide[1] += dy / n * left
-                    left = 0
-
-    def values(self):
-        return DeviceWorld.values(self) + [[0.0, 0.0, 0.0] if self.gone else list(self.guide), 0]
-
-    def to_guide(self):
-        return ((self.eye[0] - self.guide[0]) ** 2 + (self.eye[1] - self.guide[1]) ** 2) ** 0.5
-
-
 def volume_box(centre, turn, extents):
     """A trigger volume's position, forward and up for a box of EXTENTS whose middle is CENTRE, its forward turned TURN
     degrees (flat, up the world's up)."""
@@ -235,14 +196,16 @@ def volume_box(centre, turn, extents):
     return position, forward, up
 
 
-class VolumeWorld(FollowWorld):
-    """FollowWorld with one of the level's trigger volumes (a box turned TURN degrees, its middle at CENTRE) and the script
+class VolumeWorld(DeviceWorld):
+    """DeviceWorld with one of the level's trigger volumes (a box turned TURN degrees, its middle at CENTRE) and the script
     global that begins the walk (0 until CHANGES_AT, then a countdown). The unit's centre is 0.6 below the eyes. COUNT
-    volumes in the level. The volume is on an object when OBJECT_NAME is not 0xffff."""
+    volumes in the level. The volume is on an object when OBJECT_NAME is not 0xffff. BOX: [x0, y0, x1, y1], a block the
+    player cannot walk into."""
 
     def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
-                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), **world):
-        FollowWorld.__init__(self, start, guide=(40.0, 40.0), **world)
+                 count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), box=None, **world):
+        DeviceWorld.__init__(self, start, **world)
+        self.box = box
         self.extents = list(extents)
         self.position, self.vforward, self.vup = volume_box(list(centre), turn, self.extents)
         self.changes_at, self.count, self.object_name = changes_at, count, object_name
@@ -255,7 +218,10 @@ class VolumeWorld(FollowWorld):
         self.more = [(volume_box(list(c), t, list(e)), list(e), o) for c, t, e, o in more]
 
     def read(self):
-        FollowWorld.read(self)
+        before, b = list(self.eye), self.box
+        DeviceWorld.read(self)
+        if b and b[0] <= self.eye[0] <= b[2] and b[1] <= self.eye[1] <= b[3]:
+            self.eye = before
         if self.lift_after is None and self.carry_after is None:
             return
         if self.inside_since is None and self.inside():
@@ -282,9 +248,9 @@ class VolumeWorld(FollowWorld):
         others = []
         for (position, forward, up), extents, o in self.more:
             others += [o, list(forward), list(up), list(position), list(extents)]
-        return FollowWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
+        return DeviceWorld.values(self) + [self.count, self.object_name, list(self.vforward), list(self.vup),
                                            list(self.position), list(self.extents), self.unit(), g] + others
 
 
-VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 16, "volume object": 17, "volume forward": 18,
-               "volume up": 19, "volume position": 20, "volume extents": 21, "unit centre": 22, "hint global": 23}
+VOLUME_COLS = {"point": 0, "direction": 1, "flag": 2, "volume count": 14, "volume object": 15, "volume forward": 16,
+               "volume up": 17, "volume position": 18, "volume extents": 19, "unit centre": 20, "hint global": 21}

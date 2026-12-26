@@ -75,8 +75,8 @@ class Reverts:
                           "what": "the game time went back from tick %d to %d in the tests' level (%d trigger volumes), in the "
                                   "%s phase: a revert; the look tests again" % (high, low, self.level_count, self.phase)})
         self.begin_tests("look", second)
-        self.begin_camera()
-        self.begin_counts(second)
-        for after in (self.device, self.follow, self.volume):
+        self.begin_spiral()
+        self.begin_look_tests()
+        for after in (self.device, self.volume):
             if after is not None:
                 after.restart(second)

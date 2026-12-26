@@ -1,4 +1,4 @@
-"""port/winplay/player/look_counts.py: the look tests answered by the level's own counts (--look-by counts).
+"""port/winplay/player/look_tests.py: the look tests answered (--answer-view), judged by the level's own counts.
 
 The level counts each look test that is passed in one of two script globals: the answers that fit the normal look, and those
 that fit the inverted one. A test that waits takes the view going the wrong way as a wish for the other way round, so the
@@ -13,7 +13,7 @@ from winplay.player.pushes import SETTLE, held, reads_for
 # script globals 17 (normal) and 18 (inverted): global N is in slot 0x41d + N of their pool, eight bytes a slot, its value (a
 # short) at +4
 LOOK_COUNTS = ("g_hs_global_values->0x44->0x2174:i32", "g_hs_global_values->0x44->0x217c:i32")
-LOOK_ORDER_COUNTED = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
+LOOK_ORDER = (1, -1, 1, -1)     # the four tests' view directions: up, down, up, down
 LOOK_NORMAL_AT = 2              # global 17 at this or more after the four: the normal path (18 so: inverted)
 LOOK_DEFLECT = 0.75             # the look stick's deflection for a tap
 LOOK_RATE, TURN_RATE = 10.0, 8.0    # degrees a read of a tap, and of a turn, until they are learnt
@@ -28,21 +28,17 @@ LOOK_TAP_MOVED = 1.0            # degrees a tap must tilt the view to count as m
 LOOK_WAY_MOVED, LOOK_TAP_QUIET, LOOK_WAY_TAPS = 3.0, 1.0, 2
 WALKED = 0.5                    # the camera's point moved this far in a try: the player walks
 WALK_TRY_READS, WALK_TRY_TURN = 12, 90.0    # the reads of a try, and the degrees turned between two
-SKIP_EVERY = 5.0                # --skip-scenes: seconds between two presses of the A button
 
 
-class LookByCounts:
+class LookTests:
     """The taps, and what the counts and the camera say of each."""
-
-    skip = False                    # --skip-scenes: the A button now and then until the view answers
 
     def fresh(self):
         self.look_rate, self.turn_rate, self.turn_sign = LOOK_RATE, TURN_RATE, 1.0
         self.passes = []            # the look tests passed and count resets: [{"run second", "way", "17", "18", "asked"}]
-        self.skips = 0
-        self.begin_counts(0.0)
+        self.begin_look_tests()
 
-    def begin_counts(self, second):
+    def begin_look_tests(self):
         """From the first look test on, at the start and after a set back."""
         self.seen_counts = None     # globals 17 and 18 as last read
         self.branch = None          # after the four: "normal", "inverted" or "other"
@@ -52,7 +48,6 @@ class LookByCounts:
         self.unanswered_taps = 0       # taps in a row with no clear answer, twice for one that moved nothing
         self.against = 0            # clean taps in a row that moved it against the stick's way taken
         self.way_known = False      # a test passed the normal way
-        self.skip_next, self.control_seen = second, False   # the next skip; whether a tap has moved the player's own view
 
     def read_counts(self, samples):
         """Globals 17 and 18 as newest read: (second, 17, 18), or None."""
@@ -82,16 +77,12 @@ class LookByCounts:
 
     def asked_way(self):
         """The view direction the test that waits asks for: 1 up, -1 down."""
-        return LOOK_ORDER_COUNTED[min(self.answers, len(LOOK_ORDER_COUNTED) - 1)]
+        return LOOK_ORDER[min(self.answers, len(LOOK_ORDER) - 1)]
 
     # ---- the pushes
 
-    def by_counts(self, pad, now, second, samples):
+    def answer_tests(self, pad, now, second, samples):
         """One look at the tests, or at the walk tries after them."""
-        if self.skip and self.phase == "look" and not self.control_seen and not self.passes and second >= self.skip_next:
-            self._step(pad, now, [("press", ["a-button", "1r"])], "a scene's skip: the A button for a read")
-            self.skips += 1
-            self.skip_next = second + SKIP_EVERY * self.pace
         if self.tap is not None:
             self.tap_over(pad, now, second, samples)
             return
@@ -99,7 +90,7 @@ class LookByCounts:
             return
         r = self.newest(samples)
         if self.phase == "look":
-            if self.answers < len(LOOK_ORDER_COUNTED):
+            if self.answers < len(LOOK_ORDER):
                 if r is not None:
                     self.tap_look(pad, now, second, samples, r)
                 return
@@ -204,7 +195,7 @@ class LookByCounts:
         if moved >= LOOK_STILL or abs(change) < LOOK_TAP_MOVED:
             self.unanswered_taps += 1
             return
-        self.view_seen, self.unanswered_taps = True, 0
+        self.unanswered_taps = 0
         if abs(change) < LOOK_WAY_MOVED or turned >= LOOK_HELD or not t["quiet"]:
             return
         way = (change > 0) != (t["stick"] > 0)
@@ -216,10 +207,8 @@ class LookByCounts:
                     "the stick's way %s" % ("inverted" if way else "normal")])
         else:
             self.against = 0
-        if way == self.inverted:
-            self.evidence = self.control_seen = True
-            if abs(angles(after[2])[0]) < 80.0:
-                self.look_rate = max(1.0, min(40.0, 0.5 * self.look_rate + 0.5 * abs(change) / t["reads"]))
+        if way == self.inverted and abs(angles(after[2])[0]) < 80.0:
+            self.look_rate = max(1.0, min(40.0, 0.5 * self.look_rate + 0.5 * abs(change) / t["reads"]))
 
     def judge_turn(self, t, after, row):
         """What a turn between two walk tries did."""

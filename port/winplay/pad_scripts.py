@@ -176,3 +176,17 @@ def delayed_script(script, delay, out, hold=0.0, then=None, difficulty=None):
     with open(out, "w") as f:
         f.write("\n".join(lines) + "\n")
     return out
+
+
+def pad_events(steps):
+    """A script's steps in the order they are made: [(script second, order, line, action, words)], a press as a down and an
+    up of its own. All times are taken as seconds, all pads as one."""
+    got = []
+    for s in steps:
+        if s["action"] == "press":
+            hold = float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD
+            got.append((s["time"], len(got), s["line"], "down", s["words"][:1]))
+            got.append((s["time"] + hold, len(got), s["line"], "up", s["words"][:1]))
+        else:
+            got.append((s["time"], len(got), s["line"], s["action"], list(s["words"])))
+    return sorted(got, key=lambda e: e[:2])

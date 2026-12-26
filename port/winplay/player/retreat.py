@@ -30,7 +30,7 @@ class Retreat:
     """The way back, and the stand at its end."""
 
     def fresh(self):
-        self.retreat_on = True              # whether there is any (--no-retreat)
+        self.retreat_on = True              # (the checks also play without the rule)
         self.retreat, self.retreats = None, []  # the one that is on; each one's note
         self.no_back = None                 # when one last found no place to go back to
         self.retreat_quiet = None           # no new one before this run second

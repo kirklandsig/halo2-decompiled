@@ -315,8 +315,8 @@ def level_doors():
     w, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
                            ways={"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {}})
     door_rows = dict((str(d["object"]), d) for d in lv.summary()["doors"])
-    assert sorted(door_rows) == ["20", "21", "23"] and not door_rows["23"]["rows"] and door_rows["20"]["flags"] == 9 and door_rows["20"]["radius"] == 2.5 and \
-        door_rows["21"]["radius"] == 0.7 and door_rows["20"]["faces"] == -90.0, door_rows
+    assert sorted(door_rows) == ["20", "21", "23"] and not door_rows["23"]["rows"] and door_rows["20"]["flags"] == 9 and \
+        door_rows["20"]["radius"] == 2.5 and door_rows["21"]["radius"] == 0.7 and door_rows["20"]["faces"] == -90.0, door_rows
     states = [(r[1], round(r[0])) for r in door_rows["20"]["rows"]]
     assert [q for q, _ in states] == ["shut", "opening", "open", "shutting", "shut"] and \
         all(abs(t - at) <= 1 for (_, t), at in zip(states[1:], (60, 62, 80, 82))), states

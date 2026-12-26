@@ -87,17 +87,7 @@ def settings_text(s):
 
 
 def pad_text(settings, summary):
-    """How the gamepad was played: by the stand-in library, or by the script the runtime follows."""
-    if settings.get("pad") == "live":
-        lp = summary.get("live pad") or {}
-        if lp.get("found at run second") is None:
-            what = "never found in the run's process%s" % (" (%s)" % lp["problem"] if lp.get("problem") else "")
-        else:
-            what = "found in the run's process at run second %.1f; %d of %d script steps made, %d writes%s" % (
-                lp["found at run second"], lp["steps made"], lp["steps in the script"], lp["writes"],
-                ", %d failed" % lp["failed writes"] if lp.get("failed writes") else "")
-        return ["gamepad: played by the harness through port/runtime's stand-in library (%s): %s" % (
-            settings.get("pad_library"), what)]
+    """How the gamepad was played, when the runtime followed the run's script."""
     if settings.get("pad") == "follow":
         fp = summary.get("followed script") or {}
         if fp.get("found at run second") is None:

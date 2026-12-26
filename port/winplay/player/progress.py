@@ -18,7 +18,7 @@ class Progress:
     """When the player last got on, and why it is taken to be stuck."""
 
     def fresh(self):
-        self.stuck_on = True                    # whether it may go back at all (--no-go-back)
+        self.stuck_on = True                    # (the checks also play without the rule)
         self.gain_mark = None                   # the waits passed and what the script did then
         self.gain_places = []                   # the places it stood in since
         self.gain_along = {}                    # the fewest places left on each way since, by its volume
