@@ -10,7 +10,7 @@
 /* Each tick the unit copies this part of s_unit_control_input into aim_target.
    The default controls set all three indices to NONE. The player's aim assist scores range
    from 0 to 1. Weapon lock requires full primary strength.
-   s_object_relevance_source in simulation_aim_target.h reads aim_flags as an unsigned word. */
+   s_object_aim_target in simulation_aim_target.h reads aim_flags as an unsigned word. */
 struct s_unit_state_tail
 {
 	long target_object_index;

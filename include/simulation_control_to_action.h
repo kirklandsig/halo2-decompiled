@@ -6,9 +6,10 @@
 struct s_simulation_control_packet;
 struct s_player_action;
 
-/* Starts with player_action_initialize defaults. Expands the trigger and dry fire flags into
-   button presses. Actions absent from the packet keep their defaults. On the console, an aim
-   target needs a positive strength and an entity that resolves to a local object. */
+/* Rebuilds a player's action from a control packet. It starts with the defaults of player_action_initialize,
+   which the actions absent from the packet keep. The trigger flags and the dry fire flags (a pull on an empty
+   weapon) expand into button presses. An aim target is taken only if its entity resolves to a local object
+   and, on the console, if it has a positive strength. */
 void __fastcall simulation_control_to_player_action(
 	const s_simulation_control_packet *input, s_player_action *action);
 

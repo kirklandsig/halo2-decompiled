@@ -1,6 +1,7 @@
 /* In a distributed game the host sends each machine the entities it needs, then changes to their state.
-   The simulation keeps the creation data and current state for each entity. Each channel decides
-   which changes to send next for the players on its machine. */
+   An entity stands for an object, or for shared state such as the rules of a multiplayer game. The simulation
+   keeps the creation data and current state of each entity in one database (c_simulation_entity_database).
+   Each machine has a channel, which decides what changes to send next to the players there. */
 
 #ifndef SIMULATION_ENTITY_TABLE_H
 #define SIMULATION_ENTITY_TABLE_H
@@ -22,7 +23,8 @@ struct s_update_state
 	s_relevance_observers const *observers;
 };
 
-/* The receiving channel holds two blocks for a creation (creation data, then state) and one for an update. */
+/* One piece of an entity's data as it was read from a packet. The receiving channel holds two blocks for
+   a creation (creation data, then state) and one for an update. */
 struct s_update_block
 {
 	short size;                     /* Bytes, possibly zero for creation data. */
@@ -31,23 +33,15 @@ struct s_update_block
 };
 CHECK_SIZE(s_update_block, 8);
 
-/* The database reads just the state pointer from the first block of a received update. */
-struct s_update_source
-{
-	long size_and_type;             /* The two shorts at the start of s_update_block. */
-	void *state;
-};
-CHECK_SIZE(s_update_source, sizeof(s_update_block));
-CHECK_OFFSET(s_update_source, state, offsetof(s_update_block, block));
-
-/* The database calls one definition per entity type. The numbered slots keep the places of methods
-   it never calls. c_object_type_definition in simulation_objects.h has all 26 by name. The definitions
-   for units, players and surfaces are in unit_player_and_surface_entities.h. */
+/* The database calls one definition per entity type. The five methods with names that end in _slot are never
+   called here. They keep the places of the methods of that name in c_object_type_definition in
+   simulation_objects.h, which has the signatures of all 26. The definitions for units, players and surfaces
+   are in unit_player_and_surface_entities.h. */
 class c_simulation_entity_definition
 {
 public:
-	virtual void slot0() {}
-	virtual void slot1() {}
+	virtual void unused_get_entity_type_slot() {}
+	virtual void unused_get_name_slot() {}
 
 	/* Sizes in memory are in bytes. The field count is the number of update flags, and the mask
 	   selects which fields may accompany creation. */
@@ -58,7 +52,7 @@ public:
 
 	/* A joining machine needs some entities before its view is synchronized. */
 	virtual bool required_for_join(s_simulation_entity *entry) { return false; }
-	virtual void slot7() {}
+	virtual void unused_has_live_object_slot() {}
 	virtual bool can_create_for_view(s_simulation_entity *entry,
 		s_replication_observer_set const *observers) { return false; }
 
@@ -77,8 +71,8 @@ public:
 		long observers, s_bitstream *stream, long reserved_bits) { return false; }
 	virtual bool read_update(bool is_creation, dword *read_mask, long state_size, void *state,
 		s_bitstream *stream) { return false; }
-	virtual void slot16() {}
-	virtual void slot17() {}
+	virtual void unused_compare_states_slot() {}
+	virtual void unused_always_succeeds_slot() {}
 
 	/* The host captures creation data once. Both machines use it to build the same starting state. */
 	virtual void capture_creation_data(s_simulation_entity *entry, long creation_size, void *creation_data) {}
@@ -131,8 +125,10 @@ CHECK_OFFSET(s_simulation_entity, has_game_entity, 6);
 CHECK_OFFSET(s_simulation_entity, object_index, 8);
 CHECK_OFFSET(s_simulation_entity, dirty_fields, 0xc);
 
-/* The distributed world keeps one database for all channels. It serves as their replication owner.
-   The first sixteen methods follow the order the channels and the shared slot table use. */
+/* The distributed world keeps one database for all channels. The channels and the slot table that they share know
+   it as their owner (c_replication_entity_owner). They ask it to rate and write what goes out, to read and apply
+   what comes in, and to make, check and free entities. The virtual methods stand in the order of that
+   interface. The last three are for the slot table alone. */
 struct c_simulation_entity_database
 {
 	bool initialized;               /* Set after the first reset marks every slot free. */
@@ -184,8 +180,9 @@ struct c_simulation_entity_database
 	virtual long read_update(dword identifier, long *updated_flags_out, long block_capacity, long *block_count,
 		s_update_block *blocks, s_bitstream *stream);
 
-	/* Copy the full state from the first block but apply only the received fields to the game. */
-	virtual void apply_update(dword identifier, long update_flags, long block_count, s_update_source const *source);
+	/* Copy the full state from the first block but apply only the received fields to the game. The PC version
+	   first checks that the block still fits the entity. */
+	virtual void apply_update(dword identifier, long update_flags, long block_count, s_update_block const *blocks);
 
 	/* Estimate priority and minimum bits using the last send time in milliseconds. Both outputs are zero
 	   until the other machine is synchronized. */
@@ -198,6 +195,8 @@ struct c_simulation_entity_database
 	/* Remove the entity if present. Its blocks stay in the table until free_entry. */
 	virtual void remove_from_game(dword identifier);
 	virtual void on_entity_replaced(long old_handle, long new_handle, long handler_index, long payloads) {}
+
+	/* Frees both blocks and empties the entry, once no channel needs the entity. */
 	virtual void free_entry(dword identifier);
 
 	/* A new host checks which entities it can keep, then advances the salt of every occupied slot. */
@@ -233,7 +232,8 @@ void __fastcall entry_table_flush_updates(c_simulation_entity_database *table);
 /* Reserves a local slot with cleared creation data and state. Returns the identifier or NONE on failure. */
 long __fastcall entity_table_new_entity(c_simulation_entity_database *table, long handler_index);
 
-/* Fills two to four entries only after the whole chain has handles. On failure the data and state blocks
+/* Creates a chain of two to four entities, which are created and deleted together. Returns true and writes their
+   identifiers only if the whole chain gets its blocks and slots. On failure the data and state blocks
    are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
 bool __fastcall entity_table_new_entities(
 	long *identifiers, c_simulation_entity_database *table, long count, long const *handler_indices);

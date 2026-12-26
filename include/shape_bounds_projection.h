@@ -21,11 +21,13 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 
-	/* The tolerance expands the transformed bounding box. A contact listener always returns a zero box. */
+	/* Writes the shape's bounding box in the frame of transform, grown by tolerance on each side.
+	   A contact listener always writes a zero box. */
 	virtual void get_bounds(
 		s_havok_bounds_transform const &transform, float tolerance, s_havok_bounds &out) const {}
 
-	/* Returns the corner's dot product with direction. The direction need not have unit length. */
+	/* Returns an upper bound on how far the shape extends along direction: the dot product of the box's
+	   farthest corner with it. The direction need not have unit length. */
 	float havok_shape_reach_from_bounds(__m128 const &direction) const;
 };
 

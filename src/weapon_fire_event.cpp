@@ -22,7 +22,7 @@ enum
 };
 
 // Resolves the transmitted aim strengths and target entity on this machine.
-void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_relevance_source *result);
+void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_aim_target *result);
 
 // The shot sender tests this same barrel flag before it includes a lock.
 struct s_fire_event_barrel
@@ -88,7 +88,7 @@ bool c_weapon_fire_event::apply(
 					aim.primary_aim_strength = 0.0f;
 					aim.secondary_aim_strength = 0.0f;
 					aim.aim_flags = 0;
-					simulation_aim_target_to_object(&event->aim_target, (s_object_relevance_source *)&aim);
+					simulation_aim_target_to_object(&event->aim_target, (s_object_aim_target *)&aim);
 					if ((aim.primary_aim_strength > 0.0f || aim.secondary_aim_strength > 0.0f) && aim.target_object_index != NONE)
 						unit->aim_target = aim;
 

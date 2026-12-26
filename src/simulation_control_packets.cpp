@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Players and actors send movement, aim and weapon activity in the same packet.
-// A separate update carries the motion of the player's unit or the vehicle it drives.
+// This file builds and reads control packets, the movement, aim and weapon activity that a player or an actor
+// (a character run by the AI) sends to the other machines of a network game. Both use the same packet.
+// simulation_control_from_player_action shows how one is built and simulation_control_to_actor_state how one is read.
+// simulation_player_get_motion and simulation_player_apply_motion handle a separate report: the motion of the
+// player's unit or of the vehicle it drives.
 
 #include "weapons.h"
 #include "weapon_definition.h"
@@ -32,19 +35,23 @@
 
 enum
 {
+	/* what a trigger reports (s_weapon_trigger_definition::replication_mode) */
 	_replicate_fire_request = 1,
 	_replicate_charge = 2,
+
 	k_trigger_requesting_fire = 0x20,
-	k_barrel_unreported_dry_fire = 0x80,
+	k_barrel_unreported_dry_fire = 0x80, /* the player pulled the trigger of an empty weapon */
 	k_barrel_clear_unreported_dry_fire = 0xff7f
 };
 
+// Returns the record of any object. The fields that all objects share come first in a unit's record.
 static inline s_unit_record *control_unit_get(long object_index)
 {
 	return (s_unit_record *)OBJECT_DATUM_AT(object_index);
 }
 
-// Only the root unit's gunner gets its two weapons. Leave other riders' slots alone.
+// Gets the two weapons of the vehicle that a unit rides, if the unit is its gunner. The vehicle is the
+// outermost parent. For any other rider the slots stay as they are.
 // @retail 0x82b70
 void gunner_get_vehicle_weapons(long object_index, long *weapons)
 {
@@ -70,6 +77,7 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 	}
 }
 
+// Returns the weapon in an inventory slot. An empty hand has the slot NONE and gives NONE.
 static __forceinline long object_query_weapon(s_unit_record *unit, short slot)
 {
 	long result = NONE;
@@ -78,8 +86,8 @@ static __forceinline long object_query_weapon(s_unit_record *unit, short slot)
 	return result;
 }
 
-// Search the root's children for turrets whose chain of gunners ends at this unit.
-// Each turret fills only the weapon slots that are still empty.
+// Gets the weapons of the turrets that a unit mans. They are children of the vehicle it rides, and their
+// chain of gunners ends at this unit. Each turret fills only the weapon slots that are still empty.
 // @retail 0x82c10
 void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapons)
 {
@@ -133,11 +141,11 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 		}
 		if (unit_index != NONE)
 		{
-			long entity_index = simulation_object_get_received_entity(unit_index);
-			if (entity_index != NONE)
+			long entity_identifier = simulation_object_get_received_entity(unit_index);
+			if (entity_identifier != NONE)
 			{
 				memset(result, 0, sizeof(*result));
-				result->entity_identifier = entity_index;
+				result->entity_identifier = entity_identifier;
 				object_get_world_position(unit_index, &result->position);
 				object_get_facing_in_world(unit_index, &result->forward, &result->up);
 				object_root_read_velocities(unit_index, &result->linear_velocity, &result->angular_velocity);
@@ -151,10 +159,11 @@ return_validity:
 	return valid;
 }
 
-// Each trigger can report a fire request or a charge. Reading a barrel's dry fire clears
-// its flag, and all dry fires for one hand share a single bit in the packet.
+// Fills the packet's trigger, dry fire and aim target fields from the weapons that a unit holds or mans.
+// Each trigger can report a fire request or a charge. A dry fire is a pull on an empty weapon. Reading one
+// clears the barrel's flag, and all dry fires for one hand share a single bit in the packet.
 // @retail 0x82d20
-void simulation_control_read_weapon_triggers(long object_index, s_object_relevance_source *source, s_simulation_control_packet *result)
+void simulation_control_read_weapon_triggers(long object_index, s_object_aim_target *source, s_simulation_control_packet *result)
 {
 	result->aim_target.entity_identifier = NONE;
 	result->aim_target.marker_index = NONE;
@@ -190,7 +199,7 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 		if (weapon_index != NONE)
 		{
 			s_weapon_firing_view *weapon = (s_weapon_firing_view *)control_unit_get(weapon_index);
-			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index_bits & 0xffff].bytes;
+			s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index_bits & k_tag_index_mask].bytes;
 			if (definition->trigger_count > 0)
 			{
 				for (long trigger_index = 0; trigger_index < definition->trigger_count; trigger_index++)
@@ -221,13 +230,13 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_relevan
 					case _replicate_fire_request:
 						// The receiving machine fires these projectiles locally without a shot event.
 						if ((trigger_state->flags_low & k_trigger_requesting_fire) && trigger->barrel_index != NONE &&
-							((s_control_barrel_definition *)definition->barrels)[trigger->barrel_index].projectile_mode
-								== _weapon_projectile_local)
+							definition->barrels[trigger->barrel_index].projectile_mode == _weapon_projectile_local)
 						{
 							result->trigger_active[hand][trigger_index] = true;
 #if GAME_BUILD
+							// The barrel's address stands in bytes because indexing the array compiles to other code.
 							if (shot_target_is_sent(unit->controlling_player, (byte *)definition->barrels
-								+ trigger->barrel_index * (long)sizeof(s_control_barrel_definition), source))
+								+ trigger->barrel_index * (long)sizeof(s_weapon_barrel_definition), source))
 								result->send_aim_target = true;
 #else
 							result->send_aim_target = true;
@@ -302,7 +311,7 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 		output->zoom_level = input->desired_zoom_level;
 	if (output->weapons.primary_index != NONE && output->weapons.primary_index == output->weapons.secondary_index)
 		output->weapons.secondary_index = NONE;
-	simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)&input->target_object_index, output);
+	simulation_control_read_weapon_triggers(object_index, (s_object_aim_target *)&input->target_object_index, output);
 }
 
 // Rebuilds an actor's unit controls from a simulation control packet.
@@ -371,10 +380,10 @@ void simulation_control_to_actor_state(const s_simulation_control_packet *input,
 	// A target needs a positive aim weight and a local object for the received entity.
 	if (input->aim_target.primary_strength > 0.0f || input->aim_target.secondary_strength > 0.0f)
 	{
-		long entity_index = input->aim_target.entity_identifier;
-		if (entity_index != NONE)
+		long entity_identifier = input->aim_target.entity_identifier;
+		if (entity_identifier != NONE)
 		{
-			long object_index = simulation_entity_get_object(entity_index);
+			long object_index = simulation_entity_get_object(entity_identifier);
 			if (object_index != NONE)
 			{
 				state->tail.target_object_index = object_index;
@@ -386,8 +395,9 @@ void simulation_control_to_actor_state(const s_simulation_control_packet *input,
 	}
 }
 
-// The update applies to the player's living unit or the vehicle it drives. The object must have
-// no parent. Mode 2 identifies motion from the player's machine and rejects large position errors.
+// Corrects an object to the position and motion that the player's machine reported. The report applies to the
+// player's living unit or the vehicle it drives, and the object must have no parent. As motion from the
+// controlling player it is dropped if the position is too far off.
 // @retail 0x82980
 void simulation_player_apply_motion(long player_index, s_player_object_motion *motion)
 {
