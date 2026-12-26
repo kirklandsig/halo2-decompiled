@@ -7,6 +7,9 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* String handle for the camouflage strength returned by unit_get_function_value. */
+enum { _unit_function_camouflage = 0x11000088 };
+
 /* Angles in radians. */
 #define k_unit_half_turn 3.1415927f
 #define k_unit_full_turn 6.2831855f

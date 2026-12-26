@@ -66,8 +66,9 @@ struct s_replication_payload_item
 CHECK_SIZE(s_replication_payload_item, 8);
 CHECK_OFFSET(s_replication_payload_item, data, 4);
 
-/* Each block holds one entity operation, event or control. For entities, definition_index is the
-   operation and index is the first handle. For events they are the event type and NONE, and
+/* Each block holds one entity operation, event or control. In the entity channel's view
+   (s_replication_entity_block), definition_index is the operation and index is the first handle.
+   For events they are the event type and NONE, and
    event_references starts with up to two handles. Controls use index for the unit's control slot.
    The payload items share storage with the raw words used by the event channel. */
 struct s_replication_receive_block
@@ -282,8 +283,8 @@ struct s_replication_event_node
 	long time;  /* Network time in milliseconds when sending began. */
 	long timeout;  /* Maximum age in milliseconds, shared by all views. With NONE, one view that finds
 	                  the event irrelevant after the configured expiry time sets this to zero for all. */
-	long first_entity_index;  /* Each handle is NONE if absent. */
-	long second_entity_index;
+	long first_entity_handle;  /* Each handle is NONE if absent. */
+	long second_entity_handle;
 	void *data;
 	long size;  /* Bytes in the copy of the payload. */
 	dword active_mask;  /* Views still owed this event, including packets in flight. */

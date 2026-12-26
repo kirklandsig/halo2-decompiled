@@ -71,21 +71,11 @@ long saved_game_storage_count_directories(long memory_unit)
 	return count;
 }
 
-struct s_saved_game_directory_list
-{
-	long count;
-	s_saved_game_file_location entries[k_saved_game_location_count];
-
-	bool full() const { return count == k_saved_game_location_count; }
-	long new_index() { return count++; }
-	s_saved_game_file_location *get(long index) { return &entries[index]; }
-};
-
 struct s_saved_game_list_appender
 {
-	s_saved_game_directory_list *list;
+	s_saved_game_location_table *list;
 
-	s_saved_game_list_appender(s_saved_game_directory_list *target) : list(target) {}
+	s_saved_game_list_appender(s_saved_game_location_table *target) : list(target) {}
 	bool add(s_saved_game_file_location const *entry)
 	{
 		bool result = !list->full();
@@ -98,7 +88,7 @@ struct s_saved_game_list_appender
 /* Append the first file found in each directory, trying names in e_saved_game_type order.
    The scan leaves existing entries in the list and stops when another match will not fit. */
 // @retail 0x2164c0
-void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list)
+void saved_game_storage_list_files(long memory_unit, s_saved_game_location_table *list)
 {
 	char drive;
 	if (memory_unit_get_drive_letter(memory_unit, &drive))

@@ -983,7 +983,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			vertex = &vertices[faces[i][3]];
 			point = &outline->points[3];
 			light_project_point(matrix, vertex, point);
-			outline->count = 4;
+			outline->count = k_projection_outline_capacity;
 			box2f_include_points(&bounds, entry->outline.points, outline->count);
 		}
 		else
@@ -1013,7 +1013,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			rectangle->x1 = center.x + shape->cone_render.width / shape->origin_offset * 0.5f;
 			rectangle->y1 = center.y + shape->cone_render.height / shape->origin_offset * 0.5f;
 			rectangle_corners(rectangle, entry->outline.points);
-			entry->outline.count = 4;
+			entry->outline.count = k_projection_outline_capacity;
 		}
 		entry->is_valid = true;
 		entry->has_far_plane = true;

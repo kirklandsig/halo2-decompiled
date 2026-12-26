@@ -443,7 +443,7 @@ void replication_event_channel_clear(c_replication_event_channel *self)
 		while (node != 0);
 	}
 
-	// Reset the event counts. The packet count is left alone.
+	// The event counts reset here. Clearing the packet list leaves request_count unchanged, as in the original.
 	self->pending = 0;
 	self->delivered_event_count = 0;
 	self->in_flight_event_count = 0;

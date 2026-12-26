@@ -33,7 +33,7 @@ struct s_motion_sensor_player
 	__declspec(noinline) void motion_sensor_add_other_object(long object_index);
 	s_motion_sensor_sample samples[k_sensor_sample_count];
 	long objects[k_sensor_object_count];
-	long nearby_count;
+	long player_unit_count;
 	long other_count;
 };
 
@@ -48,7 +48,7 @@ struct s_motion_sensor_globals
 CHECK_SIZE(s_motion_sensor_blip, 4);
 CHECK_OFFSET(s_motion_sensor_sample, count, 0x40);
 CHECK_SIZE(s_motion_sensor_sample, 0x44);
-CHECK_OFFSET(s_motion_sensor_player, nearby_count, 0x2e8);
+CHECK_OFFSET(s_motion_sensor_player, player_unit_count, 0x2e8);
 CHECK_OFFSET(s_motion_sensor_player, other_count, 0x2ec);
 CHECK_SIZE(s_motion_sensor_player, 0x2f0);
 CHECK_OFFSET(s_motion_sensor_globals, update_ticks, 0xbc4);

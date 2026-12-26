@@ -28,6 +28,22 @@ enum
 	k_no_visibility_slot = k_visibility_slot_count,
 	k_visibility_test_frame_count = 3,
 	k_visibility_slot_data_size = 24,
+	k_visibility_slot_word_shift = 5,
+	k_visibility_slot_bit_mask = 0x1f,
+};
+
+/* These five fields identify the same test across frames. */
+struct s_slot_key
+{
+	byte for_first_person;
+	union
+	{
+		long player_index;
+		real amount; /* water_test_visibility reuses the place for the visible fraction */
+	};
+	long kind;
+	long owner_index;
+	long flare_index;
 };
 
 /* The first five fields identify a test in the renderer's slot array. */

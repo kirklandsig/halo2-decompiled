@@ -751,9 +751,9 @@ void actor_refresh_sight_and_memory(long actor_index)
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= _threat_recently_seen)
 		actor->has_detected_threat = true;
 	if (actor_get_target_threat_level((s_actor_view *)actor) >= _threat_perceived)
-		actor->lost_contact_ticks = 0;
-	else if (actor->lost_contact_ticks != NONE)
-		actor->lost_contact_ticks++;
+		actor->low_threat_ticks = 0;
+	else if (actor->low_threat_ticks != NONE)
+		actor->low_threat_ticks++;
 	actor->sight_check_threshold = next_threshold;
 }
 

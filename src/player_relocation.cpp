@@ -332,7 +332,7 @@ bool __stdcall player_teleport_near_target(long player_index, long target_index,
 				player->user_index * (long)sizeof(s_motion_sensor_player));
 			sensor_globals->update_ticks = 0;
 			sensor->other_count = 0;
-			sensor->nearby_count = 0;
+			sensor->player_unit_count = 0;
 			long i = 0;
 			do
 			{

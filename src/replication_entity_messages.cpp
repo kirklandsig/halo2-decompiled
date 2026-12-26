@@ -81,7 +81,7 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 	while (handle != NONE)
 	{
 		handles[count] = handle;
-		handle = entities->slots[handle & k_entity_index_mask].next_entity_index;
+		handle = entities->slots[handle & k_entity_index_mask].next_entity_handle;
 		count++;
 	}
 
@@ -138,7 +138,7 @@ bool replication_entity_write_chain_deletion(c_replication_entity_channel *self,
 	while (handle != NONE)
 	{
 		handles[count] = handle;
-		handle = entities->slots[handle & k_entity_index_mask].next_entity_index;
+		handle = entities->slots[handle & k_entity_index_mask].next_entity_handle;
 		count++;
 	}
 	stream->checkpoints[stream->checkpoint_count] = stream->bit_position;

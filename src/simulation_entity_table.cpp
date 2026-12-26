@@ -27,7 +27,6 @@ enum
 {
 	k_entity_type_bits = 5,
 	k_initial_state_buffer_size = 1024,
-	k_creation_block_count = 2,
 	_read_update_from_creation = 4,
 	_connection_clients_agree = 0,
 	_connection_clients_disagree = 1
@@ -418,7 +417,7 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 					blocks[*block_count + 1].type = _payload_entity_state;
 					blocks[*block_count + 1].size = (short)state_size;
 					blocks[*block_count + 1].block = state;
-					*block_count += k_creation_block_count;
+					*block_count += k_items_per_creation;
 					return _replication_read_ok;
 				}
 			}

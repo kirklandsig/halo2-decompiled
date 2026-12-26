@@ -264,7 +264,7 @@ enum
 	_unit_function_aim_speed = 0xd00059d,
 	_unit_function_overlay_weight = 0xe00059f,
 	_unit_function_vertical_throttle = 0xf0006bf,
-	_unit_function_camouflage = 0x11000088,
+	// _unit_function_camouflage is also queried when drawing the unit.
 	_unit_function_driver_power = 0x1100059b,
 	_unit_function_gunner_power = 0x1100059c,
 	_unit_function_driver_or_control = 0x140005a2,

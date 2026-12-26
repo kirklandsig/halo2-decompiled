@@ -23,18 +23,6 @@
 
 // @flags /O2 /Ob1 /Gr
 
-class c_location_record : public s_saved_game_file_location
-{
-public:
-	c_location_record();
-};
-
-struct s_location_record_table
-{
-	long count;
-	c_location_record entries[k_saved_game_location_count];
-};
-
 // @retail 0x215b40
 c_location_record::c_location_record()
 {
@@ -65,8 +53,8 @@ bool saved_game_storage_add_location(long unit, c_location_record const *record,
 	bool result = false;
 	if (g_saved_game_storage_cache)
 	{
-		s_location_record_table *table =
-			(s_location_record_table *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations + unit;
+		s_location_storage_table *table =
+			(s_location_storage_table *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations + unit;
 		if (table->count != k_saved_game_location_count)
 		{
 			long slot = table->count++;
@@ -752,7 +740,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 				char directory[k_saved_game_path_capacity] = "";
 				char root[k_drive_root_capacity];
 				saved_game_storage_get_root(k_saved_game_hard_disk, root, k_drive_root_capacity);
-				if (!XCreateSaveGame(root, name.text, CREATE_NEW, 0, directory, sizeof(directory)))
+				if (!XCreateSaveGame(root, name.text, CREATE_NEW, k_saved_game_no_flags, directory, sizeof(directory)))
 				{
 					struct
 					{

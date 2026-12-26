@@ -4,6 +4,7 @@
    are gone. */
 
 #include "object_kinds.h"
+#include "prop_tracking_samples.h"
 #include "string_handles.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -23,7 +24,6 @@
 #include <string.h>
 
 #include "actor_unit_management.h"
-#include "prop_tracking_samples.h"
 #include "actor_movement.h"
 #include "simulation_entity_create.h"
 #include "unit_weapon_queries.h"
@@ -217,7 +217,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 	point3f *point_output = &(*sample_reference)->sight_point;
 	s_object_common_datum *object = actor_query_object(object_index);
 	object_get_world_position(object_index, &(*sample_reference)->position);
-	(*sample_reference)->forward = object->forward;
+	(*sample_reference)->object_forward = object->forward;
 	if ((1 << object->object_type) & k_object_unit_mask)
 	{
 		s_object_marker marker;
@@ -225,7 +225,7 @@ void actor_sample_object_motion(long object_index, s_actor_perception_origin *sa
 		memcpy(point_output, &marker.matrix.position, sizeof(point3f));
 	}
 	else
-		memcpy(point_output, &point_output[1], sizeof(point3f)); /* The center follows the sight point. */
+		memcpy(point_output, &point_output[1], sizeof(point3f)); /* The position follows the sight point. */
 	object_root_read_velocities(object_index, &(*sample_reference)->velocity, NULL);
 	s_object_common_datum *root = actor_query_object(actor_query_root(object_index));
 	(*sample_reference)->location = root->location;

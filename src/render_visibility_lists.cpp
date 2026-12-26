@@ -19,6 +19,7 @@
 #include "render_state_cache.h"
 #include "material_records_storage.h"
 #include "target_cache_storage.h"
+#include "object_regions.h"
 #include "view_context_storage.h"
 #include "layout_checks.h"
 
@@ -136,14 +137,6 @@ short object_get_render_model_count(long object_index, bool uses_first_person_mo
 	long model_index = ((s_object_definition *)g_tag_instances[definition_index & 0xffff].bytes)->model_tag_index;
 	return ((s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes)->render_model_index != NONE;
 }
-
-struct s_word_bit_iterator
-{
-	short count;
-	short index;
-	dword remaining;
-	dword const *words;
-};
 
 PRIVATE __forceinline long first_set_bit(dword mask)
 {
@@ -568,7 +561,7 @@ void render_globals_setup(void)
 	render_queues_initialize();
 	object_render_state_pool_create();
 	shader_inputs_build_change_masks();
-	g_weather_fade_record = (s_fade_record *)game_state_reserve_block(0, 0, 0x18);  // the size of the record
+	g_weather_fade_record = (s_fade_record *)game_state_reserve_block(0, 0, (long)sizeof(s_fade_record));
 }
 
 extern real g_placement_unpack_xy_scale, g_placement_unpack_z_scale;
@@ -742,16 +735,6 @@ void visible_geometry_mark_parts(short index, bool ranges, s_geometry_visibility
 	for (long i = 0; i < leaf_indices->count; ++i)
 		mark_visible_part(geometry, leaf_indices->indices[i], mask);
 }
-
-struct s_planar_camera_source
-{
-	point3f origin;
-	vector3f normal;
-	vector3f horizontal;
-	byte unknown24[0x40 - 0x24];
-	real offset;
-	real depth;
-};
 
 // Builds the visible geometry list from the visible clusters, instanced pieces and objects.
 // @retail 0x2cbc0
@@ -966,23 +949,15 @@ bool light_should_draw(long index, s_light_shape *shape)
 
 #include <math.h>
 
-/* Each index is the section chosen for one model region at the requested detail level, or NONE. */
-struct s_model_permutations
-{
-	signed char indices[k_model_region_limit];
-
-	long build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes);
-};
-
 #include "render_memory.h"
 #include "object_render_cache.h"
 
 /* Builds the matrix set for the selected sections, reserving extra_bytes after it.
    Returns the render memory handle or NONE. The calling convention matches the original's code. */
 // @retail 0x3e380 standard
-long s_model_permutations::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes)
+long s_model_region_sections::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes)
 {
-	long count = render_model_count_matrices(model_index, lod, (byte const *)indices);
+	long count = render_model_count_matrices(model_index, lod, (byte const *)section_indices);
 	*node_count = count;
 	long bytes = 0;
 	if (count > 0)
@@ -993,7 +968,7 @@ long s_model_permutations::build_node_matrices(long model_index, byte lod, trans
 		s_render_model_matrix_set *out = NULL;
 		if (render_memory_handle_valid(result))
 			out = (s_render_model_matrix_set *)(g_render_memory_arena.workspace.data + (result & k_render_memory_handle_offset_mask));
-		render_model_build_matrix_set(NONE, model_index, nodes, (byte const *)indices, lod, false, out);
+		render_model_build_matrix_set(NONE, model_index, nodes, (byte const *)section_indices, lod, false, out);
 	}
 	return result;
 }
@@ -1019,7 +994,7 @@ bool object_choose_loaded_detail_level(long *region_count, long object_index, bo
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 		*region_count = object->region_permutations_size;
 		byte const *object_wanted = (byte *)object + object->region_permutations_offset;
-		*region_count = *region_count / 10;  // ten bytes for each region, the permutations first
+		*region_count = *region_count / (long)k_region_permutation_bytes;
 		wanted = object_wanted;
 		current = object_render_state_get_permutations(object_index);
 	}
@@ -1074,7 +1049,7 @@ PRIVATE inline s_player_control_view *active_view_entry_get()
 	return NULL;
 }
 
-/* The part of a scenery object that its lightmap needs */
+/* The batch reads only the low word of s_scenery_object_datum::lightmap_entry_index. */
 struct s_scenery_lightmap_view
 {
 	s_object_common_datum object;

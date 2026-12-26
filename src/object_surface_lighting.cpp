@@ -529,7 +529,7 @@ bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s
 		if (geometry_cache_block_acquire(&section->block, k_geometry_block_read_and_wait))
 		{
 			result = true;
-			*out = (s_draw_geometry *)structure_geometry_get_sections((s_structure_geometry_resource *)section);
+			*out = (s_draw_geometry *)structure_geometry_get_address((s_structure_geometry_resource *)section);
 		}
 	}
 	return result;

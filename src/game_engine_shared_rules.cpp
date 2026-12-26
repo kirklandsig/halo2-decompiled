@@ -5390,18 +5390,18 @@ void player_name_draw_above_unit(long player_index, real alpha)
 
 		// Transform the head marker into camera space before projecting it.
 		vector3f transformed;
-		transformed.i = g_render_view_storage.projection.camera.forward.i * z;
-		transformed.i += g_render_view_storage.projection.camera.right.i * x;
-		transformed.i += g_render_view_storage.projection.camera.up.i * y;
-		transformed.i += g_render_view_storage.projection.camera.position.x;
-		transformed.j = g_render_view_storage.projection.camera.forward.j * z;
-		transformed.j += g_render_view_storage.projection.camera.right.j * x;
-		transformed.j += g_render_view_storage.projection.camera.up.j * y;
-		transformed.j += g_render_view_storage.projection.camera.position.y;
-		transformed.k = g_render_view_storage.projection.camera.forward.k * z;
-		transformed.k += g_render_view_storage.projection.camera.right.k * x;
-		transformed.k += g_render_view_storage.projection.camera.up.k * y;
-		transformed.k += g_render_view_storage.projection.camera.position.z;
+		transformed.i = g_render_view_storage.projection.camera.world_z_axis.i * z;
+		transformed.i += g_render_view_storage.projection.camera.world_x_axis.i * x;
+		transformed.i += g_render_view_storage.projection.camera.world_y_axis.i * y;
+		transformed.i += g_render_view_storage.projection.camera.world_origin.x;
+		transformed.j = g_render_view_storage.projection.camera.world_z_axis.j * z;
+		transformed.j += g_render_view_storage.projection.camera.world_x_axis.j * x;
+		transformed.j += g_render_view_storage.projection.camera.world_y_axis.j * y;
+		transformed.j += g_render_view_storage.projection.camera.world_origin.y;
+		transformed.k = g_render_view_storage.projection.camera.world_z_axis.k * z;
+		transformed.k += g_render_view_storage.projection.camera.world_x_axis.k * x;
+		transformed.k += g_render_view_storage.projection.camera.world_y_axis.k * y;
+		transformed.k += g_render_view_storage.projection.camera.world_origin.z;
 		if (render_project_point_to_screen((s_camera const *)&g_render_view_storage.projection.camera, 0, &transformed, &point, (s_view const *)&g_render_view_storage.camera))
 		{
 			text[0] = 0;

@@ -22,7 +22,6 @@
 #include "visibility_storage.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "exposure_state.h"
 #include "depth_parameters_storage.h"
 #include "reset_storage.h"
 #include "render_modes_storage.h"
@@ -58,6 +57,7 @@
 
 #include "render_device.h"
 #include "render_filters_and_visibility.h"
+#include "render_depth_layer.h"
 #include "bitmap_tag_lookups.h"
 #include "render_lights_shadows_sky.h"
 #include "bitmap_layout.h"
@@ -942,7 +942,7 @@ void surface_select_with_viewport(short index, short element, bool use_depth)
 		break;
 	case _render_target_object_shadow:
 	case _render_target_object_shadow_blur:
-	case 12:
+	case _render_target_shadow_shared_128:
 	case _render_target_filter_first:
 	case _render_target_filter_second:
 	case _render_target_filter_third:
@@ -1125,7 +1125,7 @@ void texture_stage_bind_render_target(short stage, short index)
 	case _render_target_shadow_map:
 	case _render_target_object_shadow:
 	case _render_target_object_shadow_blur:
-	case 12:
+	case _render_target_shadow_shared_128:
 	case _render_target_exposure_curve:
 	case _render_target_sky_reflection:
 	case _render_target_water_refraction:
@@ -1676,17 +1676,6 @@ struct s_transparent_draw_item
 };
 
 enum { k_transparent_queue_limit = 1024 };
-
-struct s_transparent_queue_state
-{
-	long count;
-	dword first_draw_index;
-	s_transparent_queue_item *records;
-	void *buffer;
-	byte is_depth_layer_active;
-	bool available;
-	byte unknown12[2];
-};
 
 s_transparent_queue_state g_transparent_queue;
 
@@ -2380,7 +2369,7 @@ void transparent_planes_load(void)
 struct s_shader_transform_row
 {
 	real x, y, z;
-	long unused;
+	long position_bits; /* Last column of s_node_matrix, copied as a word. */
 };
 
 /* The nodes that a region of the model uses: a run in transforms, three rows for each */
@@ -2417,15 +2406,15 @@ void vertex_constants_set_current_nodes(long index)
 		transform[0].x = 1.0f;
 		transform[0].y = 0.0f;
 		transform[0].z = 0.0f;
-		transform[0].unused = 0;
+		transform[0].position_bits = 0;
 		transform[1].x = 0.0f;
 		transform[1].y = 1.0f;
 		transform[1].z = 0.0f;
-		transform[1].unused = 0;
+		transform[1].position_bits = 0;
 		transform[2].x = 0.0f;
 		transform[2].y = 0.0f;
 		transform[2].z = 1.0f;
-		transform[2].unused = 0;
+		transform[2].position_bits = 0;
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_nodes, transform, 3);
 	}
 }
@@ -2663,15 +2652,15 @@ void vertex_constants_set_nodes(long handle, long index)
 		transform[0].x = 1.0f;
 		transform[0].y = 0.0f;
 		transform[0].z = 0.0f;
-		transform[0].unused = 0;
+		transform[0].position_bits = 0;
 		transform[1].x = 0.0f;
 		transform[1].y = 1.0f;
 		transform[1].z = 0.0f;
-		transform[1].unused = 0;
+		transform[1].position_bits = 0;
 		transform[2].x = 0.0f;
 		transform[2].y = 0.0f;
 		transform[2].z = 1.0f;
-		transform[2].unused = 0;
+		transform[2].position_bits = 0;
 		D3DDevice_SetVertexShaderConstantFast(_vertex_constant_nodes, transform, 3);
 	}
 }
@@ -5030,6 +5019,7 @@ void shader_update_render_textures(long tag, long stage)
 			long second = shader->second_shader;
 			if (second != NONE && render_mode_from_shader_setting(shader->second_mode) == stage)
 			{
+				// This surface lives in g_surface_resource_pairs. The fill finds zero levels, as in the original.
 				shader_draw_to_target(second, stage, NONE, 0, _render_target_small_second, true);
 				changed = true;
 			}
@@ -5398,8 +5388,6 @@ real g_placement_quad_small_minimum_size, g_placement_quad_small_middle_size, g_
 real g_placement_flat_small_minimum_size, g_placement_flat_small_middle_size, g_placement_flat_small_maximum_size, g_placement_flat_large_minimum_size, g_placement_flat_shape_middle_size, g_placement_flat_shape_largest_size;
 real g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
 
-/* A visible cell of the tree of placements, with the center of its 8 units a side */
-struct s_octree_output { long node; point3f center; };
 inline vector3f *vector3f_normalize_in_place(vector3f *vector);
 real g_placement_full_turn_radians = g_real_math_two_pi;
 
@@ -5937,13 +5925,6 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	immediate_draw_resume();
 }
 
-/* The section that render_model_get_shown_sections chose for each region of a model, or 0xff */
-struct s_model_permutations
-{
-	signed char indices[k_model_region_limit];
-
-	long build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes);
-};
 #include "render_memory.h"
 void vertex_constants_set_current_nodes(long index);
 
@@ -5953,15 +5934,15 @@ void vertex_constants_set_current_nodes(long index);
 void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 {
 	s_shader_input_context context;
-	s_model_permutations permutations;
+	s_model_region_sections sections;
 	long node_count;
 	s_render_model_tag_view *definition = (s_render_model_tag_view *)g_tag_instances[tag & 0xffff].bytes;
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, k_depth_clip_control_clamp);
 	render_context_initialize(&context);
-	render_model_get_shown_sections(NONE, tag, permutations.indices, 4);
-	if (render_model_sections_are_loaded(tag, (byte const *)permutations.indices))
+	render_model_get_shown_sections(NONE, tag, sections.section_indices, 4);
+	if (render_model_sections_are_loaded(tag, (byte const *)sections.section_indices))
 	{
-		long handle = permutations.build_node_matrices(tag, 4, nodes, &node_count, 0);
+		long handle = sections.build_node_matrices(tag, 4, nodes, &node_count, 0);
 		context.node_matrices_index = handle;
 		bool available = handle != NONE;
 		if (available)
@@ -5975,7 +5956,7 @@ void render_model_draw_with_nodes(long tag, transform4x3f const *nodes)
 			for (long index = 0; index < definition->region_count; ++index)
 			{
 				// The section that the region shows, if any
-				long section_index = (byte)permutations.indices[index];
+				long section_index = (byte)sections.section_indices[index];
 				if (section_index == k_no_render_model_section)
 					continue;
 				s_model_section_record *section = TABLE_ENTRY(s_model_section_record, definition->sections, section_index);
@@ -6485,14 +6466,6 @@ void lens_flares_render_additive()
 
 /* The most sprites in a row, for which the callers and sprite_strip_draw have room. Nothing checks it. */
 enum { k_sprite_strip_limit = 256 };
-
-struct s_sprite_strip_point
-{
-	point3f position;
-	real half_width;
-	real half_height;
-	dword color;
-};
 
 /* Each texture stage uses two rows of vertex constants, one for u and one for v. */
 struct s_texture_stage_transform

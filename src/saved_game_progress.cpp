@@ -117,7 +117,7 @@ long __stdcall saved_game_request_on_poll(void *context, long *description, real
 		if (request->succeeded)
 			*error = _saved_game_error_none;
 		else
-			*error = request->result;
+			*error = request->error;
 		result = 1;
 	}
 	else
@@ -164,7 +164,7 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
 			g_saved_game_request_count++;
 			request->done = true;
 			request->succeeded = false;
-			request->result = _saved_game_error_failed;
+			request->error = _saved_game_error_failed;
 			request->option = kind;
 			request->started = g_window_manager_time_ms;
 		}

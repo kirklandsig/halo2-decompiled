@@ -27,7 +27,6 @@
 #include "split_screen_detail.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "exposure_state.h"
 #include "reset_storage.h"
 #include "light_coefficients_storage.h"
 #include "globals.h"

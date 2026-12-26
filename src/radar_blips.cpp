@@ -66,13 +66,12 @@ enum
 #define k_boarding_speed_limit 1.5f
 #define k_boarding_cone_half_angle 0.5235987715423107
 
-/* Here position is the object's bounds center at 0x30. The object's own position is at 0x64.
-   A creature's team occupies the upper half of a unit's actor index. */
+/* A creature's team occupies the upper half of a unit's actor index. */
 struct s_sensor_object
 {
 	long definition_index;
 	byte unknown04[0x30 - 0x4];
-	point3f position;
+	point3f bounds_center;
 	byte unknown3c[0x70 - 0x3c];
 	vector3f forward;
 	byte unknown7c[0xaa - 0x7c];
@@ -163,19 +162,19 @@ real g_motion_sensor_blip_size_offset_table[k_sensor_blip_size_count] = { 0.0f, 
 // Adds the unit of a player to a sensor's list. The other object in its place moves to the end of the list,
 // or drops out when the list is full.
 // @retail 0x1a1c3e
-inline void motion_sensor_add_nearby_object(s_motion_sensor_player *sensor, long object_index)
+inline void motion_sensor_add_player_unit(s_motion_sensor_player *sensor, long object_index)
 {
-	if (sensor->nearby_count < k_sensor_object_count)
+	if (sensor->player_unit_count < k_sensor_object_count)
 	{
 		if (sensor->other_count)
 		{
-			if (sensor->other_count + sensor->nearby_count < k_sensor_object_count)
-				sensor->objects[sensor->other_count + sensor->nearby_count] = sensor->objects[sensor->nearby_count];
+			if (sensor->other_count + sensor->player_unit_count < k_sensor_object_count)
+				sensor->objects[sensor->other_count + sensor->player_unit_count] = sensor->objects[sensor->player_unit_count];
 			else
 				sensor->other_count--;
 		}
-		sensor->objects[sensor->nearby_count] = object_index;
-		sensor->nearby_count++;
+		sensor->objects[sensor->player_unit_count] = object_index;
+		sensor->player_unit_count++;
 	}
 }
 
@@ -183,9 +182,9 @@ inline void motion_sensor_add_nearby_object(s_motion_sensor_player *sensor, long
 // @retail 0x1a1c8e
 inline void s_motion_sensor_player::motion_sensor_add_other_object(long object_index)
 {
-	if (nearby_count + other_count < k_sensor_object_count)
+	if (player_unit_count + other_count < k_sensor_object_count)
 	{
-		objects[nearby_count + other_count] = object_index;
+		objects[player_unit_count + other_count] = object_index;
 		other_count++;
 	}
 }
@@ -197,20 +196,20 @@ inline void motion_sensor_remove_object(s_motion_sensor_player *sensor, long ind
 {
 	if (index >= 0)
 	{
-		if (index < sensor->nearby_count + sensor->other_count)
+		if (index < sensor->player_unit_count + sensor->other_count)
 		{
-			if (index < sensor->nearby_count)
+			if (index < sensor->player_unit_count)
 			{
-				if (index != sensor->nearby_count - 1)
-					sensor->objects[index] = sensor->objects[sensor->nearby_count - 1];
+				if (index != sensor->player_unit_count - 1)
+					sensor->objects[index] = sensor->objects[sensor->player_unit_count - 1];
 				if (sensor->other_count)
-					sensor->objects[sensor->nearby_count - 1] = sensor->objects[sensor->nearby_count + sensor->other_count - 1];
-				sensor->nearby_count--;
+					sensor->objects[sensor->player_unit_count - 1] = sensor->objects[sensor->player_unit_count + sensor->other_count - 1];
+				sensor->player_unit_count--;
 			}
 			else
 			{
-				if (index != sensor->nearby_count + sensor->other_count - 1)
-					sensor->objects[index] = sensor->objects[sensor->nearby_count + sensor->other_count - 1];
+				if (index != sensor->player_unit_count + sensor->other_count - 1)
+					sensor->objects[index] = sensor->objects[sensor->player_unit_count + sensor->other_count - 1];
 				sensor->other_count--;
 			}
 		}
@@ -219,9 +218,9 @@ inline void motion_sensor_remove_object(s_motion_sensor_player *sensor, long ind
 
 // Removes the units of players from a sensor's list and keeps the other objects.
 // @retail 0x1a1d2a
-void motion_sensor_clear_nearby_objects(s_motion_sensor_player *sensor)
+void motion_sensor_clear_player_units(s_motion_sensor_player *sensor)
 {
-	for (long count = sensor->nearby_count; count; count--)
+	for (long count = sensor->player_unit_count; count; count--)
 		motion_sensor_remove_object(sensor, 0);
 }
 
@@ -494,7 +493,7 @@ void motion_sensor_reset(long local_player_index)
 
 	globals->update_ticks = 0;
 	sensor->other_count = 0;
-	sensor->nearby_count = 0;
+	sensor->player_unit_count = 0;
 	for (long i = 0; i < k_sensor_sample_count; i++)
 		sensor->samples[i].count = 0;
 }
@@ -542,7 +541,7 @@ void motion_sensor_update_nearby_objects(void)
 			if (unit_index != NONE)
 			{
 				has_unit[i] = true;
-				motion_sensor_clear_nearby_objects(sensor);
+				motion_sensor_clear_player_units(sensor);
 				unit_get_eye_position(unit_index, &positions[i]);
 			}
 		}
@@ -565,11 +564,11 @@ void motion_sensor_update_nearby_objects(void)
 			for (i = 0, position = positions, sensor = g_motion_sensor_globals->players;
 				i < k_local_player_limit; i++, sensor++, position++)
 			{
-				if (has_unit[i] && sensor->nearby_count < k_sensor_object_count)
+				if (has_unit[i] && sensor->player_unit_count < k_sensor_object_count)
 				{
 					any_sensor_has_room = true;
-					if (range_squared >= point3f_planar_distance_squared(position, &unit->position))
-						motion_sensor_add_nearby_object(sensor, player->unit_index);
+					if (range_squared >= point3f_planar_distance_squared(position, &unit->bounds_center))
+						motion_sensor_add_player_unit(sensor, player->unit_index);
 				}
 			}
 			if (!any_sensor_has_room)
@@ -589,7 +588,7 @@ void motion_sensor_clear_objects(void)
 		if (local_player_is_active(i) && local_player_get_unit_index(i) != NONE)
 		{
 			sensor->other_count = 0;
-			motion_sensor_clear_nearby_objects(sensor);
+			motion_sensor_clear_player_units(sensor);
 		}
 	}
 }
@@ -634,10 +633,10 @@ void motion_sensor_update_other_objects(void)
 			for (i = 0; i < k_local_player_limit; i++)
 			{
 				s_motion_sensor_player *sensor = &g_motion_sensor_globals->players[i];
-				if (has_unit[i] && sensor->other_count + sensor->nearby_count < k_sensor_object_count)
+				if (has_unit[i] && sensor->other_count + sensor->player_unit_count < k_sensor_object_count)
 				{
 					any_sensor_has_room = true;
-					if (range_squared >= point3f_planar_distance_squared(&positions[i], &state.object->position))
+					if (range_squared >= point3f_planar_distance_squared(&positions[i], &state.object->bounds_center))
 						sensor->motion_sensor_add_other_object(state.iterator.object_index);
 				}
 			}
@@ -667,15 +666,15 @@ void motion_sensor_build_sample(long local_player_index)
 		point3f origin;
 		unit_get_eye_position(unit_index, &origin);
 
-		long count = sensor->nearby_count + sensor->other_count;
+		long count = sensor->player_unit_count + sensor->other_count;
 		for (long i = 0; i < count && sample->count < k_sensor_object_count; i++)
 		{
 			long object_index = sensor->objects[i];
 			s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, NONE);
 			if (object && (byte)motion_sensor_object_visible(object_index))
 			{
-				real dx = object->position.x - origin.x;
-				real dy = object->position.y - origin.y;
+				real dx = object->bounds_center.x - origin.x;
+				real dy = object->bounds_center.y - origin.y;
 				real range = g_hud_tag_settings->motion_sensor_range;
 				if (dx * dx + dy * dy < range * range)
 				{
@@ -751,7 +750,7 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 			object_get_world_position(player->unit_index, &unit_position);
 			for (long i = 0; i < sensor->other_count; i++)
 			{
-				long object_index = sensor->objects[sensor->nearby_count + i];
+				long object_index = sensor->objects[sensor->player_unit_count + i];
 				if (object_index != NONE)
 				{
 					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, k_object_unit_mask);
@@ -771,9 +770,9 @@ bool motion_sensor_enemy_vehicle_outside_front_cone(long local_player_index)
 							if (k_boarding_speed_limit > magnitude3d(&velocity))
 							{
 								vector3f direction;
-								direction.i = object->position.x - unit->position.x;
-								direction.j = object->position.y - unit->position.y;
-								direction.k = object->position.z - unit->position.z;
+								direction.i = object->bounds_center.x - unit->bounds_center.x;
+								direction.j = object->bounds_center.y - unit->bounds_center.y;
+								direction.k = object->bounds_center.z - unit->bounds_center.z;
 								vector3f_normalize_get_length(&direction);
 								if (direction.k * unit->forward.k + direction.j * unit->forward.j +
 									direction.i * unit->forward.i < (real)cos(k_boarding_cone_half_angle))
@@ -820,7 +819,7 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 			s_sensor_object *unit = SENSOR_OBJECT(player->unit_index);
 			for (long i = 0; i < sensor->other_count; i++)
 			{
-				long object_index = sensor->objects[sensor->nearby_count + i];
+				long object_index = sensor->objects[sensor->player_unit_count + i];
 				if (object_index != NONE)
 				{
 					s_sensor_object *object = (s_sensor_object *)object_try_get(object_index, k_object_unit_mask);
@@ -829,8 +828,8 @@ bool motion_sensor_enemy_nearby(long local_player_index)
 						long type = motion_sensor_object_type(local_player_index, object_index);
 						if (type == _sensor_blip_enemy_vehicle || type == _sensor_blip_enemy)
 						{
-							real dx = object->position.x - unit->position.x;
-							real dy = object->position.y - unit->position.y;
+							real dx = object->bounds_center.x - unit->bounds_center.x;
+							real dy = object->bounds_center.y - unit->bounds_center.y;
 							if (range_squared >= dy * dy + dx * dx)
 							{
 								result = true;

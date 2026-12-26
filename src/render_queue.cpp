@@ -99,17 +99,6 @@ bool water_capture_refraction(void)
 #include <string.h>
 struct s_view_frustum;
 
-/* The camera prefix supplies the view axes and clip distances. */
-struct s_planar_camera_source
-{
-	point3f position;
-	vector3f forward;
-	vector3f up;
-	byte unknown24[0x40 - 0x24];
-	real near_distance;
-	real far_distance;
-};
-
 PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f *out);
 
 // Builds the camera for the visibility search from a view's camera and its projection, an s_projection_storage.
@@ -140,7 +129,7 @@ void planar_camera_from_view(s_planar_camera_source const *source, s_planar_came
 	camera->far_distance = source->far_distance;
 	box2f const *rectangle = &((s_projection_storage const *)projection)->camera.rectangle;
 	rectangle_corners(rectangle, camera->outline.points);
-	camera->outline.count = 4;
+	camera->outline.count = k_projection_outline_capacity;
 	camera->is_valid = true;
 	frustum_build_from_camera((s_frustum_camera_view *)camera, 0, rectangle, (s_view_frustum *)&camera->volume);
 }

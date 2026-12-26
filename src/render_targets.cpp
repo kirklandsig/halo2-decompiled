@@ -366,7 +366,7 @@ bool render_targets_initialize()
 		(render_target_create(_render_target_object_shadow_blur, _render_target_memory_shared,
 			k_object_shadow_map_size, k_object_shadow_map_size, false, true, 1,
 			allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
-		(render_target_create(12, _render_target_memory_shared,
+		(render_target_create(_render_target_shadow_shared_128, _render_target_memory_shared,
 			k_object_shadow_map_size, k_object_shadow_map_size, false, true, 1,
 			allocate_entry_bytes(_render_target_shadow_map, k_object_shadow_bytes))) &&
 

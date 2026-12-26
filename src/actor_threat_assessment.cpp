@@ -194,7 +194,7 @@ enum
 #define ASSESSMENT_FIELD(base, type, member) (*(type *)((base) + offsetof(s_actor_view, member)))
 #define WEAPON_RANGE(settings, member) (*(real *)((settings) + offsetof(s_character_weapon_settings, member)))
 
-// Gets the sight point (the head of a unit or creature) and the center of an object, and the location and
+// Gets the sight point (the head of a unit or creature) and the world position of an object, and the location and
 // velocity of its outermost parent.
 // @retail 0x2640c0
 void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
@@ -405,7 +405,7 @@ short actor_rate_audibility(long actor_index, s_actor_perception_origin const *o
 		vector3d_from_points3d(&origin->sight_point, point, &delta);
 		real range = settings->hearing_range;
 		real distance_squared = length_sq3f(&delta);
-		if (dot3f(&origin->forward, &delta) < 0.0f)
+		if (dot3f(&origin->object_forward, &delta) < 0.0f)
 			range *= k_sound_behind_scale;
 		if (actor->activity_mode == _activity_intermediate)
 			range *= k_intermediate_hearing_scale;

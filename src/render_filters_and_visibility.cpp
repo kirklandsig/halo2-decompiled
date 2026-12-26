@@ -125,20 +125,6 @@ void __stdcall shader_state_bind_textures(s_render_reset_state *state)
 	}
 }
 
-/* These five fields identify the same test across frames. */
-struct s_slot_key
-{
-	byte for_first_person;
-	union
-	{
-		long player_index;
-		real amount; /* water_test_visibility reuses the place for the visible fraction */
-	};
-	long kind;
-	long owner_index;
-	long flare_index;
-};
-
 hash_table *g_transparent_plane_table;
 s_render_depth_layer g_render_current_depth_layer;
 real g_visibility_slot_byte_scale;
@@ -415,7 +401,8 @@ void visibility_slots_read_results(void)
 					if (slot->valid)
 					{
 						long count = 0;
-						if ((1 << (i & 0x1f)) & g_visibility_test_storage.visibility.bitsets[set][i >> 5])
+						if ((1 << (i & (long)k_visibility_slot_bit_mask)) &
+							g_visibility_test_storage.visibility.bitsets[set][i >> (long)k_visibility_slot_word_shift])
 						{
 							ULONGLONG timestamp;
 
@@ -730,20 +717,6 @@ void render_bsp_end(void)
 		hash_table_initialize(g_transparent_plane_table);
 }
 
-struct s_lightmap_checksum_view
-{
-	long unknown00;
-	long checksum;
-	byte unknown08[0x14];
-	long handle;
-};
-
-struct s_structure_checksum_view
-{
-	byte unknown00[8];
-	long checksum;
-};
-
 // Tells whether the current lightmap has a bitmap and was made for the current structure bsp.
 __declspec(noinline)
 // @retail 0x226d0
@@ -752,8 +725,8 @@ bool lightmap_matches_structure(void)
 	bool result = false;
 	if (g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section)
 	{
-		s_lightmap_checksum_view *block = (s_lightmap_checksum_view *)g_level_baked_lighting->bsp;
-		if (block->handle != NONE && block->checksum == ((s_structure_checksum_view *)g_loaded_level_section)->checksum)
+		s_level_lightmap *block = g_level_baked_lighting->lighting;
+		if (block->bitmap_tag_index != NONE && block->checksum == g_loaded_level_section->checksum)
 			result = true;
 	}
 	return result;
@@ -1270,7 +1243,7 @@ void __stdcall visibility_slots_draw(long player, dword mask, long const *indice
 					if (status == S_OK)
 					{
 						dword *bitset = g_visibility_test_storage.visibility.bitsets[set];
-						bitset[index >> 5] |= 1 << (index & 31);
+						bitset[index >> (long)k_visibility_slot_word_shift] |= 1 << (index & (long)k_visibility_slot_bit_mask);
 					}
 				}
 				else
@@ -1314,7 +1287,8 @@ bool __stdcall water_test_visibility(dword water_state)
 				long frame = (counter + 1) % k_visibility_test_frame_count;
 				key.amount = PIN(slot->visible_fraction * g_visibility_slot_byte_scale, 0.0f, 1.0f);
 				valid = true;
-				test_bit_clear = (g_visibility_test_storage.visibility.bitsets[frame][index >> 5] & (1 << (index & 31))) == 0;
+				test_bit_clear = (g_visibility_test_storage.visibility.bitsets[frame][index >> (long)k_visibility_slot_word_shift] &
+					(1 << (index & (long)k_visibility_slot_bit_mask))) == 0;
 			}
 			else
 			{

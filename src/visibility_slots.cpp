@@ -13,9 +13,7 @@ enum
 	_visibility_slot_kind_word = 0,
 	_visibility_slot_link_word = 1,
 	k_visibility_slot_link_shift = 7,
-	k_visibility_slot_kind_middle_bit_mask = 0x10,
-	k_visibility_slot_word_shift = 5,
-	k_visibility_slot_bit_mask = 0x1f
+	k_visibility_slot_kind_middle_bit_mask = 0x10
 };
 
 // Drop pending results from all frames before returning the slot to the free set.

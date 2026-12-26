@@ -153,7 +153,6 @@
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
 #define k_minimum_weather_fade_seconds 0.0001f
-#define k_fade_record_marker 0xdeadbeef
 #define k_default_gravity 4.1712594f
 #define k_default_channel_blend_seconds 1.0f
 #define k_default_command_wait_scale 1.0f
@@ -1052,10 +1051,10 @@ inline void weather_store_fade(void)
 	s_fade_record *record = g_weather_fade_record;
 	if (record)
 	{
-		record->state = g_weather_stopped;
+		record->stopped = g_weather_stopped;
 		record->current = g_weather_fade_current;
 		record->target = g_weather_fade_target;
-		record->next_state = g_weather_fade_mode;
+		record->fade_mode = g_weather_fade_mode;
 		record->rate = g_weather_fade_rate;
 		record->marker = k_fade_record_marker;
 	}

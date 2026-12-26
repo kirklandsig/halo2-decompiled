@@ -89,7 +89,7 @@ void main_loop_run_frame(void)
 		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
 		saved_game_storage_list_files(k_saved_game_hard_disk,
-			(s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
+			&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 	if (global_preferences_globals.dirty)

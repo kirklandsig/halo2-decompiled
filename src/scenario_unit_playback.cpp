@@ -3,6 +3,7 @@
    slot, which holds the decoder state until cleanup or reuse by the same unit. */
 
 #include "object_kinds.h"
+#include "recorded_animation_lookup.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "unit_record.h"
@@ -165,31 +166,6 @@ extern s_recorded_animation_version const *const g_recorded_animation_versions_t
 	&g_recorded_animation_current_version
 };
 
-// The scenario stores the control stream and its duration separately from the playback state.
-struct s_scenario_recorded_animation
-{
-	byte unknown00[0x20];
-	byte version;
-	byte unknown21;
-	byte control_version;
-	byte unknown23;
-	short length_ticks;
-	byte unknown26[0x30 - 0x26];
-	byte const *control_stream;
-};
-
-CHECK_SIZE(s_scenario_recorded_animation, 0x34);
-CHECK_OFFSET(s_scenario_recorded_animation, control_stream, 0x30);
-
-struct s_scenario_recorded_animations_view
-{
-	byte unknown000[0x110];
-	long recorded_animation_count;
-	s_scenario_recorded_animation *unit_recordings;
-};
-
-CHECK_OFFSET(s_scenario_recorded_animations_view, unit_recordings, 0x114);
-
 #define PLAYBACK_UNIT_AT_OFFSET(offset) \
 	((s_unit_record *)((s_object_header_datum *)(g_object_headers->data + (offset)))->object)
 #define FLAG(bit) (1 << (bit))
@@ -213,7 +189,7 @@ bool recorded_animation_start(long unit_index, short recording_index, long flags
 
 	if (unit_index != NONE && recording_index != NONE)
 	{
-		s_scenario_recorded_animations_view *scenario = (s_scenario_recorded_animations_view *)g_scenario;
+		s_scenario_recordings_view *scenario = (s_scenario_recordings_view *)g_scenario;
 
 		if (recording_index < scenario->recorded_animation_count)
 		{

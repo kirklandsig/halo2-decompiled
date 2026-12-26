@@ -194,7 +194,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 		node->definition_index = NONE;
 		node->timeout = NONE;
 		for (long i = 0; i < k_event_entity_limit; i++)
-			(&node->first_entity_index)[i] = NONE;
+			(&node->first_entity_handle)[i] = NONE;
 		node->data = 0;
 		node->size = 0;
 		node->active_mask = 0;
@@ -252,11 +252,11 @@ void simulation_event_send_to_machines(s_event_distribution *distribution, long 
 			node->definition_index = type;
 			node->timeout = timeout;
 			if (entity_count > 0 && entities[0] != NONE)
-				node->first_entity_index = entities[0];
+				node->first_entity_handle = entities[0];
 			for (long i = 1; i < entity_count; i++)
 			{
 				if (entities[i] != NONE)
-					(&node->first_entity_index)[i] = entities[i];
+					(&node->first_entity_handle)[i] = entities[i];
 			}
 			bool data_copied = true;
 			if (size > 0)

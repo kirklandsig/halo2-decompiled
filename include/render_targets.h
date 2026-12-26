@@ -30,6 +30,7 @@ enum e_render_target
 	/* The shadow of a single object, 128 by 128, and the place to blur it */
 	_render_target_object_shadow = 10,
 	_render_target_object_shadow_blur = 11,
+	_render_target_shadow_shared_128 = 12,  /* Another 128 by 128 surface in shadow map memory. */
 	/* What the shader of a light or the first extra shader of a material draws, 256 by 256 */
 	_render_target_shader_texture = 13,
 	/* The brightness of the view, which fullscreen_passes.cpp measures */

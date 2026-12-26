@@ -11,7 +11,7 @@
 #include "saved_game_directory_scan.h"
 #include "sound_playback.h"
 
-struct s_profile_file_location : s_saved_game_file_location
+struct s_saved_game_read_location : s_saved_game_file_location
 {
 	/* The local copies used to read, create and delete saves all have four bytes after the location. */
 	byte unknown40[4];
@@ -49,7 +49,7 @@ bool saved_game_file_read_blocking(long file_index, void *buffer, long data_size
 		}
 		succeeded = task.succeeded;
 		if (!succeeded)
-			g_saved_game_storage_globals.last_error = task.state;
+			g_saved_game_storage_globals.last_error = task.error;
 	}
 	return succeeded;
 }
@@ -72,14 +72,14 @@ bool saved_game_file_read_async(long file_index, void *buffer, long data_size_by
 			memcpy(buffer, files->builtin_files[index].data, data_size_bytes);
 			task->done = true;
 			task->succeeded = true;
-			task->state = _saved_game_error_none;
+			task->error = _saved_game_error_none;
 			task->progress = 1.0f;
 			result = true;
 		}
 	}
 	else
 	{
-		s_profile_file_location location;
+		s_saved_game_read_location location;
 		s_saved_game_file_path path;
 		location.name[0] = 0;
 		location.display_name[0] = 0;

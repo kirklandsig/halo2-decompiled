@@ -114,10 +114,10 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 
 						// Include both presence bits, even when neither entity is present.
 						estimated_bits += k_replication_event_start_bits;
-						if (node->first_entity_index != NONE)
+						if (node->first_entity_handle != NONE)
 							estimated_bits += k_replication_event_reference_bits;
 						estimated_bits++;
-						long second_handle = node->second_entity_index;
+						long second_handle = node->second_entity_handle;
 						*(volatile long *)&entries = estimated_bits;
 						if (second_handle != NONE)
 						{
@@ -227,7 +227,7 @@ void c_replication_event_channel::write_item(s_replication_event_node *node, lon
 			stream->checkpoint_count++;
 			stream_write_bit(stream, true);
 			sender_write_type(stream, node->definition_index);
-			references = &node->first_entity_index;
+			references = &node->first_entity_handle;
 			long remaining = k_event_entity_limit;
 			do
 			{

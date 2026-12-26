@@ -757,6 +757,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	long removed_index = NONE;
 	if (g_recent_players_file.entry_count == k_recent_player_limit)
 	{
+		// An empty use list passes validation even here. Unlink then reads entry -1, as in the original.
 		removed_index = g_recent_players_file.oldest_used_index;
 		player_configuration_cache_unlink_from_use_order(g_recent_players_file.oldest_used_index);
 		player_configuration_cache_unlink_from_met_order(removed_index);

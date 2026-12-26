@@ -7,8 +7,6 @@
 #include "s3tc.h"
 #include "layout_checks.h"
 
-#define k_s3tc_block_dimension 4
-#define k_s3tc_block_pixel_count 16
 #define k_s3tc_dxt1_index_bits 2
 #define k_s3tc_dxt1_index_mask 3
 #define k_s3tc_dxt3_alpha_bits 4

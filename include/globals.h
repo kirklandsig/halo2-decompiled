@@ -1598,7 +1598,8 @@ CHECK_OFFSET(s_camera_observer_view, object_matrix, 0x94);
 CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
 CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
-/* One local camera. s_camera_observer_motion in camera_observer_motion.cpp also shows its motion. */
+/* Only the finished view is exposed here. s_camera_observer in resource_requests.cpp names the
+   command fields and s_camera_observer_motion in camera_observer_motion.cpp tracks the blend. */
 struct s_camera_observer_state_view
 {
 	byte unknown00[0xb8];

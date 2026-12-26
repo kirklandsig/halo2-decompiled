@@ -28,9 +28,9 @@ struct s_bitmap_tag_reference_list;
 /* Elapsed seconds multiplied by the camera time scale for this update. */
 extern real g_camera_observer_time_step;
 
-/* Returns the geometry address directly without a cache. With a cache, touches a resident block
+/* Returns the address of the section's s_draw_geometry directly without a cache. With a cache, touches a resident block
    and returns zero if the block is unavailable. */
-long __fastcall structure_geometry_get_sections(s_structure_geometry_resource *resource);
+long __fastcall structure_geometry_get_address(s_structure_geometry_resource *resource);
 
 /* Clears a camera command and gives it the default axes and field of view. */
 void __fastcall camera_command_set_defaults(s_camera_command_defaults_view *state);

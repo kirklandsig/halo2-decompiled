@@ -14,16 +14,6 @@
 
 #define k_depth_cone_slope_squared 4.f
 
-// A point of a strip, or the sprite of one segment. A sprite's half_width is multiplied by the length of its
-// segment as the camera sees it.
-struct s_sprite_strip_point
-{
-	point3f position;
-	real half_width;
-	real half_height;
-	dword color;
-};
-
 // Turns a vector from world space to view space. What lies in front of the camera has a negative k.
 static __forceinline void world_vector_to_view(vector3f const *world_vector, vector3f *view_vector)
 {
@@ -36,12 +26,12 @@ static __forceinline void world_vector_to_view(vector3f const *world_vector, vec
 		y = g_render_view_storage.projection.camera.scale * y;
 		z = g_render_view_storage.projection.camera.scale * z;
 	}
-	view_vector->i = g_render_view_storage.projection.camera.forward.i * z +
-		g_render_view_storage.projection.camera.up.i * y + g_render_view_storage.projection.camera.right.i * x;
-	view_vector->j = g_render_view_storage.projection.camera.forward.j * z +
-		g_render_view_storage.projection.camera.up.j * y + g_render_view_storage.projection.camera.right.j * x;
-	view_vector->k = g_render_view_storage.projection.camera.forward.k * z +
-		g_render_view_storage.projection.camera.up.k * y + g_render_view_storage.projection.camera.right.k * x;
+	view_vector->i = g_render_view_storage.projection.camera.world_z_axis.i * z +
+		g_render_view_storage.projection.camera.world_y_axis.i * y + g_render_view_storage.projection.camera.world_x_axis.i * x;
+	view_vector->j = g_render_view_storage.projection.camera.world_z_axis.j * z +
+		g_render_view_storage.projection.camera.world_y_axis.j * y + g_render_view_storage.projection.camera.world_x_axis.j * x;
+	view_vector->k = g_render_view_storage.projection.camera.world_z_axis.k * z +
+		g_render_view_storage.projection.camera.world_y_axis.k * y + g_render_view_storage.projection.camera.world_x_axis.k * x;
 }
 
 // Whether the vector is less than twice as far to the side, and up or down, as it is deep.

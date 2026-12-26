@@ -4,8 +4,6 @@
 #include "record_pool_slot.h"
 #include "record_pool_last.h"
 
-#define k_datum_index_mask 0xffff
-
 // Finds the next occupied slot, starting at the first for NONE. The high half of the returned index
 // comes from the record so it identifies the current occupant of the slot.
 // This copy of record_pool_next_used also inlines the bitmap search.
@@ -21,7 +19,7 @@ static inline long data_next_index_inlined(s_record_pool *pool, long datum_index
 	}
 	else
 	{
-		start = (datum_index & k_datum_index_mask) + 1;
+		start = (datum_index & k_record_pool_index_mask) + 1;
 	}
 
 	index = data_next_absolute_index_inlined(pool, start);

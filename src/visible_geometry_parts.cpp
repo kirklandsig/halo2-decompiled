@@ -19,14 +19,6 @@
 
 enum { k_visibility_sphere_result_capacity = 512 };
 
-struct s_word_bit_iterator
-{
-	short count;
-	short index;
-	dword remaining;
-	dword const *words;
-};
-
 template<long N> struct s_visibility_query_storage
 {
 	s_visibility_query_list list;

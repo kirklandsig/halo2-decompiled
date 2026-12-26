@@ -2,6 +2,7 @@
 // The network heap finds aligned runs of free pages.
 
 #include "base_definitions.h"
+#include "bit_vector.h"
 #include "ring_buffer_and_page_heap.h"
 #include "ring_buffer_record.h"
 #include <string.h>
@@ -67,7 +68,7 @@ void c_page_heap::free_pages(byte *address, long size, long unused)
 	long start_page = offset / k_page_heap_page_size;
 	long end_page = (offset + size + k_page_heap_page_mask) / k_page_heap_page_size;
 	for (long page = start_page; page < end_page; page++)
-		bits[page >> 5] &= ~(1 << (page & 0x1f));
+		bits[page >> k_bit_vector_dword_shift] &= ~(1 << (page & k_bit_vector_dword_mask));
 	*used_pages += start_page - end_page;
 }
 
@@ -116,7 +117,7 @@ void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 		long page = index;
 		while (page < run_end && free_run)
 		{
-			free_run = !(bits[page >> 5] & (1 << (page & 0x1f)));
+			free_run = !(bits[page >> k_bit_vector_dword_shift] & (1 << (page & k_bit_vector_dword_mask)));
 			page++;
 			next_candidate++;
 		}
@@ -135,7 +136,7 @@ void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 	if (index + pages <= page_count)
 	{
 		for (long allocated_page = index; allocated_page < index + pages; allocated_page++)
-			bits[allocated_page >> 5] |= 1 << (allocated_page & 0x1f);
+			bits[allocated_page >> k_bit_vector_dword_shift] |= 1 << (allocated_page & k_bit_vector_dword_mask);
 		result = base + (index << k_page_heap_page_shift);
 		*used_pages += pages;
 	}

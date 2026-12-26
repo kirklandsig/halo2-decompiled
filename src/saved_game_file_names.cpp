@@ -18,8 +18,6 @@
 #include "localized_string_tables.h"
 #include "saved_game_localized_names.h"
 
-enum { k_saved_game_no_flags = 0 };
-
 /* Tries Halo0001 through Halo4096 with the save type prefix. On the first failure to open a save,
    the buffer receives the name without the prefix. */
 // @retail 0x215f40
@@ -97,8 +95,6 @@ long saved_game_type_size_bytes(long type)
 word const *g_saved_game_name_separator = g_saved_game_type_separator_literal;
 char const *g_saved_game_hdmu_map_path = g_saved_game_hdmu_path_literal;
 char const *const *g_saved_game_hdmu_map_path_ref = &g_saved_game_hdmu_map_path;
-
-enum { k_localized_type_name_capacity = 256 };
 
 struct s_localized_text
 {

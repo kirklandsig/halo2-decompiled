@@ -10,23 +10,6 @@
 
 enum { k_saved_game_device_count = 1 };
 
-// The constructor in saved_game_catalog.cpp clears the directory and display names.
-class c_location_record : public s_saved_game_file_location
-{
-public:
-	c_location_record();
-};
-
-struct s_location_storage_table
-{
-	__forceinline s_location_storage_table() : count(0)
-	{
-	}
-
-	long count;
-	c_location_record entries[k_saved_game_location_count];
-};
-
 // This view of s_saved_game_storage_cache runs a constructor for each location.
 struct s_location_storage
 {

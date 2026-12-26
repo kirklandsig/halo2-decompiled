@@ -324,9 +324,7 @@ enum e_weather_fade_mode
 	_weather_fade_to_target = 3,
 };
 
-/* The last field of a fade record marks it as written. */
-#define k_fade_record_marker 0xdeadbeef
-
+// The renderer restores these values from game state when the marker is present.
 extern long g_weather_stopped, g_weather_fade_mode;
 extern real g_weather_fade_current, g_weather_fade_target, g_weather_fade_rate;
 
@@ -344,10 +342,10 @@ inline void weather_fade_update(real seconds)
 	s_fade_record *record = g_weather_fade_record;
 	if (record && record->marker == k_fade_record_marker)
 	{
-		g_weather_stopped = record->state;
+		g_weather_stopped = record->stopped;
 		g_weather_fade_current = record->current;
 		g_weather_fade_target = record->target;
-		g_weather_fade_mode = record->next_state;
+		g_weather_fade_mode = record->fade_mode;
 		g_weather_fade_rate = record->rate;
 	}
 	if (g_weather_fade_mode)
@@ -389,10 +387,10 @@ inline void weather_fade_update(real seconds)
 	}
 	if (record)
 	{
-		record->state = g_weather_stopped;
+		record->stopped = g_weather_stopped;
 		record->current = g_weather_fade_current;
 		record->target = g_weather_fade_target;
-		record->next_state = g_weather_fade_mode;
+		record->fade_mode = g_weather_fade_mode;
 		record->rate = g_weather_fade_rate;
 		record->marker = k_fade_record_marker;
 	}
@@ -1188,12 +1186,12 @@ real shader_input_get_scalar(long selector)
 	return result;
 }
 
-/* The first fields of s_visibility_slot, which identify a visibility test */
-struct s_slot_key
-{
-	byte for_first_person;
-	long player_index, kind, owner_index, flare_index;
-};
+// A flare supplies all five values before visibility_slot_find_or_add packs them into a slot.
+CHECK_OFFSET(s_slot_key, for_first_person, 0);
+CHECK_OFFSET(s_slot_key, player_index, 4);
+CHECK_OFFSET(s_slot_key, kind, 8);
+CHECK_OFFSET(s_slot_key, owner_index, 0xc);
+CHECK_OFFSET(s_slot_key, flare_index, 0x10);
 
 // Asks for the visibility test of a lens flare, which also has the flare drawn in this view. The test belongs to
 // an owner of one kind (e_visibility_slot_kind), by the owner's index and the place of the flare in it.
@@ -1256,7 +1254,7 @@ enum
 void object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity)
 {
 	s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
-	bool opaque = (bool)((object->object_flags >> 19) & 1) | g_render_view_storage.uses_detail_override;
+	bool opaque = (bool)((object->object_flags >> (long)_object_never_fades_bit) & 1) | g_render_view_storage.uses_detail_override;
 	*object_opacity = 0;
 	*shadow_opacity = 0;
 	if (opaque)
@@ -1955,11 +1953,11 @@ void sky_queue_light_flares()
 }
 
 real g_placement_octree_leaf_radius;
-struct s_octree_output
-{
-	long node;
-	point3f center;
-};
+// A placement handle selects one of the visible cells by its low byte.
+CHECK_SIZE(s_octree_output, 0x10);
+CHECK_OFFSET(s_octree_output, center, 4);
+CHECK_LAYOUT(k_placement_visible_cell_limit == (1 << 8));
+
 s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit];
 
 class c_octree_radius_view_ab
@@ -2258,7 +2256,7 @@ long __stdcall light_gather_visible(s_fade_list_input *output)
 			result->object_index = parent;
 			result->strength_bits = entry->distance_fade_bits;
 			// The size on the screen, from the depth in the view
-			real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
+			real depth = g_render_view_storage.projection.camera.world_y_axis.k * position.y + g_render_view_storage.projection.camera.world_x_axis.k * position.x + g_render_view_storage.projection.camera.world_z_axis.k * position.z + g_render_view_storage.projection.camera.world_origin.z;
 			if (!(depth >= 0.0f))
 				depth = 0.0f - depth;
 			if (!(depth > 0.1f))
@@ -2825,7 +2823,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 		bool *active_out = &active;
 		bool *const &kept_active = active_out;
 		// This function returns camouflage_strength clamped to [0, 1], also read directly above for bipeds.
-		unit_get_function_value(object_index, 0x11000088, kept_fade, kept_active);
+		unit_get_function_value(object_index, _unit_function_camouflage, kept_fade, kept_active);
 		alpha *= 1.0f - fade;
 		if (alpha <= 0.0f)
 			result = false;
@@ -2862,7 +2860,7 @@ long shadow_gather_casters(c_entry_list const *list, s_fade_list_input *output, 
 				entry->source_index = object_index;
 				entry->object_index = object_index;
 				entry->strength = alpha;
-				real depth = g_render_view_storage.projection.camera.up.k * position.y + g_render_view_storage.projection.camera.right.k * position.x + g_render_view_storage.projection.camera.forward.k * position.z + g_render_view_storage.projection.camera.position.z;
+				real depth = g_render_view_storage.projection.camera.world_y_axis.k * position.y + g_render_view_storage.projection.camera.world_x_axis.k * position.x + g_render_view_storage.projection.camera.world_z_axis.k * position.z + g_render_view_storage.projection.camera.world_origin.z;
 				if (!(depth >= 0.0f))
 					depth = 0.0f - depth;
 				if (!(depth > 0.1f))

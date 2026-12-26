@@ -48,6 +48,8 @@ enum
 /* One tick of controls for a player or an actor. The weapons share one aim target.
    Each hand reports its triggers separately but only one dry fire. The byte views
    let the receiver read the flags in packet order. */
+/* s_player_input_state in real_math_validity.cpp checks only the prefix through zoom_level,
+   reading the facing angles and throttle as pairs. */
 struct s_simulation_control_packet
 {
 	union
@@ -126,7 +128,8 @@ CHECK_OFFSET(s_simulation_control_packet, dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active, 0x32);
 CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active_bool, 0x32);
 
-/* The player's machine reports the root object's world position, orientation and velocities. */
+/* The player's machine reports the root object's world position, orientation and velocities.
+   s_player_motion_state in real_math_validity.cpp reads position as a vector to check its components. */
 struct s_player_object_motion
 {
 	long entity_identifier;

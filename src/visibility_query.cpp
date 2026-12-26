@@ -784,10 +784,10 @@ void visibility_submit_clusters(s_bit_vector_pool const *query)
 		vector3f extent;
 		vector3d_from_points3d(&center, &corner, &extent);
 		real bounding_radius = sqrt(extent.k * extent.k + extent.j * extent.j + extent.i * extent.i);
-		real view_depth = center.y * g_render_view_storage.projection.camera.up.k +
-			center.x * g_render_view_storage.projection.camera.right.k +
-			center.z * g_render_view_storage.projection.camera.forward.k +
-			g_render_view_storage.projection.camera.position.z;
+		real view_depth = center.y * g_render_view_storage.projection.camera.world_y_axis.k +
+			center.x * g_render_view_storage.projection.camera.world_x_axis.k +
+			center.z * g_render_view_storage.projection.camera.world_z_axis.k +
+			g_render_view_storage.projection.camera.world_origin.z;
 		if (!(view_depth >= 0.0f))
 			view_depth = 0.0f - view_depth;
 		if (!(view_depth > k_visibility_minimum_depth))
@@ -815,10 +815,10 @@ void __stdcall visibility_submit_instances(s_bit_vector_pool *query)
 		dword geometry_flags = visibility_get_geometry_flags(query,
 			query->lists[_visibility_list_instances]->entry_flags[(short)list_index]);
 		point3f const *bounds_center = &instance->center;
-		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.forward.k +
-			bounds_center->y * g_render_view_storage.projection.camera.up.k +
-			bounds_center->x * g_render_view_storage.projection.camera.right.k +
-			g_render_view_storage.projection.camera.position.z;
+		real view_depth = bounds_center->z * g_render_view_storage.projection.camera.world_z_axis.k +
+			bounds_center->y * g_render_view_storage.projection.camera.world_y_axis.k +
+			bounds_center->x * g_render_view_storage.projection.camera.world_x_axis.k +
+			g_render_view_storage.projection.camera.world_origin.z;
 		if (!(view_depth >= 0.0f))
 			view_depth = 0.0f - view_depth;
 		if (!(view_depth > k_visibility_minimum_depth))

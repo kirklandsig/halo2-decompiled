@@ -476,7 +476,7 @@ struct s_actor_prop_view
 	long sight_blocker_index;
 	bool has_detected_threat;
 	byte unknown34d[0x350 - 0x34d];
-	long lost_contact_ticks; /* Reset by current contact. NONE stops the count. */
+	long low_threat_ticks; /* Reset by current contact. NONE stops the count. */
 	byte unknown354[0x684 - 0x354];
 	short override_priority;
 	short override_ticks;

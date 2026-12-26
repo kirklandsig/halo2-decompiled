@@ -46,7 +46,8 @@ public:
 };
 
 /* The caller watches done and progress through this view of s_saved_game_file_task.
-   The campaign menu keeps only the header. The reader still reads the body to verify the signature. */
+   Here progress is volatile. The campaign menu keeps only the header. The reader checks the signature
+   over both header and body. */
 struct s_saved_game_read
 {
 	bool volatile done;

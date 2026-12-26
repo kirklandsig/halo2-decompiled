@@ -57,7 +57,7 @@ void saved_game_storage_update(void)
 		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
 		saved_game_storage_list_files(k_saved_game_hard_disk,
-			(s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
+			&saved_game_storage_get_cache()->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 }
@@ -81,7 +81,7 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 		}
 		succeeded = task.succeeded;
 		if (!succeeded)
-			g_saved_game_storage_globals.last_error = task.state;
+			g_saved_game_storage_globals.last_error = task.error;
 	}
 	return succeeded;
 }

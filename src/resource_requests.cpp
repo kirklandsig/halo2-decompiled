@@ -63,12 +63,12 @@ CHECK_SIZE(s_structure_geometry_resource, sizeof(s_structure_section));
 CHECK_OFFSET(s_structure_geometry_resource, geometry_address, offsetof(s_structure_section, geometry));
 
 // Surface lighting calls the geometry cache check out of line to match the original's code.
-__declspec(noinline) long structure_geometry_get_sections(s_structure_geometry_resource *resource);
+__declspec(noinline) long structure_geometry_get_address(s_structure_geometry_resource *resource);
 
 // Returns the section's geometry address. With a cache, touches a resident block and returns
 // zero if the geometry is unavailable.
 // @retail 0x16e290
-long structure_geometry_get_sections(s_structure_geometry_resource *resource)
+long structure_geometry_get_address(s_structure_geometry_resource *resource)
 {
 	long result = 0;
 
@@ -264,14 +264,6 @@ dword *cluster_get_closed_door_visibility(s_cluster_visibility_bits_view const *
 	}
 	return &table->bits[BIT_VECTOR_SIZE(table->cluster_count) * index];
 }
-
-struct s_word_bit_iterator
-{
-	short count;
-	short index;
-	dword remaining;
-	dword const *words;
-};
 
 /* For a cluster with doors, starts with the doors shut and adds what is seen through the open ones.
    Repeats until no more clusters appear, and keeps only those in the starting cluster's ordinary row. */
@@ -594,7 +586,7 @@ enum { k_sound_chunk_touch_only = 0x8 };
 // Checks whether the first chunk of every sound permutation is loaded. The call only touches the chunks in the
 // cache, without starting reads for missing ones.
 // @retail 0x16ea60
-bool sound_request_first_chunks(long sound_index)
+bool sound_first_chunks_are_loaded(long sound_index)
 {
 	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[sound_index & k_tag_index_mask].bytes;
 	bool result = true;
@@ -731,7 +723,7 @@ bool predicted_resources_request(s_predicted_resource_block const *block, short 
 
 		// Sound only checks the cache. Missing geometry can start a request.
 		case _predicted_resource_sound:
-			loaded = sound_request_first_chunks(resource->tag_index);
+			loaded = sound_first_chunks_are_loaded(resource->tag_index);
 			break;
 		case _predicted_resource_structure_cluster:
 			{

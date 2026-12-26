@@ -19,8 +19,6 @@ enum
 };
 
 #define k_bits_per_byte 8
-#define k_s3tc_block_dimension 4
-#define k_s3tc_block_pixel_count 16
 #define k_s3tc_block_coordinate_mask (k_s3tc_block_dimension - 1)
 #define k_bitmap_display_scale 100.0f
 #define k_opaque_white 0xffffffff

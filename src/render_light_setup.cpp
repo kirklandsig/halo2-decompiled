@@ -72,9 +72,9 @@ __inline void transform_vector(s_camera const *camera, vector3f const *v, vector
 		y = camera->scale * y;
 		z = camera->scale * z;
 	}
-	out->i = camera->right.i * x + camera->up.i * y + camera->forward.i * z;
-	out->j = camera->right.j * x + camera->up.j * y + camera->forward.j * z;
-	out->k = camera->right.k * x + camera->up.k * y + camera->forward.k * z;
+	out->i = camera->world_x_axis.i * x + camera->world_y_axis.i * y + camera->world_z_axis.i * z;
+	out->j = camera->world_x_axis.j * x + camera->world_y_axis.j * y + camera->world_z_axis.j * z;
+	out->k = camera->world_x_axis.k * x + camera->world_y_axis.k * y + camera->world_z_axis.k * z;
 }
 
 /* Projects a sphere to pixel bounds without flipping y as render_project_point_to_screen does.
@@ -220,9 +220,9 @@ __inline void transform_point(s_camera const *camera, point3f const *p, point3f 
 		y = camera->scale * y;
 		z = camera->scale * z;
 	}
-	out->x = camera->right.i * x + camera->up.i * y + camera->forward.i * z + camera->position.x;
-	out->y = camera->right.j * x + camera->up.j * y + camera->forward.j * z + camera->position.y;
-	out->z = camera->right.k * x + camera->up.k * y + camera->forward.k * z + camera->position.z;
+	out->x = camera->world_x_axis.i * x + camera->world_y_axis.i * y + camera->world_z_axis.i * z + camera->world_origin.x;
+	out->y = camera->world_x_axis.j * x + camera->world_y_axis.j * y + camera->world_z_axis.j * z + camera->world_origin.y;
+	out->z = camera->world_x_axis.k * x + camera->world_y_axis.k * y + camera->world_z_axis.k * z + camera->world_origin.z;
 }
 
 /* Projects the displacement from point, using the origin for a missing point and the current view

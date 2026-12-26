@@ -57,8 +57,8 @@ void game_state_restore_from_core_file(char const *name);
 void main_perform_profile_save(void);
 void input_update_all(void);
 void input_apply_layouts(void);
-struct s_saved_game_directory_list;
-void saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
+struct s_saved_game_location_table;
+void saved_game_storage_list_files(long memory_unit, s_saved_game_location_table *list);
 void global_preferences_write_if_changed(void);
 void font_cache_update(void);
 long async_count_pending_tasks(void);
@@ -187,7 +187,7 @@ static void frame(void)
 		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
 		saved_game_storage_list_files(0,	/* the hard disk's */
-			(s_saved_game_directory_list *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
+			(s_saved_game_location_table *)&((s_saved_game_storage_cache *)g_saved_game_storage_cache)->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 	if (global_preferences_globals.dirty)

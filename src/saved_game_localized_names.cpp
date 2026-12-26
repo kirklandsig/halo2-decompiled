@@ -5,8 +5,7 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "saved_game_storage.h"
-
-enum { k_localized_name_limit = 255 };
+#include "saved_game_localized_names.h"
 
 // The length stops at k_localized_name_limit even if the text has no terminator.
 // The inline declaration matches the original code in matchmaking_screen_update_gathering.

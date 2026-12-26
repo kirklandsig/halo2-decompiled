@@ -7,6 +7,9 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
+/* Flags passed to XCreateSaveGame when creating or opening a save. */
+enum { k_saved_game_no_flags = 0 };
+
 /* Tries Halo0001 through Halo4096 with the type prefix on the utility drive. Writes the first name that
    fails to open, without the prefix. Supply k_saved_game_full_name_capacity wide characters.
    Returns false with an empty buffer if the drive is absent or all names are taken. */

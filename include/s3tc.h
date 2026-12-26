@@ -3,6 +3,9 @@
 #ifndef S3TC_H
 #define S3TC_H
 
+#define k_s3tc_block_dimension 4
+#define k_s3tc_block_pixel_count 16
+
 struct S3TCBlockRGB;
 struct S3TC_COLOR;
 struct S3TCBlockRGBA_explicit;
