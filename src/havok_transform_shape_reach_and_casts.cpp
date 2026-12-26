@@ -66,11 +66,11 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	virtual void slot_6() {}
-	virtual float slot_7(__m128 const *direction) { return 0.0f; }
+	virtual float reach(__m128 const *direction) { return 0.0f; }
 	// Slot 8 writes a single hit.
-	virtual void slot_8(c_havok_child_ray_result *result, s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) {}
+	virtual void cast_ray(c_havok_child_ray_result *result, s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) {}
 	// Slot 9 sends hits to a collector.
-	virtual void slot_9(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) {}
+	virtual void collect_ray_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) {}
 };
 
 // With no placement supplied, the child starts with the identity transform.
@@ -97,7 +97,7 @@ float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction
 		_mm_mul_ps(row0, _mm_shuffle_ps(d, d, 0x00)),
 		_mm_mul_ps(row1, _mm_shuffle_ps(d, d, 0x55))),
 		_mm_mul_ps(row2, _mm_shuffle_ps(d, d, 0xaa)));
-	__m128 const single = _mm_set_ss(((c_havok_child_shape_queries *)child)->slot_7(&local));
+	__m128 const single = _mm_set_ss(((c_havok_child_shape_queries *)child)->reach(&local));
 	__m128 const scaled = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), local);
 	__m128 const point = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(transform.columns[_child_transform_forward], _mm_shuffle_ps(scaled, scaled, 0x00)),
@@ -120,7 +120,7 @@ c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_hav
 	local.from = havok_child_inverse_transform_point(transform, ray->from);
 	local.to = havok_child_inverse_transform_point(transform, ray->to);
 	c_havok_child_ray_result result;
-	((c_havok_child_shape_queries *)child)->slot_8(&result, &local, hit);
+	((c_havok_child_shape_queries *)child)->cast_ray(&result, &local, hit);
 	if (result.value)
 	{
 		__m128 normal = hit->value;
@@ -151,5 +151,5 @@ void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray con
 	child_description.placement = &placement;
 	child_description.shape_key = child_description.parent->shape_key;
 	child_description.shape = (unsigned long)child;
-	((c_havok_child_shape_queries *)child)->slot_9(&local, &child_description, collector);
+	((c_havok_child_shape_queries *)child)->collect_ray_hits(&local, &child_description, collector);
 }

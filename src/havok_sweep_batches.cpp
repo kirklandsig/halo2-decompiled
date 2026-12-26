@@ -44,6 +44,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 		room[0] = (s_havok_sweep_endpoint *)havok_sweep_batch_grow_array(&axes[0], count * 2, sizeof(s_havok_sweep_endpoint));
 		room[1] = (s_havok_sweep_endpoint *)havok_sweep_batch_grow_array(&axes[1], count * 2, sizeof(s_havok_sweep_endpoint));
 		room[2] = (s_havok_sweep_endpoint *)havok_sweep_batch_grow_array(&axes[2], count * 2, sizeof(s_havok_sweep_endpoint));
+		// Each owner gets the index shared by its six endpoints.
 		for (int i = 0; i < count; i++)
 		{
 			s_havok_bounds16 box;
@@ -66,6 +67,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 			room[2][i * 2 + 1].value = (unsigned short)box.high[2];
 			room[2][i * 2 + 1].id = (unsigned short)index;
 		}
+		// The old endpoints already lie in order on each axis.
 		s_havok_sweep_box *data = elements.data;
 		for (int a = 0; a < 3; a++)
 		{
@@ -89,6 +91,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 		}
 	}
 	{
+		// The search for new overlaps starts at each lower x endpoint.
 		s_havok_stack_long_array lower_ends(count);
 		lower_ends.size = count;
 		for (int i = 0; i < count; i++)
@@ -109,6 +112,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 	int const count = owners->size;
 	int box_count = elements.size;
 	{
+		// The old x positions still identify the pairs that separate.
 		s_havok_stack_long_array lower_ends(count);
 		lower_ends.size = count;
 		if (0 < count)
@@ -122,6 +126,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 		}
 		havok_sweep_report_batch_pairs((s_havok_sweep_endpoint *)lower_ends.data, count, pairs, 0);
 	}
+	// Each axis loses two endpoints per departing box.
 	int const removed = count * 2;
 	s_havok_sweep_index_stack x_slots(removed);
 	s_havok_sweep_index_stack y_slots(removed);
@@ -146,6 +151,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 			*owners->data[i] = 0;
 		}
 	}
+	// The last surviving boxes fill the gaps left by removals.
 	s_havok_sweep_index_stack new_index(box_count);
 	new_index.size = box_count;
 	{
@@ -162,6 +168,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 			{
 				box = elements.data[last];
 				new_index.data[last] = (unsigned short)i;
+				// An odd owner encodes a grid cell offset.
 				long const owner = box.owner;
 				if ((owner & 1) == 0)
 				{
@@ -184,6 +191,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 	}
 	elements.resize(box_count);
 
+	// The remaining endpoints take their boxes' new indices.
 	((c_havok_sweep_axis_editor *)&axes[0])->havok_sweep_axis_remove_slots(
 		(char *)elements.data, (s_havok_removed_slots *)&x_slots, 0, (s_havok_box_renumbering const *)&new_index);
 	((c_havok_sweep_axis_editor *)&axes[1])->havok_sweep_axis_remove_slots(
@@ -191,6 +199,7 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 	((c_havok_sweep_axis_editor *)&axes[2])->havok_sweep_axis_remove_slots(
 		(char *)elements.data, (s_havok_removed_slots *)&z_slots, 2, (s_havok_box_renumbering const *)&new_index);
 
+	// Grid cells also keep box indices in their overlap lists.
 	if (boundary_count)
 	{
 		for (int k = 0; k < boundary_count; k++)

@@ -141,6 +141,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 	havok_sweep_clear_flag_blocks(flags.data, count);
 	s_havok_sweep_endpoint *start_position[3];
 	{
+		// Crossing just one endpoint places the origin inside that interval.
 		s_havok_sweep_axis const *const from = rays->axes ? rays->axes : axes;
 		char *const bits = flags.data;
 		int bit = 0x11;
@@ -220,6 +221,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				word++;
 				continue;
 			}
+			// Every ray starts inside the same set of boxes.
 			char const *bytes = (char const *)word;
 			havok_sweep_report_origin_box(bytes[0], element[0].owner, rays, collectors, collector_stride, cutoff_fractions);
 			havok_sweep_report_origin_box(bytes[1], element[1].owner, rays, collectors, collector_stride, cutoff_fractions);
@@ -244,6 +246,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 		s_havok_vector_terms offset;
 		long step[3];
 		{
+			// Each ray follows the endpoints in its direction of travel.
 			s_havok_vector_terms end;
 			__m128 const *const ray_end = (__m128 const *)(rays->ends + rays->end_stride * r);
 			end.vector = *ray_end;
@@ -255,6 +258,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				float const magnitude = (float)fabs(scaled);
 				float const start = (lower_offset.m128_f32[i] + rays->start.m128_f32[i]) * scale.m128_f32[i];
 				float const finish = (end.terms[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
+				// Negligible motion puts the next crossing beyond the ray.
 				if (magnitude < start * FLT_EPSILON || magnitude < FLT_EPSILON * finish)
 				{
 					inverse.terms[i] = 0.0f;
@@ -272,6 +276,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				offset.terms[i] = (start - quantization_bias) * reciprocal;
 			}
 		}
+		// Crossing times are fractions of the entire ray.
 		float time[3];
 		time[0] = (float)position[0]->value * inverse.terms[0] - offset.terms[0];
 		time[1] = (float)position[1]->value * inverse.terms[1] - offset.terms[1];
@@ -285,6 +290,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 			{
 				break;
 			}
+			// Endpoints at the same coordinate share one crossing time.
 			char const mask = (char)(0x10 << axis);
 			for (;;)
 			{
@@ -298,6 +304,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 						*next_time = 2.0f;
 						break;
 					}
+					// All three axes now overlap at the crossing.
 					s_havok_sweep_box const *const element = &elements.data[id];
 					if ((element->owner & 1) == 0)
 					{
@@ -363,6 +370,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 {
 	s_havok_vector_terms lower_words;
 	unsigned long upper_words[4];
+	// The starting corners set the search range on each axis.
 	__m128 lower = _mm_sub_ps(box_cast->from, box_cast->extent);
 	__m128 upper = _mm_add_ps(box_cast->from, box_cast->extent);
 	{
@@ -457,6 +465,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			{
 				continue;
 			}
+			// Initial overlaps can shorten the cast before the box moves.
 			char const *bytes = (char const *)word;
 			havok_sweep_report_initial_overlap(bytes[0], element[0].owner, collector, &cutoff_fraction);
 			havok_sweep_report_initial_overlap(bytes[1], element[1].owner, collector, &cutoff_fraction);
@@ -515,6 +524,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			}
 		}
 	}
+	// Each axis tracks crossings for both faces of the box.
 	float low_time[3];
 	float high_time[3];
 	low_time[0] = (float)low_position[0]->value * inverse.terms[0] - low_offset.terms[0];
@@ -540,6 +550,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			{
 				break;
 			}
+			// The leading face can encounter several boxes at once.
 			for (;;)
 			{
 				s_havok_sweep_endpoint *p = high_position[high_axis];
@@ -553,6 +564,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 						high_axis = havok_sweep_cast_earliest_axis(high_time);
 						break;
 					}
+					// Only a full overlap can shorten the remaining cast.
 					s_havok_sweep_box const *const element = &elements.data[id];
 					if ((element->owner & 1) == 0)
 					{
@@ -580,6 +592,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			{
 				break;
 			}
+			// The trailing face clears overlaps without reporting hits.
 			char const toggle = (char)low_toggle[low_axis];
 			s_havok_sweep_endpoint *p;
 			for (;;)

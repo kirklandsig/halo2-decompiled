@@ -32,7 +32,7 @@ struct s_havok_ray_test_result
 class c_havok_ray_leaf_filter
 {
 public:
-	virtual s_havok_ray_test_result slot_0(s_havok_filtered_ray const *ray, void const *shape, long key) = 0;
+	virtual s_havok_ray_test_result accepts(s_havok_filtered_ray const *ray, void const *shape, long key) = 0;
 };
 
 // Both views copy the float fraction into cutoff_fraction as a whole word.
@@ -242,6 +242,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			a = segment->from(0) - segment->from(1);
 			b = segment->to(0) - segment->to(1);
 			goto split_4;
+		// These splits project onto diagonals between opposite cell corners.
 		case _havok_grid_command_split_x_plus_y_plus_z:
 			first_end = (float)(commands[1] * 3);
 			second_start = (float)(commands[2] * 3);
@@ -266,6 +267,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			a = segment->from(0) - segment->from(1) - segment->from(2);
 			b = segment->to(0) - segment->to(1) - segment->to(2);
 			goto split_4;
+		// With one split plane the children overlap by one cell.
 		case _havok_grid_command_split_x_plane:
 		case _havok_grid_command_split_y_plane:
 		case _havok_grid_command_split_z_plane:
@@ -316,6 +318,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 				continue;
 			}
 			{
+				// The ray's direction determines which child comes first.
 				float const high_a = a - first_end;
 				__m128 const from = segment->from.value;
 				__m128 const to = segment->to.value;
@@ -337,6 +340,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
 							low_a / (low_a - low_b));
 					}
+					// A closer hit can put the second child out of reach.
 					if (fraction < 1.0f)
 					{
 						segment->to.value = _mm_sub_ps(havok_tree_ray_lerp(this->ray.from, this->ray.to, fraction), tree->origin);
@@ -361,6 +365,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 						segment->from.value = havok_tree_ray_lerp(segment->from.value, segment->to.value,
 							high_a / (high_a - high_b));
 					}
+					// The cutoff still measures distance along the original ray.
 					if (fraction < 1.0f)
 					{
 						segment->to.value = _mm_sub_ps(havok_tree_ray_lerp(this->ray.from, this->ray.to, fraction), tree->origin);
@@ -422,6 +427,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 					}
 					low_endpoint_index = 1;
 				}
+				// Both intersections use the endpoints from before clipping.
 				__m128 const from = segment->from.value;
 				__m128 const to = segment->to.value;
 				float const high_a = a - high;
@@ -472,6 +478,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			commands += 4;
 			continue;
 		}
+		// Changes to the key base stay within this branch.
 		case _havok_grid_command_add_key_base_8:
 		{
 			long const delta = commands[1];
@@ -538,6 +545,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			sum += HAVOK_SURFACE_RAY_READ_TWO_BYTES(commands + 3);
 			goto reached;
 		}
+		// Small leaf offsets fit in the command byte itself.
 		case _havok_grid_command_leaf_0:
 		case _havok_grid_command_leaf_1:
 		case _havok_grid_command_leaf_2:
@@ -583,8 +591,9 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 	}
 
 reached:
+	// The filter can reject the leaf by its full key.
 	key += position->key_base;
-	if (ray.filter != 0 && !ray.filter->slot_0(&ray, shape, key).value)
+	if (ray.filter != 0 && !ray.filter->accepts(&ray, shape, key).value)
 	{
 		return;
 	}
@@ -594,6 +603,7 @@ reached:
 #endif
 	char buffer[k_havok_leaf_shape_buffer_size];
 	c_havok_raycast_leaf *leaf = ((c_havok_raycast_collection *)shape)->leaf_at_key(key, buffer);
+	// The closest hit sets the limit for later branches.
 	if (closest != 0)
 	{
 		if (!leaf->cast_closest(&ray, closest).value)
@@ -606,6 +616,7 @@ reached:
 	}
 	else
 	{
+		// The callback decides how far the ray continues.
 		s_havok_ray_leaf_context info;
 		info.body = body;
 		info.placement = ((long *)body)[2];

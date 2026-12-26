@@ -88,7 +88,7 @@ void c_havok_tree_contact_view::havok_tree_agent_collect_contacts(
 		c_havok_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_part_shape_and_key const geometry = { shape, entry->key };
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
-		entry->agent->slot_4(other_body, &part, input, collector);
+		entry->agent->process_contacts(other_body, &part, input, collector);
 	}
 	havok_timer_try_append("lt");
 }
@@ -116,7 +116,7 @@ void c_havok_tree_linear_cast::havok_tree_agent_linear_cast(
 		c_havok_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_part_shape_and_key const geometry = { shape, entry->key };
 		static_cast<s_havok_part_shape_and_key &>(part) = geometry;
-		entry->agent->slot_3(other_body, &part, input, collector, start_collector);
+		entry->agent->linear_cast(other_body, &part, input, collector, start_collector);
 	}
 	havok_timer_try_append("lt");
 }

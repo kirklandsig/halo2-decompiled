@@ -8,7 +8,7 @@
 
 struct s_havok_label_record
 {
-	long field_0;
+	long zero_word;  // The recorder never reads this word.
 	char const *text;
 	unsigned int size;
 };
@@ -46,7 +46,7 @@ void c_havok_timing_label_store::havok_timing_keep_label(char const *text, unsig
 	unsigned int padded_size = ((length - 1) & ~3) + 4;
 	s_havok_label_record *copy = (s_havok_label_record *)havok_byte_array_append_space(
 		bytes, padded_size + sizeof(s_havok_label_record));
-	copy->field_0 = 0;
+	copy->zero_word = 0;
 	copy->text = text;
 	copy->size = padded_size;
 	havok_memory_copy_bytes(copy + 1, text, padded_size);

@@ -144,6 +144,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			below = range->lower[0] - range->upper[1];
 			above = range->upper[0] - range->lower[1];
 			goto split;
+		// These splits project onto diagonals between opposite cell corners.
 		case _havok_grid_command_split_x_plus_y_plus_z:
 			{
 				long const &scaled_first_maximum = node[1] * 3;
@@ -186,6 +187,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		// Each limit is the encoded byte times the number of axes, less 255 per subtracted coordinate.
 		split:
 			node += 4;
+			// A box between the two limits can miss both children.
 			if (above <= second_minimum)
 			{
 				if (below >= first_maximum)
@@ -347,6 +349,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			node += 4;
 			continue;
 		}
+		// Changes to the key base stay within this branch.
 		case _havok_grid_command_add_key_base_8:
 		{
 			long const delta = node[1];
@@ -429,6 +432,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		case _havok_grid_command_leaf_dword:
 			offset = havok_surface_tree_read_be32(node + 1);
 			goto found;
+		// Small leaf offsets fit in the command byte itself.
 		case _havok_grid_command_leaf_0:
 		case _havok_grid_command_leaf_1:
 		case _havok_grid_command_leaf_2:
@@ -464,6 +468,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			offset = op - _havok_grid_command_leaf_0;
 			goto found;
 		}
+		// The new value survives the copy of the parent's state.
 		value = copy.values[0];
 		if (range != &copy)
 		{
@@ -642,6 +647,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			position = sphere_state->centre[0] - sphere_state->centre[1] + k_havok_grid_cell_span;
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
+		// Diagonals across all three axes use four times the radius.
 		case _havok_grid_command_split_x_plus_y_plus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
@@ -785,6 +791,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case _havok_grid_command_jump_24:
 			node += havok_surface_tree_read_be24(node + 1) + 4;
 			continue;
+		// The finer grid allows one extra cell for the radius.
 		case _havok_grid_command_rescale_1:
 		case _havok_grid_command_rescale_2:
 		case _havok_grid_command_rescale_3:
@@ -805,6 +812,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			node += 4;
 			continue;
 		}
+		// Changes to the key base stay within this branch.
 		case _havok_grid_command_add_key_base_8:
 		{
 			long const delta = node[1];
@@ -887,6 +895,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case _havok_grid_command_leaf_dword:
 			offset = havok_surface_tree_read_be32(node + 1);
 			goto found;
+		// Small leaf offsets fit in the command byte itself.
 		case _havok_grid_command_leaf_0:
 		case _havok_grid_command_leaf_1:
 		case _havok_grid_command_leaf_2:
@@ -922,6 +931,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			offset = op - _havok_grid_command_leaf_0;
 			goto found;
 		}
+		// The new value survives the copy of the parent's state.
 		value = copy.values[0];
 		if (sphere_state != &copy)
 		{

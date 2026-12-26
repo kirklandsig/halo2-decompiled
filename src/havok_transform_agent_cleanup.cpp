@@ -11,12 +11,12 @@ public:
 	virtual void slot2() = 0;
 	virtual void slot3() = 0;
 	virtual void slot4() = 0;
-	virtual void slot5() = 0;
+	virtual void cleanup() = 0;
 };
 
 // @retail 0x2ecc60
 void c_havok_single_child_owner::havok_transform_agent_cleanup()
 {
-	object->slot5();
+	object->cleanup();
 	slot0(1);
 }
