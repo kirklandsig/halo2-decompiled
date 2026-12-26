@@ -203,6 +203,13 @@ when the instruction has a vector operation too. Nothing times anything is nothi
 infinity too. A fog factor that is no finite number becomes 1 for plus infinity and 0
 else, because the two paths would draw it differently.
 
+Of a power of two or a logarithm the programs mostly take the exponent alone, and that
+is in the number's own bits: four corners at once, with no call of the C library. The
+game's invisible figures have three of them at every corner, mostly the logarithm of 0
+and two to that power. By the library they made a corner seven times as dear, as the
+part nobody takes, minus infinity less itself, had the block run a second time
+(`port_row_exponent`; the notes count the blocks run again).
+
 **Coverage.** Corners are taken to 1/256 of a pixel; a pixel is drawn when its centre
 lies inside, an edge's own by the top-left rule. The card is given each corner on that
 same step.
@@ -861,7 +868,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | names, settings | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to; the settings told here are those the files read |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
-| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `blank_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
+| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `blank_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; an invisible figure's exponents without the C library, and its block run once; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |

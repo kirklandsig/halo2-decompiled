@@ -13,7 +13,7 @@
      for a move of several parts);
    - the position's temporary is output 0 itself: the loops copy output 0 into it before a step that names it and back
      after one that writes it, and an output the step writes there too is then lost, which the code leaves out;
-   - the scalar operations that call the C library (5 to 7) go through a call, a group at a time, with the loops' own
+   - the scalar operations that may need the C library (5 to 7) go through a call, a group at a time, with the loops' own
      arithmetic.
    A group is one after another rather than each step over every group: no lane reads another's numbers, and the address
    register is a row of the group's own. */
@@ -272,6 +272,18 @@ static void port_row_code_scalar(__m128 *group, int scalar_op)
 			_mm_setr_ps(result[0][i], result[1][i], result[2][i], result[3][i]);
 }
 
+/* the same where only the exponents are taken: step is the operation and, from its fifth bit on, the parts */
+static void port_row_code_exponent(__m128 *group, int step)
+{
+	__m128 result[4];
+	int i;
+	if (!port_row_exponent(step & 15, (unsigned)step >> 4, group[PORT_ROW_SCRATCH * PORT_PROGRAM_GROUPS], result))
+		port_row_code_scalar(group, step & 15);
+	else
+		for (i = 0; i < 4; i++)
+			group[(PORT_ROW_SCRATCH + i) * PORT_PROGRAM_GROUPS] = result[i];
+}
+
 static void port_row_code_indexed(__m128 *group, int constant)
 {
 	float address[4];
@@ -504,7 +516,10 @@ static int port_rc_scalar(struct port_row_writer *c, unsigned xmm)
 		return 0;
 	default:
 		port_rc_scratch(c, xmm, 15u);
-		port_rc_call(c, port_row_code_scalar, c->step->scalar_op);
+		if (port_row_exponent_only(c->step->scalar_op, c->step->scalar_parts))
+			port_rc_call(c, port_row_code_exponent, c->step->scalar_op | c->step->scalar_parts << 4);
+		else
+			port_rc_call(c, port_row_code_scalar, c->step->scalar_op);
 		return 1;
 	}
 }

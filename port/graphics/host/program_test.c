@@ -591,6 +591,93 @@ static void test_turns(void)
 	printf("random programs %d, loaded in turn: %lu blocks, different %lu\n", 3 * TEST_TURNS, blocks, different);
 }
 
+/* 16 vertices whose first input's x are the numbers, by the loops and by the program's code: whether each is what the
+   vertex gives alone */
+static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
+{
+	static float inputs[PORT_PROGRAM_BLOCK][PORT_VERTEX_REGISTERS][4];
+	static struct port_vertex_out outs[PORT_PROGRAM_BLOCK], alone;
+	struct test_block b;
+	int l, way, same = 1;
+	for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+		inputs[l][0][0] = numbers[l];
+	for (way = 0; way < 2; way++)
+	{
+		port_program_code_choose(way);
+		test_block_set(&b, inputs, outs, NULL, PORT_PROGRAM_BLOCK, PORT_PROGRAM_BLOCK);
+		port_program_run_block(b.in, b.out, PORT_PROGRAM_BLOCK);
+		for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+		{
+			port_program_run((float const (*)[4])inputs[l], &alone);
+			same &= !memcmp(&alone, &outs[l], sizeof(alone));
+		}
+	}
+	return same;
+}
+
+/* The exponential and the logarithm where only their exponents are taken (port_row_exponent), as the game's invisible
+   figures have them at each corner. A vertex alone calls the C library, a block must not, and has to give the same: for
+   the numbers around each power of two, where the library's logarithm may round up to it, and for random ones */
+#define TEST_NEAR 300                  /* so many numbers to each side of a power of two */
+static void test_exponents(void)
+{
+	static DWORD const kinds[4][2] = { { 5, 0xd }, { 5, 0x9 }, { 6, 0xd }, { 6, 0x9 } };   /* the operation, its parts */
+	static DWORD words[1 + 4 * 32];
+	struct test_operand const none = { 0, 0, 0x1b }, v0 = { 2, 0, 0x1b }, v0x = { 2, 0, 0x00 };
+	DWORD const near_all = 256 * 2 * TEST_NEAR, all = near_all + 200000;
+	unsigned long wide0, lanes0, wide, lanes, blocks = 0, different = 0;
+	int k, l;
+	DWORD from;
+	test_state = 88172645463325252ull;
+	port_program_wide_counts(&wide0, &lanes0);
+	for (k = 0; k < 4; k++)
+	{
+		words[0] = 1u << 16;
+		test_step(&words[1], 1, kinds[k][0], 0, v0, none, v0x, 2, 0, 0, 0, kinds[k][1], 1, 1);
+		port_program_load(words, 0);
+		port_program_select(0);
+		for (from = 0; from < all && port_program_four_ready(); from += PORT_PROGRAM_BLOCK, blocks++)
+		{
+			float numbers[PORT_PROGRAM_BLOCK];
+			for (l = 0; l < PORT_PROGRAM_BLOCK; l++)
+			{
+				DWORD const n = from + (DWORD)l;
+				DWORD const bits = n < near_all ? ((n / (2 * TEST_NEAR)) << 23) + n % (2 * TEST_NEAR) - TEST_NEAR : test_next();
+				memcpy(&numbers[l], &bits, sizeof(bits));
+				/* (an exponential of everyday size) */
+				if (kinds[k][0] == 5 && (n & 1))
+					numbers[l] = (float)(int)(test_next() % 60001 - 30000) / 200.0f;
+			}
+			different += !test_block_alone(numbers);
+		}
+	}
+	port_program_wide_counts(&wide, &lanes);
+	test_check("the exponents alone of an exponential and a logarithm: four at once and not lane by lane, each what the C "
+		"library's way gives, bit for bit", blocks > 4ul * near_all / PORT_PROGRAM_BLOCK && different == 0 && lanes == lanes0 &&
+		wide > wide0);
+	printf("exponents alone: %lu blocks, different %lu\n", blocks, different);
+}
+
+/* an invisible figure's distance: 2 to the power of the exponent of a number that is often 0. The logarithm of 0 is minus
+   infinity and the power of that 0, no reason to run the block again by the loops */
+static void test_exponent_of_nothing(void)
+{
+	static DWORD words[1 + 4 * 32];
+	struct test_operand const none = { 0, 0, 0x1b }, v0 = { 2, 0, 0x1b }, v0x = { 2, 0, 0x00 }, r1x = { 1, 1, 0x00 };
+	static float const numbers[PORT_PROGRAM_BLOCK] = { 0.0f, 0.7f, -0.0f, 3.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -5.0f, 0.25f,
+		0.0f, 1e-20f, 1e20f, 0.0f, 9.0f };
+	unsigned long const again = port_program_code_again_count();
+	int same;
+	words[0] = 2u << 16;
+	test_step(&words[1], 0, 6, 0, none, none, v0x, 1, 0, 0x8, 0, 0, 0, 0);
+	test_step(&words[5], 1, 5, 0, v0, none, r1x, 2, 0, 0, 0, 0x9, 1, 1);
+	port_program_load(words, 0);
+	port_program_select(0);
+	same = port_program_four_ready() && test_block_alone(numbers);
+	test_check("the exponent of 0, and two to that power: 0, and the block is run once", same &&
+		port_program_code_again_count() == again);
+}
+
 int main(void)
 {
 	setenv("HALO2_PORT_VERTEX_PLAN", "check", 1);
@@ -608,5 +695,7 @@ int main(void)
 	test_turns();
 	test_known_positions();
 	test_known_products();
+	test_exponents();
+	test_exponent_of_nothing();
 	return test_done();
 }

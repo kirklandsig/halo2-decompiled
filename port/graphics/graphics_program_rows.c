@@ -34,7 +34,8 @@ static enum { PORT_ROWS_UNKNOWN, PORT_ROWS_LOOPS, PORT_ROWS_CODE, PORT_ROWS_BOTH
 static DWORD port_rows_start;
 
 /* the plans made; and the blocks' scalar steps done on all lanes at once (operations 1 to 4: the move, the reciprocals,
-   the reciprocal square root), and lane by lane (the others, which call the C library), a count for each group */
+   the reciprocal square root; and the exponents alone, port_row_exponent), and lane by lane (the others, which call the C
+   library), a count for each group */
 static unsigned long port_row_plans, port_row_wide_steps, port_row_lane_steps;
 
 /* the outputs that a vertex's result takes whole, and where each goes in it; the last two only for lighting on two sides.
@@ -179,7 +180,7 @@ void port_program_plan_rows(void)
 		for (k = 0; k < 3; k++)
 			port_row_plan_operand(row, step, k);
 		port_row_plan_writes(row, step);
-		if (step->scalar_op > 4)
+		if (step->scalar_op > 4 && !port_row_exponent_only(step->scalar_op, row->scalar_parts))
 			port_row_shape.lane_steps++;
 		else if (step->scalar_op)
 			port_row_shape.wide_steps++;
@@ -363,7 +364,8 @@ static __m128 port_row_rcc(__m128 x)
 	return _mm_xor_ps(size, _mm_and_ps(_mm_cmplt_ps(r, _mm_setzero_ps()), sign));
 }
 
-/* the scalar operation: 1 to 4 on all lanes at once, the others lane by lane through the C library */
+/* the scalar operation: 1 to 4 on all lanes at once, the others lane by lane through the C library, but for the
+   exponents alone (port_row_exponent) */
 static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, port_row *rows, int groups, port_row scalar[4])
 {
 	__m128 const sc = s->sign[2], one = _mm_set1_ps(1.0f);
@@ -377,6 +379,16 @@ static PORT_ROWS_INLINE void port_rows_scalar(struct port_row_step const *s, por
 			for (i = 0; i < 4; i++)
 				scalar[i][g] = PORT_C(i);
 			continue;
+		}
+		if (port_row_exponent_only(s->scalar_op, s->scalar_parts))
+		{
+			__m128 exponent[4];
+			if (port_row_exponent(s->scalar_op, s->scalar_parts, c, exponent))
+			{
+				for (i = 0; i < 4; i++)
+					scalar[i][g] = exponent[i];
+				continue;
+			}
 		}
 		if (s->scalar_op > 4)
 		{
