@@ -52,13 +52,17 @@ struct s_bsp3d;
 
 struct s_bsp_surface_geometry
 {
-	byte field_0[0x2c];
+	byte field_0[0x20];
+	s_collision_bsp2d_tree bsp2d;
+	byte field_28[4];
 	s_bsp_collision_surface *surfaces;
 	long edge_count;
 	s_collision_bsp_edge *edges;
 	long vertex_count;
 	s_collision_bsp_vertex *vertices;
 };
+
+CHECK_OFFSET(s_bsp_surface_geometry, bsp2d.nodes, 0x24);
 
 // Copies the positions of a surface's vertices, in order around it, and returns their number.
 // @retail 0x1ddda0
@@ -192,13 +196,19 @@ long collision_bsp_find_leaf_surface(s_bsp3d const *bsp, long leaf_index, point3
 	return NONE;
 }
 
-/* Each child occupies three bytes. Read from one byte before it and shift away the extra byte
-   to extend the child's sign. The child 0xffffff becomes NONE. */
+/* The back and front children are signed 24-bit indices. The child 0xffffff becomes NONE. */
 struct s_bsp_collision_node
 {
 	short plane_index;
 	byte children[6];
 };
+
+// The load starts one byte before the child so that the shift drops the extra byte and extends the sign.
+PRIVATE __forceinline long bsp3d_node_get_child(s_bsp_collision_node const *node, long side)
+{
+	return *(long const *)&node->children[side * 3 - 1] >> 8;
+}
+
 struct s_bsp_collision_tree
 {
 	long field_0;
@@ -241,17 +251,17 @@ bool __stdcall collision_bsp_trace_node(s_bsp_trace_context *context, long node_
 			bool far_side = distance_change > 0.0f;
 			bool near_side = !far_side;
 			real crossing_fraction = -(origin_distance / distance_change);
-			if (collision_bsp_trace_node(context, *(long const *)&node->children[near_side * 3 - 1] >> 8,
+			if (collision_bsp_trace_node(context, bsp3d_node_get_child(node, near_side),
 				start_fraction, crossing_fraction))
 				return true;
 			if (crossing_fraction >= context->hit_output->fraction)
 				return false;
 			context->crossing_plane_index = node->plane_index;
 			start_fraction = crossing_fraction;
-			node_index = *(long const *)&node->children[far_side * 3 - 1] >> 8;
+			node_index = bsp3d_node_get_child(node, far_side);
 		}
 		else
-			node_index = *(long const *)&node->children[starts_in_front * 3 - 1] >> 8;
+			node_index = bsp3d_node_get_child(node, starts_in_front);
 	}
 
 	// Classify the reached leaf and choose which side owns the crossed boundary surface, if any.
@@ -488,7 +498,7 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 	while (!(node_index & k_bsp2d_leaf_flag))
 	{
 		s_collision_bsp2d_node const *node =
-			&(*(s_collision_bsp2d_node const **)((byte const *)query->geometry + 0x24))[node_index & k_bsp2d_index_mask];
+			&query->geometry->bsp2d.nodes[node_index & k_bsp2d_index_mask];
 		real center_distance = node->normal_y * query->projected_center.y +
 			node->normal_x * *(real const volatile *)&query->projected_center.x - node->distance;
 		bool reaches_negative_side = center_distance <= query->radius;
@@ -555,8 +565,8 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 	{
 		// Prefetch both children and descend into whichever side or sides the sphere reaches.
 		s_bsp_collision_node const *node = &tree->nodes[node_index];
-		long back_child = *(long const *)&node->children[-1] >> 8;
-		long front_child = *(long const *)&node->children[2] >> 8;
+		long back_child = bsp3d_node_get_child(node, 0);
+		long front_child = bsp3d_node_get_child(node, 1);
 		if (!(back_child & k_bsp3d_leaf_flag))
 			_mm_prefetch((char const *)&tree->nodes[back_child], _MM_HINT_NTA);
 		else if (back_child != NONE)
@@ -585,7 +595,7 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 		}
 		else
 		{
-			collision_bsp_walk_sphere(query, *(long const *)&node->children[reaches_front * 3 - 1] >> 8);
+			collision_bsp_walk_sphere(query, bsp3d_node_get_child(node, reaches_front));
 			/* This test has no effect. Written this way to match the original's code. */
 			if (query->stop_at_first_leaf && query->hits->touched_leaves.count > 0)
 				return;

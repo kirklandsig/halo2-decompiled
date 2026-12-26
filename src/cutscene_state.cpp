@@ -272,7 +272,7 @@ bool cutscene_subtitles_are_wanted(void)
 			s_player_slot_view *slot = subtitle_slot_get(slot_index);
 			s_player_profile profile;
 
-			if (slot && (*(byte *)slot & _player_slot_flag_signed_in))
+			if (slot && (slot->flags & _player_slot_flag_signed_in))
 			{
 				profile = slot->profile;
 			}

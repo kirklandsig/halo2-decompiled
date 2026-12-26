@@ -503,6 +503,6 @@ void tag_function_get_color(s_tag_data const *function, real input, color3f *col
 	}
 	else
 	{
-		*color = *(color3f const *)&g_color_argb_white->red;
+		*color = g_color_argb_white->rgb;
 	}
 }

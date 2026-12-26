@@ -400,7 +400,7 @@ PRIVATE inline byte *polygon_tag(long index)
 	return g_tag_instances[index & 0xffff].bytes;
 }
 
-// Keep the force-inline declaration separate so the x87 conversion expands at both calls.
+// The separate force-inline declaration expands the x87 conversion at both calls to match the original's code.
 PRIVATE __forceinline long polygon_round(real repetitions);
 PRIVATE inline long polygon_round(real repetitions)
 {
@@ -466,7 +466,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 			((s_shader_pass_tag *)polygon_tag(pass_tag))->definition->variants[0].program))->entries;
 
 		// Only shaders with a texture input need scrolling coordinates.
-		long input_count = *(long *)&program->input_count;
+		long input_count = program->input_count;
 		long uv_register = NONE;
 		for (long i = 0; i < input_count; ++i)
 		{

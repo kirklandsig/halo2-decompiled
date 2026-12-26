@@ -31,7 +31,7 @@ bool object_or_parent_hidden(long object_index)
 		s_object_header_datum *header = object_query_header(object_index);
 		s_object_common_datum *object = header->object;
 		if ((header->flags & k_object_header_pending_deletion) ||
-			(*(byte *)&object->object_flags & (1 << _object_hidden_bit)))
+			(object->object_flags & (1 << _object_hidden_bit)))
 		{
 			return true;
 		}

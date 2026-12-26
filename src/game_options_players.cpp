@@ -10,7 +10,7 @@
 #include "player_datum.h"
 #include "player_lifecycle.h"
 
-// Pack occupied player slots together in pool order, including players who left.
+// Packs occupied player slots together in pool order, including players who left.
 // The next level's loadouts are matched to these entries by player key.
 // The pool of players is read again for each player to match the original's code.
 // @retail 0x152450
@@ -20,7 +20,7 @@ void game_options_store_players(s_game_options *options)
 	s_players_globals *source = (s_players_globals *)g_local_player_assignments;
 	options->machine_mask = source->machine_valid_mask;
 	memcpy(options->machines, source->machine_addresses, sizeof(options->machines));
-	options->local_machine_valid = *(byte const *)&source->local_machine_valid;
+	options->local_machine_valid = source->local_machine_valid;
 	options->local_machine = source->local_machine_address;
 	memset(options->players, 0, sizeof(options->players));
 

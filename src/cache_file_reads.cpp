@@ -211,8 +211,7 @@ void cache_files_open_slots(void)
 						map_valid = cache_file_read_map_header(
 							(char const *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_file_path), &header);
 						if (map_valid)
-							map_valid = *(long *)((byte *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_value)) ==
-								*(long *)((byte *)&header + offsetof(s_cache_header, map_value));
+							map_valid = ((s_cache_header const *)file->header)->map_value == header.map_value;
 						/* This is never true, because only the campaign shared map gets here. The test would compare the
 						   times of the maps that this map depends on with those that its header names. */
 						if (map_valid && index != _cache_file_slot_shared && index != _cache_file_slot_campaign_shared)

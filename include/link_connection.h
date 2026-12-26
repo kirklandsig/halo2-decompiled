@@ -155,12 +155,22 @@ struct s_connection_callback
 	bool is_established; /* Enables even clients without the packet flag. */
 };
 
-/* The display and the connection timers keep the two halves of a 64-bit vertical blank count. */
+/* A 64-bit vertical blank count. The connection timers keep it at a four-byte boundary. */
+#pragma pack(push, 4)
 struct s_connection_counter
 {
-	long low;
-	long high;
+	union
+	{
+		struct
+		{
+			long low;
+			long high;
+		};
+		__int64 value;
+	};
 };
+#pragma pack(pop)
+CHECK_SIZE(s_connection_counter, 8);
 
 /* Each connection event records network time in milliseconds and the last scheduled frame boundary. */
 struct s_connection_timer

@@ -507,7 +507,7 @@ bool ai_scene_try_start(long name, short command_script_index, long first_ai_ind
 				{
 					s_ai_order_trigger_reference *condition = &trigger->conditions[condition_index];
 					bool holds = ai_trigger_is_true(condition->unsigned_trigger_index, squad_index, squad_group_index);
-					if (*(byte *)&condition->flags & k_invert_condition_flag)
+					if (condition->flags & k_invert_condition_flag)
 						holds = !holds;
 					if (holds)
 					{
@@ -708,8 +708,9 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = tested_squad_index & 0xffff;
-			long script_result = hs_evaluate_expression_immediately(script->root_node_index);
-			is_met = *(bool *)&script_result;
+			script_value script_result;
+			script_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
+			is_met = script_result.boolean;
 		}
 		else
 			is_met = false;
@@ -719,8 +720,9 @@ bool ai_squad_condition_is_met(s_ai_trigger_condition *condition, long tested_sq
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = tested_squad_index & 0xffff;
-			long script_result = hs_evaluate_expression_immediately(script->root_node_index);
-			is_met = !*(bool *)&script_result;
+			script_value script_result;
+			script_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
+			is_met = !script_result.boolean;
 		}
 		else
 			is_met = false;
@@ -894,8 +896,9 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = (group_index & 0xffff) | k_squad_group_reference_flag;
-			long true_test_result = hs_evaluate_expression_immediately(script->root_node_index);
-			is_met = *(bool *)&true_test_result;
+			script_value true_test_result;
+			true_test_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
+			is_met = true_test_result.boolean;
 		}
 		else
 			is_met = false;
@@ -905,8 +908,9 @@ bool __stdcall ai_group_condition_is_met(s_ai_trigger_condition *condition, long
 		{
 			s_hs_script *script = &g_scenario->scripts[parameters->script_index];
 			g_ai_script_context_squad = (group_index & 0xffff) | k_squad_group_reference_flag;
-			long false_test_result = hs_evaluate_expression_immediately(script->root_node_index);
-			is_met = !*(bool *)&false_test_result;
+			script_value false_test_result;
+			false_test_result.long_integer = hs_evaluate_expression_immediately(script->root_node_index);
+			is_met = !false_test_result.boolean;
 		}
 		else
 			is_met = false;

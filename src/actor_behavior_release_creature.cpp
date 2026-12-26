@@ -71,7 +71,7 @@ bool __stdcall actor_behavior_release_creature_start(long actor_index, s_slot *s
 	return true;
 }
 
-// Keep walking forward while the release timer runs.
+// The actor walks forward while the release timer runs.
 // @retail 0x257010
 void __stdcall actor_behavior_release_creature_update_movement(long actor_index, s_slot *slot)
 {

@@ -67,7 +67,7 @@ long sound_gain_to_decibels(real gain)
 	return decibels_pin_bits(decibels);
 }
 
-// Keep the lower bound on the left of the first comparison for the original compiler.
+// The lower bound is on the left of the first comparison to match the original's code.
 #define PIN(value, lower, upper) ((lower) > (value) ? (lower) : ((value) > (upper) ? (upper) : (value)))
 
 // Both endpoints are in decibels. Only the decibel curve blends them directly, without clamping.

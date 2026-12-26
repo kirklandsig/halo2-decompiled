@@ -1286,7 +1286,9 @@ struct s_structure_bsp_tag
 	s_structure_instance_definition *instance_definitions;
 	long instance_count;
 	s_structure_geometry_instance *instances;
-	byte unknown148[0x204 - 0x148];
+	byte unknown148[0x1e4 - 0x148];
+	long collision_tree_code;  /* The search tree for the level's fixed collision body. */
+	byte unknown1e8[0x204 - 0x1e8];
 	long field_204;  /* Positive when the level supplies a surface tree. */
 	long surface_tree_handle;
 	byte unknown20c[0x214 - 0x20c];
@@ -1314,6 +1316,7 @@ CHECK_OFFSET(s_structure_bsp_tag, materials, 0xa8);
 CHECK_OFFSET(s_structure_bsp_tag, sky_clusters, 0xb0);
 CHECK_OFFSET(s_structure_bsp_tag, instance_definitions, 0x13c);
 CHECK_OFFSET(s_structure_bsp_tag, instances, 0x144);
+CHECK_OFFSET(s_structure_bsp_tag, collision_tree_code, 0x1e4);
 CHECK_OFFSET(s_structure_bsp_tag, water_plane_count, 0x214);
 CHECK_OFFSET(s_structure_bsp_tag, checksum, 8);
 

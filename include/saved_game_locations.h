@@ -20,7 +20,7 @@ void __fastcall saved_game_memory_dispose(void);
 /* Copies one s_saved_game_file_location into location. The cache lookup uses the device and slot, skips
    built-ins and ignores the generation. Without a cache, requires an exact retained profile index.
    Returns false without changing location on a miss. */
-bool __fastcall saved_game_file_get_location(long file_index, void *location);
+bool __fastcall saved_game_file_get_location(long file_index, s_saved_game_file_location *location);
 
 /* Returns true only for an update to the active cache. Updates to retained profiles return false. While locked,
    only a different thread updating the locked file can write. */

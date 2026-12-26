@@ -113,7 +113,7 @@ bool s_network_observer::build_packet(long connection_index,
 		long voice_needed;
 		bool has_voice = network_observer_channel_has_voice(channel_index, false, &voice_needed);
 		long now = time_now();
-		__int64 current_vblank = *(__int64 *)&g_main_time_last_frame_vblank_count;
+		__int64 current_vblank = g_main_time_last_frame_vblank_count.value;
 		long send_interval = NONE;
 		bool use_budget = (connection->callback || has_voice) && !host_keepalive;
 		bool channel_active = SEND_LIMITS(self, channel_index)->active;
@@ -187,7 +187,7 @@ bool s_network_observer::build_packet(long connection_index,
 			refresh_rate = k_default_video_refresh_rate;
 		if (elapsed_vblanks < 0)
 		{
-			counter->last_send_vblank_count = *(__int64 *)&g_main_time_last_frame_vblank_count;
+			counter->last_send_vblank_count = g_main_time_last_frame_vblank_count.value;
 			counter->last_send_time = now;
 			elapsed_vblanks = 0;
 		}

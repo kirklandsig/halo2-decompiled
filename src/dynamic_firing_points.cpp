@@ -387,7 +387,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			if (leaf_index == NONE)
 				goto done;
 			// Both cluster lookups read the leaf's cluster_index as an unsigned word before testing entry->cluster_index.
-			entry->cluster_index = *(word *)&g_loaded_level_section->leaves[leaf_index].cluster_index;
+			entry->cluster_index = (word)g_loaded_level_section->leaves[leaf_index].cluster_index;
 			if (entry->cluster_index == NONE)
 				goto done;
 			location_entry_activate(record->active, entry_index);
@@ -506,7 +506,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
 						(long *)&entry->point, &collision);
 
-					// Look up the cluster just above the hit, or above the end of the probe on a miss.
+					// The cluster probe starts just above the hit or, on a miss, just above the end of the ground probe.
 					point3f const &contact = collision.point;
 					vector3f const *up = g_real_math_up3d;
 					point.x = up->i * k_ring_cluster_probe_height + contact.x;
@@ -514,7 +514,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					point.z = up->k * k_ring_cluster_probe_height + contact.z;
 					long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &point);
 					if (leaf_index != NONE)
-						entry->cluster_index = *(word *)&g_loaded_level_section->leaves[leaf_index].cluster_index;
+						entry->cluster_index = (word)g_loaded_level_section->leaves[leaf_index].cluster_index;
 
 					// A missing leaf leaves cluster_index untouched. A fresh slot starts at zero,
 					// which passes this test. A previous rejection can have left NONE here.

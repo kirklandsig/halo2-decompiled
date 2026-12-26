@@ -16,10 +16,11 @@ inline float havok_point_bounds_min(float a, float b)
 // The first point must be readable even when the count is zero. Both corners keep a zero
 // in their fourth component.
 // @retail 0x2fe730
-void __cdecl havok_compute_strided_point_bounds(const void *points, long count, long stride, void *output)
+void __cdecl havok_compute_strided_point_bounds(
+	const void *points, long count, long stride, s_havok_point_array_bounds *output)
 {
 	float const *point = (float const *)points;
-	s_havok_point_array_bounds &out = *(s_havok_point_array_bounds *)output;
+	s_havok_point_array_bounds &out = *output;
 	out.lower.m128_f32[0] = point[0];
 	out.lower.m128_f32[1] = point[1];
 	out.lower.m128_f32[2] = point[2];

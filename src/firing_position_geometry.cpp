@@ -71,7 +71,7 @@ bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edg
 	return result;
 }
 
-// Snap the nearest point on the edge to a marked corner within reach.
+// Snaps the nearest point on the edge to a marked corner within reach.
 // The optional direction is in world space. The point and normal stay in the edge's coordinates.
 // @retail 0x29d7b0
 bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *pathfinding,

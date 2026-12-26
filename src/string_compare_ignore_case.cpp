@@ -6,7 +6,7 @@
 #include "string_compare_ignore_case.h"
 
 // Returns -1, 0 or 1 according as first sorts before, equals or follows second, ignoring case.
-// Only second advances. The fixed offset locates the corresponding character of first.
+// The first string is read at a fixed offset from the second to match the original's code.
 // @retail 0x11c920
 int string_compare_ignore_case(char const *first, char const *second)
 {

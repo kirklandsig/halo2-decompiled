@@ -36,10 +36,10 @@ static inline real normalize2d(vector2f *axis)
 // @retail 0xde080
 void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *up, vector2f *forward2d, vector2f *left2d)
 {
-	*forward2d = *(vector2f const *)forward;
+	forward2d->xy = forward->xy;
 	if (normalize2d(forward2d) == 0.0f)
 	{
-		*forward2d = *(vector2f const *)up;
+		forward2d->xy = up->xy;
 		if (forward->k > 0.0f)
 		{
 			forward2d->i = -forward2d->i;

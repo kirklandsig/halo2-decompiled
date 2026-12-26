@@ -3,6 +3,7 @@
 // Each shape kind supplies its own estimate of the distance from the origin to its outer edge.
 
 #include "havok_shape_extents.h"
+#include "havok_swept_shape.h"
 #include "character_physics_walking.h"
 
 struct s_extent_bounds
@@ -119,7 +120,7 @@ real __stdcall havok_shape_accumulate_extents(c_extent_shape *shape, real radius
 			result = havok_shape_accumulate_extents(data->shape_parameter.nested, radius, &local, minimum, maximum);
 		else if (shape->shape_kind() == 23)
 		{
-			c_extent_shape *child = *(c_extent_shape **)((byte *)shape + 0x30);
+			c_extent_shape *child = (c_extent_shape *)((c_havok_swept_shape *)shape)->child;
 			result = havok_shape_accumulate_extents(child, radius, &local, minimum, maximum);
 		}
 		else

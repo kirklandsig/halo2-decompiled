@@ -38,11 +38,11 @@ struct s_ai_projectile_event_search
 
 CHECK_SIZE(s_ai_projectile_event_search, 0x34);
 
-// Store audible impacts and explosions in one history.
+// Audible impacts and explosions share one history.
 // Repeats of the same kind less than one unit away are averaged through the first second. Later repeats
 // replace the position and dispatch again. The original sound type and four-second expiry stay fixed.
 // @retail 0x1ca690
-void __stdcall ai_report_projectile_event(long projectile_index, void const *event_position,
+void __stdcall ai_report_projectile_event(long projectile_index, point3f const *event_position,
 	short event_kind, short noise_type, long unused)
 {
 	s_ai_projectile_event_search search;
@@ -72,8 +72,8 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 			search.can_notify = true;
 			search.reusable_slot_index = NONE;
 
-			// Stop at the first live match. Expired entries at the head leave the ring.
-			// Remember the last expired slot encountered elsewhere for reuse.
+			// The search stops at the first live match. Expired entries at the head leave the ring.
+			// The last expired slot found elsewhere is available for reuse.
 			search.slot_index = g_ai_shared_state->projectile_history.head_index;
 			for (; search.slot_index != g_ai_shared_state->projectile_history.tail_index;
 				search.slot_index = (search.slot_index + 1) & (long)k_projectile_event_wrap_mask)
@@ -81,7 +81,7 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 				search.is_nearby_match = false;
 				if ((short)event_kind == g_ai_shared_state->projectile_history.events[search.slot_index].stimulus_kind &&
 					distance_sq3f(&g_ai_shared_state->projectile_history.events[search.slot_index].position,
-						(point3f const *)event_position) < k_projectile_event_match_distance_squared)
+						event_position) < k_projectile_event_match_distance_squared)
 					search.is_nearby_match = true;
 				if (g_ai_shared_state->projectile_history.events[search.slot_index].creation_time <= search.expiration_cutoff_time)
 				{
@@ -99,7 +99,7 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 					search.can_notify = search.selected_entry->creation_time < search.alert_cutoff_time;
 					if (search.selected_entry->creation_time < search.averaging_cutoff_time)
 					{
-						search.selected_entry->position = *(point3f const *)event_position;
+						search.selected_entry->position = *event_position;
 						do
 						{
 						}
@@ -110,17 +110,17 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 						search.new_position_weight = 1.0f / search.selected_entry->sample_count;
 						search.old_position_weight = 1.0f - search.new_position_weight;
 						search.selected_entry->position.x = search.old_position_weight * search.selected_entry->position.x +
-							search.new_position_weight * ((point3f const *)event_position)->x;
+							search.new_position_weight * event_position->x;
 						search.selected_entry->position.y = search.old_position_weight * search.selected_entry->position.y +
-							search.new_position_weight * ((point3f const *)event_position)->y;
+							search.new_position_weight * event_position->y;
 						search.selected_entry->position.z = search.old_position_weight * search.selected_entry->position.z +
-							search.new_position_weight * ((point3f const *)event_position)->z;
+							search.new_position_weight * event_position->z;
 					}
 					break;
 				}
 			}
 
-			// Append only when there is no hole. A full ring drops its oldest event.
+			// A new event fills a hole or goes at the tail. A full ring drops its oldest event.
 			if (!search.selected_entry)
 			{
 				if (search.reusable_slot_index == NONE)
@@ -138,7 +138,7 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 				search.selected_entry->stimulus_kind = (short)event_kind;
 				search.selected_entry->sound_type = (short)noise_type;
 				search.selected_entry->sample_count = 1;
-				search.selected_entry->position = *(point3f const *)event_position;
+				search.selected_entry->position = *event_position;
 				search.selected_entry->creation_time = search.current_time;
 			}
 

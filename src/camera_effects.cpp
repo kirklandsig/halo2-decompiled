@@ -370,16 +370,16 @@ void screen_fade_evaluate(long local_index, s_screen_fade_result *result)
 		{
 			if (g_scenario->flags & k_scenario_starts_white_flag)
 			{
-				*(point3f *)&result->color.rgb = *g_color_rgb_white;
+				result->color.rgb.xyz = *g_color_rgb_white;
 			}
 			else
 			{
-				*(point3f *)&result->color.rgb = *g_color_rgb_black;
+				result->color.rgb.xyz = *g_color_rgb_black;
 			}
 		}
 		else
 		{
-			*(point3f *)&result->color.rgb = g_screen_fade_color;
+			result->color.rgb.xyz = g_screen_fade_color;
 		}
 		result->color.alpha = 1.0f;
 		if (camera_effects->duration > 0)
@@ -894,8 +894,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 				real duration = kick->duration;
 				real age = duration - (real)slot->kick_ticks;
 				real priority = slot->kick_priority;
-				word curve_type = *(word *)&kick->fade_curve;
-				real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
+				short curve_type = kick->fade_curve;
+				real curve_val = curve_evaluate_transition(1.0f - age / duration, curve_type);
 				amount = curve_val * priority;
 			}
 			transform4x3f transform;
@@ -927,8 +927,8 @@ void __stdcall camera_effects_apply_motion(long local_index, transform4x3f *matr
 				real duration = slot->shake.duration;
 				real age = duration - (real)slot->shake_ticks * time->seconds_per_tick;
 				real priority = slot->shake_priority;
-				word curve_type = *(word *)&slot->shake.fade_curve;
-				real curve_val = curve_evaluate_transition(1.0f - age / duration, (short)curve_type);
+				short curve_type = slot->shake.fade_curve;
+				real curve_val = curve_evaluate_transition(1.0f - age / duration, curve_type);
 				amount = curve_val * priority;
 			}
 			real elapsed_periods =

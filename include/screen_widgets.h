@@ -1127,7 +1127,8 @@ struct s_bitmap_block
 	real frames_per_second;
 	short progress_right; /* Right edge of a full bar in pixels. */
 	short progress_bottom; /* Bottom edge in widget coordinates. */
-	byte role_string_id[0x38 - 0x2c]; /* The first dword selects the image role in a group. */
+	long role; /* e_widget_role in a widget group. */
+	byte unknown30[0x38 - 0x30];
 };
 CHECK_SIZE(s_bitmap_block, 0x38);
 CHECK_OFFSET(s_bitmap_block, draw_mode, 8);
@@ -1136,6 +1137,7 @@ CHECK_OFFSET(s_bitmap_block, scroll_speed_y, 0x14);
 CHECK_OFFSET(s_bitmap_block, tag_index, 0x1c);
 CHECK_OFFSET(s_bitmap_block, frames_per_second, 0x24);
 CHECK_OFFSET(s_bitmap_block, progress_right, 0x28);
+CHECK_OFFSET(s_bitmap_block, role, 0x2c);
 
 struct s_bitmap_element;
 

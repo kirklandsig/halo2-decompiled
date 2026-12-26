@@ -6,6 +6,7 @@
 #include "object_tag_definitions.h"
 #include "path_sector_traces.h"
 #include "vector_products.h"
+#include "vector_magnitudes.h"
 #include "actor_dive_direction.h"
 #include "actor_behavior_formation.h"
 #include "view_projection_and_weather.h"
@@ -79,9 +80,9 @@ bool __stdcall actor_choose_dive_side(long actor_index, short *side, real *dista
 			dive_heading.y = actor->hazard_position.y - actor->position.y;
 			if (normalize2d(&dive_heading) == 0.0f)
 			{
-				dive_heading = *(point2f const *)&actor->forward;
+				dive_heading = actor->forward.xy;
 				if (normalize2d(&dive_heading) == 0.0f)
-					dive_heading = *(point2f const *)g_real_math_unit_i2d;
+					dive_heading = g_real_math_unit_i2d->xy;
 			}
 		}
 

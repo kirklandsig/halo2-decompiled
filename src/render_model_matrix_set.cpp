@@ -91,7 +91,7 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 				byte *node_map = geometry->nodes;
 				matrix_set->region_matrix_ranges[region_index][_region_first_matrix] = (short)matrix_count;
 				// The range takes just the low word of the tag count.
-				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = *(short *)&geometry->node_count;
+				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = (short)geometry->node_count;
 				for (long map_index = 0; map_index < geometry->node_count; map_index++)
 					matrix_set->transforms[matrix_count++] = matrices[node_map[map_index]];
 			}

@@ -142,7 +142,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 						(s_squad_starting_location const *)&placement, false);
 					if (spawned_actor_index != NONE)
 					{
-						// Keep the signed stride here for the original compiler.
+						// The stride is signed to match the original's code.
 						s_actor_view *spawned_actor = (s_actor_view *)(g_actors->data +
 							(spawned_actor_index & 0xffff) * (long)sizeof(s_actor_view));
 						if (actor->squad_index == NONE)
@@ -165,6 +165,7 @@ short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slo
 
 		// Even if spawning fails, the original unit or its swarm is marked to die without a reaction.
 		actor = actor_get(actor_index);
+		// Read as a byte to match the original's code.
 		if (*(byte *)&actor->is_swarm)
 		{
 			long swarm_index = actor->swarm_index;

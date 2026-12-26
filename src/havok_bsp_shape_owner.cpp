@@ -24,7 +24,7 @@ inline c_havok_level_tree_shape::c_havok_level_tree_shape(c_havok_reference_coun
 	++collection->reference_count;
 }
 
-// The structure BSP's tag holds the level collision tree pointer at +0x1e4.
+// Pairs the level's surface collection with the collision tree from the structure BSP.
 // g_havok_bsp_shape_owner points to the new shape without taking another reference.
 // @retail 0x1c3b20
 c_havok_level_tree_shape *havok_bsp_create_shape_owner(c_havok_reference_counted *collection)
@@ -33,7 +33,7 @@ c_havok_level_tree_shape *havok_bsp_create_shape_owner(c_havok_reference_counted
 		sizeof(c_havok_level_tree_shape), k_havok_shape_memory_tag);
 	((c_havok_tree_shape *)block)->size_and_flags = sizeof(c_havok_level_tree_shape);
 	c_havok_level_tree_shape *owner = new (block) c_havok_level_tree_shape(
-		collection, *(long *)((byte *)g_loaded_level_section + 0x1e4));
+		collection, g_loaded_level_section->collision_tree_code);
 	g_havok_bsp_shape_owner = owner;
 	return owner;
 }

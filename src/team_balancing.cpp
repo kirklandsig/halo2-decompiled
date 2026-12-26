@@ -541,7 +541,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 		parties[party_index].add_player(&player);
 	}
 
-	// Build the pool in aligned storage. A flagged party can swap only with another flagged party.
+	// The pool is built in aligned storage. A flagged party can swap only with another flagged party.
 	long pool_storage[sizeof(s_balance_team) / sizeof(long)];
 	s_balance_team &pool = *(s_balance_team *)pool_storage;
 	balance_team_construct(&pool);
@@ -562,7 +562,7 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 	bool result = false;
 	if (balance_teams_greedy(&problem, team_count, &pool, maximum_team_size))
 	{
-		// Keep the initial assignment unless a swap improves it.
+		// The initial assignment stands unless a swap improves it.
 		long optimizer_storage[sizeof(s_balance_optimizer) / sizeof(long)];
 		s_balance_optimizer &optimizer = *(s_balance_optimizer *)optimizer_storage;
 		new (optimizer_storage) s_balance_optimizer;

@@ -38,14 +38,14 @@ bool game_engine_is_team_game()
 	return result;
 }
 
-// Read the same team bit as game_engine_is_team_game.
+// Reads the same team bit as game_engine_is_team_game.
 // The volatile copy forces the compiler to store the team setting on the stack to match the original's code.
 PRIVATE __forceinline byte standings_use_teams()
 {
 	byte result = 0;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		result = *(byte *)&g_current_game->rule_flags & k_variant_teams_flag;
+		result = g_current_game->rule_flags & k_variant_teams_flag;
 		volatile byte observed_teams = result;
 	}
 	return result;

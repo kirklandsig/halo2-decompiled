@@ -59,7 +59,7 @@ bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 
 	if (event_type == _nonhostile_squad_event_77 || event_type == _nonhostile_squad_event_78)
 	{
-		short team = *(char *)&squad->team;
+		short team = squad->team;
 
 		if (team == NONE || team_is_enemy(team, k_ai_player_team))
 			eligible = false;

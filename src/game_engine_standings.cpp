@@ -7,6 +7,7 @@
 #include "array_sort.h"
 #include "game_loop.h"
 #include "player_datum.h"
+#include "record_pool_slot.h"
 #include "game_variant_validation.h"
 #include "globals.h"
 #include "game_engine_events.h"
@@ -64,7 +65,7 @@ PRIVATE inline bool score_has_teams(void)
 {
 	bool result = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		result = *(byte *)&g_current_game->rule_flags & k_variant_teams_flag;
+		result = g_current_game->rule_flags & k_variant_teams_flag;
 	return result;
 }
 
@@ -373,10 +374,10 @@ PRIVATE __forceinline byte *score_next_entry(s_record_pool *pool, long *cursor, 
 	long slot = data_next_absolute_index_inlined(pool, *cursor + 1);
 	if (slot == NONE)
 		return NULL;
-	byte *entry = pool->data + pool->size * slot;
+	s_record_pool_slot *entry = RECORD_POOL_SLOT_AT(pool, slot);
 	*cursor = slot;
-	*player_index = (*(short *)entry << 16) | slot;
-	return entry;
+	*player_index = (entry->salt << 16) | slot;
+	return (byte *)entry;
 }
 
 // Returns the rank of a player among all: twice the number of players ahead, plus 1 for a tie. Players on the

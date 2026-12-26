@@ -1065,7 +1065,8 @@ void new_hud_layout_draw(long layout_index, long user_index, byte const *status_
 			{
 				real input_values[k_hud_widget_input_count];
 				new_hud_widget_get_inputs(user_index, widget->input_selectors, input_values, status_data, weapon);
-				new_hud_draw_bitmap_widget(user_index, status_data, (byte const *)widget, input_values);
+				new_hud_draw_bitmap_widget(user_index, (s_hud_player_status const *)status_data, widget,
+					(color4f const *)input_values);
 			}
 			widget_offset += sizeof(s_new_hud_bitmap_widget);
 		}

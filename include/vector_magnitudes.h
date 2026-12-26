@@ -16,6 +16,7 @@ union vector2f
 		real i;
 		real j;
 	};
+	point2f xy; /* Both components as a point. */
 };
 
 inline real magnitude2d(vector2f const *vector)

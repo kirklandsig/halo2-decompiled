@@ -167,7 +167,7 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
 			(actor->squad_index & 0xffff) * sizeof(s_squad_datum));
-		blocked = (bool)(((dword)*(char *)&squad->flags_low >> (long)k_squad_deaf_bit) & 1);
+		blocked = (bool)(((dword)squad->signed_flags_low >> (long)k_squad_deaf_bit) & 1);
 	}
 	if (actor->is_awake && !blocked && actor->bsp_index == g_scenario_loaded_structure)
 	{

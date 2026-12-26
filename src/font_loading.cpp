@@ -449,7 +449,8 @@ void font_header_load(long file_index, char const *name, bool wait)
 	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_async_task task;
 
-	// Keep the pending store ahead of task setup in the original build. A failed open clears it, while a successful read leaves it set.
+	// The pending flag is set before task setup to match the original's code.
+	// A failed open clears it. Reading the header leaves it set.
 	*(volatile bool *)&entry->pending = true;
 	memset(&task, 0, sizeof(task));
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));

@@ -50,7 +50,7 @@ void simulation_object_state_take_over(c_object_type_definition const *definitio
 	// A null pointer leaves that part of the motion out of the correction.
 	if ((mask & k_object_position_flag) || (mask & k_orientation_or_velocity_mask))
 	{
-		// Keep byte addressing here to preserve the order of the object loads.
+		// Byte addressing preserves the order of the object loads to match the original's code.
 		byte *header = g_object_headers->data + (object_index & 0xffff) * (long)sizeof(s_object_header_datum);
 		byte *object = *(byte **)(header + (long)offsetof(s_object_header_datum, object));
 		if (((s_object_common_datum *)object)->parent_index == NONE)

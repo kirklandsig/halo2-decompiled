@@ -128,7 +128,7 @@ long path_collect_placed_objects(s_path_object_counts *counts, long *objects, lo
 	}
 
 	// The slot numbers and the BSP instance count use only the low short.
-	short instance_count = *(short *)&g_loaded_level_section->instance_count;
+	short instance_count = (short)g_loaded_level_section->instance_count;
 	for (short instance_index = 0; instance_index < instance_count; instance_index++)
 	{
 		short slot = (short)(path_count_placed_objects(counts) + instance_index);

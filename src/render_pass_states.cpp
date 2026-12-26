@@ -124,11 +124,11 @@ void shadow_map_fit_window(real const *window, real const *bounds)
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = 512.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window] = scale_x;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 1] = scale_y;
-	(*(dword *)&g_render_targets[_render_target_shadow_map].elements[0][4]) =
-		(*(dword *)&g_render_targets[_render_target_shadow_map].sub_header[4]) =
-		(*(byte *)&g_render_targets[_render_target_shadow_map].is_linear) ? k_shadow_map_packed_size : 0;
-	(*(dword *)&g_render_targets[_render_target_shadow_map].height) =
-		(*(dword *)&g_render_targets[_render_target_shadow_map].width) = k_shadow_map_size;
+	g_render_targets[_render_target_shadow_map].elements[0][4] =
+		g_render_targets[_render_target_shadow_map].sub_header[4] =
+		g_render_targets[_render_target_shadow_map].is_linear ? k_shadow_map_packed_size : 0;
+	g_render_targets[_render_target_shadow_map].height =
+		g_render_targets[_render_target_shadow_map].width = k_shadow_map_size;
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 2] = k_maximum_depth;
 	g_shadow_map_vertex_constants[k_shadow_row_map_size + 3] = 1.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 2] = scale_x * left * -512.0f;

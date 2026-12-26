@@ -142,13 +142,13 @@ bool input_is_using_flight_controls(long controller_index)
 			if (seat_index != NONE)
 			{
 				s_object_common_datum *parent = input_object_get(parent_index);
-				byte *definition = g_tag_instances[parent->definition_index & 0xffff].bytes;
-				short type = *(short *)(definition + offsetof(s_vehicle_tag_definition, type));
+				s_vehicle_tag_definition const *definition =
+					(s_vehicle_tag_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
+				short type = definition->type;
 
 				if (type == _vehicle_kind_hover || type == _vehicle_flight)
 				{
-					s_unit_seat_definition *seats =
-						*(s_unit_seat_definition **)(definition + offsetof(s_unit_definition, unit.seats.address));
+					s_unit_seat_definition const *seats = (s_unit_seat_definition const *)definition->unit.seats.address;
 
 					if (TEST_FIELD_BIT(seats[seat_index].flags.can_steer))
 					{

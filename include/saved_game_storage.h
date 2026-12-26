@@ -138,7 +138,7 @@ CHECK_OFFSET(s_saved_game_storage_cache, copy_buffer, 0x4bf00);
 struct s_saved_game_cached_profile
 {
 	void *file_index;  /* packed file index stored here as a pointer */
-	byte location[sizeof(s_saved_game_file_location)];  /* directory saved when the cache is released */
+	s_saved_game_file_location location;  /* directory saved when the cache is released */
 };
 
 /* Storage keeps one entry per signed-in profile. Removing one moves the last entry into its place. */

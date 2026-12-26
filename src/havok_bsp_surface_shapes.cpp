@@ -282,7 +282,7 @@ void c_vertex_shape::get_bounds(const void *matrix, real expansion, void *output
 	c_transformed_point points[8];
 	for (long i = 0; i < vertex_count; i++)
 		points[i].transform(matrix, &vertices()[i]);
-	havok_compute_strided_point_bounds(points, vertex_count, sizeof(c_transformed_point), output);
+	havok_compute_strided_point_bounds(points, vertex_count, sizeof(c_transformed_point), (s_havok_point_array_bounds *)output);
 }
 
 // This unsupported query stops at a breakpoint.

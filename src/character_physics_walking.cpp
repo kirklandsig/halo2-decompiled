@@ -108,7 +108,7 @@ extern short g_surface_material_none;
 void character_physics_reset_walker(s_shape_state *state)
 {
 	*(volatile long *)&state->last_input_tick = NONE;
-	state->platform_velocity = *(point3f *)g_real_math_zero_vector3d;
+	state->platform_velocity = g_real_math_zero_vector3d->xyz;
 	state->walk_ticks = 0;
 	state->normal = *g_real_math_up3d;
 	*(volatile short *)&state->material = g_surface_material_none;
@@ -648,8 +648,8 @@ void character_physics_compute_walking_velocity(s_shape_state *history, vector3f
 			limited = delta;
 		if (!limited_step || can_follow_surfaces)
 			is_slipping = false;
-		/* Press the character against the ground unless an external force or script disables adhesion. */
-		if (!*(byte const *)&state->has_external_force && g_physics_globals->ground_adhesion_resume_time - g_game_time_globals->game_time <= 0)
+		/* Ground adhesion presses the character down unless an external force or script disables it. */
+		if (!state->has_external_force && g_physics_globals->ground_adhesion_resume_time - g_game_time_globals->game_time <= 0)
 		{
 			limited.i -= state->support_normal.i * k_ground_adhesion_speed;
 			limited.j -= state->support_normal.j * k_ground_adhesion_speed;
@@ -1036,7 +1036,8 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         long selected = NONE;
         long most_upright_contact_index = NONE;
         history->landing_speed = 0.0f;
-        bool can_follow_surfaces = ((**(dword **)request >> k_character_physics_follows_surfaces_bit) & 1) != 0;
+        bool can_follow_surfaces = ((((s_biped_physics_input const *)request)->settings->flags >>
+            k_character_physics_follows_surfaces_bit) & 1) != 0;
         bool best_supported = false;
         bool best_flag = false;
         real selected_normal_z = -k_real_max;
@@ -1132,14 +1133,14 @@ void character_physics_update_ground_contact(byte const *request, s_shape_state 
         result->flags &= ~k_contact_airborne;
     if (test->settled_carrier_index == NONE)
     {
-        *(vector3f *)history = *g_real_math_zero_vector3d;
+        history->platform_velocity = g_real_math_zero_vector3d->xyz;
         if (!(result->low_flags & k_contact_airborne) && result->contact_index != NONE)
         {
             s_havok_component_contact *contact = &component->contacts.data[result->contact_index];
             if (contact->object_index_b == test->carrier_object_index && test->settled_carrier_index == NONE)
             {
                 result->object_index = test->carrier_object_index;
-                *(vector3f *)history = *g_real_math_zero_vector3d;
+                history->platform_velocity = g_real_math_zero_vector3d->xyz;
             }
         }
     }

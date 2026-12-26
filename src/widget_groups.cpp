@@ -303,7 +303,7 @@ void widget_group_apply_item(s_widget_item *item, c_ui_widget *widget)
 			case _ui_widget_image:
 				if (widget->definition_index != NONE)
 				{
-					long role = *(long *)definition->bitmaps[widget->definition_index].role_string_id;
+					long role = definition->bitmaps[widget->definition_index].role;
 					switch (role)
 					{
 					case _widget_role_color_icon:

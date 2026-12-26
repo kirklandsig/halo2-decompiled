@@ -79,12 +79,12 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 			vector3f_scale(current_facing, k_forward_flight_lookahead, path_offset);
 		}
 
-		// Keep the original planar course for speed control while steering around obstacles.
+		// Speed control uses the original planar course even when steering around obstacles.
 		actor_update_path_location(actor_index);
 		vector2f planar_direction = *(vector2f const *)path_offset;
-		real planar_distance = planar_normalize((point2f *)&planar_direction);
+		real planar_distance = planar_normalize(&planar_direction.xy);
 		vector2f planar_forward = *(vector2f const *)current_facing;
-		planar_normalize((point2f *)&planar_forward);
+		planar_normalize(&planar_forward.xy);
 		facing = *path_offset;
 		real speed_limit = 1.0f;
 		real turn_urgency;
@@ -127,7 +127,7 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 		real speed_scale = settings->maximum_throttle;
 		/* The speed calculation uses the horizontal heading after avoidance but before the turn limit. */
 		vector2f planar_heading = *(vector2f const *)&desired_direction;
-		planar_normalize((point2f *)&planar_heading);
+		planar_normalize(&planar_heading.xy);
 		speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
 			&planar_direction, &planar_heading, &planar_forward, NULL, distance, false);
 		*is_blocked_out = false;

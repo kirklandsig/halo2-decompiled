@@ -146,7 +146,7 @@ bool cache_file_header_read(long slot_index)
 	// The asynchronous reader updates the byte count and completion flag.
 	bool volatile done = false;
 	dword volatile bytes_read = 0;
-	// Keep the failure result in its own stack slot for the original compiler.
+	// The failure result has its own stack slot to match the original's code.
 	bool volatile failure_result = false;
 	char path[k_file_path_capacity];
 
