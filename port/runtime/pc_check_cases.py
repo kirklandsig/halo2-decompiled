@@ -66,6 +66,10 @@ LOG_START = "port runtime: this game's settings: HALO2_PORT_GRAPHICS=vulkan\n"
 LOG_CARD = "graphics: Vulkan backend on (a card of @USER@), depth buffer: 24-bit depth and 8-bit stencil\n"
 # a line of the player's for the one of the stand-in's pads that the game has no list for
 PAD_MAP = "03000000341200007956000000000000,Pad,a:b1,b:b2,platform:Windows,"
+# one for its PlayStation pad, which the game reads without a line too
+PAD_MAP_PLAYSTATION = "030000004c050000e60c000000000000,Pad,a:b1,b:b2,platform:Windows,"
+# and one for the right half of a gamepad in two
+PAD_MAP_HALF = "030000007e0500000720000000000000,Pad,a:b1,b:b2,platform:Windows,"
 LOG_KEYS = "port window: map: \"lefttriger:f\" is left out: the part before the colon is no button of the gamepad.\n"
 LOG_KEYS_FILE = "port window: map: the file C:\\Users\\@USER@\\keys.txt cannot be read, so its keys do not count.\n"
 LOG_FAULT = "port windows: crash: exception 0xc0000005 at 0x00401000 in C:\\Users\\@USER@\n"
@@ -275,6 +279,8 @@ CASES = [
      ["passed:This PC has the address that PORT_ONLINE_ADDRESS in settings.txt names", "spared:16, 21, 22"], []),
     ("the address that every PC has for itself alone", {"file": "PORT_ONLINE_ADDRESS = 127.0.0.1\r\n"},
      ["This PC does not have the address that PORT_ONLINE_ADDRESS in settings.txt names"], []),
+    ("the address that stands for none", {"PORT_ONLINE_ADDRESS": "0.0.0.0"},
+     ["This PC does not have the address that PORT_ONLINE_ADDRESS in settings.txt names"], []),
     ("system link switched off in the settings file", {"file": "PORT_ONLINE_ADDRESS = off\r\n"},
      ["to know:System link is switched off"], []),
     ("no sockets", {"PORT_PC_CHECK_NETWORK": "refused"}, ["Windows gives the game no network"], ["ports", "packets", "free"]),
@@ -323,6 +329,12 @@ CASES = [
      ["to know:A PlayStation gamepad is plugged in too. It may be the same one as the Xbox pad"], []),
     ("a PlayStation gamepad and one the library does not know", {"PORT_PC_CHECK_PC": "pad-none pad-other pad-playstation"},
      ["passed:PlayStation gamepads found: 1.", "to know:Windows also has 1 gamepad or joystick"], ["pad"]),
+    ("a PlayStation gamepad that the player has a list for", {
+        "PORT_PC_CHECK_PC": "pad-none pad-playstation", "HALO2_PORT_GAMEPAD_MAP": PAD_MAP_PLAYSTATION},
+     ["passed:Windows has a gamepad that its gamepad library does not know (054c:0ce6), and the game has a list of its buttons"], ["pad"]),
+    ("half a gamepad that the player has a list for", {
+        "PORT_PC_CHECK_PC": "pad-none pad-right-half", "HALO2_PORT_GAMEPAD_MAP": PAD_MAP_HALF},
+     ["passed:Windows has a gamepad that its gamepad library does not know (057e:2007), and the game has a list of its buttons"], ["pad"]),
     ("a Switch Pro Controller", {"PORT_PC_CHECK_PC": "pad-none pad-switch"},
      ["passed:Switch Pro Controllers found: 1. The game reads them and drives their motors."], ["pad"]),
     ("a Switch Pro Controller and a PlayStation gamepad beside an Xbox pad", {"PORT_PC_CHECK_PC": "pad-switch pad-playstation"},

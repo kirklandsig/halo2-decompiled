@@ -1,8 +1,8 @@
 /* port/runtime/windows/new_process.h: what the system is given and gives back
    when one of the port's Windows programs starts a program: the game when it
    starts itself again (places_windows.c) or for a player (launch_windows.c),
-   and the check of the PC (pc_check.c). The structures are 32-bit Windows's
-   STARTUPINFOW and PROCESS_INFORMATION. */
+   and the check of the PC (pc_check.c, pc_check_pc.c). The structures are
+   32-bit Windows's STARTUPINFOW and PROCESS_INFORMATION. */
 #ifndef PORT_NEW_PROCESS_H
 #define PORT_NEW_PROCESS_H
 

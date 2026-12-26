@@ -1,4 +1,8 @@
-/* The game's driver startup, impulse writer, codecs, frame pump and shutdown. */
+/* The game's own sound driver on the device: its start-up, the impulse it
+   writes and plays, its streams with their packets from the cache and from the
+   music's codec, its work once a frame, and its end. With a word on the command
+   line it also prints which frames of the recording have what
+   (test_reference.py). */
 #include "checks.h"
 #include "../compat/symbol_names.h"
 #include "pool_storage.h"

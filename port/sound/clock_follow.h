@@ -19,14 +19,14 @@ struct clock_follow {
     double queued, held;    /* this window's levels, added up */
     unsigned long samples;  /* how many */
     unsigned long frames;   /* the frames handed on in this window */
-    int strikes;            /* windows running beyond the start: + the level grew, - it fell */
-    int active;
+    int strikes;            /* windows in a row far from the level to keep: + above it, - below it */
+    int active;             /* the sound follows the card's clock now */
     double rate;            /* frames left out (+) or repeated (-) for each frame handed on */
     double owed;            /* left out (+) or repeated (-) still to come */
-    struct follow_parts past[2]; /* the last two windows, the older first */
+    struct follow_parts past[2]; /* the last windows, the newest last */
     int known;              /* how many of them there are */
-    int moved;              /* the device's own delay changed: the next window says to what */
-    double before;          /* the host's part before that */
+    int moved;              /* the device's own delay jumped: the next window says to what */
+    double before;          /* the host's part before the jump */
 };
 
 /* The level is another from here on: the first window finds it anew. */

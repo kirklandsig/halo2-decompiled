@@ -28,6 +28,7 @@ ENTRY(IDirectSoundBuffer_Release, 4);
 ENTRY(IDirectSound_Release, 4);
 
 enum { rate = sound_output_rate, step_ms = 10, most_ms = 6000, click_ms = 1000, returns = 4,
+       first_return = 15, first_positional = 6, /* bins */
        room_effect = 9, early_frames = 336, late_frames = 528, level = 4096, rumble_hz = 35 };
 
 static int16_t sound[most_ms * (rate / 1000)];
@@ -62,9 +63,9 @@ static int room_on(int early, int late, unsigned decay_ms)
 
 static LPDIRECTSOUNDBUFFER room_return(unsigned number)
 {
-    DSMIXBINVOLUMEPAIR pair = {6 + number, 0};
+    DSMIXBINVOLUMEPAIR pair = {first_positional + number, 0};
     DSMIXBINS bins = {1, &pair};
-    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_FXIN2, 0, NULL, &bins, 15 + number};
+    DSBUFFERDESC desc = {sizeof(DSBUFFERDESC), DSBCAPS_FXIN2, 0, NULL, &bins, first_return + number};
     LPDIRECTSOUNDBUFFER b = NULL;
     DirectSoundCreateBuffer(&desc, &b);
     if (b)

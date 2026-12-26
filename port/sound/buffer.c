@@ -2,11 +2,29 @@
 #include "state.h"
 #include <stdlib.h>
 
+/* The one flag of a play that the game sets: from the end back to the start. */
+enum { play_looping = 1 };
+
+/* Other sounds play into it, so it has no samples and no end of its own. */
 static int is_mix_input(LPDIRECTSOUNDBUFFER b)
 {
     return (b->flags & (DSBCAPS_MIXIN | DSBCAPS_FXIN | DSBCAPS_FXIN2)) != 0;
 }
 
+/* What plays next is a new sound: its filters start clear, and it has its own
+   place among the speakers from its first frame, with no glide from the last
+   sound's (routing.c). */
+static inline __attribute__((always_inline)) void forget_last_sound(LPDIRECTSOUNDBUFFER b)
+{
+    b->source_tail = 0;
+    memset(&b->filter, 0, sizeof(b->filter));
+    memset(b->bands, 0, sizeof(b->bands));
+    b->glide.known = 0;
+}
+
+/* The buffer's own samples for the next FRAMES. With MIX NULL nobody hears
+   them, and only the time passes. A sound that has ended goes on as long as its
+   filters ring (source_tail). */
 void sound_buffer_mix(LPDIRECTSOUNDBUFFER b, struct sound_mix *mix, unsigned frames)
 {
     if ((!b->playing && !b->source_tail) || b->paused || !b->samples.frames || !frames)
@@ -108,12 +126,7 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
         b->playing = 0;
     b->player.phase = 0;
     b->player.block.data = NULL;
-    b->source_tail = 0;
-    memset(&b->filter, 0, sizeof(b->filter));
-    memset(b->bands, 0, sizeof(b->bands));
-    /* a sound that starts has its own place among the speakers from its
-       first frame: no glide from the last sound's (routing.c) */
-    b->glide.known = 0;
+    forget_last_sound(b);
     sound_unlock();
 }
 
@@ -140,18 +153,14 @@ void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD c
 /* sound_driver_create_impulse_buffer plays the impulse with flag 1. The driver's unformatted
    submixes carry a live signal with no finite sample data (sound_driver_initialize). */
 ENTRY(IDirectSoundBuffer_Play, 16);
-void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD a, DWORD c, DWORD flags)
+void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD unused0, DWORD unused1, DWORD flags)
 {
     sound_lock_and_mix();
     if (b->player.phase >= b->samples.frames * frame_unit)
         b->player.phase = 0;
-    if (!b->playing) {
-        b->source_tail = 0;
-        memset(&b->filter, 0, sizeof(b->filter));
-        memset(b->bands, 0, sizeof(b->bands));
-        b->glide.known = 0; /* as a new sound's data does */
-    }
-    b->looping = (flags & 1) != 0;
+    if (!b->playing)
+        forget_last_sound(b);
+    b->looping = (flags & play_looping) != 0;
     b->playing = b->samples.frames || is_mix_input(b);
     b->paused = 0;
     sound_unlock();
@@ -192,9 +201,8 @@ void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
     sound_unlock();
 }
 
-/* sound_driver_trigger_impulse seeks to byte zero after rewriting the impulse, so the
-   sound starts again there: its filters start clear and its gains plain,
-   as a new sound's data does (routing.c). */
+/* sound_driver_trigger_impulse seeks to byte zero after rewriting the impulse, so a new
+   sound starts there. */
 ENTRY(IDirectSoundBuffer_SetCurrentPosition, 8);
 void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD position)
 {
@@ -202,10 +210,7 @@ void WINAPI IDirectSoundBuffer_SetCurrentPosition(LPDIRECTSOUNDBUFFER b, DWORD p
     uint64_t end = b->samples.frames * frame_unit;
     uint64_t phase = position < b->samples.bytes ? sound_seek(&b->format, position) : end;
     b->player.phase = phase < end ? phase : end;
-    b->source_tail = 0;
-    memset(&b->filter, 0, sizeof(b->filter));
-    memset(b->bands, 0, sizeof(b->bands));
-    b->glide.known = 0;
+    forget_last_sound(b);
     sound_unlock();
 }
 

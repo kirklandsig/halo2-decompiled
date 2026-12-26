@@ -1,31 +1,9 @@
 /* port/runtime/windows/start_ucrtbase.c: the start-up's part for an image
-   linked against ucrtbase.dll, today's Windows C library DLL (start.c is
-   the rest), and the five C calls the game makes by name that this DLL
-   does not export.
-
-   The start: the program is marked a console program, so the DLL writes
-   its own error messages to the standard error rather than to a window;
-   abort ends the program with status 3, as msvcrt.dll's does, rather than
-   reporting a fault to the system (the DLL's default, which can show the
-   system's error window); and the DLL makes the program's arguments and
-   environment, as Microsoft's start-up has it do before anything else runs
-   (Wine's DLL makes them as it loads, Microsoft's only when asked).
-
-   The five calls: atexit (22 game objects: clang registers the
-   destructors of static objects with it), printf (havok_debug_writer.cpp,
-   "%s" only), fscanf (game_loop.cpp, "%*s\n%*s\n" only), sprintf (one
-   game file, "%02x%c") and vsprintf (havok_string_format, whose one caller
-   passes "0x%x"). A build with Microsoft's own library files takes them
-   from the library's static part and its out-of-line print and scan
-   library; here each is made over the call the DLL exports for it. Without
-   them a link takes sprintf and vsprintf from ntdll.dll's export list, a
-   different call. The option words are 0, the DLL's standard rules with
-   no legacy one: the game's own formats print and scan alike under any of
-   them.
-
-   It also gives host code the DLL's standard output stream (host_windows.h's
-   stdout). Plain C; only the compiler's own headers. Built only for
-   Windows. */
+   linked against ucrtbase.dll, today's Windows C library DLL (start.c is the
+   rest). It has the DLL make the program's arguments and environment, gives
+   host code the DLL's standard output stream (host_windows.h's stdout), and
+   has the five C calls that the game makes by name and this DLL does not
+   export. Plain C; only the compiler's own headers. Built only for Windows. */
 
 #ifdef _WIN32
 
@@ -53,10 +31,16 @@ int __cdecl __stdio_common_vsprintf(unsigned long long options, char *buffer, un
 
 #define PORT_UCRT_CONSOLE_APP 1
 #define PORT_UCRT_CALL_REPORTFAULT 2
-#define PORT_UCRT_ARGUMENTS_AS_GIVEN 1
+#define PORT_UCRT_ARGUMENTS_AS_GIVEN 1 /* no file name patterns expanded */
 
 /* ---- the start ---- */
 
+/* The program is marked a console program, so the DLL writes its own error
+   messages to the standard error and not to a window. abort ends the program
+   with status 3, as msvcrt.dll's does: by itself this DLL reports a fault to
+   the system, which can show the system's error window. The arguments and the
+   environment are made here since Microsoft's DLL makes them only when asked
+   (Wine's makes them as it loads). */
 int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment);
 
 int __cdecl port_windows_c_library_start(int *argc, char ***argv, char ***environment)
@@ -79,7 +63,17 @@ port_c_file *__cdecl port_windows_c_library_stdout(void)
 	return __acrt_iob_func(1);
 }
 
-/* ---- the five calls ---- */
+/* ---- the five calls ----
+
+   A build with Microsoft's own library files takes them from the library's
+   static part. Here each is made over the call that the DLL exports for it.
+   Without them a link takes sprintf and vsprintf from ntdll.dll's export
+   list, which are other calls. The game asks for little: atexit for the
+   destructors of its static objects (clang registers them so), printf with
+   "%s" (havok_debug_writer.cpp), fscanf with "%*s\n%*s\n" (game_loop.cpp),
+   sprintf with "%02x%c" and vsprintf with "0x%x" (havok_string_format). So the
+   DLL's option words are 0, its standard rules: these formats come out alike
+   under any of them. */
 
 /* registered in the table the DLL's exit runs */
 int __cdecl atexit(void (__cdecl *function)(void))

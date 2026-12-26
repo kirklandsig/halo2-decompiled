@@ -12,16 +12,26 @@
 
 intptr_t __cdecl _get_osfhandle(int file);
 
+/* what the library's calls answer for a place with no gamepad in it */
+#define NOT_CONNECTED 1167
+
+/* ends the program at a fault, as a broken driver does */
+#define FAULT() (*(volatile int *)4 = 1)
+
 #if defined(PORT_PC_CHECK_GAME)
 
-/* the test's game: what the check starts in the place of the game's
-   program. PORT_PC_CHECK_PC has "game-fault" (it ends at a fault),
-   "game-stuck" (it does not end), "game-second" (the second start ends
-   at a fault: a file beside it counts them), or "game-map", "game-xbe" and
-   "game-shut" (it finds a map cut short, an executable that is not the
-   game's, or one it may not open); without the settings the
-   check must give it ends with a status of its own. Like an older program of
-   the port's it makes a folder for the disc where the saves are */
+/* The test's game: what the check starts in the place of the game's program.
+   It ends with status 9 when a setting is missing that the check must give
+   it, and otherwise with 1, since the made files are no whole copy of the
+   game, which is no fault of the start's. Like an older program of the
+   port's it makes a folder for the disc where the saves are. Words of
+   PORT_PC_CHECK_PC change it:
+     game-fault   it ends at a fault
+     game-second  its second start does (the file PORT_PC_CHECK_MARK tells)
+     game-stuck   it does not end
+     game-map     it finds a map that is cut short
+     game-xbe     it finds an executable that is not the game's
+     game-shut    it finds one that it may not open */
 int __cdecl main(int count, char **words)
 {
 	const char *how = port_setting("PORT_PC_CHECK_PC"), *look = port_setting("HALO2_PORT_DATA_CHECK"), *window = port_setting("HALO2_PORT_WINDOW");
@@ -42,11 +52,11 @@ int __cdecl main(int count, char **words)
 	{
 		int file = open(mark, O_WRONLY | O_CREAT | O_EXCL, 0666);
 		if (file < 0)
-			*(volatile int *)4 = 1;
+			FAULT();
 		close(file);
 	}
 	if (how && strstr(how, "game-fault"))
-		*(volatile int *)4 = 1;
+		FAULT();
 	if (how && strstr(how, "game-map"))
 		fprintf(stderr, "port link: game data: the file %s\\maps\\one.map is cut short: 5 of its 9 bytes are "
 			"there. Copy it again.\n", getenv("HALO2_PORT_DRIVE_D"));
@@ -55,28 +65,26 @@ int __cdecl main(int count, char **words)
 			"again.\n");
 	if (how && strstr(how, "game-shut"))
 		fprintf(stderr, "port link: game data: the game's executable, default.xbe, cannot be opened. Copy it again.\n");
-	if (how && (strstr(how, "game-map") || strstr(how, "game-xbe") || strstr(how, "game-shut")))
-		return 1;
-	return 1; /* something is wrong with the made files, which is no fault of the start's */
+	return 1;
 }
 
 #elif defined(PORT_PC_CHECK_PAD)
 
-/* the test's gamepad library: one gamepad in the first place.
-   PORT_PC_CHECK_PC has "pad-still" (its motors take no speed), "pad-low"
-   (its battery is low), "pad-none" (there is none), and words of listed_pads
-   (Windows has these pads too, which the library does not present) */
+/* The test's gamepad library: one gamepad in the first place, and Windows's
+   list of input devices. Words of PORT_PC_CHECK_PC change them: "pad-none"
+   (there is no gamepad), "pad-still" (its motors take no speed), "pad-low"
+   (its battery is low), and the words of listed_pads, each of which puts a pad
+   into the list that the library does not know. */
 static int pad_has(const char *word) { return port_setting("PORT_PC_CHECK_PC") && strstr(port_setting("PORT_PC_CHECK_PC"), word); }
 
 unsigned long __stdcall stand_in_state(unsigned long port, void *state)
 {
 	if (port || pad_has("pad-none"))
-		return 1167;
+		return NOT_CONNECTED;
 	memset(state, 0, 16);
 	return 0;
 }
 
-/* Windows's own list of input devices */
 static const struct
 {
 	const char *word, *name;
@@ -116,17 +124,20 @@ unsigned int __stdcall stand_in_devices(void **list, unsigned int *count, unsign
 	return 0;
 }
 
+/* what the list's second call is asked for: a device's name, or the numbers of its maker and model */
+#define DEVICE_NAME 0x20000007
+
 unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *data, unsigned int *size)
 {
 	const unsigned int which = (unsigned int)device - 1;
-	unsigned long told[8] = {sizeof(told), 2, 0, 0, 0x100, 5ul << 16 | 1};
+	unsigned long told[8] = {sizeof(told), 2, 0, 0, 0x100, 5ul << 16 | 1}; /* (5 and 1: a gamepad) */
 	unsigned int length = sizeof(told);
 	const void *from = told;
 	if (which >= LISTED_PADS)
 		return (unsigned int)-1;
 	told[2] = listed_pads[which].maker;
 	told[3] = listed_pads[which].model;
-	if (what == 0x20000007)
+	if (what == DEVICE_NAME)
 	{
 		from = listed_pads[which].name;
 		length = (unsigned int)strlen(from) + 1;
@@ -140,28 +151,32 @@ unsigned int __stdcall stand_in_device(void *device, unsigned int what, void *da
 unsigned long __stdcall stand_in_motors(unsigned long port, void *speeds)
 {
 	const unsigned short *two = speeds;
-	return port || pad_has("pad-still") || two[0] || two[1] ? 1167 : 0;
+	return port || pad_has("pad-still") || two[0] || two[1] ? NOT_CONNECTED : 0;
 }
 
 unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind, void *answer)
 {
 	unsigned char *battery = answer;
-	battery[0] = 2;
-	battery[1] = pad_has("pad-low") ? 0 : 3;
-	return port || kind ? 1167 : 0;
+	battery[0] = 2; /* plain cells */
+	battery[1] = pad_has("pad-low") ? 0 : 3; /* empty, or full */
+	return port || kind ? NOT_CONNECTED : 0;
 }
 
 #elif defined(PORT_PC_CHECK_SITS)
 
-/* linked into the test's own check-pc.exe beside the rest: what another
-   program does that puts something of its own into this one. Before the
-   program's first instruction (a thread-local callback) it maps the file
-   PORT_PC_CHECK_SITS names in the graphics memory's second place, or as
-   far as that is free. (Wine loads a library nowhere above 2 GB, so it is
-   the file and not a library.) With a "*" after the name no new start
-   helps: the program is told that it has made them all. With a "+" nothing
-   is mapped, and the program is told that a library of that name made it
-   start again */
+/* This plays another program that puts something of its own into this one. It is
+   linked into the test's own check-pc.exe, and runs before the program's first instruction
+   (a thread-local callback): it maps the file that PORT_PC_CHECK_SITS names into
+   the graphics memory's second place. It is a file and no library, since Wine
+   loads no library above 2 GB. A sign after the name changes that:
+     *  no new start helps: the program is told that it has made them all
+     +  nothing is mapped, and the program is told that a library of that name
+        made it start again */
+#define PROGRAM_STARTS 1             /* the callback's reason */
+#define PAGES_READ_ONLY 2
+#define VIEW_TO_READ 4
+#define GRAPHICS_SECOND_PLACE 0xf3800000u /* inside it (host_memory.h) */
+
 static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unused)
 {
 	const char *set = port_setting("PORT_PC_CHECK_SITS"), *name;
@@ -173,7 +188,7 @@ static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unu
 	int file, kind;
 	(void)image;
 	(void)unused;
-	if (reason != 1 || !length || length >= sizeof(path) || port_setting("HALO2_PORT_START_AGAIN"))
+	if (reason != PROGRAM_STARTS || !length || length >= sizeof(path) || port_setting("HALO2_PORT_START_AGAIN"))
 		return;
 	kind = set[length - 1];
 	snprintf(path, sizeof(path), "%.*s", (int)(length - (kind == '*' || kind == '+')), set);
@@ -188,9 +203,9 @@ static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unu
 	*(void **)&view = dlsym(kernel, "MapViewOfFileEx");
 	file = open(path, O_RDONLY);
 	if (file >= 0 && make && view)
-		mapping = make((void *)_get_osfhandle(file), NULL, 2, 0, 0, NULL);
+		mapping = make((void *)_get_osfhandle(file), NULL, PAGES_READ_ONLY, 0, 0, NULL);
 	if (mapping)
-		view(mapping, 4, 0, 0, 0, (void *)0xf3800000u);
+		view(mapping, VIEW_TO_READ, 0, 0, 0, (void *)GRAPHICS_SECOND_PLACE);
 	if (kind == '*')
 		_putenv("HALO2_PORT_START_AGAIN=20 other memory of the program sits there");
 }
@@ -209,7 +224,7 @@ PORT_VKAPI VkResult stand_in_create(const VkInstanceCreateInfo *info, const void
 	(void)info;
 	(void)unused;
 	if (card && !strcmp(card, "crash"))
-		*(volatile int *)4 = 1;
+		FAULT();
 	while (card && !strcmp(card, "hang"))
 		;
 	*instance = (VkInstance)8;
@@ -225,18 +240,18 @@ PORT_VKAPI VkResult stand_in_list(VkInstance instance, uint32_t *count, VkPhysic
 	return VK_SUCCESS;
 }
 
-/* the test's decoder of the films, both of its files */
-const void *__cdecl stand_in_decoder(const char *name) { return strncmp(name, "bink", 4) == 0 ? name : NULL; }
-
 PORT_VKAPI void stand_in_properties(VkPhysicalDevice device, port_vk_physical_device_properties *properties)
 {
 	const char *card = port_setting("PORT_PC_CHECK_CARD");
 	size_t i;
 	(void)device;
-	properties->deviceType = card && !strcmp(card, "software") ? 4 : 2;
+	properties->deviceType = card && !strcmp(card, "software") ? VK_PHYSICAL_DEVICE_TYPE_CPU : VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU;
 	for (i = 0; card && card[i] && i + 1 < sizeof(properties->deviceName); i++)
 		properties->deviceName[i] = card[i];
 	properties->deviceName[i] = 0;
 }
+
+/* the test's decoder of the films, both of its files */
+const void *__cdecl stand_in_decoder(const char *name) { return strncmp(name, "bink", 4) == 0 ? name : NULL; }
 
 #endif

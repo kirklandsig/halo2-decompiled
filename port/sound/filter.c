@@ -4,6 +4,9 @@
 
 static const double pi = 3.14159265358979323846;
 
+/* The corner or the middle that the game's helper put into a word, in hertz.
+   The word is the logarithm of twice the sine of half its angle, with 4,096
+   steps an octave: 5,909.2788 to one natural logarithm. */
 static double frequency(DWORD word)
 {
     int log_word = word & 0xffff;
@@ -14,6 +17,8 @@ static double frequency(DWORD word)
     return fmax(30, fmin(8000, hz));
 }
 
+/* A peak's gain, of which the word holds what is over 1, in parts of 8,192. A
+   word from 0xc000 up is a cut. */
 static double peak_gain(DWORD word)
 {
     int value = word & 0xffff;
@@ -34,7 +39,8 @@ static double peak_gain(DWORD word)
    below. The corner's end, 8,000 Hz, is a step of one: with no resonance the
    loop then gives back what it is given, frame for frame, so the word 0,
    which the helper returns for every corner from 8,000 Hz up, is no filter
-   at all. A damping over the critical one, 2 - step, is held to it. */
+   at all. A damping over the critical one, 2 - step, is held to it, and one
+   under the game's strongest resonance, 22.5 dB, to that. */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
     int log_word = pair[0] & 0xffff;
