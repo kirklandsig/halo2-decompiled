@@ -1,5 +1,7 @@
-/* The game advances the physics world for one tick, then requests late updates for objects whose bodies
-   may have moved. */
+/* havok_world_step advances the physics world for one tick, then requests late updates for objects whose
+   bodies may have moved. The rest of this header is the world as the step itself sees it.
+   c_havok_world_stepper has the two passes of a step, collision detection and integration. The records above
+   it hold the timing and the input that the passes share. */
 
 #ifndef HAVOK_WORLD_STEP_H
 #define HAVOK_WORLD_STEP_H
@@ -42,14 +44,18 @@ inline void s_havok_solver_step_times::set_from(s_havok_solver_timing const *ter
 	inverse_full_step_time = terms->iteration_time_fraction * terms->inverse_substep_time;
 }
 
+// What collision detection needs besides the bodies. It has the fields of s_havok_collision_input_fields
+// in havok_world.h.
 struct s_havok_step_collision_input
 {
-	void *field_0;
-	void *field_4;
-	float field_8;
-	void *field_c;
+	void *dispatcher;
+	void *filter;
+	float contact_margin;
+	void *step_settings;
 };
 
+// The solver parameters as collision detection writes them. From scaled_delta on, they are the fields of
+// s_havok_solver_timing.
 struct s_havok_collision_step_times
 {
 	char unknown0[0x18];
@@ -62,6 +68,7 @@ struct s_havok_collision_step_times
 	s_havok_solver_step_times products;
 };
 
+// The whole step input: the collision input, the step timing and the solver parameters.
 struct s_havok_collision_step_state : s_havok_step_collision_input
 {
 	s_havok_step_timing description;
@@ -76,11 +83,14 @@ class c_havok_split_island;
 
 HAVOK_GROWABLE_ARRAY(s_havok_island_pointer_array, c_havok_split_island *);
 
+// This view of c_havok_world has the methods that run a step.
 class c_havok_world_stepper
 {
 public:
 	char unknown0[8];
-	// The splitter can grow the active list. The two simulation passes walk the same entries.
+	// Both passes walk this list of active islands, but it can change in between. After collision detection,
+	// merges and removals take islands out. Integration first drops those that were asked to sleep, then
+	// those that fall asleep during its walk. At its end the splitter can add new islands.
 	union
 	{
 		s_havok_island_pointer_array islands;
@@ -100,7 +110,7 @@ public:
 	char unknownb0[0xc4 - 0xb0];
 	void const *broadphase;
 	char unknownc8[0xcc - 0xc8];
-	s_havok_step_collision_input const *info;
+	s_havok_step_collision_input const *collision_input;
 	char unknownd0[0xf4 - 0xd0];
 	long pending_removal_count;
 	char unknownf8[0x100 - 0xf8];

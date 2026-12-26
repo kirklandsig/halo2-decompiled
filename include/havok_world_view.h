@@ -20,24 +20,32 @@ struct s_havok_axis_sweep_arrays;
 
 HAVOK_GROWABLE_ARRAY(s_havok_world_callback_array, c_havok_island_listener *);
 
+/* The start of s_havok_collision_input_fields in havok_world.h. */
 struct s_havok_collision_filter_slot
 {
-	long field_0;
+	long dispatcher;
 	c_havok_collection_collision_filter *filter;
 };
 
-/* This view of c_havok_world has no virtual methods and no array destructors to match the original's code.
-   The methods that change the world's listeners and filters are defined on it. */
+/* The methods that change the world's listeners and filters are defined on this view of c_havok_world.
+   It has no virtual methods and no array destructors to match the original's code. */
 #define c_havok_world_view c_havok_world
 class c_havok_world_view
 {
 public:
 	c_havok_world_view(s_havok_world_settings const &description, long version);
 
+	/* The collision filter decides which pairs collide, in queries and in the simulation. Null brings
+	   back the default, which accepts all pairs. */
 	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
+
+	/* The contact threshold is a test that rejects new contacts whose signed separation is below a limit. */
 	void havok_world_enable_contact_threshold(s_havok_world_option registration);
 	void havok_world_disable_contact_threshold();
 	void havok_world_add_island_listener(c_havok_island_listener *island_listener);
+
+	/* The pair filter chooses which pairs get a search for the time of first contact within a step.
+	   It must not be null. */
 	void havok_world_set_pair_filter(unsigned char *filter);
 
 	char unknown0[0x78];

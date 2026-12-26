@@ -22,7 +22,7 @@ public:
 struct s_havok_constrained_body
 {
 	char unknown0[0x44];
-	c_havok_constraint_owner_island *handler;
+	c_havok_constraint_owner_island *island;
 };
 
 struct s_havok_removable_constraint
@@ -65,10 +65,10 @@ hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void
 		result.m_bool = false;
 		return result;
 	}
-	c_havok_constraint_owner_island *owner_island = entry->first_body->handler;
+	c_havok_constraint_owner_island *owner_island = entry->first_body->island;
 	if (owner_island->island_index == NONE)
 	{
-		owner_island = entry->second_body->handler;
+		owner_island = entry->second_body->island;
 	}
 	havok_world_notify_constraint_removed((s_havok_event_listener_groups *)this, entry);
 	owner_island->havok_island_remove_constraint(entry);
@@ -76,29 +76,33 @@ hkBool c_havok_world_constraint_removal_view::havok_world_remove_constraint(void
 	return result;
 }
 
-// Island listeners hear about activation and deactivation before the individual bodies' listeners.
+// Adds a listener for islands that wake or go to sleep. Island listeners hear about activation and
+// deactivation before the individual bodies' listeners.
 // @retail 0x30cab0
 void c_havok_world::havok_world_add_island_listener(c_havok_island_listener *island_listener)
 {
 	island_activation_listeners.append(island_listener);
 }
 
-// World listeners receive events when contact points appear or disappear and after contact processing.
+// Adds a listener for the contacts of all bodies. World listeners receive events when contact points
+// appear or disappear and after contact processing.
 // @retail 0x30caf0
 void c_havok_world_contact_subscription::havok_world_add_contact_listener(void *contact_listener)
 {
 	pointers.append(contact_listener);
 }
 
-// Destruction listeners run after the last body leaves and before the world releases its collision system.
+// Adds a listener for the end of the world. Destruction listeners run after the last body leaves and
+// before the world releases its collision system.
 // @retail 0x30cb30
 void c_havok_boundary_world_view::havok_world_add_destruction_listener(void *destruction_listener)
 {
 	pointers.append(destruction_listener);
 }
 
-// The first call creates a listener that flags new contacts below the separation threshold for rejection.
-// The option controls registration only. Further calls have no effect until the test is disabled.
+// Turns the contact threshold on. The first call creates a listener that flags new contacts below the
+// separation threshold for rejection. The option decides only whether the world registers the listener.
+// Further calls have no effect until the test is disabled.
 // @retail 0x30cb70
 void c_havok_world::havok_world_enable_contact_threshold(s_havok_world_option registration)
 {

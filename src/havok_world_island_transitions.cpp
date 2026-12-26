@@ -1,6 +1,9 @@
 // @flags /O2 /GL-
 // The physics world moves simulation islands between active and inactive lists as bodies wake
-// and sleep. Its queues hold references to bodies and constraints until it can process requests.
+// and sleep. Three queues keep work for a later point in the step: requests to put a body's island to
+// sleep, entities whose lists have gaps to close, and constraints to remove. Each queue holds
+// a reference to every object in it until the world has dealt with it.
+// The file also holds the world's own pair filter, which looks for fixed and keyframed bodies.
 #include "havok_components.h"
 #include "havok_growable_array.h"
 #include "havok_world_island_transitions.h"
@@ -35,6 +38,7 @@ static __forceinline void havok_world_release_queued_reference(void *pointer)
 	}
 }
 
+// The queued body as a sleep request reads it.
 struct s_havok_deactivation_request_body
 {
 	unsigned short unknown0[3];
@@ -43,7 +47,8 @@ struct s_havok_deactivation_request_body
 	c_havok_body_group *island;
 };
 
-// The queue retains the body so the request follows it if its island changes before integration.
+// Asks the world to put the body's island to sleep before the next integration. The queue keeps
+// the body, not the island, so the request follows the body if its island changes before then.
 // @retail 0x30cc20
 void hkWorld::havok_world_queue_body_deactivation(void *body)
 {
@@ -51,7 +56,7 @@ void hkWorld::havok_world_queue_body_deactivation(void *body)
 	((c_havok_referenced_object *)body)->reference_count++;
 }
 
-// A sleeping island moves to the inactive list. The last active island takes its old slot
+// Puts an island to sleep by moving it to the inactive list. The last active island takes its old slot
 // and index before the world notifies listeners.
 // @retail 0x30cc60
 void hkWorld::havok_world_deactivate_island(c_havok_body_group *island)
@@ -66,8 +71,8 @@ void hkWorld::havok_world_deactivate_island(c_havok_body_group *island)
 	havok_island_notify_deactivation((s_havok_activation_event_world *)this, (s_havok_activation_event_island *)island);
 }
 
-// Waking an island resets both sleep timers before world and body listeners run.
-// After the callbacks, another island finding a pair with this one must queue the pair
+// Wakes an island by moving it to the active list and resets both sleep timers before world and body
+// listeners run. After the callbacks, another island finding a pair with this one must queue the pair
 // here until this island can accept pairs directly again.
 // @retail 0x30ccd0
 void hkWorld::havok_world_activate_island(c_havok_body_group *island)
@@ -87,7 +92,8 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 	island->can_add_pairs_directly = false;
 }
 
-// The queue keeps the entity alive until the world can compact its listener, constraint and action lists.
+// Asks the world to close the gaps in the entity's listener, constraint and action lists. The world does
+// that at the end of the step or when an entity leaves its island. The queue keeps the entity alive until then.
 // @retail 0x30cd50
 void hkWorld::havok_world_queue_entity_compaction(void *entity)
 {
@@ -98,7 +104,7 @@ void hkWorld::havok_world_queue_entity_compaction(void *entity)
 struct s_havok_queued_constraint_body
 {
 	char unknown0[0x44];
-	void *handler;
+	void *island;
 };
 
 struct s_havok_queued_constraint
@@ -129,7 +135,7 @@ void c_havok_world_constraint_removal_view::havok_world_flush_constraint_removal
 	for (long i = 0; i < pending_constraint_removals.size; i++)
 	{
 		s_havok_queued_constraint *constraint = (s_havok_queued_constraint *)pending_constraint_removals.data[i];
-		if (constraint->first_body->handler != 0)
+		if (constraint->first_body->island != 0)
 		{
 			havok_world_remove_constraint(constraint);
 		}
@@ -157,7 +163,8 @@ void hkWorld::havok_world_flush_deactivation_requests()
 
 // @retail 0x30cea0 deleting c_havok_world_pair_filter
 
-// The filter returns true if either body is fixed or has keyframed motion.
+// Decides whether a pair of bodies needs a search for the time of first contact within a step.
+// Returns true if either body is fixed or has keyframed motion.
 s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(
 	s_havok_pair_filter_collidable const *first, s_havok_pair_filter_collidable const *second) const
 {
@@ -170,8 +177,9 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// Each cancelled request releases one reference to the body. The loop advances past the
-// replacement slot, so a duplicate request moved into that slot can survive.
+// Cancels the body's pending requests to sleep. Each cancelled request releases one reference to
+// the body. The loop advances past the replacement slot, so a duplicate request moved into that slot
+// can survive.
 // @retail 0x30c560
 void c_havok_island_deactivation_queue::havok_world_cancel_body_deactivation(c_havok_referenced_object *entry)
 {

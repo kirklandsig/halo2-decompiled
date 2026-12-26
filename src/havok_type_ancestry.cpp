@@ -16,7 +16,7 @@ public:
 // @retail 0x2d9710
 s_havok_type_check_result c_havok_type_check::is_in(c_havok_typed_object *owner) const
 {
-	for (c_havok_type_chain_entry *link = owner->get_first(); link; link = link->next)
+	for (c_havok_type_chain_entry *link = owner->get_first(); link; link = link->parent)
 	{
 		if (link == this)
 		{

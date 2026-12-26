@@ -31,7 +31,7 @@ PRIVATE __forceinline void *havok_allocate_sized_block(long size, long tag)
 
 inline void *c_havok_bsp_collision_filter::operator new(size_t size)
 {
- return havok_allocate_sized_block(size, 0x22);
+ return havok_allocate_sized_block(size, k_havok_collision_allocation_tag);
 }
 
 // This view of s_havok_world_settings uses game vectors for the padded level bounds to match the original's code.
@@ -84,22 +84,33 @@ public:
 };
 #undef c_havok_overlap_listener_storage_view
 
+// The lists of c_havok_axis_sweep in havok_axis_sweep.h, which finds bodies whose bounding boxes overlap.
+// The two sizes in bytes are those of s_havok_sweep_box and s_havok_sweep_endpoint.
+#define k_havok_sweep_box_size 0x10
+#define k_havok_sweep_endpoint_size 4
 struct s_havok_axis_sweep_arrays
 {
- byte field_0[0x40];
+ byte unknown00[0x40];
  s_havok_array boxes;
  s_havok_array axis_endpoints[3];
 };
+
+// The offset of c_havok_component_listener::reference, which havok_component_listener.h checks.
+#define k_component_listener_pair_filter_offset 0x1c
+
+// The library's default distances are in metres. A world unit is 3.048 metres long.
+#define k_havok_world_units_per_meter 0.328f
+
 extern hkWorld *g_physics_simulation_world;
 extern c_havok_reference_counted *g_havok_island_listener;
 extern c_havok_reference_counted *g_havok_overlap_listener;
 byte g_havok_contact_threshold_enabled = 1;
 byte g_havok_island_listener_enabled = 1;
-real g_havok_contact_penetration_limit = -0.00984f;
+real g_havok_contact_penetration_limit = -0.00984f; // The library's default of 0.03 metres, in world units.
 
 PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long required, long element_size)
 {
- long capacity = array->capacity_and_flags & 0x7fffffff;
+ long capacity = array->capacity_and_flags & k_havok_array_capacity_mask;
  if (capacity < required)
   havok_array_set_capacity(array, capacity * 2 > required ? capacity * 2 : required, element_size);
 }
@@ -113,7 +124,7 @@ PRIVATE __forceinline bool havok_entity_has_property(hkEntity const *entity, dwo
 }
 
 // The world starts with zero gravity and extends 64 world units past each face of the BSP bounds.
-// The game doubles the default solver iteration count and reduces the contact distances.
+// The game doubles the default solver iteration count and converts the contact distances to world units.
 // @retail 0x1c2d40
 void havok_world_create()
 {
@@ -131,20 +142,24 @@ void havok_world_create()
  settings.solver_velocity_scale = 1.0f;
  settings.contact_margin = g_havok_contact_margin;
  settings.penetration_limit = g_havok_contact_penetration_limit;
- settings.contact_slide_limit *= 0.328f;
+ settings.contact_slide_limit *= k_havok_world_units_per_meter;
  settings.solver_iteration_count = 8;
- settings.contact_merge_distance *= 0.328f;
+ settings.contact_merge_distance *= k_havok_world_units_per_meter;
  settings.weld_alignment_limit = 0.995f;
- c_havok_world *world = new (havok_allocate_sized_block(0x260, 0x2a)) c_havok_world(settings, k_havok_world_version);
+ // The tag 0x2a is k_havok_world_allocation_tag in havok_world.h. That header declares c_havok_world in full
+ // and cannot stand beside the view in havok_world_view.h.
+ c_havok_world *world = new (havok_allocate_sized_block((long)sizeof(c_havok_world), 0x2a))
+  c_havok_world(settings, k_havok_world_version);
  g_physics_simulation_world = (hkWorld *)world;
- // Reserve 1024 box slots, including the sweep's sentinel box, and two endpoints per box on each axis.
+ // The broad phase gets room for 1024 boxes, including the sweep's sentinel box, and on each axis for
+ // the two ends of every box.
  s_havok_axis_sweep_arrays *sweep = world->axis_sweep_arrays;
- havok_array_reserve(&sweep->boxes, 0x400, 0x10);
+ havok_array_reserve(&sweep->boxes, 0x400, k_havok_sweep_box_size);
  s_havok_array *endpoints = sweep->axis_endpoints;
  long axes_left = 3;
  do
  {
-  havok_array_reserve(endpoints, 0x800, 4);
+  havok_array_reserve(endpoints, 0x800, k_havok_sweep_endpoint_size);
   ++endpoints;
  } while (--axes_left);
 
@@ -156,12 +171,15 @@ void havok_world_create()
   fixed_body->entity_property_erase(HAVOK_PROPERTY_COMPONENT_INDEX);
  fixed_body->entity_property_put(HAVOK_PROPERTY_COMPONENT_INDEX, no_component);
 
- g_havok_overlap_listener = (c_havok_reference_counted *)new (havok_allocate_sized_block(0x14, 0x10))
+ g_havok_overlap_listener = (c_havok_reference_counted *)new (
+  havok_allocate_sized_block((long)sizeof(c_havok_overlap_listener), k_havok_reference_memory_class))
   c_havok_overlap_listener((c_havok_boundary_world_view *)g_physics_simulation_world);
  if (g_havok_contact_threshold_enabled)
  {
   // The component listener decides which pairs need a search for the time of first contact.
-  ((c_havok_world *)g_physics_simulation_world)->havok_world_set_pair_filter(g_havok_component_listener + 0x1c);
+  // The world takes the small filter object inside the listener, which passes each question on to it.
+  ((c_havok_world *)g_physics_simulation_world)->havok_world_set_pair_filter(
+   g_havok_component_listener + k_component_listener_pair_filter_offset);
   ((c_havok_world *)g_physics_simulation_world)->havok_world_enable_contact_threshold(s_havok_world_option(true));
  }
  else
@@ -172,6 +190,8 @@ void havok_world_create()
  // Movable crates use layer 4 for body levels up to 1, 3 for levels 2 to 4 and 5 for higher levels.
  // Fixed crates use layer 1. Layer 2 overrides the normal layer. Creatures use layer 15.
  // Machines use layers 6 to 8, bipeds 9 to 11 and vehicles 12 or 14.
+ // Layer 13 ignores layers 2 and 4 and all three biped layers, but nothing in the source puts a body on it.
+ // physics_model_body_assembly.h has names for most of the layers.
  filter->havok_mask_filter_enable_groups(NONE, NONE);
  filter->havok_mask_filter_disable_pair(4, 15);
  filter->havok_mask_filter_disable_pair(4, 9);

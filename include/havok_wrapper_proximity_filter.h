@@ -6,8 +6,9 @@
 struct s_havok_child_query_body;
 struct s_havok_distance_query_input;
 
-/* Expand the other body's bounds by the query tolerance in the tree's frame. For each overlapping
-   key that passes the filter, ask the child shape's closest point handler to report to the collector. */
+/* Reports to the collector the closest points between the other body and the children of the wrapped tree.
+   The other body's bounds, widened by the query tolerance in the tree's frame, select the keys of nearby
+   children. For each key that passes the filter, the closest point handler for the two shapes does the test. */
 void __cdecl havok_welder_query_closest_points(
 	s_havok_child_query_body const *other_body, s_havok_child_query_body const *wrapped_body,
 	s_havok_distance_query_input const *input, void *collector);

@@ -225,11 +225,7 @@ public:
 	/* Moving bodies and volumes count up from 1. Fixed bodies count down from 0xfffffff. */
 	long next_id;
 	long next_fixed_id;
-	union
-	{
-		c_havok_pair_dispatch_table *slots;
-		c_havok_pair_dispatch_table *helper;
-	};
+	c_havok_pair_dispatch_table *pair_dispatch_table;
 	union
 	{
 		c_havok_volume_pair_notifier *volume_pair_listener;

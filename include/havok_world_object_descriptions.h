@@ -38,7 +38,8 @@ struct s_havok_description_property_array
 /* Settings shared by entity and query volume descriptions. The object retains the shape on construction. */
 struct s_havok_world_object_description
 {
-	/* A new description has no shape, a zero filter, broad phase type 1 and an empty property list. */
+	/* A new description has the broad phase type of an entity (1), no shape, a zero filter and an empty
+	   property list. The broad phase searches for objects whose bounding boxes overlap. */
 	s_havok_world_object_description();
 
 	long collision_filter;
@@ -47,8 +48,8 @@ struct s_havok_world_object_description
 	s_havok_description_property_array properties;
 };
 
-/* These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties. */
-/* This view of c_havok_world_object copies individual settings without constructing a handle. */
+/* This view of c_havok_world_object copies individual settings without constructing a handle. Its fields
+   follow the layout of c_havok_world_shape_owner through its array of eight-byte properties. */
 class c_havok_object_property_view
 {
 public:
@@ -121,8 +122,8 @@ CHECK_OFFSET(c_havok_entity_configuration, motion, 0x3c);
 CHECK_OFFSET(c_havok_entity_configuration, material_kind, 0x48);
 CHECK_OFFSET(c_havok_entity_configuration, contact_report_delay, 0x5c);
 
-/* A query volume description inherits broad phase type 1. The box and placed shape constructors
-   give the volume itself type 2. */
+/* A query volume description inherits the broad phase type of an entity (1). The box and placed shape
+   constructors give the volume itself the type of a query volume (2). */
 struct s_havok_query_volume_description : s_havok_world_object_description
 {
 	s_havok_query_volume_description();

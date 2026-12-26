@@ -11,13 +11,14 @@
 // while the query body constructor stores them in the opposite order.
 struct s_havok_wrapped_child_side : s_havok_child_query_body
 {
-	s_havok_wrapped_child_side(s_havok_child_query_body const *p, void const *where, s_havok_child_shape_wrapper const *wrapper)
+	s_havok_wrapped_child_side(s_havok_child_query_body const *parent_, void const *placement_,
+		s_havok_child_shape_wrapper const *wrapper)
 	{
-		parent = p;
-		placement = where;
-		void const *inner = wrapper->child;
+		parent = parent_;
+		placement = placement_;
+		void const *child = wrapper->child;
 		key = parent->key;
-		shape = inner;
+		shape = child;
 	}
 };
 
@@ -294,8 +295,10 @@ c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(
 	return new c_havok_wrapper_agent_swapped(other_body, wrapped_body, input, manager);
 }
 
-// Register the wrapper (type 0x14) on either side. The wildcard -1 covers types 1 through 31.
-// The convex and sphere welders later replace these handlers for their own pairs.
+// Registers the wrapper (type 0x14) on either side. The wildcard -1 covers types 1 through 31.
+// When the other shape is convex or a sphere, a later registration puts a welder in place of these handlers.
+// A welder is an agent for a wrapped tree of many shapes. It discards the edge and vertex contacts that
+// contacts on neighboring shapes hide.
 // @retail 0x2e6cd0
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table)
 {

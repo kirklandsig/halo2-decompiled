@@ -9,6 +9,8 @@
 struct s_havok_world_collision_input;
 struct s_havok_world_settings_snapshot;
 
+/* The world as the export of its settings reads it. The solver scales, the sleep test times and
+   minimum_search_step hold floats, which the export copies as words to keep their bits. */
 class c_havok_world_settings_reader
 {
 public:
@@ -44,7 +46,9 @@ public:
 
 CHECK_OFFSET(c_havok_world_settings_reader, collision_input, 0xcc);
 
-/* Applying a description updates fields in the first 0x1b0 bytes of the world. */
+/* The world as the import of new settings writes it. All the fields it changes lie in the first 0x1b0 bytes.
+   The solver error scale is a float here because the friction scale is calculated from it. The solver
+   velocity scale and the sleep test times hold floats too, but the import only copies their bits. */
 class c_havok_world_settings_writer
 {
 public:

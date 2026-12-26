@@ -59,7 +59,7 @@ class c_havok_step_reference
 public:
 	virtual void destroy(unsigned int flags) = 0;
 
-	unsigned short unknown4;
+	unsigned short size_and_flags;
 	unsigned short reference_count;
 };
 
@@ -69,7 +69,8 @@ struct s_havok_island_integration_state
 	bool can_add_pairs_directly;
 };
 
-// The world's island listeners receive each active island and its step timing after collision detection.
+// Finds the contacts in each active island, after filling in the step input that integration uses too.
+// The world's island listeners receive each island and the step timing once its contacts are known.
 // The world processes pending merges and removals before it sends the final post-collision event.
 // @retail 0x30fcb0
 void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing const *description_)
@@ -79,7 +80,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 		// Copy the current query settings and calculate the times for one solver iteration and the full step.
 		state.description = *description_;
 		s_havok_step_collision_input &base = state;
-		base = *info;
+		base = *collision_input;
 		s_havok_collision_step_times &terms = state.terms;
 		terms.scaled_delta = description_->delta_time * terms.iteration_time_fraction;
 		terms.inverse_substep_time = description_->inverse_delta_time * terms.solver_iteration_count;
