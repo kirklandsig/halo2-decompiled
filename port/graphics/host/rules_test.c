@@ -111,6 +111,26 @@ static void open_instance(void)
 	family = i;
 }
 
+/* a command pool and its command buffer */
+static void commands_of_new_pool(void)
+{
+	VkCommandPoolCreateInfo pool_info;
+	VkCommandBufferAllocateInfo allocate;
+	memset(&pool_info, 0, sizeof(pool_info));
+	pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+	pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+	pool_info.queueFamilyIndex = family;
+	if (vkCreateCommandPool(device, &pool_info, NULL, &pool) != VK_SUCCESS)
+		stop("no command pool");
+	memset(&allocate, 0, sizeof(allocate));
+	allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+	allocate.commandPool = pool;
+	allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+	allocate.commandBufferCount = 1;
+	if (vkAllocateCommandBuffers(device, &allocate, &commands) != VK_SUCCESS)
+		stop("no command buffer");
+}
+
 /* the device with a queue, a command buffer and a fence, one feature (-1: none) and one extension (NULL: none) asked of
    it; what the card said */
 static VkResult open_device_with(int feature, char const *extension)
@@ -119,8 +139,6 @@ static VkResult open_device_with(int feature, char const *extension)
 	port_vk_physical_device_features features;
 	VkDeviceQueueCreateInfo queue_info;
 	VkDeviceCreateInfo info;
-	VkCommandPoolCreateInfo pool_info;
-	VkCommandBufferAllocateInfo allocate;
 	VkFenceCreateInfo fence_info;
 	VkResult result;
 	memset(&queue_info, 0, sizeof(queue_info));
@@ -148,19 +166,7 @@ static VkResult open_device_with(int feature, char const *extension)
 		return result;
 	vkGetDeviceQueue(device, family, 0, &queue);
 	vkGetPhysicalDeviceMemoryProperties(physical, &kinds);
-	memset(&pool_info, 0, sizeof(pool_info));
-	pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-	pool_info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
-	pool_info.queueFamilyIndex = family;
-	if (vkCreateCommandPool(device, &pool_info, NULL, &pool) != VK_SUCCESS)
-		stop("no command pool");
-	memset(&allocate, 0, sizeof(allocate));
-	allocate.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-	allocate.commandPool = pool;
-	allocate.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-	allocate.commandBufferCount = 1;
-	if (vkAllocateCommandBuffers(device, &allocate, &commands) != VK_SUCCESS)
-		stop("no command buffer");
+	commands_of_new_pool();
 	memset(&fence_info, 0, sizeof(fence_info));
 	fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
 	if (vkCreateFence(device, &fence_info, NULL, &fence) != VK_SUCCESS)
@@ -881,7 +887,8 @@ static void rule_map_twice(int variant)
 	printf("result %d\n", (int)vkMapMemory(device, memory, 0, BYTES, 0, &at));
 }
 
-static void rule_map_past(int variant)
+/* below: its size is 16 bytes less than nothing */
+static void rule_map_past(int below)
 {
 	VkDeviceMemory memory = 0;
 	VkBuffer buffer = 0;
@@ -889,7 +896,7 @@ static void rule_map_past(int variant)
 	void *at = NULL;
 	buffer = whole_buffer(USE_FROM, SEEN | COHERENT, 0, &memory);
 	vkGetBufferMemoryRequirements(device, buffer, &needs);
-	printf("result %d\n", (int)vkMapMemory(device, memory, 16, needs.size, 0, &at));
+	printf("result %d\n", (int)vkMapMemory(device, memory, 64, below ? (VkDeviceSize)0 - 16 : needs.size, 0, &at));
 }
 
 static void rule_unmap_unmapped(int variant)
@@ -936,7 +943,8 @@ static void rule_put_askew(int variant)
 	vkBindBufferMemory(device, buffer, memory, 1);
 }
 
-static void rule_put_short(int variant)
+/* below: its place is before the memory's start */
+static void rule_put_short(int below)
 {
 	VkDeviceMemory memory = 0;
 	VkBuffer buffer = 0;
@@ -944,7 +952,7 @@ static void rule_put_short(int variant)
 	buffer = buffer_of(BYTES, USE_FROM);
 	vkGetBufferMemoryRequirements(device, buffer, &needs);
 	memory = memory_of(needs.size, kind_of(needs.memoryTypeBits, SEEN | COHERENT, 0));
-	vkBindBufferMemory(device, buffer, memory, needs.alignment * 4);
+	vkBindBufferMemory(device, buffer, memory, below ? (VkDeviceSize)0 - needs.alignment * 4 : needs.alignment * 4);
 }
 
 /* an image in memory the processor sees, on a card whose images lie
@@ -1108,6 +1116,43 @@ static void rule_copy_wrong_layout(int variant)
 	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }
 
+/* one image copied into another so that it ends a row past the other's edge, as the software driver takes it */
+static void rule_image_copy_past(int variant)
+{
+	VkDeviceMemory memory = 0, third = 0, other = 0;
+	VkBuffer buffer = 0;
+	VkImage image = 0, into = 0;
+	VkImageCopy region;
+	buffer = whole_buffer(USE_FROM, SEEN | COHERENT, 0, &memory);
+	image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_FROM | USE_INTO, &third);
+	into = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO, &other);
+	begin();
+	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+	layout_first(into, VK_IMAGE_ASPECT_COLOR_BIT);
+	copy_in(buffer, image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	layout_out(image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+	memset(&region, 0, sizeof(region));
+	region.srcSubresource.aspectMask = region.dstSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.srcSubresource.layerCount = region.dstSubresource.layerCount = 1;
+	region.dstOffset.y = 1;
+	region.extent.width = region.extent.height = SIDE;
+	region.extent.depth = 1;
+	vkCmdCopyImage(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, into, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+}
+
+/* a copy between buffers whose size is 16 bytes below nothing */
+static void rule_buffer_copy_below(int variant)
+{
+	VkDeviceMemory memory = 0, other = 0;
+	VkBufferCopy region;
+	VkBuffer const buffer = whole_buffer(USE_FROM, SEEN | COHERENT, 0, &memory);
+	VkBuffer const into = whole_buffer(USE_INTO, SEEN | COHERENT, 0, &other);
+	begin();
+	region.srcOffset = region.dstOffset = 64;
+	region.size = (VkDeviceSize)0 - 16;
+	vkCmdCopyBuffer(commands, buffer, into, 1, &region);
+}
+
 /* ---- formats ---- */
 
 /* the 24-bit depth with a stencil, which one maker's cards have not */
@@ -1261,7 +1306,158 @@ static void rule_pass(int access)
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, access ? ACCESS_TRANSFER_WRITE : ACCESS_COLOUR_WRITE, &pass));
 }
 
+/* a pass and the image it draws into */
+static struct
+{
+	VkDeviceMemory memory;
+	VkImage image;
+	VkImageView view;
+	VkFramebuffer framebuffer;
+	VkRenderPass pass;
+} drawn;
+
+/* a pass begun on an image of its own; ACROSS: the width of its area, which begins 8 pixels in */
+static void pass_begun(uint32_t across)
+{
+	VkImageViewCreateInfo view_info;
+	VkFramebufferCreateInfo info;
+	VkRenderPassBeginInfo begins;
+	drawn.image = whole_image(VK_FORMAT_B8G8R8A8_UNORM, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, &drawn.memory);
+	memset(&view_info, 0, sizeof(view_info));
+	view_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+	view_info.image = drawn.image;
+	view_info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+	view_info.format = VK_FORMAT_B8G8R8A8_UNORM;
+	view_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	view_info.subresourceRange.levelCount = 1;
+	view_info.subresourceRange.layerCount = 1;
+	if (pass_made(VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, ACCESS_COLOUR_WRITE, &drawn.pass) != VK_SUCCESS ||
+		vkCreateImageView(device, &view_info, NULL, &drawn.view) != VK_SUCCESS)
+		stop("no pass");
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
+	info.renderPass = drawn.pass;
+	info.attachmentCount = 1;
+	info.pAttachments = &drawn.view;
+	info.width = info.height = SIDE;
+	info.layers = 1;
+	if (vkCreateFramebuffer(device, &info, NULL, &drawn.framebuffer) != VK_SUCCESS)
+		stop("no framebuffer");
+	begin();
+	layout_parts(drawn.image, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		STAGE_TOP, 0, STAGE_COLOUR, ACCESS_COLOUR_WRITE | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT, 1);
+	memset(&begins, 0, sizeof(begins));
+	begins.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+	begins.renderPass = drawn.pass;
+	begins.framebuffer = drawn.framebuffer;
+	begins.renderArea.offset.x = 8;
+	begins.renderArea.extent.width = across;
+	begins.renderArea.extent.height = SIDE;
+	vkCmdBeginRenderPass(commands, &begins, VK_SUBPASS_CONTENTS_INLINE);
+}
+
+static void pass_back(void)
+{
+	vkDestroyFramebuffer(device, drawn.framebuffer, NULL);
+	vkDestroyRenderPass(device, drawn.pass, NULL);
+	vkDestroyImageView(device, drawn.view, NULL);
+	vkDestroyImage(device, drawn.image, NULL);
+	vkFreeMemory(device, drawn.memory, NULL);
+}
+
+/* a pass whose area is 4 pixels less than nothing across; a clear in a pass that is */
+static void rule_area_below(int clear)
+{
+	pass_begun(clear ? SIDE - 8 : (uint32_t)-4);
+	if (clear)
+	{
+		VkClearAttachment black;
+		VkClearRect rectangle;
+		memset(&black, 0, sizeof(black));
+		black.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		memset(&rectangle, 0, sizeof(rectangle));
+		rectangle.rect.offset.x = 8;
+		rectangle.rect.extent.width = (uint32_t)-4;
+		rectangle.rect.extent.height = SIDE;
+		rectangle.layerCount = 1;
+		vkCmdClearAttachments(commands, 1, &black, 1, &rectangle);
+	}
+}
+
 /* ---- command buffers ---- */
+
+/* commands dropped in the middle of a pass with their pool, as when a card is lost, and others from a new one */
+static void rule_pass_dropped(int variant)
+{
+	VkDeviceMemory memory = 0;
+	VkImage const image = whole_image(VK_FORMAT_R8G8B8A8_UNORM, USE_INTO, &memory);
+	pass_begun(SIDE - 8);
+	vkDestroyCommandPool(device, pool, NULL);
+	pass_back();
+	commands_of_new_pool();
+	begin();
+	layout_first(image, VK_IMAGE_ASPECT_COLOR_BIT);
+	run();
+	vkDestroyImage(device, image, NULL);
+	vkFreeMemory(device, memory, NULL);
+}
+
+/* commands given after their pool was destroyed */
+static void rule_commands_gone(int variant)
+{
+	begin();
+	if (vkEndCommandBuffer(commands) != VK_SUCCESS)
+		stop("the commands were not ended");
+	vkDestroyCommandPool(device, pool, NULL);
+	printf("result %d\n", (int)give());
+	commands_of_new_pool();
+}
+
+/* a buffer that a barrier alone names, destroyed while the commands are out */
+static void rule_barrier_out(int variant)
+{
+	VkDeviceMemory memory = 0;
+	VkBuffer const buffer = whole_buffer(USE_FROM | USE_INTO, SEEN | COHERENT, 0, &memory);
+	begin();
+	to_processor(buffer);
+	if (vkEndCommandBuffer(commands) != VK_SUCCESS || give() != VK_SUCCESS)
+		stop("the commands were not taken");
+	vkDestroyBuffer(device, buffer, NULL);
+	vkFreeMemory(device, memory, NULL);
+	vkDeviceWaitIdle(device);
+}
+
+/* Objects made and let go on several threads at once, as those that make a level's pipelines do with their shader
+   modules. (Fences: with WATCH_NODRAW the driver has no part in them, so that the threads meet all the time) */
+enum { MAKERS = 8, HELD = 8192, ROUNDS = 10 };
+static void *fences_main(void *unused)
+{
+	VkFenceCreateInfo info;
+	VkFence held[HELD];
+	int round, i;
+	memset(&info, 0, sizeof(info));
+	info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+	for (round = 0; round < ROUNDS; round++)
+	{
+		for (i = 0; i < HELD; i++)
+			if (vkCreateFence(device, &info, NULL, &held[i]) != VK_SUCCESS)
+				stop("no fence on a thread");
+		for (i = 0; i < HELD; i++)
+			vkDestroyFence(device, held[i], NULL);
+	}
+	return unused;
+}
+
+static void rule_threads(int variant)
+{
+	pthread_t makers[MAKERS];
+	int i;
+	for (i = 0; i < MAKERS; i++)
+		if (pthread_create(&makers[i], NULL, fences_main, NULL) != 0)
+			stop("no thread");
+	for (i = 0; i < MAKERS; i++)
+		pthread_join(makers[i], NULL);
+}
 
 static void rule_not_ended(int variant)
 {
@@ -1481,11 +1677,13 @@ static struct
 	{ "fence_gone", rule_fence_gone, 0, GIVEN_BACK },
 	{ "map_twice", rule_map_twice, 0, GIVEN_BACK },
 	{ "map_past", rule_map_past, 0, GIVEN_BACK },
+	{ "map_below", rule_map_past, 1, GIVEN_BACK },
 	{ "unmap_unmapped", rule_unmap_unmapped, 0, GIVEN_BACK },
 	{ "put_twice", rule_put_twice, 0, GIVEN_BACK },
 	{ "put_unasked", rule_put_unasked, 0, GIVEN_BACK },
 	{ "put_askew", rule_put_askew, 0, GIVEN_BACK },
 	{ "put_short", rule_put_short, 0, GIVEN_BACK },
+	{ "put_below", rule_put_short, 1, GIVEN_BACK },
 	{ "kind_wrong", rule_kind_wrong, 0, GIVEN_BACK },
 	{ "one_piece", rule_one_piece, 0, GIVEN_BACK },
 	{ "stale_unflushed", rule_stale, 0, GIVEN_BACK },
@@ -1500,6 +1698,8 @@ static struct
 	{ "layout_of_its_own", rule_layout_of_its_own, 0, GIVEN_BACK },
 	{ "copy_not_made_for", rule_copy_not_made_for, 0, GIVEN_BACK },
 	{ "copy_wrong_layout", rule_copy_wrong_layout, 0, GIVEN_BACK },
+	{ "image_copy_past", rule_image_copy_past, 0, GIVEN_BACK },
+	{ "buffer_copy_below", rule_buffer_copy_below, 0, GIVEN_BACK },
 	{ "format_missing", rule_format_missing, 0, GIVEN_BACK },
 	{ "format_use", rule_format_use, 0, GIVEN_BACK },
 	{ "slant", rule_slant, 0, GIVEN_BACK },
@@ -1525,6 +1725,12 @@ static struct
 	{ "unbound", rule_unbound, 0, GIVEN_BACK },
 	{ "pass_keeps_nothing", rule_pass, 0, GIVEN_BACK },
 	{ "pass_access", rule_pass, 1, GIVEN_BACK },
+	{ "area_below", rule_area_below, 0, GIVEN_BACK },
+	{ "clear_below", rule_area_below, 1, GIVEN_BACK },
+	{ "pass_dropped", rule_pass_dropped, 0, GIVEN_BACK },
+	{ "commands_gone", rule_commands_gone, 0, GIVEN_BACK },
+	{ "barrier_out", rule_barrier_out, 0, GIVEN_BACK },
+	{ "threads", rule_threads, 0, GIVEN_BACK },
 	{ "not_ended", rule_not_ended, 0, GIVEN_BACK },
 	{ "not_begun", rule_not_begun, 0, GIVEN_BACK },
 	{ "given_twice", rule_given_twice, 0, GIVEN_BACK },

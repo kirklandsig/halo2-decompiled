@@ -1,8 +1,22 @@
-/* port/graphics/host/vulkan_watch_memory.c: images, buffers, and the memory they lie in. */
+/* port/graphics/host/vulkan_watch_memory.c: images, their views, buffers, and the memory they lie in: what each is
+   made for, where it is put, and what the processor maps, flushes and asks to see. */
 
 #include "vulkan_watch.h"
 
-/* ---- memory, images, buffers ---- */
+/* what ../vulkan_api.h has no name for, as the port itself never uses it */
+enum
+{
+	LAYOUT_PREINITIALIZED = 8, USED_AS_STORAGE = 0x8, STORAGE_FORMAT = 0x2, TILING_LINEAR = 1, VIEW_OF_CUBES = 6,
+	NO_SUCH_FORMAT = -11,                /* VK_ERROR_FORMAT_NOT_SUPPORTED */
+	NOT_MAPPED = -5,                     /* VK_ERROR_MEMORY_MAP_FAILED */
+	REFUSED = -3                         /* VK_ERROR_INITIALIZATION_FAILED: the answer to a call that does not go on */
+};
+/* the two parts of a depth and stencil image */
+enum { BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT };
+/* the largest piece, in bytes, in which a card may take memory that is not coherent */
+enum { FLUSHED_AT_ONCE = 256 };
+
+/* ---- images ---- */
 EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void *a, VkImage *h)
 {
 	VkResult r;
@@ -10,25 +24,28 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 	uint32_t side = i->extent.width > i->extent.height ? i->extent.width : i->extent.height, chain = 1;
 	FAIL_IF_ASKED(vkCreateImage);
 	if ((option_least || card_played) && (side > own_limits.maxImageDimension2D ||
-		i->arrayLayers > own_limits.maxImageArrayLayers ||
-		i->samples != 1))
+		i->arrayLayers > own_limits.maxImageArrayLayers || i->samples != VK_SAMPLE_COUNT_1_BIT))
 		report("an image past this card's limits");
 	{
 		/* what the card says its format can be used for */
-		VkFlags const uses = format_uses(i->format, i->tiling == 1);
+		VkFlags const uses = format_uses(i->format, i->tiling == TILING_LINEAR);
 		if (!uses)
 		{
 			report("an image of a format this card has not (%u)", i->format);
 			if (card_played)
-				return -11;                  /* VK_ERROR_FORMAT_NOT_SUPPORTED, as its driver may say */
+				return NO_SUCH_FORMAT;           /* (as its driver may say) */
 		}
-		else if (((i->usage & 0x4) && !(uses & 0x1)) || ((i->usage & 0x8) && !(uses & 0x2)) ||
-			((i->usage & 0x10) && !(uses & 0x80)) || ((i->usage & 0x20) && !(uses & 0x200)) ||
-			((i->usage & 0x80) && !(uses & 0x280)))
+		else if (((i->usage & VK_IMAGE_USAGE_SAMPLED_BIT) && !(uses & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT)) ||
+			((i->usage & USED_AS_STORAGE) && !(uses & STORAGE_FORMAT)) ||
+			((i->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) && !(uses & VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT)) ||
+			((i->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT) &&
+				!(uses & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT)) ||
+			((i->usage & VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT) &&
+				!(uses & (VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT | VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT))))
 			report("an image for a use its format has not on this card (format %u, uses %x)", i->format, i->usage);
 		if (!i->usage)
 			report("an image for no use");
-		if (i->initialLayout != 0 && i->initialLayout != 8)
+		if (i->initialLayout != VK_IMAGE_LAYOUT_UNDEFINED && i->initialLayout != LAYOUT_PREINITIALIZED)
 			report("a new image in a layout of its own");
 	}
 	r = real_vkCreateImage(d, i, a, h);
@@ -44,8 +61,8 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 	o->layers = i->arrayLayers;
 	o->usage = i->usage;
 	o->flags = i->flags;
-	o->linear = i->tiling == 1;
-	o->depth = i->format == 129 || i->format == 130;
+	o->linear = i->tiling == TILING_LINEAR;
+	o->depth = i->format == VK_FORMAT_D24_UNORM_S8_UINT || i->format == VK_FORMAT_D32_SFLOAT_S8_UINT;
 	while (side >> chain)
 		chain++;
 	if (i->mipLevels > chain)
@@ -56,7 +73,7 @@ EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void
 		report("an image of more layers than the device takes");
 	if (i->arrayLayers > 256)
 		report("an image of over 256 layers (the least a card promises)");
-	if ((i->flags & 0x10) && (i->extent.width != i->extent.height || i->arrayLayers < 6))
+	if ((i->flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT) && (i->extent.width != i->extent.height || i->arrayLayers < 6))
 		report("a cube image that is not square or has fewer than six layers");
 	pthread_mutex_unlock(&watch_lock);
 	return r;
@@ -106,7 +123,7 @@ static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 		report("%s %s in a kind of memory its requirements do not allow", A_KIND(o->kind), what);
 	if (o->alignment && at % o->alignment)
 		report("%s %s at a place in its memory that its alignment does not allow", A_KIND(o->kind), what);
-	if (o->needed && at + o->needed > k->size)
+	if (o->needed > k->size || at > k->size - o->needed)
 		report("%s %s that does not fit in its memory", A_KIND(o->kind), what);
 	if (!o->needed)
 		report("%s %s put into memory before its requirements were asked", A_KIND(o->kind), what);
@@ -144,7 +161,7 @@ EXPORT VkResult vkBindImageMemory(VkDevice d, VkImage i, VkDeviceMemory m, VkDev
 		if (!o)
 			report("an image put into memory that is gone itself");
 		pthread_mutex_unlock(&watch_lock);
-		return -3;
+		return REFUSED;
 	}
 	if ((o = object_find(MEMORY, m)) && o->hollow)
 		report("an image in memory that has no addresses");
@@ -164,10 +181,11 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 	else
 		check_in_memory(image);
 	if (option_one_lock && submission_finished < submission_recorded - 1)
-		report("a view made while the driver draws: the thread stands until that is done, and nobody answers for the window");
+		report("a view made while the driver draws: the thread stands until that is done, and nobody answers for the "
+			"window");
 	pthread_mutex_unlock(&watch_lock);
 	if (!image)
-		return -3;
+		return REFUSED;
 	r = real_vkCreateImageView(d, i, a, v);
 	if (r)
 		return r;
@@ -178,17 +196,19 @@ EXPORT VkResult vkCreateImageView(VkDevice d, const VkImageViewCreateInfo *i, co
 	if (image)
 	{
 		o->of_serial = image->serial;
-		if (i->viewType == 6)
+		if (i->viewType == VIEW_OF_CUBES)
 			check_feature(F_CUBE_ARRAY, "a view of cube maps in rows");
-		if ((i->viewType == 3 || i->viewType == 6) && !(image->flags & 0x10))
+		if ((i->viewType == VK_IMAGE_VIEW_TYPE_CUBE || i->viewType == VIEW_OF_CUBES) &&
+			!(image->flags & VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT))
 			report("a cube view of an image that was not made for one");
 		if (i->subresourceRange.baseMipLevel + i->subresourceRange.levelCount > image->levels ||
 			i->subresourceRange.baseArrayLayer + i->subresourceRange.layerCount > image->layers)
 			report("a view past its image's levels or layers");
 		if (i->format != image->format)
 			report("a view of another format than its image's");
-		if ((image->usage & 0x84) && image->depth && (i->subresourceRange.aspectMask & 6) == 6 &&
-			!(image->usage & 0x20))
+		if ((image->usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT)) && image->depth &&
+			(i->subresourceRange.aspectMask & BOTH_PARTS) == BOTH_PARTS &&
+			!(image->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))
 			report("a view of both parts of a depth image to read");
 	}
 	pthread_mutex_unlock(&watch_lock);
@@ -203,6 +223,7 @@ EXPORT void vkDestroyImageView(VkDevice d, VkImageView v, const void *a)
 	real_vkDestroyImageView(d, v, a);
 }
 
+/* ---- buffers ---- */
 EXPORT VkResult vkCreateBuffer(VkDevice d, const VkBufferCreateInfo *i, const void *a, VkBuffer *b)
 {
 	VkResult r;
@@ -255,23 +276,25 @@ EXPORT VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkD
 		if (!o)
 			report("a buffer put into memory that is gone itself");
 		pthread_mutex_unlock(&watch_lock);
-		return -3;
+		return REFUSED;
 	}
 	if (o && k)
 	{
-		VkFlags const kind = kind_flags(k->memory_kind);
+		VkFlags const kind = kind_flags(k->memory_kind), both = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+			VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
 		if (k->hollow)
 			report("a buffer in memory that has no addresses");
 		/* (the card's own memory that the processor writes) */
-		if (memory_kind_count && (kind & 3) == 3)
+		if (memory_kind_count && (kind & both) == both)
 			seen_buffers++;
-		if (o->usage & 2)
+		if (o->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT)
 			k->copied_into = o->usage;
 	}
 	pthread_mutex_unlock(&watch_lock);
 	return real_vkBindBufferMemory(d, b, m, at);
 }
 
+/* ---- memory ---- */
 EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, const void *a, VkDeviceMemory *m)
 {
 	VkMemoryAllocateInfo info = *i;
@@ -284,19 +307,20 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	   that the processor writes) against that */
 	uint32_t const kind = i->memoryTypeIndex;
 	uint32_t const heap = memory_kind_count && kind < memory_kind_count ? memory_kinds[kind].heap : 0;
-	int const own = !memory_kind_count || (kind < memory_kind_count && memory_kinds[kind].flags == 1);
+	int const own = !memory_kind_count || (kind < memory_kind_count &&
+		memory_kinds[kind].flags == VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 	FAIL_IF_ASKED(vkAllocateMemory);
 	if (memory_kind_count && kind >= memory_kind_count)
 	{
 		report("memory asked of a kind the card has not");
-		return -2;
+		return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 	}
 	if ((option_memory_mb && own && megabytes_live + mb > option_memory_mb) ||
 		(!own && heap_mb[heap] && heap_live[heap] + mb > heap_mb[heap]))
 	{
 		calls_failed++;
 		if (!option_hollow)
-			return -2;
+			return VK_ERROR_OUT_OF_DEVICE_MEMORY;
 		hollow = 1;
 	}
 	if (memory_kind_count)
@@ -363,10 +387,13 @@ EXPORT void vkFreeMemory(VkDevice d, VkDeviceMemory m, const void *a)
 	real_vkFreeMemory(d, m, a);
 }
 
+/* whether the card has a kind of memory that both sides may use at once and the processor reads through its cache */
 static int memory_read_quickly(void)
 {
+	VkFlags const all = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
+		VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
 	uint32_t k;
-	for (k = 0; k < memory_kind_count && (memory_kinds[k].flags & 0xe) != 0xe; k++)
+	for (k = 0; k < memory_kind_count && (memory_kinds[k].flags & all) != all; k++)
 		;
 	return k < memory_kind_count;
 }
@@ -379,24 +406,23 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 	o = object_find(MEMORY, m);
 	if (!o)
 		report("memory mapped that is gone");
-	else if (memory_kind_count && !(kind_flags(o->memory_kind) & 2))
+	else if (memory_kind_count && !(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT))
 		report("memory the processor cannot see is mapped");
 	else
 	{
 		if (o->mapped)
 			report("memory mapped that is mapped already");
-		if (at >= o->size || (n != ~(VkDeviceSize)0 && at + n > o->size))
+		if (at >= o->size || (n != VK_WHOLE_SIZE && n > o->size - at))
 			report("memory mapped past its end");
 		o->mapped = 1;
-		o->mapped_end = n == ~(VkDeviceSize)0 ? o->size : at + n;
-		/* (where the card has a kind both sides may use that the processor
-		   reads quickly) */
-		if (memory_kind_count && o->copied_into && !(kind_flags(o->memory_kind) & 8) && memory_read_quickly())
+		o->mapped_end = n == VK_WHOLE_SIZE ? o->size : at + n;
+		if (memory_kind_count && o->copied_into &&
+			!(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) && memory_read_quickly())
 			report("a buffer copies go into (usage %x) in memory the processor reads uncached", o->copied_into);
 	}
 	pthread_mutex_unlock(&watch_lock);
-	if (!o || (memory_kind_count && !(kind_flags(o->memory_kind) & 2)))
-		return -5;
+	if (!o || (memory_kind_count && !(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)))
+		return NOT_MAPPED;
 	if (o->hollow)
 	{
 		*p = (void *)(uintptr_t)-1;
@@ -421,8 +447,8 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 		real_vkUnmapMemory(d, m);
 }
 
-/* what the processor wrote into memory that is not coherent is the card's to
-   read from here on, and what the card wrote the processor's (WATCH_STALE) */
+/* memory that is not coherent (WATCH_STALE). FLUSH: what the processor wrote there is the card's to read from here
+   on; else what the card wrote is the processor's */
 static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int flush)
 {
 	uint32_t k;
@@ -434,15 +460,15 @@ static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int 
 		{
 			report("memory %s that is %s", flush ? "flushed" : "asked to be seen", o ? "not mapped" : "gone");
 			pthread_mutex_unlock(&watch_lock);
-			return -3;
+			return REFUSED;
 		}
-		/* a card takes such memory in pieces of its own size, 256 bytes at
-		   the most: a range begins at a multiple of it and is one long, or
-		   ends where the piece of memory does */
-		if (r[k].offset % 256 || (r[k].size != ~0ull && r[k].size % 256 && r[k].offset + r[k].size != o->size))
+		/* a range begins at a multiple of what a card may take at once, and is
+		   a multiple of it long or ends where the piece of memory does */
+		if (r[k].offset % FLUSHED_AT_ONCE || (r[k].size != VK_WHOLE_SIZE && r[k].size % FLUSHED_AT_ONCE &&
+			r[k].offset + r[k].size != o->size))
 			report("memory %s from a place or for a size that is no multiple of 256 bytes (what a card may ask)",
 				flush ? "flushed" : "asked to be seen");
-		if (r[k].size == ~0ull && o->mapped_end % 256 && o->mapped_end != o->size)
+		if (r[k].size == VK_WHOLE_SIZE && o->mapped_end % FLUSHED_AT_ONCE && o->mapped_end != o->size)
 			report("memory %s to its end, which is not mapped and no multiple of 256 bytes (what a card may ask)",
 				flush ? "flushed" : "asked to be seen");
 		if (flush)
@@ -454,12 +480,19 @@ static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int 
 	return flush ? (real_flush ? real_flush(d, n, r) : 0) : (real_invalidate ? real_invalidate(d, n, r) : 0);
 }
 
-EXPORT VkResult vkFlushMappedMemoryRanges(VkDevice d, uint32_t n,
-	const mapped_range *r) { return check_ranges(d, n, r, 1); }
+EXPORT VkResult vkFlushMappedMemoryRanges(VkDevice d, uint32_t n, const mapped_range *r)
+{
+	return check_ranges(d, n, r, 1);
+}
 
-EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n,
-	const mapped_range *r) { return check_ranges(d, n, r, 0); }
+EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n, const mapped_range *r)
+{
+	return check_ranges(d, n, r, 0);
+}
 
+/* ---- WATCH_NODRAW: what stands in for the driver ---- */
+
+/* the room an image needs: more than any format takes (16 bytes a texel, and its smaller levels as much again) */
 void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
 {
 	struct object *o;
@@ -471,6 +504,7 @@ void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
 	pthread_mutex_unlock(&watch_lock);
 }
 
+/* a piece of memory's bytes, made when it is first mapped */
 VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;

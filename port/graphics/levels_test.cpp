@@ -23,7 +23,7 @@
      late    a level whose shapes come long after its draws asked for them,
              each just before the pipelines not used for long are given back
              (the stand-in loader makes the pipelines slow, or
-             refuses some, in this part and the four after it)
+             refuses some, in this part and the five after it)
      left    so many levels, each left as soon as it has come
      refused a level some of whose pipelines the host device refuses, and the
              same level come again
@@ -43,10 +43,13 @@
              shared one, 2 the menus): what is put on its list, and the
              pipelines its draws make, of the same materials, of the last
              three and of the rest
+     menus   the menus, so many levels one after another, and then the menus
+             and one new level by turns, of the menus their first so many
+             materials drawn: how many shapes the menus' list has each time
      kept    a level's first so many materials drawn, another level for so
-             many frames, and the first once more: how many pipelines there are when all but so
-             many (the room there is for them) were given back, and those
-             that the draws of the same materials make then
+             many frames, and the first once more: how many pipelines there
+             are when all but so many (the room there is for them) were given
+             back, and those that the draws of the same materials make then
      away    the program ends on one thread, as when a window is closed,
              while another draws and pipelines are being made
      trails  a level with a trail of every kind (what a rocket or a spark
@@ -115,15 +118,12 @@ static void levels_part(int levels, int whole, int from)
 		}
 		port_vulkan_level_counts(&counts);
 		at_once = counts.standing;
-		/* until each shape has a pipeline of its own, and both frames again.
-		   Each of these frames is read back before the next one is drawn, so
-		   the host device has finished it. The driver that draws on the
-		   processor makes a pipeline under the lock it draws under, and frames
-		   handed over one behind the other, faster than it draws them, left
-		   the thread that makes the shapes that lock by chance alone: a
-		   level's shapes then took from 190 to more than 2000 of these frames,
-		   alone on a quiet computer, and the level's row said that some still
-		   stood. Read back, they take about 50 */
+		/* frames until each shape has a pipeline of its own (some 50), and
+		   both pictures again. Each frame is read back before the next, so
+		   that the host device has finished it: a driver that draws on the
+		   processor holds one lock while it draws or makes a pipeline, and
+		   frames given one behind the other would leave that lock to the
+		   thread that makes the pipelines by chance alone */
 		for (int i = 0; i < 2000 && counts.standing; i++)
 		{
 			frame(level, i & 1 && !whole);
@@ -401,6 +401,7 @@ static void part_part(int many)
 	D3DDevice_Swap(0);
 	port_vulkan_level_counts(&counts);
 	printf("part %lu %lu %lu\n", counts.told, counts.over, counts.own);
+	/* (on until every shape is made: the list this run leaves has them all) */
 	for (int i = 0; i < 400 && (i < 20 || counts.standing); i++)
 	{
 		clear_all(0xff203040);
@@ -457,8 +458,6 @@ static void back_part(int kind, int many)
 	printf("back %lu %lu %lu %lu %lu\n", told, counts.told, same, elsewhere, counts.own - same - elsewhere);
 }
 
-/* The menus, so many levels one after another, and then the menus and one new
-   level by turns: how many shapes the menus' list has each time they come. */
 static void menus_part(int levels, int many)
 {
 	level_counts counts;
@@ -531,7 +530,11 @@ static void away_part(int milliseconds)
 	unsigned long thread;
 	away_after = milliseconds;
 	arrive(0);
-	pthread_create(&thread, 0, away_main, 0);
+	if (pthread_create(&thread, 0, away_main, 0) != 0)
+	{
+		TEST_CHECK("away", "a thread for the program to end on", 0);      /* (nothing else ends the loop below) */
+		return;
+	}
 	for (int i = 0;; i++)
 	{
 		clear_all(0xff203040);
@@ -604,12 +607,10 @@ static void damage_part(int tries)
 		changed += told != sound;
 		memcpy(place(base), whole, ROOM);
 	}
-	/* and the table itself at the very ends */
-	DWORD const ends[] = { 0x84000000u, 0x83fffff0u, 0x83145000u, 0x80061000u, 0x80000000u, 1u, 0xffffffffu, 0x83144ff0u };
+	/* and the table itself at the very ends of the game's memory, and nowhere */
+	DWORD const ends[] = { 0x84000000u, 0x83fffff0u, 0x83145000u, 0x80000000u, 1u, 0xffffffffu };
 	for (int i = 0; i < (int)(sizeof(ends) / sizeof(ends[0])); i++)
 	{
-		if (ends[i] == 0x80061000u || ends[i] == 0x83144ff0u)
-			continue;                       /* (the game's own block, which this program has not) */
 		level_there(ends[i]);
 		port_level_passes(count_pass, NULL);
 	}

@@ -1,11 +1,13 @@
-/* port/graphics/outside_test.cpp: the triangles left out because they lie outside the draw's rectangle (graphics_target_draw.c's
-   port_target_inside). Random triangles in and around a small viewport (many with a corner or a side within 2.5 pixels of its edge,
-   some far outside, some with a corner behind the eye or a small w), in draws of 1 to 24, some of them wholly outside, are drawn
-   added up in steps of one (so each triangle stays in the sum) and with each of the three depth settings (none, z, w); then the
-   same draws again with every triangle drawn (port_outside_choose). The two pictures and the two depth buffers must be the same,
-   byte for byte, and the first way must have left triangles and whole draws out. test.py runs it on the headless device, on the
-   Vulkan backend and there with the backend's check, where the memory's twin of each draw is made with every triangle and each
-   presented frame compared. */
+/* port/graphics/outside_test.cpp: the triangles left out because they lie outside the draw's rectangle
+   (graphics_target_draw.c's port_target_inside) are ones that would have drawn nothing. Random triangles in and
+   around a small viewport are drawn, and then the same ones again with none left out (port_outside_choose): the two
+   pictures and the two depth buffers must be the same, byte for byte, and the first way must have left triangles and
+   whole draws out. test.py runs it on the headless device, on the Vulkan backend, and there with the backend's check,
+   where the memory's twin of each draw is made with every triangle and each presented frame is compared.
+
+   Many of the triangles have a corner or a side within 2.5 pixels of the viewport's edge, some lie far outside, some
+   have a corner behind the eye or a small w, and some draws lie wholly outside. The colours are added up in steps of
+   one, so that no triangle covers another, and there is a scene for each depth setting: none, z, w. */
 
 #include "test_drawing.h"
 
@@ -16,6 +18,8 @@ enum
 	DRAWS = 96,
 	MOST = 24                                         /* triangles of a draw */
 };
+/* an edge of the viewport that all of a draw's places lie past */
+enum { NO_SIDE = -1, LEFT_SIDE, RIGHT_SIDE, UPPER_SIDE, LOWER_SIDE };
 
 /* a corner at a window place, with its w */
 static void vertex(float x, float y, float z, float w, DWORD color)
@@ -49,7 +53,7 @@ static void scene(DWORD number)
 	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
 	for (int d = 0; d < DRAWS; d++)
 	{
-		int const count = 1 + (int)(next() % MOST), side = d % 4 < 2 ? (int)(next() % 4) : -1;
+		int const count = 1 + (int)(next() % MOST), side = d % 4 < 2 ? (int)(next() % 4) : NO_SIDE;
 		D3DDevice_Begin(D3DPT_TRIANGLELIST);
 		for (int i = 0; i < count; i++)
 		{
@@ -59,19 +63,20 @@ static void scene(DWORD number)
 				x[c] = place(LEFT, ACROSS);
 				y[c] = place(TOP, DOWN);
 				w[c] = next() % 12 ? between(100.0f, 4000.0f) : between(-300.0f, 20.0f);
-				/* one draw in four wholly past one side; one more with
-				   all its places past one side and a corner of each
-				   triangle behind the eye: cut at the eye it reaches
-				   into the viewport, on z it is drawn at its places */
+				/* one draw in four lies wholly past one side. One more
+				   has all its places past one side too, but a corner of
+				   each triangle is behind the eye: cut off there, the
+				   triangle reaches into the viewport; with the depth
+				   test on z it is not cut, and drawn at its places */
 				if (side >= 0)
 					w[c] = d % 4 && c == 0 ? between(-4000.0f, -100.0f) : between(100.0f, 4000.0f);
-				if (side == 0)
+				if (side == LEFT_SIDE)
 					x[c] = LEFT - between(1.1f, 90.0f);
-				else if (side == 1)
+				else if (side == RIGHT_SIDE)
 					x[c] = LEFT + ACROSS + between(1.1f, 90.0f);
-				else if (side == 2)
+				else if (side == UPPER_SIDE)
 					y[c] = TOP - between(1.1f, 90.0f);
-				else if (side == 3)
+				else if (side == LOWER_SIDE)
 					y[c] = TOP + DOWN + between(1.1f, 90.0f);
 			}
 			for (int c = 0; c < 3; c++)
@@ -81,6 +86,8 @@ static void scene(DWORD number)
 	}
 }
 
+/* a surface's sum; how many of its words are not the first one's, which nothing is drawn over; and the largest
+   lowest byte, for a picture the most triangles over one pixel */
 static DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
 {
 	int changed = 0;
@@ -123,15 +130,15 @@ int main()
 	D3DDevice_GetDepthStencilSurface(&depth);
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, 0);
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 1);
-	D3DDevice_SetRenderState(D3DRS_DESTBLEND, 1);
-	D3DDevice_SetRenderState(D3DRS_BLENDOP, 32774);
+	D3DDevice_SetRenderState(D3DRS_SRCBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_DESTBLEND, D3DBLEND_ONE);
+	D3DDevice_SetRenderState(D3DRS_BLENDOP, D3DBLENDOP_ADD);
 	D3DDevice_SetRenderState(D3DRS_ZWRITEENABLE, 1);
-	D3DDevice_SetRenderState(D3DRS_ZFUNC, 0x203);
+	D3DDevice_SetRenderState(D3DRS_ZFUNC, D3DCMP_LESSEQUAL);
 	for (int z = 0; z < 3; z++)
 	{
 		DWORD sums[2][2], most = 0, unread;
-		int drawn[2][2];   /* pixels and depths that are not the clear's (the first pixel's: outside the viewport) */
+		int drawn[2][2];   /* pixels and depths that are not the clear's */
 		D3DDevice_SetRenderState(D3DRS_ZENABLE, z);
 		port_outside_counts_of(before);
 		for (int way = 0; way < 2; way++)
@@ -147,8 +154,9 @@ int main()
 			port_outside_choose(kept);
 			port_outside_counts_of(way ? after : first);
 		}
-		printf("outside %d: %lu triangles left out, %lu draws; %d pixels and %d depths drawn, a pixel %lu times at most; %08lx %08lx\n", z,
-			first[0] - before[0], first[1] - before[1], drawn[0][0], drawn[0][1], (unsigned long)most, (unsigned long)sums[0][0],
+		printf("outside %d: %lu triangles left out, %lu draws; %d pixels and %d depths drawn, a pixel %lu times at most; "
+			"%08lx %08lx\n", z, first[0] - before[0], first[1] - before[1], drawn[0][0], drawn[0][1],
+			(unsigned long)most, (unsigned long)sums[0][0],
 			(unsigned long)sums[0][1]);
 		TEST_CHECK("outside", settings[z], sums[0][0] == sums[1][0] && sums[0][1] == sums[1][1] &&
 			most < 255 && drawn[0][0] > ACROSS * DOWN / 2 && (!z || drawn[0][1] > ACROSS * DOWN / 2));

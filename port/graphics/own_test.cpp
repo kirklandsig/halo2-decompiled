@@ -5,11 +5,11 @@
 
    The program asks graphics_own.c for every pass, keeps the states each
    one sets, and later draws a rectangle with each through the device's own
-   calls, its stages reading real pictures: targets it has drawn into,
-   words and bitmaps. So it says of each row that the device can draw with
-   it, that the pipeline made ahead is the one the draw wants, and (by the
-   pictures' sums, compared by test.py) that the pixels are those of the
-   software path.
+   calls. The stages read real pictures: targets it has drawn into, words
+   and bitmaps. This shows of each pass that the device can draw with it,
+   that the pipeline made ahead is the one the draw wants, and, by the
+   pictures' sums, which test.py compares, that the pixels are those of
+   the software path.
 
      own RANK [few | turn]
                 the passes of at most that rank. A line "own" with how many
@@ -71,6 +71,7 @@ struct kept
 static kept passes[MOST];
 static int pass_count;
 
+/* a pass told of (port_own_passes): what the device has set for it now */
 static int __cdecl keep(level_pass const *told, void *)
 {
 	kept &k = passes[pass_count];
@@ -95,10 +96,13 @@ static int __cdecl keep(level_pass const *told, void *)
 
 /* ---- the pictures the stages read ---- */
 
+/* the first three are ones the game draws into; the bitmaps are swizzled */
 enum { SURFACE, SURFACE_SQUARE, SURFACE_SWIZZLED, WORDS, WORDS_SQUARE, WORDS_FOUR, BITMAP, BITMAP_565, BITMAP_4444, BITMAP_1555,
 	PICTURES };
 static D3DTexture linear[PICTURES], *swizzled_picture[PICTURES];
-static D3DSurface targets[PICTURES], *level;
+static D3DSurface targets[PICTURES], *level;   /* (level: SURFACE_SWIZZLED's surface) */
+/* formats that graphics_setup.h has no name for: 16-bit words of a bitmap, and words in rows */
+enum { FORMAT_1555 = 0x02, FORMAT_4444 = 0x04, FORMAT_565 = 0x05, FORMAT_ROWS = 0x12, FORMAT_ROWS_4444 = 0x1d };
 
 static D3DBaseTexture *picture(int which)
 {
@@ -112,9 +116,9 @@ static int picture_of(kept const &k, int stage)
 	bool const drawn = (k.told.surfaces >> stage & 1) != 0, square = (k.size[stage] & 0xfff) == 63;
 	DWORD const format = k.format[stage] >> 8 & 0xff;
 	if (!k.size[stage])
-		return drawn ? SURFACE_SWIZZLED : format == 0x05 ? BITMAP_565 : format == 0x04 ? BITMAP_4444 : format == 0x02 ? BITMAP_1555 :
-			BITMAP;
-	if (format == 0x1d)
+		return drawn ? SURFACE_SWIZZLED : format == FORMAT_565 ? BITMAP_565 : format == FORMAT_4444 ? BITMAP_4444 :
+			format == FORMAT_1555 ? BITMAP_1555 : BITMAP;
+	if (format == FORMAT_ROWS_4444)
 		return WORDS_FOUR;
 	return drawn ? (square ? SURFACE_SQUARE : SURFACE) : square ? WORDS_SQUARE : WORDS;
 }
@@ -175,7 +179,7 @@ static void colours(float x, float y, float width, float height, DWORD turn)
 	rectangle(x, y, width, height, none, colors);
 }
 
-/* a linear picture over memory of its own */
+/* a picture in rows over memory of its own */
 static void linear_picture(int which, DWORD format, DWORD side)
 {
 	DWORD const pitch = 256;
@@ -200,11 +204,11 @@ static void linear_picture(int which, DWORD format, DWORD side)
 
 static void pictures(void)
 {
-	linear_picture(SURFACE, 0x12, SIDE);
-	linear_picture(SURFACE_SQUARE, 0x12, 64);
-	linear_picture(WORDS, 0x12, SIDE);
-	linear_picture(WORDS_SQUARE, 0x12, 64);
-	linear_picture(WORDS_FOUR, 0x1d, 64);
+	linear_picture(SURFACE, FORMAT_ROWS, SIDE);
+	linear_picture(SURFACE_SQUARE, FORMAT_ROWS, 64);
+	linear_picture(WORDS, FORMAT_ROWS, SIDE);
+	linear_picture(WORDS_SQUARE, FORMAT_ROWS, 64);
+	linear_picture(WORDS_FOUR, FORMAT_ROWS_4444, 64);
 	swizzled_picture[SURFACE_SWIZZLED] = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	level = D3DTexture_GetSurfaceLevel2(swizzled_picture[SURFACE_SWIZZLED], 0);
 	swizzled_picture[BITMAP] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
@@ -218,8 +222,8 @@ static void pictures(void)
 	}
 	for (int which = BITMAP_565; which <= BITMAP_1555; which++)
 	{
-		swizzled_picture[which] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, (D3DFORMAT)(which == BITMAP_565 ? 0x05 : which == BITMAP_4444 ?
-			0x04 : 0x02), D3DRTYPE_TEXTURE);
+		swizzled_picture[which] = D3DDevice_CreateTexture2(32, 32, 1, 6, 0, (D3DFORMAT)(which == BITMAP_565 ? FORMAT_565 :
+			which == BITMAP_4444 ? FORMAT_4444 : FORMAT_1555), D3DRTYPE_TEXTURE);
 		for (int i = 0; i < 6; i++)
 		{
 			D3DLOCKED_RECT r;
@@ -242,6 +246,7 @@ static void pictures(void)
 	set_viewport(0, 0, WIDTH, HEIGHT);
 }
 
+/* a rectangle with a pass's states, its stages reading the pictures it wants */
 static void pass_draw(kept const &k, float x, float y)
 {
 	static DWORD const colors[4] = { 0xffc08050, 0x9040c0f0, 0x60ffffff, 0xe0208040 };
@@ -264,7 +269,7 @@ static void pass_draw(kept const &k, float x, float y)
 		D3DDevice_SetTextureStageState(s, D3DTSS_BORDERCOLOR, 0);
 		sides[s] = which == SURFACE_SWIZZLED || which >= BITMAP ? 1.0f : which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
 	}
-	/* (the constants are the draw's own: some that leave a picture) */
+	/* (the constants belong to a draw, not to its pass: any that leave a picture) */
 	for (int i = 0; i < 8; i++)
 	{
 		program.PSConstant0[i] = 0x90a0b0c0u - i * 0x08102018u;
@@ -276,6 +281,7 @@ static void pass_draw(kept const &k, float x, float y)
 	rectangle(x, y, 60.0f, 56.0f, sides, colors);
 }
 
+/* the pipelines made at a draw so far */
 static unsigned long made_at_draws(void)
 {
 	unsigned long counts[5];
@@ -315,10 +321,10 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 	return at_draws;
 }
 
-/* presents enough for a pipeline to count as unused. Each has the same 156
-   small draws of shapes no pass has (parts of a colour written, blended in
-   twelve ways; none with "few"), so that a room as large as the list is too
-   small, and the ones in use are never the ones to go */
+/* So many presents, that a pipeline not used in them counts as unused. In each,
+   but with "few", the same 156 small draws of shapes no pass has: 13 choices of
+   the channels written, blended in 12 ways. So a room as large as the list is
+   too small, and the pipelines in use are never the ones to go */
 static int few;
 static void quiet(int presents)
 {
@@ -349,21 +355,11 @@ int main(int count, char **words)
 {
 	static DWORD render[sizeof(D3D__RenderState) / 4], stages[4][32];
 	int const rank = count > 1 ? atoi(words[1]) : 1;
-	D3DPRESENT_PARAMETERS parameters;
+	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	static DWORD sums[MOST], sums_again[MOST];
 	unsigned long own[3], made[MOST], given[5], early, drawn_early, at_draws, third;
 	int unlike = 0, levels;
 	few = count > 2;
-	memset(&parameters, 0, sizeof(parameters));
-	parameters.FullScreen_RefreshRateInHz = 60;
-	parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
-	parameters.SwapEffect = D3DSWAPEFFECT_DISCARD;
-	parameters.EnableAutoDepthStencil = true;
-	parameters.AutoDepthStencilFormat = D3DFMT_D24S8;
-	parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-	parameters.BackBufferWidth = WIDTH;
-	parameters.BackBufferHeight = HEIGHT;
-	parameters.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_device);
 	if (!g_device)
 	{
@@ -383,7 +379,7 @@ int main(int count, char **words)
 
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));
-	int const told = port_own_passes(3, rank, keep, NULL);
+	int const told = port_own_passes(PORT_OWN_ALWAYS, rank, keep, NULL);
 	TEST_CHECK("own", "every pass is told of", told == pass_count && told > 0);
 	TEST_CHECK("own", "the device's states are as they were", !memcmp(render, D3D__RenderState, sizeof(render)) &&
 		!memcmp(stages, D3D__TextureState, sizeof(stages)));
@@ -410,6 +406,7 @@ int main(int count, char **words)
 		return test_end();
 	}
 
+	/* the first draws, after presents enough for what is not wanted to go */
 	quiet(64);
 	port_vulkan_pipeline_counts(given);
 	early = given[1];
@@ -419,9 +416,10 @@ int main(int count, char **words)
 		printf("pass %d %08lx %lu\n", i, sums[i], made[i]);
 	port_vulkan_own_counts(own);
 	printf("own %d %lu %lu %lu %lu\n", pass_count, own[0], own[1], own[2], at_draws);
+	/* the pipelines drawn with go too; then a level comes, and all is drawn twice more */
 	quiet(64);
 	port_vulkan_pipeline_counts(given);
-	levels = port_own_passes(2, rank, count_pass, NULL);
+	levels = port_own_passes(PORT_OWN_LEVELS, rank, count_pass, NULL);
 	g_tag_instances = (s_tag_instance *)port_video_alloc(4096, 4096);
 	memset(g_tag_instances, 0, 4096);
 	g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances;
