@@ -251,6 +251,33 @@ static void part_placed_pointer(void)
 	check("placed-pointer", "on X11 nothing is left out", switch_and_leap("x11", 3));
 }
 
+/* keyboard and mouse gone and back together, as behind a switch for two PCs: the focus goes and comes, and the first motion
+   is the pointer's new place. Whether that turns the view */
+static int away_and_leap(const char *driver)
+{
+	driver_name = driver;
+	push_focus(0);
+	present();
+	frames(1);
+	push_focus(1);
+	present();
+	frames(0.5);
+	return view_turns(-244);
+}
+static void part_pointer_back(void)
+{
+	int leapt, turns;
+	driver_name = "wayland";
+	present();
+	frames(2);
+	leapt = away_and_leap("wayland");
+	turns = view_turns(40);
+	check("placed-pointer", "Wayland, keyboard and mouse back after a while: the pointer's place, told as a motion of 244 "
+		"pixels, does not turn the view", !leapt);
+	check("placed-pointer", "and the hand's next motion does", turns);
+	check("placed-pointer", "on X11 the first motion counts", away_and_leap("x11"));
+}
+
 /* Checks that motion or a click can recapture the mouse after one failed
    attempt. SDL_SetRelativeMouseMode succeeds at startup and on release,
    then fails on the first attempt to recapture the mouse. */

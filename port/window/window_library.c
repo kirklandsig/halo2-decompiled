@@ -60,12 +60,14 @@ static int port_library_wants_wayland(void)
 	return version.major > 2 || (version.major == 2 && version.minor >= 30);
 }
 
-/* a start of the library's video: 1, or 0. Its handlers of the interrupt and termination
-   signals are told to stay off before each one, as a stop forgets every setting: with them
-   the interrupt that ends the run (port_window_end) would only be one more event */
+/* Starts the library's video: 1, or 0. A stop forgets every setting, so both are made before
+   each start. The library's handlers of the interrupt and termination signals stay off, as
+   with them the interrupt that ends the run (port_window_end) would only be one more event.
+   And a desktop that shows which programs keep the display awake is given the game's name. */
 static int port_library_try_start(void)
 {
 	port_library.set("SDL_NO_SIGNAL_HANDLERS", "1");
+	port_library.set("SDL_APP_NAME", PORT_WINDOW_TITLE);
 	return port_library.start(PORT_LIBRARY_VIDEO) == 0;
 }
 
@@ -192,14 +194,18 @@ static int port_library_take_again(void)
 	return port_library.relative_mouse(1) == 0;
 }
 
-/* Tries to recapture the mouse after a long pause if it was captured and records the time of the motion
-   unless recapture fails. */
-static void port_library_motion_came(double now)
+/* Notes a motion of the mouse and tells whether it counts. On a Wayland desktop the first one
+   after a capture does not. When keyboard and mouse were gone and come back together, as
+   behind a switch for two PCs, the library makes that motion of the pointer's new place: it
+   is hundreds of pixels long, and the view would leap aside. */
+static int port_library_motion_came(double now)
 {
+	const int first = port_library_mouse.captured && !port_library_mouse.moved_at;
 	if (port_library_mouse.captured && now - port_library_mouse.moved_at >= PORT_LIBRARY_AWAY && !port_library_take_again())
-		return; /* the next motion asks again */
+		return 1; /* the next motion asks again */
 	port_library_mouse.moved_at = now;
 	port_library_mouse.rested = 0;
+	return !first || !port_library_on_wayland();
 }
 
 static void port_library_mouse_turn(double now)
@@ -279,9 +285,9 @@ static int port_library_has_focus(void)
 
 /* ---- the events ---- */
 
-/* Lets the screen saver run while the window is minimized and restores the previous setting when it returns.
-   Otherwise the library keeps the display awake while its video is running, so a player who leaves the game
-   minimized could keep the PC from sleeping or locking itself. */
+/* Lets the screen saver run while nobody plays, and keeps it off again afterwards. Otherwise the
+   library keeps the display awake while its video is running, so a player who leaves the game
+   minimised could keep the PC from sleeping or locking itself. */
 static void port_library_let_rest(int on)
 {
 	static int resting;
@@ -314,6 +320,10 @@ static void port_library_window_event(int what, uint32_t time, double now)
 	case PORT_LIBRARY_FOCUS_GAINED:
 	case PORT_LIBRARY_FOCUS_LOST:
 		port_library_focus_came(what == PORT_LIBRARY_FOCUS_GAINED, time);
+		/* a Wayland desktop does not tell that the window was minimised, only that the focus went.
+		   Without the focus no key and no gamepad reaches the game, so nobody plays */
+		if (port_library_on_wayland())
+			port_library_let_rest(what == PORT_LIBRARY_FOCUS_LOST);
 		break;
 	case PORT_LIBRARY_PUT_AWAY:
 	case PORT_LIBRARY_RESTORED:
@@ -363,9 +373,8 @@ static void port_library_event_came(const union port_library_event *event, doubl
 			port_window_on_key((unsigned)event->key.position, event->kind == PORT_LIBRARY_KEY_DOWN);
 		break;
 	case PORT_LIBRARY_MOUSE_MOTION:
-		port_library_motion_came(now);
 		port_library_pointer.came = 1;
-		if (!port_library_pointer.untold)
+		if (port_library_motion_came(now) && !port_library_pointer.untold)
 			port_window_on_motion(event->motion.dx, event->motion.dy);
 		break;
 	case PORT_LIBRARY_BUTTON_DOWN:
