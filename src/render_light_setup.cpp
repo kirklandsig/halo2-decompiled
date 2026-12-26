@@ -242,6 +242,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	if (!scale)
 		scale = &g_render_view_storage.projection.scale;
 
+	// Both ends of the displacement move into camera space.
 	point3f moved_point;
 	vector3f_add_scaled((vector3f const *)point, displacement, 1.f, (vector3f *)&moved_point);
 
@@ -249,6 +250,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 	transform_point(camera, point, &view[0]);
 	transform_point(camera, &moved_point, &view[1]);
 
+	// Perspective gives each endpoint its own depth scale.
 	if (perspective)
 	{
 		if (fabs(view[1].z) < k_real_epsilon)
@@ -267,6 +269,7 @@ bool render_project_displacement(vector3f const *displacement, point3f const *po
 		moved_inverse_depth = 1.f;
 	}
 
+	// Sprites align with the line between the projected points.
 	bool valid = inverse_depth != 0.f && moved_inverse_depth != 0.f;
 	point2f delta;
 	if (valid)

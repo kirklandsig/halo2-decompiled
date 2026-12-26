@@ -400,6 +400,7 @@ void visibility_slots_read_results(void)
 				{
 					if (slot->valid)
 					{
+						// A pending test leaves the previous visibility unchanged.
 						long count = 0;
 						if ((1 << (i & (long)k_visibility_slot_bit_mask)) &
 							g_visibility_test_storage.visibility.bitsets[set][i >> (long)k_visibility_slot_word_shift])
@@ -408,6 +409,7 @@ void visibility_slots_read_results(void)
 
 							if (D3DDevice_GetVisibilityTestResult(i * k_visibility_test_frame_count + set, (UINT *)&count, &timestamp) == S_OK)
 							{
+								// The visible share of the test area sets the target.
 								if (slot->total_pixels > 0)
 								{
 									real ratio = (real)count / (real)slot->total_pixels;
@@ -415,6 +417,7 @@ void visibility_slots_read_results(void)
 									ratio = ratio * 256.0f;
 									dword target = (dword)PIN(ratio, 0.0f, 255.0f);
 
+									// Each flare can fade in and out at different rates.
 									if (((1 << slot->kind) & k_visibility_slots_flares) || slot->kind == _visibility_slot_second_flare_test)
 									{
 										bool fades_in_faster = false;
@@ -485,6 +488,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	s_visibility_slot *slot;
 	bool found = false;
 
+	// A matching test keeps its visibility across frames.
 	for (index = 0; index < g_visibility_test_storage.visibility.count; index++)
 	{
 		slot = &g_visibility_test_storage.visibility.slots[index];
@@ -497,6 +501,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 		}
 	}
 
+	// A new test takes the first free slot.
 	if (!found)
 	{
 		for (index = 0; index < k_visibility_slot_count; index++)
@@ -524,6 +529,7 @@ long visibility_slot_find_or_add(s_slot_key *key, const void *data, long size)
 	if (!found)
 		return NONE;
 
+	// Later requests this frame keep the first request's data.
 	slot = &g_visibility_test_storage.visibility.slots[index];
 	if (!slot->valid)
 	{
@@ -829,6 +835,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 					nearest = i;
 				}
 			}
+			// The opposite side includes samples at right angles to the nearest.
 			real other_distance = 1048576.0f;
 			vector3f delta;
 			vector3d_from_points3d(&source->entries[nearest].position, position, &delta);
@@ -858,6 +865,7 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 					}
 				}
 			}
+			// The projected position sets the blend for both color and direction.
 			s_structure_light_sample const *second = opposite != NONE ? &source->entries[opposite] : NULL;
 			if (second)
 			{
@@ -1209,6 +1217,7 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 				{
 					long test = index * k_visibility_test_frame_count + set;
 					HRESULT status = S_OK;
+					// A pending result prevents reuse of this test number.
 					if (bit_vector_has_bit(g_visibility_test_storage.visibility.bitsets[set], index))
 					{
 						UINT pixels;
@@ -1227,6 +1236,7 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 							dword full_size = D3D::CDevice::m_PushSegmentSize;
 							push = D3D::MakeRequestedSpace(full_size >> 1, full_size);
 						}
+						// The device starts a fresh pixel count for this draw.
 						push[0] = 0x817c8;
 						push[1] = 1;
 						push[2] = 1;
@@ -1234,6 +1244,7 @@ void __stdcall visibility_slots_draw(long view_index, dword mask, long const *in
 						total = draw(slot, slot->data);
 						status = D3DDevice_EndVisibilityTest(test);
 					}
+					// The full area counts even the hidden pixels.
 					slot->total_pixels = PIN(total, 0, 65535);
 					if (status == S_OK)
 					{
@@ -1589,6 +1600,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 		}
 		else if (state->is_enabled)
 		{
+			// Unset script values leave the corresponding bloom settings intact.
 			if (state->blur_pass_count != -1.0f)
 				passes = state->blur_pass_count;
 			if (state->brightness_threshold != -1.0f)
@@ -1607,6 +1619,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 				second_factor = state->blur_offset;
 		}
 	}
+	// Only the number of blur passes can exceed one.
 	passes = passes > 0.0f ? passes : 0.0f;
 	brightness_threshold = PIN(brightness_threshold, 0.0f, 1.0f);
 	strength = PIN(strength, 0.0f, 1.0f);
@@ -1652,6 +1665,7 @@ void __stdcall render_filter_bloom(real passes, real brightness_threshold, real 
 		g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = ((g_bloom_mask_drawn ? 0x1d : 0) | 0xc1100) << 8;
 		pixel_shader_apply(&g_render_pixel_shader_definition);
 		screen_quad_draw_textures(_render_target_quarter_size_first, _blend_mode_off, k_color_write_all, false, false, 1.0f, 0.5f, 1.0f, 4, false, false);
+		// Each blur pass spreads the glow across the smaller picture.
 		long filtered = render_filter_blur(_render_target_quarter_size_first, passes, 1.0f, falloff, _render_target_quarter_size_second, NONE, NONE, 1, 0, scale, second_factor);
 		// Add the blurred picture to the view or replace the view with it.
 		texture_stage_bind_render_target(0, (short)filtered);
