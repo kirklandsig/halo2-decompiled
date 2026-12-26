@@ -325,12 +325,15 @@ static void port_shader_remainders(struct port_spirv *s, uint32_t const labels[3
 
 /* Test whether both axes can use low bits for wrap and mirror.
    Each base size must be a power of two below 65536 or zero (then every level has size 1).
-   Each level's size and twice that size are then powers of two that fit in a 32-bit integer. */
+   Each level's size and twice that size are then powers of two that fit in a 32-bit integer.
+   Where the draw's key has the answer, the shader gets that and works out nothing. */
 static uint32_t port_shader_test_powers(struct port_fragment *f, DWORD stage, uint32_t const bases[2], uint32_t one)
 {
 	struct port_spirv *s = &f->s;
 	uint32_t powers = 0;
 	int k;
+	if (f->key->fixed[stage] & PORT_FIXED_SET)
+		return (f->key->fixed[stage] & PORT_FIXED_POWERS) ? port_const_true(s) : port_not(s, port_const_true(s));
 	for (k = 0; k < 2; k++)
 	{
 		uint32_t power = port_binary_bool(s, OP_AND,
@@ -342,9 +345,6 @@ static uint32_t port_shader_test_powers(struct port_fragment *f, DWORD stage, ui
 				port_const_index(s, 0)));
 		powers = powers ? port_binary_bool(s, OP_AND, powers, power) : power;
 	}
-	/* known already, where the draw's key settles it */
-	if (f->key->fixed[stage] & PORT_FIXED_SET)
-		powers = (f->key->fixed[stage] & PORT_FIXED_POWERS) ? port_const_true(s) : port_not(s, port_const_true(s));
 	return powers;
 }
 
