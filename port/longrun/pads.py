@@ -5,7 +5,7 @@ put back and pressed by a program (host/stand_in_pads.c says how).
 Pads(folder) keeps the folder HALO2_PORT_INPUT_DIR names; run the game with build(folder)'s library in LD_PRELOAD. do()
 takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
 "+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
-STEP seconds, below, and on until the game has read it where Pads.read can tell. A press comes to the game through the
+STEP seconds, below, and a press for its own; both go on until the game has read them where Pads.read can tell. A press comes to the game through the
 backend's thread and its search, with their delays.
 """
 
@@ -29,7 +29,7 @@ KEY, AXIS, REPORT = 1, 3, 0
 # ended in a frame of more than a second, which a busy machine has.
 TAP = 0.9
 STEP = 0.2              # on the direction pad: the game takes a longer one for two steps in a list
-LONGEST = 5             # and no longer than this for a game that does not read it
+LONGEST = 5             # and no longer than this past its time for a game that does not read it
 
 
 def build(folder):
@@ -114,10 +114,10 @@ class Pads:
                 steps = [(at, words)]
                 if words[0] == "press":
                     hold = float(words[2]) if len(words) > 2 else 0.5
-                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1]])]
+                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1], at + hold + LONGEST])]
                 elif words[0] == "tap":
                     hold = STEP if words[1].startswith("dpad") else TAP
-                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1], at + LONGEST])]
+                    steps = [(at, ["down", words[1]]), (at + hold, ["up", words[1], at + hold + LONGEST])]
                 for when, what in steps:
                     self.later(when, pad, what)
             self.wake.notify()

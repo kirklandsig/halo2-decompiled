@@ -2,6 +2,7 @@
 The tests use made-up readings of the game."""
 
 import re
+from types import SimpleNamespace
 
 import keys
 from person import body, screens
@@ -134,5 +135,14 @@ def made(folder):
                  "keys.py's player: a gamepad's button by its key, and a press that is made", (told, seen))
 
 
+def by_the_pad(folder):
+    """A press on the gamepad is told what the game has read, so that a long picture does not lose it (pads.py)."""
+    game, run, asked = Opening(), Asked(folder), []
+    game.held = lambda pad, button: True
+    run.pads = SimpleNamespace(read=None, do=lambda *lines: asked.append((lines, run.pads.read)))
+    next(AtTheKeyboard(game, run).watched((), presses.BY_PAD[0][1]))
+    return check(asked == [(tuple(presses.BY_PAD[0][1]), game.held)], "keys.py's player: a gamepad's press waits for the game's read", asked)
+
+
 def key_presses(folder):
-    return every_key() + key_rules() + no_work_of_the_press() + made(folder)
+    return every_key() + key_rules() + no_work_of_the_press() + made(folder) + by_the_pad(folder)

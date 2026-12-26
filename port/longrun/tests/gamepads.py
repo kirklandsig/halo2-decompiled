@@ -44,17 +44,20 @@ def plugged_and_pulled(hands, asker, env, place):
 
 
 def held(folder):
-    """Delay the simulated read beyond the normal tap duration and check that release waits for it."""
-    hands, made, read = pads.Pads(str(folder / "held")), [], threading.Event()
-    hands.make = lambda pad, what: made.append((what[0], read.is_set()))
-    hands.read = lambda pad, button: read.is_set()
-    hands.do("+0 tap dpad-up")
-    time.sleep(pads.STEP + 0.5)
-    read.set()
-    end = time.time() + 10
-    while time.time() < end and len(made) < 2:
-        time.sleep(0.01)
-    return check(made == [("down", False), ("up", True)], "a tap is held until the game has read it", made)
+    """A game that reads the gamepad later than a tap or a press lasts, as in a long picture: the release waits for it."""
+    bad = 0
+    for kind, line in (("tap", "+0 tap dpad-up"), ("press", "+0 press a-button %g" % pads.STEP)):
+        hands, made, read = pads.Pads(str(folder / ("held-" + kind))), [], threading.Event()
+        hands.make = lambda pad, what, made=made, read=read: made.append((what[0], read.is_set()))
+        hands.read = lambda pad, button, read=read: read.is_set()
+        hands.do(line)
+        time.sleep(pads.STEP + 0.5)
+        read.set()
+        end = time.time() + 10
+        while time.time() < end and len(made) < 2:
+            time.sleep(0.01)
+        bad += check(made == [("down", False), ("up", True)], "a %s is held until the game has read it" % kind, made)
+    return bad
 
 
 def stranger(hands, asker, env, place):

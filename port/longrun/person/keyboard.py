@@ -66,6 +66,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         self.presses += 1
         key_deadline, pad_wait_until = self.now + 40, self.now
         if by_pad:
+            self.run.pads.read = self.game.held     # (a button is let go only once the game has read it)
             self.run.pads.do(*by_pad)
             pad_wait_until += sum(float(line.split()[0]) for line in by_pad) + 1
         while self.now < pad_wait_until or (self.now < key_deadline and lines and not self.made(lines[-1])):
