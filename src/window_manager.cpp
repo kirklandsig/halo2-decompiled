@@ -310,10 +310,10 @@ void window_manager_online_menu_close()
 }
 
 /* Shows the dialog for a logon status (online_task_get_logon_status), unless it shows already, and leaves the
-   sessions. With keep set, an account that needs attention or an invalid user does not end them. In a
+   sessions. With keep_sessions set, an account that needs attention or an invalid user does not end them. In a
    campaign with one player, the dialog about the lost connection is another one, whose answer quits the game. */
 // @retail 0x1486b8
-void dialog_show_online_logon_error(long error, bool keep)
+void dialog_show_online_logon_error(long error, bool keep_sessions)
 {
 	dialog_choice_callback first = dialog_callback_sign_out_to_main_menu;
 	dialog_choice_callback second = dialog_callback_sign_out_to_main_menu;
@@ -336,7 +336,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 		dialog_id = _dialog_account_needs_attention;
 		first = dialog_callback_dashboard_online_menu;
 		choice = true;
-		if (keep)
+		if (keep_sessions)
 		{
 			second = NULL;
 		}
@@ -355,7 +355,7 @@ void dialog_show_online_logon_error(long error, bool keep)
 		dialog_id = _dialog_invalid_online_account;
 		first = dialog_callback_dashboard_online_menu;
 		choice = true;
-		if (keep)
+		if (keep_sessions)
 		{
 			second = NULL;
 			break;
@@ -1027,7 +1027,7 @@ void dialog_show_profile_storage_error(long error, short controller_flags)
 /* Gives the edited profile the first free save name and opens the keyboard on it. Without a free name it
    shows the storage error, for which the original passes the controller's index as the controller mask. */
 // @retail 0x148c3e
-bool profile_edit_prompt_new_name(long controller, long type)
+bool profile_edit_prompt_new_name(long controller, long keyboard_type)
 {
 	word name[k_saved_game_title_capacity];
 	bool result = false;
@@ -1038,7 +1038,8 @@ bool profile_edit_prompt_new_name(long controller, long type)
 		long maximum_count = k_profile_name_capacity;
 		long const *maximum_reference = &maximum_count;
 		unicode_string_copy(g_window_manager.profile_edit.settings.name, name, *maximum_reference);
-		virtual_keyboard_open(controller, type, g_window_manager.profile_edit.settings.name, maximum_count);
+		virtual_keyboard_open(controller, keyboard_type,
+			g_window_manager.profile_edit.settings.name, maximum_count);
 		result = true;
 	}
 	else
@@ -1295,14 +1296,14 @@ bool __stdcall window_manager_is_input_captured(long user_index)
 	return result;
 }
 
-long player_slot_find_session_user(long controller_id);
+long player_slot_find_session_user(long session_user_index);
 
-/* Tells whether the menus take the input of a session user. controller_id is the session user's index. */
+/* Tells whether the menus take the input of a session user. */
 // @retail 0x147da5
-bool session_user_has_ui_focus(long controller_id)
+bool session_user_has_ui_focus(long session_user_index)
 {
 	bool result = false;
-	long user = player_slot_find_session_user(controller_id);
+	long user = player_slot_find_session_user(session_user_index);
 
 	if (user != NONE)
 	{

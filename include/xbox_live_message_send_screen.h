@@ -11,17 +11,6 @@
 #include "online_message_entries.h"
 #include "layout_checks.h"
 
-/* These fields tell the screen from voice_message_record_screen_load where to store the recording. */
-struct s_voice_record_screen_view
-{
-	byte unknown000[0x61c];
-	byte *data;
-	long maximum_size;
-	dword *size;
-	dword *length;
-};
-CHECK_SIZE(s_voice_record_screen_view, 0x62c);
-
 enum e_message_send_item
 {
 	_message_send_item_send = 0,
@@ -30,16 +19,16 @@ enum e_message_send_item
 	k_message_send_item_count
 };
 
-/* What the screen sends (c_xbox_live_message_send_list::type). */
+/* The composer copies this value directly to the draft's message_kind. */
 enum e_message_send_type
 {
-	_message_send_friend_request = 1,
-	_message_send_clan_invite,
-	_message_send_game_invite,
-	_message_send_message
+	_message_send_friend_request = _online_message_kind_friend_request,
+	_message_send_clan_invite = _online_message_kind_clan_invite,
+	_message_send_game_invite = _online_message_kind_game_invite,
+	_message_send_message = _online_message_kind_plain
 };
 
-/* Which list opened the screen (c_xbox_live_message_send_screen::opener). It decides the title. */
+/* The list that opened the composer selects the title for a game invite or plain message. */
 enum e_message_send_opener
 {
 	_message_send_from_player = 0,
@@ -47,43 +36,64 @@ enum e_message_send_opener
 	_message_send_from_clan_options
 };
 
-/* The action list has its virtual table at 0x45c068. */
+/* The composer lends the recording screen a buffer and two counters. These fields follow
+   the screen widgets, recorder state and start and stop times. */
+struct s_voice_record_screen_view
+{
+	byte unknown000[0x61c];
+	byte *data;
+	long maximum_size; /* Buffer capacity in bytes. */
+	dword *size; /* Bytes recorded. */
+	dword *length; /* Duration in milliseconds. */
+};
+CHECK_SIZE(s_voice_record_screen_view, 0x62c);
+
+/* The message screen keeps its draft and recipients in this list. Only Send is available
+   without voice permission. */
 class c_xbox_live_message_send_list : public c_ui_item_list
 {
 public:
 	c_xbox_live_message_send_list(word user_flags);
 	virtual ~c_xbox_live_message_send_list();
 
-	/* Allocates and initializes the outgoing message. */
+	/* Allocates the draft on the UI heap. A failed allocation leaves block null. */
 	virtual void initialize();
-	/* The original shares this method with c_legalese_acceptance_list. */
 	virtual void *get_item_data() { return items; }
-	/* The original shares this method with c_squad_privacy_setting_list. */
+	/* Returns the number of row widgets, even when only Send is available. */
 	virtual long get_item_count() { return NUMBEROF(items); }
+	/* Labels the row by its item ID. The row index is unused. */
 	virtual void bind_item_row(c_ui_widget *widget, long index);
 
+	/* Dispatches the selected action unless item holds NONE. Plays the error sound if offline or sent. */
 	void handle_item(s_controller_reference **controller, long *item);
+
+	/* Rejects a plain draft with neither text nor a valid recording. Otherwise passes the draft
+	   to the send routine. A missing draft or failed task still marks the screen sent. */
 	void send(s_controller_reference **controller);
+
+	/* Opens the keyboard with the current text or, if empty, the default for this message type. */
 	void open_text_editor(s_controller_reference **controller);
+
+	/* Fills in the default text and expands its substitutions. */
 	void set_default_text();
 
 	c_ui_list_entry items[k_message_send_item_count];
 	/* An e_message_send_type. Only a plain message requires text or a valid recording. */
 	long type;
 	s_online_message_block *block;
-	word text[0x100];
+	word text[k_online_message_text_length]; /* Includes the terminating zero. */
 	/* The clan and friends options lists supply recipients here. Without a list, the sender uses
 	   the selected player unless sending to a typed gamertag. */
 	XUID const *recipients;
 	long recipient_count;
-	long task_index;
+	long task_index; /* NONE until a send task starts. */
 	/* When set, the typed name from window_manager_get_target_gamertag takes priority. */
 	bool to_gamertag;
 	byte unknown41d[3];
 	c_list_item_handler handler;
 };
 
-/* The message screen has its virtual table at 0x45bff8. */
+/* The menu keeps this screen open while the send task runs. The voice meter fills at 15 seconds. */
 class c_xbox_live_message_send_screen : public c_screen_with_menu
 {
 public:
@@ -91,21 +101,28 @@ public:
 
 	/* Updates the title, text and recording length. After a send attempt it waits for any active task. */
 	virtual void update_tree();
-	/* Ignores input once the player commits to sending. */
+	/* Consumes all input once sent. Until then the screen handles events normally. */
 	virtual bool handle_event(s_widget_event *event);
+	/* Returns the loader for this message type and addressing mode, or null for an unknown type. */
 	virtual screen_load_proc get_load_proc();
 
 	c_xbox_live_message_send_list list;
 	/* This flag can be set even if no send task starts. */
 	bool sent;
 	byte unknowna4d[3];
-	/* an e_message_send_opener */
+	/* The calling menu sets this e_message_send_opener for group messages. */
 	long opener;
 };
-CHECK_LAYOUT(offsetof(c_xbox_live_message_send_screen, list) + offsetof(c_xbox_live_message_send_list, recipients) == 0xa24);
+CHECK_LAYOUT(offsetof(c_xbox_live_message_send_screen, list) +
+	offsetof(c_xbox_live_message_send_list, recipients) == 0xa24);
 CHECK_OFFSET(c_xbox_live_message_send_screen, opener, 0xa50);
 
+/* Queues a composer for the given e_message_send_type. A typed gamertag can address a friend request
+   or clan invite. Returns null if allocation fails. */
 c_ui_screen *xbox_live_message_send_screen_new(s_screen_parameters *parameters, long type, bool to_gamertag);
+
+/* Opens the recorder and clears the previous byte count and duration. A controller that cannot
+   talk gets the error sound and keeps its recording. */
 void xbox_live_message_send_record_voice(s_controller_reference **controller);
 
 #endif

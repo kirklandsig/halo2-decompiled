@@ -207,9 +207,10 @@ public:
 };
 
 // The filter returns true if either body is fixed or has keyframed motion.
-s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
+s_havok_pair_filter_result c_havok_world_pair_filter::query_pair(
+	s_havok_pair_filter_collidable const *first, s_havok_pair_filter_collidable const *second) const
 {
-	return ((c_havok_pair_motion_filter const *)this)->havok_pair_has_immovable_body(a, b);
+	return ((c_havok_pair_motion_filter const *)this)->havok_pair_has_immovable_body(first, second);
 }
 
 class c_havok_pending_body_reference

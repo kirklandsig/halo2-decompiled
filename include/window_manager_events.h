@@ -1,5 +1,5 @@
-/* The part of the window manager that reacts to events outside the screens: one handler for each game mode
-   opens the pause screen or the online menu. */
+/* The window manager checks which screens are open before handling Start and Y.
+   It also resets windows, tracks main menu focus and handles clan lookups and pending joins. */
 
 #ifndef WINDOW_MANAGER_EVENTS_H
 #define WINDOW_MANAGER_EVENTS_H
@@ -9,51 +9,58 @@
 class c_ui_screen;
 struct s_widget_event;
 
-/* Tells whether a channel's window has a screen or one coming. A single window is found at index 4 only. */
+/* Tests for a current or queued screen. A channel with just one window responds only at
+   k_window_channel_shared_window. A screen left over from a transition does not count. */
 bool __fastcall window_manager_channel_window_in_use(long channel, long index);
 
-/* Tells whether any window of a channel has a screen or one coming. Channel 6 is the default window. */
+/* Tests all windows of the given channel for a current or queued screen. */
 bool __fastcall window_manager_channel_in_use(long channel);
 
-/* Tells whether any window of any channel has a screen or one coming. */
+/* Tests all channels, including the background. window_manager_has_any_screen checks the same windows. */
 bool __fastcall window_manager_any_window_in_use(void);
 
-/* Tells whether a window of a channel shows a dialog or has one coming. */
+/* True if any window in the channel has a current or queued dialog. */
 bool __fastcall window_manager_channel_has_dialog(long channel);
 
-/* Tells whether a window shows the dialog with this ID or has it coming. */
+/* Checks both the current and queued screens for this dialog ID. */
 bool __fastcall window_manager_window_has_dialog(long channel, long index, long dialog_id);
 
 /* Tells whether the shared window for dialogs has one of three dialogs that report a lost or failed
    connection. A pending map change waits until they are closed. */
 bool __fastcall window_manager_has_lost_connection_dialog(void);
 
-/* Open a screen for these controllers in the shared window for submenus or for menus. */
+/* Call the supplied screen loader for the controllers in user_flags and return its result.
+   Both use the shared window of their channel. */
 c_ui_screen *__fastcall window_manager_open_submenu_screen(word user_flags, long load);
 c_ui_screen *__fastcall window_manager_open_menu_screen(short user_flags, long load);
 
-/* Starts the pending join for the first signed in user. It is dropped if nobody is logged on. */
+/* Tries the pending join for the first signed-in user. Clears the request even if offline
+   or no user is signed in. */
 void __fastcall window_manager_send_pending_join(void);
 
+/* Frees the screens in every channel, including the background. */
 void __fastcall window_manager_reset_all_windows(void);
 
-/* Keeps the dialogs and the menus. All other windows close, including the background. */
+/* Keeps regular dialogs and menus. Closes all other windows, including priority dialogs. */
 void __fastcall window_manager_reset_windows_except_dialogs_and_menus(void);
 
-/* Starts the closing animation of the keyboard. */
+/* Starts closing the current keyboard unless it is already closing. */
 void __fastcall window_manager_keyboard_close(void);
 
-/* Tells whether the game is at the main menu: the focused screen is the main menu or the press start screen. */
+/* True in the main menu game mode while Main Menu or Press Start has the shared menu focus. */
 bool __fastcall window_manager_main_menu_focused(void);
 
-/* Tells whether the main menu has been out of focus for at least 200 milliseconds. */
+/* Returns 1 when neither screen has focus and at least 200 milliseconds of UI time have passed
+   since the last focused update. The timestamp starts at zero on a new map. */
 long __fastcall window_manager_away_from_main_menu(void);
 
+/* True once the screen has disabled music, the loop is gone and the silence interval has elapsed. */
 bool __fastcall window_manager_main_menu_music_silence_done(void);
 
-/* Reports a failed logon. While the logon is in progress (0) or connected (1), updates the clan lookups. */
+/* Reports logon failures. While connecting or connected, advances the selected player's clan lookups. */
 void __fastcall window_manager_update_online(void);
 
+/* Routes unhandled button presses by map type. Start can pause a game and Y can open the online menu. */
 void __fastcall window_manager_handle_event(s_widget_event const *event);
 
 #endif

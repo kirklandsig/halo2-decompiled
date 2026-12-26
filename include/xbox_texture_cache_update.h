@@ -1,11 +1,11 @@
-/* The texture cache's update for each frame. */
+/* The renderer advances the texture cache once per frame. Retrying a memory request can advance it again. */
 
 #ifndef XBOX_TEXTURE_CACHE_UPDATE_H
 #define XBOX_TEXTURE_CACHE_UPDATE_H
 
-/* Updates the locks, loads the predicted bitmaps and counts the frame. It updates the scale when the clock
-   passes the deadline set 200 milliseconds after the previous update. It then clears the frame load
-   count. */
+/* Updates borrowed blocks, loads predicted bitmaps and advances the frame counter. The first call past
+   the deadline adjusts the mipmap bias and sets the next deadline 200 milliseconds ahead. Every call
+   clears the frame load count. */
 void __fastcall texture_cache_update_frame(void);
 
 #endif

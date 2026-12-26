@@ -31641,3 +31641,5 @@ field	s_entity_info.field8	map_item_index_word
 field	s_entity_state.field8_long	map_item_index_word
 field	s_unit_entity_update.field_0	position
 field	s_unit_entity_update.field_18	remaining_object_state
+field	c_menu_background_channel.unknown40	start_offset
+field	c_menu_background_channel.unknown54	end_offset
