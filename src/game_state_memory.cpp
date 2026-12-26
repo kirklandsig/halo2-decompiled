@@ -366,13 +366,21 @@ void game_state_restore_selected_save(dword revert_flags)
 
 // Loads a saved game from a profile for local play and rebinds players to the current controllers and profiles.
 // A compatible header resets the network session before the running game is checked.
-// If the game fits, saves a checkpoint even if the full read fails.
+// If the game fits, saves a checkpoint. On the console that happens even if the full read fails.
 // @retail 0x1240b0
 void game_state_load_from_profile(long profile_index)
 {
 	s_arena_header saved_header;
+#if GAME_BUILD /* The console checks the file, then reads it a second time over the running game. Here one read brings all. */
+	bool is_read = game_state_profile_read(profile_index, g_state_read_back, k_game_state_size);
+	saved_header = *(s_arena_header const *)g_state_read_back;
+	if (!is_read)
+		port_game_note("the saved campaign cannot be read, so the level starts from its beginning");
+	if (is_read && game_state_header_fits_build(&saved_header))
+#else
 	if (game_state_profile_read_header(profile_index, &saved_header, sizeof(saved_header), k_game_state_size) &&
 		game_state_header_fits_build(&saved_header))
+#endif
 	{
 		network_session_manager_reset();
 		((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
@@ -384,7 +392,11 @@ void game_state_load_from_profile(long profile_index)
 			game_state_headers_match(&saved_header, game_state_globals.arena))
 		{
 			game_state_modules_call_before_load(k_load_local_game_flags);
+#if GAME_BUILD
+			memcpy(game_state_globals.base_address, g_state_read_back, k_game_state_size);
+#else
 			game_state_profile_read(profile_index, game_state_globals.base_address, k_game_state_size);
+#endif
 			game_state_modules_call_after_load(k_load_local_game_flags);
 			game_state_write_next_copy();
 			game_state_globals.was_loaded_from_profile = true;

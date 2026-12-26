@@ -32,13 +32,25 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 	return succeeded;
 }
 
-// Reads a whole saved game state and waits for it. A bad signature leaves the data in place without reporting failure.
+// Reads a whole saved game state and waits for it. The port tells whether the signature fits what came; on the console
+// the data stays in place and nobody hears of it.
+#if GAME_BUILD
+bool game_state_profile_read(long profile_index, void *state, long size)
+#else
 // @retail 0x124800
 void game_state_profile_read(long profile_index, void *state, long size)
+#endif
 {
 	s_saved_game_file_task_view task;
+#if GAME_BUILD
+	if (!saved_game_auxiliary_read_begin(profile_index, NULL, 0, state, size, &task))
+		return false;
+	async_wait_until_done(&task.done, true);
+	return task.succeeded;
+#else
 	if (saved_game_auxiliary_read_begin(profile_index, NULL, 0, state, size, &task))
 		async_wait_until_done(&task.done, true);
+#endif
 }
 
 // Writes a game state to a profile and waits for it. A NULL state reserves space for the state and its

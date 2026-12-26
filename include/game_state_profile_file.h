@@ -17,8 +17,12 @@ bool __fastcall game_state_profile_begin_header_read(
 bool __fastcall game_state_profile_read_header(
 	long profile_index, void *header, long header_size, long total_size);
 
-/* Reads a whole saved game state and waits for it. The caller is not told whether it succeeded. */
+/* Reads a whole saved game state and waits for it. */
+#if GAME_BUILD /* The port tells whether all of it came and has its signature. The console tells nobody. */
+bool __fastcall game_state_profile_read(long profile_index, void *state, long size);
+#else
 void __fastcall game_state_profile_read(long profile_index, void *state, long size);
+#endif
 
 /* Writes a game state to a profile and waits for it. A NULL state reserves space for the state and its
    signature, leaving a file that is already large enough alone. */
