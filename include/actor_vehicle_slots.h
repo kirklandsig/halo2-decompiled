@@ -84,7 +84,8 @@ CHECK_OFFSET(s_seat_selection, approach_ticks, 0x14);
 CHECK_OFFSET(s_seat_selection, entry_direction, 0x18);
 
 /* Each participant keeps its own seat choice. s_vehicle_enter_slot in ai_script_commands.cpp sets
-   individual bits. s_cs_slot_4c in command_scripts.cpp writes the flags byte through a shorter view. */
+   individual bits. s_cs_vehicle_entry_slot in command_scripts.cpp writes the flags byte through a
+   shorter view. */
 struct s_vehicle_entry_slot
 {
 	s_joint_behavior_state joint;

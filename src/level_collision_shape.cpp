@@ -19,7 +19,6 @@ enum
 };
 
 // The collection and the tree start with the tag's reference count. The wrapper adds one reference to the tree.
-typedef c_count_interface c_bsp_surface_collection;
 typedef c_physics_model_shape_tree c_bsp_shape_tree;
 
 class c_collision_bsp_tree_wrapper : public c_havok_child_shape_wrapper

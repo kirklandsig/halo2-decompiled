@@ -125,10 +125,10 @@ public:
 /* The tag owns this list. Deleting it separately triggers a breakpoint. */
 struct c_physics_model_shape_list : c_havok_shape_list
 {
-	c_physics_model_shape_list() { reference_count = c_count_interface::k_tag_shape_reference_count; }
+	c_physics_model_shape_list() { reference_count = c_bsp_surface_collection::k_tag_shape_reference_count; }
 	c_physics_model_shape_list(s_list_child *list) : c_havok_shape_list(list)
 	{
-		reference_count = c_count_interface::k_tag_shape_reference_count;
+		reference_count = c_bsp_surface_collection::k_tag_shape_reference_count;
 	}
 	c_physics_model_shape_list(s_vehicle_sphere_set_child *list, long count);
 	virtual ~c_physics_model_shape_list();

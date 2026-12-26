@@ -26,7 +26,7 @@ struct bounded_shape_collection : c_havok_shape_collection
 	long user_value;
 	union
 	{
-		long field_c;
+		long owner_address; /* the same word as a number, which nothing here reads */
 		s_bsp3d *owner; /* collision BSP for a surface collection */
 	};
 	union
@@ -50,19 +50,21 @@ CHECK_SIZE(bounded_shape_collection, 0x30);
 
 /* A collision BSP uses surface indices as child keys. Bit 4 of the final surface flags excludes that
    surface from the count and the key walk. */
-struct c_count_interface : bounded_shape_collection
+struct c_bsp_surface_collection : bounded_shape_collection
 {
 	enum { k_tag_shape_reference_count = 0x80 };
 
-	long shape_value; /* model tag index for material lookup, or NONE to use the structure BSP */
+	/* The model tag whose materials the surfaces use, or NONE for those of the structure BSP. The constructor
+	   leaves the value that is there already. */
+	long material_model_index;
 
-	c_count_interface(s_bsp3d *block) : bounded_shape_collection(block)
+	c_bsp_surface_collection(s_bsp3d *block) : bounded_shape_collection(block)
 	{
 		reference_count = k_tag_shape_reference_count;
 	}
 
 	virtual long child_count();
-	long get_count() const { return const_cast<c_count_interface *>(this)->child_count(); }
+	long get_count() const { return const_cast<c_bsp_surface_collection *>(this)->child_count(); }
 	/* The first key is zero for a nonempty collection. NONE marks the end of the walk. */
 	virtual long first_key() const;
 	virtual dword next_key(dword index) const;
@@ -74,7 +76,7 @@ struct c_count_interface : bounded_shape_collection
 
 	static void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_count_interface *)block)->size_and_flags,
+		g_havok_memory_allocator->release_block((long)block, ((c_bsp_surface_collection *)block)->size_and_flags,
 			k_havok_shape_memory_tag);
 	}
 };

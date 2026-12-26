@@ -1,6 +1,8 @@
-/* The closest points of two convex shapes can lie on vertices, edges or faces. Each search step
-   discards vertices until the remaining features separate the shapes or show that they overlap.
-   havok_convex_feature_search.cpp supplies the shuffle masks and triangle corner cycle. */
+/* The closest points of two convex shapes can lie on vertices, edges or faces. The search keeps a feature of
+   each shape: a point, an edge, a triangle or a tetrahedron made of its vertices. search_reduce_features, at the end
+   of this file, discards vertices until the features give a separating direction or show an overlap. Its caller in
+   havok_convex_feature_search.cpp then looks for vertices farther along that direction and adds them.
+   That file also supplies the shuffle masks and triangle corner cycle. */
 
 #ifndef CONVEX_SEARCH_INTERNAL_H
 #define CONVEX_SEARCH_INTERNAL_H
@@ -47,9 +49,13 @@ static __declspec(align(16)) const unsigned long search_magnitude[k_search_vecto
 	k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask
 };
 
-/* Index by the triangle inside mask. A nonnegative entry selects a corner to test against both
-   adjacent edges. Adding eight to a negative entry gives the corner to drop, with 1 as the fallback.
-   The all-inside mask keeps the triangle without consulting this table. */
+/* What to do with a triangle, by the mask of the edges that the point lies inside of. Bit i stands for the edge
+   opposite corner i.
+   One bit: the point is outside the two edges that meet at corner i. The entry is that corner, and further tests
+   choose between it and the two edges.
+   Two bits: the point is outside one edge only. The entry plus eight is the corner opposite, which is dropped.
+   No bit: the entry plus eight is no corner, and the search drops corner 1.
+   All three bits: the search keeps the triangle without consulting this table. */
 static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1, -6, 2, -7, -8, -1 };
 
 /* Tests faces containing the newest vertex. orientation is 1 for a tetrahedron on the first shape,
@@ -226,7 +232,10 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				features.normal = search_negate(features.normal);
 			break;
 		}
-		/* Reduce the second shape against a single point, one dimension at a time. */
+		/* Reduce the second shape against a single point, one dimension at a time: a tetrahedron to a face, a
+		   triangle to an edge or a corner, an edge to an endpoint. Each case goes on into the next. The last
+		   vertex moves into the place of a discarded one, in b and in source_b, which holds the same vertices
+		   in the second shape's own frame. */
 		case _search_point_tetrahedron:
 		{
 			int index = havok_tetrahedron_select_separating_face(features.a, features.b, -1.0f);
@@ -250,10 +259,12 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 				__m128 delta = _mm_sub_ps(features.a[0], features.b[index]);
 				__m128 before = _mm_sub_ps(features.b[previous], features.b[index]);
 				__m128 after = _mm_sub_ps(features.b[next], features.b[index]);
+				// A negative dot product means that the point lies behind the corner along that edge.
 				int const behind = search_negative_dot(delta, before);
 				features.second_vertex_count = 2;
 				if (behind)
 				{
+					// The previous corner goes. If the point is behind along both edges, only this corner is left.
 					features.b[previous] = features.b[2];
 					features.source_b[previous] = features.source_b[2];
 					if (search_negative_dot(delta, after))
@@ -288,6 +299,7 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			__m128 end_dot = search_sum(_mm_mul_ps(end, direction));
 			__m128 start_dot = search_sum(_mm_mul_ps(start, direction));
 			int end_sign = _mm_movemask_ps(end_dot) & 1;
+			// Opposite signs put the point between the endpoints. Otherwise the nearer endpoint stays.
 			if (end_sign != (_mm_movemask_ps(start_dot) & 1))
 			{
 				__m128 across = search_cross(end, start);
@@ -307,8 +319,8 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			}
 			break;
 		}
-		/* Now the point belongs to the second shape. The orientation signs and the cross product
-		   order are reversed so the normal still points from the first shape toward the second. */
+		/* The same decisions again with the point on the second shape. The orientation signs and the cross
+		   product order are reversed so the normal still points from the first shape toward the second. */
 		case _search_tetrahedron_point:
 		{
 			int index = havok_tetrahedron_select_separating_face(features.b, features.a, 1.0f);

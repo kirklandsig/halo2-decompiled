@@ -116,7 +116,7 @@ CHECK_SIZE(s_animation_node_orientation, 1 << k_orientation_size_shift);
 #define k_creature_bounce_scale 1.7f
 #define k_creature_minimum_bounce_speed 0.4f
 
-// An animation request can remain active after its animation ends.
+// Returns 1 while an animation request is active, otherwise 0. A request can remain active after its animation ends.
 // @retail 0x118f70
 byte creature_is_playing_request(long object_index)
 {
@@ -495,7 +495,7 @@ void creature_damage_parent(long object_index)
 	}
 }
 
-/* Returns the object's world facing, applying the parent node's rotation if attached. */
+/* Writes the world facing of any object to forward if supplied, applying the parent node's rotation if attached. */
 // @retail 0x118e80
 void object_get_facing_vector(long object_index, vector3f *forward)
 {
@@ -527,7 +527,9 @@ void object_get_facing_vector(long object_index, vector3f *forward)
 	}
 }
 
-// A grounded creature can take the launch velocity its swarm has prepared.
+// Launches a grounded creature with the velocity that its swarm has prepared, and returns whether it did.
+// Taking the velocity clears the swarm's pending flag. After a launch the contact update runs even for a body at rest
+// and counts the creature as airborne at once.
 // @retail 0x118b10
 bool creature_apply_pending_velocity(long object_index)
 {
@@ -560,9 +562,10 @@ CHECK_SIZE(s_creature_animation_request, 0xc);
 CHECK_OFFSET(s_creature_animation_request, uses_move_animation, 8);
 CHECK_OFFSET(s_creature_animation_request, forces_restart, 0xb);
 
-// Advance the base animation and choose between an explicit request and movement.
-// A dead creature stays active while reporting the end of an animation.
-// The swarm can mark the creature for deletion.
+// Advances the base animation and fills in request with the choice of the next one. An explicit request comes first.
+// One that still plays can hold back a movement animation. The result says whether the creature stays active: always
+// for a living one, and for a dead one while its animation reports its end. The swarm can then mark the creature
+// for deletion.
 // @retail 0x119380
 bool creature_animation_update(long object_index, s_creature_animation_request *request)
 {
@@ -913,6 +916,7 @@ long creature_strike_enemy_in_path(long creature_index)
 				s_damage_event damage;
 				damage.material_index = NONE;
 				damage_event_initialize(&damage, effect_index);
+				// The address of owner is made from bytes, the form that gives the original's code.
 				object_get_damage_owner(creature_index,
 					(s_damage_owner *)((byte *)&damage + (long)offsetof(s_damage_event, owner)));
 				damage.location = hit_location;
@@ -1026,7 +1030,8 @@ bool __stdcall creature_update(long object_index)
 			character_physics_update_orientation(physics, &creature->forward, &creature->up, &move_input);
 		}
 
-		// Input velocity marks self-propelled motion. Output velocity moves the body.
+		// move_input.velocity is the creature's own effort: a walker's animation or a flyer's throttle supplies it.
+		// move.velocity, computed from it and the body's motion, is what moves the body.
 		bool has_input_motion = length_sq3f(&move_input.velocity) > 0.0f;
 		creature_flags_set(&creature->flags, k_creature_input_motion_flag, has_input_motion);
 		bool force_velocity_update = creature_is_moving(object_index);

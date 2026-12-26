@@ -396,7 +396,7 @@ void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, 
 
 // Returns the number of surfaces. The last one does not count if bit 4 of its flags is set.
 // @retail 0x1ee470
-long c_count_interface::child_count()
+long c_bsp_surface_collection::child_count()
 {
 	long result = 0;
 	s_bsp3d *collision_bsp = owner;
@@ -415,13 +415,13 @@ long c_count_interface::child_count()
 }
 
 // @retail 0x1ee490
-long c_count_interface::first_key() const
+long c_bsp_surface_collection::first_key() const
 {
 	return get_count() > 0 ? 0 : NONE;
 }
 
 // @retail 0x1ee4a0
-dword c_count_interface::next_key(dword index) const
+dword c_bsp_surface_collection::next_key(dword index) const
 {
 	if (index != NONE && index < (dword)(get_count() - 1))
 		return index + 1;
@@ -430,17 +430,17 @@ dword c_count_interface::next_key(dword index) const
 
 // Builds the shape of a surface in the caller's storage.
 // @retail 0x1ee4d0
-void const *c_count_interface::make_shape(dword index, void *storage) const
+void const *c_bsp_surface_collection::make_shape(dword index, void *storage) const
 {
-	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, shape_value, index, 0, NULL);
+	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, material_model_index, index, 0, NULL);
 }
 
 // Does the same for a surface that matrix moves, and gives the shape a user value.
 // @retail 0x1ee500
-c_vertex_shape *c_count_interface::make_transformed_shape(long index, long user_data,
+c_vertex_shape *c_bsp_surface_collection::make_transformed_shape(long index, long user_data,
 	void *storage, const transform4x3f *matrix)
 {
-	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, shape_value, index, user_data, matrix);
+	return new (storage) c_vertex_shape((s_shape_source *)owner, 0, material_model_index, index, user_data, matrix);
 }
 
 #include "havok_bsp_shape_owner.h"
@@ -808,7 +808,7 @@ void const *c_havok_level_surface_collection::make_shape(dword key, void *storag
   {
    s_structure_bsp_tag *level = g_loaded_level_section;
    s_structure_geometry_instance *instance = &level->instances[index];
-   c_count_interface *owner = (c_count_interface *)level->instance_definitions[instance->definition_index].shape_storage;
+   c_bsp_surface_collection *owner = (c_bsp_surface_collection *)level->instance_definitions[instance->definition_index].shape_storage;
    return owner->make_transformed_shape(surface, key, storage, &instance->transform);
   }
   else return havok_scenery_make_shape(key, storage);

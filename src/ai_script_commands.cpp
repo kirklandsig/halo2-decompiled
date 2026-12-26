@@ -1183,8 +1183,8 @@ struct s_vehicle_load_candidate
 };
 CHECK_SIZE(s_vehicle_load_candidate, 0xc);
 
-// The loader sets individual bits of s_vehicle_entry_slot. Unlike s_cs_slot_4c in command_scripts.cpp,
-// it skips the range check during the approach.
+// The loader sets individual bits of s_vehicle_entry_slot. Unlike s_cs_vehicle_entry_slot in
+// command_scripts.cpp, it skips the range check during the approach.
 struct s_vehicle_enter_slot
 {
 	short type;

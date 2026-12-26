@@ -12,7 +12,7 @@ static inline void data_datum_iterator_set_current(s_data_datum_iterator *iterat
 {
 	iterator->datum = data->data + data->size * index;
 	iterator->index = index;
-	iterator->datum_index = (*(short *)iterator->datum << k_record_pool_salt_shift) | index;
+	iterator->datum_index = (((s_record_pool_slot *)iterator->datum)->salt << k_record_pool_salt_shift) | index;
 }
 
 /* Searches the bitmap inline. Both steps return false at the end, set index to maximum_count,
@@ -27,7 +27,7 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	{
 		datum = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
+		iterator->datum_index = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 	}
 	else
 	{

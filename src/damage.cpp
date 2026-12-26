@@ -439,7 +439,7 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	s_damage_owner const *owner,
 	long region_index, s_damage_region_accumulator *accumulator);
 void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
-	bool at_marker);
+	bool is_unattached);
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only);
 void __stdcall biped_spawn_characters_on_death(long object_index);
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index,
@@ -545,7 +545,8 @@ real object_body_capacity(long object_index, bool ignore_difficulty)
 	return result;
 }
 
-// The same for the shield.
+// Returns the maximum vitality of an object's shield. For a unit the difficulty's factor for its team applies,
+// unless ignore_difficulty is set.
 // @retail 0xd5d80
 real object_shield_capacity(long object_index, bool ignore_difficulty)
 {
@@ -1280,8 +1281,9 @@ void damage_select_constraint_group(byte const *info, byte const *stage, word ex
 	}
 }
 
-/* Recent and lingering damage fade on separate schedules. The timer saturates at 127 ticks and
-   returns to NONE when both amounts are gone. A reset clears only recent damage. */
+/* Advances the timer and fades recent and lingering damage, each on its own schedule. Returns whether the timer
+   was running, also on the tick that stops it. The timer saturates at 127 ticks and returns to NONE when both
+   amounts are gone. A reset clears only recent damage. */
 // @retail 0xd8b50
 bool damage_decay_recent_amounts(bool reset, real *recent_damage, real *lingering_damage, char *timer, byte const *settings)
 {
@@ -2065,13 +2067,13 @@ void effect_new_moving_at_markers(s_effect_owner const *owner, vector3f const *v
 	vector3f const *direction, long mode);
 void effect_markers_set_vertical(point3f const *point, s_effect_marker *markers);
 
-/* Starts a damage stage's effect at a marker on the object. The effect stays attached unless at_marker
+/* Starts a damage stage's effect at a marker on the object. The effect stays attached unless is_unattached
    is set, in which case it starts with the root object's velocity. The parameter order matches the original. */
 // @retail 0xd9d60
 void damage_start_permutation_effect(long object_index, long marker_name, long effect_index, s_damage_owner const *owner,
-	bool at_marker)
+	bool is_unattached)
 {
-	if (!at_marker)
+	if (!is_unattached)
 	{
 		effect_start_at_named_marker((s_effect_owner const *)owner, object_index, marker_name, 1.0f, effect_index, NONE,
 			1.0f, NULL, NULL);
@@ -2241,10 +2243,10 @@ void __stdcall damage_destroy_region_permutation(long permutation_index, s_damag
 	// The destruction effect and the secondary blast have separate markers.
 	if (permutation->destruction_effect_index != NONE)
 	{
-		bool at_marker = bit_vector_test(&permutation->flags, _damage_stage_unattached_effect_bit);
+		bool is_unattached = bit_vector_test(&permutation->flags, _damage_stage_unattached_effect_bit);
 
 		damage_start_permutation_effect(object_index, permutation->effect_marker_name,
-			permutation->destruction_effect_index, owner, at_marker);
+			permutation->destruction_effect_index, owner, is_unattached);
 	}
 	if (g_current_game->simulation_mode != _simulation_distributed_client && permutation->area_damage_index != NONE)
 	{
@@ -3191,7 +3193,8 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 					accumulator.flags |= (k_damage_result_body_depleted | k_damage_result_killed_outright);
 				}
 
-				// Let eligible shields absorb damage before passing the hit to riders and the body.
+				// An eligible shield takes its share before the body. Riders roll their own damage from the
+				// event, so what the shield absorbs does not spare them.
 				if (!(event->flags & k_damage_skip_shield) && !(definition->flags & k_hit_rule_skip_shield) &&
 					(!unshielded_region || event->in_shield_bypass_radius) &&
 					object->maximum_shield_vitality > 0.0f)
@@ -4195,15 +4198,16 @@ dword damage_get_connected_regions(long object_index, long region_index)
 	return region_mask;
 }
 
-// The loop steps from model_body_indices of one component body to the next.
+// The part of s_havok_component_rigid_body that starts at model_body_indices. The loop below steps from that field
+// of one component body to that of the next, to match the original's code.
 struct s_damage_body_nodes
 {
-	char *indices;
-	long count;
+	char *model_body_indices;
+	long model_body_count;
 };
 CHECK_OFFSET(s_havok_component_rigid_body, model_body_indices, 0x48);
 CHECK_OFFSET(s_havok_component_rigid_body, model_body_count, 0x4c);
-CHECK_OFFSET(s_damage_body_nodes, count, 4);
+CHECK_OFFSET(s_damage_body_nodes, model_body_count, 4);
 
 /* Chooses the model region of the lowest numbered physics node. A body without a node takes precedence.
    This region stays with the object. Returns k_no_physics_node_rank if no model body is visited, or NONE for no mapping. */
@@ -4236,13 +4240,13 @@ long damage_find_physics_root_region(long object_index)
 
 				for (long i = rigid_body_count; i > 0; i--, body_nodes += (long)sizeof(s_havok_component_rigid_body))
 				{
-					long body_count = ((s_damage_body_nodes *)body_nodes)->count;
+					long body_count = ((s_damage_body_nodes *)body_nodes)->model_body_count;
 					long j = 0;
 
 					if (body_count > 0)
 					{
 						byte *rigid_bodies = (byte *)((s_shape_block_table *)physics)->rigid_bodies;
-						char *body_indices = ((s_damage_body_nodes *)body_nodes)->indices;
+						char *body_indices = ((s_damage_body_nodes *)body_nodes)->model_body_indices;
 
 						do
 						{

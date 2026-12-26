@@ -44,7 +44,8 @@ enum
 	_weapon_class_rank_3_too = 0x700071f
 };
 
-/* The weapon tags to choose from. There is room for four, and nothing checks that limit. */
+/* The weapon tags to choose from. There is room for four. On the console nothing checks that limit. With
+   GAME_BUILD the list of a biped's weapons ends at the fourth. */
 struct s_tag_candidates
 {
 	long count;

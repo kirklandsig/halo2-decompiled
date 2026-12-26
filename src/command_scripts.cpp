@@ -126,7 +126,7 @@ enum
 };
 
 #define k_ai_index_actor_flag 0x80000000
-#define k_ai_index_none 0xc3e703e7
+#define k_ai_index_none 0xc3e703e7 /* starting location 999 of squad 999, which stands for no squad */
 
 /* The script requests a signal and consumes it on the first update that sees it. */
 enum
@@ -314,9 +314,9 @@ CHECK_OFFSET(s_actor_cs_view, order, 0x864);
 CHECK_OFFSET(s_actor_cs_view, order.order_result, 0x868);
 CHECK_SIZE(s_actor_cs_view, 0x888);
 
-/* The prefix of s_vehicle_entry_slot used by _script_order_enter_vehicle. The command sets
-   both the scripted and range flags. The loader in ai_script_commands.cpp clears the range flag. */
-struct s_cs_slot_4c
+/* What _script_order_enter_vehicle hands to the vehicle entry behavior: the first part of s_vehicle_entry_slot.
+   The order sets both the scripted and range flags. The loader in ai_script_commands.cpp clears the range flag. */
+struct s_cs_vehicle_entry_slot
 {
 	byte unknown00[0x1c];
 	long object_index;
@@ -1080,13 +1080,14 @@ void command_script_update_queue(long actor_index)
 	}
 }
 
-/* An order that starts a behavior writes its type and parameters to the addresses
-   passed to command_script_step_behavior. */
+/* Where an order that starts a behavior writes the behavior's type and its parameters. Both addresses come from
+   the caller of command_script_step_behavior. */
 short *g_command_script_behavior_result;
 long g_command_script_behavior_parameters;
 
 /* Updates orders until one needs more time, the script ends or it has no thread. A waiting thread selects
-   idle. An order that starts a behavior writes its type and any parameters it supplies at the given slot address. */
+   the at-rest behavior. An order that starts a behavior writes the behavior's type to behavior_type_out and any
+   parameters to the slot whose address is behavior_parameters. An order that goes on writes neither. */
 // @retail 0x258a00
 short command_script_step_behavior(long actor_index, long behavior_parameters, long cs_index, short *behavior_type_out)
 {
@@ -1979,6 +1980,7 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 				cs->has_pending_animation = true;
 				cs->animation_name = _animation_dive_right;
 				break;
+			// These two request no animation. The order only waits until the current one can be interrupted.
 			case 9:
 			case 10:
 				cs->animation_name = NONE;
@@ -2419,14 +2421,14 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 		if (!(state->action_flags & k_cs_action_behavior_started) && object_index == actor->unit_index)
 		{
 			long vehicle_index = cs->reference;
-			s_cs_slot_4c *slot = (s_cs_slot_4c *)g_command_script_behavior_parameters;
+			s_cs_vehicle_entry_slot *slot = (s_cs_vehicle_entry_slot *)g_command_script_behavior_parameters;
 
 			slot->seat_index = NONE;
 			slot->object_index = vehicle_index;
 			slot->near_radius = k_vehicle_enter_script_radius;
 			slot->far_radius = k_vehicle_enter_script_radius;
 			slot->flags |= (long)k_entry_check_range_flag | (long)k_entry_may_switch_flag | (long)k_entry_has_vehicle_flag;
-			((s_cs_slot_4c *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
+			((s_cs_vehicle_entry_slot *)g_command_script_behavior_parameters)->flags |= (long)k_entry_may_switch_flag | (long)k_entry_scripted_flag;
 			state->action_flags |= k_cs_action_behavior_started;
 			*g_command_script_behavior_result = _behavior_vehicle_enter;
 			done = false;
@@ -2445,6 +2447,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 				if (command_script_point_is_valid(end_point))
 				{
 					short selector = cs->command.selector;
+					// The order carries this index in the bits of a real.
 					long invite_ai_index = *(long *)&cs->primary_argument;
 					s_formation_slot *slot = (s_formation_slot *)g_command_script_behavior_parameters;
 
@@ -2597,6 +2600,7 @@ short __stdcall command_script_update_order(long actor_index, long object_index,
 						actor->uses_preparation_animation = state->direction.i * k_jump_preparation_slope_ratio > state->direction.j;
 						actor->has_jump_direction = true;
 						actor->jump_parameters.jump_direction = facing;
+						// Copies both speeds at once: direction.i is the horizontal one, direction.j the vertical.
 						*(vector2f *)&actor->jump_parameters.horizontal_jump_speed = *(vector2f *)&state->direction;
 						state->action_flags |= k_cs_action_jump_requested;
 						if (!(state->action_flags & k_cs_action_jump_no_post_run))
