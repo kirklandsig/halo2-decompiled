@@ -597,6 +597,8 @@ def text_problems():
     found = []
     if len(items) < 20 or any(len(text) < 40 for _, _, text in items) or not pc_check.by_hand_text().isascii():
         found.append("by-hand.txt: the README's list reads as %d items" % len(items))
+    if '"those of %s in the source' % pc_check.README not in own_text():
+        found.append("pc-check.txt names another page than %s for its numbers" % pc_check.README)
     failing = re.findall(r'result\(FAILED,\s*((?:"(?:[^"\\\n]|\\.)*"\s*)+)', own_text())
     texts = ["".join(re.findall(r'"((?:[^"\\]|\\.)*)"', text)) for text in failing]
     if len(texts) < 60:

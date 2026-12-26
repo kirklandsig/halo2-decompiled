@@ -121,8 +121,8 @@ def add_sample_options(ap):
              % WINDOWS_PLACES_FILE_SETTING)
     add("--sample-module", default=None, metavar="'FILE [WORDS]'",
         help="call sample(view) of the Python file FILE after each sample of the Linux run, begin(view) before and "
-             "end(view) after them, where it has them (port/link/README.md, \"A program of yours beside a run\"); what it "
-             "says goes to %s" % SAMPLE_MODULE_LOG)
+             "end(view) after them, where it has them (port/link/docs/running.md, \"A program of yours beside a run\"); "
+             "what it says goes to %s" % SAMPLE_MODULE_LOG)
     add("--watch", action="append", default=[],
         metavar="[LABEL=]NAME[+OFFSET|-OFFSET|->OFFSET|+[INDEX&MASK]*SCALE...][:SIZE|:float[N]|:double]",
         help="read a value at each sample, from a global of the game on: +OFFSET adds, ->OFFSET follows the pointer there, "
@@ -216,8 +216,8 @@ def read_options(words=None):
     start_again.py compares asked with defaults to recognize a player's start. Save asked before
     replacing a nonpositive job count with the processor count."""
     ap = argparse.ArgumentParser(prog="port/link.py", description="The game and the port, compiled and linked into one program "
-                                 "for Linux and, with --windows, for Windows. What each option and list is: "
-                                 "port/link/README.md.")
+                                 "for Linux and, with --windows, for Windows. The options by what they are for: "
+                                 "port/link/docs/running.md, \"link.py's options\".")
     for title, add in (("what is built", add_build_options), ("lists", add_list_options), ("a run", add_run_options),
                        ("what a run is asked", add_sample_options), ("the Windows program", add_windows_options)):
         add(ap.add_argument_group(title))

@@ -516,7 +516,7 @@ static void say_what_this_is(void)
 	say("What check-pc.exe found on this PC, for the game's port (text form 1)\n\n"
 		"This file holds no name of a user or of this PC, no network address, no folder's name and\n"
 		"nothing out of the game's files, so it can be sent as it is. The numbers in brackets are\n"
-		"those of the list in port/README.md.\n");
+		"those of port/docs/windows_by_hand.md in the source.\n");
 	for (i = 0; i < sizeof(stand_ins) / sizeof(stand_ins[0]); i++)
 		if (port_setting(stand_ins[i]))
 		{

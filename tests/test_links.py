@@ -1,4 +1,5 @@
-"""Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/ and in port/.
+"""Every link in the guides leads somewhere: in the pages at the top of the repository, in docs/ and in port/. So does
+every page that the link's programs name with its heading.
 
 A link is looked at when it names a file or a folder here, a heading of a page (the part behind #), or one of this
 repository's files by its address on GitHub. Other addresses are left alone, so the test needs no network. A file that
@@ -67,6 +68,26 @@ def test_every_link_of_the_guides_leads_somewhere():
     assert "port/README.md" in guides and sum(len(links_of(pages[name])) for name in guides) > 500
     broken = [line for line in broken_links(pages, files) if line.split(":")[0] in guides]
     assert not broken, "\n" + "\n".join(broken)
+
+
+# port/docs/building.md, "The tools", as a comment or a message names a part of a page
+NAMED = re.compile(r'(port/[\w./-]+\.md)(?:,| \() ?\\?"([^"\\]+)\\?"')
+
+
+def named_headings(source):
+    """The (page, heading) pairs that a program's comments and messages name, over the ends of their lines."""
+    source = re.sub(r'"[ \t]*\n[ \t]*"', "", source)
+    return NAMED.findall(re.sub(r"\n[ \t]*(?:#|//|\*)?[ \t]*", " ", source))
+
+
+def test_the_links_programs_name_headings_that_are_there():
+    files = [path for folder in ("port/link", "port/linker") for path in sorted((ROOT / folder).rglob("*"))
+             if path.suffix in (".py", ".c", ".cpp", ".h", ".tsv")]
+    named = [(path.relative_to(ROOT), *pair) for path in files for pair in named_headings(path.read_text(encoding="utf-8"))]
+    assert len(named) > 10
+    gone = ["%s: %s has no heading \"%s\"" % (path, page, heading) for path, page, heading in named
+            if not (ROOT / page).is_file() or not re.search(r"(?m)^#+ " + re.escape(heading), (ROOT / page).read_text(encoding="utf-8"))]
+    assert not gone, "\n" + "\n".join(gone)
 
 
 GOOD = """# Top
