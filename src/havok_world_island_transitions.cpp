@@ -81,8 +81,8 @@ void hkWorld::havok_world_activate_island(c_havok_body_group *island)
 	index = active_islands.size - 1;
 	bool &active = island->active;
 	active = true;
-	island->short_deactivation_time = 0;
-	island->long_deactivation_time = 0;
+	island->strict_elapsed_seconds = 0;
+	island->relaxed_elapsed_seconds = 0;
 	havok_island_notify_activation((s_havok_activation_event_world *)this, (s_havok_activation_event_island *)island);
 	island->can_add_pairs_directly = false;
 }

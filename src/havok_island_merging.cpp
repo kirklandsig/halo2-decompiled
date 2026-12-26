@@ -1,15 +1,11 @@
 // @flags /O2 /GL- /GX
-// Merging two simulation islands transfers bodies, actions, constraints and pending pairs to
-// the first island. It combines solver storage totals and preserves pending split and recovery requests.
+// havok_world_merge_islands transfers bodies, actions and constraints to the first island.
+// It merges sorted collision records by endpoint ID and appends overlaps awaiting the next
+// bounding box sweep. It combines solver storage totals and preserves pending split and recovery requests.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 #include "havok_island_membership.h"
 #include "havok_components.h"
-
-enum
-{
-	k_deleting_destructor_free_flag = 1
-};
 
 struct s_havok_pair_body_id
 {
@@ -39,7 +35,7 @@ public:
 	virtual void slot_4() {}
 	virtual void cleanup() {}
 
-	long unknown4;
+	long size_and_reference_count;
 	c_havok_island_pair_contact_manager *contact_manager;
 };
 
@@ -89,6 +85,7 @@ inline long havok_collision_pair_count(s_havok_sorted_collision_pairs const &pai
 static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *destination, s_havok_sorted_collision_pairs const *source)
 {
 	s_havok_stack_vector_buffer copy_storage(havok_collision_pair_count(*destination));
+	// Each stack vector has room for one 16-byte collision record.
 	s_havok_sorted_collision_pairs *copy = (s_havok_sorted_collision_pairs *)&copy_storage;
 	copy->resize(havok_collision_pair_count(*destination));
 	for (int i = 0; i < havok_collision_pair_count(*destination); i++)
@@ -127,6 +124,7 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 			write_index++;
 		}
 	}
+	// Only one input can still have pairs after the merge.
 	destination->resize(havok_collision_pair_count(*copy) - duplicate_count + havok_collision_pair_count(*source));
 	if (copy_cursor == havok_collision_pair_count(*copy))
 	{
@@ -199,7 +197,7 @@ public:
 	s_havok_merged_constraints constraints;
 	char unknown64[0x68 - 0x64];
 	s_havok_sorted_collision_pairs pairs;
-	s_havok_deferred_pairs values;
+	s_havok_deferred_pairs deferred_pairs;
 	char unknown80[0xae - 0x80];
 	bool needs_recovery;
 };
@@ -264,13 +262,13 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		island->result_count += other->result_count;
 		island->motion_state_bytes += other->motion_state_bytes;
 
-		// The unsorted pairs in values still await a broad phase. They have no agent records yet.
-		int const first_pending_pair_index = island->values.size;
-		island->values.resize(first_pending_pair_index + other->values.size);
+		// These unsorted pairs still await a broad phase. They have no agent records yet.
+		int const first_pending_pair_index = island->deferred_pairs.size;
+		island->deferred_pairs.resize(first_pending_pair_index + other->deferred_pairs.size);
 		int destination_index = first_pending_pair_index;
-		for (int i = 0; i < other->values.size; i++, destination_index++)
+		for (int i = 0; i < other->deferred_pairs.size; i++, destination_index++)
 		{
-			island->values.data[destination_index] = other->values.data[i];
+			island->deferred_pairs.data[destination_index] = other->deferred_pairs.data[i];
 		}
 
 		// Remove the second island from the active list, carry over its flags and destroy it.
@@ -283,7 +281,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		{
 			island->needs_recovery = true;
 		}
-		other->destroy(k_deleting_destructor_free_flag);
+		other->destroy(k_havok_island_destructor_free_flag);
 	}
 	return island;
 }

@@ -6,8 +6,9 @@
 #include "havok_timer_marks.h"
 #include "havok_island_step.h"
 #include "havok_collision_listeners.h"
+#include "havok_collidable_body.h"
 
-#define k_collidable_endpoint_offset 0x10
+#define k_collidable_endpoint_offset ((int)sizeof(s_havok_collidable_body))
 
 __forceinline void havok_narrow_phase_add_timer(char const *label)
 {
@@ -52,15 +53,15 @@ public:
 	virtual void slot_3() {}
 	virtual void find_contacts(s_havok_narrow_phase_collidable *collidable_a, s_havok_narrow_phase_collidable *collidable_b, void const *input, s_havok_narrow_phase_output *contacts) {}
 
-	long field_4;
+	long size_and_reference_count;
 	c_havok_pair_contact_listener *handler;
 };
 
 // Each endpoint points 16 bytes into its collidable.
 struct s_havok_narrow_phase_pair
 {
-	char *a;
-	char *b;
+	char *first;
+	char *second;
 	c_havok_narrow_phase_agent *agent;
 	long search_step;
 };
@@ -88,8 +89,11 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 			if (pair->agent != 0)
 			{
 				contacts.results->size = 0;
-				s_havok_narrow_phase_collidable *collidable_a = (s_havok_narrow_phase_collidable *)(pair->a - k_collidable_endpoint_offset);
-				s_havok_narrow_phase_collidable *collidable_b = (s_havok_narrow_phase_collidable *)(pair->b - k_collidable_endpoint_offset);
+				// The shape and placement precede each endpoint in its collidable.
+				s_havok_narrow_phase_collidable *collidable_a =
+					(s_havok_narrow_phase_collidable *)(pair->first - k_collidable_endpoint_offset);
+				s_havok_narrow_phase_collidable *collidable_b =
+					(s_havok_narrow_phase_collidable *)(pair->second - k_collidable_endpoint_offset);
 				pair->agent->find_contacts(collidable_a, collidable_b, input, &contacts);
 				if (contacts.results->size != 0)
 				{
@@ -101,6 +105,8 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 	havok_narrow_phase_add_timer("Et");
 }
 
+// Finds overlapping pairs in the broad phase, then checks them for contacts.
+// The world selects either a search for the time of contact or a test at the current poses.
 // Overflow tracking covers both the broad phase and the selected narrow phase. A change in
 // overflow memory use marks the island for recovery.
 // @retail 0x317d30

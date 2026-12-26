@@ -193,15 +193,15 @@ public:
 	s_havok_island_state_flag is_awake;
 	char unknown2a[2];
 	/* The sixth unanimous strict vote permits sleep and resets the count. A failed vote leaves it intact. */
-	char successful_check_count;
+	char successful_strict_check_count;
 	char unknown2d[3];
 	/* Other islands queue new overlaps here after integration or waking, until this island finishes its sweep. */
 	s_havok_island_state_flag can_add_pairs_directly;
 	char unknown31[3];
 	/* Reset both as words to match the original code. c_havok_island_deactivation_timers
 	   accumulates seconds in these same fields as floats. */
-	long short_deactivation_time; /* Seconds accumulated for the strict test. */
-	long long_deactivation_time; /* Seconds accumulated for the relaxed test. */
+	long strict_elapsed_seconds; /* Seconds accumulated for the strict test. */
+	long relaxed_elapsed_seconds; /* Seconds accumulated for the relaxed test. */
 
 	s_havok_island_body_array bodies;
 	havok_island_actions actions;
@@ -300,7 +300,7 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3(c_havok_indexed_island_entity_view *entity, s_havok_constraint_info *amount) {}
-	virtual void slot_4(long change) {}
+	virtual void add_motion_state_bytes(long change) {}
 
 	char unknown4[0x24 - 4];
 	long index;
@@ -346,9 +346,9 @@ class c_havok_island_membership
 public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
-	virtual void slot_2(c_havok_owned_island_constraint *member, s_havok_constraint_info *description) {}
+	virtual void add_constraint_usage(c_havok_owned_island_constraint *member, s_havok_constraint_info *description) {}
 	virtual void slot_3() {}
-	virtual void slot_4(long motion_state_bytes) {}
+	virtual void add_motion_state_bytes(long motion_state_bytes) {}
 
 	char unknown4[0x29 - 4];
 	bool active;

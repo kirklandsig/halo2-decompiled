@@ -52,6 +52,7 @@ struct s_havok_owned_island_action
 	c_havok_island_membership *owner;
 };
 
+// Queues the overlap for this island's next sweep.
 // @retail 0x316c50
 void c_havok_island_membership::havok_island_queue_pair(s_havok_overlap_pair const *pair)
 {
@@ -65,7 +66,7 @@ void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_b
 	member->owner = this;
 	bodies.append(member);
 	member->index = bodies.size - 1;
-	slot_4(member->motion->output_size());
+	add_motion_state_bytes(member->motion->output_size());
 }
 
 // The island holds a reference to the constraint and accounts for its solver requirements.
@@ -75,11 +76,12 @@ void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island
 	s_havok_constraint_info solver_usage;
 	constraints.append_copy(member);
 	member->info(&solver_usage);
-	slot_2(member, &solver_usage);
+	add_constraint_usage(member, &solver_usage);
 	member->reference_count++;
 	member->owner = this;
 }
 
+// Adds the action to the island without taking another reference.
 // @retail 0x316d60
 void c_havok_island_membership::havok_island_add_action(s_havok_owned_island_action *member)
 {

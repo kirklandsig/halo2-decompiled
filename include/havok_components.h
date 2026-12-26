@@ -307,16 +307,16 @@ public:
 	bool can_add_pairs_directly;
 	byte unknown31[0x34 - 0x31];
 	/* Waking clears the float bits of both timers in c_havok_simulation_island. */
-	long short_deactivation_time;
-	long long_deactivation_time;
+	long strict_elapsed_seconds;
+	long relaxed_elapsed_seconds;
 	hkEntity **m_entities;
 	long m_entity_count;
 };
 CHECK_OFFSET(c_havok_body_group, index, 0x24);
 CHECK_OFFSET(c_havok_body_group, active, 0x29);
 CHECK_OFFSET(c_havok_body_group, can_add_pairs_directly, 0x30);
-CHECK_OFFSET(c_havok_body_group, short_deactivation_time, 0x34);
-CHECK_OFFSET(c_havok_body_group, long_deactivation_time, 0x38);
+CHECK_OFFSET(c_havok_body_group, strict_elapsed_seconds, 0x34);
+CHECK_OFFSET(c_havok_body_group, relaxed_elapsed_seconds, 0x38);
 CHECK_OFFSET(c_havok_body_group, m_entities, 0x3c);
 CHECK_OFFSET(c_havok_body_group, m_entity_count, 0x40);
 

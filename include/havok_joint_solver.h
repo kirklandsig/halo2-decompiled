@@ -3,11 +3,11 @@
 
 #ifndef HAVOK_JOINT_SOLVER_H
 #define HAVOK_JOINT_SOLVER_H
+#include "havok_components.h"
 #include "havok_constraint_types.h"
 #include "havok_solver_rows.h"
 #include "havok_solver_operation_writers.h"
 
-#define k_joint_motion_transform_offset 0x80
 #define k_joint_sign_bit 0x80000000
 #define k_joint_shuffle_yzx 0xc9
 #define k_joint_shuffle_zxy 0xd2
@@ -22,7 +22,8 @@ struct s_havok_joint_body_view
 	unsigned char *motion;
 	__forceinline s_havok_joint_body_transform const *transform() const
 	{
-		return (s_havok_joint_body_transform const *)(motion + k_joint_motion_transform_offset);
+		return (s_havok_joint_body_transform const *)(
+			motion + (long)offsetof(c_havok_body_motion_state, m_transform));
 	}
 };
 

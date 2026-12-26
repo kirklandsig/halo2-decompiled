@@ -1,6 +1,9 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
+// Recovery gives selected client copies fixed motion and requests deletion of other selected objects.
+// Bipeds and machines are set aside for reinsertion if a movable body on the island
+// belongs to another kind of object.
 // A change in overflow memory use during collision detection or an island merge marks an island for recovery.
-// Cleanup checks both island lists and handles each object only once per island.
+// Cleanup checks both island lists and counts each object with movable bodies once per island.
 #include "object_kinds.h"
 #include "havok_components.h"
 #include "havok_island_recovery.h"
@@ -28,41 +31,37 @@ enum
 	k_recovery_pass_count
 };
 
+// The low byte view keeps the test and clear of havok_flag byte-sized.
+// Testing the word bit field directly widens both operations.
 #define k_havok_object_counted_flag 1
 
 struct s_havok_pending_island
 {
-	byte field_0[0x3c];
+	byte unknown0[0x3c];
 	hkRigidBody **bodies;
 	long body_count;
-	byte field_44[0x6a];
+	byte unknown44[0x6a];
 	bool needs_recovery;
 };
 
+// Both world lists use the same array layout. This view exposes the bodies and recovery flag.
 struct s_havok_island_array
 {
 	s_havok_pending_island **islands;
 	long island_count;
-	long field_8;
+	long capacity_and_flags;
 };
 
-struct s_havok_island_object_header
-{
-	byte field_0[3];
-	byte object_type;
-	byte field_4[4];
-	s_havok_object *field_8;
-};
-
+// This view exposes the motion and activity bits in the object's rigid body flags.
 struct s_havok_object_recovery_flags
 {
-	byte field_0[0xc0];
+	byte unknown0[0xc0];
 	word : 5;
 	word has_fixed_motion : 1;
 	word is_physics_active : 1;
 	word : 9;
-	byte field_c2[0x12];
-	long field_d4;
+	byte unknownc2[0x12];
+	long replication_entity_index;
 };
 
 // Cleanup fixes the motion of client copies and requests deletion of other selected objects.
@@ -109,11 +108,12 @@ void havok_recover_pending_islands()
 							{
 								long object_index = havok_component_get(
 									havok_entity_property_get((hkEntity *)body, HAVOK_PROPERTY_COMPONENT_INDEX))->object_index;
-								s_havok_island_object_header *object_header =
-									&((s_havok_island_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask];
+								// The pool stores fixed-size headers separately from the objects.
+								s_object_header_datum *object_header =
+									&((s_object_header_datum *)g_object_headers->data)[object_index & k_record_pool_index_mask];
 								bool cleanup_selection = pass_index > _recovery_pass_defer_bipeds_and_machines ||
-									!(((1 << object_header->object_type) & k_object_biped_flag) ||
-										((1 << object_header->object_type) & k_object_machine_flag));
+									!(((1 << object_header->type) & k_object_biped_flag) ||
+										((1 << object_header->type) & k_object_machine_flag));
 
 								// Several bodies can share an object. Check both lists for duplicates.
 								bool existing_entry = false;

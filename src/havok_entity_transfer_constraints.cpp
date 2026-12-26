@@ -138,7 +138,7 @@ s_havok_entity_removal_result c_havok_entity_remover::havok_world_detach_entity(
 	}
 	havok_broadphase_remove_entity(entity);
 	((c_havok_entity_list_compactor *)entity)->havok_entity_compact_constraints();
-	((c_havok_island_entity_remover *)this)->havok_entity_detach_from_island(entity);
+	((c_havok_world_island_membership *)this)->havok_entity_detach_from_island(entity);
 	return s_havok_entity_removal_result(true);
 }
 

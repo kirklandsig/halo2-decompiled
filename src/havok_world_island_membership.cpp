@@ -41,7 +41,7 @@ public:
 	unsigned short size_and_flags;
 	unsigned short reference_count;
 	long field_8;
-	c_havok_island_entity_remover *world;
+	c_havok_world_island_membership *world;
 };
 
 // Up to four entity pointers fit in the list itself. The high bit of the capacity keeps
@@ -73,7 +73,7 @@ struct s_havok_action_entity_list
 // The fixed island has index -1 and stays in the world even when empty. For any other empty
 // island, the last entry in the active or inactive list takes its slot before deletion.
 // @retail 0x30e2c0
-void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
+void c_havok_world_island_membership::havok_entity_detach_from_island(c_havok_indexed_island_entity *entity)
 {
 	c_havok_entity_island *island = ((s_havok_island_member_entity *)entity)->island;
 	((s_havok_island_member_entity *)entity)->world = 0;
@@ -119,7 +119,7 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 // It wakes that island if needed and queues merges with the others. An action with only fixed
 // bodies still triggers the insertion event and gains a reference without joining an island.
 // @retail 0x30e3b0
-c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_havok_world_action *action)
+c_havok_world_action *c_havok_world_island_membership::havok_world_add_action(c_havok_world_action *action)
 {
 	action->reference_count++;
 	s_havok_action_entity_list entities;
