@@ -2,13 +2,13 @@
 from tests.common import check
 from tests.programs import ARM, PC, host_test, lacks_arm, right, told
 
-PLAIN_FORMS = ["as set", ("other draws", {}), "four", "each band both ways", "eight by halves", "by halves, each band both ways",
-               "one thread"]
+PLAIN_FORMS = ["as set", ("other draws", {}), "four", "each band both ways", "eight by halves",
+               "by halves, each band both ways", "one thread"]
 
 
 def alpha_kill():
-    """Draws that leave a pixel out where a texel's alpha is 0, side by side against a pixel at a time, and two faults put
-    in on purpose."""
+    """Compare parallel and single-pixel shading when a texel's zero alpha discards a pixel.
+    Check that the test catches both a missing stage and an extra one."""
     what = "the pixels an alpha of 0 leaves out"
     forms = [(2000, 3 if n == 1 else 0, 0, form) for n, form in enumerate(PLAIN_FORMS + [
         "no level kept", ("turned off", {"HALO2_PORT_PIXEL_KILL": "0"})])]
@@ -26,27 +26,29 @@ def alpha_kill():
 
 
 def unchanged_pixels():
-    """Draws that leave a pixel as it was where a texel, two of them or a corner's colour is 0, against the same draws with
-    every span worked out, and four faults put in on purpose. The bands drawn both ways also hold the stages that go a
-    pixel at a time against the walk that always does."""
+    """Compare draws that skip unchanged pixels with draws that shade every span.
+    A zero colour at a corner or in one or two texels can leave a pixel unchanged.
+    Check the single-pixel paths too, and verify that the test catches four deliberate faults."""
     what = "the pixels a draw leaves as they were"
     forms = [(3000, 3 if n == 1 else 0, 0, form) for n, form in enumerate(PLAIN_FORMS + [
         ("no machine code", {"HALO2_PORT_PIXEL_CODE": "0"}), ("turned off", {"HALO2_PORT_PIXEL_DARK": "0"})])]
     faults = ("the alpha forgotten", "another blend", "any program", "one of two")
-    runs = host_test(what, "unchanged_pixels_test.c", forms + [(3000, 0, n, (fault, {})) for n, fault in enumerate(faults, 1)])
+    runs = host_test(what, "unchanged_pixels_test.c",
+                     forms + [(3000, 0, n, (fault, {})) for n, fault in enumerate(faults, 1)])
     if not runs:
         return
     # draws, with such a texel, pixels shaded, left as they were, wrong
     numbers = [r.numbers for r in runs]
-    check(what + ": colour, depth and counts as with every span worked out, in nine forms", *right(runs[:9], "3000 draws, ", 5))
+    check(what + ": colour, depth and counts as with every span worked out, in nine forms",
+          *right(runs[:9], "3000 draws, ", 5))
     check(what + ": hundreds of such draws, none with the setting off", all(len(n) == 5 for n in numbers) and
           all(n[1] > 500 and n[3] > 500000 for n in numbers[:8]) and numbers[8][1] == 0, numbers)
     check(what + ": each fault put in on purpose is told", *told(runs[9:], 5, 2))
 
 
 def colour_programs():
-    """The colour program for eight pixels, as code in AVX2's steps and in SSE4.1's and as a list of steps, against the
-    plan's own steps. On ARM, where no code is written, every run is a list's."""
+    """Compare eight-pixel colour programs with the plan's individual steps.
+    Test generated AVX2 or SSE4.1 code and lists of steps. ARM uses lists throughout."""
     what = "the colour programs"
     runs = host_test(what, "colour_program_test.c", [
         (40000, 0, "as set"), (40000, 3, ("other programs", {})), (40000, 0, "eight by halves"),
@@ -62,8 +64,8 @@ def colour_programs():
 
 
 def vector_steps():
-    """The vector steps that 64-bit ARM takes in its own way against this PC's, the same numbers through both: the last
-    line sums up every answer. Left out where there is no ARM compiler or emulator."""
+    """Compare the final checksums of the same vector operations on this PC and emulated 64-bit ARM.
+    Skip the comparison if the ARM build or emulator tools are missing."""
     what = "the vector steps"
     if lacks_arm():
         print("%s: not compared, %s" % (what, lacks_arm()))
@@ -76,7 +78,7 @@ def vector_steps():
 
 
 def stipple():
-    """The stipple pattern's holes: every pixel of a draw against the same draw without the pattern, at once and queued."""
+    """Check that stipple holes preserve colour, depth and stencil in both immediate and queued draws."""
     what = "the stipple pattern"
     runs = host_test(what, "stipple_test.c", [(400, form) for form in (
         "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue")])
@@ -91,8 +93,8 @@ def stipple():
 
 
 def half_rows():
-    """The setting that works out every second row of a scene, and with its second value every second column of those too:
-    where it reaches a draw the others copy them, and where it does not every row is drawn."""
+    """Check that odd rows copy the even row above, optionally copying even columns into odd columns too.
+    Draws outside this mode must match the full-resolution draw."""
     what = "every second row"
     wide = "HALO2_PORT_PIXEL_WIDE"
     reached = [(240, "eight or four columns at a time"), (240, "four"), (240, "one thread"), (240, "count", "no queue"),
@@ -113,7 +115,7 @@ def half_rows():
 
 
 def one_colour():
-    """Triangles of one colour, worked out once, against every pixel's own colour. One column at a time has no short way."""
+    """Compare one colour calculation per triangle with one per pixel. The single-column path skips the shortcut."""
     what = "one colour a triangle"
     runs = host_test(what, "one_colour_test.c", [(60, form) for form in (
         "as set", "four", "eight by halves", "by halves, each band both ways", "one thread", "no queue", "no level kept",

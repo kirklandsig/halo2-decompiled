@@ -11,8 +11,8 @@ import inside
 from .case import ROOT, failed, fresh, options_with, passed, rel, source, verdict
 
 
-# Names inside another object (port/link/inside.py): a file that defines and writes records, a file that defines names at
-# addresses inside them, and one that reads both. The addresses are no game object's.
+# INSIDE_RECORDS writes the records. INSIDE_NAMES reads and writes separate globals whose names give addresses
+# inside those records. INSIDE_MAIN checks whether the two see each other's writes. The addresses are invented.
 INSIDE_RECORDS = """
 struct s_record { long first; long handle; float values[4]; long lacked; char tail[8]; };
 s_record g_600000;                                      // used by its fields
@@ -151,6 +151,7 @@ def check_past(link, compile_cmd, out):
     pdir.mkdir(parents=True)
 
     def lines(suffix, defines, more=(), ending=".cpp"):
+        """Compile both files and return the summary and sorted (variable, size, offset, file) rows from past.tsv."""
         built = list(more)
         for name, text in (("home", PAST_HOME), ("names", PAST_NAMES)):
             src, obj = pdir / (name + ".cpp"), pdir / (name + suffix)
@@ -172,7 +173,7 @@ def check_past(link, compile_cmd, out):
         if rows != [("array", "16", "16", "home.cpp"), ("array", "16", "20", "names.cpp"),
                     ("flag", "1", "4", "home.cpp"), ("record", "16", "-4", "names.cpp")] or "4 (past.tsv)" not in said:
             bad.append("the four places: %s %s" % (said, rows))
-        # the same objects as those of the port's C files, which are optimised: the start values' two alone
+        # Label the same objects as .c files so past_places skips their code and checks only the two initialisers.
         said, rows = lines("-past.o", ["-DPORT_TEST_PAST"], ending=".c")
         if rows != [("array", "16", "20", "names.c"), ("record", "16", "-4", "names.c")]:
             bad.append("the two places of optimised files: %s %s" % (said, rows))
@@ -190,8 +191,8 @@ def check_past(link, compile_cmd, out):
 
 
 class InsideCase:
-    """The made-up program of the names inside another object, built, joined and linked in each way its parts look at. faults:
-    what they found; before and after: what the program says with the names apart and joined."""
+    """Build and link the test program with globals separate from their records and joined to them.
+    before and after hold the two runs' output. faults collects failed checks."""
 
     def __init__(self, case):
         self.case, self.link, self.folder, self.faults = case, case.link, fresh(case.out / "inside"), []
@@ -265,8 +266,8 @@ class InsideCase:
         self.expect(got == INSIDE_WANTED, "the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
 
     def apart_and_joined(self):
-        """Apart, the program sees the names' own start values alone (2, 11 and 6), and the record's sum lacks the two it has
-        not. The name no file defines would be read at address 0, so it gets a home for that link."""
+        """With separate globals, only the checks for 2, 11 and 6 pass. Joining adds 2 and 6 to the records' sum.
+        Give g_600018 a definition for the separate link so the program can read it safely."""
         lacked = self.case.compiled(self.folder, "lacked.cpp", "long g_600018;\n")
         apart = dict(self.objects, **{rel(lacked): lacked})
         self.before, _ = self.answer(apart, self.read(apart), None, "before.elf")
@@ -276,8 +277,8 @@ class InsideCase:
                     "the program said %r before and %r after, off their places: %s" % (self.before, self.after, wrong))
 
     def record_without_address(self):
-        """Found by three of its fields, through the header and the file that includes it (a bit field has no address, and a
-        value made from one counts); a field at another place than its name says is said."""
+        """Infer the record's base address from three field macros. The pointer expression counts, the bit field does not.
+        Check that a macro naming the wrong field is reported."""
         bases, elsewhere, asked, unread = self.fields()
         self.expect([(inside.plain_of(n), a) for n, a in bases.items()] == [("g_port_test_storage", 0x600c00)] and
                     not elsewhere and asked == [rel(self.header)] and not unread,
@@ -288,8 +289,8 @@ class InsideCase:
                     "a field elsewhere: %s" % ((bases, elsewhere),))
 
     def fields_kept(self):
-        """--reuse: the header's answers are kept while the command and the files are the same, and asked again when the command
-        or the header's text is another. A file laid into their folder tells: it goes when the folder is made anew."""
+        """Check that --reuse keeps the field offsets until the command or header changes.
+        Recomputing the offsets recreates the folder and removes the marker file."""
         laid = self.folder / "fields" / "answers-kept"
         for what, defines, touched, again in (("the first time", (), False, True), ("again", (), False, False),
                                               ("another command", ["-DPORT_TEST_WRONG_FIELD"], False, True),
@@ -329,8 +330,8 @@ class InsideCase:
                         "%s: %s" % (define, [(r.ident, r.why) for r in failing]))
 
     def needed_alignment(self):
-        """Nothing can need the alignment of a table of less than 16 bytes, nor of one the list has as joined whose file's code
-        has no instruction that needs it. With such an instruction, by its name or through a register, it is refused."""
+        """The 12-byte table can be joined. For the listed 16-byte table, reject the join if an aligned move
+        accesses it directly or may access it through a register."""
         failing = self.link.inside_failing
         self.expect(not failing(self.rows_with("PORT_TEST_WRONG_PLACE")), "a table of 12 bytes is refused for its alignment")
         known = inside.read_known("verdict\trecord\tbytes\tname\tat\twhy\njoined\tg_600300\t24\t*\t-\twhy\n")
@@ -368,8 +369,8 @@ class InsideCase:
                     "%s: a row without a verdict, a size or a why" % inside.KNOWN_FILE)
 
     def asked_alignment(self, kind, rows, objects, spell):
-        """An alignment asked for is given to the record's section, or refused where the record lies between. kind: inside.py's
-        reader of these objects; spell: a name as they have it."""
+        """Check that the section gets 64-byte alignment only if the record's offset is a multiple of 64.
+        kind reads ELF or COFF objects. spell converts a symbol name to the object's spelling."""
         seen = set()
         for r in rows:
             section, value = kind(objects[r.record_home].read_bytes()).place(spell(r.record_name))
@@ -452,8 +453,8 @@ class InsideCase:
 
 def check_inside(case):
     """The names inside another object (port/link/inside.py), by a made-up program: linked with the names apart it reads zeros
-    through them (the fault), and with the names joined what the records' file wrote. With the port's compiler the same in a
-    Windows program, by its map and its bytes."""
+    for fields written only through the records, but still sees the globals' own initial values.
+    Joined names see the records' writes. For Windows, check the link map and the bytes in the executable."""
     test = InsideCase(case)
     parts = [test.verdicts, test.apart_and_joined, test.record_without_address, test.fields_kept, test.lists_after, test.name_gone,
              test.cannot_be_joined, test.needed_alignment, test.other_constant, test.known_list, test.asked_alignment_here,

@@ -3,25 +3,27 @@
 stand for them on a processor that is not an x86 (port/compat/x86_in_c.h), on
 this machine's processor, and compares every answer bit for bit.
 
-The blocks are read from the game's source and the calls from
-port/compat/not_x86/source.py, so that what is compared is what the game runs.
-That program knows a block by its instructions, whatever the variables in it
-are called; here both the block and its call get the names that BLOCKS gives
-them, and x86_in_c_test_blocks.h has a function around each with variables of
-those names. So a name that changes in the source changes nothing here. A line
-of that program's CALLS that is neither in BLOCKS nor in ELSEWHERE is an error.
-A second program does the same for the vector calls of the port's own C files
-(port/compat/not_x86/emmintrin.h), beside the processor's instructions.
+Read assembly blocks from the game source and their replacements from
+port/compat/not_x86/source.py. Match blocks by instruction sequence so a
+renamed variable still matches. Give both forms the local names expected
+by the wrappers in x86_in_c_test_blocks.h.
+
+Every entry in source.py's CALLS must have a test in BLOCKS or a reason
+for its omission in ELSEWHERE.
+
+A second program compares the portable vector operations in
+port/compat/not_x86/emmintrin.h with x86 instructions.
 
     python3 port/compat/x86_in_c_test.py [--inputs N] [--every] [--arm]
 
 --inputs: how many inputs each body gets (default 1000000).
---every: also every one of the 2^32 floats, for the bodies that take one float
-(some minutes on six threads).
---arm: also the same two programs built for 32-bit ARM, with the calls alone,
-and run in an emulator; each call's answers are held against the PC's by a sum
-over all inputs. It needs clang and a 32-bit C library, and no game data;
---arm also lld, qemu-arm and an ARM C library."""
+--every: test all 2^32 float bit patterns for the five single-input operations
+in the optimised x86 build. This takes several minutes on six threads.
+--arm: also run both programs for 32-bit ARM and compare the checksums of
+their portable results with the x86 checksums.
+
+Needs clang and a 32-bit C library. No game data is required.
+--arm also needs lld and an ARM C library. On other processors it uses qemu-arm."""
 
 import argparse
 import collections
@@ -39,8 +41,8 @@ OUT = ROOT / "build" / "port" / "x86-in-c"
 TEST = "port/compat/x86_in_c_test.cpp"
 VECTORS = "port/compat/vectors_test.c"
 
-# the function of x86_in_c_test_blocks.h: the line of source.py's CALLS (its first word, and which of the lines with
-# that word), and what $1, $2 and so on are called in that function
+# Each wrapper maps to a CALLS name, its zero-based occurrence among entries
+# with that name, and the wrapper's local names for $1, $2 and so on.
 BLOCKS = {
     "real_to_long": ("round", 0, "value result"),
     "real_truncate": ("truncate", 0, "value"),
@@ -104,7 +106,9 @@ def source_program():
 
 
 def lines_of_calls(source):
-    """{(first word, which of its lines): (the block as CALLS has it, the call)}, every one in BLOCKS or ELSEWHERE"""
+    """Index (block, replacement) pairs by (name, occurrence).
+    Check that BLOCKS and ELSEWHERE together cover exactly the entries in CALLS.
+    """
     lines, count = {}, collections.Counter()
     for word, block, call in source.CALLS:
         lines[word, count[word]] = block, call
@@ -120,7 +124,9 @@ def lines_of_calls(source):
 
 
 def source_blocks(source):
-    """{the block as CALLS has it: (the file, its text, the block's own text, its instructions, its names)}, the first of each"""
+    """Find the first occurrence of each numbered assembly block.
+    Store its path, file text without comments, block text, instructions and operand names.
+    """
     found = {}
     for path in sorted([*ROOT.glob("src/**/*.cpp"), *ROOT.glob("src/**/*.h"), *ROOT.glob("include/**/*.h")]):
         code = source.without_comments(path.read_text(errors="surrogateescape"))
@@ -131,7 +137,9 @@ def source_blocks(source):
 
 
 def names_do_not_matter(source, found):
-    """What source.py has to do when the source is renamed, and when an instruction changes: the faults it shows"""
+    """Return failures from two checks on highest_bit.
+    Renaming an operand must update the call. Changing bsr to bsf must report an unknown block.
+    """
     file, _, text, instructions, names = found[next(block for word, block, _ in source.CALLS if word == "highest_bit")]
     whole, faults = (ROOT / file).read_text(errors="surrogateescape"), []
     renamed = source.OPERAND.sub(lambda m: "other_" + m.group(0) if m.group(0) in names else m.group(0), whole)
@@ -150,10 +158,11 @@ def names_do_not_matter(source, found):
 
 
 def block_text(source, found, names):
-    """a block of the source with the test's NAMES, and the lines that define the macros of the source in it"""
-    file, code, text, instructions, its = found
-    new = dict(zip(its, names))
-    lines = [line if line.lstrip().startswith("#") else source.OPERAND.sub(lambda m: new.get(m.group(0), m.group(0)), line)
+    """Return the assembly with the wrapper's operand names and the macro definitions it needs."""
+    file, code, text, instructions, source_names = found
+    renames = dict(zip(source_names, names))
+    lines = [line if line.lstrip().startswith("#") else
+             source.OPERAND.sub(lambda m: renames.get(m.group(0), m.group(0)), line)
              for line in re.sub(r"\\[ \t]*$", "", text, flags=re.M).split("\n")]
     before = []
     for macro in sorted({m.group(0) for m in (re.match(r"[A-Z]\w*", line) for line in instructions) if m}):
@@ -175,15 +184,15 @@ def write_blocks(source, found):
         if block not in found:
             sys.exit("the game's source has no block \"%s\" (%s) any more: its instructions have changed, or the block is gone. "
                      "Correct its line in port/compat/not_x86/source.py's CALLS" % (block, word))
-        its = found[block][4]
-        if its and len(its) != len(names):
-            sys.exit("BLOCKS gives \"%s\" %d names, and its block has %d" % (name, len(names), len(its)))
+        source_names = found[block][4]
+        if source_names and len(source_names) != len(names):
+            sys.exit("BLOCKS gives \"%s\" %d names, and its block has %d" % (name, len(names), len(source_names)))
         (OUT / (name + ".inc")).write_text(block_text(source, found[block], names))
         (OUT / (name + ".call")).write_text(source.with_names(call, names) + "\n")
 
 
 def build_and_run(kind, level, processor, inputs, every, arm):
-    """One program: (its exit code, its lines, its answers' sums). kind: the bodies' or the vector calls'."""
+    """Build and run the bodies or vectors test. Return (exit code, ordinary output lines, checksum lines)."""
     program = OUT / ("%s-%s-O%s" % (kind, processor, level))
     cmd = ["clang++", "-std=gnu++11", "-fms-extensions", "-fms-compatibility", "-fno-strict-aliasing", "-fwrapv",
            "-U__OPTIMIZE__", "-iquote", str(OUT), TEST, "-lpthread"] if kind == "bodies" else \
@@ -201,7 +210,9 @@ def build_and_run(kind, level, processor, inputs, every, arm):
 
 
 def as_the_pc(level, kind, ended):
-    """Prints whether an ARM program gave the PC's sums, and says so."""
+    """Report whether the ARM run succeeded and matched the x86 checksums.
+    Skip xmmintrin.h because only the x86 build runs that test.
+    """
     code, lines, sums = ended[kind, level, "arm"]
     pc = [x for x in ended[kind, level, "pc"][2] if x.split()[1] != "xmmintrin.h"]
     other = [x for x, y in zip(sums, pc) if x != y]

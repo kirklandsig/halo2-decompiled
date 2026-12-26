@@ -103,7 +103,7 @@ static struct port_vk_block
 	unsigned char *busy;                 /* a byte a unit */
 } port_vk_blocks[PORT_VK_BLOCKS];
 static int port_vk_block_megabytes = -1;         /* not read yet */
-static uint64_t port_vk_block_refused;           /* the second the driver gave none (none is asked for in the next) */
+static uint64_t port_vk_block_refused;           /* failed request's second plus 1, to skip retries in that same second */
 static unsigned long port_vk_block_counts[3];    /* blocks asked for, given back, images put into them */
 static uint64_t port_vk_second;
 
@@ -127,12 +127,12 @@ static void port_vk_block_free(struct port_vk_block *block)
 	port_vk_block_counts[1]++;
 }
 
-/* the blocks with nothing in them go, but for so many; how many went */
-static int port_vk_blocks_empty(int but)
+/* frees the blocks with nothing in them, but for the first `keep` of them; says how many went */
+static int port_vk_blocks_empty(int keep)
 {
 	int i, gone = 0;
 	for (i = 0; i < PORT_VK_BLOCKS; i++)
-		if (port_vk_blocks[i].memory && !port_vk_blocks[i].taken && --but < 0)
+		if (port_vk_blocks[i].memory && !port_vk_blocks[i].taken && --keep < 0)
 		{
 			port_vk_block_free(&port_vk_blocks[i]);
 			gone++;
@@ -176,8 +176,9 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 	return NULL;
 }
 
-/* a place for a texture's image in a block: its units taken, the image put
-   there; 0 where it has to have a piece of its own */
+/* Reserve units in a block and bind the image. Return 1 on success.
+   On failure, a zero texture->block lets the caller try a separate
+   allocation. A nonzero block means the bind failed after reservation. */
 static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequirements const *wanted)
 {
 	VkDeviceSize const most = (VkDeviceSize)port_vk_block_size() << 18;

@@ -15,7 +15,7 @@ NAME_MOST = 90                  # characters of a function's name in a table
 
 
 def output_of(command, text=None):
-    """What a tool prints; nothing where it fails."""
+    """Return the tool's standard output regardless of its exit status. Discard standard error."""
     return subprocess.run(command, input=text, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           universal_newlines=True).stdout
 
@@ -33,8 +33,7 @@ def elf_type(path):
 # ---- a program and the file of its names
 
 def with_lines(path):
-    """The file that has a program's source lines: the one the link puts beside it (NAME.debug), as the program keeps
-    only its functions' names; or the program."""
+    """Use the separate NAME.debug file for source lines if present, otherwise the program itself."""
     return path + ".debug" if os.path.exists(path + ".debug") else path
 
 
@@ -88,9 +87,8 @@ class Symbols:
         self.files = {}
 
     def function(self, address):
-        """(start, name) of the function an address lies in, or (None, None). A library names only what others may
-        call, so an address past the end of the function before it has no name there (the C library's copies and fills
-        are such) and is not given that one's."""
+        """Return the preceding symbol's (start, name), or (None, None) before the first symbol.
+        Dynamic symbols can leave gaps. Past a known end, keep the start and use a "(no name in ...)" label."""
         i = bisect.bisect_right(self.addresses, address) - 1
         if i < 0:
             return None, None
@@ -99,7 +97,7 @@ class Symbols:
         return self.addresses[i], self.names[i]
 
     def find_files(self, starts):
-        """Notes in files the source file of each function that begins at one of STARTS."""
+        """Cache the source path for each function start in self.files, using "??" for unknown paths."""
         todo = [a for a in starts if a not in self.files]
         if todo:
             self.files.update((a, "??") for a in todo)
@@ -116,8 +114,8 @@ def readable(names):
 
 
 class Namer:
-    """Names a run's code addresses, by its map of code files (run_files.read_maps). PROGRAM is the run's own kept copy
-    of its program: the one the map names may have been built again since."""
+    """Resolve addresses using the run's executable mappings from run_files.read_maps.
+    Use the saved PROGRAM for matching filenames because the original path can point to a different build."""
 
     def __init__(self, maps, program=None):
         if program:
@@ -127,7 +125,7 @@ class Namer:
         self.starts = [m[0] for m in maps]
         self.program = os.path.realpath(program) if program else None
         self.symbols = {}
-        self.bases = {}                 # what to take from an address for its place in the file
+        self.bases = {}                 # Subtract each file's load base to get the address its symbols use.
         for start, _, offset, path in maps:
             if path and path not in self.bases:
                 self.bases[path] = 0 if elf_type(path) == EXECUTABLE else start - offset
@@ -148,8 +146,9 @@ class Namer:
         return self.maps[i] if i >= 0 and address < self.maps[i][1] else None
 
     def name_all(self, addresses):
-        """{address: (stage, function, file)} for every address given."""
-        out, by_file = {}, collections.defaultdict(list)        # (by_file: the address, and the same in the file)
+        """Map each address to (stage, function, file). The file is a source path for the program,
+        a library name for library code, or empty when unknown."""
+        out, by_file = {}, collections.defaultdict(list)        # path -> [(runtime address, symbol address)]
         for address in set(addresses):
             mapping = self.mapping(address)
             path = mapping[3] if mapping else ""
@@ -162,7 +161,8 @@ class Namer:
             else:
                 by_file[path].append((address, address - self.bases[path]))
         for path, pairs in by_file.items():
-            out.update(self.name_in_program(path, pairs) if self.is_program(path) else self.name_in_library(path, pairs))
+            out.update(self.name_in_program(path, pairs) if self.is_program(path)
+                       else self.name_in_library(path, pairs))
         return out
 
     def name_in_library(self, path, pairs):

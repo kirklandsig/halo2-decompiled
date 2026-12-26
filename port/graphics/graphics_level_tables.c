@@ -1,6 +1,6 @@
-/* port/graphics/graphics_level_tables.c: a loaded level's tables as the game has them in memory, and the texture headers
-   the game would make of its bitmaps. Every address is looked at before it is read (port_level_at), so a table that does
-   not lie in the game's memory ends what reads it, not the game. */
+/* port/graphics/graphics_level_tables.c: read a loaded level's tables and
+   build representative texture headers for its shader shapes.
+   port_level_at checks each requested range before the caller reads it. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -10,11 +10,9 @@
 
 /* ---- the game's memory ---- */
 
-/* the bytes at an address of the game's, or NULL where they do not all lie
-   in its memory. The game's pointers are cached addresses (0x80000000 and
-   up); its block for a map's data ends where the device's own memory
-   begins, and is there when the tag table lies in it (port/runtime makes
-   it before the game loads a map). */
+/* Accept cached addresses in video memory. Also accept the adjoining
+   map data block below it when the tag table lies in that block.
+   Return NULL unless the entire requested range fits. */
 #define PORT_LEVEL_BLOCK 0x80061000u
 unsigned char const *port_level_at(DWORD address, DWORD bytes)
 {
@@ -97,11 +95,10 @@ static int port_level_log(int size)
 	return log;
 }
 
-/* A shape holds of a texture whether it is linear, a cube map or a volume,
-   whether its sides are powers of two, whether it has levels, and the
-   whole number its channels are out of; not its size, nor which of the
-   formats of eight bits a channel it is. So the many bitmaps come to a few
-   headers here, and the passes that differ in nothing else to one. */
+/* A shader shape depends on the texture layout, power-of-two dimensions,
+   presence of mipmaps and channel divisors. Exact dimensions and many
+   differences between eight-bit formats do not affect it. Use a common
+   format for each group so equivalent passes share a shape. */
 static DWORD port_level_format(DWORD format)
 {
 	switch (format)
@@ -133,16 +130,16 @@ void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *si
 	*size = 3u << 24 | side << 12 | side;
 }
 
-/* the header the game makes for a bitmap of a tag (texture_cache_level_build_texture): 1
-   with it, 0 where there is no such bitmap; 2 where it has two levels or
-   three. The game keeps a bitmap at its whole size, a half or a quarter,
-   as its textures' memory has room (bitmap_get_texture_wait), and leaves out as many
-   levels: such a bitmap may then have one alone, which is another shape. */
+/* Build a representative header for this bitmap using the rules in
+   texture_cache_level_build_texture. Return 0 if unavailable, otherwise 1
+   or 2. A bitmap with two or three levels gets 2 because the game can
+   drop the largest one or two levels to save memory. The caller must
+   also consider the shape with a single level. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 {
 	DWORD data;
 	unsigned char const *entry = port_level_tag(tag, &data), *b;
-	int width, height, depth, type, format, flags, levels, most, side;
+	int width, height, depth, type, format, flags, extra_levels, most, side;
 	if (!entry || !(entry = port_level_at(data, 0x4c)))
 		return 0;
 	b = port_level_entry_of(port_level_table_of(entry + 0x44), index, 0x74);
@@ -158,7 +155,8 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 		return 0;
 	if (flags & 0x10)
 	{
-		port_level_header_linear((flags & 0x20) && (format == 10 || format == 11) ? 0x36 : (DWORD)port_format_of_bitmap(format, 1),
+		port_level_header_linear((flags & 0x20) && (format == 10 || format == 11) ?
+			0x36 : (DWORD)port_format_of_bitmap(format, 1),
 			port_level_power(width) && port_level_power(height), header, size);
 		return 1;
 	}
@@ -171,20 +169,19 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 		side = blocks ? (width > height ? width : height) / 4 : width > height ? width : height;
 		most = port_level_log(side > depth ? side : depth);
 	}
-	levels = (short)port_level_word(b + 0x14);
-	if (levels > most)
-		levels = most;
-	if (levels < 0)
-		levels = 0;
-	port_level_header((flags & 0x20) && (format == 10 || format == 11) ? 0x33 : (DWORD)port_format_of_bitmap(format, 0), type,
-		levels + 1, header, size);
-	return levels == 1 || levels == 2 ? 2 : 1;
+	extra_levels = (short)port_level_word(b + 0x14);
+	if (extra_levels > most)
+		extra_levels = most;
+	if (extra_levels < 0)
+		extra_levels = 0;
+
+	port_level_header((flags & 0x20) && (format == 10 || format == 11) ?
+		0x33 : (DWORD)port_format_of_bitmap(format, 0), type, extra_levels + 1, header, size);
+	return extra_levels == 1 || extra_levels == 2 ? 2 : 1;
 }
 
-/* A particle shows one bitmap of its set after the other, and a set may
-   hold some of 5-6-5 or 1-5-5-5 beside others in blocks or words: the
-   first of the set whose channels are out of other whole numbers than
-   INDEX's, PORT_LEVEL_NONE where all are alike */
+/* Group bitmap formats by channel precision. The three packed formats
+   below each need their own group. All other formats share group 0. */
 static int port_level_steps(unsigned char const *b)
 {
 	switch ((short)port_level_word(b + 0xc))
@@ -196,6 +193,9 @@ static int port_level_steps(unsigned char const *b)
 	}
 }
 
+/* A particle can cycle through bitmaps with different channel precision.
+   Search the first 256 entries for the first bitmap in a different group
+   from index. Return its index or PORT_LEVEL_NONE if none is found. */
 DWORD port_level_other(DWORD tag, DWORD index)
 {
 	DWORD data, i;
@@ -221,9 +221,10 @@ int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 	return globals && port_level_bitmap(port_level_dword(globals), index, header, size) != 0;
 }
 
-/* the texture the game sets itself for a stage (texture_stage_set_engine_source's modes,
-   and 11, the structure's own light map): 2 where it is one the game has
-   drawn into */
+/* Build a header for an engine texture. mode follows
+   texture_stage_set_engine_source, with 11 for the structure's light map.
+   way selects a texture variant. Return 0 for no header, 1 for a texture
+   or 2 to mark this stage in the pass's surfaces mask. */
 int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 {
 	unsigned char const *at;

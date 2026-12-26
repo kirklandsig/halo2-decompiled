@@ -99,11 +99,10 @@ static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags
 	expect_depth_clear(x, y, width, height, flags, z, stencil);
 }
 
-/* screen_overlay_draw: the back buffer found and waited for, its memory
-   compared with the test's copy when asked (what the game would read
-   there), then a byte image scaled into a rectangle of it as grey pixels,
-   through the 0xf0000000 view; the same pixels go into the test's copy.
-   Returns whether the memory held the copy (true when not asked). */
+/* Write a grey ramp through screen_overlay_draw's 0xf0000000 view of the
+   back buffer and into the test's copy. scale multiplies the brightness.
+   Return false if the surface size is wrong or, when compare is set,
+   the back buffer differs from the copy before the write. */
 static bool game_writes_rectangle(long left, long top, long right, long bottom, long scale, bool compare)
 {
 	bool same = true;
@@ -307,8 +306,8 @@ static void first_frame(void)
 		"in the memory", backend_holds_expected() && memory_holds_expected());
 }
 
-/* frame 2: no clear of the whole picture: what the buffer held (since the flip, the frame before last's) stays
-   outside the viewport */
+/* Frame 2 starts in the other buffer, still black after the first flip.
+   A partial clear must leave the pixels outside the viewport black. */
 static void second_frame(void)
 {
 	clear_viewport(100, 50, 200, 150, 0xf0, 0x11aa22bb);
@@ -341,14 +340,14 @@ static void third_frame(void)
 		depth_holds_expected() &&
 		depth_after.backend_clears == depth_before.backend_clears + (g_drawing ? 1 : 0) &&
 		depth_after.software_clears == depth_before.software_clears + (!g_drawing || g_checking ? 1 : 0));
-	/* render_target_clear(0x10, 0xffffff, 0.0f, 0): one channel (0x80) */
+	/* render_target_clear translates the game's alpha flag 0x10 to the device's 0x80.
+	   The next two clears select red, then green and blue, in device flags. */
 	clear_viewport(0, 60, 320, 180, 0x80, 0x00ffffff);
 	clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
 	clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
 	counts masked = read_counts();
-	/* with the drawing backend on, on its image through the
-	   drawing pipeline of the clear's channels, with no copy back (and
-	   with the check in memory too); on the headless device in memory */
+	/* Vulkan draws into the selected channels without downloading the image.
+	   The software path clears memory, also when checking Vulkan. */
 	TEST_CHECK("frame", "a clear of some channels is drawn on the backend's image with no copy back (in memory too "
 		"with the check), and done in memory on the headless device",
 		masked.software_clears == after.software_clears + (!g_drawing || g_checking ? 3 : 0) &&
@@ -378,9 +377,9 @@ static void fourth_frame(void)
 		backend_holds_expected() && memory_holds_expected());
 }
 
-/* frame 5: the depth and stencil buffer: each part alone keeps the other, viewports at and past the edges, every
-   stencil byte and a depth step for each, the game's own words in its memory, and 40 clears in a fixed
-   pseudo-random order; compared at every step with the backend's copy and through a lock */
+/* Frame 5 tests depth and stencil clears separately and together, including
+   clipped viewports and direct writes to memory. Check the backend after
+   each of 40 random clears, then check the same result through a lock. */
 static void fifth_frame(void)
 {
 	clear_depth(100, 100, 200, 100, 1, 0.5f, 0x77);
@@ -393,8 +392,8 @@ static void fifth_frame(void)
 	clear_depth(20, 20, 0, 30, 3, 0.5f, 1);
 	TEST_CHECK("depth", "both parts; a viewport past the edges stops at them, one outside or empty clears nothing",
 		depth_holds_expected());
-	/* 256 clears side by side: every stencil byte, and depths from 0
-	   to 1 in 255 steps; at the host's precision and at the game's */
+	/* Both rows cover every stencil byte. Depth runs from 0 to 1 in steps
+	   of 1/255 at host precision, then from 1 down in steps of 1/300 at game precision. */
 	for (DWORD i = 0; i < 256; i++)
 		clear_depth(i * 2, 300, 2, 8, 3, (float)i / 255.0f, i);
 	TEST_CHECK("depth", "256 clears: every stencil byte and 256 depths come back as the nearest 24-bit step",
@@ -433,8 +432,8 @@ static void fifth_frame(void)
 	}
 	TEST_CHECK("depth", "40 clears in a fixed pseudo-random order, compared after each", all_same);
 	TEST_CHECK("depth", "and the depth buffer's memory holds the same, through a lock", depth_memory_holds_expected());
-	/* after the lock the memory is newer: a clear goes to the image
-	   with the memory's words around it */
+	/* Vulkan treats locked memory as potentially modified. A partial clear
+	   must preserve the words outside the viewport. */
 	clear_depth(0, 0, 640, 30, 3, 1.0f, 0);
 	TEST_CHECK("depth", "a clear after the lock keeps what the memory held", depth_holds_expected());
 	D3DDevice_SetRenderTarget(g_back, g_depth);
@@ -472,10 +471,8 @@ static void swizzled_level_as_target(void)
 		D3DTexture_UnlockRect(texture, 0);
 	}
 	counts after = read_counts();
-	/* with the drawing backend on, the two clears are the
-	   backend's, on its image of the level (with the check the memory
-	   gets them too); the lock brings the image's pixels to the memory
-	   in the swizzled order */
+	/* Vulkan clears the image in rows. The lock copies newer pixels back
+	   in swizzled order. With checking on, the software path also clears memory. */
 	TEST_CHECK("frame", "a clear of a swizzled render texture's level (small_render_targets_create's) fills it in the swizzled "
 		"order, a viewport's rectangle the rectangle's own words, none of it counted as not cleared (by the "
 		"drawing backend on its image when it is on)",
@@ -534,11 +531,9 @@ static void other_targets(void)
 	TEST_CHECK("frame", "the sixth frame is the fourth again (its buffer), byte for byte", shown_holds_expected());
 }
 
-/* memory the game hands on: a render surface in memory the texture cache lends (render_target_create_temporary's
-   surface 18), drawn into, then taken back by the cache (texture_cache_take_back_block) and written by its next
-   user. The game calls the page-protection call after each lend and taking back; the drawing backend then drops
-   its image of the surface, whose pixels must never come back over what the next user wrote (the next level's
-   tags, say) */
+/* The texture cache lends memory for render_target_create_temporary's surface 18.
+   When texture_cache_take_back_block reclaims it, XPhysicalProtect tells Vulkan
+   to discard the image. A later lock must leave the next user's data intact. */
 static void memory_handed_on(void)
 {
 	DWORD const size = 640 * 480 * 4;
@@ -644,7 +639,8 @@ static void frames_in_any_order(void)
 		memory_holds_expected());
 }
 
-/* render_device_configure's reset to another size: new frame buffers */
+/* On a resize, Reset gives the existing surfaces new memory.
+   The test keeps using g_back, g_front and g_depth without fetching them again. */
 static void reset_to_another_size(void)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(720, 480);
@@ -715,8 +711,8 @@ static void totals_and_release(void)
 	a_second_device();
 }
 
-/* the frame file's writer thread, where it ran, took the runtime's alternate signal stack first; test.py checks
-   that it ran, with the stack, in the plain runs */
+/* The writer reports -1 before it runs, 0 without an alternate signal stack
+   and 1 with one. Only 0 fails here. frame_tests.py requires 1 in EVERY_MODES. */
 static void writer_thread_stack(void)
 {
 	int writer = port_frame_writer_fault_stack();

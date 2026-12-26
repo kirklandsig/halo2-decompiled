@@ -1,26 +1,22 @@
-/* port/graphics/graphics_pixel_lanes_dots.h: the dot-product stages side by side.
-   A part of graphics_pixel_lanes.h, which includes it once a form.
+/* port/graphics/graphics_pixel_lanes_dots.h: run texture stages that use
+   dot products, one pixel per lane. graphics_pixel_lanes.h includes this
+   file for each vector width.
 
-   A dot-product stage's (modes 9, 11, 12 and 17) place, and so its level
-   of detail, come from the texel an earlier stage has just read, so the
-   stages cannot each be read for the whole span at once. port_wideN_dots
-   takes the span's stages in their order as port_plan_textures does, each
-   step on every lane: the vector a texel makes (port_dot_vector), the
-   products, the reflection, the level of detail from the coordinates'
-   changes at the pixels (graphics_lod.h's lookup_rho, compiled at this
-   width as the cube map's steps are), and the read. Each lane takes its
-   pixel's own steps on its own numbers.
+   A stage can use a texel from an earlier stage. PORT_W(dots) therefore
+   runs the stages in order, processing all lanes together at each step.
+   Mode 17 saves a dot product without reading a texture. Mode 9 uses two
+   products as texture coordinates. Modes 11 and 12 read a cube map along
+   the normal or the reflected eye vector. graphics_lod.h computes how
+   fast these coordinates change across each pixel.
 
-   A number that is not one may keep other bits here than there (which
-   operand's it keeps is the compiler's), and nothing kept depends on
-   those bits: a level of detail comes out of compares, which answer the
-   same for any of them; a place that is not a number is read by itself,
-   as in the stages above, through the reads of a pixel alone; and the
-   vector of a texel such a lane read comes from port_dot_vector itself. */
+   Vector and scalar arithmetic can preserve different bits of a NaN.
+   Those bits do not affect the level-of-detail comparisons. A lane with
+   a NaN texture coordinate uses the single-pixel reader, and its mapped
+   texel goes through port_dot_vector. */
 
-/* the vectors a stage's mapping makes of the lanes' texels
-   (port_dot_vector); ODD: the lanes some texel of which was read by
-   itself, whose parts may be any number */
+/* Map each lane's texel to a three-component vector. ODD has a bit for
+   each lane that needed a single-pixel read in any earlier stage.
+   For mappings that convert to bytes, redo those lanes with port_dot_vector. */
 PORT_W_INLINE void PORT_W(dot_vector)(wide_vec const texel[4], DWORD mapping, int odd, wide_vec out[3])
 {
 	wide_vec bytes[4];
@@ -31,7 +27,7 @@ PORT_W_INLINE void PORT_W(dot_vector)(wide_vec const texel[4], DWORD mapping, in
 			out[c] = texel[c];
 		return;
 	}
-	/* (a half or more, and below 256: cut to the whole number below) */
+	/* Round each clamped component to the nearest byte, rounding halves up. */
 	for (c = 0; c < (mapping < 4 ? 3 : 4); c++)
 		bytes[c] = port_w_float(port_w_whole(PORT_W(clamp)(texel[c]) * port_w_splat(255.0f) + port_w_splat(0.5f)));
 	if (mapping < 4)
@@ -84,9 +80,9 @@ PORT_W_INLINE wide_vec PORT_W(dot)(wide_vec const at[3], wide_vec const vector[3
 	return at[0] * vector[0] + at[1] * vector[1] + at[2] * vector[2];
 }
 
-/* the coordinates the stages of planes->needs have at the span's pixels
-   and their changes across one, a coordinate a vector
-   (port_pixel_plan_lods_at's point) */
+/* For each stage in planes->needs, store the four texture coordinates
+   at each pixel in point[stage][0] and their changes across one pixel
+   in x and y in point[stage][1] and point[stage][2]. */
 static __attribute__((noinline)) void PORT_W(points)(struct port_lod_planes const *planes, int const *columns,
 	int const *rows, wide_vec point[PORT_TEXTURE_STAGES][3][4])
 {
@@ -108,12 +104,14 @@ static __attribute__((noinline)) void PORT_W(points)(struct port_lod_planes cons
 			}
 }
 
-/* a dot-product stage's level of detail (port_lookup_lod_with), counted */
+/* Compute each lane's level of detail and count only live lanes.
+   N comes from port_stage_lod_numbers. Entry 2 is the bias, 5 enables
+   mip levels and 6 forces the minifying filter. */
 PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, float const n[8], DWORD stage,
 	DWORD mode, wide_vec const (*point)[3][4], wide_vec const (*vectors)[3], int live)
 {
 	wide_vec rho, half, lod;
-	/* (no level of its can matter) */
+	/* Level 0 suffices when it is the only level read and both filters agree. */
 	if (port_level_free(&state->samplers[stage]))
 		return port_w_splat(0.0f);
 	rho = PORT_W(lod_lookup_rho)(stage, mode, point, vectors, port_w_splat(n[0]), port_w_splat(n[1]));
@@ -128,16 +126,17 @@ PORT_W_INLINE wide_vec PORT_W(lookup_lod)(struct port_pixel_state const *state, 
 	return lod;
 }
 
-/* the texture stages of a span with dot products among them. POINT: the
-   coordinates' changes at the pixels (none: a triangle without planes,
-   whose levels are 0) */
+/* Run the span's texture stages into the texture registers in S.
+   POINT supplies coordinates and their changes for dot-product lookups.
+   Without it those lookups use level 0. Return a bit mask of lanes
+   that needed a single-pixel read. */
 static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *plan,
 	struct port_pixel_state const *state, wide_vec const *in, wide_vec const lods[PORT_TEXTURE_STAGES],
 	wide_vec const (*point)[3][4], int live, unsigned band, wide_vec (*s)[4])
 {
 	wide_vec zero = port_w_splat(0.0f), vectors[PORT_TEXTURE_STAGES][3], dots[PORT_TEXTURE_STAGES];
 	wide_vec const nothing[4] = { zero, zero, zero, zero };
-	unsigned made = 0;   /* the stages whose registers hold a texel; the others' are 0 */
+	unsigned made = 0;   /* stages with a result, including mode 4's coordinates. Other sources read as zero. */
 	DWORD u;
 	int odd = 0, c;
 	for (u = 0; u < PORT_TEXTURE_STAGES; u++)
@@ -196,12 +195,16 @@ static __attribute__((noinline)) int PORT_W(dots)(struct port_pixel_plan const *
 		}
 		else
 		{
-			wide_vec eye[3], reflection[3], length, along;
+			/* Mode 12 reflects the eye vector about the normal formed
+			   by the three dot products. The fourth coordinate of each
+			   stage supplies one component of the eye vector. */
+			wide_vec eye[3], reflection[3], length_squared, along;
 			for (c = 0; c < 3; c++)
 				eye[c] = in[8 + 4 * (1 + c) + 3];
-			length = dots[1] * dots[1] + dots[2] * dots[2] + dots[3] * dots[3];
+			length_squared = dots[1] * dots[1] + dots[2] * dots[2] + dots[3] * dots[3];
 			along = dots[1] * eye[0] + dots[2] * eye[1] + dots[3] * eye[2];
-			along = (wide_vec)((wide_ivec)(port_w_splat(2.0f) * along * (port_w_splat(1.0f) / length)) & (length > zero));
+			along = (wide_vec)((wide_ivec)(port_w_splat(2.0f) * along *
+				(port_w_splat(1.0f) / length_squared)) & (length_squared > zero));
 			for (c = 0; c < 3; c++)
 				reflection[c] = dots[1 + c] * along - eye[c];
 			if (point)

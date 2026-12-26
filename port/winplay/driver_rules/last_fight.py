@@ -1,10 +1,8 @@
-"""port/winplay/driver_rules/last_fight.py: the last level's hall and its last opponent.
+"""port/winplay/driver_rules/last_fight.py: escape from under the hall's walkway and fight the last opponent.
 
-The driver waits for the hall's guards, jumps from the ledge behind the hall onto the round floor, and fights there as it does
-anywhere. But that opponent can be hurt only in short windows, which the level's scripts count down in one global number, and
-between them it strikes the unit down in one or two blows. So here the unit keeps away from it along the outer ring of the
-floor, and fires in the windows. Under the hall's walkway are spaces that the driver's planner does not know as such; a unit
-that a fight has pushed into one climbs out. The places are the level's own."""
+The driver waits for the guards and jumps from the ledge onto the round floor. The level's scripts count down
+short windows when the opponent can take damage. Between windows it can kill the unit in one or two blows.
+The unit keeps its distance on the outer ring and fires during the windows."""
 
 import math
 
@@ -14,19 +12,21 @@ from winplay.geometry import flat
 LEVEL = 81                      # the last level's count of trigger volumes
 # the driver's goals here: the hall's guards, the door behind them and the ledge past it, and the last fight
 GUARDS, DOOR, HALL = "hall15", 12055, "last15"
-# under the hall's walkway and its ramp are spaces 1.0 high, open at a few places only: a fight can push the unit in, and the planner
-# knows no ceilings. Each: the box of it (x, y, and its height at the most), the places to the opening, and where to jump up to
+# A fight can push the unit under the walkway or ramp. The planner sees no ceiling there.
+# Each escape route gives (x_min, x_max, y_min, y_max, z_max), waypoints to the opening and a jump target.
 CRAWLS = (((-6.5, -2.5, 171.5, 177.7, 23.45), ((-4.4, 174.5), (-4.85, 175.4), (-4.85, 176.2)), (-3.3, 176.2)),
           ((-6.5, -2.5, 177.7, 181.0, 23.45), ((-4.95, 179.0), (-4.85, 177.5), (-4.85, 176.4)), (-3.3, 176.4)),
           ((0.4, 7.0, 162.0, 170.0, 22.1), ((3.4, 164.6), (3.05, 166.1)), (3.75, 164.9)))
 SAVED = -4.5                    # the save's ledge begins here; a fight's steps to the side lead off it
-# the last opponent's squad, and the level's globals: the window's count, set once the window's harm is enough, set at the end
+# Opponent's squad and three script globals for the countdown, enough damage this window and the end of the fight.
 CHIEF, WINDOW, ENOUGH, OVER = 102, "g3", "g15", "g20"
-MIDDLE, RING, INNER = (-29.0, 198.0), 10.1, 8.3     # the round floor's middle, how far out the unit walks, and where the ring begins
-# degrees round the floor at which the ring is open to its inner part, and for how many to either side; a wall as high as
-# the unit's eyes stands between them, from and to so far out; and what else stops a shot: the pillars inside and the blocks
-# on the ring, so many degrees past an opening, from and to so far out, and half as wide as that
-OPENINGS, OPEN, WALL, PILLARS, BLOCKS = (31.0, 121.0, 211.0, 301.0), 11.0, (7.7, 8.7), (14.0, 3.6, 7.6, 1.1), (9.0, 9.0, 10.5, 0.6)
+
+MIDDLE, RING, INNER = (-29.0, 198.0), 10.1, 8.3     # floor centre, walking radius and inner edge of the ring
+# OPENINGS gives the centre angles in degrees. OPEN is the angle to either edge of an opening.
+# WALL gives the inner and outer radii of the wall between the ring and the inner floor.
+# Each pillar or block has (degrees past an opening, inner radius, outer radius, half width).
+OPENINGS, OPEN, WALL, PILLARS, BLOCKS = (31.0, 121.0, 211.0, 301.0), 11.0, (7.7, 8.7), (14.0, 3.6, 7.6, 1.1), (
+    9.0, 9.0, 10.5, 0.6)
 JUMPED = (3.0, 13.0)            # so many degrees before a block's middle the unit jumps, for it is 0.7 high
 STILL = 300                     # ticks the last opponent stands in one place before the unit draws it out
 SHOT = 14.0                     # it is fired at from so far in a window;
@@ -58,9 +58,9 @@ def ring_place(angle, out=RING):
 
 
 def round_to(pos, foe, away=True, way=0.0):
-    """The next place of the ring for a unit at pos, away from foe or toward it, the way round (1 or -1), and whether to
-    jump. One that goes away keeps the way it went, but where the foe stands ahead: with the foe on its own radius it would
-    turn at every look and stay where it is."""
+    """Return (next point on the ring, direction of travel, whether to jump). Direction is 1 or -1.
+    When moving away, keep the previous direction WAY unless the foe is ahead. This prevents repeated turns
+    when the unit and foe are nearly on the same radius."""
     mine = angle_of(pos)
     off = turn(angle_of(foe) - mine)
     side = 1.0 if off >= 0.0 else -1.0
@@ -78,7 +78,7 @@ def round_to(pos, foe, away=True, way=0.0):
 
 
 def clear(pos, foe):
-    """Whether a shot from pos reaches foe: over no wall between the ring and the inner floor, and past the pillars."""
+    """Whether the line from pos to foe clears the wall, pillars and blocks on the ring."""
     n = max(1, int(math.dist(pos[:2], foe[:2]) / 0.2))
     for k in range(n + 1):
         x, y = (p + (q - p) * k / n - m for p, q, m in zip(pos, foe, MIDDLE))
@@ -94,8 +94,8 @@ def clear(pos, foe):
 
 
 def post(pos, foe):
-    """Where to wait for a window: an opening of the ring that is not near foe, from which a shot reaches it if there is such
-    a one, and the nearest of these."""
+    """Choose a waiting point among the openings. Exclude those near the foe if possible.
+    Prefer a clear shot within range, then the shortest walk from pos."""
     posts = [ring_place(a) for a in OPENINGS]
     far = [p for p in posts if math.dist(p[:2], foe[:2]) >= CLOSE] or posts
     good = [p for p in far if math.dist(p[:2], foe[:2]) <= SHOT and clear(p, foe)]
@@ -172,7 +172,8 @@ class LastFight(Rule):
     # ---- on the round floor
 
     def keep_away(self, seconds, tick, reads, pos, fw):
-        """Away from the last opponent, or toward it in its window. False where it is not there."""
+        """Choose whether to move along the ring, wait or face the opponent for a shot.
+        Return False to resume the usual walk when the opponent is absent or the fight is over."""
         s = self.s
         foes = [a[3] for a in s.get("actors") or () if a[1] == CHIEF]
         if not foes or (s.get("ex") or {}).get(OVER):
@@ -180,7 +181,7 @@ class LastFight(Rule):
         foe, is_open = min(foes, key=lambda p: math.dist(p, pos)), window(s)
         d = flat(foe, pos)
         self.tell_floor(seconds, tick, pos, foe, is_open)
-        if out_of(pos) < INNER:                 # (back out by the opening it came in by)
+        if out_of(pos) < INNER:                 # Return to the ring through the nearest opening by angle.
             out = min(OPENINGS, key=lambda a: abs(turn(a - angle_of(pos))))
             self.later_go(seconds, tick, reads, pos, fw, ("ring", out), {"point": ring_place(out), "near": 0.8})
             return True
@@ -214,9 +215,8 @@ class LastFight(Rule):
                 tick, self.where(pos), d, self.where(foe)))
 
     def wait_place(self, tick, pos, foe):
-        """Far from it, or a wall between them: (the next place on the ring to an opening, whether to jump), or None in the
-        first's place where the unit is there. An opponent that has stood still for a while waits as well: the unit goes
-        nearer until it comes."""
+        """Return (next point, whether to jump), or (None, False) when close enough to wait.
+        Head for an opening. If the opponent stays put for more than STILL ticks, approach it to draw it out."""
         still = self.s.get("stood")
         if not still or still[0] > tick or math.dist(still[1], foe) > 1.0:
             still = self.s["stood"] = (tick, foe)
@@ -271,8 +271,8 @@ class LastFight(Rule):
             return False
         if not floor or not window(s):
             return super().fight(seconds, tick, pos, fw, *more, **named)
-        # (fired at from as far as the floor is wide and without a rest; and no shot is held back for a friend in its line,
-        # for they stand all round it)
+        # Make the most of the short window. Skip the rest between fights, use SHOT as the range
+        # and give the fight only the last opponent's squad so nearby friends do not hold up a shot.
         s.pop("spent", None)
         if s.get("fight"):
             s["fight"]["rest_until"] = 0

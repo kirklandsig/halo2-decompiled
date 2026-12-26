@@ -7,16 +7,15 @@
    two of 160 by 120, two of 128 by 128 and a light's depth target of 512 by 512, all in every
    frame.
 
-   An image stays for each of these shapes. It is parked (it holds nothing) while another target is
-   over its memory, and is filled anew when its own target comes back. What it drew goes on to the
-   next target on the card, without a wait, through the carry buffer: 64 MB that stand for the
-   console's memory, byte for byte at the same offsets. A parked image's pixels are copied to where
-   the memory would have them (port_vk_image_park), and those bytes are noted as carried: the buffer
-   has them, the memory does not yet. An image filled over carried bytes takes them from the buffer,
-   and the rest from the memory through the buffer (port_vk_upload_carried), so it holds what the
-   memory would hold, whatever the two shapes are. Depth buffers and swizzled targets are carried
-   too, where the card runs compute shaders beside its draws; without them such an image is copied
-   back to the memory, with a wait.
+   Keep an image for each target shape. When another target takes over its memory, park the
+   old image and refill it when its target returns. The 64 MB carry buffer uses the same byte
+   offsets as console memory, so targets of different shapes can exchange pixels on the card.
+
+   When the image has newer pixels, port_vk_image_park copies them to the carry buffer if it can.
+   The carried ranges mark bytes that are newer in the buffer than in console memory.
+   port_vk_upload_carried fills gaps from console memory before copying the buffer to the next image.
+   Carrying depth or swizzled pixels requires compute shaders. If an image cannot be carried,
+   the host waits for the card and copies the pixels back to console memory.
 
    The carried bytes come to the memory (port_vk_carry_settle, a wait) before the game reads or
    writes them there: a lock, the surface found within a texture, a draw or clear the software path
@@ -28,7 +27,7 @@
 #define PORT_VULKAN_CARRY_BYTES 0x4000000u
 #define PORT_VULKAN_CARRY_REACH 0x400000u   /* how far from an address a surface of unknown size is taken to reach */
 
-/* physical addresses, up to END and not with it. The ranges of a set neither overlap nor touch */
+/* Each range contains physical addresses [start, end). Ranges in a set never overlap or touch. */
 struct port_vk_range
 {
 	DWORD start, end;
@@ -45,14 +44,13 @@ static VkBuffer port_vk_carry;
 static VkDeviceMemory port_vk_carry_memory;
 static unsigned char *port_vk_carry_bytes;
 static struct port_vk_ranges port_vk_carried;     /* the bytes the buffer has and the memory lacks */
-static struct port_vk_ranges port_vk_carry_busy;  /* the buffer's bytes that commands recorded and not yet
-                                                     finished read or write */
-static int port_vk_carry_all_busy;                /* more of them than the table holds: any byte may be busy */
+static struct port_vk_ranges port_vk_carry_busy;  /* bytes that unfinished commands may read or write */
+static int port_vk_carry_all_busy;                /* the ranges overflowed the table, so treat every byte as busy */
 
 /* what is counted for the notes (port_vulkan_carry_counts, in this order) */
 enum
 {
-	PORT_CARRY_PARKED,      /* images parked with their pixels carried */
+	PORT_CARRY_PARKED,      /* colour images parked with pixels carried, including swizzled ones */
 	PORT_CARRY_FILLED,      /* images filled over carried bytes */
 	PORT_CARRY_SETTLED,     /* times carried bytes came to the memory, each a wait */
 	PORT_CARRY_REUSED,      /* parked images taken up again */
@@ -63,7 +61,7 @@ enum
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];
 
-/* whether any byte of start to end is in the set */
+/* Return 1 if [start, end) overlaps a stored range. Adjacent ranges share no bytes. */
 static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, DWORD end)
 {
 	int i;
@@ -73,8 +71,8 @@ static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, D
 	return 0;
 }
 
-/* start to end joins the set, merged with the ranges it overlaps or
-   touches; 0 (the set unchanged) when the table is full */
+/* Add [start, end), merging overlapping and adjacent ranges. Return 0 without
+   changing the set only if a new entry is needed and the table is full. */
 static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i, merges = 0;
@@ -104,9 +102,8 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 	return 1;
 }
 
-/* start to end leaves the set. A range it cuts in two needs a place more: with
-   the table full its second part is lost, so a caller that may cut one makes
-   room first (port_vk_copy_back) */
+/* Remove [start, end). Splitting a range needs one free entry or the upper
+   part is lost. port_vk_copy_back makes room before a possible split. */
 static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i;

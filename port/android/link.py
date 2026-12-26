@@ -1,4 +1,4 @@
-"""The Android exports used by the two links, and their addresses for the image."""
+"""Check Android libraries and generate the game image's import table."""
 
 import subprocess
 import sys
@@ -6,11 +6,17 @@ from pathlib import Path
 
 
 def symbols(nm, path, option):
+    """Map each dynamic symbol's name, without its version suffix, to its nm type letter."""
     rows = subprocess.check_output([nm, "-D", "-P", option, path], text=True)
     return {line.split()[0].split("@")[0]: line.split()[1] for line in rows.splitlines()}
 
 
 def check(compiler, path, bundled=None):
+    """Check the ELF layout and dependencies. Return the required imports in name order.
+
+    bundled maps required library names to the files shipped with the app.
+    Check other dependencies against the Android API 30 stubs beside the compiler.
+    """
     tools = Path(compiler).parent
     nm = tools / "llvm-nm"
     stubs = tools.parent / "sysroot/usr/lib/aarch64-linux-android/30"
@@ -29,6 +35,7 @@ def check(compiler, path, bundled=None):
             if int(fields[-1], 0) != 16384 or ("W" in flags and "E" in flags):
                 sys.exit("%s: bad load segment: %s" % (path.name, line))
             start, size = int(fields[2], 0), int(fields[5], 0)
+            # Separate load segments can still share part of a 16 KiB page.
             pages = range(start // 16384, (start + size + 16383) // 16384)
             if "W" in flags:
                 writable.update(pages)
@@ -55,7 +62,7 @@ def check(compiler, path, bundled=None):
     if writable & executable:
         sys.exit("%s: code and writable data on the same page" % path.name)
     imports = symbols(nm, path, "--undefined-only")
-    # The executable's optional port hooks have no owner in the app.
+    # Only the game image may leave these hooks unresolved, and only as weak imports.
     hooks = {"port_host_end_limit", "port_link_signal_end", "port_link_thread_main",
              "port_link_time_ready", "port_settings_place", "port_sse_fixup_moves"}
     optional = {name for name, kind in imports.items()
@@ -69,8 +76,9 @@ def check(compiler, path, bundled=None):
 
 
 def table(compiler, out):
-    # Let the system linker bind the addresses in the outer link. This
-    # also works with a local dlopen and with static Bionic under qemu.
+    """Write imports.s and return its path. Each entry pairs a name with its address."""
+    # The system linker resolves the addresses in the outer library or test program.
+    # This also works with a local dlopen and with static Bionic under QEMU.
     names = check(compiler, out / "image.elf")
     lines = ['.section .data.rel.ro,"aw"', '.balign 8', '.global port_imports', '.hidden port_imports',
              'port_imports:']

@@ -1,4 +1,5 @@
-"""--reuse: what an earlier link left, and when it may be kept."""
+"""Tests for reusing build results and starting the previous executable while the link runs.
+Also covers symbol readers, parallel compilation, Windows process waits and output line limits."""
 
 import argparse
 import concurrent.futures
@@ -52,8 +53,9 @@ def made_of_tree(folder):
 
 
 def states_of(link, folder):
-    """The digests of what the made-up objects are made of, by a letter each: of a.cpp and b.cpp with what they include, of what
-    b.cpp includes alone (r), of the headers (h), and of all an object of a.cpp is made of (m)."""
+    """Return the digests named by the letters in check_made_of.
+    a and b cover each source and its included sources. r covers only what b.cpp includes.
+    h covers the test tree's headers. m covers all build inputs for a.cpp, including the repository's headers."""
     link.STATES.clear()
     return dict(a=link.source_state(folder / "a.cpp"), b=link.source_state(folder / "b.cpp"),
                 r=link.source_state(folder / "b.cpp", own=False), h=link.headers_state(folder), m=link.made_of(folder / "a.cpp"))
@@ -127,6 +129,7 @@ def check_changed_meanwhile(link, out):
         link.write_record(folder / "x.cmd", "x", folder / "own.cpp")
         if changed:
             stat = (folder / changed).stat()
+            # Rewrite the same bytes and restore the modification time. Only the file's change time gives it away.
             (folder / changed).write_text(MADE_OF[changed])
             os.utime(folder / changed, ns=(stat.st_atime_ns, stat.st_mtime_ns))
         said = [os.path.basename(file) for file in link.changed_meanwhile()]
@@ -280,7 +283,8 @@ class RefusedLink:
             return real(cmd, **kw)
         try:
             with self.link.replaced(run=counted, headers_state=lambda root=None: header):
-                keep, one = self.link.game_compile(self.folder / "obj", self.command + ["-fsyntax-only"], self.command + list(extra), reuse)
+                keep, one = self.link.game_compile(self.folder / "obj", self.command + ["-fsyntax-only"],
+                                                   self.command + list(extra), reuse)
                 rows = list(self.link.kept_or_built(names, keep, one, 2))
         finally:
             self.link.STATES.clear()
@@ -327,6 +331,7 @@ def check_refused_for_source(link):
                             (1, place + "/usr/bin/clang++-18: error: unable to execute command: Killed\n", False),
                             (1, place + "x.cpp:9:1: internal compiler error: Segmentation fault\n", False),
                             (1, place + "x.cpp:2:10: fatal error: a.h: No such file or directory\n", False)):
+        # Try each result in turn for the object compile and the syntax check. Both must blame the source.
         for codes, logs in (((code, 1), (log, place)), ((1, code), (place, log))):
             if link.refused_for_source(codes, logs) != want:
                 faults.append("(%s, %r) is not %s" % (codes, logs, want))
@@ -423,7 +428,8 @@ def check_many_symbols(link, out):
 
 
 def check_kept_copies(link, out):
-    """A renamed copy that --reuse keeps is made again when its object or its names change, and deleted with its object."""
+    """Rebuild a renamed copy when the object's modification time or the symbol mapping changes.
+    Delete the copy when the object leaves the link."""
     folder, faults = fresh(out / "kept-copies"), []
     objects = symbol_objects(link, folder, [SYMBOL_BUILDS[0], SYMBOL_BUILDS[2]])
     keys = [rel(obj) for obj in objects]
@@ -479,8 +485,8 @@ class IndexTree:
             self.faults.append(words)
 
     def compare(self, what, kept):
-        """An index from the record held against one from the text alone, name for name in the same order, since the lists are
-        written in it. kept: how many files the record had to answer for."""
+        """Compare a scan with reuse against a fresh scan, including the order of names in the reports.
+        kept is the expected number of files read from the record. Return the scan with reuse."""
         plain, again = self.link.SourceIndex().scan(), self.link.SourceIndex().scan(self.record, True)
         fields = lambda index: [repr(list(v.items()) if isinstance(v, dict) else sorted(v)) for v in (
             getattr(index, field) for field in INDEX_FIELDS)]
@@ -543,6 +549,7 @@ def check_source_record(link, out):
         record, index = tree.record, link.SourceIndex
         index().scan(record)
         whole = record.read_text()
+        # The record stores the digest of source_index.py under the key "link.py".
         others = whole.replace('"link.py": "', '"link.py": "0', 1)
         for what, text in (("another link.py's record", others), ("a cut-off record", whole[:len(whole) // 2]),
                            ("a record of another shape", "[]")):
@@ -605,7 +612,9 @@ def check_kept_or_built(link):
     with concurrent.futures.ThreadPoolExecutor(1) as other:
         beside = other.submit(lambda: list(link.kept_or_built(range(100, 110), nothing, sized, 2, compiles)))
         got = list(link.kept_or_built(range(10), nothing, sized, 2, compiles)) + beside.result()
-    if got != list(range(10)) + list(range(100, 110)) or sized.most != 2 or sum(1 for n in sized.begun[:12] if n >= 100) < 4:
+    # The second pool's jobs start at 100. Check that it gets at least four of the first twelve starts.
+    if got != list(range(10)) + list(range(100, 110)) or sized.most != 2 or \
+            sum(1 for n in sized.begun[:12] if n >= 100) < 4:
         faults.append("two pools with room for 2: %s, %d at once, begun %s" % (got, sized.most, sized.begun))
     sized = Counted()
     try:
@@ -782,7 +791,7 @@ def check_start_record(link, out):
                ("no word on the compilers", dict(record, outside=[]), "k"))
     faults += ["started with " + what for what, kept, key in refused if starts.start(kept, key)[0] is not None]
     data, stat = image.read_bytes(), image.stat()
-    image.write_bytes(data)                          # another program in its place, its size and time as before
+    image.write_bytes(data)                          # same bytes, new change time even after restoring the modification time
     os.utime(image, ns=(stat.st_atime_ns, stat.st_mtime_ns))
     if starts.start()[0] is not None:
         faults.append("started another program than the record's")

@@ -1,5 +1,5 @@
-/* port/graphics/graphics_files.c: the small files the device keeps for itself: where they lie, how a new
-   one takes an old one's place, and the sums that say whether one is whole. */
+/* port/graphics/graphics_files.c: build paths in the port's data folder,
+   replace files after writing them and hash blocks of bytes. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -7,9 +7,10 @@
 
 #include "graphics_core.h"
 
-/* port/runtime/paths.c: the port's own folder, 0 when it has a name */
+/* port/runtime/paths.c returns 0 when the folder path fits. */
 int port_root_folder(char *folder, size_t size);
 
+/* Write the path to name in the port's data folder. Return 1 on success. */
 int port_own_file(char *out, size_t room, char const *name)
 {
 	size_t length;
@@ -19,6 +20,8 @@ int port_own_file(char *out, size_t room, char const *name)
 	return (size_t)snprintf(out + length, room - length, "/%s", name) < room - length;
 }
 
+/* Rename the completed temporary file to path. Return 1 on success.
+   On failure, try to remove the temporary file and return 0. */
 int port_file_replace(char const *written, char const *path)
 {
 	if (rename(written, path) == 0)
@@ -35,6 +38,8 @@ uint32_t port_hash32(uint32_t hash, void const *bytes, size_t count)
 	return hash;
 }
 
+/* Continue the supplied hash, mixing eight bytes at a time and then
+   each remaining byte. The grouping starts afresh on every call. */
 uint64_t port_hash64(uint64_t hash, void const *bytes, size_t count)
 {
 	unsigned char const *at = bytes;

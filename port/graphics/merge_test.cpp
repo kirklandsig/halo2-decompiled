@@ -1,18 +1,18 @@
-/* port/graphics/merge_test.cpp: draws next to each other with the same state made as one (vulkan/like_draws.h's
-   port_vk_held_takes), and what may come between two draws without costing the card a render pass. test.py runs it on
-   the Vulkan backend, and there with the backend's check, which holds each presented frame to the software path's.
+/* port/graphics/merge_test.cpp: test when Vulkan can merge adjacent draws
+   (port_vk_held_takes in vulkan/like_draws.h) or keep a render pass open.
+   test.py also runs these tests with each presented frame checked against
+   the software path.
 
-     scene_both_ways        a scene of many small quads, each blended over what is under it, so that the order they are
-                            drawn in shows. Between two draws the state stays as it is (two times in three), or one part
-                            of it changes, or something else comes in between: a clear, a draw into each of two textures,
-                            a draw that a visibility test counts. It is drawn with the merging and again with every draw
-                            a command of its own, and both leave the same pixels, depths, stencils and counts
-     textures_let_go        more textures than the backend keeps images for, each read by one draw: the ones let go to
-                            make room are still there for the draws that read them
-     squares_and_triangles  texel reads that all differ, and small triangles whose texels change with the last bits of
-                            their edges
-     clears_and_passes      how many render passes the backend takes for clears, draws and textures in turn, and what
-                            each of them left */
+     scene_both_ways        Draw blended quads with merging on and off. Vary
+                            the state and insert clears, target changes and
+                            visibility tests. Compare colours, depths, stencil
+                            values and visibility counts.
+     textures_let_go        Fill the texture cache and check that every draw
+                            can still read its texture.
+     squares_and_triangles  Vary texture sampling on squares and test how
+                            edge precision affects texel choice on tiny triangles.
+     clears_and_passes      Count render passes and check the results of clears,
+                            draws, visibility tests and texture uploads. */
 
 #include "test_drawing.h"
 
@@ -31,7 +31,7 @@ enum
 	PART_STENCIL_VALUE, PART_STENCIL_TEST, PART_CHANNELS, PARTS
 };
 
-/* a quad of the window's places, blended by its colour's alpha */
+/* Draw a quad in window coordinates using the current blend state. */
 static void quad(float x0, float y0, float x1, float y1, float z, DWORD color)
 {
 	float const xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 };
@@ -147,8 +147,8 @@ static UINT count_of(DWORD index)
 	return D3DDevice_GetVisibilityTestResult(index, &pixels, &timestamp) == S_OK ? pixels : 0xfffffffeu;
 }
 
-/* the scene; the draws that follow one of the same state with nothing
-   between them, and the sum over the visibility tests' counts */
+/* Replay the scene selected by number. Return how many draws can merge
+   with the preceding draw and store a hash of the visibility counts in *counted. */
 static int scene(DWORD number, DWORD *counted)
 {
 	int state[PARTS], alike = 0;
@@ -196,8 +196,8 @@ static int scene(DWORD number, DWORD *counted)
 		}
 		else if (what == 22)
 		{
-			/* a draw into one texture, the same into another, and back:
-			   nothing but the target differs between the two */
+			/* Draw a different quad into each texture. Changing the target
+			   must prevent merging even when the other draw state matches. */
 			D3DVIEWPORT8 view = { 0, 0, SMALL, SMALL, 0.0f, 1.0f };
 			for (int t = 0; t < 2; t++)
 			{
@@ -242,9 +242,10 @@ static DWORD checksum(D3DSurface *surface, int *drawn)
 	return sum;
 }
 
-/* So many new textures of one colour each (COUNT), FRAME of them between two presents. Each is read by one draw, which
-   fills a square of two by two pixels of a small texture (TARGET), from its square FIRST on. Every frame begins with
-   large draws that keep the host busy. Returns whether every square has its texture's colour */
+/* Draw count single-colour textures, up to frame per present, into 2 by 2
+   squares of small_texture[target] starting at square first. Large draws
+   keep the host busy. Check the top-left pixel of each square against the
+   texture colour plus ADDED. */
 static bool many_textures(int target, int first, int count, int frame)
 {
 	enum { ACROSS = SMALL / 2 };
@@ -391,8 +392,9 @@ static void sampled_square(int i, bool of_rows)
 	D3DDevice_End();
 }
 
-/* whether each square shows more than a few colours */
-static bool squares_have_colours(void)
+/* Each square must have more than 60 pairs of horizontally adjacent pixels
+   that differ in colour. */
+static bool squares_have_transitions(void)
 {
 	D3DLOCKED_RECT locked;
 	bool right = true;
@@ -413,15 +415,12 @@ static bool squares_have_colours(void)
 	return right;
 }
 
-/* 96 squares, each with its own texel reads: every pair of the first two
-   address modes four times, on a texture of four levels (three times in four;
-   its filters, mip filter, level bias and largest level taken in turn) and on
-   one of rows whose sizes are no powers of two, then twice more on a volume of
-   four levels with a third address mode in turn; most lean into the depth, so
-   that the level changes from pixel to pixel and the shader works it out. Every
-   texel has a colour of its own, and every coordinate goes past both edges.
-   Presented, so that the backend's check compares the picture with the software
-   path's; whether each square shows more than a few colours */
+/* Draw 48 squares from a mipmapped texture, 16 from a 7 by 5 texture in
+   rows and 32 from a mipmapped volume. Exercise every pair of U and V
+   address modes and vary the filters, level bias and W address mode.
+   Most squares vary w across the screen so the shader computes the level
+   of detail per pixel. Check colour changes in each square and present
+   the frame for comparison with the software path. */
 static bool sampled_squares(void)
 {
 	/* (set_part's first pixel program, with a volume's texture mode) */
@@ -447,7 +446,7 @@ static bool sampled_squares(void)
 		D3DDevice_SetTexture(0, of_volume ? (D3DBaseTexture *)volume : of_rows ? rows : mipped);
 		sampled_square(i, of_rows);
 	}
-	bool const right = squares_have_colours();
+	bool const right = squares_have_transitions();
 	D3DDevice_Swap(0);
 	D3DResource_Release(back);
 	set_part(PART_PROGRAM, 0);
@@ -459,13 +458,11 @@ static bool sampled_squares(void)
 	return right;
 }
 
-/* 3,072 triangles of a few pixels, each corner at a w of its own, with
-   coordinates that cross a texture of 64 by 64 random texels over a hundred
-   times, read unfiltered. A pixel's texel is right only where the shader's
-   edges are right to their last bits: on a triangle of three pixels the lowest
-   eight bits of an edge move the place by a texel and more. Presented, so that
-   the backend's check compares the picture with the software path's; whether
-   most triangles drew something */
+/* Draw 3,072 tiny triangles with random w and texture coordinates from
+   0 to just under 200. The 64 by 64 texture repeats, so a small error
+   in an edge can select a different texel. Present for comparison with
+   the software path. Return whether more than three quarters of the
+   triangles colour the centre of their cell. */
 static bool small_triangles(void)
 {
 	enum { ACROSS = 64, DOWN = 48, CELL = 10, TEXELS = 64 };
@@ -786,7 +783,8 @@ static void scene_both_ways(int number)
 		"depths drawn; %08lx %08lx %08lx\n", number, every, given, added, alike, drawn[0][0], drawn[0][1],
 		(unsigned long)sums[0][0], (unsigned long)sums[0][1], (unsigned long)sums[0][2]);
 	TEST_CHECK("merge", "the same pixels (of the frame and of two textures), depths, stencils and visibility counts with "
-		"the like draws made as one and with every draw its own", sums[0][0] == sums[1][0] && sums[0][1] == sums[1][1] && sums[0][2] == sums[1][2] &&
+		"the like draws made as one and with every draw its own",
+		sums[0][0] == sums[1][0] && sums[0][1] == sums[1][1] && sums[0][2] == sums[1][2] &&
 		drawn[0][0] > WIDTH * HEIGHT / 2 && drawn[0][1] > WIDTH * HEIGHT / 2);
 	TEST_CHECK("merge", "each draw that follows one of the same state is added to it and no other, and none with the "
 		"switch at 0", added == (unsigned long)alike && given + added == every && added > DRAWS / 3 &&
@@ -796,7 +794,7 @@ static void scene_both_ways(int number)
 /* textures let go sooner and sooner after their draws */
 static void textures_let_go(void)
 {
-	enum { LETS = 7 };   /* the backend's waits for all it gave, by why: a texture let go (port_vulkan_waits) */
+	enum { TEXTURE_DRAIN = 7 };   /* PORT_DRAIN_TEXTURE in vulkan/queries.h */
 	bool const vulkan = port_backend_name()[0] == 'v';
 	port_vulkan_waits before, after;
 	D3DVIEWPORT8 whole = { 0, 0, WIDTH, HEIGHT, 0.0f, 1.0f };
@@ -813,7 +811,7 @@ static void textures_let_go(void)
 		after.lets[2] - before.lets[2]);
 	TEST_CHECK("merge", "more textures than the backend keeps, each let go some frames after its draw: every draw has "
 		"its texture's colour, and the host is not waited for", right && (!vulkan || (after.lets[0] - before.lets[0] > 100 &&
-		after.lets[2] == before.lets[2] && after.drains[LETS] == before.drains[LETS])));
+		after.lets[2] == before.lets[2] && after.drains[TEXTURE_DRAIN] == before.drains[TEXTURE_DRAIN])));
 	before = after;
 	/* 254 and what the draws before them read fill the table, so the
 	   first let go in a frame is one the frame just given reads */

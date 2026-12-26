@@ -8,26 +8,25 @@
 
 /* ---- quotients that are the same number on every card ---- */
 
-/* A depth word's 24 bits as the fraction the host device's depth buffer holds. The shaders, the clear and the copies
-   from and to the game's memory must make the same fraction of the same word, bit for bit, or a pass that asks for an
-   equal depth misses. The interface lets a card round a division two and a half steps of the last place off, so none
-   of them divides:
+/* An equal-depth test can miss a pixel unless shaders, clears and copies agree bit for bit.
+   The card may round a division by up to 2.5 units in the last place, so the exact shaders
+   convert a 24-bit depth word to a fraction without dividing.
 
-   - a floating-point depth buffer holds the word times PORT_DEPTH_STEP, 2 to the power -24, which is exact, and the
-     word comes back by the same power;
-   - a 24-bit one is handed the nearest float to the word over the largest word: that product, plus the product times
-     PORT_DEPTH_REST, the nearest float to one over the largest word.
+   Let p = word * PORT_DEPTH_STEP. A floating-point depth buffer takes p exactly.
+   A 24-bit buffer takes p + p * PORT_DEPTH_REST, the nearest float to word / 16777215.
+   The processor can use division directly for the latter (port_vulkan_depth_fraction).
 
-   host/fraction_test.c holds both against the division for every word */
+   host/fraction_test.c checks both conversions for every word. */
 #define PORT_DEPTH_STEP 0x1p-24f
 #define PORT_DEPTH_REST 0x1.000002p-24f
-/* what the backend tells the shaders' writers of the host device, before the first shader is made for it: whether its
-   depth buffer is a floating-point one, */
+/* The backend sets these three properties before building the first shader.
+   on is 1 for a floating-point depth buffer. */
 void port_shader_depth_float(int on);
-/* whether its own division gives the nearest float to every quotient, as the processor's does: so only on the driver
-   that draws on the processor. Else the shaders put each quotient right (port_inverse), */
+/* exact is 1 when the device rounds division to the nearest float.
+   Otherwise port_inverse corrects the device's result. */
 void port_shader_divider(int exact);
-/* and whether it passes no more parts from one shader to the next than every device does (graphics_shader_vertex.c) */
+/* few is 1 when the device cannot pass all the vertex shader's outputs.
+   It passes the triangle record's index in place of its flat rows (graphics_shader_vertex.c). */
 void port_shader_few_parts(int few);
 /* One over a constant in two parts, a list of two floats, for a whole number k over the constant with no division
    (port_over_constant): k times the first is exact, and k times the second added to it gives the nearest float to the
@@ -76,9 +75,9 @@ struct port_shader_key
 	   weighing and its texture reads, where it is sure to fail (PORT_DEPTH_READ_MARGIN). The host device's own test
 	   would fail it too, so no pixel changes. (Where the backend asks for it: port_vk_depth_read_of) */
 	DWORD depth_read;
-	/* 1: the triangle's flat numbers, its place in the corners' buffer among them, are read from the subgroup's first
-	   lane, so that the corners are read once for all lanes. Only on a host device whose subgroup holds one triangle's
-	   pixels alone (llvmpipe, opened for Vulkan 1.1; HALO2_PORT_VULKAN_FIRST_LANE) */
+	/* When set, broadcast the row containing the triangle's buffer offset from the first lane.
+	   All lanes then share the corner reads. This requires a subgroup of pixels from one triangle
+	   (llvmpipe with Vulkan 1.1 and HALO2_PORT_VULKAN_FIRST_LANE enabled). */
 	DWORD first_lane;
 	/* 1: the draw goes through a stipple pattern with a hole in it (port_stipple_rows), and the shader leaves out the
 	   pixels whose bit is 0 */
@@ -88,7 +87,8 @@ struct port_shader_key
 	   does not take. 0 for a stage that is not read; with HALO2_PORT_VULKAN_FIXED_STATE=0 the shader reads the
 	   uniform block's instead */
 	DWORD fixed[PORT_TEXTURE_STAGES];
-	/* a bit for each stage with its alpha kill on: a pixel whose texel there has an alpha of 0 is left out */
+	/* One bit per stage with alpha kill enabled. Discard the pixel if that stage's texel alpha
+	   lies in [-PORT_ALPHA_KILLED, PORT_ALPHA_KILLED). */
 	DWORD kill;
 	/* the colour sign (port_sampler_signs) of the stages that read an image the game has drawn into (the water's
 	   ripples), four bits each: the shader takes those parts as signed numbers. A texture's own image has them so
@@ -115,8 +115,8 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 #define PORT_FIXED_BYTES 0x10u        /* an image of bytes */
 #define PORT_FIXED_POWERS 0x20u       /* level 0's sizes are powers of two: remainders by the low bits */
 #define PORT_FIXED_MIP_LINEAR 0x40u
-#define PORT_FIXED_MIP_READS 0x80u    /* port_stage_lod_numbers' sixth */
-#define PORT_FIXED_HELD 0x100u        /* and its seventh */
+#define PORT_FIXED_MIP_READS 0x80u    /* the stage can read levels beyond level 0 */
+#define PORT_FIXED_HELD 0x100u        /* max_level excludes level 0 and forces the minifying filter */
 #define PORT_FIXED_NO_BIAS 0x200u     /* no level bias */
 #define PORT_FIXED_ONE_LEVEL 0x400u   /* one level alone: no other is read */
 #define PORT_FIXED_FOURS 0x800u       /* an image of fours: each texel holds its own bytes and its three neighbours' */
@@ -139,9 +139,10 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 
 /* ---- a triangle in the corners' buffer ----
 
-   The backend writes it (vulkan/corners.h): three corners, then a record of the numbers that are the whole triangle's.
-   It starts on a whole triangle's step in the buffer, so the vertex shader finds it from the vertex's number alone. The
-   vertex shader reads a corner and the record; the fragment shader reads the three corners and weighs them itself. */
+   In the exact path, vulkan/corners.h writes three corners followed by a record shared by the triangle.
+   Each triangle starts at a multiple of PORT_PIXEL_TRIANGLE_FLOATS, so the vertex index locates it.
+   The vertex shader passes on one corner and either the record or its index. The fragment shader
+   reads all three corners to interpolate their values. */
 #define PORT_PIXEL_CORNER_FLOATS 32
 #define PORT_PIXEL_CORNER_W 3           /* (its place is 0 to 3) */
 #define PORT_PIXEL_CORNER_COLOR 4
@@ -149,9 +150,9 @@ enum { PORT_LIGHT_FLAT, PORT_LIGHT_CUBE, PORT_LIGHT_VOLUME };
 #define PORT_PIXEL_CORNER_TEXTURE 12    /* four coordinates on each of the four stages */
 #define PORT_PIXEL_CORNER_FOG 28
 #define PORT_PIXEL_CORNER_OVER_W 29     /* one over its w, in a triangle weighed through 1/w */
-#define PORT_PIXEL_CORNER_X 30          /* its place in the window; in a triangle weighed through 1/w in the rasteriser's */
-#define PORT_PIXEL_CORNER_Y 31          /* steps (port_raster_snap) */
-/* the record, which the vertex shader passes on flat */
+#define PORT_PIXEL_CORNER_X 30          /* window x and y, in rasteriser steps for perspective interpolation */
+#define PORT_PIXEL_CORNER_Y 31          /* and in pixels otherwise (vulkan/corners.h) */
+/* the triangle record, shared by all three corners */
 #define PORT_PIXEL_RECORD (3 * PORT_PIXEL_CORNER_FLOATS)
 #define PORT_PIXEL_RECORD_FLOATS 64
 #define PORT_PIXEL_TRIANGLE_FLOATS (PORT_PIXEL_RECORD + PORT_PIXEL_RECORD_FLOATS)
@@ -180,19 +181,19 @@ enum
 	PORT_U_DEPTH = 21,       /* each stage's volume depth at level 0, a part a stage (1 for others) */
 	PORT_U_ADDRESS_W = 22,   /* each stage's third address mode (D3DTSS_ADDRESSW), a part a stage */
 	PORT_U_LOD = 23,         /* 2 a stage: its eight numbers for the level of detail (port_stage_lod_numbers) */
-	/* the lighter way has no use for the last three, but for these: what makes a stage's first coordinate a
-	   fraction of the texture's size, a part a stage, and in the next its second; and 2 a stage: what each
-	   channel the card read is multiplied by, and what is added to it */
+	/* The lighter path reuses these slots for stages sampled by the card (port_vk_light_numbers).
+	   PLACE holds the multipliers that normalise u and v, one vector per axis, one component per stage.
+	   SCALE holds two vectors per stage, the channel multipliers followed by the channel offsets. */
 	PORT_U_LIGHT_PLACE = PORT_U_DEPTH,
 	PORT_U_LIGHT_SCALE = PORT_U_LOD,
 	PORT_U_TEXEL = 31,       /* 3 a stage: level 0's width and height and the two address modes; the magnifying and
 	                            minifying filters (1 linear), 1 for coordinates in texels (a linear texture), 1 for
 	                            an image of bytes; the border colour */
 	PORT_U_PUSH = 43,        /* 1 a stage: its four numbers under texture mode 6 (D3DTSS_BUMPENVMAT00, 01, 10, 11) */
-	PORT_U_OVER = 47,        /* 1 a stage: one over the divisors of an image of bytes' four channels (255 for a
-	                            render target's own, else port_vk_texture_divisors'), the first of the two parts
-	                            port_over_constant takes it in */
-	PORT_U_OVER_REST = 51,   /* 3 for the four stages: the second parts, three a stage (port_shader_over_parts) */
+	/* Each channel divisor has a reciprocal in two parts (port_shader_over_parts).
+	   Render targets use 255 for every divisor. Blue always shares red's divisor. */
+	PORT_U_OVER = 47,        /* first parts in RGBA order, one vector per stage */
+	PORT_U_OVER_REST = 51,   /* second parts in RGA order, four stages packed into three vectors */
 	PORT_U_VECTORS = 54,
 	/* after them, in the block of a shape with a stipple pattern alone: 8 vectors of whole numbers, the pattern's
 	   32 rows, a bit a column, the lowest the first column's (port_stipple_rows) */
@@ -204,9 +205,10 @@ void port_shader_over_parts(int stage, float const divisors[4], float *u);
 
 /* ---- the shaders ----
 
-   Each as SPIR-V words, count of them, from malloc; NULL when out of memory. */
+   Each function returns a newly allocated array of SPIR-V words and writes its length in words
+   to *count. The caller frees the array. Allocation failure returns NULL. */
 
-/* one vertex shader serves every shape; the key says which of the two ways the fragment shader is of */
+/* Each path shares one vertex shader across all shapes. key->light selects the fragment shader's path. */
 uint32_t *port_shader_vertex(size_t *count);
 uint32_t *port_shader_light_vertex(size_t *count);
 uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count);

@@ -571,7 +571,7 @@ typedef struct VkFormatProperties
 	VkFlags bufferFeatures;
 } VkFormatProperties;
 
-/* what an image of a format, a kind and certain uses may be at most */
+/* Image limits for a given format, type, tiling and combination of uses. */
 typedef struct VkImageFormatProperties
 {
 	VkExtent3D maxExtent;
@@ -1254,7 +1254,8 @@ typedef struct VkQueryPoolCreateInfo
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
 	X(vkEnumeratePhysicalDevices, VkResult, (VkInstance, uint32_t *, VkPhysicalDevice *)) \
 	X(vkEnumerateInstanceExtensionProperties, VkResult, (const char *, uint32_t *, VkExtensionProperties *)) \
-	X(vkEnumerateDeviceExtensionProperties, VkResult, (VkPhysicalDevice, const char *, uint32_t *, VkExtensionProperties *)) \
+	X(vkEnumerateDeviceExtensionProperties, VkResult, (VkPhysicalDevice, const char *, uint32_t *, \
+		VkExtensionProperties *)) \
 	X(vkGetPhysicalDeviceProperties, void, (VkPhysicalDevice, port_vk_physical_device_properties *)) \
 	X(vkGetPhysicalDeviceQueueFamilyProperties, void, (VkPhysicalDevice, uint32_t *, VkQueueFamilyProperties *)) \
 	X(vkGetPhysicalDeviceMemoryProperties, void, (VkPhysicalDevice, VkPhysicalDeviceMemoryProperties *)) \

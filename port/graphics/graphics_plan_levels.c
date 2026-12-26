@@ -62,9 +62,9 @@ static void port_plan_lods_check(unsigned band, struct port_pixel_state const *s
 	}
 }
 
-/* the triangle's planes set out for port_pixel_plan_lods_at once a
-   triangle (graphics_raster.c calls it where it takes the triangle's
-   planes), so no pixel gathers them into the vectors again */
+/* Pack the triangle's planes for port_pixel_plan_lods_at. The u and v
+   vectors hold one stage per lane. For stages that need all four
+   coordinates, need_p holds one coordinate per lane. */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
 {
 	struct port_plan_band *b = &port_plan_bands[band];
@@ -195,28 +195,18 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 
 /* ---- a span's levels of detail at once, a pixel a lane ----
 
-   port_pixel_plan_lods_at works out one pixel's levels with its stages
-   side by side (a stage a lane), and the pixel's textures are read right
-   after. Here graphics_raster.c gives each pixel of a span to
-   port_pixel_plan_span_wait, which keeps its inputs and reads nothing;
-   when the span's last pixel has come, or its row ends,
-   port_pixel_plan_span_lods works out the levels of all its pixels at
-   once, a pixel a lane:
-     - each flat stage: its planes over w, rho, the logarithm and the
-       stage's rule (port_stage_lod's steps on each lane);
-     - each cube map stage that reads at its own coordinates (mode 3): its
-       rho (graphics_lod.h's cube_rho, compiled once more with each step
-       on four pixels) and the logarithm;
-     - the coordinates the dot-product and cube map reads need, pixel by
-       pixel as port_pixel_plan_lods_at works them out.
-   Each lane takes the steps its pixel took alone, on the same numbers in
-   the same order, so each level is the same number. Then each pixel's
-   textures are read in the pixel's turn (port_pixel_plan_span_pixel),
-   with its own levels and places, and the span goes on to its
-   combiners. A span of fewer pixels fills its other lanes with its first
-   pixel's, worked out and never kept. A draw with only one stage pays a
-   quarter of the steps a pixel; one with four, the
-   same, without the per-pixel rule's branches. */
+   port_pixel_plan_lods_at processes four stages of one pixel together.
+   Here each vector holds four pixels of one stage, so even a draw with
+   only one stage can use all four lanes.
+
+   port_pixel_plan_span_wait saves each pixel's inputs. At four pixels
+   or the end of the row, port_pixel_plan_span_lods computes the flat
+   stages' levels and the mode 3 cube maps' rho and half log2(rho).
+   It computes the coordinates and their changes one pixel at a time,
+   as port_pixel_plan_lods_at does. Unused lanes repeat the first pixel.
+
+   With those values in place, port_pixel_plan_span_pixel reads each
+   pixel's textures in turn. The combiners then run on the whole span. */
 
 /* graphics_lod.h's steps with each value a vector of four pixels and
    each condition a vector of lane masks (all bits set where it holds);
@@ -242,9 +232,10 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 #include "graphics_lod.h"
 #pragma GCC diagnostic pop
 
-/* port_stage_lod's steps on four pixels of one stage: the stage's numbers
-   choose the same branch for every lane, and each pixel's own values
-   choose among the outcomes lane by lane */
+/* Apply port_stage_lod to four pixels of one stage. rho is the squared
+   change in texels and half is half its base 2 logarithm when needed.
+   port_stage_lod_numbers supplies the sampler settings in numbers.
+   A result of 0.25 selects level 0 with the minifying filter. */
 static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec rho, port_vec half,
 	float const numbers[8])
 {
@@ -265,11 +256,11 @@ static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec r
 	exact = port_vselect(exact < largest, largest, exact);
 	if (numbers[7] > 0.5f)
 		return port_vselect(minified, exact, zero);
-	/* port_floorf's value wherever it can be 1 or more: within 2^23 of 0
-	   the truncation (the same whole number for 1 or more, and below 1
-	   for anything below 1), the number itself elsewhere (whole already,
-	   or not a number, which is not 1 or more either way); the lanes
-	   outside are converted as 0, never as themselves */
+	/* Round to the nearest level. Truncating x gives the same result
+	   as floor wherever the result can reach 1. Smaller results all
+	   select level 0. Outside (-2^23, 2^23), finite floats are already
+	   whole. Pass zero to the integer conversion in those lanes and
+	   in lanes with a NaN, then restore x. */
 	x = exact + port_vsplat(0.5f);
 	small = (x < port_vsplat(8388608.0f)) & (x > port_vsplat(-8388608.0f));
 	whole = __builtin_convertvector(__builtin_convertvector(port_vselect(small, x, zero), port_ivec), port_vec);
@@ -297,13 +288,14 @@ struct port_span_place
 	port_ivec live;             /* the lanes that hold a pixel of the span */
 };
 
-static inline __attribute__((always_inline)) struct port_span_place port_span_place_of(struct port_lod_planes const *planes,
+static inline __attribute__((always_inline)) struct port_span_place port_span_place_of(
+	struct port_lod_planes const *planes,
 	unsigned lanes, long const columns[], long row)
 {
 	struct port_span_place at;
 	port_ivec column_bits;
 	unsigned lane;
-	/* (each column as the raster stage hands it over: a float of it) */
+	/* Repeat the first column in unused lanes before converting to float. */
 	for (lane = 0; lane < PORT_SPAN; lane++)
 		column_bits[lane] = (int)columns[lane < lanes ? lane : 0];
 	at.across = __builtin_convertvector(column_bits, port_vec) - port_vsplat(planes->q[3]);
@@ -315,11 +307,11 @@ static inline __attribute__((always_inline)) struct port_span_place port_span_pl
 	return at;
 }
 
-/* Each of the next three gives a bit set in some lane where one of its numbers is
-   none. */
+/* The next three functions return masks that flag NaNs. The caller
+   repeats the whole span pixel by pixel if any bit is set. */
 
-/* the coordinates the dot-product and cube map reads need, into the waiting span:
-   port_pixel_plan_lods_at's steps pixel by pixel, a coordinate a lane */
+/* Save the coordinates and their changes across and down for each
+   stage in planes->needs. Here a lane holds one coordinate. */
 static inline __attribute__((always_inline)) port_ivec port_span_points(struct port_plan_band const *b,
 	struct port_plan_wait *w, struct port_lod_planes const *planes, struct port_span_place const *at, unsigned lanes)
 {
@@ -348,8 +340,8 @@ static inline __attribute__((always_inline)) port_ivec port_span_points(struct p
 	return odd;
 }
 
-/* a cube map stage's rho and its logarithm, from the coordinates just worked out,
-   turned to a coordinate a vector */
+/* Transpose the directions and their changes so each lane holds one
+   pixel. Store the cube map's rho and half log2(rho) for each pixel. */
 static inline __attribute__((always_inline)) port_ivec port_span_cube(struct port_plan_wait const *w, DWORD stage,
 	float const numbers[8], port_ivec live, unsigned lanes, float cube_rho[PORT_SPAN], float cube_half[PORT_SPAN])
 {
@@ -371,8 +363,8 @@ static inline __attribute__((always_inline)) port_ivec port_span_cube(struct por
 	return (rho != rho) & live;
 }
 
-/* a flat stage's level: port_pixel_plan_lods_at's steps for its lane, in each of
-   the four. PLANE: its two coordinates' */
+/* Compute one flat stage's level for four pixels. The first two rows
+   of plane describe u/w and v/w. */
 static inline __attribute__((always_inline)) port_ivec port_span_flat(float const plane[][3], float const numbers[8],
 	struct port_span_place const *at, float lods[PORT_SPAN])
 {
@@ -403,24 +395,15 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 	return (rho != rho) & at->live;
 }
 
-/* the span's levels: lods[stage] for each flat stage, cube_rho[stage]
-   and cube_half[stage] for each cube map stage, a pixel a lane; and
-   each pixel's coordinates for the reads that need them, into the band's
-   waiting span. 1 when every rho and every coordinate of the span's
-   pixels is a number; 0 when one is not.
+/* Store flat levels in lods and mode 3 cube map results in cube_rho
+   and cube_half, indexed by stage and pixel. The band's waiting span
+   holds the coordinates and their changes.
 
-   Why that test makes the span exact: a sum or a product of two numbers
-   is the same number whichever operand comes first, and each lane takes
-   its pixel's steps on its pixel's numbers. Only where both operands are
-   not numbers does the order count (the first one's is kept), and the
-   port's C build orders each function's operands its own way. A value
-   that is not a number in any step reaches the rho or the coordinate it
-   goes into (a select between the two directions' sizes keeps the larger
-   by a test, and the test is the same in both), so when none of them is
-   not a number, none of the steps had one either way, and every kept
-   value is the same bits as port_pixel_plan_lods_at's. When one is not,
-   port_pixel_plan_span_lods does the span pixel by pixel with
-   port_pixel_plan_lods_at itself. */
+   Return 0 if a live pixel has a NaN in any of those coordinates,
+   changes or rho values, otherwise 1. The compiler can swap the operands
+   of a sum or product. With two NaNs this can change which NaN survives.
+   To preserve the exact bits, the caller retries such spans with
+   port_pixel_plan_lods_at. */
 static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
 	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
@@ -502,24 +485,20 @@ static inline __attribute__((always_inline)) float port_size(float a)
 	return __builtin_fabsf(a);
 }
 
-/* the stages of PLANES (a bit each) whose level of detail is 0 at every
-   pixel of columns LEFT to RIGHT and rows TOP to BOTTOM: no pixel there is
-   minified, by a bound on the changes PORT_W(lods) would work out at each.
-   With P and Q a coordinate's plane and the plane of 1/w, a coordinate's
-   change across is (p1 Q - q1 P) / Q^2; its numerator does not depend on
-   the column, so its largest is at the top or the bottom row, and Q's
-   least is at a corner (the change down the same way, by columns). K
-   bounds what the steps' rounding, whichever way the unit rounds, can add
-   to either; a number that is not one fails the tests, and its stage
-   stays. The cube map stages of PLANES->needs likewise (most of their
-   levels come to 0), their bits PORT_LOD_NEAR_CUBES further up */
+/* Bound the changes in a texture coordinate P/Q over the box, where
+   Q is the plane of 1/w. The change across is (p1 Q - q1 P) / Q^2.
+   Its numerator is independent of the column, so its greatest magnitude
+   is on the top or bottom row. For the change down, use the left and
+   right columns. Q reaches its minimum at a corner. The factor k
+   allows for rounding. */
 
-/* a cube map stage's: with d the direction, its place on a face is u / a
-   (a the largest part's size, so the place is 1 at most), and the place's
-   change (u' - place a') / a, at most (|u'| + |a'|) / a. Of the three
-   parts' changes the sum of the two squares is largest with the largest
-   change as a'. The least a is the largest of the parts' least sizes; a
-   part that changes its sign in the box has none */
+/* Return 1 if the cube map's squared change stays within most in both
+   directions. A face coordinate is u/a, where a is the largest absolute
+   component of the direction. Its change is at most (|u'| + |a'|) / a
+   in magnitude. Use the largest component change for |a'| to bound
+   the sum of the two squared changes. A lower bound on a comes from
+   the largest of the three component minima in absolute value. A
+   component that crosses zero contributes no positive lower bound. */
 static int port_cube_near(float const p[4][3], float const q[3], float const x[2], float const y[2], float far_x,
 	float far_y, float over, float k, float half, float most)
 {
@@ -528,7 +507,8 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	__m128 p2 = _mm_setr_ps(p[0][2], p[1][2], p[2][2], 0.0f), overs = _mm_set1_ps(over), ks = _mm_set1_ps(k);
 	__m128 q1 = _mm_set1_ps(q[1]), q2 = _mm_set1_ps(q[2]), sq1 = _mm_and_ps(q1, sizes), sq2 = _mm_and_ps(q2, sizes);
 	__m128 x0 = _mm_mul_ps(p1, _mm_set1_ps(x[0])), x1 = _mm_mul_ps(p1, _mm_set1_ps(x[1]));
-	__m128 at_y0 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[0]))), at_y1 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[1])));
+	__m128 at_y0 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[0]))),
+		at_y1 = _mm_add_ps(p0, _mm_mul_ps(p2, _mm_set1_ps(y[1])));
 	__m128 at_x0 = _mm_add_ps(p0, x0), at_x1 = _mm_add_ps(p0, x1);
 	__m128 a = _mm_add_ps(at_y0, x0), b = _mm_add_ps(at_y0, x1), c = _mm_add_ps(at_y1, x0), d = _mm_add_ps(at_y1, x1);
 	__m128 low = _mm_min_ps(_mm_min_ps(a, b), _mm_min_ps(c, d)), high = _mm_max_ps(_mm_max_ps(a, b), _mm_max_ps(c, d));
@@ -536,7 +516,8 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	float __attribute__((aligned(16))) l[4], s[2][4];
 	float least, bound;
 	int i;
-	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, sizes), _mm_mul_ps(size1, _mm_set1_ps(far_x))), _mm_mul_ps(size2, _mm_set1_ps(far_y)));
+	far = _mm_add_ps(_mm_add_ps(_mm_and_ps(p0, sizes), _mm_mul_ps(size1, _mm_set1_ps(far_x))),
+		_mm_mul_ps(size2, _mm_set1_ps(far_y)));
 	/* each part's least size over w, less what rounding can take */
 	part = _mm_sub_ps(_mm_max_ps(low, _mm_sub_ps(_mm_setzero_ps(), high)), _mm_mul_ps(far, _mm_set1_ps(2e-6f)));
 	_mm_store_ps(l, part);
@@ -568,7 +549,13 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	return 1;
 }
 
-DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes, long left, long right,
+/* Return a mask of stages that can use level 0 throughout the box,
+   inclusive of its edges. Either the level makes no difference
+   (any_level) or the bound rules out minification. Flat stages use
+   bit stage and cube maps use bit stage + PORT_LOD_NEAR_CUBES.
+   A clear bit leaves the decision to the per-pixel calculation. */
+DWORD port_pixel_plan_near(struct port_pixel_plan const *plan, struct port_lod_planes const *planes,
+	long left, long right,
 	long top, long bottom)
 {
 	float const *q = planes->q, rounds = 1e-6f;

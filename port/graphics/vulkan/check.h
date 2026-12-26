@@ -1,7 +1,6 @@
-/* port/graphics/vulkan/check.h: both paths compared at a presented frame (HALO2_PORT_GRAPHICS_CHECK). The software path
-   has drawn everything into the memory too, so the image and the memory must be the same. A difference of one step is
-   counted and told apart from a larger one: where the card blends by its own unit, a blended byte may be rounded the
-   other way (README.md, "The Vulkan backend"). */
+/* port/graphics/vulkan/check.h: compare the card's colour and depth images with the software path's
+   pixels in memory at each present (HALO2_PORT_GRAPHICS_CHECK). Count one-step differences separately.
+   The card's own blend unit can round a colour byte the other way. */
 
 /* a pixel that differs: the image's word and the memory's */
 struct port_vk_difference
@@ -9,8 +8,9 @@ struct port_vk_difference
 	DWORD column, row, drawn, kept;
 };
 
-/* why a depth is more than a step off, by what the software path noted of the pixel (port_vk_close_calls); in the order
-   of the notes' counts from PORT_VKP_FAR_ALPHA on (pixel_counts.h) */
+/* Classify a depth difference of more than one step by the first matching mark below.
+   Any draw in the frame can leave a mark at this pixel. Keep the order of the counts
+   starting at PORT_VKP_FAR_ALPHA in pixel_counts.h. */
 enum
 {
 	PORT_VK_BY_ALPHA,        /* the alpha test was within a step of its reference */
@@ -45,8 +45,8 @@ static int port_vk_bytes_apart(DWORD one, DWORD other)
 	return most;
 }
 
-/* what the software path noted of a pixel in this frame: the tests it decided on values next to the other side, and
-   whether it blended (PORT_CLOSE_, graphics_raster.h) */
+/* Return the software path's flags for tests close to their thresholds and for blending
+   at this pixel (PORT_CLOSE_ in graphics_raster.h). Return 0 outside the map. */
 static unsigned port_vk_close_calls(DWORD column, DWORD row)
 {
 	return port_close_map && row < PORT_CLOSE_SIDE && column < PORT_CLOSE_SIDE ?
@@ -68,7 +68,7 @@ static void port_vk_colour_differs(struct port_vk_compared *found, struct port_v
 		port_vk_pixel_count[apart <= 1 ? PORT_VKP_NEAR_BLENDED : PORT_VKP_SMALL_BLENDED]++;
 }
 
-/* a word of the depth buffer that differs (the 24-bit depth above the stencil byte), counted by why */
+/* Count depth and stencil differences separately. Only the upper 24 bits enter the depth difference. */
 static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk_difference const *pixel)
 {
 	int const apart = abs((int)(pixel->drawn >> 8) - (int)(pixel->kept >> 8));
@@ -94,7 +94,8 @@ static void port_vk_depth_differs(struct port_vk_compared *found, struct port_vk
 	}
 }
 
-/* every pixel of an image (rows of LINE bytes) against the memory */
+/* Compare drawn with video memory and put the differences in found.
+   The row strides in bytes are line for drawn and image->pitch for memory. */
 static void port_vk_check_pixels(struct port_vulkan_image const *image, unsigned char const *drawn, size_t line,
 	struct port_vk_compared *found)
 {
@@ -103,13 +104,13 @@ static void port_vk_check_pixels(struct port_vulkan_image const *image, unsigned
 	memset(found, 0, sizeof(*found));
 	for (pixel.row = 0; pixel.row < image->height; pixel.row++)
 	{
-		DWORD const *ours = (DWORD const *)(drawn + (size_t)pixel.row * line);
+		DWORD const *drawn_row = (DWORD const *)(drawn + (size_t)pixel.row * line);
 		DWORD const *kept = (DWORD const *)(memory + (size_t)pixel.row * image->pitch);
-		if (memcmp(ours, kept, (size_t)image->width * 4) == 0)
+		if (memcmp(drawn_row, kept, (size_t)image->width * 4) == 0)
 			continue;
 		for (pixel.column = 0; pixel.column < image->width; pixel.column++)
 		{
-			pixel.drawn = ours[pixel.column];
+			pixel.drawn = drawn_row[pixel.column];
 			pixel.kept = kept[pixel.column];
 			if (pixel.drawn == pixel.kept)
 				continue;
@@ -157,7 +158,7 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 				frame, found->pixels, column, row);
 		return;
 	}
-	/* more than a step: the first few such frames are told, then one now and then */
+	/* More than one step apart or different stencils. Report the first eight, then every 25th. */
 	if ((*different)++ >= 8 && *different % 25)
 		return;
 	fprintf(stderr, "graphics: check: frame %lu: the %s image differs from the device's memory in %lu pixels, "
@@ -176,9 +177,9 @@ static void port_vk_compared_tell(struct port_vulkan_image const *image, struct 
 		(unsigned long)found->most.row, (unsigned long)found->most.drawn, (unsigned long)found->most.kept);
 }
 
-/* The software path's notes are a frame's, and go once both images are checked: the blend marks after the colour image,
-   which is checked first, all others after the depth buffer. How many pixels had each of those is counted, as a mark
-   that many pixels have says little of one pixel */
+/* The colour check runs first and clears the blend marks. The depth check counts the pixels
+   with each remaining mark, then clears the map. A common mark tells us little about why
+   one pixel differs. */
 static void port_vk_close_calls_done(struct port_vulkan_image const *image)
 {
 	/* in the order of the counts from PORT_VKP_MARK_ALPHA on */

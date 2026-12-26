@@ -9,20 +9,19 @@ from .names import ADDR_NAME_RE, c_convention, c_name, name_parts
 from .objects import UNDEF_TYPES, Symbols
 from .run_threads import THREAD_REAL, THREAD_WRAP, thread_wrap_on
 
-# The groups, decided by where a name is and is not defined, never by a list of library names.
-GROUPS = ("game-not-compiled",          # its source is in a game file that did not compile
+# Grouping checks the host, game files, port declarations and functions.csv before falling back to game declarations.
+GROUPS = ("game-not-compiled",          # the source file has no object in this link
           "game-other-signature",       # a built object defines it with another signature or type
           "game-not-emitted",           # its source is in a built file whose object does not define it
           "game-no-source",             # a name of the game's or the physics library's with no definition in src/
-          "platform",                   # the console's libraries': declared by the port, or in no source file
+          "platform",                   # a name the port must supply, including calls the host's convention cannot serve
           "runtime",                    # the PC's C or C++ library defines it
           "compiler-helper")            # the compiler's own support libraries or the linker do
 
 # who asks for a missing name: the game's objects, which the port has to answer, the port's own code alone, or both
 NAMED_BY_GAME, NAMED_BY_BOTH, NAMED_BY_PORT = "game", "game, port", "port"
 
-# a function one of the port's files calls through a weak reference and no file gives: nothing fails, and what it is for does
-# not happen
+# group_missing marks weak platform references from the port alone with this text. optional_line finds them by it.
 OPTIONAL_WHERE = "called by the port's own code only where there is one (a weak reference)"
 
 Missing = collections.namedtuple("Missing", "group name mangled objects where weak named_by")
@@ -49,7 +48,8 @@ def platform_work(rows):
 
 
 def load_functions_csv():
-    """({retail address: (owner, source file)}, {library function's plain name: owner}) of config/functions.csv."""
+    """Index functions.csv by retail address and by plain name.
+    Each address gives (owner, source file). Each plain name gives the first owner listed for it."""
     by_va, by_name = {}, {}
     with open(ROOT / "config" / "functions.csv", newline="") as f:
         for row in csv.DictReader(f):
@@ -81,7 +81,7 @@ class Grouping:
                                if "::" in key and any(not d.file.startswith("src/stubs/") for d in defs))
 
     def group_of(self, mangled):
-        """(group, where)"""
+        """Return the first matching group and the explanation for undefined.tsv's 'where' column."""
         name = self.plain.get(mangled, mangled)
         qualified, ident, cls = name_parts(name, mangled)
         return self.answered_by_the_pc(mangled) or \
@@ -105,8 +105,8 @@ class Grouping:
         return None
 
     def text_definitions(self, qualified, ident, cls):
-        """The definitions in the source's text that other files could link to; only where there is none, a file's own
-        function, whose callers in other files need a definition they can see."""
+        """Find candidate definitions in the source. For a class table or type information, look for external methods.
+        Otherwise prefer external or weak definitions and use file-local functions as a last resort."""
         index = self.index
         if cls:
             return [d for key, defs in index.defs.items() if key.startswith(cls + "::")
@@ -122,6 +122,9 @@ class Grouping:
         return found or [d for d in defs if d.kind == "function" and d.linkage == "internal"]
 
     def in_a_game_file(self, mangled, name, qualified, ident, cls):
+        """Check unbuilt sources first, then other symbols with the same qualified name.
+        An identical demangled name means another variant. A different one suggests a signature mismatch.
+        Return None if neither the source nor the objects account for the name."""
         found = [d for d in self.text_definitions(qualified, ident, cls) if not d.file.startswith("src/stubs/")]
         files = sorted(set(d.file for d in found))
         unbuilt = [f for f in files if f not in self.built]
@@ -203,8 +206,8 @@ class Grouping:
 
 
 def read_plain_image(link):
-    """What the plain link's image holds: each name's size, and the names the linker itself defines, which no object does, not
-    even as a file's own."""
+    """Record the symbol sizes that nm reports for image.elf.
+    Remove all object definitions, including local ones, from image_defines to leave the linker's own symbols."""
     image = link.out / "image.elf"
     if not image.exists():
         return
@@ -220,8 +223,8 @@ def read_plain_image(link):
 
 
 def read_symbols_of(link):
-    """Who defines and who asks for each name. A link that wraps the start of a thread asks for the library's own by the
-    linker's name for it."""
+    """Collect definitions and references. When thread creation is wrapped, count references to
+    __real_pthread_create as references to pthread_create."""
     link.symbols = Symbols(link.tables, {THREAD_REAL: THREAD_WRAP} if thread_wrap_on(link.tables) else {})
 
 
@@ -241,8 +244,8 @@ def group_missing(link):
             where = OPTIONAL_WHERE
         elif mangled in never:
             where += "; the program never comes to it (missing.tsv)"
-        link.rows.append(Missing(group, link.plain.get(mangled, mangled), mangled, sorted(link.file_of(o) for o in asking), where,
-                                 "weak" if weak else "", by))
+        link.rows.append(Missing(group, link.plain.get(mangled, mangled), mangled,
+                                 sorted(link.file_of(o) for o in asking), where, "weak" if weak else "", by))
     link.rows.sort(key=lambda r: (GROUPS.index(r.group), -len(r.objects), r.name))
     link.list("undefined.tsv", ("group", "symbol", "mangled", "objects", "referenced by", "where", "weak", "named by"),
               ((r.group, r.name, r.mangled, len(r.objects), ", ".join(r.objects), r.where, r.weak, r.named_by) for r in link.rows))

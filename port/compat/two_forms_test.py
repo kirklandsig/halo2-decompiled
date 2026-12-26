@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""port/compat/two_forms_test.py: does a function of the game compute the same with its own part for the whole game
-(#if GAME_BUILD) and without it?
+"""Compare the results of game functions with GAME_BUILD on and off.
 
     python3 port/compat/two_forms_test.py
 
-Each file of port/compat/two_forms calls such a function, from the game's own file, on made-up input. It is built with
-GAME_BUILD on, as the port is, and off, as the console's compiler reads the source for the byte check, both without
-optimisation and with the flags of the player's build, and the numbers are compared. Two things must hold:
+Each test in port/compat/two_forms includes a game source file and supplies its own inputs.
+Build it with GAME_BUILD on for the port and off for the console byte check.
+Compare the two builds at -O0 and again with the player's optimisation flags.
 
-- with the part, every number is the console's, where that is known: from the order of the calls in the matched code or from
-  the processor's rules;
-- the two forms agree or differ as the file's head says. Where they differ, the port needs the part.
+- With GAME_BUILD on, every result must match the console's where the matched code or
+  the processor's rules tell us the answer.
+- Each @part line says whether all results for that letter must agree or at least one must differ.
 
     // @part LETTER agree|differ: WHAT     what the numbers under this letter are
 
@@ -28,7 +27,9 @@ FOLDER = "port/compat/two_forms"
 
 
 def numbers(data):
-    """The program's output as {part: [(known, console's, found)]}."""
+    """Group the four-word records from numbers.h by part letter.
+    Each entry is (console result known, console result, result of this build).
+    """
     words, parts = array.array("I", data), {}
     for i in range(0, len(words), 4):
         parts.setdefault(chr(words[i]), []).append(tuple(words[i + 1:i + 4]))
@@ -36,7 +37,7 @@ def numbers(data):
 
 
 def judged(with_part, without, agree):
-    """(whether the numbers of one part are as they must be, the same in words)"""
+    """Check one part against the known console results and its @part rule. Return (passed, report)."""
     known = [n for n in with_part if n[0]]
     right = sum(console == found for _, console, found in known)
     differ = sum(a[2] != b[2] for a, b in zip(with_part, without))
@@ -62,7 +63,8 @@ def main():
                     done = [runs[test, level, on].result() for on in (1, 0)]
                     bad = next((d for d in done if d.returncode), None)
                     if bad:
-                        good, words = False, "exit %d\n%s" % (bad.returncode, bad.stderr.decode(errors="replace")[-1500:])
+                        good, words = False, "exit %d\n%s" % (
+                            bad.returncode, bad.stderr.decode(errors="replace")[-1500:])
                     else:
                         good, words = judged(*(numbers(d.stdout).get(letter, []) for d in done), form == "agree")
                     total += 1

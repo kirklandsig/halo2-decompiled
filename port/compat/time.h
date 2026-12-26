@@ -1,7 +1,6 @@
 /* The game calls time(NULL) for timestamps and random seeds. Its time_t
-   is 32 bits, so it uses only the return value. A 64-bit host would write
-   eight bytes through a non-null pointer. Both Windows libraries export
-   _time32, with an extra leading underscore in the COFF symbol. */
+   is 32 bits. Passing NULL avoids a wider host time_t being written into
+   four bytes. Both Windows libraries export _time32 as __time32 in COFF. */
 
 #ifndef PORT_TIME_H
 #define PORT_TIME_H

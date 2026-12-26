@@ -1,8 +1,8 @@
-"""port/compat/print_model.py: how Microsoft's library printed a double, written apart from the runtime's C code
-(runtime/print_float.h has the rules), and random numbers to compare the two with. msvc_runtime_test.py uses it.
+"""Generate integer and double test cases for msvc_runtime_test.py.
+Compute the expected text for doubles independently of runtime/print_float.h.
 
-A number is printed in two steps: its exact value is rounded half up to 17 digits, and those are rounded half up again
-to what the format asks for. Infinity and NaN are digits too, "1#INF", and are rounded like the others."""
+Round half up twice, first to 17 significant digits and then to the requested precision.
+The second round treats even the characters in infinity and NaN strings as digits."""
 
 import decimal
 import random
@@ -21,7 +21,8 @@ def bits_of(value):
 
 
 def first_digits(bits):
-    """The first step: up to 17 digits, and how many of them stand before the point."""
+    """Return the unsigned digits and the decimal point's offset from their start.
+    A negative offset counts zeros between the point and the first significant digit."""
     exponent, mantissa = (bits >> 52) & 0x7ff, bits & MANTISSA
     if exponent == 0x7ff:
         if not mantissa:
@@ -39,7 +40,8 @@ def first_digits(bits):
 
 
 def rounded(digits, point, count):
-    """count digits, rounded half up by the next one, and where the point is then."""
+    """Round half up to count digits and return the digits and updated point.
+    The extra leading zero takes the carry if every retained digit is a nine."""
     kept = max(count, 0)
     out = ["0"] + [digit_at(digits, i) for i in range(kept)]
     if 0 <= count < len(digits) and digits[count] >= "5":
@@ -69,8 +71,9 @@ def scientific(digits, exponent, decimals, alternate, letter):
         letter + ("-" if exponent < 0 else "+") + "%03d" % abs(exponent)
 
 
-def shorter(digits, point, precision, alternate, letter):
-    """%g: the shorter of the two forms, without the zeros at its end."""
+def general(digits, point, precision, alternate, letter):
+    """For %g and %G, choose the layout by the rounded exponent.
+    Strip trailing fractional zeros unless the format includes #."""
     precision = precision or 1
     digits, point = rounded(digits, point, precision)
     exponent = point - 1
@@ -97,7 +100,7 @@ def printed(fmt, bits):
         digits, point = rounded(digits, point, precision + 1)
         body = scientific(digits, 0 if is_zero else point - 1, precision, alternate, conversion)
     else:
-        body = shorter(digits, point, precision, alternate, "E" if conversion == "G" else "e")
+        body = general(digits, point, precision, alternate, "E" if conversion == "G" else "e")
     sign = "-" if bits >> 63 else "+" if "+" in flags else " " if " " in flags else ""
     missing = int(width or 0) - len(sign + body)
     if missing <= 0:

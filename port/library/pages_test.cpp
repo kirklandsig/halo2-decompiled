@@ -1,6 +1,6 @@
-/* The network's memory (pages.c) under the game's own holder, page heap and
-   calls: a heap of many pages, one that is full with a single page, the object
-   in a place of its own, and the heap of no bytes that a start begins with. */
+/* Test pages.c through the game's network allocator and page heap.
+   The first 4 KB of each arena hold the heap header and bitmap, leaving tiny
+   with one usable page. We also test placement construction and a zero-byte heap. */
 #include "replication_entity_channel.h"
 #include "ring_buffer_and_page_heap.h"
 #include <new>
@@ -13,7 +13,7 @@ extern "C" void __cdecl real_page_delete(void *);
 static void *expected_delete;
 static unsigned matching_deletes;
 
-/* The linker leads every `delete` of the program here (test.py) and the real one on. */
+/* The linker redirects scalar delete here. Count calls for the allocator and forward every call. */
 extern "C" void __cdecl observe_page_delete(void *block)
 {
 	if (block == expected_delete)
@@ -60,7 +60,7 @@ static void normal_heap()
 	memset(b, 0xa6, 15);
 	CHECK("independent payloads", a[0] == 0x35 && a[12] == 0x35 && b[0] == 0xa6 && b[14] == 0xa6);
 
-	/* addresses that are no block */
+	/* Query a live block without an output buffer, then try invalid addresses. */
 	long info = 0;
 	CHECK("query without output", g->allocator->get_info(a, 0));
 	CHECK("interior address", !g->allocator->get_info(a + 1, &info) && info == -1);
@@ -70,7 +70,7 @@ static void normal_heap()
 	allocator_globals_release(g, 0);
 	CHECK("interior and empty release preserve ownership", g->count == 2 && g->allocator->get_info(a, &info) && info == 13);
 
-	/* a free slot is used again, an empty page goes back */
+	/* Requests for 13, 15 and 16 bytes share a slot size. Only an empty page can go back. */
 	query_and_release(g, a, 13);
 	CHECK("released address", !g->allocator->get_info(a, &info) && info == -1);
 	g->allocator->release(a, -1);
@@ -101,7 +101,7 @@ static void normal_heap()
 		CHECK("large exact size", g->allocator->get_info(large, &info) && info == 65537);
 	}
 
-	/* the end */
+	/* Leave the large block live. Destroying the holder must return both live and cached pages. */
 	matching_deletes = 0;
 	expected_delete = g->allocator;
 	g->~s_allocator_globals();

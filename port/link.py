@@ -6,10 +6,11 @@
     python3 port/link.py --compiler clang --tag work --windows                             # both systems' programs
     python3 port/link.py --check-tools                                                     # what it needs on this PC
 
-Every game file and every C and C++ file directly in a folder of port/ is compiled to an object; the objects are linked with
-the PC's libraries, and what the link finds is written to build/port/<tag>/: the program (image-run.elf), summary.txt, and a
-list for each question it can answer (undefined.tsv, duplicates.tsv, missing.tsv, ...). port/link/README.md explains the
-options, the lists and the statuses it exits with. The steps are below in their order; each has its module in port/linker/."""
+By default the build takes src/*.cpp, port/*/*.c and port/*/*.cpp. It excludes port tests and their helpers.
+The Linux program (image-run.elf), summary.txt and reports such as undefined.tsv go under build/port/<tag>/.
+Windows programs go in its windows/ subfolder.
+
+The functions below show the build order. The steps live in port/linker/."""
 
 import os
 import sys
@@ -20,8 +21,9 @@ if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.append(str(Path(__file__).resolve().parent))
 
 from linker import (
-    agreement, code_lists, compare, definitions, doubled, game_files, host, host_link, inline_units, joined_names, link_copies,
-    linux_names, options, own_copies, replacements, report, run_program, runtime_calls, start_again, state, tools_needed, type_check,
+    agreement, code_lists, compare, definitions, doubled, game_files, host, host_link, inline_units, joined_names,
+    link_copies, linux_names, options, own_copies, replacements, report, run_program, runtime_calls, start_again,
+    state, tools_needed, type_check,
     undefined, windows_link
 )
 
@@ -36,7 +38,8 @@ from linker.runtime_calls import WORK_COUNTER, WORK_ENTRY, sound_work_call
 from linker.sample_report import write_samples
 from linker.scripts import (
     GAME_TIME_OFFSET, HS_NODE_SIZE, HS_SCENARIO_SCRIPT_COUNT, HS_SCENARIO_SCRIPTS, HS_SCRIPT_SIZE, HS_SCRIPT_TYPE,
-    HS_THREAD_KINDS, HS_THREAD_SIZE, HS_THREAD_STACK, POOL_DATA, POOL_HIGH_WATER, POOL_SIZE, SCENARIO_GLOBAL, SCRIPT_GLOBALS,
+    HS_THREAD_KINDS, HS_THREAD_SIZE, HS_THREAD_STACK, POOL_DATA, POOL_HIGH_WATER, POOL_SIZE, SCENARIO_GLOBAL,
+    SCRIPT_GLOBALS,
     ScriptBodies, sleep_words
 )
 from linker.windows_objects import windows_map
@@ -49,7 +52,8 @@ from linker.wine import (
 
 
 def link_objects(link):
-    """From the objects to the Linux program."""
+    """Prepare the objects for the Linux linker and find unresolved symbols.
+    main() calls host_link.link_program later to build the runnable program."""
     link.host = host.Host()
     inline_units.keep_inline_functions(link)
     link_copies.read_objects(link)
@@ -63,6 +67,8 @@ def link_objects(link):
     doubled.choose_definitions(link)
     joined_names.list_past(link)
     joined_names.join_names(link)
+
+    # Link the objects alone, then with the host libraries, to see which symbols the libraries supply.
     host_link.link_plain(link)
     host_link.link_with_libraries(link)
     undefined.read_symbols_of(link)
@@ -72,12 +78,16 @@ def link_objects(link):
 
 
 def list_findings(link):
-    """The lists and the summary's lines on what the program is made of."""
-    image = next((file for file in (link.program_file, link.out / "image-host.elf", link.out / "image.elf") if file.exists()), None)
+    """Write the reports and collect their summary lines.
+    Checks that need an image use the last available stage of the Linux link."""
+    image = next((file for file in (link.program_file, link.out / "image-host.elf", link.out / "image.elf")
+                  if file.exists()), None)
     definitions.list_port_definitions(link)
     definitions.list_duplicates(link)
     definitions.check_alignment(link, image)
     type_check.list_type_clashes(link)
+
+    # A name is new if names_known.tsv omits it or lists fewer forms than the build finds.
     new = agreement.list_bodies(link)
     loops = code_lists.list_loops(link)
     if link.args.reach:
@@ -98,6 +108,9 @@ def main():
     if args.check_tools:
         return tools_needed.list_tools(args)
     link = state.open_link(args)
+
+    # With --reuse --run, an unchanged program can start while the build checks its inputs.
+    # run_program below follows that process if it has already started.
     start_again.start_early(link)
     game_files.compile_files(link)
     start_again.check_early(link)
@@ -118,7 +131,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except FileNotFoundError as e:
-        # a program the check of the tools does not know of: one line in the place of a traceback
+        # Give a short diagnostic for a missing command. Let other missing files raise normally.
         if e.filename and os.sep not in str(e.filename) and not os.path.exists(str(e.filename)):
             sys.exit("port/link.py: stopped: the program %s is not installed (or not on the PATH); "
                      "--check-tools with the same options lists what this link needs" % e.filename)

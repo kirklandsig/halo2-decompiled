@@ -1,4 +1,4 @@
-"""The player of keys.py, with a keyboard and a mouse in the place of a gamepad: one press after another, and what the game did."""
+"""The player in keys.py. Send keyboard, mouse and optional gamepad input and check the game's response."""
 
 import math
 import re
@@ -12,9 +12,9 @@ from person.walking import Walking
 from rules.keys import slower, turned
 from rules.presses import AIM, BY_PAD, FULL, HELD_E, OWN
 
-# the keys the player goes through the menus with, by the names of the gamepad's buttons
-MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape", "dpad-up": "up", "dpad-down": "down",
-             "dpad-left": "left", "dpad-right": "right"}
+# Translate the gamepad buttons in the menu scripts to keys.
+MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "escape",
+             "dpad-up": "up", "dpad-down": "down", "dpad-left": "left", "dpad-right": "right"}
 
 
 class AtTheKeyboard(Vehicles, Things, Walking, Careful):
@@ -35,12 +35,13 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         self.note("does " + ", ".join(lines))
 
     def made(self, last):
-        """Whether the window has made every line of the script (it writes each step; a key that is pressed has two)."""
+        """Whether the window reports the last script line. For a press, wait for the key-up report."""
         mark = re.compile(r"key script: .*\(line %d,.*%s$" % (self.lines_said, " up" if " press " in last else ""))
         return any(mark.search(line) for line in self.run.lines()[-40:])
 
     def do(self, inputs, lines, rule, by_pad=()):
-        """One press, by the key script's LINES and the gamepad's, what the game did meanwhile, and the rule's word on it."""
+        """Run the key script LINES and optional gamepad script BY_PAD together.
+        Apply RULE to the readings before, during and after the press. Record the result under INPUTS."""
         before = Reading(self.game)
         if not before.there:
             raise GaveUp("the player has no body as %s is pressed" % inputs)
@@ -55,18 +56,19 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         self.note("KEY %s: %s" % (inputs, wrong or "right"))
 
     def watched(self, lines, by_pad):
-        """The press made, and every reading of the player's body until the game has gone on after it."""
+        """Send the input and return the readings in which the player has a body.
+        Keep sampling after the press to catch actions that take time to finish."""
         seen, shown = [], (self.game.top(), self.focus())
         if lines == HELD_E:
             yield from self.hold("e")
         elif lines:
             self.say(*lines)
         self.presses += 1
-        while_down, pad_down = self.now + 40, self.now
+        key_deadline, pad_wait_until = self.now + 40, self.now
         if by_pad:
             self.run.pads.do(*by_pad)
-            pad_down += sum(float(line.split()[0]) for line in by_pad) + 1
-        while self.now < pad_down or (self.now < while_down and lines and not self.made(lines[-1])):
+            pad_wait_until += sum(float(line.split()[0]) for line in by_pad) + 1
+        while self.now < pad_wait_until or (self.now < key_deadline and lines and not self.made(lines[-1])):
             yield
             seen.append(Reading(self.game))
         # (a throw, a weapon that is loaded, and a fall take a second or two of the game's time)
@@ -75,7 +77,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         while self.now < end and not self.game.paused and (self.game.tick or 0) < tick + 75:
             yield
             seen.append(Reading(self.game))
-        # (behind the pause screen the game's time stands: what answers there is another screen or row, on a slow machine late)
+        # Ticks stop during a pause. Wait for a change of screen or focused row instead.
         if self.game.paused and (yield from self.until(lambda: (self.game.top(), self.focus()) != shown, 12)):
             yield from self.wait(1)
         return [r for r in seen if r.there]
@@ -87,8 +89,8 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
             self.fault("%s: %s" % (inputs, wrong))
 
     def hold(self, key):
-        """A key held for 0.7 seconds of the game's own time. (On a slow machine more than a second can pass between two of its looks at
-        the keyboard, and a press that begins and ends there is a tap.)"""
+        """Hold the key for 21 game ticks (0.7 seconds), with a 30-second timeout.
+        A press that begins and ends between keyboard reads counts as a tap."""
         self.say("+0 down " + key)
         tick = self.game.tick or 0
         yield from self.until(lambda: (self.game.tick or 0) >= tick + 21, 30)
@@ -99,8 +101,8 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
             yield from self.do(inputs, lines, rule)
 
     def steadily(self, rule, seconds=0.5, within=5):
-        """Whether RULE holds for each reading through SECONDS of the game's own time, begun WITHIN so many of them. (A slow machine gives
-        few of those in one of its own, and what the game offers a player can come and go while something still moves.)"""
+        """Return True if RULE holds continuously for SECONDS of game time.
+        The interval must start within WITHIN game seconds. Give up after 60 real seconds."""
         began = since = self.game.tick or 0
         last = self.now + 60
         while self.now < last and since < began + 30 * within:
@@ -118,10 +120,11 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         yield from self.wait(1)
 
     def aims(self, across, down):
-        """The mouse aims by itself: the view must turn by the way it went, which is its speed for the time between the script's two
-        steps."""
+        """Check direct mouse aiming. ACROSS and DOWN are speeds in pixels per second.
+        Use the window's timestamps to calculate how far the view should turn."""
         def steps():
-            return re.findall(r"key script: ([\d.]+) s \(line (\d+), read \d+\): the mouse at", "\n".join(self.run.lines()))
+            return re.findall(r"key script: ([\d.]+) s \(line (\d+), read \d+\): the mouse at",
+                              "\n".join(self.run.lines()))
         before = Reading(self.game)
         self.say("+0 mouse %d %d" % (across, down), "+1.5 mouse 0 0")
         if not (yield from self.until(lambda: steps() and int(steps()[-1][1]) == self.lines_said, 40)):
@@ -131,12 +134,15 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
         way = (float(ended) - float(began)) * AIM
         left, up = turned(before, Reading(self.game))
         wrong = None if math.dist((left, up), (-across * way, -down * way)) < 0.7 else \
-            "the view turned %.2f to the left and %.2f up, and the mouse's way is %.2f and %.2f" % (left, up, -across * way, -down * way)
+            "the view turned %.2f to the left and %.2f up, and the mouse's way is %.2f and %.2f" % (
+                left, up, -across * way, -down * way)
         self.judged("mousex" if across else "mousey", wrong)
-        self.note("KEY the mouse %d %d: %s, %.2f to the left and %.2f up" % (across, down, wrong and "WRONG" or "right", left, up))
+        self.note("KEY the mouse %d %d: %s, %.2f to the left and %.2f up" % (
+            across, down, wrong and "WRONG" or "right", left, up))
 
     def pad_pulled(self):
-        """The gamepad out: the game asks for it, a key answers, and the keyboard plays on alone; then both hands again."""
+        """Unplug the gamepad, dismiss its dialog with Enter and test the keyboard alone.
+        Reconnect the gamepad and test both devices again."""
         self.run.pads.do("+0 unplug")
         if not (yield from self.until(lambda: 1 in self.asked_for(), 20)):
             self.fault("the game did not ask for the gamepad: " + self.state_words())

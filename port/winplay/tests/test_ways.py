@@ -13,14 +13,12 @@ from winplay.tests.level_worlds import LevelWorld, StairWorld, StandWorld, WallW
 
 
 def strip_level():
-    """A stand-in level in which a stair is shut toward the unit: two rooms side by side
-    with a wall between them and a door at its far end. In the near room a platform 0.5 high lies between the door and the
-    stair, railed on the stair's side, so the stair is shut toward it. The stair stands at the wall's other end: a lower
-    flight 1.1 wide whose foot is under the box and which rises away from it to a landing 1.0 up, and an upper flight that
-    comes back beside it to the upper floor, where the waited box hangs partly over the lower floor. The foot is reached only
-    from the far room, by a strip of floor that passes under the landing and the upper flight to the floor under the box:
-    through the door, back along the far room, and up the strip. Gives level_world_run's settings and the walked way (WAY:
-    world places with heights above the floor)."""
+    """Return settings for level_world_run and a recorded way in world coordinates, with heights above the floor.
+
+    A wall divides two rooms. A railed platform blocks the direct approach to the stairs in the starting room.
+    Go through the door at the far end, cross the other room and follow the narrow strip of floor under the
+    landing and upper flight. The lower flight starts beneath the target box and rises away from it.
+    The upper flight doubles back to the box."""
     def r(x0, y0, x1, y1):
         return ((x0, y0), (x1, y1))
     lower = r(18.3, -0.1, 19.4, 2.4)        # rises toward -y: 0.07 at its foot (y 2.4), 1.0 at the landing
@@ -69,7 +67,7 @@ def whole_text(answer):
 
 @check
 def way_lines():
-    """A way file's lines: the reader takes each kind and refuses any other by its number."""
+    """Check the parsed way, hold, avoid, stand and run lines. Errors must identify the file and line number."""
     text = ("# a comment\nlevel 30\nstart 1.5 -2.0 1.0 90\nway 7  1 2 0  3 4 0.5\nway 7: 5 6 1\n"
             "hold 9  global 3 not 0  global 5 is 0  most 120\navoid 7  4.0 -1.0 1.5\nstand 9: 2.5 1.5 0\nrun 7\n")
     with scratch_folder() as d:
@@ -107,9 +105,9 @@ def way_frame():
 
 
 def stair_places(level):
-    """The way of level_stair()'s level, in its start's frame: round the platform's east end, under the deck to the lower
-    flight's foot, up it to the landing, across, and up the upper flight (heights above the floor; the unit's centre at the
-    start is 1.0 above it)."""
+    """Return the route through stair_level() in the player's start frame.
+    Go round the platform's east end, under the deck and up both flights. Heights are relative to the
+    lowest floor, where the unit's centre starts 1.0 above ground."""
     x0, y0 = level["start"][:2]
     world = [(1.0, -4.8, 0.0), (3.6, -4.8, 0.0), (3.6, 0.75, 0.0), (0.7, 0.75, 0.0), (-0.7, 0.75, 0.65), (-1.6, 0.75, 1.1),
              (-2.2, 0.8, 1.0), (-2.2, 1.9, 1.0), (-0.9, 1.9, 1.5), (0.4, 1.9, 2.0)]
@@ -123,8 +121,8 @@ def stair_run(ways, level=None, limit=400.0):
 
 @check
 def way_stair():
-    """The way of level_stair()'s level is joined at its first place and walked up both flights to the box in a fraction of the
-    search's time, from the run's own first settled read."""
+    """Use the first settled reading as the start frame. Join the way at its first place and climb both
+    flights without searching. If search alone succeeds, the recorded way must take less than half its time."""
     lvl = stair_level()
     places = stair_places(lvl)
     w0, _ = stair_run(None, lvl, 1500.0)
@@ -165,8 +163,8 @@ def way_strip():
 
 @check
 def way_strip_search():
-    """The search alone on that level: its finer search stays on the near side, never above the platform; how far it came is
-    said, not asked for."""
+    """Run strip_level() without a recorded way. Require the finer search to take at least one step.
+    Report how far the unit gets without requiring it to reach the box."""
     real, _ = strip_ways()
     with put_back():
         change(LEVEL_SEARCH_MOST=2500.0)
@@ -233,8 +231,8 @@ def way_place_in_a_fall():
 
 @check
 def way_gone_for_again():
-    """The wall is a door that opens later: the wait left alone after the way and the search failed is gone for again, nothing
-    else being left, and passes."""
+    """A closed door defeats both the recorded way and the search. With no other wait to pursue, the unit
+    retries and passes through after the door opens at 330 seconds."""
     class LaterWorld(WallWorld):
         def read(self):
             if self.t >= 330.0:
@@ -314,8 +312,8 @@ def way_not_near():
 
 @check
 def way_linked():
-    """A way no place of which is near, led to by another of the file's ways (its last place by this one's first), is joined at
-    that one's place and walked through both, as by a unit set back to an earlier place."""
+    """The way to volume 9 starts too far away to join directly. The way to 77 ends near its first place.
+    Check that the unit walks both ways in sequence and cannot join the way to 9 when the link is removed."""
     link = stand_in_ways({9: [[7.0, 0.0, 0.0], [8.0, 0.0, 0.0], [9.0, 0.0, 0.0]],
                           77: [[1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [5.0, 0.0, 0.0], [6.5, 0.0, 0.0]],
                           78: [[20.0, 0.0, 0.0], [21.0, 0.0, 0.0]]})
@@ -342,8 +340,8 @@ def held_ways(most):
 
 @check
 def way_hold():
-    """A hold: the walk to volume 9 begins only once global 3 is set and global 5 reads 0. With another script's wait nearer
-    the unit all the while nothing is gone for until the hold ends, and then the held wait first. It ends at its most."""
+    """Hold the player until global 3 is nonzero and global 5 is zero, or until the time limit expires.
+    Even with a nearer wait at volume 12, the player stays put and visits volume 9 first."""
     w, a = level_world_run(limit=400.0, boxes=near_box(), waits=(9,), kind=HeldWorld, ways=held_ways(300.0))
     h = a.level.summary()["way file"]["held"]
     assert w.passed and w.passed[0][1] > 110.0 and len(h) == 1 and 109.0 <= h[0]["to"] <= 116.0 and \
@@ -423,8 +421,8 @@ def way_avoid():
 
 @check
 def way_kept_file():
-    """The third level's kept file: a way each for its volumes, whose places follow each other closely, and each way led to by
-    those before it, so that a unit set back anywhere joins it. It names no map."""
+    """Check the third level's recorded ways and rules, the spacing between places and the links between ways.
+    The file must contain no map names or map paths."""
     kept = way_files.read_ways(os.path.join(HERE, "ways", "level-way.txt"))
     assert kept["level"] == 52 and kept["start"] is not None and \
         sorted(kept["ways"]) == [0, 2, 4, 7, 8, 9, 10, 12, 13, 16, 17, 18, 19, 20, 21, 24, 26, 29, 31, 32, 34, 35, 39, 40,
@@ -445,7 +443,7 @@ def way_kept_file():
             2, 4, 16, 17, 18, 19, 20, 24, 26, 31, 32, 39, 40, 41, 42, 43}, kept
     longest = max(geometry.flat(a, b) for q in kept["ways"].values() for a, b in zip(q, q[1:]))
     assert longest <= 3.5 and all(len(q) >= 4 for q in kept["ways"].values()), longest
-    # The way to volume 0 is led to by the ways to 10, 9, 8, 7, 13 and 12, so a unit set back anywhere on them joins it
+    # linked_way lists the destination first, then the preceding ways in reverse walking order.
     assert level.LevelAnswer.linked_way(0, kept)[1] == [0, 10, 9, 8, 7, 13, 12], level.LevelAnswer.linked_way(0, kept)[1]
     # The lift past the last structure change is come to by the gun's arm, which 31's way leads out on
     assert level.LevelAnswer.linked_way(26, kept)[1][:4] == [26, 31, 21, 29], level.LevelAnswer.linked_way(26, kept)[1]

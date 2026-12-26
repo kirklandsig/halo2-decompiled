@@ -1,8 +1,6 @@
-/* port/macos/graphics/runtime_mac.c: the few calls of port/runtime that the
-   graphics device and its tests make, for macOS, in place of
-   port/runtime/memory.c (Linux). Enough for tests, not for the game: the
-   addresses asked for are used as they are, so a place below 4 GB (the video
-   memory at 0x83145000) is refused, as macOS arm64 gives none there. */
+/* Runtime calls for the macOS graphics and window tests.
+   The plain build cannot map video memory at 0x83145000 because macOS arm64
+   reserves the low 4 GB. The lp64+bias build moves both views above that range. */
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdint.h>
@@ -14,17 +12,15 @@
 #include "../../runtime/host_faults.h"
 #include "../../runtime/host_memory.h"
 
-/* Where the views go: 0 for the plain build; the second build (the device
-   under port/macos/pass/host_bias.cpp) gives the base from
-   port/macos/pass/guest_bias.h, which that pass adds to the device's own
-   accesses. */
+/* build.py compiles this file without the LLVM pass. In the biased build,
+   PORT_MACOS_BASE must match the base host_bias.cpp uses for device accesses. */
 #ifndef PORT_MACOS_BASE
 #define PORT_MACOS_BASE 0ull
 #endif
 
-/* Apple Silicon has 16 KB pages and the views start on 4 KB (0x83145000):
-   each is mapped from the 16 KB boundary below, as Windows does from its 64 KB
-   one (the game's own memory would share that page) */
+/* Return the host page boundary at or below the requested address.
+   Extend *length by the leading bytes so the mapping still covers the whole view.
+   The video addresses are 4 KB aligned on a host with 16 KB pages. */
 static void *port_mac_view(void *address, size_t *length)
 {
 	uintptr_t const page = (uintptr_t)getpagesize(), at = (uintptr_t)address;
@@ -32,6 +28,8 @@ static void *port_mac_view(void *address, size_t *length)
 	return (void *)((uintptr_t)PORT_MACOS_BASE | (at & ~(page - 1)));
 }
 
+/* Map the same shared memory at both video addresses. Keep the mappings only
+   if both land at the requested addresses. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 {
 	char name[32];
@@ -49,7 +47,8 @@ int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 		close(file);
 		return -1;
 	}
-	/* (no MAP_FIXED: it would take what is there) */
+
+	/* MAP_FIXED could overwrite an existing mapping. Check the returned addresses instead. */
 	a = mmap(want_a, whole, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
 	b = mmap(want_b, other, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
 	close(file);
@@ -74,7 +73,8 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
 	(void)call;
 }
 
-/* machine code is written for x86 alone */
+/* These runtime allocation calls are stubs. ARM64 vertex programs use
+   vertex_pages.h directly from graphics_program_code.c. */
 void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name)
 {
 	(void)length, (void)name;
@@ -108,9 +108,8 @@ void PORT_HOST_CALL port_host_interrupt(void)
 {
 }
 
-/* the window's calls on the gamepad and the player's folder: the tests here
-   press nothing and keep nothing (port/runtime/input.c, gamepad_evdev.c and
-   player.c are tied to Linux) */
+/* The window needs these gamepad and player calls even though the graphics
+   tests supply no gamepad input and save no player settings. */
 #include "../../runtime/host_input.h"
 #include "../../runtime/host_player.h"
 #include "../../runtime/runtime.h"
@@ -122,15 +121,30 @@ void PORT_HOST_CALL port_gamepad_set_state(int port, unsigned short buttons, con
 {
 	(void)port, (void)buttons, (void)analog, (void)left_x, (void)left_y, (void)right_x, (void)right_y;
 }
-int PORT_HOST_CALL port_gamepad_state_read(int port) { (void)port; return 0; }
+
+int PORT_HOST_CALL port_gamepad_state_read(int port)
+{
+	(void)port;
+	return 0;
+}
+
 unsigned PORT_HOST_CALL port_gamepad_forgotten(void) { return 0; }
-void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port)) { (void)port, (void)before_read; }
+
+void PORT_HOST_CALL port_gamepad_port_calls(int port, void (PORT_HOST_CALL *before_read)(int port))
+{
+	(void)port, (void)before_read;
+}
 void PORT_HOST_CALL port_gamepad_beside(int port, unsigned short buttons, const unsigned char analog[8],
 	short left_x, short left_y, short right_x, short right_y)
 {
 	port_gamepad_set_state(port, buttons, analog, left_x, left_y, right_x, right_y);
 }
-int PORT_HOST_CALL port_gamepad_beside_there(int port) { (void)port; return 0; }
+
+int PORT_HOST_CALL port_gamepad_beside_there(int port)
+{
+	(void)port;
+	return 0;
+}
 void PORT_HOST_CALL port_gamepad_away(unsigned ports) { (void)ports; }
 int PORT_HOST_CALL port_gamepad_seat(int port) { return port; }
 int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const unsigned char analog[8],
@@ -141,8 +155,8 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
 }
 int PORT_HOST_CALL port_gamepad_script_port(void) { return -1; }
 void PORT_HOST_CALL port_host_player_no_window(const char *why) { fprintf(stderr, "no window: %s\n", why); }
-/* HALO2_PORT_ROOT alone: nothing is written to the user's own folders. 0 when
-   the folder has a name, as port/runtime/paths.c answers */
+
+/* Use only HALO2_PORT_ROOT. Return 0 if it is set and fits in the buffer. */
 int port_root_folder(char *folder, size_t size)
 {
 	const char *value = getenv("HALO2_PORT_ROOT");

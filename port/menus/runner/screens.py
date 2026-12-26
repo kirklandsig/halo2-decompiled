@@ -2,11 +2,10 @@
 from measures.results import RESULTS, results_page
 from runner.memory import read_word
 
-# The window manager (include/window_channels.h): where the pointer to each window's screen is, by channel and index as
-# window_manager_get_channel_window maps them, from the top down, as c_widget::widget_has_overlying_window lists the
-# windows over a screen. In a game each player's pause screen opens in channel 5, in that player's own window
-# (controller_get_window_index), and its dialogs and pages in the same one. (tests/readings.py holds the offsets here to
-# the source.)
+# WINDOWS lists each current screen pointer's offset in g_window_manager, topmost first.
+# Labels give the channel and, where needed, the window index (window_manager_get_channel_window).
+# Channel 5 has a separate window for each player's pause screen, dialogs and pages.
+# See c_widget::widget_has_overlying_window for the order and tests/readings.py for the offset checks.
 MANAGER = "g_window_manager"
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc),
            ("4", 0x450), ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c),
@@ -17,19 +16,16 @@ SCREEN_ID = 0x70                                        # c_ui_screen::screen_id
 DIALOG_ID = 0x610
 DIALOG_WINDOWS = [window for window in WINDOWS if window[0] in ("0", "1.4", "3.4", "5.3", "5.2", "5.1", "5.0")]
 DIALOG_SCREENS = (7, 8, 0xf0)
-# The screens of a variant's settings share a number for each kind. Which one is open says the field that the game's own
-# load procedures write (src/profile_and_variant_screens.cpp): the category a variant editing entry or the lobby's game
-# options opened (variant_category_screen_open), or the setting whose values are listed (variant_setting_screen_open).
+# Several variant pages share a screen ID. Read the category or setting to distinguish them.
+# variant_category_screen_open and variant_setting_screen_open write these fields in src/profile_and_variant_screens.cpp.
 SCREEN_DETAILS = {0xdd: (0xc9c, "category"), 0xde: (0xc9c, "category"), 0xdf: (0x9b4, "setting")}
-# The campaign's screens, which the guard ends a run for: a d-pad move that lands on the main menu's campaign entry can
-# never go on to the level select (main_menu_list_choose_campaign loads campaign_options_dialog_load's screen, 0xda)
+# Stop an unintended visit to the campaign before level selection.
+# Choosing Campaign on the main menu opens the options dialog (0xda).
 GUARD_SCREENS = {0xda: "campaign options", 0xd1: "campaign options", 0xb: "level select", 0xc: "difficulty"}
 
-# The row in focus. A window keeps the widget its input goes to (c_window_channel::focus), and a widget is in the focus
-# when that widget or one of its parents is it (c_ui_widget::has_focus_in_subtree). A menu's rows are the used entries
-# of its list's data (a record pool); a list item holds the datum it shows (c_ui_list_entry::datum_index), which says
-# its row on a list longer than its screen too, whose items stay where they are while their data move. Buttons have no
-# data: their row is their place among the buttons beside them.
+# Follow the focused widget's parents to find its list item or button (c_ui_widget::has_focus_in_subtree).
+# Scrolling changes which record each visible item shows. Find the item's datum_index among the pool's
+# used records to get its row in the full list. For buttons, count siblings of the same type.
 WINDOW_FOCUS = 0x2c                                     # past the window's screen
 WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
 WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
@@ -92,9 +88,8 @@ def screens_in_order(watch, names):
 
 
 def read_screens(mem, base):
-    """Each window's screen id and each dialog window's dialog id (or a variant settings screen's category or setting,
-    SCREEN_DETAILS), read from the running game's memory: ({window: screen id}, {window: dialog id or detail}), or None
-    when the memory cannot be read."""
+    """Return two dictionaries keyed by window, one for screen IDs and one for dialog IDs or variant details.
+    An unreadable window pointer invalidates the reading. Skip individual IDs or details that cannot be read."""
     screens, dialogs = {}, {}
     for window, off in WINDOWS:
         ptr = read_word(mem, base + off)
@@ -142,6 +137,8 @@ def read_pool_row(mem, pool, datum):
     rows = bin(used).count("1")
     if datum == 0xffffffff:
         return 0, rows
+
+    # The low half selects the record. Check the high half to catch a slot reused for another datum.
     index = datum & 0xffff
     size = read_word(mem, pool + POOL_SIZE)
     data = read_word(mem, pool + POOL_DATA)
@@ -151,9 +148,8 @@ def read_pool_row(mem, pool, datum):
 
 
 def read_focus(mem, base):
-    """The row that has the focus on the screen on top: [window, screen id, row counted from 1, rows], with row 0 when
-    the screen's focus is on no row (the sign-in screen, a list with nothing in it) and rows None when it is on no list;
-    or None when the memory cannot be read or was caught while the screen changed."""
+    """Return [window, screen ID, row, row count] for the top screen, or None if no reliable reading is available.
+    Rows start at 1. Row 0 means no row has focus. The count is None when focus is outside a list or button group."""
     for window, off in WINDOWS:
         screen = read_word(mem, base + off)
         if screen is None:

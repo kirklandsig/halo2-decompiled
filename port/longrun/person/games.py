@@ -9,18 +9,20 @@ from person.reading import CAMPAIGN, MENU, SHARED
 
 class Games:
     def walk(self, seconds, pads, fire=True):
-        """Walks and looks about with every gamepad in PADS, and checks that the game reads each stick."""
+        """Move both sticks on each gamepad in pads and check the game's reading of each left stick.
+        With fire=False the players still jump but do not shoot."""
         end, turn = self.now + seconds, 0
         moves = [(0, 1, 0, 0), (0, 1, .6, 0), (.7, .7, -.4, .1), (0, -1, 0, 0), (-1, 0, .8, -.1), (0, 1, 0, .1)]
         while self.now < end and self.game.state != MENU:
-            # (a line's time counts from the line before it, so every stick comes before the first press)
+            # Delays are relative to the previous line. Set all sticks at once, then delay only the first press.
             sticks, presses = [], []
             for pad in pads:
                 x, y, u, v = moves[(turn + pad) % len(moves)]
                 word = "pad %d " % pad if pad > 1 else ""
                 sticks += ["+0 %sstick left %s %s" % (word, x, y), "+0 %sstick right %s %s" % (word, u, v)]
                 if turn % 3 and (fire or turn % 3 == 2):
-                    presses.append("+%d %spress %s" % (not presses, word, "right-trigger 1" if turn % 3 == 1 else "a-button 0.4"))
+                    presses.append("+%d %spress %s" % (
+                        not presses, word, "right-trigger 1" if turn % 3 == 1 else "a-button 0.4"))
             self.say(*(sticks + presses))
             yield from self.wait(1)
             tick = self.game.tick
@@ -28,7 +30,8 @@ class Games:
             for pad in pads:
                 x, y, _, _ = moves[(turn + pad) % len(moves)]
                 got = self.game.sticks(pad - 1)
-                if self.game.pads[pad - 1] and got and not (abs(got[0] - x * 32767) < 6000 and abs(got[1] - y * 32767) < 6000):
+                if self.game.pads[pad - 1] and got and not (
+                        abs(got[0] - x * 32767) < 6000 and abs(got[1] - y * 32767) < 6000):
                     if (self.game.tick or 0) - (tick or 0) < 10:
                         self.note("STILL: hardly a game tick for 2 seconds, so the sticks are not read either")
                     else:
@@ -39,8 +42,8 @@ class Games:
         yield from self.wait(1)
 
     def shared_begins(self):
-        """The lobby's start pressed, and the split screen game waited for until three seconds of its own time are over: a map is still
-        being set up in its first ticks, and on a busy machine its first pictures take long."""
+        """Start a split screen game and wait until it passes tick 90.
+        Map setup takes the first few ticks, which can last much longer on a busy machine."""
         if self.focus() is not None:
             yield from self.row(0)
         self.tap("a-button")
@@ -151,8 +154,8 @@ class Games:
         yield from self.until(lambda: self.game.tick, 20)       # (0 until a saved level is read back)
 
     def skip_scene(self, seconds=600):
-        """Presses A while a scene plays, which ends it once the level after it is copied to the cache drives. One that never
-        ends is given up, and the evening goes on without it."""
+        """Keep pressing A while the scene plays. The game accepts a skip once the next level is cached.
+        Raise GaveUp if the scene outlasts the time limit."""
         end = self.now + seconds
         while self.game.state == CAMPAIGN and self.game.scene:
             if self.now >= end:

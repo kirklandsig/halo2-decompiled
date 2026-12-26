@@ -1,4 +1,5 @@
-/* Install a handler before the port. External signals must still reach it. */
+/* Install a handler before the port's fault handler. Signals sent
+   to this process with kill must still reach the earlier handler. */
 #include <assert.h>
 #include <signal.h>
 #include <stdio.h>

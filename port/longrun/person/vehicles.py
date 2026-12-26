@@ -4,20 +4,22 @@ import math
 import struct
 
 from person.body import (
-    DRIVEN, FREE_SEAT, PARENT, PLACE, POOL_DATA, ROOF, TURN_OVER, VEHICLE, VEHICLE_TYPE, Reading, definition, roof, thing)
+    DRIVEN, FREE_SEAT, PARENT, PLACE, POOL_DATA, ROOF, TURN_OVER, VEHICLE, VEHICLE_TYPE,
+    Reading, definition, roof, thing)
 from rules.presses import AT_THE_GUN, DRIVES, GETS_IN, GETS_OUT, SITS_BESIDE, UPRIGHT
 
-# ---- the physics library's bodies: a thing's number among them; the size of one's record, where that has the list of its parts, a part
-# its body, that its motion, and that its speed along each axis and round it
+# BODY gives the object's index in the physics component pool.
+# Follow the component's PARTS to a rigid body, then its MOTION to linear and angular velocity.
 BODIES, BODY, BODY_SIZE = "g_havok_components", 0xb4, 0xa0
 PARTS, PART_BODY, MOTION, FLIES, TUMBLES = 0x70, 0x40, 0x3c, 0x40, 0x50
-THROW, SPINS = 4.0, (2.0, 2.5, 1.6, 3.0)        # what throws a vehicle up, and turns it half round until it lands: one after another
+THROW, SPINS = 4.0, (2.0, 2.5, 1.6, 3.0)        # Upward speed and the spin rates to try in order.
 
 
 class Vehicles:
     def vehicles(self):
-        """The vehicles near by that go over land, and the guns on them: [(how far, handle, place)], {a gun's handle: its vehicle's}.
-        (A gun on a vehicle is a thing of its own, whose gunner sits on a first seat too.)"""
+        """Return up to four nearby land vehicles as (distance, handle, position), nearest first,
+        and a mapping from each mounted gun's handle to its vehicle's handle.
+        A mounted gun is a separate object with its own seat."""
         m = self.game.memory
 
         def driven(address, raw):
@@ -28,9 +30,9 @@ class Vehicles:
                       for carrier in [struct.unpack_from("<I", raw, PARENT)[0]] if carrier in carriers}
 
     def sit(self, near, wanted, presses):
-        """PRESSES at the first seat that is WANTED (a rule for a reading) and that the game offers, at one of the vehicles NEAR. It
-        offers a seat on its own side of the vehicle alone, and to a player who looks that way, so this goes round each one, and
-        a second time between the first round's places."""
+        """Run PRESSES at the first free seat offered by a vehicle in NEAR for which WANTED(reading) is true.
+        The offer depends on position and view. Try eight points around each vehicle, then the gaps between them.
+        Return whether the player gets a steady offer and tries the presses."""
         def offers(at):
             return at.there and at.offer == FREE_SEAT and wanted(at)
 
@@ -50,28 +52,32 @@ class Vehicles:
         return False
 
     def ride(self):
-        """Each kind of seat of a vehicle, and a vehicle that lies on its back. (Each rule looks among the vehicles as they are found
-        for its own turn: the one before may have driven one away.)"""
-        def of(at):
+        """Test each seat, then an overturned vehicle. Find vehicles afresh after each test as one may have moved."""
+        def target_handle(at):
             return at.target & 0xffffffff
+
         for name, wanted, presses in (
-                ("driver's seat", lambda at: at.seat == 0 and of(at) in [handle for _, handle, _ in near], DRIVES),
-                ("seat beside the driver", lambda at: at.seat > 0 and of(at) in guns.values(), SITS_BESIDE),
-                ("gun", lambda at: of(at) in guns, AT_THE_GUN)):
+                ("driver's seat", lambda at: at.seat == 0 and target_handle(at) in [handle for _, handle, _ in near],
+                 DRIVES),
+                ("seat beside the driver", lambda at: at.seat > 0 and target_handle(at) in guns.values(), SITS_BESIDE),
+                ("gun", lambda at: target_handle(at) in guns, AT_THE_GUN)):
             near, guns = self.vehicles()
             if presses is not DRIVES:
                 near = [vehicle for vehicle in near if vehicle[1] in guns.values()]
             if not (yield from self.sit(near, wanted, presses)):
-                self.fault("no vehicle near by offered its %s (%d tried): e held at one was not tried" % (name, len(near)))
+                self.fault("no vehicle near by offered its %s (%d tried): e held at one was not tried" %
+                           (name, len(near)))
         yield from self.lies_on_its_back()
 
     def lies_on_its_back(self):
-        """A vehicle turned over, as a blast does it, and set upright by the player. It is weighed for the kind that carries a gun;
-        another can land on its feet. (The game throws the driver out of a vehicle on its back, but not every time.)"""
+        """Overturn a vehicle and test whether the player can set it upright.
+        The push is tuned for vehicles with mounted guns. The driver may need to get out after landing."""
         near, guns = self.vehicles()
         near = [vehicle for vehicle in near if vehicle[1] in guns.values()]
-        if not (yield from self.sit(near, lambda at: at.seat == 0 and at.target & 0xffffffff in [v[1] for v in near], (GETS_IN,))):
-            self.fault("no vehicle near by offered its driver's seat again (%d tried): none was turned over" % len(near))
+        if not (yield from self.sit(
+                near, lambda at: at.seat == 0 and at.target & 0xffffffff in [v[1] for v in near], (GETS_IN,))):
+            self.fault("no vehicle near by offered its driver's seat again (%d tried): none was turned over" %
+                       len(near))
             return
         at = Reading(self.game)
         vehicle, self.game.watched = thing(self.game.memory, at.objects, at.rides), at.rides
@@ -85,8 +91,8 @@ class Vehicles:
         yield from self.one_by_one(UPRIGHT)
 
     def turned_over(self, vehicle):
-        """The vehicle pushed up and spun, as a blast does it, until it lies on its back. The push goes into its physics body while it
-        is driven: a body at rest takes none."""
+        """Push the moving vehicle upwards and spin it about its forward axis. A body at rest ignores the push.
+        Return True if the vehicle stays upside down for 1.5 game seconds."""
         m = self.game.memory
         for push, spin in enumerate(SPINS, 1):
             component = m.pointed(BODIES, POOL_DATA) + (m.word(vehicle + BODY) & 0xffff) * BODY_SIZE
@@ -102,7 +108,8 @@ class Vehicles:
         return False
 
     def to_the_overturned(self, vehicle):
-        """To the vehicle on its back, until the game offers to turn it over. (It can come down on the player, who dies of it.)"""
+        """Approach the overturned vehicle and wait for the offer to flip it.
+        Retry from the new position if the vehicle lands on the player and kills them."""
         def offers(at):
             return at.there and at.offer == TURN_OVER
 

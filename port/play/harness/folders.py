@@ -40,8 +40,8 @@ def lock_holder(lock):
 
 
 def take_lock(lock, refusal):
-    """Takes a lock, one left by a process that is gone too: its path. SystemExit with refusal, a text with one %d for
-    the holder's number, where another one holds it."""
+    """Acquire the lock directory and return its path. Remove a stale lock and retry once.
+    If another process holds it, raise SystemExit with its PID substituted for %d in refusal."""
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     for _ in range(2):
         try:
@@ -72,8 +72,8 @@ def cache_unlock(lock):
 
 
 def run_lock_paths(out_root, name, tag):
-    """The two locks a run takes, its name's and its tag's: two runs with one name share its folder, and two
-    with one tag link.py's."""
+    """Return the lock paths for the run name and tag. The name identifies the run's output folder.
+    The tag identifies link.py's build/port/TAG folder."""
     return tuple(os.path.join(out_root, LOCKS, "%s-%s.lock" % pair) for pair in (("name", name), ("tag", tag)))
 
 
@@ -135,8 +135,8 @@ def kept_preferences(folder):
 
 
 def remembered_difficulty(args):
-    """The difficulty screen's entry that a run of these options opens on: the one its kept cache remembers, or the
-    game's default where it begins with no preferences, or with a file that the game would not take."""
+    """Return the difficulty row the menu opens on. Use the default when preferences are absent,
+    discarded or the wrong size. With frozen preferences, read the saved copy first."""
     folder = cache_folder(args)
     if not folder or args.forget_preferences or args.saves_from and not args.freeze_preferences:
         return DIFFICULTY_DEFAULT
@@ -153,9 +153,8 @@ def remembered_difficulty(args):
 
 
 def forget_preferences(folder):
-    """Deletes the game's preferences from a kept cache, and says how many files went. The game writes them again as
-    each game starts, so a later run's lobby opens on the last game's type. The map copies go with them: without the
-    stored language and version the game's start-up deletes its cache files (src/map_cache_startup.cpp)."""
+    """Delete the live preferences files and return their count. The game rewrites them when a game starts.
+    Without the stored language and version, the game clears cached maps at startup (src/map_cache_startup.cpp)."""
     files = kept_preferences(folder)
     for path in files:
         os.unlink(path)
@@ -163,9 +162,9 @@ def forget_preferences(folder):
 
 
 def freeze_preferences(folder):
-    """Every run begins from the same preferences, and the map copies stay: puts the saved file back over z:'s, or saves
-    z:'s where none is saved yet. As ("put back", bytes), ("saved", bytes) or ("none", 0). The file to save is one that
-    a run left after it started a game: the game stores its language and version only then."""
+    """Restore the saved preferences to drive z, or save the live file if no copy exists.
+    Return ("put back", bytes), ("saved", bytes) or ("none", 0).
+    A file from a run that started a game includes the language and version needed to keep cached maps."""
     saved, live = os.path.join(folder, CACHE_PREFERENCES_KEPT), kept_preferences(folder)
     if os.path.isfile(saved) and not os.path.islink(saved):
         target = live[0] if live else os.path.join(folder, "z", CACHE_PREFERENCES)
@@ -191,12 +190,12 @@ def copy_saves(source, target):
     """Copies the saved games' drives found under source to target, in place of any there: how many files."""
     files = 0
     for letter in SAVES_DRIVES:
-        a, b = os.path.join(source, letter), os.path.join(target, letter)
-        if os.path.isdir(a):
-            if os.path.isdir(b):
-                shutil.rmtree(b)
-            shutil.copytree(a, b)
-            files += sum(len(names) for _, _, names in os.walk(b))
+        source_drive, target_drive = os.path.join(source, letter), os.path.join(target, letter)
+        if os.path.isdir(source_drive):
+            if os.path.isdir(target_drive):
+                shutil.rmtree(target_drive)
+            shutil.copytree(source_drive, target_drive)
+            files += sum(len(names) for _, _, names in os.walk(target_drive))
     return files
 
 
@@ -204,9 +203,8 @@ def copy_saves(source, target):
 
 
 def clean(out_root=PLAY_OUT):
-    """Deletes everything that was made from the user's data: the kept frames, scratch roots, cache drives, saved
-    games and floor grids, but for those of a run that is going now. Reports, traces and logs stay. How many
-    folders and files went."""
+    """Remove saved games, floor grids and unlocked caches. Skip live runs when removing frames and scratch roots.
+    Keep reports, traces and logs. Return the number of files and directories counted as removed."""
     if not os.path.isdir(out_root):
         return 0
     gone = clean_caches(os.path.join(out_root, "cache")) + sum(remove(os.path.join(out_root, name))

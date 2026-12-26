@@ -1,9 +1,9 @@
-/* port/window/window_test_library_calls.h: a part of window_test_library.c, the
-   log's lines and hours of play, the picture without a size or a surface, the
-   library's file, every call of the library missing or failing, and three
-   threads. */
+/* port/window/window_test_library_calls.h: part of window_test_library.c.
+   Use the simulated library and clock to check logging, long-running
+   counters, drawing and loading failures, and concurrent window calls. */
 
-/* ---- the lines, and hours of play ---- */
+/* Send more distinct notes than the window remembers (32 in window.c).
+   A repeated note must still appear just once. */
 
 static void part_notes(void)
 {
@@ -20,6 +20,8 @@ static void part_notes(void)
 	check("notes", "and a line said for each of 100 frames after them is said once", said("said for each frame") == 1);
 }
 
+/* Advance the simulated clock by 2000 seconds per frame. Check that the
+   low 32 bits of the microsecond counter wrap and keep advancing. */
 static void part_hours(void)
 {
 	struct port_window_status status;
@@ -48,6 +50,7 @@ static void part_hours(void)
 
 /* ---- the picture ---- */
 
+/* Present the requested frames and return how many reach the display. */
 static int shown_of(int frames)
 {
 	unsigned long before = library.handed;
@@ -91,8 +94,9 @@ static void part_sharp_half(void)
 	struct place whole;
 	setenv("HALO2_PORT_WINDOW_FILTER", "sharp", 1);
 	setenv("HALO2_PORT_WINDOW_SCALE", "1", 1);
-	/* one copy in the first frame, at the frame's own size, then two a
-	   frame, the pass's and the picture's: the 42nd is a pass's */
+	/* The first frame takes one copy. After the resize, each frame takes
+	   two, first into a texture and then into the window. Fail copy 42,
+	   the first pass of the next frame after 20 complete pairs. */
 	library.fails = "SDL_RenderCopy";
 	library.fails_after = 41;
 	library.fails_for = 1;
@@ -150,7 +154,8 @@ static void part_system(void)
 		said("no window (HALO2_PORT_WINDOW_LIBRARY=system is for Windows alone)") == 1);
 }
 
-/* ---- every call of the library missing, or failing ---- */
+/* Try each library call in four ways, with both the renderer and the
+   surface. Each combination runs in a fresh child process. */
 
 static int every_call, every_way, every_surface;
 static const char *const every_ways[] = {"missing", "failing from the start", "failing from its 12th use",
@@ -160,6 +165,9 @@ enum
 	EVERY_NO_WINDOW = 1, EVERY_SILENT = 2, EVERY_KEY = 4, EVERY_CLOSE = 8
 };
 
+/* Test one combination selected by every_call, every_way and every_surface.
+   Return zero on success or a mask of EVERY_* failures for the child's
+   exit status. The delayed failures start after 12 successful calls. */
 static int every_run(void)
 {
 	const int needed = calls[every_call].needed, no_events = strcmp(calls[every_call].name, "SDL_PollEvent") == 0;
@@ -190,10 +198,13 @@ static int every_run(void)
 			EVERY_NO_WINDOW;
 	if (status.state != PORT_WINDOW_OPEN)
 		return every_way == 1 && said("no window (") == 1 && said("no reason given") == 0 ? 0 : EVERY_NO_WINDOW;
-	/* the picture stays away: a line must have said so (the renderer's
-	   hand-over gives no answer, so its failure cannot be known) */
+	/* If any of the last 30 frames fails to reach the display, expect a
+	   warning. SDL_RenderPresent returns no result to report a failure. */
 	if (late != 30 && said("shows none until it does") == 0 && strcmp(calls[every_call].name, "SDL_RenderPresent") != 0)
 		wrong |= EVERY_SILENT;
+
+	/* Check that input and close events still arrive. A failing
+	   SDL_PollEvent can prevent the window from seeing either event. */
 	push_key(KEY_D, 1);
 	read_pad();
 	if (pad.left_x != 32767 && !(no_events && every_way))
@@ -256,7 +267,9 @@ static void every(void)
 	}
 }
 
-/* ---- three threads ---- */
+/* The main thread presents frames and queues random events. The other
+   threads read the gamepad and query the window. Slow down opening so
+   both threads also run while the window opens. */
 
 static int stop;
 

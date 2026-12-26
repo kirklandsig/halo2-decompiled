@@ -79,6 +79,8 @@ static long long port_vk_milliseconds(void)
    until a device is opened again after a loss, a shortage of memory or a hang (the
    head of this file says when that is given up), and for good after any other
    failure. Returns 0, for the caller to hand on */
+/* Report the failed operation named by what. Disable the backend and
+   decide whether to retry at a present. Always return 0 to the caller. */
 static int port_vk_broke(VkResult result, char const *what)
 {
 	char const *again = getenv("HALO2_PORT_VULKAN_AGAIN");
@@ -399,7 +401,8 @@ static int port_vk_ask_card(VkPhysicalDevice physical)
 	if (count > 16)
 		count = 16;
 	vkGetPhysicalDeviceQueueFamilyProperties(physical, &count, families);
-	for (family = 0; family < count && !((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) && families[family].queueCount);)
+	for (family = 0; family < count &&
+		!((families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) && families[family].queueCount);)
 		family++;
 	if (family == count)
 		return 0;
@@ -536,7 +539,8 @@ static int port_vk_answers_wrong;
 static void port_vk_again_later(long long now, char const *why)
 {
 	port_vk_loss_count[2]++;
-	port_vk_again_at = now + (port_vk_tries < 5 ? (long long)PORT_VK_AGAIN_SECOND << (port_vk_tries - 1) : PORT_VK_AGAIN_REST);
+	port_vk_again_at = now + (port_vk_tries < 5 ?
+		(long long)PORT_VK_AGAIN_SECOND << (port_vk_tries - 1) : PORT_VK_AGAIN_REST);
 	if (port_vk_answers_wrong > 1)
 	{
 		long long const rest = (long long)PORT_VK_AGAIN_REST << (port_vk_answers_wrong > 6 ? 5 : port_vk_answers_wrong - 1);
@@ -560,7 +564,7 @@ static void port_vk_again_later(long long now, char const *why)
 static void port_vk_open_again(int take)
 {
 	long long now;
-	int opened, back = !port_vk_lost;
+	int opened, back = !port_vk_lost;    /* switching back from a working replacement card */
 	/* (opening a device takes a while: the blanks of a stop) */
 	port_stop_begin();
 	/* what the software path was given meanwhile is in the memory before
@@ -643,6 +647,9 @@ static void port_vk_open_again(int take)
 /* At the end of each present, on the game's thread (graphics_present.c). It lets
    go what a backend that is off still has, opens a lost card again when it is time
    to, puts the question to the asking thread and acts on its answer */
+/* The game thread calls this at the end of each present. Release a failed
+   device, start a probe when a retry is due, or act on a completed probe.
+   While a replacement card draws, only the original card needs probing. */
 void port_vulkan_again(void)
 {
 	long long const now = port_vk_lost || port_vk_on_other_card ? port_vk_milliseconds() : 0;

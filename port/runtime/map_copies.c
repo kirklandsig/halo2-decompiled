@@ -71,9 +71,9 @@ unsigned long port_copy_length(const char *path)
 #define PORT_COPY_USED 0x14c
 #define PORT_COPY_USED_SIZE 8
 
-/* no copy any more, to the game: its header goes and its length stays. With
-   another length the game takes all copies after it for wrong ones too, and
-   deletes them */
+/* Invalidate a copy by zeroing its header. A change of length makes the
+   game delete all later slots too. Truncate a file too short for a header.
+   If neither operation succeeds, try to remove the file. */
 static void port_copy_empty(const char *host_path)
 {
 	static const char none[PORT_COPY_HEADER];
@@ -102,12 +102,9 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 	return good;
 }
 
-/* The game knows a kept copy by its map's path alone: a console's disc is
-   always the same one. A PC's player may put other files in its place,
-   another language's or mended ones, and a copy of the old ones would then be
-   played with the new ones. So a copy whose header is not that of the
-   player's own map is none any more. Where that map cannot be read now, the
-   copy stays. */
+/* A player can replace a map at the same path, for example with a version
+   in another language. Invalidate a copy if its header differs from the
+   source map's. Keep it if we cannot read either header. */
 static void port_copies_compare(void)
 {
 	static char copy[PORT_COPY_HEADER], map[PORT_COPY_HEADER];
@@ -122,6 +119,7 @@ static void port_copies_compare(void)
 		path[sizeof(path) - 1] = 0;
 		if (!port_copy_header(path, map_path, map))
 			continue;
+		/* Ignore the two fields the game fills in when it copies a map. */
 		memcpy(map + PORT_COPY_PATH, copy + PORT_COPY_PATH, PORT_COPY_PATH_SIZE);
 		memcpy(map + PORT_COPY_USED, copy + PORT_COPY_USED, PORT_COPY_USED_SIZE);
 		if (memcmp(copy, map, sizeof(map)) != 0)
@@ -129,24 +127,15 @@ static void port_copies_compare(void)
 	}
 }
 
-/* Every start begins without a copy of the menu's map.
+/* Normally discard the menu copy at startup to match the console's opening.
+   Without a copy, the film plays while the menu map loads (map_request_and_wait
+   in src/loading.cpp). The three seconds of black, the fade and the music
+   follow the film. With a copy, the menu opens first and the fade and music
+   start behind the film (main_play_intro_movie in src/main_requests.cpp).
 
-   The game shows the opening film in one of two places. Where the menu's
-   map has no copy yet, the film plays while the map is copied, and the map
-   is opened when the copy is there and the film is over (map_request_and_wait,
-   src/loading.cpp): the three seconds the game keeps the menu black, its
-   fade and the start of its music all come after the film. Where a copy is
-   there, the map is opened first and the film in front of it
-   (main_play_intro_movie, src/main_requests.cpp): the menu fades in and
-   its music plays unseen behind the film. A console shows the first of
-   these at every start, so its second utility drive, where this copy is,
-   has none by then.
-
-   The levels' copies stay: whether a console's start finds them is not
-   known, and without them each start would copy them again, and the opening
-   scene of a level could not be skipped until the next level is copied.
-   HALO2_PORT_KEEP_COPIES keeps the menu's too, for test runs that start the
-   game many times. */
+   Keep the level copies so the game need not copy them again before the
+   player can skip an opening scene. HALO2_PORT_KEEP_COPIES also keeps the
+   menu copy for repeated test runs. */
 static void port_menu_copy_empty(void)
 {
 	const char *keep = port_setting("HALO2_PORT_KEEP_COPIES");
@@ -164,11 +153,9 @@ void port_copies_start(void)
 /* ---- one that another program holds ---- */
 
 #ifdef _WIN32
-/* The game opens each copy once, as it starts, and without it calls the disc
-   dirty. A program that copies the folder, or keeps it the same on two PCs, may
-   allow no writer beside it for as long as it reads the file, so its end is
-   waited for. All six copies share the one wait, as the reason may be another
-   one that stays. */
+/* The game reports a dirty disc if it cannot open a copy at startup.
+   A backup or sync program may temporarily deny write access. Retry on
+   EACCES, with one deadline for all six copies in case access stays denied. */
 #define PORT_COPIES_PATIENCE_MS 10000
 #define PORT_COPY_AGAIN_MS 20 /* between two tries */
 
@@ -214,8 +201,9 @@ int port_copy_open_held(const char *host_path, int open_flags)
 /* longer than a cluster of any stick, which is given to a file whole */
 #define PORT_ROOM_TRIAL 0x100000
 
-/* whether the file should not have a longer length on its disk. On Linux
-   tried on the file, which has its old length again afterwards */
+/* Return 1 to keep the extra length in memory. On Windows, check the
+   file system and the space for all six copies. On Linux, extend the file
+   by PORT_ROOM_TRIAL, measure the blocks allocated and restore its size. */
 static int port_length_costs(int descriptor, off_t size)
 {
 #ifdef _WIN32
@@ -270,42 +258,31 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size)
 	return size;
 }
 
-/* ---- their way to the disk, beside the game ----
+/* ---- background flushes ----
 
-   A file the game opens unbuffered goes to the console's disk as it is
-   written, so the flush at its end has nothing left to do. These are the
-   copies of the maps, some hundred MB each. Kept in the PC's memory, a whole
-   one would go to the disk in that one flush, seconds on a slow disk, and the
-   game's one thread for files would read nothing in that time: the menus'
-   letters, textures and sounds would come late.
+   On the console, unbuffered writes reach the disk as the game copies a map.
+   On a PC the final flush alone could take seconds. The game's only file
+   thread would be unable to read textures, sounds or checkpoints meanwhile.
 
-   So such a file is flushed on the way, by a thread of the port's own. An idle
-   disk is soon done, and the game's thread waits for that. One that another
-   program keeps busy may take seconds, and there the game's thread goes on
-   reading. What is written while a flush runs is the next one's. Where the
-   disk falls behind, each write waits a moment, and only a file far ahead of
-   it waits for the flush's end.
+   A background thread flushes the copy in batches. Bytes written during a
+   flush count towards the next batch. The further the writer gets ahead of
+   the disk, the longer it waits for the current flush.
 
-   None of these waits is worth one of the game's. It may ask for a checkpoint
-   or a texture meanwhile and stand still until the one thread for files has
-   read it. So the write goes on without the flush, which runs to its end
-   beside it, and the next write waits again. */
+   If the game itself is waiting, let the file thread resume work while the
+   background flush finishes. The game's final flush waits for completion. */
 
-/* the bytes of an unbuffered file that wait in the PC's memory for the disk
-   (port_behind_add): with so many a flush begins. */
+/* Bytes written since the last flush began before port_behind_add asks for another. */
 #define PORT_BEHIND_LEAST (4u << 20)
-/* The write that begins it waits so long for its end: what the game reads
-   beside a flush moves a hard disk's head there and back, and the whole copy
-   takes longer. A disk that needed longer than that is not waited for at its
-   next flushes. */
+/* Give a new flush time to finish before reads move the disk head away.
+   After a timeout, skip this initial wait for the next four flushes. */
 #define PORT_FLUSH_WAIT_MS 150
 #define PORT_FLUSH_NO_WAIT 4
-/* With so many a write waits a moment, so that the disk can keep up, */
+/* At this many bytes behind, wait briefly for a flush already in progress. */
 #define PORT_BEHIND_MANY (16u << 20)
 #define PORT_BEHIND_WAIT_MS 50
-/* and with so many until the flush is done */
+/* At this many, wait without a time limit unless the game needs the file thread. */
 #define PORT_BEHIND_MOST (32u << 20)
-/* So often such a write looks whether the game stands and waits */
+/* How often to check whether the game is waiting. */
 #define PORT_FLUSH_LOOK_MS 2
 
 static pthread_mutex_t port_flusher_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -380,8 +357,9 @@ static void port_flusher_finish(struct port_file *file)
 		pthread_cond_wait(&port_flusher_done, &port_flusher_lock);
 }
 
-/* under the lock: waits for the same MS milliseconds at most (0: any time),
-   and not while the game waits. 1 where it left because of the game */
+/* With port_flusher_lock held, wait up to ms milliseconds for this file's
+   flush. Zero means no deadline. Return 1 only if the game needs the file
+   thread, 0 on completion or timeout. */
 static int port_flusher_wait(struct port_file *file, int ms)
 {
 	const int64_t end = port_monotonic_ms() + ms;
@@ -438,10 +416,9 @@ int port_behind_flush(struct port_file *file)
 	file->behind = 0;
 	pthread_mutex_unlock(&port_flusher_lock);
 	e = port_file_flush(file->descriptor);
-	/* After a map's copy the game writes the header that calls it whole: by
-	   then all of it has to be on the disk, or the header's write has to fail.
-	   This flush was for all of it, but an error may have gone to the one that
-	   ran beside it. */
+	/* The background flush may be the only one to report a write error.
+	   Wait for it so that either flush can prevent the next write from
+	   marking the copy complete in its header. */
 	pthread_mutex_lock(&port_flusher_lock);
 	port_flusher_finish(file);
 	if (e)

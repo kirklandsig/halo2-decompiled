@@ -34,9 +34,8 @@ def draw_picture(path, lines, shift=0, width=160, height=120):
 
 @check
 def pictures_of_the_same_screen_are_compared_by_their_writing():
-    """Two pictures of a screen whose backdrop has moved are the same; one with a row of its writing gone, or cut off,
-    is different, and so is one whose row has moved, each on the side it should be; a screen only one run has is named;
-    and the pairs go side by side on the sheets."""
+    """Ignore a moving backdrop. Report a missing row as missing in one direction and extra in the other.
+    A moved row counts both ways. Also check screens unique to either run and the choice of pairs for the sheets."""
     text = [(10, 20, "#      " * 8), (30, 20, "#       " * 9), (90, 60, "#        " * 7)]
     # (thin dashes that run across the backdrop are no writing)
     dark, dashes = [0] * 160, [200 * (x // 4 % 3 == 0) for x in range(160)]
@@ -77,8 +76,9 @@ def pictures_of_the_same_screen_are_compared_by_their_writing():
 
 
 def made_up_frames(places, frame=0.05, cpu=0.2):
-    """A Watcher's samples of a menu at a frame each FRAME seconds from second 0 and frame 100 on: PLACES gives for each
-    frame (topmost screen, moves, opening ms, going ms)."""
+    """Make FrameWatcher samples starting at second 0 and frame 100.
+    Each entry in PLACES is (topmost screen, opening ms, closing ms). A positive duration marks a moving frame.
+    FRAME and CPU give elapsed and processor seconds per frame."""
     return [(round(i * frame, 4), 100 + i, int(1000 * i * frame), i * cpu, i * 0.01, i * 0.002, i * 4096, 0,
              top, int(opens + goes > 0), opens, goes) for i, (top, opens, goes) in enumerate(places)]
 
@@ -110,7 +110,7 @@ def the_frames_of_a_press_are_counted_to_its_finished_screen():
     # never at rest before the next press; and a press from before the first sample
     assert press_frames(samples, {}, 0.36, 0.46, 0.51, 0x13, 0.7) is None
     assert press_frames(samples, {}, -1.0, 0.46, 0.51, 0x13, 1.2) is None
-    # into the rows, and in words; a press that changed nothing has none
+    # Check the press rows and their text report. Only the first press has a recorded screen change.
     rows = [{"line": 1, "note": "one", "run second": 0.36, "read": {"second": 0.46, "before": 0.45, "on": 0x6}},
             {"line": 2, "note": "two", "run second": 1.2, "read": {"second": 1.21, "before": 1.2, "on": 0x13},
              "top after": 0x13}, {"line": 3, "note": "three", "run second": 1.22, "read": None}]
@@ -143,14 +143,22 @@ int main(void)
 	struct timespec frame = {0, 20000000};
 	int i;
 	put(manager + 0x40c, (unsigned int)(size_t)screen);
-	put(screen + 0x70, 0x13); put(screen + 0x34, 0); put(screen + 0x54, 320);
+	put(screen + 0x70, 0x13);
+	put(screen + 0x34, 0);
+	put(screen + 0x54, 320);
 	put(manager + 0x40c + 0x28, (unsigned int)(size_t)old);
-	put(old + 0x70, 0x6); put(old + 0x34, 3); put(old + 0x54, 250);
+	put(old + 0x70, 0x6);
+	put(old + 0x34, 3);
+	put(old + 0x54, 250);
 	printf("%u %u\\n", (unsigned int)(size_t)manager, (unsigned int)(size_t)&frames);
 	fflush(stdout);
 	for (i = 0; i < 60; i++)
 	{
-		if (i == 10) { put(screen + 0x34, 4); put(manager + 0x40c + 0x28, 0); }
+		if (i == 10)
+		{
+			put(screen + 0x34, 4);
+			put(manager + 0x40c + 0x28, 0);
+		}
 		put(manager + 0x20, i * 20);
 		nanosleep(&frame, 0);
 		frames++;
@@ -162,8 +170,8 @@ int main(void)
 
 @check
 def the_frames_are_read_from_a_running_program():
-    """The Watcher on a small 32-bit program: a sample for each frame, the opening and the going screen for as long as
-    they move, and an end by itself when the program ends. Its places in the channels are the source's (clang)."""
+    """Check that FrameWatcher sees at least 50 of the stand-in's 60 frames, reads both animation lengths
+    during the transition and stops when the program exits."""
     with tempfile.TemporaryDirectory() as d:
         src, image = os.path.join(d, "frames.c"), os.path.join(d, "frames")
         written(src, FRAMES_STAND_IN)

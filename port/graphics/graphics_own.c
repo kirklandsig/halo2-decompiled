@@ -6,13 +6,15 @@
    known before anything is loaded. The backend makes them while the game
    still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
 
-   A row of the tables is one pass, with the game's function it is read from.
-   It has what a shape is made of and no more: the program without its
-   constants, the blend, the depth test, the channels written and, for each
-   stage the program reads, the kind of picture, its filter and its address
-   mode. port_own_passes sets the device's states from a row, as
-   graphics_level.c does for a level's pass, lets the backend make the shape's
-   key from them as at a draw, and puts them back.
+   port_own_programs holds the pixel programs without their constants.
+   The comments name the game's functions they come from. Each row of
+   port_own_rows pairs a program with render states and texture stages.
+   Several passes can share a program. The depth ramps below build their
+   programs from the number of doublings instead.
+
+   port_own_passes sets the device states for each pass so the backend
+   can build the same shape key as at a draw. It restores the states
+   after the last call.
 
    Where a stage's picture comes from the function's caller, its kind is the
    one seen in runs of the whole game over four maps. The rank is 0 for a pass
@@ -32,10 +34,10 @@ enum
 {
 	OWN_NONE,
 	OWN_SURFACE,                         /* a target the game has drawn into, its sides no powers of two */
-	OWN_SURFACE_SQUARE,                  /* one whose sides are powers of two */
+	OWN_SURFACE_POWERS,                  /* one whose sides are powers of two */
 	OWN_SURFACE_SWIZZLED,                /* a swizzled one */
 	OWN_WORDS,                           /* linear words that came from the game's memory */
-	OWN_WORDS_SQUARE,
+	OWN_WORDS_POWERS,
 	OWN_WORDS_FOUR,                      /* linear with sides of powers of two, four bits a channel */
 	OWN_BITMAP                           /* a bitmap: swizzled, blocks or bytes */
 };
@@ -101,7 +103,8 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0x18111912, 0x1a111814}, {0x89, 0xac}},
 	/* fog_sheets_blend_begin: four of a bitmap's pictures weighed together, for the
 	   fog that lies in patches */
-	[P_MASKS_THREE] = {0x11003, 0x8421, 0, 0xb01000c, 0x800, {0x8010902, 0xa010b02, 0x9010a02}, {0x3089, 0x30ab, 0xc00}},
+	[P_MASKS_THREE] = {0x11003, 0x8421, 0, 0xb01000c, 0x800,
+		{0x8010902, 0xa010b02, 0x9010a02}, {0x3089, 0x30ab, 0xc00}},
 	[P_MASKS_FOUR] = {0x11004, 0x8421, 0, 0x2c, 0x2c00, {0x8010902, 0xa010b02, 0x28292a2b, 0xc0d0000},
 		{0x3089, 0x30ab, 0xcd, 0xc0}},
 	/* render_filter_bloom: the glow, its first pass (with the alpha kept: the
@@ -220,10 +223,12 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 #define S_WRAPPED(kind) {{kind, OWN_LINEAR | OWN_WRAP}}
 #define S_FOUR(kind) {{kind, OWN_LINEAR | OWN_CLAMP}, {kind, OWN_LINEAR | OWN_CLAMP}, {kind, OWN_LINEAR | OWN_CLAMP}, \
 	{kind, OWN_LINEAR | OWN_CLAMP}}
-#define S_FOUR_WRAPPED(kind) {{kind, OWN_LINEAR | OWN_WRAP}, {kind, OWN_LINEAR | OWN_WRAP}, {kind, OWN_LINEAR | OWN_WRAP}, \
-	{kind, OWN_LINEAR | OWN_WRAP}}
-/* the blends: over the picture, over it with the alpha times the source,
-   added to it, and what the game's fog uses (a constant colour of one) */
+#define S_FOUR_WRAPPED(kind) {{kind, OWN_LINEAR | OWN_WRAP}, {kind, OWN_LINEAR | OWN_WRAP}, \
+	{kind, OWN_LINEAR | OWN_WRAP}, {kind, OWN_LINEAR | OWN_WRAP}}
+/* B_OVER multiplies the source by its alpha. B_LAID takes the source
+   as it is. Both multiply the destination by one minus the source alpha.
+   B_ADDED adds both colours. B_FOG uses the constant blend colour
+   as the source factor. */
 #define B_OVER 0x302, 0x303, OWN_ADD
 #define B_LAID 1, 0x303, OWN_ADD
 #define B_ADDED 1, 1, OWN_ADD
@@ -238,7 +243,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 static struct port_own_row const port_own_rows[] = {
 	/* the menus and the loading screen */
 	{P_PICTURE, PORT_OWN_MENUS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_WORDS_FOUR)},
-	{P_PICTURE, PORT_OWN_MENUS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_WORDS_SQUARE)},
+	{P_PICTURE, PORT_OWN_MENUS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_WORDS_POWERS)},
 	{P_PICTURE, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_BITMAP)},
 	{P_PICTURE, PORT_OWN_MENUS, 0, {OWN_RGB, B_OVER}, S_LINEAR(OWN_WORDS)},
 	{P_FLASH, PORT_OWN_ALWAYS, 0, {OWN_RGB, B_LAID}},
@@ -248,9 +253,9 @@ static struct port_own_row const port_own_rows[] = {
 	{P_GATHER_TINT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
 	{P_SPREAD, PORT_OWN_ALWAYS, 0, {OWN_RGBA, 0x307, 1, OWN_ADD}, S_LINEAR(OWN_SURFACE)},
 	{P_GATHER, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE)},
-	{P_GATHER, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE_SQUARE)},
+	{P_GATHER, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_SURFACE_POWERS)},
 	{P_GATHER_SHIFT, PORT_OWN_MENUS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_WORDS)},
-	{P_GATHER, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_WORDS_SQUARE)},
+	{P_GATHER, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR(OWN_WORDS_POWERS)},
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_NEAREST(OWN_SURFACE)},
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_NONE}, S_LINEAR(OWN_SURFACE)},
 	{P_COPY, PORT_OWN_ALWAYS, 1, {OWN_RGBA, 0x8003, 0x8004, OWN_ADD}, S_LINEAR(OWN_SURFACE)},
@@ -265,7 +270,8 @@ static struct port_own_row const port_own_rows[] = {
 	{P_MASKS_THREE, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_FLAT, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG, Z_BEFORE}},
 	{P_FOG_TABLES, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG},
-		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
+		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0},
+		 {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 0, {OWN_RGBA, B_FOG},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE},
@@ -274,7 +280,8 @@ static struct port_own_row const port_own_rows[] = {
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
-		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
+		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0},
+		 {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}, {OWN_SURFACE, OWN_LINEAR | OWN_CLAMP}}},
 	{P_MASKS_FOUR, PORT_OWN_LEVELS, 0, {OWN_RGBA, B_NONE}, S_FOUR_WRAPPED(OWN_BITMAP)},
 	{P_FOG_DEPTH, PORT_OWN_LEVELS, 1, {OWN_RGBA, B_FOG}, S_NEAREST(OWN_SURFACE)},
 	/* the sprites, the lights, the motion sensor, the marks on surfaces, the water, the weather */
@@ -339,7 +346,7 @@ enum
 	RAMP_AIR = 1,                        /* the air's fog, at most 6 doublings */
 	RAMP_PATCHES,                        /* the fog that lies in patches, at most 7 */
 	RAMP_WEATHER,                        /* the weather's drifting layers (weather_layer_draw), at most 7 */
-	RAMP_SPRITES,                        /* the sprites that fade out near what stands behind them (sprite_strip_draw), at most 9 */
+	RAMP_SPRITES,                        /* sprites fading near the surface behind them (sprite_strip_draw), at most 9 */
 	RAMPS
 };
 
@@ -380,7 +387,9 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 {
 	DWORD input = r->near_form ? 5 : 4;
 	memset(p, 0, sizeof(*p));
-	/* stages 0 to 3, the same for all: the depth out of its bytes, less the ramp's start */
+	/* Stages 0 to 3 reconstruct the depth from its bytes and subtract
+	   the ramp's start. The near form changes the inputs. Air and
+	   sprites also set the alpha operation of stage 0 below. */
 	p->count = 0x11108;
 	p->modes = r->use == RAMP_AIR ? 0x1 : r->use == RAMP_WEATHER ? 0x8421 : 0x21;
 	p->color_in[0] = 0x8010802;
@@ -489,7 +498,10 @@ static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x
 
 static void port_own_header(int kind, int format, struct D3DPixelContainer *header)
 {
-	DWORD linear = 0x10029u, side = kind == OWN_WORDS_SQUARE || kind == OWN_WORDS_FOUR || kind == OWN_SURFACE_SQUARE ? 63 : 59;
+	/* Size stores each dimension minus one. Use 64 by 64 for powers
+	   of two and 60 by 60 otherwise. */
+	DWORD linear = 0x10029u,
+		side = kind == OWN_WORDS_POWERS || kind == OWN_WORDS_FOUR || kind == OWN_SURFACE_POWERS ? 63 : 59;
 	header->Common = 0x40001;
 	header->Data = 0x61000u;             /* (a place that is there: nothing of it is read) */
 	header->Size = 3u << 24 | side << 12 | side;
@@ -573,10 +585,10 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 
 /* ---- the call ---- */
 
-/* the passes in one row of numbers: the table's, the ramps, and then the
-   table's once more for each of the other formats their bitmaps may have
-   (of rank 1, as few of a level's bitmaps are in one). The row and the
-   format of number I; 0 past the last */
+/* Map pass number I to a row and a bitmap format index. Return 0 past
+   the last pass. Ordinary rows come first, then ramps numbered from
+   OWN_ROWS. Both use format 0. Last come the other three formats for
+   each row marked FORMATS. These rarer variants have rank 1. */
 static int port_own_pass_at(size_t i, size_t *row, int *format)
 {
 	size_t k;
@@ -614,6 +626,9 @@ int port_own_count(int most_rank)
 	return count;
 }
 
+/* Visit the menus, levels or both as selected by WHEN, in increasing
+   rank through MOST_RANK. Call PASS with the device set for each pass.
+   Return the number of calls, including the one that returns 0 to stop. */
 int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];
@@ -649,7 +664,8 @@ int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass 
 			else
 			{
 				static struct port_own_states const fog[2] = {{OWN_RGBA, B_FOG}, {OWN_RGBA, B_FOG, Z_BEFORE}};
-				static struct port_own_states const drift[2] = {{OWN_RGB, B_LAID, 0, 0, 0, 4}, {OWN_RGB, B_LAID, Z_BEFORE, 0, 4}};
+				static struct port_own_states const drift[2] = {
+					{OWN_RGB, B_LAID, 0, 0, 0, 4}, {OWN_RGB, B_LAID, Z_BEFORE, 0, 4}};
 				static struct port_own_states const sprite = {OWN_RGBA, 0x302, 1, OWN_ADD, Z_BEFORE};
 				/* the depth on stage 0, then what each use reads beside it */
 				static struct port_own_stage const read[RAMPS][PORT_TEXTURE_STAGES] = {

@@ -53,13 +53,13 @@ class NoPlanner:
 
 
 class ToyWorld:
-    """A made-up world for drive.py, with no game: a point that walks by the move stick's lines of a
-    followed script (seconds, +seconds, +Nt and level5 mark, as the runtime reads them, at 27 ticks a
-    second), walls it slides along and floors at three heights. First a second level (7 trigger volumes)
-    whose device box (volume 5) is in front of a console wall, then, once the driver has given back its held
-    lines and they have run, the next level (52 volumes): an opening scene, the play from tick 2, and boxes
-    for the waits in level3.GOALS, a device that reads 0, and script globals 21 and 37 set and cleared after
-    the unit's first time in volume 12."""
+    """Simulate the driver's walk through the second and third campaign levels at 27 ticks a second.
+    The sticks in the script move and turn a point that slides along walls and follows the floor.
+
+    The second level has 7 trigger volumes, a control by a wall and a lift. After the driver returns
+    the last lines it holds, the third level opens. The script counts the start of play after the
+    opening scene as `level5 mark`. The third level has 52 volumes and follows level3.GOALS.
+    After the first entry into volume 12, global 21 turns on and global 37 turns off."""
 
     RATE = 27
 
@@ -84,9 +84,9 @@ class ToyWorld:
         with open(self.path) as f:
             lines = f.read().split("\n")[:-1]
         new = lines[self.read_to:]
-        first_read = self.read_to > 0
+        has_prior_lines = self.read_to > 0
         self.read_to = len(lines)
-        due = self.T if first_read else 0
+        due = self.T if has_prior_lines else 0
         for k, raw in enumerate(new):
             l = raw.split("#")[0].strip()
             if not l:
@@ -199,6 +199,7 @@ class ToyWorld:
         return 2 + self.T - self.play_T
 
     def run(self, driver, samples):
+        """Sample the driver once a second. Return True if it reaches the third level's "last" goal."""
         for _ in range(samples):
             self.sec += 1.0
             driver.made_line = self.made_line
@@ -250,10 +251,12 @@ class ToyWorld:
 
 
 class ToyAim:
-    """A made-up fight for drive.py's aim, with no game: a view that the look stick turns by the game's own rule (its
-    dead zone, its stretch, a made-up curve and speeds, a hold that speeds it up), a target that walks round the unit
-    and changes its way, and the followed script read every 0.05 s, its lines made at their times. on() is the share
-    of the time the view is on the target, and the share the trigger is held with it there."""
+    """Test the driver's aim against a moving target that changes direction.
+    The look stick uses the game's dead zone and stretches, with a made-up turn curve and speeds.
+    Read the script every 0.05 seconds and apply each step when due.
+
+    on() returns two fractions of the whole fight's duration. The first counts time on target.
+    The second counts time on target with the trigger held."""
 
     CURVE, THRESHOLD, RAMPS, SPEED = [0.0, 0.07, 0.15, 0.35, 1.0], 0.9, ((0.4, 2.0), (0.4, 1.6)), (120.0, 60.0)
 
@@ -360,15 +363,16 @@ class ToyAim:
 
 
 class ToyRide:
-    """A made-up vehicle for drive.py, with no game: a unit on an open floor with a script followed as ToyAim's is, and
-    a pool of objects with a vehicle in it, which the action button, held beside it, takes the unit into. There the look
-    stick turns the view (at a share of the speed on foot), the vehicle turns to the view, and the move stick drives it.
-    A wall may stand across its way, and another vehicle (kind, place) that somebody drives. A thing it rides up on
-    (rock, a place and how near) tips it while the stick pushes it on, and it comes back once that is let go."""
+    """Test how the driver finds, boards and drives a vehicle. The script works as in ToyAim.
+    Hold the action button beside a seat to board. The look stick turns the view at a fraction
+    of its speed on foot. The vehicle turns towards the view and the move stick drives it.
+
+    wall(point) blocks a move. other is another vehicle's (kind, position).
+    rock is a (position, radius) pair. Driving into it tips the vehicle."""
 
     fps, KIND, TAGS = 30.0, 2, 0x100000                 # the vehicle's kind; a table's place
-    # the seats, by the game's own test: the marker in the vehicle's frame, its way and side, the unit's side, in
-    # degrees
+    # Each seat gives the marker's (forward, left) offset in the vehicle, its facing angle,
+    # the allowed angle of approach and how far the unit may look away from the marker, in degrees.
     SEATS = {0: (((0.07, 0.26), 80.0, 70.0, 70.0),), 2: (((0.18, 0.0), 180.0, 110.0, 60.0),)}
     TICK = 1.0 / 30.0
     # (the fifth level's: two doors)
@@ -455,7 +459,8 @@ class ToyRide:
         return r
 
     def run(self, seconds, until=None):
-        """So many seconds of it, a look of the driver every 0.2; True as soon as until(self) says so."""
+        """Run for up to seconds, sampling the driver every 0.2 seconds.
+        Stop when until(self) is true. Return False only if the time runs out before that happens."""
         end = sample = read = self.t
         end += seconds
         while self.t < end:
@@ -541,9 +546,9 @@ class ToyRide:
 
 
 class MadeUpMap:
-    """A map file of a few hundred bytes for ways.py: two floors in the start's frame, one 1.0 higher and
-    4.0 away, a wall over most of the first, and a machine whose tilted arm joins them. FRAME is where that
-    start is in the world."""
+    """A map for ways.py with two floors separated by a gap of 4 and a rise of 1.
+    A wall blocks most of the first floor. A machine's tilted arm bridges the gap.
+    self.frame gives the starting position and facing in world coordinates."""
 
     BASE, FAR = 0x80060000, 0x81000000
 
@@ -602,6 +607,7 @@ class MadeUpMap:
 
     @staticmethod
     def put(where, base, data):
+        """Append data on a 16-byte boundary and return its address in the map's memory."""
         where.extend(b"\0" * (-len(where) % 16))
         at = base + len(where)
         where.extend(data)

@@ -397,8 +397,8 @@ void port_vulkan_pipeline_counts(unsigned long counts[5])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* a shape a draw made or took, to the file, once a run (a pipeline given
-   back and wanted again is made again: port_vk_pipelines_give_back) */
+/* Record a shape when a draw first requests it, even if the draw uses
+   its open form. Count a repeated hash as a rebuild and skip the write. */
 static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 {
 	static uint32_t added[PORT_VULKAN_PIPELINES];
@@ -539,9 +539,10 @@ static VkPipeline port_vk_pixel_pipeline_refused(struct port_vulkan_pipeline_key
 	return port_vk_pipeline_table[open].pipeline;
 }
 
-/* HALO2_PORT_SHAPES_WHY=1: a line for each pipeline a draw had to make itself: how long it took, whether its
-   shape was on the list, and where it was not, what sets it apart from the nearest one there (each word that
-   differs: the field, its place in it, the draw's value and the list's) */
+/* HALO2_PORT_SHAPES_WHY=1 logs each pipeline a draw tries to make itself,
+   the time taken and whether the shape is listed. For an unlisted shape,
+   find the record with the fewest differing words. Show the first 12
+   differences by field, word index and the two values. */
 static int port_vk_why_wanted(void)
 {
 	static int wanted = -1;
@@ -628,9 +629,10 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 	fprintf(stderr, "\n");
 }
 
-/* the pipeline of a shape and state, made the first time; its open shape's
-   when the host device refused it; VK_NULL_HANDLE when that is not there or
-   the table is full */
+/* Find or make the pipeline for this draw. The open shape can stand in
+   while a worker makes the requested pipeline or if the driver refuses it.
+   port_vk_pipeline_last identifies the pipeline returned. Return
+   VK_NULL_HANDLE if the table is full or neither pipeline is available. */
 static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *key)
 {
 	struct port_vk_shape_record record;
@@ -701,8 +703,9 @@ static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *
 			entry->second = port_vk_second;
 		}
 	}
-	/* (one that stood is counted already. One refused is counted no longer, and its shader stays
-	   for the entry that says so until port_vk_refusals_forget) */
+	/* An entry using the open pipeline already holds a reference to its
+	   own shader. Keep that reference on success and drop it on failure.
+	   The refusal entry still needs the shader until port_vk_refusals_forget. */
 	if (entry->made && !stood)
 	{
 		port_vk_shaders[key->shader].pipelines++;

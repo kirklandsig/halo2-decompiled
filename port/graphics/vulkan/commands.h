@@ -129,10 +129,10 @@ static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void 
 	(void)with;
 }
 #define PORT_VK_LET_GO_CALLS(X) \
-	X(vkDestroyCommandPool) X(vkDestroyImageView) X(vkDestroyImage) X(vkFreeMemory) X(vkDestroyFramebuffer) X(vkDestroyBuffer) \
-	X(vkDestroyPipeline) X(vkDestroyPipelineLayout) X(vkDestroyShaderModule) X(vkDestroySampler) X(vkDestroyDescriptorPool) \
-	X(vkDestroyDescriptorSetLayout) X(vkDestroyQueryPool) X(vkDestroyRenderPass) X(vkDestroyFence) \
-	X(vkDestroyPipelineCache)
+	X(vkDestroyCommandPool) X(vkDestroyImageView) X(vkDestroyImage) X(vkFreeMemory) \
+	X(vkDestroyFramebuffer) X(vkDestroyBuffer) X(vkDestroyPipeline) X(vkDestroyPipelineLayout) \
+	X(vkDestroyShaderModule) X(vkDestroySampler) X(vkDestroyDescriptorPool) X(vkDestroyDescriptorSetLayout) \
+	X(vkDestroyQueryPool) X(vkDestroyRenderPass) X(vkDestroyFence) X(vkDestroyPipelineCache)
 static void port_vk_leave_all(int leave)
 {
 #define X(name) \
@@ -300,10 +300,11 @@ static void port_vk_close_pass(void)
 /* whether a rectangle lies within a target of this size */
 static int port_vk_rect_within(VkRect2D const *rect, uint32_t width, uint32_t height)
 {
-	return (uint32_t)rect->offset.x + rect->extent.width <= width && (uint32_t)rect->offset.y + rect->extent.height <= height;
+	return (uint32_t)rect->offset.x + rect->extent.width <= width &&
+		(uint32_t)rect->offset.y + rect->extent.height <= height;
 }
 
-/* whether the clear that waits for an image is one of all it holds */
+/* Does the pending clear cover the entire image and all its aspects? */
 static int port_vk_clears_all(struct port_vulkan_image const *image)
 {
 	VkFlags const all = image->depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
@@ -311,11 +312,9 @@ static int port_vk_clears_all(struct port_vulkan_image const *image)
 		image->cleared.rect.extent.height == image->height;
 }
 
-/* the pass on a colour image, on a depth buffer's or on both (NULL: without
-   it): the one left open where it is on the same images, else that one closed
-   and this one begun. The images are in the layout of an attachment. A clear
-   that waits for one of them (clears.h) is how the pass starts: in place of
-   loading what the image holds, or, of a part of it, as the first command */
+/* Reuse the open pass if its attachments match. Otherwise close it and start a new one.
+   Pass NULL for an absent attachment. Each image must already be in its attachment layout.
+   A pending full clear replaces the initial load. A partial clear runs immediately after it. */
 static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan_image *depth)
 {
 	struct port_vulkan_image *const images[2] = { colour, depth }, *const drawn = colour ? colour : depth;
@@ -324,8 +323,9 @@ static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan
 	VkClearValue clears[2];
 	if (port_vk_open_colour == colour && port_vk_open_depth == depth)
 		return;
-	/* (a clear goes no further than the pass, which is the colour image's size) */
-	if (colour && depth && depth->clear_waits && !port_vk_rect_within(&depth->cleared.rect, colour->width, colour->height))
+	/* The colour image sets the pass size. Clear a larger depth rectangle in a depth-only pass first. */
+	if (colour && depth && depth->clear_waits &&
+		!port_vk_rect_within(&depth->cleared.rect, colour->width, colour->height))
 		port_vk_pass_on(NULL, depth);
 	port_vk_close_pass();
 	memset(&pass, 0, sizeof(pass));

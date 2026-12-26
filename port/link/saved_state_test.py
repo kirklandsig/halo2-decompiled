@@ -3,9 +3,9 @@
 
     python3 port/link/saved_state_test.py
 
-A program of each system and a state are written byte by byte, so no compiler
-and no file of the game's is needed. It also holds saved_known.tsv to the
-game's source: a row whose name the source no longer has says nothing.
+The tests construct Linux and Windows programs and saved campaigns directly
+from bytes. They need no compiler or game data. check_list reads src/ and
+include/ to check the names and explanations in saved_known.tsv.
 """
 
 import contextlib
@@ -46,7 +46,7 @@ def linux_program():
 
 
 def windows_program(folder):
-    """the same for Windows, with the linker's map beside it; its file"""
+    """Write game.exe and its symbol map in folder. Return the path to game.exe."""
     data = bytearray(0x200)
     data[:2] = b"MZ"
     struct.pack_into("<I", data, 60, 0x40)
@@ -61,13 +61,16 @@ def windows_program(folder):
 
 
 def state(words, pool=(4, 0x20), records=0x2000):
-    """a saved campaign with WORDS, {place: word}, and one table of the state's: its head at 0x1000"""
+    """Return a saved campaign with one table whose header starts at offset 0x1000.
+    pool gives the record count and size in bytes. records is the offset of the first record.
+    words maps byte offsets in the save to 32-bit values and can override any of these fields."""
     data = bytearray(saved_state.STATE + 20)
     struct.pack_into("<II", data, 0, 0x1234, BASE)
     data[0x1000:0x1000 + 32] = b"made up things".ljust(32, b"\0")
     struct.pack_into("<II", data, 0x1020, *pool)
     struct.pack_into("<I", data, 0x102c, saved_state.POOL_MARK)
     struct.pack_into("<I", data, 0x1044, BASE + records)
+    # The first object in the save points to the allocator's class table in the program.
     struct.pack_into("<I", data, saved_state.FIRST, FIRST + 0x80)
     for place, word in words.items():
         struct.pack_into("<I", data, place, word)
@@ -86,7 +89,7 @@ KNOWN = {0x500: FIRST + 0x10}       # the save's words whose addresses the list 
 
 
 class Saves:
-    """A folder with two made-up programs, one for each system; ask has saved_state.py read a save with one of them."""
+    """Keep both test programs in one folder. ask runs saved_state.py on a save using Linux by default."""
 
     def __init__(self, folder):
         self.folder, self.linux, self.windows = folder, folder / "image-run.elf", windows_program(folder)
@@ -119,13 +122,16 @@ def check_addresses(saves):
 
 
 def check_places(saves):
-    """The program may lie at another place on Windows; another program's save is known; and what a table's head says is
-    trusted only where it can be so."""
+    """Check that a relocated Windows program is recognised and a different program's save is rejected.
+    Check addresses in table headers and ignore record ranges that cannot fit in the save."""
     moved = {place: word + 0xf50000 for place, word in {**KNOWN, saved_state.FIRST: FIRST + 0x80}.items()}
     got = saves.ask(state(moved), saves.windows)
-    check("Windows: the program at another place", got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1], got)
-    for what, by, program in (("Linux: another program's save", 0xf50000, saves.linux), ("Windows: another program's save", 0x40, saves.windows)):
-        got = saves.ask(state({saved_state.FIRST: FIRST + 0x80 + by}), program)
+    check("Windows: the program at another place",
+          got[0] == 0 and "2 addresses of the program, 2 names (0 words" in got[1], got)
+
+    for what, shift, program in (("Linux: another program's save", 0xf50000, saves.linux),
+                                 ("Windows: another program's save", 0x40, saves.windows)):
+        got = saves.ask(state({saved_state.FIRST: FIRST + 0x80 + shift}), program)
         check(what, got[0] == 2 and "another program wrote this save" in got[1], got)
     got = saves.ask(state({0x1030: FIRST + 0x40}))
     check("an address in a table's head", got[0] == 1 and "made up things, its head +0x30" in got[1], got)
@@ -136,7 +142,7 @@ def check_places(saves):
 
 
 def check_refused(saves):
-    """What is no save or no program is said to be none."""
+    """Expect status 2 for an absent or incomplete campaign, an unreadable or invalid program, or a missing map."""
     got = saves.ask(bytes(saved_state.STATE + 20))
     check("a profile with no campaign", got[0] == 2 and "has no campaign in it" in got[1], got)
     got = saves.ask(state(KNOWN)[:-4096])

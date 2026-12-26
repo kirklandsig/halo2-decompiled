@@ -1,23 +1,25 @@
-"""port/winplay/player/choosing.py: which wait of the level the player goes for next.
+"""Choose the next trigger volume for the player to visit.
 
-A wait is (script, volume): a script of the level that goes on once the player is in a trigger volume, or out of it. The
-level's table of structure changes gives more of them: volumes that change which part of the level is loaded. Several are
-open at a time, and most lead nowhere yet. They go in this order: the one the way file holds; the way file's goals by their
-order, where it has any; those with a way near the unit; the nearest box."""
+A wait is a (script, volume) pair. The script may need the player inside or outside the volume, or it may
+need a change of level structure that the volume triggers.
+
+A hold takes priority. Otherwise the way file's goals determine the order, if it lists any. Without goals,
+prefer ways near the unit and try the volumes they lead through first. Distance breaks ties."""
 
 import collections
 
 from winplay.geometry import box_centre, box_parts, flat
 from winplay.player.common import VOLUME_NONE, WAY_ELSE
 
-ROW_AFTER = 30.0        # seconds after a passed wait in which no structure change is gone for: the scripts' next waits come first
-WAY_AGAIN = 3           # a wait left alone is gone for again so often, when the way file has a way to it
-LOADED = 0.95           # a weapon with less than this part of its most loaded is loaded before the game is saved
+ROW_AFTER = 30.0        # seconds to defer structure changes ranked after the scripts' waits
+WAY_AGAIN = 3           # retry limit for a skipped wait with a way in the file
+LOADED = 0.95           # reload threshold before a save, as a fraction of the most rounds seen loaded
 
-# RANK: the order among the waits (a structure change that a script waits for comes first, any other after the waits); ROW: the
-# row of the table of structure changes, or None
+# Lower ranks come first. Without goals, structure changes for a script whose stand has ended rank
+# before volume tests. Other changes rank after them. ROW is the structure table entry or None.
 Wanted = collections.namedtuple("Wanted", "rank script volume row")
-# NO_WAY: 1 when the way file has no way near; NO_BOX: whether its box cannot be read; FAR: to the box's middle, flat
+# NO_WAY penalises a missing nearby way only when there are no goals.
+# NO_BOX marks an unreadable box. FAR is the horizontal distance to its centre, or zero if unreadable.
 Choice = collections.namedtuple("Choice", "no_way rank no_box far script volume box row")
 
 
@@ -76,8 +78,9 @@ class Choosing:
         return got
 
     def not_too_early(self, wanted, second, r):
-        """(WANTED without what the way file says it is too early for, those that are too early). What comes after such a
-        wait is too early as well: a later goal, or a structure change whose way leads through its box."""
+        """Return (eligible waits, waits deferred by an "after" rule).
+        Also exclude goals at or beyond the first deferred rank. Without goals, exclude lower-priority
+        structure changes whose remaining way leads through a deferred wait's way."""
         late = [w for w in wanted if w.row is None and self.too_early(w.script, w.volume, second)]
         wanted = [w for w in wanted if w not in late]
         if late and self.goals():
@@ -114,7 +117,8 @@ class Choosing:
         return None
 
     def in_turn(self, choices, second):
-        """CHOICES in the order they are tried. One whose way leads through another's box goes after that one."""
+        """Sort CHOICES for the next attempt. Without goals, prefer nearby ways with fewer other
+        candidate volumes linked before them. Then compare rank, box availability and distance."""
         near = [c.volume for c in choices if c.no_way == 0]
 
         def through(c):
@@ -145,8 +149,9 @@ class Choosing:
         return True
 
     def choose(self, view, pad, now, second, r, threads, tests, own):
-        """The next wait begun, or what is done while there is none; True when one was begun. TESTS: the waits in the scripts
-        as last read (None: not read yet); OWN: those of the script whose wait passed last, once its stand has ended."""
+        """Return True if a new wait begins. Otherwise handle a hold, a save or time between waits.
+        TESTS contains the latest script waits, or None before the first read. After a stand, OWN contains
+        the script's remaining waits if it has any, otherwise all the current waits."""
         self.reread_ways(second)
         self.ways_here(self.volume_total())     # (the level's own file, before its goals are asked for)
         if self.hold is not None and self.hold["to"] is None and tests is None:
@@ -217,14 +222,18 @@ class Choosing:
                 return
             if self.hunt is None:
                 self.begin_hunt(second, r["unit centre"])
-            if self.edge_stand(view, pad, now, second, r) or self.retreat_step(view, pad, now, second, r) or \
-                    self.kept is not None and "through" not in self.kept and self.follow_way(view, pad, now, second, r) or \
-                    self.sally_step(view, pad, now, second, r) or self.hunt_step(view, pad, now, second, r) or \
+            if self.edge_stand(view, pad, now, second, r) or \
+                    self.retreat_step(view, pad, now, second, r) or \
+                    self.kept is not None and "through" not in self.kept and \
+                    self.follow_way(view, pad, now, second, r) or \
+                    self.sally_step(view, pad, now, second, r) or \
+                    self.hunt_step(view, pad, now, second, r) or \
                     self.look_there(view, pad, now, second, r, [w.volume for w in late]):
                 return
             self.look_round(view, pad, now, second, r, self.hunt["since"])
             return
         if self.passed and self.edge_stand(view, pad, now, second, r) or self.retreat_step(view, pad, now, second, r):
             return
-        if tests is not None and not self.count_saved(threads, tests, second, r) and not self.way_on_again(tests, second, r):
+        if tests is not None and not self.count_saved(threads, tests, second, r) and \
+                not self.way_on_again(tests, second, r):
             self.stand_for_living(threads, second, r)

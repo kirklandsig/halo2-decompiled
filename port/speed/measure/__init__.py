@@ -1,1 +1,1 @@
-"""The parts of port/speed's tools, by subject."""
+"""Tools for measuring the game's performance and comparing runs."""

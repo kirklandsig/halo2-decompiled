@@ -253,9 +253,9 @@ static int environment(const char *name, port_wide *value)
 /* what stands for a letter nobody can read */
 #define UNREAD 0xfffd
 
-/* bytes as wide letters: UTF-8 where they are that, else the letters of this
-   Windows, else plain letters with UNREAD for the others; the caller frees
-   it. One more than LENGTH is there, a 0 */
+/* Try UTF-8, then the Windows code page. If both fail, keep ASCII and
+   replace each other byte with UNREAD. The caller frees the result.
+   *length excludes the terminating zero. */
 static port_wide *widened(const char *from, size_t size, size_t *length)
 {
 	unsigned int letters = UTF_8;
@@ -376,7 +376,8 @@ static void learn_names(const char *own, const char *saves)
 
 /* ---- one line made clean ---- */
 
-/* what is told by a number of its own, the same for the same one */
+/* Number each kind separately. Repeated matches keep their number.
+   Items that do not fit in the table get a label without a number. */
 enum thing { AN_ADDRESS, A_NUMBER, A_MAP_FILE, A_FILM_FILE, THING_KINDS };
 static const char *const thing_words[THING_KINDS] = {"address", "number", "map file", "film file"};
 #define THINGS 128
@@ -414,9 +415,8 @@ static int all_hex(const port_wide *line, size_t length, size_t at, size_t count
 	return 1;
 }
 
-/* a letter or digit of a computer's own, and what a number's word is made of.
-   Only these beside a number, an address or a folder make it a part of some
-   other word: a text in Japanese or Chinese has no spaces around them */
+/* Only ASCII letters and digits join an address, number or path to the
+   surrounding text. Japanese and Chinese text may have no spaces around it. */
 static int is_plain_letter(port_wide c) { return c < 0x80 && is_letter(c); }
 static int is_of_word(port_wide c)
 {
@@ -470,11 +470,11 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
 	return after - at;
 }
 
-/* Numbers that only one disk, device or account has. Each of these gives the
-   length of one that begins at AT, which no letter is before, or 0. *KEEP is
-   how much stays in front of it. */
+/* Match disk, device and account identifiers at AT. Return the length
+   to hide, or 0 for no match. Where present, *keep counts the characters
+   to copy before the identifier. */
 
-/* behind the words that say one follows */
+/* A serial number needs a label and at least one digit. */
 static size_t announced_number(const port_wide *line, size_t length, size_t at, size_t *keep)
 {
 	size_t found, i;
@@ -536,7 +536,8 @@ static size_t grouped_number(const port_wide *line, size_t length, size_t at)
 	return 0;
 }
 
-/* ten or more capital letters and digits, and no name of a colour form */
+/* At least ten capitals and digits, including at least three digits and
+   a letter beyond F. Exclude colour formats such as R32G32B32A32. */
 static size_t capitals_number(const port_wide *line, size_t length, size_t at)
 {
 	int digits = 0, high = 0, pairs = 1;
@@ -570,7 +571,8 @@ static size_t byte_row(const port_wide *line, size_t length, size_t at)
 {
 	const size_t sign = at + 1 < length && line[at] == '0' && (line[at + 1] == 'x' || line[at + 1] == 'X') ? 2 : 0;
 	size_t end = at, next = at, count = 0;
-	while (all_hex(line, length, next + sign, 2) && (!sign || (line[next] == '0' && (line[next + 1] == 'x' || line[next + 1] == 'X'))) &&
+	while (all_hex(line, length, next + sign, 2) &&
+		(!sign || (line[next] == '0' && (line[next + 1] == 'x' || line[next + 1] == 'X'))) &&
 		(next + sign + 2 == length || !is_plain_letter(line[next + sign + 2])))
 	{
 		end = next + sign + 2;
@@ -785,10 +787,9 @@ static size_t find_words(const port_wide *line, size_t length, size_t at, const 
 	return at;
 }
 
-/* What some lines quote and the report leaves out: the names of files with
-   spaces in them, what is read out of the game's files, the name of a map of
-   keys. A rule is for lines that begin with ONLY, and its name stands between
-   FROM and TO. WORDS stand there instead, or, with NULL, the name's number */
+/* Some log lines quote names with spaces or text from the game's files.
+   ONLY selects lines by prefix. Replace the text between FROM and TO
+   with WORDS. NULL selects a numbered map or film label. */
 #define FILM_LINE "film: "
 #define FILM_END ".bik: "
 #define MAP_END ".map"
@@ -820,9 +821,11 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 	return !is_needed(line + start, *size);
 }
 
-/* where a rule's name stands in a line, SIZE letters from START on, and where
-   the line goes on behind it: 0 when the rule has nothing to do there */
-static int rule_finds(const struct rule *rule, const port_wide *line, size_t length, size_t *start, size_t *size, size_t *rest)
+/* On a match, *start and *size select the name, and *rest says where to
+   resume copying the line. This skips the file extension too. Return 0
+   if the rule makes no replacement. */
+static int rule_finds(const struct rule *rule, const port_wide *line, size_t length,
+	size_t *start, size_t *size, size_t *rest)
 {
 	size_t end;
 	if (!begins_words(line, length, 0, rule->only))
@@ -1077,7 +1080,8 @@ static void clean_line(struct wide_text *out, const port_wide *line, size_t leng
 	size_t at = 0;
 	while (at < length)
 	{
-		/* where a word begins, and where a thing with plain letters may */
+		/* first marks a word boundary for names. start also allows a path
+		   or identifier immediately after a non-ASCII character. */
 		const int first = !at || !is_letter(line[at - 1]), start = !at || !is_plain_letter(line[at - 1]);
 		size_t next = start ? clean_path_at(out, line, length, at) : at;
 		if (next == at)
@@ -1158,7 +1162,10 @@ static void add_lines(struct wide_text *out, const char *bytes, size_t size)
 #define FIRST_PART (96 * 1024)
 #define LAST_PART (384 * 1024)
 
-/* a file's bytes, both parts of them, whole lines; NULL when it is not there */
+/* Return the first and last parts in one buffer for the caller to free.
+   *first, *last and *left_out count bytes. *age is in minutes.
+   A short file goes entirely in the first part. Return NULL if the file
+   cannot be opened, its status read or the buffer allocated. */
 static char *file_parts(const char *path, size_t *first, size_t *last, size_t *left_out, long *age)
 {
 	struct stat status;

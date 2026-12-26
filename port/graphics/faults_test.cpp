@@ -1,5 +1,6 @@
-/* port/graphics/faults_test.cpp: places in the drawing where a rule is easily broken and hardly seen, a part for
-   each. The program's one word names the part; test.py runs the parts side by side, most on the drawing backend too.
+/* port/graphics/faults_test.cpp: tests of drawing rules whose effects are hard to see in a game.
+   The command-line argument selects one test. test.py runs all of them on the software path
+   and all but room, wrap and half on Vulkan too.
 
    filter   a filter of 3 weighs four texels where a texture is magnified
    kill     alpha kill leaves a pixel whose texel has an alpha of 0
@@ -16,8 +17,7 @@
    bias     the depth bias brings a decal before the wall it lies on
    nowhere  a texture coordinate that is no number is a place off the texture
    busy     textures and targets written again behind queued draws
-   tint     the rectangle that tints a whole view, placed by five constants
-            from register 81 on
+   tint     four of the five vectors sent from register 81 place the tint over the whole view
    strips   a strip of quads is its quads, however its corners are given
 
    Each check prints a line of test.h's; a line "note ..." has the counts. */
@@ -125,7 +125,8 @@ static void filter_part(void)
 	static DWORD pictures[4][WIDTH * HEIGHT];
 	D3DTexture *t = texture_of(16);
 	long point = 0, linear = 0, control = 0;
-	/* a picture by each filter: 1 the nearest texel, 2 four weighed, 3 several reads along a slant */
+	/* Magnify the same checkerboard with point (1), linear (2) and anisotropic (3) filtering.
+	   At this magnification 3 should give the same picture as 2. */
 	fill(t, 16, board_texel);
 	for (int filter = 1; filter <= 3; filter++)
 	{
@@ -344,10 +345,12 @@ static void sliver_part(void)
 			clear_all(0x00000000);
 			for (int k = 0; k < 24; k++)
 			{
-				/* a sliver in a cell of its own: long, a few 256ths of a pixel to half a pixel wide. Two corners, and
-				   the third beside the line between them */
-				float ax = 100.0f * (k % 6) + 10.0f + (next() % 1024) / 1024.0f, ay = 110.0f * (k / 6) + 8.0f + (next() % 1024) / 1024.0f;
-				float bx = ax + 80.0f, by = ay + (next() % 90), t = (next() % 1000) / 1000.0f, wide = (1 + next() % 512) / 1024.0f;
+				/* Give each triangle its own cell. Pick a point along AB and offset it
+				   by 1/1024 to 1/2 pixel in each axis to make the third corner. */
+				float ax = 100.0f * (k % 6) + 10.0f + (next() % 1024) / 1024.0f,
+					ay = 110.0f * (k / 6) + 8.0f + (next() % 1024) / 1024.0f;
+				float bx = ax + 80.0f, by = ay + (next() % 90),
+					t = (next() % 1000) / 1000.0f, wide = (1 + next() % 512) / 1024.0f;
 				float const xs[3] = { ax, bx, ax + (bx - ax) * t - wide }, ys[3] = { ay, by, ay + (by - ay) * t + wide };
 				D3DDevice_Begin(D3DPT_TRIANGLELIST);
 				for (int i = 0; i < 3; i++)
@@ -394,7 +397,7 @@ static void zcut_part(void)
 	depth_states(1, D3DCMP_ALWAYS, 1, 1);
 	for (int behind = 0; behind < 2; behind++)
 	{
-		int wrong = 0, drawn = 0;
+		int wrong = 0, expected_visible = 0;
 		seed = 88172645u;
 		for (int n = 0; n < 120; n++)
 		{
@@ -424,7 +427,9 @@ static void zcut_part(void)
 			}
 			D3DDevice_End();
 			read_back();
-			/* the inverse of the corners' matrix: a pixel's place times it are its weights */
+			/* Each column of m holds (x*w, y*w, w) for one corner. Multiply its inverse v
+			   by (px, py, 1) to get the three weights. They must all be nonnegative
+			   and their weighted sum of z*w must lie between 0 and 1. */
 			det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
 				m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
 			for (int i = 0; i < 3; i++)
@@ -449,7 +454,7 @@ static void zcut_part(void)
 					missing += in && !got;
 					extra += !in && got;
 				}
-			drawn += exact > 0;
+			expected_visible += exact > 0;
 			if (missing > 1000 || extra > 1000)
 			{
 				if (wrong++ < 4)
@@ -457,9 +462,10 @@ static void zcut_part(void)
 						extra);
 			}
 		}
-		printf("note %s: %d of 120 wrong, %d with pixels\n", behind ? "a corner behind the eye" : "before the eye", wrong, drawn);
+		printf("note %s: %d of 120 wrong, %d with pixels\n",
+			behind ? "a corner behind the eye" : "before the eye", wrong, expected_visible);
 		TEST_CHECK("zcut", behind ? "each triangle with a corner behind the eye draws the pixels it covers (within 1,000)" :
-			"each triangle before the eye draws the pixels it covers (within 1,000)", wrong == 0 && drawn > 60);
+			"each triangle before the eye draws the pixels it covers (within 1,000)", wrong == 0 && expected_visible > 60);
 	}
 }
 
@@ -581,7 +587,8 @@ static DWORD summed(DWORD flags, DWORD abcd)
 
 static void sum_part(void)
 {
-	/* A the constant (a half), B the sum: V1 (0, inverted by 0x40: 1) + R0 (1) */
+	/* A is the constant (a half). B is V1 + R0. Flag 0x40 inverts V1 from 0 to 1,
+	   so the sum is 2. Adding flag 0x80 clamps it to 1 before multiplication. */
 	DWORD open = summed(0x40, 0x010e0000), held = summed(0xc0, 0x010e0000), alone = summed(0x40, 0x0000000e);
 	/* the constant times the sum's inverse: 0 either way */
 	DWORD inverse = summed(0x40, 0x012e0000);
@@ -600,9 +607,10 @@ static DWORD dark_texel(int x, int y)
 	return 0xff000000u | (x * 1000 + y);
 }
 
-/* a square of two triangles. The number of these bits is the coordinate of
-   the corners named (a bit each), 0.5 that of the others; the corners' ws
-   are 1, or (apart) each its own */
+/* Draw a square. Each set bit in corners selects a corner whose first three
+   texture coordinates take the float encoded by bits. The others get 0.5.
+   The fourth coordinate is 1 except at selected corners with a nonfinite value.
+   With apart set, each corner has a different position w. Otherwise all have w = 1. */
 static void square_with(DWORD bits, int corners, int apart)
 {
 	static float const at[4][2] = { { 100, 100 }, { 300, 100 }, { 300, 300 }, { 100, 300 } };
@@ -655,10 +663,10 @@ static void nowhere_part(void)
 		long flat = nowhere_apart(kinds[k].bits, 15, 0, D3DTADDRESS_BORDER, 0x204060);
 		long deep = nowhere_apart(kinds[k].bits, 15, 1, D3DTADDRESS_BORDER, 0x204060);
 		long clamp = nowhere_apart(kinds[k].bits, 15, 1, D3DTADDRESS_CLAMP, 0);
-		long one = k ? nowhere_apart(kinds[k].bits, 1 | 4, 1, D3DTADDRESS_BORDER, 0x204060) : 0;
+		long two_corners = k ? nowhere_apart(kinds[k].bits, 1 | 4, 1, D3DTADDRESS_BORDER, 0x204060) : 0;
 		printf("note %s: pixels not left as they were: %ld at one w, %ld at three, %ld with two corners of four; "
-			"clamped, not the first texel's: %ld\n", kinds[k].name, flat, deep, one, clamp);
-		TEST_CHECK("nowhere", kinds[k].name, flat == 0 && deep == 0 && one == 0 && clamp == 0);
+			"clamped, not the first texel's: %ld\n", kinds[k].name, flat, deep, two_corners, clamp);
+		TEST_CHECK("nowhere", kinds[k].name, flat == 0 && deep == 0 && two_corners == 0 && clamp == 0);
 	}
 	D3DDevice_SetRenderState(D3DRS_ALPHABLENDENABLE, 0);
 	D3DDevice_SetTexture(0, NULL);
@@ -888,12 +896,10 @@ static void bias_part(void)
 
 /* ---- tint ---- */
 
-/* how screen_flash_draw tints a view (a hit, a flash): it draws a rectangle
-   counted in pixels, and the vertex program turns its corners into places of
-   the view by four vectors, constants 81 to 84 (177 to 180 as the program
-   counts them). The game sends five from 81 on, anew for each view: a device
-   that took their number for one of floats, or 81 for another place, would
-   keep the last view's */
+/* screen_flash_draw sends five vectors starting at register 81 for each view.
+   This vertex program uses the first four (slots 177 to 180) to transform
+   the rectangle's corners from pixels to view coordinates. Changing the view
+   size exposes a wrong starting register or a count taken in floats. */
 static void use_tint_program(void)
 {
 	static DWORD own[1 + 4 * 6];

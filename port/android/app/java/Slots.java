@@ -2,8 +2,8 @@ package io.github.kirklandsig.halo2port;
 
 import java.util.Arrays;
 
-// A new pad takes the touch player's place first. Otherwise prefer
-// its former place, even if Android gave it a new device ID.
+// Assign controllers to four player slots. A new connection takes slot zero
+// from touch first, then prefers a free slot with the same device descriptor.
 final class Slots {
     private final int[] ids = new int[4];
     private final String[] last = new String[4];

@@ -1,6 +1,5 @@
-/* port/graphics/host/vulkan_watch_commands.c: passes, barriers, clears and copies as a command buffer records them,
-   and the state such a buffer keeps. Each command is looked at before it goes on to the host's own loader; one that
-   names something that is gone does not go on, as the host's driver would read memory it has given back. */
+/* port/graphics/host/vulkan_watch_commands.c: the watch checks passes, barriers, clears and copies as the
+   backend records them. It stops commands that would send the host driver a handle to a destroyed object. */
 
 #include "vulkan_watch.h"
 
@@ -24,8 +23,8 @@ enum { BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT };
 struct bound_state bound;
 struct object *compute_pipeline, *compute_set;
 
-/* an object goes: the command buffer's state no longer names it (a draw
-   after it finds its pipeline never set) */
+/* Clear references to a destroyed pipeline, pass or framebuffer.
+   The next draw must bind a pipeline if it lost its binding here. */
 void state_forget(struct object *o)
 {
 	if (bound.pipeline == o)
@@ -41,8 +40,8 @@ void state_forget(struct object *o)
 		framebuffer_now = NULL;
 }
 
-/* whether a stretch of pixels, or of bytes, lies within so many. (A length that came out below nothing is a huge
-   one here, and does not) */
+/* Check that the pixel or byte range fits without overflowing the sum.
+   A negative length passed as unsigned appears as a large positive length. */
 static int pixels_within(int32_t from, uint32_t length, uint32_t all)
 {
 	return from >= 0 && (uint64_t)from + length <= all;
@@ -87,6 +86,8 @@ EXPORT VkResult vkCreateRenderPass(VkDevice d, const VkRenderPassCreateInfo *i, 
 		check_accesses(deps[k].srcStageMask, deps[k].srcAccessMask, "a pass's order with what is before");
 		check_accesses(deps[k].dstStageMask, deps[k].dstAccessMask, "a pass's order with what is after");
 	}
+
+	/* Save the attachment layouts and external dependencies for the start and end of the pass. */
 	o = object_make(PASS, *p);
 	o->attachment_count = (int)i->attachmentCount;
 	for (k = 0; k < i->attachmentCount && k < ATTACHMENTS; k++)
@@ -185,7 +186,7 @@ EXPORT void vkDestroyFramebuffer(VkDevice d, VkFramebuffer f, const void *a)
 	real_vkDestroyFramebuffer(d, f, a);
 }
 
-/* the image a view shows; NULL when either is gone */
+/* Mark the view as used and return its original image, or NULL if either is gone. */
 struct object *image_of_view(uint64_t view)
 {
 	struct object *v = object_find(VIEW, view);
@@ -203,7 +204,7 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 	int gone = 0;
 	ENTER_BUFFER(vkCmdPipelineBarrier);
 	check_outside_pass("a barrier");
-	/* what it names is there and made for it, and its stages make the accesses it names */
+	/* Check the access masks against the stages, then check the resources and image layouts. */
 	for (k = 0; k < mn; k++)
 	{
 		check_accesses(src, m[k].srcAccessMask, "a barrier's source");
@@ -254,7 +255,9 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 		LEAVE;
 		return;
 	}
-	/* its order for everything used before it, but for the images it names */
+
+	/* Apply the execution order and memory barriers to earlier accesses.
+	   Images with their own barriers are handled separately below. */
 	for (k = 0; k < bn; k++)
 		object_use(object_find(BUFFER, b[k].buffer));
 	for (o = objects_followed; o; o = o->next_followed)
@@ -273,7 +276,8 @@ EXPORT void vkCmdPipelineBarrier(VkCommandBuffer c, VkFlags src, VkFlags dst, Vk
 			if (o->kind == BUFFER && b[k].buffer == o->handle)
 				access_order(o, src, b[k].src, dst, b[k].dst, 1);
 	}
-	/* and for those, each with its own accesses and change of layout */
+
+	/* Apply each image's access masks and any change of layout. */
 	for (k = 0; k < in; k++)
 	{
 		o = object_find(IMAGE, ip[k].image);
@@ -346,6 +350,8 @@ EXPORT void vkCmdBeginRenderPass(VkCommandBuffer c, const VkRenderPassBeginInfo 
 				pass_now->inside[k], "the pass's own layout change at its start");
 		else if (pass_now->has_in)
 			access_order(o, d.srcStageMask, d.srcAccessMask, d.dstStageMask, d.dstAccessMask, 1);
+
+		/* The load belongs to this pass. The next attachment's initial layout change is outside it. */
 		in_pass = 1;
 		if (k == pass_now->colour)
 			access_check(o, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, at->loadOp != VK_ATTACHMENT_LOAD_OP_LOAD ?
@@ -439,7 +445,7 @@ static void check_copy_in_image(struct object *i, VkImageSubresourceLayers const
 		report("a copy past its image's edge (%s)", image_name(i));
 }
 
-/* one region of a copy between a buffer and an image; START and END: the bytes it takes of the buffer */
+/* Check one buffer-image copy region. Return the buffer range [start, end), including gaps between rows and layers. */
 static void check_copy_region(struct object *b, struct object *i, VkBufferImageCopy const *r, uint64_t *start,
 	uint64_t *end)
 {

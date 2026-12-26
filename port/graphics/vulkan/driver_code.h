@@ -50,11 +50,10 @@ static void port_vk_code_open(void)
 	if (!port_code_wanted())
 		return;
 #ifdef __APPLE__
-	/* No cache object on a Mac, and so no driver-code.bin, unless HALO2_PORT_DRIVER_CODE=1. MoltenVK's holds Metal
-	   source alone, no compiled code (Metal keeps that in a cache of its own, with or without the object). It costs
-	   much: one lock of the object is held over a shader's translation and compile, so the threads that make shapes
-	   ahead, and a draw behind them, take turns; and every source read from the file is compiled again, one after
-	   another, as the object is made. Without it each shape is made once, beside the others */
+	/* On a Mac, only HALO2_PORT_DRIVER_CODE=1 enables driver-code.bin.
+	   MoltenVK caches Metal source here. Metal keeps the compiled code separately.
+	   MoltenVK holds the cache lock through translation and compilation and
+	   recompiles saved sources one at a time when it opens the cache. */
 	{
 		char const *v = getenv("HALO2_PORT_DRIVER_CODE");
 		if (!v || v[0] != '1' || v[1])
@@ -74,7 +73,7 @@ static void port_vk_code_open(void)
 	info.pInitialData = bytes;
 	if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
 	{
-		/* (the driver has no use for them, or no memory: from nothing) */
+		/* Retry with an empty cache. If that fails, build pipelines without one. */
 		info.initialDataSize = size = 0;
 		info.pInitialData = NULL;
 		if (vkCreatePipelineCache(port_vk_device, &info, NULL, &port_vk_code) != VK_SUCCESS)
@@ -99,7 +98,7 @@ static void port_vk_code_write(void)
 	VkResult got;
 	if (vkGetPipelineCacheData(port_vk_device, port_vk_code, &size, NULL) != VK_SUCCESS || !size)
 		return;
-	/* (as many as last time: every pipeline since was found there) */
+	/* Use a change in cache size as the signal to write. */
 	if (size == port_vk_code_size)
 		return;
 	port_vk_code_size = size;
@@ -256,10 +255,11 @@ static void port_vk_code_close(void)
 }
 
 #ifdef __APPLE__
-/* MoltenVK holds one lock of the cache object over a shader's whole compile, so the threads that make shapes ahead
-   took turns, and a draw waited behind all of them. Such a thread first makes its pipeline with no object, which
-   runs beside the others and leaves the compiled code in Metal's own cache; the second making, with the object (for
-   the file), then finds it there and holds the lock for a moment only. HALO2_PORT_MAC_WARM=0: without */
+/* With the MoltenVK cache enabled, workers first build each pipeline
+   without it. They can compile in parallel and populate Metal's cache.
+   The second build records the source for the file and can reuse Metal's
+   compiled code while holding the MoltenVK lock.
+   HALO2_PORT_MAC_WARM=0 skips the first build. */
 static __thread int port_vk_code_none;
 static int port_vk_mac_warm(void)
 {

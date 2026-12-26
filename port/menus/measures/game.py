@@ -17,9 +17,8 @@ from runner.source_numbers import source_in_numbers
 STATE_AT, CAMPAIGN, SHARED = 0x8, 1, 2
 # their part in a network game: 4 for a copy that is not the host
 MODE_AT, GUEST = 0xc, 4
-# the engine's globals (s_game_engine_globals): the round's state and number, the tick it began at, its clock in seconds
-# (what is left with a limit, what has gone by without one), each player's score and each team's, and the game's state
-# (1: a round goes on)
+# In s_game_engine_globals, ROUND_STATE is the current state and GOING the requested state (1 means active).
+# ROUND_BEGAN is a tick. CLOCK counts seconds down with a time limit and up without one.
 GLOBALS_SIZE, ROUND_STATE, ROUND_NUMBER, ROUND_BEGAN, CLOCK, GOING = 0xcb0, 0x6c, 0x6e, 0x70, 0xe0, 0xc04
 SCORES, SCORE_SIZE, TEAM_SCORES, TEAM_SCORE_SIZE, WINS, TEAMS_MOST = 0x308, 0x1c, 0x4c8, 0x12, 0xe, 8
 LEFT_FLAG, PLAYER_LOCAL, PLAYER_TEAM, PLAYER_HANDICAP = 2, 0x28, 0xc0, 0xc1
@@ -27,32 +26,31 @@ PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
 UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
 # in the rules: how near a player keeps a vehicle from being replaced
 NEAR_RULES, NEAR_BY = 0x534, 0x28
-# a game's balls and flags: their count; an object, a side and a carrier each
+# Flags, bombs and balls. The count precedes entries of (object, side, carrier unit, carrier player).
 THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 9
 ROUNDS_AT = 0x22a                                         # a weapon's rounds: those left over, and those loaded
-# game_engine_is_team_game: teams are the variant's bit 0x5b, whatever the type; the menus offer it for three of the
-# seven, three always have it set, and the juggernaut's never has
+# game_engine_is_team_game reads bit 0 of the variant's rule flags (setting 0x5b).
+# The menus offer that setting for three game types. TEAM_ENGINES always use teams and LONE_ENGINES never do.
 TEAM_ENGINES, LONE_ENGINES = (1, 8, 9), (7,)
 # the last: the side of a thing nobody owns
 CTF, SLAYER, ODDBALL, KING, JUGGERNAUT, TERRITORIES, ASSAULT, NEUTRAL = 1, 2, 3, 4, 7, 8, 9, 8
-# who carries a flag, a bomb or a ball: the settings of its speed (get_player_speed_multiplier returns 0.75, 1 or 1.25),
-# of its camouflage, of the harm it does (more at 0) and of the harm it takes (player_has_bonus, called by
-# game_engine_damage_scale_between_players and game_engine_update_player_camouflage)
+# Carrier setting numbers by game type, in order of speed, camouflage, damage dealt and damage taken.
+# Speed multiplies by 0.75, 1 or 1.25. A damage setting of 0 increases the damage dealt.
 CARRIERS = {CTF: (0x37, 0x6b, 0x38, 0x6a), ASSAULT: (0x40, 0x6e, 0x41, 0x6d), ODDBALL: (0x2d, 0x64, 0x2c, 0x66)}
-# a type's own part of the engine's globals begins at +0xfc: the hill that is on and the ticks until the next one; the
-# juggernauts, a bit a player; the territories' two waits in ticks and what 0x4a gives
-# (c_territories_game_engine::initialize_for_map)
+# Game types share the space at +0xfc. King stores the active hill and ticks until it moves.
+# Juggernaut uses one bit per player. Territories stores neutralization and capture times in ticks,
+# followed by the territory count (setting 0x4a).
 OWN_AT, HILL_AT, TERRITORIES_AT = 0xfc, 0x1a0, 0x110
 # the hill that is on (s_hill_polygon): its middle and how far it reaches; and a player's ticks inside it (0: outside)
 HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
-# a side's flag (s_slot_table): the seconds until it goes home by itself (-1: it does not lie about), and whether it is
-# away
+# In s_slot_table, FLAG_SECONDS counts down to a flag's return or a bomb's detonation (-1 for an idle timer).
+# FLAG_AWAY is the bit in FLAG_STATE that says the item is away from home.
 FLAG_SECONDS, FLAG_STATE, FLAG_AWAY = 0x114, 0x170, 1
 # more of the same table: a base's two goals (markers of the scenario, -1 for none), each goal's radius and how far it
 # reaches down and up; a bomb's charge in ticks (-1: none) and what is known of it: planted, armed; and the side each
 # base belongs to
 GOALS_AT, GOAL_BOUNDS, BOUNDS_APART, BASES, CHARGE_AT, PLANTED, ARMED = (0x14, 0x26), 0x3c, 0x6c, 9, 0x1a0, 2, 8
-# what who stands in the hill has (c_hill_game_engine::player_has_bonus): camouflage, more harm done and less taken
+# Bonuses for players in the hill (c_hill_game_engine::player_has_bonus).
 HILL_HIDES, HILL_HARMS, HILL_RESISTS = 0x65, 0x29, 0x2a
 JUGGERNAUT_HARMS, JUGGERNAUT_RESISTS = 0x45, 0x6c         # and a juggernaut (c_juggernaut_engine::player_has_bonus)
 WEAPONS_LISTED, WEAPON_PLACE, POWER_PLACE, GRENADE_PLACE = 0x68, 0, 8, 9     # the rules' list; the kinds of place
@@ -117,7 +115,7 @@ def read_game(mem, address):
 
 
 def has_teams(variant, engine):
-    """Whether a game of ENGINE with these settings (settings.variant_values) has teams."""
+    """Whether ENGINE uses teams with the settings returned by variant_values."""
     return engine in TEAM_ENGINES or engine not in LONE_ENGINES and bool(variant.get(0x5b))
 
 
@@ -187,7 +185,7 @@ class Level:
         return read_places(self.probe, kinds)
 
     def harmed(self, unit):
-        """Whether a unit's life or shield (each 1 when whole, and more with overshields) is below what it was."""
+        """Whether the unit's body vitality is below 0.99. Returns False if the unit cannot be read."""
         raw = read_block(self.mem, self.object(unit), UNIT_LIFE + 8)
         return raw is not None and struct.unpack_from("<f", raw, UNIT_LIFE)[0] < 0.99
 
@@ -197,7 +195,7 @@ class Level:
         return struct.unpack_from("<3f", raw, UNIT_PLACE) if raw else None
 
     def rounds(self, unit):
-        """The rounds of the weapons a unit carries: [those left over, those loaded]."""
+        """Return (reserve rounds, loaded rounds) summed over all weapons the unit carries."""
         raw = read_block(self.mem, self.object(unit), UNIT_WEAPONS + 16) or bytes(UNIT_WEAPONS) + b"\xff" * 16
         weapons = [self.object(w) for w in struct.unpack_from("<4i", raw, UNIT_WEAPONS) if w != -1]
         each = [struct.unpack("<2h", read_block(self.mem, w and w + ROUNDS_AT, 4) or bytes(4)) for w in weapons]

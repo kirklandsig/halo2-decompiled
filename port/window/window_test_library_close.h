@@ -1,8 +1,8 @@
-/* port/window/window_test_library_close.h: a part of window_test_library.c, a
-   script that is followed, the player's close in a level, a shared game and the
-   menus, and a PC that sleeps. */
+/* port/window/window_test_library_close.h: part of window_test_library.c.
+   Check how the window follows a growing key script, handles close
+   requests in different game states and resumes after simulated sleep. */
 
-/* ---- a script that is followed, and the close ---- */
+/* ---- Append text to a running key script ---- */
 
 static void add_line(const char *name, const char *text)
 {
@@ -14,7 +14,8 @@ static void add_line(const char *name, const char *text)
 	}
 }
 
-/* frames and reads for so many seconds; how many reads had A held */
+/* Present 60 frames per simulated second and read the gamepad after
+   each frame. Return the number of reads with A fully pressed. */
 static int play_on(double seconds)
 {
 	int i, held = 0;
@@ -27,6 +28,8 @@ static int play_on(double seconds)
 	return held;
 }
 
+/* Start with an incomplete second line. The script must wait for its
+   newline and keep accepting new steps even after an hour of play. */
 static void part_follow(void)
 {
 	const char *name = file_of("+0 tap space\n+0 ta");
@@ -43,7 +46,8 @@ static void part_follow(void)
 	add_line(name, "+0 press space 3r\n+0 jump\n+6r tap enter\n");
 	check("follow", "lines written an hour later are made at once, one that cannot be read said by its number",
 		play_on(1) == 4 && said("line 4 left out") == 1);
-	/* more steps than there are places */
+	/* Append 2200 taps in batches of 200. Let each batch finish so the
+	   script can reuse its 2048 step slots (window_script.c). */
 	for (i = 0; i < 2200; i++)
 		strcpy(lines + i * 13, "+0 tap space\n");
 	for (i = 0; i < 2200; i += 200)
@@ -62,9 +66,9 @@ static void part_follow(void)
 	unlink(name);
 }
 
-/* the game's own words, which the window's part reads and sets: what is
-   played (1 a campaign level, 2 a split screen game, 3 the menus) and the
-   main loop's request to leave it */
+/* Stand in for the game globals used by window_room.c. play() writes
+   the game state at offset 8 (1 campaign, 2 multiplayer, 3 menus).
+   The window sets QUIT at offset 0x49 to ask the game to leave a level. */
 static unsigned char options[0x200];
 unsigned char *volatile test_options __asm__("?g_current_game@@3PAUs_current_game@@A") = options;
 unsigned char test_requests[0x54] __asm__("?main_globals@@3Us_main_globals@@A");
@@ -75,8 +79,8 @@ static void play(int state)
 	memcpy(options + 8, &state, sizeof(state));
 }
 
-/* the title bar's cross, as the library tells it: the window's, and at once
-   the program's */
+/* One click on the title bar's close button queues both a window close
+   and a program quit event. Together they count as one close request. */
 static void part_close_level(void)
 {
 	struct port_window_status status;
@@ -89,7 +93,8 @@ static void part_close_level(void)
 	check("close", "the cross in a campaign level: the window stays, and the game is asked to leave the level, which "
 		"saves it", QUIT == 1 && !interrupts && status.state == PORT_WINDOW_OPEN);
 	play_on(3);
-	check("close", "the title says what is going on, not the frame rate", strstr(library.title, "saving your campaign") != NULL);
+	check("close", "the title says what is going on, not the frame rate",
+		strstr(library.title, "saving your campaign") != NULL);
 	play(3);
 	play_on(4);
 	check("close", "the menus stand while the save is written", !interrupts);
@@ -112,8 +117,8 @@ static void part_close_twice(void)
 
 static void part_close_elsewhere(void)
 {
-	/* the menus, a split screen game, and the time before any of them; each
-	   in a program of its own would say no more: a close happens once */
+	/* In the menus the game can close immediately. The split screen
+	   and opening cases run in separate processes. */
 	play(3);
 	play_on(1);
 	push_cross();
@@ -130,8 +135,8 @@ static void part_close_shared(void)
 	check("close", "in a split screen game too: there is nothing to save", interrupts == 1 && !QUIT);
 }
 
-/* a level being loaded: no frame for seconds, only the answers the game's
-   long waits give */
+/* Simulate a pause in frame presentation during loading. After 100 ms,
+   port_window_answer() must handle the close without another frame. */
 static void part_close_loading(void)
 {
 	play(3);
@@ -151,7 +156,9 @@ static void part_close_opening(void)
 	check("close", "at the first frames the cross ends the program", interrupts == 1);
 }
 
-/* ---- a PC that sleeps ---- */
+/* Advance the clock by eight hours between frames to simulate sleep.
+   Check input and the frame rate on resume, then repeat while leaving
+   a level and while saving. Sleep must not exhaust either timeout. */
 
 static void part_sleep(void)
 {

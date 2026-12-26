@@ -6,19 +6,18 @@ import struct
 # ---- the first player's controls, as player_control_build_action reads and writes them: the unit, the actions asked for, the view, ...
 CONTROL, CONTROL_FIRST = "g_player_control_globals", 0x14
 CROUCH, JUMP, STRIKE = 1 << 0, 1 << 1, 1 << 4           # three of the actions
-OFFER, TARGET = 0x6c, 0x70                              # what E held would do and with which thing, by the game's own search
-USE, FREE_SEAT, TURN_OVER = 3, 5, 8                     # use a switch; get into a seat that nobody sits in; set a vehicle on its wheels
+OFFER, TARGET = 0x6c, 0x70                              # action offered for holding E and its target object
+USE, FREE_SEAT, TURN_OVER = 3, 5, 8                     # use a switch, take an empty seat, right a vehicle
 SCORES = "g_game_engine_local_state"                    # how far the list of scores is open, a byte a player
 
 # ---- the game's things: a table of 12 bytes each, the kind at +3 and the record's address at +8
 OBJECTS, POOL_COUNT, POOL_DATA = "g_object_headers", 0x38, 0x44
 WEAPON, VEHICLE, SWITCH = 2, 1, 8                       # three of the kinds
-PARENT, PLACE, ROOF, SPEED = 0x14, 0x64, 0x7c, 0x88     # in every thing's record: what carries it, where it is, its upper side, its speed
+PARENT, PLACE, ROOF, SPEED = 0x14, 0x64, 0x7c, 0x88     # carrier, position, up vector and velocity
 FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # in a body's
 LIGHT = 1 << 29                                         # (the flag of a body whose light is on)
-ROUNDS, SPENT = 0x22a, 0x184                            # in a weapon's: its rounds, carried and then loaded; the part of the charge that is
-                                                        # gone in one that has no rounds (0 in one that has)
-PUT_DOWN_BY, BARREL_WORKS = 0x14c, 0x1a5                # the body that let the weapon go last; what its barrel does, 0 when it rests
+ROUNDS, SPENT = 0x22a, 0x184                            # reserve and loaded rounds, then charge spent at SPENT
+PUT_DOWN_BY, BARREL_WORKS = 0x14c, 0x1a5                # last body to drop the weapon, barrel state (0 when idle)
 TURNS_GROUP = 0x13c                                     # in a switch's: the group of things it turns
 GROUPS, GROUP_SIZE = "g_device_groups", 12              # all of those groups: a number, its marks and where it stands
 
@@ -32,7 +31,8 @@ NAMES = (CONTROL, SCORES, OBJECTS, GROUPS, DEFINITIONS)     # (each must be in t
 
 
 class Reading:
-    """The first player's records at one moment; none of it where the player has no body."""
+    """A snapshot of the first player. Check there before using the control, body or vehicle fields.
+    The tick, screen, row and score display are read even when the player has no body."""
 
     def __init__(self, game):
         m = game.memory
@@ -56,7 +56,7 @@ class Reading:
         self.actions, = struct.unpack_from("<I", control, 4)
         self.across, self.up = (math.degrees(a) for a in struct.unpack_from("<2f", control, 0x10))
         self.kind, self.zoom = struct.unpack_from("<2h", control, 0x2c)
-        self.offer, self.seat = struct.unpack_from("<2h", control, OFFER)       # (the second is a seat's number where a seat is offered)
+        self.offer, self.seat = struct.unpack_from("<2h", control, OFFER)       # seat number for a seat offer
         self.target, = struct.unpack_from("<i", control, TARGET)
 
     def read_body(self, m, body):
@@ -78,7 +78,8 @@ class Reading:
         self.gun_works = bool(gun and m.word(gun + BARREL_WORKS, "<B"))
 
     def loaded(self, hand):
-        """The rounds in the weapon of a hand, or what is left of its charge; none with an empty hand."""
+        """Return loaded rounds minus charge spent, or None for an empty hand or unreadable weapon.
+        For a charge weapon the value is negative and falls as the weapon fires."""
         slot = self.right if hand == "right" else self.left
         return round(self.rounds[slot][1] - self.rounds[slot][2], 3) if slot >= 0 and self.rounds[slot] else None
 
@@ -102,10 +103,11 @@ def switched(memory, address):
 
 
 def definition(memory, record):
-    """The address of a thing's kind's own record, from the beginning of the thing's."""
+    """Read the definition index from the first two bytes of the object record and return its tag's address."""
     return memory.word(memory.word(memory.at(DEFINITIONS)) + 16 * struct.unpack_from("<H", record, 0)[0] + 8)
 
 
 def rounds(memory, address):
+    """Return (reserve rounds, loaded rounds, charge spent), or None if the round counts are unreadable."""
     raw = memory.bytes(address + ROUNDS, 4) if address else None
     return struct.unpack("<2h", raw) + (memory.word(address + SPENT, "<f") or 0.0,) if raw else None

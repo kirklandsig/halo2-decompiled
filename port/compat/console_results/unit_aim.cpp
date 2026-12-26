@@ -9,9 +9,9 @@
 
 static void port_test(void)
 {
-	/* the aim, the direction wanted and the speed of turning; the aim and the
-	   speed a thirtieth of a second later, with a limit of 3 and an
-	   acceleration of 20 */
+	/* Each row starts with the current aim, desired aim and angular velocity.
+	   The expected aim and angular velocity follow, after 1/30 second at a maximum speed
+	   of 3 and acceleration of 20. */
 	static struct { unsigned long given[9], after[6]; } const turns[] =
 	{
 		{ { 0xbf33eeaf, 0xbf3560ed, 0x3d818702, 0xbf42f72b, 0xbf239901, 0xbddc94e0, 0xbc86b280, 0x3e460970, 0x3ec4d020 },

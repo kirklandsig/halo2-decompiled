@@ -1,8 +1,8 @@
-/* port/graphics/twosided_test.cpp: a triangle whose two sides have a colour each
-   (D3DRS_TWOSIDEDLIGHTING). Every case draws two triangles, one of each turn, with a front colour
-   and a back colour, and reads a pixel inside each. With the state off both have the front colour;
-   with it on the back has the back colour: for a list, a strip, a fan, a quad and a list through
-   indices, for both values of the front face, with the cull on, and with a corner behind the eye.
+/* port/graphics/twosided_test.cpp: check which colour each side of a triangle shows
+   (D3DRS_TWOSIDEDLIGHTING). Draw each shape clockwise on the left and counter-clockwise
+   on the right. With the state off both show the front colour. With it on each side shows
+   its own colour. Try both front faces for every shape, including a triangle with a corner
+   behind the eye. Check culling separately on indexed triangles.
 
    The game turns the state on for one kind of draw, the small plants (placement_draw_models),
    whose vertex program writes a colour for each side of a leaf: output 3 the front's, output 7 the
@@ -32,14 +32,19 @@ enum shape { LIST, STRIP, FAN, QUAD, BEHIND, INDEXED, SHAPES };
 static char const *const shape_names[SHAPES] = { "a list", "a strip", "a fan", "a quad", "a corner behind the eye",
 	"a list through indices" };
 
-/* the same triangle eight times over from a stream, as the game draws a
-   plant: the places from the stream, the two colours the same for every
-   vertex (frames_test.cpp's stream_quad) */
+/* Draw eight copies of one indexed triangle. The stream supplies positions.
+   Registers 9 and 10 supply the same front and back colours for every vertex.
+   Each winding uses a separate block of 24 vertices. */
 static void indexed_drawn(float left, bool turned)
 {
 	static float (*places)[4];
 	static D3DResource header;
-	static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
+	static struct
+	{
+		long stream, offset, format;
+		unsigned char flags[2];
+		short unused;
+	} table[16];
 	static DWORD streams[1][3];
 	WORD indices[24];
 	float const x[3] = { left + 40, left + 240, left + 240 }, y[3] = { 100, 100, 300 };
@@ -94,7 +99,8 @@ static void shape_drawn(int kind, float left, bool turned)
 		/* turned over: left and right changed */
 		float const at = turned ? 2 * left + 280 - x[c] : x[c];
 		if (kind == BEHIND && i == 2)
-			/* behind the eye: the edges to it go on away from its window place, up here, so past the bottom */
+			/* With negative w the visible edges extend away from this projected
+			   corner. Put it above the top edge so the triangle extends down. */
 			vertex(at, y[0] - 200.0f, -1.0f);
 		else
 			vertex(at, y[c], 1.0f);
@@ -112,8 +118,8 @@ static DWORD pixel(D3DSurface *surface, int x, int y)
 	return value;
 }
 
-/* a pixel inside each of the two triangles against the colour it must have,
-   whatever its alpha */
+/* Compare RGB at the left (clockwise) and right (counter-clockwise) sample points.
+   A culled side must still have the clear colour. */
 static void check(char const *what, D3DSurface *back, DWORD clockwise, DWORD other)
 {
 	DWORD const left = pixel(back, 200, 130) | 0xff000000, right = pixel(back, 400, 130) | 0xff000000;
@@ -197,7 +203,7 @@ int main()
 				check(what, back, clockwise, other);
 				case_ended(back);
 			}
-	/* the cull drops by the turn, whatever the state: what is left has its own side's colour */
+	/* Keep two-sided lighting on and the clockwise face in front. Cull each winding in turn. */
 	for (int cull = 0x900; cull <= 0x901; cull++)
 	{
 		back = case_begun(depth, cull, 0x900, 1);

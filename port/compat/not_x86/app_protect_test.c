@@ -1,4 +1,5 @@
-/* Protect a movie in 4 KB blocks. Its neighbours on 16 KB pages must stay writable. */
+/* A 32 KB read-only range starts 4 KB into a 16 KB page.
+   The callback must report all three pages, while neighbouring bytes stay writable. */
 #include <assert.h>
 #include <stdio.h>
 #include <sys/mman.h>

@@ -1,8 +1,7 @@
-"""port/winplay/player/goals.py: the way file against the level as it is: which of its ways are for this level, where they
-begin, what it holds back or calls too early, and the goals that the level's story leads through.
+"""Match a way file to the current level and decide which goals the player can pursue.
 
-A way file (way_files.py) has its places in the player's start frame, so a level's ways hold wherever the harness finds the
-level in the world."""
+The file gives positions relative to the player's starting position and facing. This lets the same ways
+work wherever the level lies in the world. See way_files.py for the file format."""
 
 import math
 import os
@@ -114,9 +113,9 @@ class Goals:
         return [round(x, 2) for x in (world_to_frame(self.frame, point) if self.frame is not None else point)]
 
     def note_frame(self, second, r):
-        """The run's own read of the player's start: the first two reads in a row that agree, for a level's first ones can
-        still have the view its default way. It is the frame when the file gives none, and else is compared with it. True
-        once it is read."""
+        """Return True once two successive reads agree on horizontal position and facing.
+        The first view may still face the default direction. Use the settled read as the start frame
+        unless the file supplies one, in which case report the difference."""
         if self.frame_read is not None:
             return True
         centre, turned = list(r["unit centre"]), angles(r["direction"])[1]
@@ -160,9 +159,9 @@ class Goals:
         return [middle[0], middle[1], at["box"]["position"][2] + PLAN_OVER_FLOOR]
 
     def answer_plans(self, second):
-        """Ways asked for from outside: a file PLAN_ASK in the run's folder, a line "FROM TO" for each. What the planner
-        answers is a line each of PLAN_TOLD, in the start frame, ready for a way file: a level is planned so before a unit
-        has walked it."""
+        """Submit each "FROM TO" request in PLAN_ASK and collect any answers that are ready.
+        Append answers and rejected requests to PLAN_TOLD. Both files are in the run's folder.
+        Answer coordinates use the player's start frame so they can go straight into a way file."""
         if self.plan_ask is None or self.planner is None or self.frame is None or self.unit_at is None:
             return
         told = self.take_asked() if os.path.exists(self.plan_ask) else []
@@ -201,9 +200,9 @@ class Goals:
     # ---- the goals: the volumes the level's story leads through
 
     def goals(self):
-        """The way file's "goals" lines, in order, each a list of volumes any one of which will do; [] when it has none. A
-        level's scripts can ask for many volumes at a time that are never on the way: with goals only their waits are gone
-        for, by their order and not by the distance."""
+        """Return the goal groups in file order, or [] if none apply.
+        Each group lists alternative volume numbers or contains one structure goal ("sN" or "sN/V").
+        The group order takes priority over distance."""
         return self.ways["goals"] if self.ways and not self.ways_off else []
 
     def tell_goals(self, second):
@@ -232,8 +231,8 @@ class Goals:
         return None
 
     def goals_stood_in(self, at, tests, r):
-        """The rank of the last goal done, AT (None: none) or later: a goal whose box holds the unit is done too when no
-        script asks for it any more while one asks for a later goal."""
+        """Advance from rank AT past consecutive goals the unit stands in if no eligible wait asks for
+        them and a later goal has a wait. AT may be None. Return -1 if no goal counts as done."""
         at, goals = -1 if at is None else at, self.goals()
         asked = set(w[1] for w in self.goal_waits(tests) if self.waiting(w))
         u = r.get("unit centre") if r else None
@@ -248,24 +247,26 @@ class Goals:
         return at
 
     def goal_waits(self, waits):
-        """Those of WAITS that are for a goal; all of them in a level without goals. A goal of a "once" line is over with its
-        own pass or with that of a later one, and one of an "over" line once the script globals tell so: a run from a save
-        made after it has not seen it pass."""
+        """Keep waits for unfinished volume goals, or all WAITS if the file lists no goals.
+        A "once" volume is done when it or a later goal passes. An "over" rule uses script globals
+        to recognise a goal completed before the run began from a save."""
         goals, waits = self.goals(), list(waits or [])
         if not goals:
             return waits
         passed, once = [v for _, v in self.passed], self.ways["once"]
-        far = max([k for k, group in enumerate(goals) if any(v in group for v in passed)] or [-1])
-        done = [v for k, group in enumerate(goals[:far + 1]) for v in group if v in once and (k < far or v in passed)]
+        last_passed = max([k for k, group in enumerate(goals) if any(v in group for v in passed)] or [-1])
+        done = [v for k, group in enumerate(goals[:last_passed + 1]) for v in group
+                if v in once and (k < last_passed or v in passed)]
         done += [v for v, rule in self.ways["overs"].items()
                  if v in [w[1] for w in waits] and self.globals_read(rule["tests"])[0]]
         return [w for w in waits if w[1] not in done and any(w[1] in group for group in goals)]
 
     def goal_change(self, threads):
-        """The next structure among the goals ("sN"), as a wait for the row of the level's table that leads there: (rank,
-        script, volume, row); None when the level is there or past it. A level that goes back to a structure it has left
-        names the volume ("sN/V"): that change is gone for in its turn, straight after the goal before it, or with the unit
-        by the file's way to V, and not once a later goal is done."""
+        """Return (rank, script, volume, row) for the next structure change, or None.
+        For "sN", take a step toward a higher structure index without passing N.
+        For "sN/V", require the change to N through V. This can lead back to an earlier structure.
+        Try it when its turn comes or the unit is near V's way, unless a later goal has passed.
+        The script number is -1 if no thread tests the structure index."""
         now_at = self.structure_now()
         if now_at is None:
             return None
@@ -373,9 +374,8 @@ class Goals:
 
     @staticmethod
     def linked_way(vol, ways):
-        """The way file's places to volume VOL with the ways that lead to its first place before it, so that a unit set back
-        to an earlier place of the level walks the whole way: (places in the start frame, [VOL, then each way linked before
-        it])."""
+        """Join the ways that lead into the way to VOL. Return (places, volume numbers).
+        Places are in walking order in the start frame. Volume numbers run backwards, starting with VOL."""
         places, linked = list(ways["ways"][vol]), [vol]
         while True:
             before = next((v for v, q in sorted(ways["ways"].items()) if v not in linked and q and
@@ -394,7 +394,8 @@ class Goals:
         return near if near <= WAY_JOIN else None
 
     def way_through(self, vol, through, u):
-        """Whether the way to volume VOL, from its place nearest the unit at U on, still leads by the way to volume THROUGH."""
+        """On the linked way to VOL, is the point nearest U at a suitable height still on or before
+        the way to THROUGH?"""
         if not self.ways or self.ways_off or self.frame is None or vol not in self.ways["ways"]:
             return False
         places, linked = self.linked_way(vol, self.ways)

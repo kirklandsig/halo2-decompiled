@@ -47,8 +47,8 @@ def load():
 
 
 def quietest(before, after, count, free, nodes=()):
-    """The COUNT processors of FREE least at work between two looks, all of one memory of NODES where one has as many;
-    the memory whose choice is the quietest is taken."""
+    """Choose COUNT processors from FREE with the least total busy time between BEFORE and AFTER.
+    Keep them on one memory node if any node has enough eligible processors."""
     def busy(c):
         return after.get(c, (0, 0))[0] - before.get(c, (0, 0))[0]
     groups = [sorted((c for c in node if c in free), key=lambda c: (busy(c), c)) for node in nodes]
@@ -59,8 +59,8 @@ def quietest(before, after, count, free, nodes=()):
 
 
 def hold(folder, count, free, choose):
-    """(CHOOSE's processors for COUNT of FREE, the open files that keep them from the next run): two runs that begin in
-    the same second would find the same ones quiet. Where the others leave too few, all of FREE are to choose from."""
+    """Return (chosen processors, open lock files by processor). Keep the files open for the duration of the run.
+    Pass CHOOSE the processors we can lock, or all of FREE if we can lock fewer than COUNT."""
     os.makedirs(folder, exist_ok=True)
     held = {}
     for c in free:
@@ -81,12 +81,14 @@ def hold_quietest(count, seconds):
     before = processor_times()
     time.sleep(seconds)
     after, nodes = processor_times(), memory_nodes()
-    return hold(os.path.join(OUT, "processors"), count, allowed(), lambda free: quietest(before, after, count, free, nodes))
+    return hold(os.path.join(OUT, "processors"), count, allowed(),
+                lambda free: quietest(before, after, count, free, nodes))
 
 
 def own_processors(free, count, number, nodes=()):
-    """The processors of run NUMBER of several at once: COUNT of FREE, the last ones first, each run's its own and
-    beside one memory of NODES where they fit."""
+    """Return the set of COUNT processors for run NUMBER, starting with run zero.
+    Take disjoint sets from the end of each node's list, last node first.
+    Use the whole FREE list if no node can hold one set."""
     groups = [[c for c in node if c in free] for node in nodes]
     if not groups or max(len(g) for g in groups) < count:
         groups = [list(free)]

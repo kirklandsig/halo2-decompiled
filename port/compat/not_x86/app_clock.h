@@ -1,9 +1,11 @@
-/* The game's wall and elapsed clocks omit the pause. Absolute waits
-   still have to use the system's clock. */
+/* Pause the game at a frame boundary. Freeze its wall and elapsed
+   clocks until it resumes, and translate its absolute deadlines
+   back to system time for the host's wait functions. */
 #include "../../runtime/host_paths.h"
 extern void sound_lock_and_mix(void), sound_unlock(void);
 static unsigned outputs_in_progress;
 
+/* File timestamps use the host's wall clock, which keeps running during a pause. */
 struct timespec port_wall_time(void)
 {
 	struct timespec now;
@@ -39,6 +41,8 @@ time_t port_app_time(time_t *out)
 	return now.tv_sec;
 }
 
+/* Convert an absolute game deadline to host time by adding the duration
+   of completed pauses. Relative waits need no conversion. */
 static struct timespec host_deadline(const struct timespec *when)
 {
 	pthread_mutex_lock(&session->lock);
@@ -53,7 +57,8 @@ int port_app_pthread_mutex_clocklock(pthread_mutex_t *lock, clockid_t clock, con
 	return pthread_mutex_clocklock(lock, clock, &end);
 }
 
-int port_app_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *lock, clockid_t clock, const struct timespec *until)
+int port_app_pthread_cond_clockwait(pthread_cond_t *cond, pthread_mutex_t *lock,
+                                    clockid_t clock, const struct timespec *until)
 {
 	struct timespec end = host_deadline(until);
 	return pthread_cond_clockwait(cond, lock, clock, &end);
@@ -66,6 +71,8 @@ static void wait_for_resume(void)
 		pthread_cond_wait(&session->changed, &session->lock);
 }
 
+/* Wait out a pause unless the host requests a stop. Leave the calling
+   thread if the game is finishing. */
 void port_app_wait(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -84,6 +91,8 @@ int port_app_clock_nanosleep(clockid_t clock, int flags, const struct timespec *
 	return error;
 }
 
+/* Sound and voice writers bracket each device write with begin and end.
+   A pause blocks new writes and waits for the current ones to finish. */
 void port_app_output_begin(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -100,8 +109,9 @@ void port_app_output_end(void)
 	pthread_mutex_unlock(&session->lock);
 }
 
-/* A save may span several files. Wait for a quiet interval, with
-   a limit on how long the host waits for the pause. */
+/* A save may span several files. Allow a quiet interval after the last
+   write before pausing, up to save_wait_ms in all. A negative result
+   from port_host_saves_rest means there has been no save. */
 enum { save_wait_ms = 3000, save_quiet_ms = 250, save_poll_ns = 5000000 };
 static void wait_for_saves(void)
 {
@@ -138,12 +148,16 @@ void port_app_frame(void)
 		session->paused_wall_time = (uint64_t)wall.tv_sec * 1000000000 + wall.tv_nsec;
 		session->pause_start = port_monotonic_ns();
 		sound_unlock();
+
+		/* pause_start blocks new writes. Tell the host when the last active write ends. */
 		while (outputs_in_progress)
 			pthread_cond_wait(&session->changed, &session->lock);
 		session->progress.state = PORT_PAUSED;
 		pthread_cond_broadcast(&session->changed);
 		while (session->pause && !session->stop)
 			pthread_cond_wait(&session->changed, &session->lock);
+
+		/* Charge both game clocks for the same elapsed pause before waking workers. */
 		session->paused_duration += port_monotonic_ns() - session->pause_start;
 		session->pause_start = 0;
 		session->progress.state = PORT_RUNNING;

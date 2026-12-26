@@ -1,5 +1,6 @@
-/* The one call that music_windows.c finds in the system's decoder and the two
-   objects behind it, for test.py (music_test_decoder.h). */
+/* Stand in for Windows' WMA decoder in the music tests. Export
+   DllGetClassObject and supply the factory and decoder that music_windows.c
+   expects. music_test_decoder.h describes the samples generated here. */
 #include "music_test_decoder.h"
 #include <dlfcn.h>
 /* The Windows side: a class object, then the decoder, each a pointer to a
@@ -8,7 +9,13 @@ struct object { void *const *calls; long holders; };
 struct media_type { unsigned char major[16], minor[16]; int even, others; unsigned long sample; unsigned char shape[16];
                     void *owner; unsigned long bytes; unsigned char *format; };
 struct place { struct object *bytes; unsigned long state; long long at, lasts; };
-struct decoder { struct object object; int channels, block, given, half; long held, ready; };
+/* Each accepted block makes the previous one ready for output.
+   HELD and READY are block numbers, with -1 for an empty slot. */
+struct decoder {
+    struct object object;
+    int channels, block, given, half;
+    long held, ready;
+};
 typedef long(__stdcall *contents_call)(void *, unsigned char **, unsigned long *);
 typedef long(__stdcall *length_call)(void *, unsigned long);
 typedef unsigned long(__stdcall *hold_call)(void *);
@@ -23,7 +30,8 @@ static unsigned long __stdcall let_go(struct object *o)
     return 0;
 }
 
-static long __stdcall input_type(struct decoder *d, unsigned long stream, const struct media_type *t, unsigned long flags)
+static long __stdcall input_type(struct decoder *d, unsigned long stream,
+                                 const struct media_type *t, unsigned long flags)
 {
     const unsigned char *f = t->format;
     if (getenv("MUSIC_STAND_IN_REFUSE") || stream || flags || sound_le16(t->minor) != 0x161 || sound_le16(f) != 0x161 ||
@@ -36,12 +44,16 @@ static long __stdcall input_type(struct decoder *d, unsigned long stream, const 
     return 0;
 }
 
-static long __stdcall output_type(struct decoder *d, unsigned long stream, const struct media_type *t, unsigned long flags)
+static long __stdcall output_type(struct decoder *d, unsigned long stream,
+                                  const struct media_type *t, unsigned long flags)
 {
     const unsigned char *f = t->format;
     int step = 2 * d->channels;
-    return stream || flags || !d->given || sound_le16(t->minor) != 1 || sound_le16(f) != 1 || (int)sound_le16(f + 2) != d->channels ||
-           (int)sound_le16(f + 12) != step || sound_le32(f + 8) != sound_le32(f + 4) * (unsigned)step ? (long)0x80040205 : 0;
+    return stream || flags || !d->given ||
+           sound_le16(t->minor) != 1 || sound_le16(f) != 1 ||
+           (int)sound_le16(f + 2) != d->channels || (int)sound_le16(f + 12) != step ||
+           sound_le32(f + 8) != sound_le32(f + 4) * (unsigned)step
+               ? (long)0x80040205 : 0;
 }
 
 static long __stdcall ending(struct decoder *d, unsigned long stream)
@@ -79,6 +91,8 @@ static long __stdcall output(struct decoder *d, unsigned long flags, unsigned lo
     if (flags || count != 1)
         return (long)0x80070057;
     *state = 0;
+    /* Slot 4 writes the capacity through a pointer. Slot 3 below takes
+       the number of bytes written by value (music_windows.c, bytes_calls). */
     ((length_call)place->bytes->calls[4])(place->bytes, (unsigned long)&room);
     ((contents_call)place->bytes->calls[5])(place->bytes, &data, NULL);
     if (d->ready < 0 || room < pairs * 2 * (unsigned long)d->channels) {
@@ -137,7 +151,9 @@ long __stdcall stand_in_class(const unsigned char *of, const unsigned char *kind
 {
     if (getenv("MUSIC_TEST_OTHER_THREAD") && !thread_ready())
         return -1;
-    struct decoder *factory = calloc(1, sizeof(*factory)); /* as large, so let_go reads its own bytes */
+    /* The factory shares let_go with the decoder. Allocate the full
+       record so let_go can read given, which stays zero for a factory. */
+    struct decoder *factory = calloc(1, sizeof(*factory));
     *out = NULL;
     if (!factory || sound_le32(of) != 0x2eeb4adf || sound_le32(kind) != 1)
         return (long)0x80040111;

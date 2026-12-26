@@ -1,7 +1,6 @@
-// port/compat/console_results/fallen_body_at_rest.cpp: a fallen biped becomes a ragdoll once it lies on the ground and is
-// slow (src/biped_lunge_and_ragdoll.cpp). Both are counts of ticks, and the console's build asks of each as of a bool,
-// whether it is 0. A compiler that takes their lowest bits for the answer, or joins the two counts bit by bit, lets the
-// body lie as it fell for some ticks more.
+// Check when a fallen biped on static ground can become a ragdoll. With the settled timer at zero,
+// the grounded and slow tick counts must both be nonzero. Testing only their low bits or taking
+// their bitwise AND can delay the change.
 // @only -O2: without optimisation clang takes the lowest bit.
 
 #include "../../../src/biped_lunge_and_ragdoll.cpp"

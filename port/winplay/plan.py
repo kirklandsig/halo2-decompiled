@@ -1,43 +1,45 @@
 #!/usr/bin/env python3
-"""port/winplay/plan.py: plans ways through a going run's level, for run.py's --plan-ways.
+"""Plan routes and check lines of sight in the running game for run.py's --plan-ways.
 
     python3 port/winplay/plan.py SOURCE                             (started by the harness)
     python3 port/winplay/plan.py --check WAYFILE --data FOLDER      (no game: planning/way_check.py)
 
-A process of its own beside the harness, so that a plan never holds the run's loop up. It reads the loaded structure's
-collision mesh from the run's memory with the Mesh and Ways classes of SOURCE (port/online's menu_fight.py; they take only a
-process's memory and the image's symbols), and answers one line of JSON for each line it is given. The memory is a file the
-harness has opened for reading and hands down: the host may let only a process's parent open it, and the harness is the
-run's. Nothing is written to it, and nothing read from it is kept in a file.
+The planner runs in a separate process so the harness can keep polling the game.
+It uses Mesh and Ways from SOURCE (port/online/menu_fight.py) to plan over the loaded collision mesh.
+The harness opens the game's memory read-only and passes the file descriptor to the planner.
+The host may allow only the game's parent to open it. The planner saves no memory contents to disk.
 
-The first line in: {"file" (the memory's open file number), "moved" (the image's base less the one it was linked for),
-"symbols" {name: address}}. Then requests:
+The first JSON line supplies "file" (the descriptor), "moved" (loaded base minus linked base)
+and "symbols" (a map from names to linked addresses). This line gets no reply.
+Each subsequent request gets one JSON line in reply.
 
     {"id", "from" [x, y, z], "to" [x, y, z]}    a place, or
     {"id", "from" [x, y, z], "box" {the volume's position, forward, up, extents}}   inside a trigger volume
     and with either, as wanted:
-    "blocked" [[x, y, z], ...]          places the player was held at
-    "avoid" [[x, y, radius], ...]       places to keep off
-    "via" [[x, y, z], ...]              a way known to lead there: when none is found all the way, one to the furthest of its
-                                        places that can be come to is (its number from 0 is "via" in the answer)
-    "near" true                         the place may have no floor (an enemy in the air): the way to the place nearest to it
+    "blocked" [[x, y, z], ...]          increase the cost of steps near places that held up the player
+    "avoid" [[x, y, radius], ...]       increase the cost of steps inside these circles
+    "via" [[x, y, z], ...]              if the route falls short, try to join this saved route at its
+                                        last reachable point. The reply gives its zero-based index in "via".
+    "near" true                         allow a partial route when there is no floor at the target
     "margins" [m, ...]                  in place of planning/search.py's MARGINS
 
-The answer: {"id", "way" [[x, y, z, how], ...] or null, "whole": whether the way gets there (else it ends at the place
-nearest to it that can be reached), "left": how far from there it ends, "length", "seconds", "surfaces": how many were laid
-out, "why"}. HOW is walk, drop or jump: how the leg to that place is made. Every point is the centre of the player's unit, in
-the world.
+The reply repeats "id". "way" is null or a list of [x, y, z, how] points after the start.
+Each point gives the unit's centre in world coordinates and how to reach it (walk, drop or jump).
+"whole" means the route reaches a goal or joins the saved route. The caller supplies the rest after a join.
+"left" is the horizontal distance to the target or box centre, set to zero on a join.
+"length" is the horizontal distance along the route before shortening it.
+"seconds", "surfaces" and "why" give the planning time, number of surfaces laid out and reason for any shortfall.
 
 A third request asks what can be seen from a place:
 
     {"id", "eye" [x, y, z], "at" [[x, y, z], ...]}
 
-Its answer is {"id", "sees" [true or false, ...]}: whether the straight line to each passes no surface of the mesh. A door or
-a machine is no part of it.
+The reply gives "id" and one boolean in "sees" per target, in order. A clear line of sight gives true.
+If the level mesh is unavailable, "sees" is null and "why" gives the reason.
 
-Every request may have "on" [an object's address, the address of the level's table of definitions], or a list of such pairs:
-that object's own collision surfaces count too, each where the object's nodes have it at that moment, for a sight line and
-for a way over it."""
+The level mesh excludes doors and other machines. Any request can add object surfaces with
+"on" [object address, definition table address] or a list of such pairs.
+The planner uses the object's node positions for both routes and sight lines."""
 
 import json
 import os

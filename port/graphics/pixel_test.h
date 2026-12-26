@@ -137,6 +137,7 @@ static bool drawn_as_expected(char const *what)
 	return same;
 }
 
+/* Read from the last copy in g_read without asking the device for a new one. */
 static DWORD read_pixel(long x, long y)
 {
 	return ((DWORD const *)g_read)[y * g_width + x];
@@ -240,8 +241,8 @@ static void set_text_registers(float scale_u, float scale_v)
 	D3DDevice_SetVertexShaderConstant(86, constants, 6);
 }
 
-/* interface_quad_draw_corners: one glyph's quad, a fan of four corners going round clockwise on the screen
-   (text_draw_glyph_quad's order) */
+/* Draw a glyph at (x, y) from texture coordinates (u, v). The four-corner fan
+   follows text_draw_glyph_quad's clockwise order unless the caller reverses it. */
 static void glyph(float x, float y, float width, float height, float u, float v, DWORD color, bool clockwise = true)
 {
 	float xs[4] = { x, x + width, x + width, x };

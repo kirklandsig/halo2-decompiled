@@ -1,3 +1,5 @@
+/* Test Android sound output against the simulated AAudio devices in audio_test.c.
+   Check recovery after a disconnect, playback delay and six-channel fallback. */
 #include "../../sound/output.h"
 #include <assert.h>
 #include <stdatomic.h>
@@ -25,7 +27,8 @@ static void headset(void)
 		sound_output_write(frames, 480);
 		usleep(10000);
 	}
-	/* the headset's 12,000 frames, by a mean that is still on its way there, and a write or two in the queue */
+	/* Allow for the moving average to approach the headset's 12,000-frame
+	   delay and for a write or two still in the queue. */
 	unsigned behind = sound_output_behind();
 	assert(behind > 11500 && behind < 13500 && closed == 1);
 	sound_output_close();
@@ -33,8 +36,8 @@ static void headset(void)
 	puts("PASS automatic AAudio, short write, disconnect, failed reopen, a headset that starts late, recovery and close");
 }
 
-/* The centre contributes 181 to both sides of a folded pair. The
-   front channels tell the two frames apart after a short write. */
+/* Mixing the centre sample of 256 into stereo adds 181 to each side.
+   The front samples distinguish the two frames after a short write. */
 static void six_channels(void)
 {
 	closed = 0;

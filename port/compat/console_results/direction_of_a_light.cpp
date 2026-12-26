@@ -4,8 +4,12 @@
 #include "check.h"
 #include "directions.h"
 
-/* the file's start-up reads these */
+/* The renderer's octree initializer reads both radii at startup. */
 extern real const g_placement_default_leaf_radius = 1.0f, g_placement_default_search_radius = 1.0f;
-static void port_direct(vector3f *out, real const *given) { direction_from_angle_pair((s_angle_pair const *)given, out); }
+
+static void port_direct(vector3f *out, real const *given)
+{
+	direction_from_angle_pair((s_angle_pair const *)given, out);
+}
 
 static void port_test(void) { port_check_directions(port_direct); }

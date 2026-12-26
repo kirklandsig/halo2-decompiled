@@ -1,14 +1,11 @@
 /* port/runtime/save_search.c: the game's search for saved games.
 
-   Each save's find data is made at the first call, then handed out in the
-   order of their folders' names (byte by byte). The host's own order of a
-   folder's entries is not the same on every host (a Linux file system's,
-   Wine's), and the game lists a drive's profiles in the order the search
-   gives them (saved_game_compare_file_indices sorts them by that place), so
-   one drive would list its profiles in one order on Linux and in another on
-   Windows. A new save's folder gets the first free number (save_folders.c),
-   so this is the order the saves were made in, except that a number a delete
-   freed is taken by the next save made. */
+   The first call collects all results and sorts them by folder name, byte
+   by byte. The game lists profiles in search order (saved_game_compare_file_indices),
+   so relying on the host's directory order would change the menu across systems.
+
+   New saves get the lowest free folder number (save_folders.c). A new save
+   can therefore take a deleted save's place in the list. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -33,7 +30,7 @@ struct port_save_search
 	size_t count, next;
 };
 
-/* the longest root a search takes ("u:\" is three characters) */
+/* Maximum root size including the terminating zero. "u:\" takes four bytes. */
 #define PORT_SAVE_ROOT_SIZE 16
 
 static void port_save_search_close(void *object)
@@ -52,8 +49,8 @@ static int port_save_fill(void *find, const char *root, XGAME_FIND_DATA *data)
 	if (name[0] == '.' || !(data->wfd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
 		return 0;
 	snprintf(folder, sizeof(folder), "%s/%s", port_find_folder(find), name);
-	/* (the name first: a file put in its place makes the folder's time new,
-	   and a half made save would look like one being made just now) */
+	/* Check the name before recovery. Moving a file into place updates the
+	   folder's timestamp and could make an abandoned save look active. */
 	if (port_save_name(folder, data->szSaveGameName, PORT_SAVE_NAME_LENGTH) <= 0)
 		return 0;
 	if (port_save_folder_named(name))
@@ -66,8 +63,9 @@ static int port_save_order(const void *a, const void *b)
 	return strcmp(((const XGAME_FIND_DATA *)a)->wfd.cFileName, ((const XGAME_FIND_DATA *)b)->wfd.cFileName);
 }
 
-/* every save of the root (the folder search's pattern), in the search,
-   sorted: 1, 0 when there is none, -1 when out of memory */
+/* Collect and sort the saves matching pattern under root. Return 1 for
+   a nonempty list, 0 for no results or a failed search open, and -1 if
+   the result array cannot grow. */
 static int port_save_list(struct port_save_search *search, const char *root, const char *pattern)
 {
 	XGAME_FIND_DATA entry;
@@ -151,8 +149,8 @@ BOOL WINAPI port_XFindNextSaveGame(HANDLE handle, XGAME_FIND_DATA *data)
 	BOOL more;
 	if (!search)
 		return FALSE;
-	/* each field is written again for the next save; at the end the data
-	   is left as it was */
+	/* Claim one result at a time, even when callers share a handle.
+	   Leave data untouched when there are no more results. */
 	index = __atomic_load_n(&search->next, __ATOMIC_RELAXED);
 	while (index < search->count && !__atomic_compare_exchange_n(&search->next, &index, index + 1,
 		0, __ATOMIC_RELAXED, __ATOMIC_RELAXED))

@@ -1,7 +1,6 @@
-"""Other graphics cards than this computer's: the backend behind a stand-in for the host's Vulkan loader that plays the
-least card the specification allows and the usual makers' cards, the lighter way of shading, a real driver without its
-card, the loader's checking layer, the rules the stand-in holds, and what a player is told when the drawing cannot
-start."""
+"""Test the Vulkan backend on simulated cards and a real driver without its card.
+Check the choice of shading, the loader's validation messages and what the player sees when Vulkan cannot start.
+Also test the rules enforced by the stand-in for the Vulkan loader."""
 
 import concurrent.futures
 import os
@@ -15,9 +14,9 @@ from graphics_tools import (
     GRAPHICS, LINK, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WINDOW, build_test, build_watch, run,
     run_built, symbols)
 
-# the backend under the graphics loader's checking layer (run_layer_test), which comes for 64-bit programs alone: some
-# of the tests above built for 64 bits, where the console's 32-bit words keep their size and the memory the tests ask
-# for stays below 4 GB, so that the game's 32-bit addresses hold. (name, test, its words, the run's settings)
+# The checking layer needs 64-bit programs. Build the tests in LAYER_RUNS with 32-bit console words
+# and keep their memory below 4 GB so that the game's addresses still fit.
+# Each run gives its name, source file, command-line arguments and settings.
 LAYER_START = "host/layer_start.c"
 LAYER_TARGET = ["--target=x86_64-linux-gnu", "-O1", "-g", "-w", "-fno-pic"]
 LAYER_CC = ["clang", "-std=c99"] + LAYER_TARGET
@@ -66,16 +65,17 @@ MADE_CARDS = {"green": {"WATCH_CARD": "green"}, "red": {"WATCH_CARD": "red"}, "b
               "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"}}
 MADE_TESTS = ("draw_test.cpp", "pixel_test.cpp", "twosided_test.cpp", "water_test.cpp")
 MADE_BLENDS = ("pixel_test.cpp", "10")       # the frame of every blend: a card with no ordered read blends by itself
-MADE_DEVICE = "watch"                        # each of them is called "watch" and its colour
-# (the driver behind these compiles when it first draws, which counts as the card's silence: they may be silent as long
-# as the processor's own may. And that driver divides exactly, which no card promises: they divide by the reciprocal)
-# (Exactly the same pictures are the exact way's: LIGHT_RUNS has the lighter one)
-MADE_CARD = {"HALO2_PORT_VULKAN_WAIT": "120", "HALO2_PORT_VULKAN_DIVISION": "reciprocal", "HALO2_PORT_VULKAN_LIGHT": "0"}
-# the lighter way of shading (README.md): the tests that draw plain scenes of every kind, whose pixels then lie a few
-# steps beside the exact ones (pixel_test.h's LIGHT_STEPS), asked for by the setting on the software driver and on
-# the made-up phones; and by which cards it is taken unasked
+MADE_DEVICE = "watch"                        # prefix of every simulated card's name
+# Allow the software driver time to compile at the first draw. Simulate division by reciprocal
+# and keep exact shading on for the picture comparisons.
+MADE_CARD = {"HALO2_PORT_VULKAN_WAIT": "120", "HALO2_PORT_VULKAN_DIVISION": "reciprocal",
+             "HALO2_PORT_VULKAN_LIGHT": "0"}
+
+# LIGHT_RUNS requests lighter shading on the software driver and three simulated phones.
+# pixel_test.h gives the allowed differences. LIGHT_CHOICES checks which devices use it by default.
 LIGHT_TESTS = ("pixel_test.cpp", "draw_test.cpp", "twosided_test.cpp", "frame_test.cpp")
-LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"}, "mali": {"WATCH_CARD": "mali"}}
+LIGHT_RUNS = {"asked": {}, "power": {"WATCH_CARD": "power"}, "adreno": {"WATCH_CARD": "adreno"},
+              "mali": {"WATCH_CARD": "mali"}}
 SMALL_CHIP = {"WATCH_CARD": "adreno", "WATCH_LANES": "8"}
 LIGHT_CHOICES = (("a phone's small chip, no 64-bit integers and 8 pixels at once", SMALL_CHIP, True),
                  ("the same with the setting at 0", dict(SMALL_CHIP, HALO2_PORT_VULKAN_LIGHT="0"), False),
@@ -124,9 +124,9 @@ TOLD_RUNS = (
     ("two cards and the first cannot be opened", {"WATCH_CARDS": "integrated,discrete", "WATCH_BROKEN": "discrete"},
      ("taken: watch discrete", "watch discrete cannot be used", "the next graphics card is tried",
       "Vulkan backend on (watch integrated)"), 1))
-# the rules of the interface's specification that the stand-in holds, each broken once by host/rules_test.c: the
-# rule's name, the card the stand-in plays for it, and what the stand-in must report (None: nothing at all; a
-# number: what the call in question must give back, a card's refusal)
+# Each entry gives a case in host/rules_test.c, the card's settings and the expected result.
+# A string must occur in a report. None means no reports. An integer is the call's return value.
+# Two entries for the same case and card can check both the report and the return value.
 RULES_TEST = "host/rules_test.c"
 RULES = (
     [("clean", card, None) for card in ({}, {"WATCH_CARD": "green"}, {"WATCH_CARD": "red"}, {"WATCH_CARD": "blue"},
@@ -215,8 +215,9 @@ RULES = (
 
 
 def run_cardless_test(objs, log, report):
-    """CARDLESS_TESTS on a real card's driver that is open without its card, as each of its generations; returns 0 when the
-    driver makes every shape, takes every call and the program ends by itself, or when there is no such driver here"""
+    """Run each test without drawing, once per card generation supported by CARDLESS_DRIVER.
+    Return 0 if every test finishes, the driver builds at least the listed number of pipelines
+    and the watch reports nothing. Also return 0 if no driver opens this way."""
     pattern, setting, cards = CARDLESS_DRIVER
     file = next((found for place in CARDLESS_FOLDERS for found in sorted(pathlib.Path(place).glob(pattern))), None)
     folder = build_watch("cardless", log, report)
@@ -302,9 +303,10 @@ def run_least_test(objs, log, report):
         if test == "pixel_test.cpp" and card != "headless" and LEAST_TOLD[card] not in lines:
             wrong.append("%s, %s: not the queue or the counts this card has" % (test, card))
         pictures[test, card] = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
-        # (a card with no ordered read of the target blends by itself, in steps of its own: pixel_test.cpp holds that
-        # frame to the software path's within them, with the check)
-        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != LEAST_BLENDS] for c in (card, "headless")]
+        # Skip the blend frame in the checksum comparison. Hardware blending can round differently.
+        # With graphics checking on, draw_blends allows up to four steps per channel in that case.
+        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != LEAST_BLENDS]
+                for c in (card, "headless")]
         if both[0] != both[1]:
             wrong.append("%s, %s: not the headless device's pictures" % (test, card))
     if not all(pictures[test, "headless"] for test in LEAST_TESTS if test != "twosided_test.cpp"):
@@ -316,8 +318,8 @@ def run_least_test(objs, log, report):
 
 
 def build_layer_tests(log):
-    """the device and the tests of LAYER_RUNS built for 64 bits, under OUT/layer; returns {test: program}, or None with
-    what did not build"""
+    """Build the device and LAYER_RUNS tests for 64 bits under OUT/layer.
+    Return ({test: executable}, "") on success or (None, reason) on failure."""
     folder = OUT / "layer"
     platform, objdir = folder / "platform", folder / "obj"
     for made in (platform, objdir):
@@ -380,8 +382,8 @@ def build_layer_tests(log):
 
 
 def run_layer_test(objs, log, report):
-    """the backend's drawing under the graphics loader's checking layer, in 64-bit programs of this folder's tests
-    (LAYER_RUNS): returns 0 when the layer reports nothing, or is not on this computer, and the tests pass"""
+    """Run the 64-bit tests under the Vulkan checking layer. Return 0 if they pass without reports.
+    Skip with 0 if the compiler cannot build the probe or the layer misses a deliberately invalid call."""
     probe = OUT / "layer-probe"
     if run(LAYER_CC + ["-x", "c", "-", "-o", str(probe)], log, input="#include <stdio.h>\nint main(void) { return 0; }\n").returncode:
         report.append("the checking layer: NOT RUN: this computer builds no 64-bit programs")
@@ -470,9 +472,10 @@ def run_made_test(objs, log, report):
         if result["status"] != 0 or not result["done"] or not checks:
             wrong.append("%s, %s: ended with %s after %d checks" % (test, card, result["status"], len(checks)))
         pictures[test, card] = [line for line in lines if re.match(r"(frame|water|picture) \d+ .*[0-9a-f]{8}$", line)]
-        # (a card with no ordered read of the target blends by itself, in steps of its own: pixel_test.cpp holds that
-        # frame to the software path's within them, with the check)
-        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != MADE_BLENDS] for c in (card, "headless")]
+        # Skip the blend frame in the checksum comparison. Hardware blending can round differently.
+        # With graphics checking on, draw_blends allows up to four steps per channel in that case.
+        both = [[line for line in pictures[test, c] if (test, line.split()[1]) != MADE_BLENDS]
+                for c in (card, "headless")]
         if both[0] != both[1]:
             wrong.append("%s, %s: not the headless device's pictures" % (test, card))
     if not all(pictures[test, "headless"] for test in MADE_TESTS if test != "twosided_test.cpp"):
@@ -592,8 +595,8 @@ def run_told_test(objs, log, report):
 
 
 def run_rules_test(_objs, log, report):
-    """RULES_TEST breaks each of RULES once under the stand-in for the host's loader; returns 0 when the stand-in
-    reports every one of them as the table has it, and nothing where every rule is kept"""
+    """Run each distinct case and card in RULES once. Check all expectations for that run.
+    Return 0 if they hold or Vulkan is unavailable."""
     folder = build_watch("rules", log, report)
     src = GRAPHICS / RULES_TEST
     exe = OUT / src.stem

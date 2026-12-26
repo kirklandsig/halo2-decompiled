@@ -1,4 +1,5 @@
-/* Test the phone report's limits with a simulated device. It has only the smaller shaders and no packed depth. */
+/* Test the drawing requirements with a simulated Vulkan device.
+   Start at the required limits. The device accepts D32FS8 but rejects D24S8. */
 #include <assert.h>
 #include <dlfcn.h>
 #include <stdio.h>
@@ -12,7 +13,12 @@ static int port_vk_instance_11 = 1, port_vk_queue_computes;
 static port_vk_physical_device_properties card;
 static VkFlags memory;
 static const char *failure;
-static int port_vulkan_fail(const char *what) { failure = what; return 0; }
+
+static int port_vulkan_fail(const char *what)
+{
+	failure = what;
+	return 0;
+}
 
 static void vkGetPhysicalDeviceProperties(VkPhysicalDevice gpu, port_vk_physical_device_properties *p)
 {
@@ -40,6 +46,7 @@ static VkResult vkCreateImage(VkDevice device, const VkImageCreateInfo *info, co
 
 #include "../../host/drawing.h"
 
+/* drawing.h looks up this function by name. The test exports it with -rdynamic. */
 VkResult vkGetPhysicalDeviceImageFormatProperties(VkPhysicalDevice gpu, uint32_t format, uint32_t type,
 	uint32_t tiling, VkFlags usage, VkFlags flags, struct image_limits *limits)
 {
@@ -64,6 +71,8 @@ int main(void)
 	assert(port_vk_create_image(NULL, &info, NULL, NULL) == VK_SUCCESS);
 	info.extent.width = 4096;
 	assert(port_vk_create_image(NULL, &info, NULL, NULL) == VK_ERROR_FORMAT_NOT_SUPPORTED);
+
+	/* Lower two limits. The viewport check comes first when both fail. */
 	card.rest.limits.maxPerStageDescriptorInputAttachments = 1;
 	assert(!android_drawing() && strstr(failure, "InputAttachments"));
 	card.rest.limits.maxViewportDimensions[1] = 2048;

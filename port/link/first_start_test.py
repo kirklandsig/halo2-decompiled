@@ -1,27 +1,22 @@
 #!/usr/bin/env python3
 """port/link/first_start_test.py: checks of the program's first start (first_start.c, disc_image.c).
 
-Every disc image and every folder of game files here is made up by this script: small files with the headers the
-program reads and filling behind them. Nothing of the game's own data is used, and no window can be seen: the desktop's
-programs (zenity, kdialog) are scripts of the test's that write down what they were asked. Windows's windows are a
-library of the test's, and in four starts the system's own, on a desktop of Wine's that no display shows.
+This script makes disc images and game folders from small files with the headers the program reads.
+It uses no game data. A small program links first_start.c, disc_image.c and data_folder.c and prints
+the folder from which the game would read its files.
 
-A small program holds the two files with the look at the data (data_folder.c), and says where the game would have
-read its files. The checks:
+The checks cover:
 
-- images: one of the game's part alone, one of a whole disc, one of 7 GB, names in capitals: the files are copied byte
-  by byte, nothing else of the image is, the folder is remembered, and the next start asks nothing and copies nothing;
-- wrong ones, each with a sentence that says what to do: missing, empty, cut short at five places, packed, made
-  smaller, the film part alone, another game's, another build's, no level, a map damaged at its head, in the middle
-  and at its end, and lists of files that lead outside, in a circle or to names no PC takes;
-- damage at random: bytes changed in the lists of files, with the compiler's address checks on. The program ends by
-  itself each time, and writes nothing outside its folder;
-- a copy stopped in the middle: the next one goes on; a full disk, one with too little room, a folder that cannot be
-  written to;
-- asking: a folder, default.xbe, the maps folder, an image, a wrong one and then a right one, none; in the desktop's
-  windows, in a terminal, and with nobody to ask;
-- under Wine, where there is one: the same with Windows's windows, and the saves of an older version found; then the
-  system's own question and its window for a file, read and answered by a small program of the test's.
+- copying just the game files from a disc image and remembering the folder for the next start;
+- refusing incomplete, damaged or unsuitable images and telling the player what to do;
+- changing random bytes in directory tables with the compiler's address checks enabled;
+- resuming an interrupted copy and handling a full disk or a folder that cannot be written to;
+- choosing a copy through a desktop dialog or a terminal, or starting with nobody to ask;
+- reporting damaged maps that the game gives up reading;
+- finding an older version's saves on Windows.
+
+Scripts stand in for zenity and kdialog. Under Wine a test library stands in for the Windows dialogs.
+Four further starts use the system dialogs on a hidden Wine desktop, with player.exe answering them.
 
     python3 port/link/first_start_test.py                  # all, about a minute
     python3 port/link/first_start_test.py --no-wine        # Linux alone
@@ -49,17 +44,19 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 from linker.commands import load_probe  # noqa: E402
 OUT = ROOT / "build" / "port" / "first-start-test"
 SECTOR, MARK = 2048, b"MICROSOFT*XBOX*MEDIA"
-WHOLE_DISC, FAR = 0x18300000, 3200000   # where the game's part begins in an image of all of a disc; sectors, 6.5 GB
+# WHOLE_DISC is the byte offset of the game partition. FAR adds 3,200,000 empty sectors before the files.
+WHOLE_DISC, FAR = 0x18300000, 3200000
 BUILD = b"02.09.27.09809"               # the build of the game these sources are (src/version_compatibility.cpp)
 NO_COPY = 6
 # the titles of the two windows (first_start.c)
 QUESTION, CHOOSER = "Halo 2 (native port)", "Your copy of the game: its disc image, or default.xbe in its folder"
 SAID = "port link: disc image: "
 
-# the rest of the program: the runtime's folder of the saves and its lines for the player, and a game that says
-# where it would read its files. PORT_TEST_ROOM: the free room of every disk; PORT_TEST_FULL: the bytes after which
-# the disk is full; PORT_TEST_KILLED: the bytes after which the program is killed; PORT_TEST_SLOW: a pause for each block;
-# PORT_TEST_HELD: how many times (Windows) the copied saves refuse their name, as while a virus scanner reads one of them
+# Stand-ins for the runtime and the game. main prints the game folder and any settings the test asks for.
+# On Linux, PORT_TEST_ROOM sets the free space in bytes. For writes of at least 1024 bytes,
+# PORT_TEST_FULL and PORT_TEST_KILLED set the byte counts after which writes fail or the process dies.
+# PORT_TEST_SLOW delays each such write by the given number of microseconds.
+# On Windows, PORT_TEST_HELD makes the first N attempts to rename u.part fail with EACCES.
 HOST = """\
 /* generated by port/link/first_start_test.py */
 #ifdef _WIN32
@@ -172,8 +169,8 @@ int main(void)
 	}
 	return 0;
 }
-/* PORT_TEST_ENDS, a status and a line: the program ends before the look at the data, as one does whose places are taken,
-   or that is ended while it copies. With a - for the status it says the line and goes on */
+/* PORT_TEST_ENDS contains a status, a space and a message. Print the message before first_start runs.
+   Exit with that status unless it is "-", in which case startup continues. */
 static void __attribute__((constructor(120))) end_early(void)
 {
 	const char *ends = getenv("PORT_TEST_ENDS");
@@ -406,9 +403,14 @@ def tree_of(entries, change=None):
 
 
 def make_image(path, files, base=0, change=None, film=False, tables=None, last=False, far=0):
-    """writes the image, the folders' tables in front of the files (last: behind them; far: so many sectors in front
-    of the files, a hole in the image's file); change: called with the folder's name, its table and its entries'
-    places. The places of the tables go to tables, {folder: (place, size)}. Returns {file: its place in the image}"""
+    """Write a disc image and return {file: byte offset in the image}.
+
+    The game partition starts at byte base. Directory tables precede the files unless last is true.
+    Leave a gap of far sectors before the first file. Write the film partition marker if film or base is set.
+
+    change(folder, table, offsets) returns the table to use. Entry offsets are relative to that table.
+    If supplied, tables receives {folder: (byte offset in the image, size in bytes)}.
+    """
     folders, sector, sectors = {}, 40, {}
     for name in files:
         parts = name.split("/")
@@ -481,7 +483,10 @@ def build(port, checked=False):
 
 
 class Place:
-    """a folder of one check: the saves' folder, the desktop's programs, and the starts"""
+    """Run one test case in its own folder. image is the test executable.
+    start sets HALO2_PORT_DRIVE_D to setting unless it is None and returns (status, stdout, stderr).
+    copy reads the extracted files. memory reads the folder remembered for the next start.
+    """
 
     def __init__(self, name, image):
         self.base = OUT / "cases" / name
@@ -607,9 +612,11 @@ class WrongImages:
         return path
 
     def image(self, name, words, held=None, base=0, cut=None, change=None, last=False, **bytes_at):
-        """One of the files, or of those of held. cut: the length it is cut to, or a function that tells it from the files'
-        places; bytes_at: {a file: (a place in it, the bytes there)}, "__" for a slash and "_map" for ".map". The others are
-        make_image's."""
+        """Register a bad image and build it from held or the default game files.
+        cut is the new length in bytes or a function of the file offsets returned by make_image.
+        Each bytes_at argument overwrites part of a file with (offset in the file, bytes).
+        For example, maps__a_map names maps/a.map. Pass base, change and last through to make_image.
+        """
         path = self.add(name, words)
         at = make_image(path, self.files if held is None else held, base, change, last=last)
         if cut is not None:
@@ -778,7 +785,8 @@ def check_stopped(check, image):
     # as it writes the last large map: some files are whole then, and one is not
     dead = p.start("ask:%s" % (p.base / "x.iso"), PORT_TEST_KILLED=str(p.killed_at(files)))
     held = p.copy()
-    check("killed in the middle", dead[0] == -signal.SIGKILL and len(held) > 1 and any(n.endswith(".part") for n in held) and p.memory() is None and
+    check("killed in the middle", dead[0] == -signal.SIGKILL and len(held) > 1 and
+          any(n.endswith(".part") for n in held) and p.memory() is None and
           all(files.get(n) == d for n, d in held.items() if not n.endswith(".part")), sorted(held))
     got = p.start()
     check("the next start says that a copy was begun", ended(got, "are files of a copy that was begun earlier"), got)
@@ -936,7 +944,7 @@ GIVEN_UP = [("shared.map", hole, "shared.map is damaged: its contents do not agr
 
 
 def check_given_up(check, name, said):
-    """SAID: what the program said, by file; whole.map is not among the ones it speaks of"""
+    """said(file) returns the END lines for that map. The intact single_player_shared.map should produce none."""
     for file, _, words in GIVEN_UP:
         lines = [line for line in said(file) if words in line]
         check("%s: a map the game gave up, %s" % (name, file), len(lines) == 1 and lines[0].startswith("END|port link: game data: ") and
@@ -1090,7 +1098,7 @@ class WindowsStarts:
                        'echo %%errorlevel%% > "%s.status"' % at, "endlocal"]
 
     def run(self, wine, env, *desktop):
-        """All of them. Wine is waited for, never stopped: every program here ends by itself"""
+        """Run the batch under Wine with a ten-minute timeout for the whole batch."""
         (self.base / "cases.bat").write_bytes(("\r\n".join(self.batch) + "\r\n").encode("ascii"))
         subprocess.run([wine, *desktop, "cmd", "/c", windows_path(self.base / "cases.bat")], cwd=ROOT, env=env, timeout=600,
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

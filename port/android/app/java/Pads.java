@@ -35,6 +35,8 @@ final class Pads implements InputManager.InputDeviceListener {
                 device.supportsSource(InputDevice.SOURCE_JOYSTICK) && device.getMotionRange(AXIS_X) != null;
     }
 
+    // Recheck assigned slots first. Devices can disappear while the
+    // listener is unregistered, and surviving pads keep their slots.
     void listen() {
         playing = true;
         manager.registerInputDeviceListener(this, null);
@@ -56,7 +58,9 @@ final class Pads implements InputManager.InputDeviceListener {
         playing = false;
         manager.unregisterInputDeviceListener(this);
         overlay.enable(false);
-        // A frame can still read the pads before the game acknowledges pause.
+
+        // Clear held controls before the game acknowledges pause.
+        // Reconnecting each physical pad also stops its motors.
         if (slots.touch())
             Bridge.pad(0, new Pad().snapshot());
         for (int i = 0; i < devices.length; i++)
@@ -64,8 +68,8 @@ final class Pads implements InputManager.InputDeviceListener {
                 connect(i, devices[i]);
     }
 
-    // Slot zero stays connected across a change of hands. Either
-    // source starts with a neutral snapshot.
+    // Keep slot zero connected when switching between a pad and touch.
+    // The new source sends a neutral snapshot.
     private void disconnect(int i) {
         if (devices[i] != null) {
             devices[i].getVibrator().cancel();
@@ -125,7 +129,8 @@ final class Pads implements InputManager.InputDeviceListener {
         refresh();
     }
 
-    // Android translates vendor layouts to these logical buttons.
+    // Each entry's index is the bit passed to Pad.key().
+    // Touch uses the same order for its first sixteen controls.
     private static final int[] buttons = {
         KEYCODE_DPAD_UP, KEYCODE_DPAD_DOWN, KEYCODE_DPAD_LEFT, KEYCODE_DPAD_RIGHT,
         KEYCODE_BUTTON_START, KEYCODE_BUTTON_SELECT, KEYCODE_BUTTON_THUMBL, KEYCODE_BUTTON_THUMBR,
@@ -171,9 +176,11 @@ final class Pads implements InputManager.InputDeviceListener {
         InputDevice device = devices[i];
         stick(pad, device, event, 0, AXIS_X);
         stick(pad, device, event, 1, AXIS_Y);
-        boolean z = device.getMotionRange(AXIS_Z) != null && device.getMotionRange(AXIS_RZ) != null;
-        stick(pad, device, event, 2, z ? AXIS_Z : AXIS_RX);
-        stick(pad, device, event, 3, z ? AXIS_RZ : AXIS_RY);
+
+        boolean hasZPair = device.getMotionRange(AXIS_Z) != null && device.getMotionRange(AXIS_RZ) != null;
+        stick(pad, device, event, 2, hasZPair ? AXIS_Z : AXIS_RX);
+        stick(pad, device, event, 3, hasZPair ? AXIS_RZ : AXIS_RY);
+
         pad.trigger(0, Math.max(trigger(device, event, AXIS_LTRIGGER), trigger(device, event, AXIS_BRAKE)));
         pad.trigger(1, Math.max(trigger(device, event, AXIS_RTRIGGER), trigger(device, event, AXIS_GAS)));
         pad.direction(event.getAxisValue(AXIS_HAT_X), event.getAxisValue(AXIS_HAT_Y));

@@ -1,6 +1,6 @@
-/* What the reader (blocks.c), the writer (encode.c) and the checksum (checksum.c)
-   of the game's packed blocks share: the game's calls and results, and the two
-   tables of RFC 1951 that turn a code into a match's length and distance. */
+/* Shared declarations and result codes for the game's zlib routines.
+   The deflate reader (blocks.c) and writer (encode.c) use the RFC 1951
+   tables below to convert between match lengths, distances and their codes. */
 #ifndef PORT_LIBRARY_FORMAT_H
 #define PORT_LIBRARY_FORMAT_H
 
@@ -12,21 +12,26 @@ typedef void *(__stdcall *block_allocate)(void *, long, long);
 typedef void (__stdcall *block_free)(void *, void *);
 typedef dword (__stdcall *block_checksum)(dword, const byte *, dword);
 
-dword __stdcall zlib_output_checksum_update(dword, const byte *, dword) __asm__("?zlib_output_checksum_update@@Y" PORT_CC("G") "KKPBEK@Z");
+dword __stdcall zlib_output_checksum_update(dword, const byte *, dword)
+	__asm__("?zlib_output_checksum_update@@Y" PORT_CC("G") "KKPBEK@Z");
 long __stdcall zlib_pack_buffer(byte *, long *, const byte *, long, long, block_allocate, block_free, void *)
-	__asm__("?zlib_pack_buffer@@Y" PORT_CC("G") "JPAEPAJPBEJJP6" PORT_CC("G") "PAXPAXJJ@ZP6" PORT_CC("G") "X33@Z3@Z");
+	__asm__("?zlib_pack_buffer@@Y" PORT_CC("G") "JPAEPAJPBEJJP6"
+		PORT_CC("G") "PAXPAXJJ@ZP6" PORT_CC("G") "X33@Z3@Z");
 
-/* The results the game knows. After short_buffer a stream can go on with more room or input. */
+/* Result codes shared with the game. A streaming decoder can resume after
+   short_buffer. A whole-buffer call must be repeated with enough input or space. */
 enum {
 	block_ok = 0, stream_end = 1, invalid_stream = -2, invalid_block = -3,
 	no_memory = -4, short_buffer = -5
 };
 
-/* The literal alphabet starts with the 256 byte values. A length
-   symbol and a distance symbol together describe a match. */
+/* Symbols 0 through 255 are literal bytes. Symbol 256 ends the block.
+   A length symbol followed by a distance symbol describes a match.
+   The distance symbols run from 0 through distance_codes - 1. */
 enum { end_symbol = 256, first_length = 257, last_length = 285, distance_codes = 30 };
 
-/* Add the following EXTRA bits to FIRST to get the length or distance. */
+/* first is the smallest value in the range. Read extra bits after the code
+   and add their unsigned value to first to get the length or distance. */
 struct code_range {
 	unsigned short first;
 	byte extra;

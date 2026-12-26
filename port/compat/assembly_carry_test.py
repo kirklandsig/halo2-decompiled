@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""port/compat/assembly_carry_test.py: does a value that one of the game's assembly blocks leaves in a register reach the
-next block?
+"""Check that register values survive between the game's inline assembly blocks.
 
-Some places of the game set a register in one `__asm` block and read it in the next. Microsoft's compiler keeps the
-register between the two. clang takes them for two statements with nothing to do with each other: it may put an
-instruction of its own between them, and which one depends on its version and flags.
+The game sometimes sets a register in one __asm block and reads it in the next.
+Clang can insert instructions between the blocks that overwrite the register.
 
-The test looks through src/ and include/ for blocks that read a register they have not set, compiles the files with such
-a block for both systems, at -O0 and with the flags of the player's build, and reads what lies between the two blocks in
-the compiler's own output. It fails where the compiler writes the register there.
+Find blocks in src/ and include/ that read a register before setting it. Compile the
+affected files for Linux and Windows at -O0 and with the player's optimisation flags.
+In each assembly listing, trace the register back to its last write. Report a compiler
+write, a label that interrupts the search, or a missing write.
 
     python3 port/compat/assembly_carry_test.py          # two seconds
-    python3 port/compat/assembly_carry_test.py -v       # a line for each block
+    python3 port/compat/assembly_carry_test.py -v       # a line for each register checked
 
-Needs clang. It checks itself first, on a piece of code in which the compiler does write the register."""
+Requires Clang. The first test checks that the search detects an overwrite in PLANT."""
 
 import concurrent.futures
 import re
@@ -40,8 +39,8 @@ FULL = {part: whole for whole, parts in {"eax": "eax ax al ah", "ebx": "ebx bx b
         for part in parts.split()}
 FULL.update({name + str(i): name + str(i) for name in ("xmm", "mm") for i in range(8)})
 REGISTER = re.compile(r"\b(" + "|".join(sorted(FULL, key=len, reverse=True)) + r")\b", re.I)
-# The first operand is written and not read. movhlps and the two that spread half words keep a part of it; the game
-# shifts that part out or never uses it.
+# Treat the first register operand as write-only for these instructions.
+# movhlps, punpcklwd and punpckhwd keep some old bits that the game shifts out or ignores.
 WRITES = re.compile(r"(mov(?!s$|sb|sd$)\w*|movsd|lea|pop|cvt\w+|r?sqrt\w+|rcp\w+|bs[fr]|set\w+|pshuf\w+|punpck[lh]wd)$")
 READS = re.compile(r"(cmp|test|u?comis\w|j\w+|bt|prefetch\w*|f\w+|nop|ret|mul|div|idiv)$")
 
@@ -53,13 +52,16 @@ def effect(line):
     found = [{FULL[name] for name in REGISTER.findall(o)} for o in operands]
     if word == "call":
         return set(), {"eax", "ecx", "edx"} | {"xmm%d" % i for i in range(8)}
-    if word in ("rdtsc", "cdq", "push"):            # (a push only keeps a register for the pop)
-        return ({"eax"} if word == "cdq" else set()), ({"eax", "edx"} if word == "rdtsc" else {"edx"} if word == "cdq" else set())
+    # Ignore a push that saves a register for a later pop.
+    if word in ("rdtsc", "cdq", "push"):
+        return ({"eax"} if word == "cdq" else set()), (
+            {"eax", "edx"} if word == "rdtsc" else {"edx"} if word == "cdq" else set())
     reads, writes = set().union(*found[1:]) if found else set(), set()
     if found and ("[" in operands[0] or READS.match(word)):
         reads |= found[0]
     elif found:
         writes |= found[0]
+        # With identical operands, these instructions produce a result independent of the old value.
         same = len(operands) == 2 and operands[0] == operands[1] and re.match(r"(p?xor\w*|sub\w*|pcmpeq\w)$", word)
         reads = set() if same else reads if WRITES.match(word) else reads | found[0]
     if word in ("mul", "div", "idiv") or word == "imul" and len(operands) == 1:
@@ -78,8 +80,9 @@ def unset(lines):
 
 
 def blocks(text):
-    """The assembly statements of a source text, each a list of instructions. Neighbours with no braces are one statement
-    for the compiler too."""
+    """Return one instruction list per assembly block in the source.
+    Group consecutive unbraced statements as the compiler does.
+    """
     text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text.replace("\\\n", "\n"), flags=re.S)
     got, at = [], 0
     for found in re.finditer(r"\b_?_asm\b\s*(\{([^}]*)\}|[^\n{]*)", text):
@@ -107,17 +110,21 @@ def candidates():
 
 
 def judge(listing):
-    """[(function, register, what is wrong or None, the block)] for each block of the compiler's output that reads a
-    register it has not set."""
-    got, function, before, block = [], "", [], None      # before: (of a block, the line), as they lie in the function
+    """Trace each register read before its first write in an inline assembly block.
+    Return (function, register, problem, block text) for each check.
+    The problem is None if the last write comes from an earlier assembly block.
+    """
+    # before holds (inside inline assembly, instruction or label) in function order.
+    got, function, before, block = [], "", [], None
     for line in listing.split("\n"):
         text = " ".join(line.split())
         if text in ("#APP", "# InlineAsm Start"):
             block = []
         elif text in ("#NO_APP", "# InlineAsm End"):
             for register in unset(block):
-                frame = register == "esi" and any(t == "mov esi, esp" for _, t in before)       # the compiler's own frame
-                if frame or not before:                                # a function with no code of the compiler's: a parameter
+                # Exclude the compiler's frame pointer and registers taken as function arguments at entry.
+                frame = register == "esi" and any(t == "mov esi, esp" for _, t in before)
+                if frame or not before:
                     continue
                 wrong = "nothing sets it"
                 for of_block, instruction in reversed(before):
@@ -152,8 +159,9 @@ def main():
     with tempfile.TemporaryDirectory() as folder, concurrent.futures.ThreadPoolExecutor(6) as pool:
         def compiled(source, target, flags):
             command = [target if target and c.startswith("--target=") else c for c in compiler.command(source, folder)]
-            return subprocess.run(command[:-1] + flags + ["-S", "-mllvm", "-x86-asm-syntax=intel", "-o", "-", command[-1]], capture_output=True,
-                                  text=True, errors="replace")
+            return subprocess.run(command[:-1] + flags +
+                                  ["-S", "-mllvm", "-x86-asm-syntax=intel", "-o", "-", command[-1]],
+                                  capture_output=True, text=True, errors="replace")
         plant = Path(folder) / "plant.cpp"
         plant.write_text(PLANT)
         if not any(wrong for _, _, wrong, _ in judge(compiled(str(plant), None, compiler.levels["-O2"]).stdout)):
@@ -171,9 +179,11 @@ def main():
                 total += 1
                 failed += bool(wrong)
                 if wrong or "-v" in sys.argv[1:]:
-                    print("%s %s, %s, %s, %s: %s: %s" % ("FAIL" if wrong else "ok  ", source, system, level, function.split("@@")[0],
-                                                         register, wrong or "arrives as it was left"))
-    print("assembly blocks that take a register over from the one before: %d of %d get it as it was left" % (total - failed, total))
+                    print("%s %s, %s, %s, %s: %s: %s" %
+                          ("FAIL" if wrong else "ok  ", source, system, level, function.split("@@")[0],
+                           register, wrong or "arrives as it was left"))
+    print("assembly blocks that take a register over from the one before: %d of %d get it as it was left" %
+          (total - failed, total))
     return 1 if failed or not total else 0
 
 

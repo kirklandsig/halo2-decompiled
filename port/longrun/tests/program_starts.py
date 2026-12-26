@@ -1,7 +1,8 @@
-"""How a start is made: the two libraries put before the game (a steady clock that goes on by a night, a sound card that is taken away)
-against small programs in host/; the folder it closes and the small disk it fills, against real folders; and the Windows way: the
-settings a program under Wine gets, its Wine folder, its names from a map file, its status from the batch file, and the sound card as
-the wave library of Windows. Nothing here runs Wine."""
+"""Test how trouble.py sets up a run on Linux and Windows.
+
+Small programs in host/ exercise the stand-in clock and sound card. Temporary drives exercise
+write restrictions and a full disk. The Windows tests check startup files, process selection,
+symbol lookup and sound library exports without running Wine."""
 
 import mmap
 import os
@@ -24,7 +25,7 @@ from tests.checks import ROOT, check
 
 
 def built(folder, name):
-    """A small program of host/."""
+    """Compile host/NAME.c in FOLDER and return the executable's path."""
     program = folder / name
     subprocess.run(["clang", "--target=i686-linux-gnu", "-std=gnu99", "-O1", "-Wall", "-Wextra", "-Werror", "-D_FILE_OFFSET_BITS=64",
                     "-D_TIME_BITS=64", str(stand_ins.HOST / (name + ".c")), "-o", str(program), "-lpthread", "-ldl"], check=True)
@@ -50,8 +51,8 @@ def clock(folder):
 
 
 def card(folder):
-    """The card taken away when asked and back again; and asked to end its program in a save: not for a file left from before, only
-    for a new one."""
+    """Check that the stand-in card disappears and returns on request.
+    In a second run it must kill the process only when a new temporary save appears."""
     ask, place = folder / "card.txt", folder / "00000001"
     command = [str(built(folder, "plays_to_the_card")), str(folder / "card.so")]
     env = dict(os.environ, STAND_IN_CARD_ASK=str(ask), SOUND_STAND_IN_LOST="0" * 20, SOUND_STAND_IN_SPEAKERS="1,2")
@@ -77,7 +78,7 @@ def card(folder):
 
 
 def a_start(folder, case):
-    """A start of CASE that is not begun, with a save on its drives."""
+    """Prepare a Run for CASE with one complete save. Leave the process unstarted."""
     args = SimpleNamespace(image=pathlib.Path("/bin/sleep"), disk="1m", out=folder, pictures=False)
     run = Run(args, case, None, None, folder / case, folder / (case + "-drives"), 1)
     shutil.rmtree(run.drives, ignore_errors=True)
@@ -96,7 +97,8 @@ def writes(path):
 
 
 def blocked(run):
-    """Whether the save there can be written, a new file on the drive, one beside the save, and one on the cache's drive, blocked."""
+    """Apply the case's write restrictions, try four writes, then lift the restrictions.
+    Return success flags for the existing save, a new file at the drive root, one beside the save and one on z."""
     run.block(True)
     written = [writes(run.drives / p) for p in ("u/a/save", "u/new", "u/a/new", "z/new")]
     run.block(False)
@@ -125,6 +127,8 @@ def small_disk(folder):
     bad = check(list(whole) == ["u/a/save"] and left == ["u/a/save.port-new-0a0b0c0d"],
                 "the saves' files, one that was not finished, and none of the port's own", "%s %s" % (whole, left))
     run = a_start(folder, "folder-full")
+
+    # Keep the shell alive so the test can reach its private disk through run.inside().
     mounts = 'mount -t tmpfs -o size=1m none "$1" && echo there && read x'
     p = subprocess.Popen(["unshare", "-rm", "sh", "-c", mounts, "sh", str(run.drives)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
@@ -144,7 +148,8 @@ def small_disk(folder):
 
 
 def windows_names(folder):
-    """The names of a Windows image from its map file, and its process told from one that only reads its file."""
+    """Check symbol addresses from a Windows map file.
+    Then distinguish a process running an executable from one that only maps it for reading."""
     image, names = folder / "image.exe", sorted(set(trouble.NAMES))
     image.with_suffix(".map").write_text(" Address         Publics by Value              Rva+Base       Lib:Object\n\n" + "".join(
         " 0003:%08x       %s 00000000%08x     one.obj\n" % (i * 4, "?%s@@3HA" % n if i % 2 else "_" + n, 0x500000 + i * 4)
@@ -189,13 +194,14 @@ def windows_process(folder):
 
 
 def windows_settings(folder, case):
-    """What a start under Wine gives its program."""
-    of, drive = folder / "wine", "Z:" + str(folder).replace("/", "\\")
-    args = SimpleNamespace(out=folder / "out", data="/games", xbe="/games/one.xbe", pictures=False, windows=True, wine_prefix=of,
+    """Check the run's Wine prefix, environment, Windows paths and exit status."""
+    source_prefix, drive = folder / "wine", "Z:" + str(folder).replace("/", "\\")
+    args = SimpleNamespace(out=folder / "out", data="/games", xbe="/games/one.xbe", pictures=False,
+                           windows=True, wine_prefix=source_prefix,
                            image=folder / "image.exe")
     run = UnderWine(args, case, None, None, folder / case, folder / (case + "-drives"), 100)
     run.folder.mkdir()
-    own_prefix(of, run.prefix)
+    own_prefix(source_prefix, run.prefix)
     env, batch = run.environment(), (run.folder / "start.bat").read_text()
     paths = {"HALO2_PORT_ROOT": drive + "\\" + case + "-drives", "HALO2_PORT_DRIVE_D": "Z:\\games", "WINEPREFIX": str(run.prefix),
              "HALO2_PORT_WINDOWS_SECONDS": "130"}
@@ -207,7 +213,8 @@ def windows_settings(folder, case):
     (run.folder / "status.txt").write_text("0 \n")
     bad += check(none is None and run.status() == 0, "%s: its status from the batch file" % case)
     return bad + check((run.prefix / "user.reg").read_text() == "user.reg" and
-                       (run.prefix / "drive_c").resolve() == (of / "drive_c").resolve(), "%s: a Wine folder of its own" % case)
+                       (run.prefix / "drive_c").resolve() == (source_prefix / "drive_c").resolve(),
+                       "%s: a Wine folder of its own" % case)
 
 
 def windows_card(folder):

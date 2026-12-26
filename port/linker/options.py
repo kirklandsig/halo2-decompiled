@@ -158,16 +158,17 @@ def stop_unless(good, message):
 
 
 def check_watches(args):
-    """--watch and --watch-file: a line that cannot be read is refused. One whose global the program lacks is listed after
-    the run, and a line added to the file later is answered in WATCH_ADDED_FILE."""
+    """Validate watch syntax before building. Process command-line watches first so file entries
+    can refer to their labels. The sampler resolves global addresses and handles later additions."""
     given = [("--watch", spec) for spec in args.watch]
     if args.watch_file is not None:
         stop_unless(args.sample, "--watch-file goes with --sample: its values are read at the samples")
         stop_unless(os.path.isfile(args.watch_file), "--watch-file: no such file: %s" % (args.watch_file or "none named"))
         args.watch_file = os.path.abspath(args.watch_file)
         known = set(spec.strip() for spec in args.watch)
-        given += [("--watch-file %s:" % args.watch_file, spec) for spec in dict.fromkeys(WatchFile(args.watch_file).look(True))
-                  if spec not in known]
+        given += [("--watch-file %s:" % args.watch_file, spec)
+                  for spec in dict.fromkeys(WatchFile(args.watch_file).look(True)) if spec not in known]
+
     labels = {}
     for number, (option, spec) in enumerate(given):
         try:
@@ -179,7 +180,8 @@ def check_watches(args):
 
 
 def check_samples(args):
-    """What goes with --sample goes with it, and can be read."""
+    """Check the script body requests and load any sample module.
+    Both options require --sample. A sample module also requires a Linux run."""
     if args.script_body:
         wrong = script_body_list(args.script_body)[1]
         stop_unless(not wrong, "--script-body: %s" % wrong)
@@ -210,8 +212,9 @@ def check_runs(args):
 
 
 def read_options(words=None):
-    """The options as every step reads them, checked. Beside them: asked, each as it was given, and defaults, by which
-    start_again.py knows a player's start; scratch_sources, --source's files; sample_module_loaded, --sample-module's."""
+    """Parse and validate the command line. Return the options with source overrides and any loaded sample module.
+    start_again.py compares asked with defaults to recognize a player's start. Save asked before
+    replacing a nonpositive job count with the processor count."""
     ap = argparse.ArgumentParser(prog="port/link.py", description="The game and the port, compiled and linked into one program "
                                  "for Linux and, with --windows, for Windows. What each option and list is: "
                                  "port/link/README.md.")

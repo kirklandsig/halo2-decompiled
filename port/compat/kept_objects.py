@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
-"""port/compat/kept_objects.py: objects kept from earlier compiles, for somebody who compiles the game many times a day.
+"""Cache object files across builds of the game.
 
-    HALO2_PORT_KEPT_OBJECTS=FOLDER python3 port/link.py ...     # or same_code.py, or any test: they all ask here
-    python3 port/compat/kept_objects.py --trim 4                # takes the oldest away until 4 GB are left
+    HALO2_PORT_KEPT_OBJECTS=FOLDER python3 port/link.py ...
+    HALO2_PORT_KEPT_OBJECTS=FOLDER python3 port/compat/kept_objects.py --trim 4
 
-float_unit.py compiles every file of the game, in three runs of clang with its own work between them. With the setting it
-looks here first. An object is known by all that it was made of: the words of the command, the compiler, and the text of
-each file that the compile read, the headers of the system too. So a kept object is the one that the compile would make,
-and several checkouts may share a folder. A command that names a file by its whole path is another one in each checkout.
-FOLDER may be several, with the system's separator between them: all are looked through, new objects go into the first.
+float_unit.py checks the cache before compiling an object with the port's rounding rules.
+Several checkouts can share a cache. Absolute paths in a command can prevent a match across checkouts.
 
-For each command and source there is a short list (.json) of what was read and which object came of it. A header's text
-decides, not its time. A new header may take the place of one further back in the search, so the names in the searched
-folders count as well. What a compile refuses is not kept. If the folder cannot be read or written, the
-compile goes on without it."""
+The cache key includes the compiler, command, environment, source and rounding rules.
+It also includes directory entries because a new header can take precedence over an existing one.
+Each key has a JSON list of objects and the files each compile read, including system headers.
+A lookup compares file contents. Failed compiles add nothing to the cache.
+
+Separate cache folders with the system's path separator. Lookups search them in order.
+New objects go into the first folder. --trim 4 removes the least recently used files
+from that folder until at most 4 GB remain. A cache error need not stop compilation."""
 
 import hashlib
 import json
@@ -23,7 +24,7 @@ import shutil
 import sys
 import time
 
-MOST_WAYS = 24      # the versions of its headers that are remembered for one source
+MAX_ENTRIES_PER_KEY = 24  # Each entry records one object and its input files.
 ENVIRONMENT = ("CCC_OVERRIDE_OPTIONS", "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH")
 
 
@@ -57,8 +58,8 @@ def write_whole(path, data):
 
 
 class KeptObject:
-    """The object of one command that compiles SOURCE, among those kept in FOLDER. MADE_BY: the files of the program that
-    works between clang's runs, and how it works."""
+    """Look up or store the object produced by command for source.
+    made_by lists the rounding scripts, their data files and the selected rounding mode."""
 
     def __init__(self, folder, command, source, made_by):
         self.folders, self.target = folder.split(os.pathsep), command[command.index("-o") + 1]
@@ -70,7 +71,8 @@ class KeptObject:
         searched = [word[2:] for word in words if word.startswith("-I")] + [os.path.dirname(source) or "."]
         self.name = digest(compiler, str(about.st_size), str(about.st_mtime_ns), *words, "environment",
                            *(os.environ.get(name, "") for name in ENVIRONMENT), "source", file_digest(source),
-                           "made by", *(file_digest(word) if os.path.isfile(word) else word for word in made_by), "searched", *(name for path in searched for name in [path + "/"] + names_in(path)))
+                           "made by", *(file_digest(word) if os.path.isfile(word) else word for word in made_by),
+                           "searched", *(name for path in searched for name in [path + "/"] + names_in(path)))
 
     def path(self, folder, name, suffix):
         return os.path.join(folder, name[:2], name + suffix)
@@ -84,7 +86,7 @@ class KeptObject:
             return []
 
     def find(self):
-        """Whether the object was kept; it lies at its place then."""
+        """Return True if a matching object was copied to the command's output path."""
         now = {}
 
         def as_read(path, text):
@@ -101,7 +103,7 @@ class KeptObject:
         try:
             shutil.copyfile(self.path(folder, name, ".o"), self.target)
         except OSError:
-            return False    # taken away since
+            return False    # The object may be missing or the destination unwritable.
         for used in (self.path(folder, name, ".o"), self.path(folder, self.name, ".json")):
             if os.access(used, os.W_OK):
                 os.utime(used)      # trim() goes by it
@@ -117,11 +119,12 @@ class KeptObject:
         with open(self.target, "rb") as file:
             write_whole(self.path(self.folders[0], name, ".o"), file.read())
         ways = [{"read": read, "object": name}] + [way for way in self.ways(self.folders[0]) if way["object"] != name]
-        write_whole(self.path(self.folders[0], self.name, ".json"), json.dumps(ways[:MOST_WAYS]).encode())
+        write_whole(self.path(self.folders[0], self.name, ".json"), json.dumps(ways[:MAX_ENTRIES_PER_KEY]).encode())
 
 
 def trim(folder, most):
-    """Takes the files away that were longest without use until MOST bytes are left. Returns what is left."""
+    """Delete files in order of modification time, oldest first, until at most most bytes remain.
+    Return the remaining size in bytes."""
     found = []
     for path, _, names in os.walk(folder):
         for name in names:

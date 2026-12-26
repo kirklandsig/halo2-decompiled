@@ -1,5 +1,5 @@
-/* port/compat/campaign_players/game.cpp: the made-up game of game.h. The functions here stand in for those of the game
-   that would need a level, a world of bodies or a screen. */
+/* Set up the game shared by the campaign tests. Stand in for functions that need a level,
+   a physics world or a screen, and record what the game's own functions do. */
 
 #include "game.h"
 #include "game_loop.h"
@@ -43,7 +43,7 @@ short g_scenario_loaded_structure;
 
 static s_object_common_datum *unit_at(long number) { return (s_object_common_datum *)&units[number]; }
 
-/* (inline in src/data_iterator.cpp, so no object of the game's has it to link with) */
+/* The tests do not link src/data_iterator.cpp. Supply the iterator that the game functions call. */
 __attribute__((used)) bool data_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	iterator->index = record_pool_get_next_used_index(iterator->data, iterator->index + 1);
@@ -89,7 +89,8 @@ void player_set_unit(long player_index, long index)
 		units[index & 0xffff].controlling_player = player_index;
 }
 
-/* The level knows no kind of body and has no free starting place, so nobody gets a new unit. */
+/* Record each attempt to spawn a new unit. The test level has no unit types or starting places,
+   so only a player with a kept unit can get one back. */
 static s_tag_header_globals no_bodies;
 s_tag_header_globals *g_globals_tag = &no_bodies;
 long player_choose_spawn_location(long player_index, long, bool, bool)
@@ -144,7 +145,7 @@ bool game_allows_cooperative_respawn() { return !legendary; }
 bool simulation_machine_is_ready(s_machine_address const *) { return true; }
 bool biped_is_airborne(long index) { return airborne >> (index & 0xffff) & 1; }
 
-/* ---- the lists of objects that scripts work with: the game's own, of the sizes it gives them ---- */
+/* ---- script object lists, with the pool sizes from src/object_list_storage.cpp ---- */
 
 static s_record_pool list_heads, list_references;
 s_record_pool *g_object_list_headers = &list_heads, *g_object_list_references = &list_references;
@@ -243,6 +244,8 @@ static void game_begin(long state, long players, long without_unit)
 	g_player_records = &pool;
 	objects.data = headers;
 	g_object_headers = &objects;
+
+	/* Give each player a biped at x = the player's number. The last slot holds the vehicle. */
 	for (long i = 0; i <= MOST_PLAYERS; i++)
 	{
 		s_object_header_datum *header = (s_object_header_datum *)headers + i;

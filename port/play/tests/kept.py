@@ -50,14 +50,14 @@ class CacheRuns(StandIn):
 
 
 def told(text, note):
-    """Whether a run's report tells just this of the preferences file (None: nothing)."""
+    """Whether the report includes this note about preferences. None means it must omit the subject."""
     return NOTE not in text if note is None else "%s %s" % (NOTE, note) in text
 
 
 @check
 def cache_in_a_dry_run():
-    """--cache NAME points the game's drives z: and n: into the kept folder; a dry run makes none, and a name that is
-    no folder's name is refused."""
+    """A dry run shows where --cache NAME puts drives z: and n: without creating them.
+    The name must be valid for a single folder."""
     r = CacheRuns("cache-dry")
     text = r.dry()
     env = line(text, "run environment: ")
@@ -94,8 +94,7 @@ def cache_cleaned():
 
 @check
 def cache_locked():
-    """A cache that a live process holds is refused, before anything on it is touched; a gone one's lock is taken
-    over."""
+    """A run leaves a live process's cache untouched. It can take over a lock whose owner has exited."""
     r = CacheRuns("cache-lock")
     r.write("the holder's")
     lock, holder = r.hold(os.getppid()), "in use by process %d" % os.getppid()
@@ -116,7 +115,8 @@ def cache_locked():
 
 @check
 def preferences_forgotten():
-    """--forget-preferences deletes that one file before the run, and never a map copy; a dry run only says so."""
+    """--forget-preferences deletes only the preferences file. The map copies are still there at launch.
+    A dry run reports the deletion without carrying it out."""
     r = CacheRuns("cache-forget")
     r.run("one")
     settings = json.loads(line(r.dry("--forget-preferences"), "settings: "))
@@ -142,8 +142,8 @@ def preferences_of_any_letter_case():
 
 @check
 def preferences_frozen():
-    """--freeze-preferences saves the file as the run before left it, and puts it back before each later run that asks
-    for it, whatever the game wrote since. The map copies stay."""
+    """The first run with --freeze-preferences saves the current preferences. Each later run with the option
+    restores that copy before launch. The map copies stay."""
     r = CacheRuns("cache-freeze")
     r.write("a copy", os.path.join(r.drive_z, "cache001.map"))
     r.write("first")
@@ -173,8 +173,8 @@ def preferences_frozen_when():
 
 @check
 def preferences_put_back():
-    """With no file yet nothing is saved; a saved one goes onto an empty z: under the game's name, and over a file
-    there under that one's."""
+    """Without a preferences file there is nothing to save. Restoring a copy preserves the spelling of an
+    existing filename on z: and uses preferences.dat if the file is missing."""
     r = CacheRuns("cache-put-back")
     assert folders.freeze_preferences(r.folder) == ("none", 0) and not os.path.exists(r.frozen)
     r.write("saved", r.frozen)
@@ -186,8 +186,8 @@ def preferences_put_back():
     assert os.listdir(r.drive_z) == ["Preferences.DAT"] and r.read(capitals) == "again"
 
 
-# a stand-in for link.py with one saved game, which counts the runs that found it, and which deletes a drive that it
-# made itself
+# The stand-in prints the counter in the saved game, then increments it.
+# Like link.py, it deletes drive u: only if it created the drive itself.
 SAVES_LINK = r'''
 import os, shutil, sys
 root = sys.argv[sys.argv.index("--port-root") + 1]
@@ -219,8 +219,8 @@ class SavesRuns(StandIn):
 
 @check
 def saves_kept():
-    """--keep-saves keeps a run's saved games, --saves-from begins later runs from a copy of them, which leaves the
-    kept ones as they are; --clean deletes them, and other names are refused."""
+    """Each --saves-from run gets its own copy of the saves kept by --keep-saves. --clean deletes the originals.
+    The checks also cover a missing set of saves and invalid folder names."""
     r = SavesRuns("saves")
     assert r.read(r.kept) == "1"
     for name in ("two", "three"):

@@ -21,7 +21,7 @@
 
 struct row {
 	void (*call)(const uint32_t *in, uint32_t *out);
-	const char *kinds; /* of the values, a letter each */
+	const char *kinds; /* One type code per argument, from SPELLED in same_answers.py. */
 };
 extern const struct row rows[];
 extern const int row_count;
@@ -79,7 +79,9 @@ static uint32_t place(uint64_t *state)
 	return MEMORY + (next(state) % (MEMORY_WORDS / 2) & ~3u) * 4;
 }
 
-/* the memory by the kind of the trial: floats, whole numbers, all three mixed, addresses, or zeros with some floats */
+/* Cycle through five memory patterns in order of trial number.
+   Use floats, integers, a mix of floats, integers and pointers,
+   pointers alone, then mostly zeros with a few floats. */
 static void fill(uint32_t *memory, int kind, uint64_t *state)
 {
 	for (uint32_t i = 0; i < MEMORY_WORDS; i++) {
@@ -90,7 +92,8 @@ static void fill(uint32_t *memory, int kind, uint64_t *state)
 	}
 }
 
-/* an address in the program or on the stack is another one in each program */
+/* Addresses can differ between builds. Replace words in the program
+   and stack address ranges with a distinct marker for each range. */
 static uint32_t plain(uint32_t word)
 {
 	return word - PROGRAM < STACK - PROGRAM ? 0xc0de0000u : word - STACK < 2 * STACK_SIZE ? 0x57ac0000u : word;
@@ -112,7 +115,8 @@ static void on_signal(int number, siginfo_t *info, void *context)
 	stop_place = at->pc;
 	stop_caller = at->regs[30];
 #endif
-	/* outside a call it is this program's own variables that a function has spoilt: no answer from this process */
+	/* A signal outside a guarded call may mean the test program's
+	   own data is damaged. Stop without recording another answer. */
 	if (!calling)
 	{
 		static const char line[] = "the function has written over this program's own variables\n";
@@ -126,8 +130,9 @@ static void on_signal(int number, siginfo_t *info, void *context)
 }
 
 #if defined(__aarch64__)
-/* The C library's own clear and copy whole lines with instructions (dc zva, and moves of 32 bytes) that crash the
-   emulator (qemu-user 8.2) instead of the program where nobody has memory; the program then goes on somewhere else. */
+/* On unmapped memory, libc's dc zva and 32-byte moves can crash
+   qemu-user 8.2. Use smaller accesses so the test program can catch
+   the fault. */
 #define PLAIN(result, name) __attribute__((no_builtin)) result name
 PLAIN(void *, memset)(void *to, int byte, size_t size)
 {
@@ -255,7 +260,8 @@ static void print_values(const char *kinds, const uint32_t *in, int count, const
 	fflush(stdout);
 }
 
-/* the words of the memory that the call has changed */
+/* Hash every changed word and its index. Save the first KEPT changes
+   individually so same_answers.py can compare their values. */
 static void note_changes(struct answer *a, const uint32_t *memory)
 {
 	a->sum = 2166136261u;
@@ -275,7 +281,9 @@ static void note_changes(struct answer *a, const uint32_t *memory)
 	}
 }
 
-/* one call and its answer */
+/* Seed the inputs from the row and trial so a single replay gets
+   the same values. A caught signal ends the trial with its signal
+   number in status and no result or memory changes recorded. */
 static void one(int number, int trial, struct answer *a, int print)
 {
 	uint32_t *memory = (uint32_t *)(uintptr_t)MEMORY, in[2 * VALUES], out[2] = { 0, 0 };
@@ -308,13 +316,14 @@ static void one(int number, int trial, struct answer *a, int print)
 	note_changes(a, memory);
 }
 
-/* Run the game constructors. Skip any that need a missing library call. */
+/* Count the game constructors that return normally. Continue with
+   the next constructor after a caught signal or timeout. */
 static int starts(void)
 {
 	int count = 0;
 	for (const uint32_t *f = __start_game_starts; f && f < __stop_game_starts; f++) {
 		if (!*f)
-			continue; /* the linker's room between two objects' */
+			continue; /* Skip zero padding between object files. */
 		stopped = 0;
 		if (sigsetjmp(back, 1) == 0) {
 			processor_state();
@@ -339,8 +348,8 @@ static void show(int number, int trial)
 	printf("status %u, result %08x %08x, %u words changed, sum %08x\n", a->status, a->result[0], a->result[1],
 		a->changed, a->sum);
 	if (a->status)
-		printf("stopped at %08lx, called from %08lx, on the address %lx\n", (unsigned long)stop_place, (unsigned long)stop_caller,
-			(unsigned long)stop_address);
+		printf("stopped at %08lx, called from %08lx, on the address %lx\n",
+			(unsigned long)stop_place, (unsigned long)stop_caller, (unsigned long)stop_address);
 	for (uint32_t i = 0; i < a->changed && i < KEPT; i++)
 		printf("  %04x: %08x -> %08x\n", a->words[i][0], before[a->words[i][0] / 4], a->words[i][1]);
 }
@@ -409,7 +418,7 @@ static int write_answers(int number, int trials, FILE *out)
 			}
 			trial++;
 		}
-		/* Stop after two timeouts or a crash on all five memory patterns. */
+		/* Stop after two trial timeouts or if all five initial trials crash. */
 		if (slow > 1 || (crashes >= 5 && crashes == trial))
 			break;
 	}
@@ -485,7 +494,7 @@ int main(int argc, char **argv)
 	output = argv[1];
 
 	/* Leave zeros above the stack for calls that read past their frame.
-	   All three builds must see the same addresses and initial bytes. */
+	   Every build must see the same addresses and initial bytes. */
 	void *stack = mmap((void *)(uintptr_t)STACK, 2 * STACK_SIZE, PROT_READ | PROT_WRITE, flags, -1, 0);
 	void *memory = mmap((void *)(uintptr_t)MEMORY, MEMORY_WORDS * 4, PROT_READ | PROT_WRITE, flags, -1, 0);
 	before = malloc(MEMORY_WORDS * 4);

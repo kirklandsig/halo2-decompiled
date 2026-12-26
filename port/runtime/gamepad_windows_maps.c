@@ -1,21 +1,18 @@
-/* port/runtime/gamepad_windows_maps.c: gamepads that Windows has, that
-   neither its gamepad library presents nor the port reads by their own
-   reports (gamepad_reports.c), and that the player has a map for: read
-   through the system's older joystick calls. gamepad_windows.c gives them
-   their ports and reads them beside the library's own. Built only for
-   Windows; on Linux gamepad_evdev.c reads every kind.
+/* port/runtime/gamepad_windows_maps.c reads gamepads through the Windows
+   joystick calls. A map translates their numbered buttons and axes into
+   the state that gamepad_windows.c reads from the gamepad library.
+   gamepad_windows.c assigns the ports. On Linux gamepad_evdev.c reads
+   every kind of pad.
 
-   The calls. winmm.dll, which every Windows has, answers for up to 16
-   joysticks and gamepads: joyGetDevCapsA gives a pad's maker and model, which
-   axes it has and their ends; joyGetPosEx its state: six axes, 32 buttons
-   and the direction pad as an angle. They are found by name when the first
-   such pad is there. There are no motors in them, so such a pad does not
-   rumble.
+   The calls. winmm.dll handles up to 16 joysticks and gamepads.
+   joyGetDevCapsA gives the maker, model and axis ranges. joyGetPosEx
+   gives six axes, 32 buttons and the direction pad's angle.
+   The runtime looks up these calls by name on first use. They have
+   no control over the motors, so pads read this way do not rumble.
 
-   Maps. Such a pad has numbered buttons and axes, and each kind numbers
-   them in its own way. A map says which is which: a line in the format of
-   SDL's list of game controllers (gamepad_evdev.c, "Maps"), here one for
-   Windows:
+   Maps. Each kind of pad numbers its controls differently. A map gives
+   their names in SDL's controller mapping format (gamepad_maps.h).
+   Here is a Windows example.
 
      GUID,name,a:b1,b:b2,leftx:a0,lefty:a1,lefttrigger:a3,dpup:h0.1,...,platform:Windows,
 
@@ -27,13 +24,15 @@
    - +aN and -aN are the halves of an axis, aN~ the axis turned round;
    - the only hat is the direction pad: 1 up, 2 right, 4 down, 8 left.
 
-   The GUID's vendor and product have to be the pad's. A line whose GUID has
-   a mark of another way to read pads in its last two bytes numbers them
-   otherwise and is left out, and so is one for another system. The lines are
-   looked for in HALO2_PORT_GAMEPAD_MAP, then in the file of
-   HALO2_PORT_GAMEPAD_MAP_FILE, then in SDL's own two variables; of one text
-   the last that fits counts. A pad that the port reads by its own reports
-   comes here only with a line in the port's two settings.
+   The GUID must match the pad's vendor and product. Skip lines for
+   another system, lines with a nonzero GUID byte 14 (counting from 0)
+   and lines whose hint condition fails.
+
+   Search HALO2_PORT_GAMEPAD_MAP, HALO2_PORT_GAMEPAD_MAP_FILE,
+   SDL_GAMECONTROLLERCONFIG and SDL_GAMECONTROLLERCONFIG_FILE in order.
+   Use the last matching line in the first source that has one.
+   For pads with their own report reader (gamepad_reports.c), only
+   the first two settings can supply a map.
 
    A pad with no line can have a map of the port's own (port_joy_own_map):
    some by their model (gamepad_windows_known.h), others by their form. With
@@ -159,7 +158,8 @@ static const char *port_joy_line(const char *line, const char *end, unsigned lon
 	return line + 33;
 }
 
-/* the last line of a text for the model, or NULL; *LENGTH is its fields' */
+/* Return the fields after the GUID in the last matching line, or NULL.
+   On a match, set *length to the number of bytes in those fields. */
 static const char *port_joy_text_map(const char *text, unsigned long model, size_t *length)
 {
 	const char *found = NULL;
@@ -206,13 +206,15 @@ static int port_joy_kept_elsewhere(unsigned long model)
 }
 
 static const char *port_joy_own_map(unsigned long model);
-/* the two of the port's own that are for a pad's form and not for its model */
+/* Keep the two guessed maps in separate arrays. port_joypad_guessed
+   identifies them by address, even when a known model has the same map. */
 static const char port_joy_form_of_4[] = PORT_JOY_PLAYSTATION_4, port_joy_form_of_3[] = PORT_JOY_PLAYSTATION_3;
 
-/* the texts of the two files that settings name, read once. The player is told
-   then what is wrong in the lines that are the port's own */
+/* Cache the port's map file and SDL's. port_joy_find reads SDL's on demand. */
 static const char *port_joy_file, *port_joy_other_file;
-static void port_joy_read_files(void)
+
+/* Read the port's file once and check both of the port's map settings. */
+static void port_joy_load_player_maps(void)
 {
 	const char *lines = port_setting("HALO2_PORT_GAMEPAD_MAP");
 	if (port_joy_file)
@@ -274,11 +276,13 @@ static const char *port_joy_map(unsigned long model, size_t *length, int *chosen
 	{
 		*length = 0;
 		*chosen = 1;
-		port_joy_read_files();
+		port_joy_load_player_maps();
 		if (!port_joy_kept_elsewhere(model))
 		{
 			fields = port_joy_find(model, length, chosen);
-			known = fields != NULL || port_host_report_pad(model); /* (one that rests may still show what it is) */
+			/* Leave an unrecognised model out of the cache. A later search
+			   may identify its layout once the player lets go. */
+			known = fields != NULL || port_host_report_pad(model);
 		}
 		if (known)
 		{
@@ -329,9 +333,10 @@ static const char *port_joy_number(const char *text, const char *end, unsigned c
 	return digits ? text : NULL;
 }
 
-/* one field into the pad's list, when it names an element of the console's
-   pad and a place this pad has */
-static void port_joy_bind(struct port_joypad *pad, const char *key, size_t key_length, const char *value, const char *end)
+/* Add one binding. The key names the game control and the value names
+   the joystick button, axis or hat direction that supplies it. */
+static void port_joy_bind(struct port_joypad *pad, const char *key, size_t key_length,
+	const char *value, const char *end)
 {
 	struct port_joypad_bind bind = {0, 0, 0, 0, 0};
 	int target;
@@ -426,10 +431,10 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
 	return 1;
 }
 
-/* A PlayStation pad has its right stick's up and down on one of the calls' last
-   three axes and its triggers on the two others. Let go, the stick rests in
-   the middle and the triggers at 0, so the pad itself says which is which: 1.
-   Where it does not (a trigger is held) the order stays as it is */
+/* Identify the last three axes by their resting positions. Two near
+   their low ends are triggers. The one near the middle is right-stick Y.
+   Put the triggers in joystick order and the stick last, as the map
+   expects. Return 1 on success, or 0 with the order unchanged. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
 {
 	struct { int order; unsigned char axis; unsigned long least, most; } last[3], one;
@@ -593,7 +598,8 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 			state->buttons = (unsigned short)(state->buttons | (down ? bit : 0));
 		else if (axis <= PORT_JOY_RIGHT_TRIGGER)
 		{
-			const unsigned char pull = (unsigned char)(bind->from == 'a' && bind->half ? value * 255 / 32767 : (value + 32768) * 255 / 65535);
+			const unsigned char pull = (unsigned char)(bind->from == 'a' && bind->half ?
+				value * 255 / 32767 : (value + 32768) * 255 / 65535);
 			if (axis == PORT_JOY_LEFT_TRIGGER)
 				state->left_trigger = pull;
 			else

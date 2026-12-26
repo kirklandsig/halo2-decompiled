@@ -1,5 +1,5 @@
-"""--windows: the whole game linked as a Windows program, once for each C library, after the Linux link, whose units, groups and
-choices it takes. The recipe is port/README.md's ("What a Windows build of the port needs")."""
+"""With --windows, link one Windows executable per C library after the Linux link.
+Reuse its generated inline units, symbol groups and choices between duplicate definitions."""
 
 import collections
 import os
@@ -37,9 +37,9 @@ Image = collections.namedtuple("Image", "library file missing twice log")
 
 
 class WindowsLink:
-    """One Windows link: its files (WindowsFiles), the objects as lld-link takes them (ports, entry, games), the C libraries it
-    is made for, and an Image for each: the names it lacks, {name: the files that ask for it}, and those defined twice, {name:
-    (the files, the one the program has it from)}."""
+    """Link the objects in WindowsFiles against each selected C library.
+    Each Image maps missing symbols to the files that refer to them. For each duplicate symbol,
+    it records all the files that define it and the file whose definition the linker kept."""
 
     def __init__(self, link):
         self.began = time.monotonic()
@@ -80,6 +80,7 @@ class WindowsLink:
         copies, self.entry, self.work_note = windows_work_call(self.out, self.files.run, self.files.tools["nm"], self.games,
                                                                self.ports)
         self.files.source_of.update((o.name, from_root(o.with_suffix(".s"))) for o in self.entry)
+        # Keep the original object names as keys even when the linker reads modified copies from other paths.
         self.object_names = [from_root(o) for o in self.ports + self.entry + self.games]
         self.paths = self.ports + self.entry + [copies.get(o, o) for o in self.games]
 
@@ -88,6 +89,7 @@ class WindowsLink:
         joined, link, source_of = inside.to_join(self.link.joined), self.link, self.files.source_of
         if not joined:
             return
+        # Match Linux objects to Windows objects by their common source file.
         by_source = dict((source_of[o.name], from_root(o)) for o in self.ports + self.games)
         here = dict((key, by_source[link.source_of[key]]) for r in joined for key in r.homes + (r.record_home,)
                     if link.source_of.get(key) in by_source)
@@ -142,8 +144,11 @@ class WindowsLink:
         missing = dict((m.group(1).strip(), sorted(set(source_of(place.split(":(")[0])
                                                        for place in re.findall(r">>> referenced by (\S+)", m.group(2)))))
                        for m in UNDEFINED_RE.finditer(text))
-        twice = dict((m.group(1).strip(), (sorted(set(source_of(place) for place in re.findall(r">>> defined at (\S+)", m.group(2)))),
-                                           source_of(homes.get(m.group(1).strip(), "")))) for m in DUPLICATE_RE.finditer(text))
+        twice = dict(
+            (m.group(1).strip(),
+             (sorted(set(source_of(place) for place in re.findall(r">>> defined at (\S+)", m.group(2)))),
+              source_of(homes.get(m.group(1).strip(), ""))))
+            for m in DUPLICATE_RE.finditer(text))
         if file.exists():
             self.check_program(file, places, homes, source_of)
         return Image(library, file, missing, twice, self.namesake_words(homes))
@@ -211,8 +216,9 @@ class WindowsLink:
             for files, kept in [image.twice[name]]))
 
     def find_lacking(self):
-        """What the programs lack: by the port's own files, whatever the game does, and what the game can come to. No program is
-        made with a hole the game comes to."""
+        """List missing symbols referenced by the port separately from those reachable from the entry point.
+        For a whole-game build, remove the executables if a reachable symbol is missing and unaccepted,
+        unless --allow-missing is set."""
         link = self.link
         taken = dict((r.name, r.port if r.kept == whole.PORT else r.game) for r in self.choices)
         lacks = whole.lacking(self.program, [self.runtime.WINDOWS_ENTRY], set(windows_elf_name(n) for n in self.missing),
@@ -230,8 +236,8 @@ class WindowsLink:
     # ---- the summary
 
     def not_made(self):
-        """Why a program that was asked for is not there, by its linker's first error; "" where each is. (A program refused for a
-        name it lacks has its own line and its own status.)"""
+        """For each absent executable, report up to three duplicate definitions or the first linker error.
+        Return "" if all exist or find_lacking refused them separately."""
         why = []
         for image in self.images if not self.refused else ():
             if not image.file.exists():
@@ -291,10 +297,10 @@ class WindowsLink:
 
 
 def compare_programs(link, pairs):
-    """Holds the game's objects of the two programs against each other (port/link/two_programs_test.py). A function that asks
-    the C library for one thing on Linux and another on Windows may round differently, and one that makes its calls in another
-    order (looked at in an unoptimised build) does something else: a network game between the two drifts apart. That fails
-    nothing, since either program plays by itself, but the summary's end names it."""
+    """Compare pairs of Linux and Windows game objects with port/link/two_programs_test.py.
+    Different library calls can change rounding. Unoptimised builds also reveal changes in call order.
+    Either difference can make a network game drift apart. Record warnings in link.differ and return
+    the summary lines. These warnings do not fail the link."""
     pairs = [(str(a), str(b)) for a, b in pairs if a.exists() and b.exists()]
     if not pairs:
         return []
@@ -383,9 +389,9 @@ def windows_work_entry_text(target):
 
 
 def windows_work_call(win, wrun, nm, game_objects, port_objects, work=None):
-    """The game's sound work call in a Windows link: ({game object: its copy}, [the entry's object], the summary's words). The
-    game objects that call it by a name one port object defines are copied to windows/work-call/ with the call pointed at the
-    counting entry. ({}, [], why not) where that cannot be done, and the program then has no count."""
+    """Count calls from the game to the port's sound update. Redirect calls in copies of the game objects
+    to an entry that increments the counter and jumps to the original function.
+    Return ({game object: copy}, [entry object], summary), or ({}, [], reason) if counting is unavailable."""
     work = work or sound_work_call()
     if not work:
         return {}, [], "not counted (no function of %s has %s's call as its whole body)" % (

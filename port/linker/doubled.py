@@ -1,5 +1,5 @@
-"""Names the port and the game both define, and names a program lacks: port/link/whole.py's rules, for the objects of a link
-and in the same words for the Linux program and the Windows ones."""
+"""Use port/link/whole.py to choose between game and port definitions and find reachable missing names.
+Report the choices and missing names for Linux and Windows."""
 
 import re
 import shutil
@@ -42,9 +42,8 @@ def known_as_spelled(known, names):
 
 
 def doubled_names(tables, built, port_built, leave=()):
-    """{name: (the game object, the port object, whether the port's is a placeholder: weak, so any other definition takes its
-    place)} for every name both define, but the ones in leave and GCC's own helpers, which every object that needs one has,
-    all alike."""
+    """Map each name defined by both sides to (game object, port object, port definition is weak).
+    Prefer a strong definition on each side. Skip names in leave and GCC's __x86.get_pc_thunk helpers."""
     ours, got = {}, {}
     for r in port_built:
         for n, t, s in tables.get(r["object"], ()):
@@ -82,19 +81,20 @@ def table_size(tables, key, name):
 
 
 def write_doubled(path, rows, doubles, known, dem, file_of, image_sizes, sizes, windows):
-    """doubled.tsv: every name the port and the game both define, whose the programs hold and why. sizes: {name: (the game's,
-    the port's)}, from the objects; windows: {name: the file each Windows program has it from}, or None without one. Returns
-    the sentences for a program that holds another one than the rule says."""
+    """Write doubled.tsv and return descriptions of any mismatches with the chosen definitions.
+    Compare Linux symbol sizes in image_sizes with the chosen object sizes in sizes[name] (game, port).
+    For Windows, check the source files in windows[name] against the chosen side. windows may be None."""
     wrong = []
     with open(path, "w") as f:
         f.write("name\tmangled\tkept\tthe game's file\tits size there\tthe port's file\tits size there\twhy\t"
                 "size in the Linux program\tthe Windows programs have it from\tport/link/doubled_known.tsv\n")
         for r in rows:
             game, port = sizes[r.name]
-            here, mine, other = image_sizes.get(r.name), *((game, port) if r.kept == "game" else (port, game))
-            if here is not None and mine is not None and here != mine:
+            linux_size, chosen_size, other_size = image_sizes.get(r.name), *(
+                (game, port) if r.kept == "game" else (port, game))
+            if linux_size is not None and chosen_size is not None and linux_size != chosen_size:
                 wrong.append("the Linux program holds %s with %d bytes, and the %s's has %d" % (
-                    bare_name(dem.get(r.name, r.name)), here, r.kept, mine))
+                    bare_name(dem.get(r.name, r.name)), linux_size, r.kept, chosen_size))
             # (a name joined to a record is in the record's file, another of the game's)
             there = sorted(windows.get(r.name, ())) if windows is not None else []
             astray = [x for x in there if x.startswith("port/") != (r.kept == "port")]
@@ -102,7 +102,7 @@ def write_doubled(path, rows, doubles, known, dem, file_of, image_sizes, sizes, 
                 wrong.append("a Windows program has %s from %s, and the rule says the %s's" % (
                     bare_name(dem.get(r.name, r.name)), ", ".join(astray), r.kept))
             f.write("\t".join((dem.get(r.name, r.name), r.name, r.kept, file_of(r.game), str(game or ""), file_of(r.port),
-                               str(port or ""), r.why, str(here or ""), ", ".join(there),
+                               str(port or ""), r.why, str(linux_size or ""), ", ".join(there),
                                "%s: %s" % known[r.name] if r.name in known else "no row yet")) + "\n")
     return wrong
 
@@ -129,9 +129,9 @@ def lack_said(lack, dem, file_of):
 
 
 def find_unfilled(link):
-    """[(a name one of the port's C files has a placeholder for, the game's name, the port's file)]: a variable the port reads,
-    or a function it calls, that the game has under another type and so another linker's name. The program then has both, and the
-    port its own empty one."""
+    """Find weak placeholders in port C files that share an identifier with a strong game definition
+    but have a different mangled name. Both definitions survive, so the port still uses its placeholder.
+    Return (port symbol, game symbol, port source file) tuples."""
     named = lambda name: PLAIN_NAME_RE.match(name)
     here = dict((named(name).group(1), name) for r in link.built for name, kind, _ in link.tables[r["object"]]
                 if kind in STRONG_TYPES and named(name))
@@ -193,8 +193,9 @@ def doubled_lines(rows, dem, file_of, gone):
 
 
 def choose_definitions(link):
-    """For each name the port and the game both define, which one the program takes, by what it comes to from its start; the
-    other becomes a reference to it, so the linker has no pair to choose from."""
+    """Choose one definition for each name shared by the game and port.
+    whole.choose checks which missing names each choice makes reachable from the entry points.
+    For a non-placeholder pair, turn the losing definition into a reference in both the object copy and its table."""
     keys, tables, spell = link.keys(), link.tables, link.unlink
     link.program = whole.Program(((key, Path(path).read_bytes()) for key, path in zip(keys, link.paths)),
                                  lambda name: spell.get(name, name))
@@ -224,9 +225,9 @@ def choose_definitions(link):
 
 
 def find_lacking(link):
-    """Which of the names the PC's libraries leave undefined the program can come to. A whole game in the port's own names that
-    lacks one nobody has accepted is not made (refused); a link with Linux names only measures, and one of a few files is no
-    program."""
+    """Record missing names in link.lacks and the reachable, unaccepted ones in link.lacking.
+    These prevent a build only when all game files were requested, the objects use Microsoft names
+    and --allow-missing is absent."""
     spell = link.unlink
     link.lacks = whole.lacking(link.program, link.starts, (link.host_missing or set()) - link.symbols.asked_weakly,
                                link.missing_known, link.taken, lambda name: spell.get(name, name))

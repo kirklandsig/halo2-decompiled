@@ -1,6 +1,7 @@
 #!/bin/sh
-# port/macos/test/run.sh: builds the window's pass, the test image and its loader, and runs them. Needs Homebrew's
-# llvm@22 and lld@22. From any folder; writes to build/port/macos.
+# Build the LLVM pass that moves game addresses into the Mac's 4 GB memory window.
+# Run a small test image through its loader. The game build also uses the resulting guest_bias.dylib.
+# Requires Homebrew's llvm@22 and lld@22. Run from any folder.
 set -e
 cd "$(dirname "$0")/../../.."
 LLVM=$(brew --prefix llvm@22)/bin

@@ -1,41 +1,29 @@
-/* port/graphics/graphics_frame_file.c: the frame file. HALO2_PORT_FRAME_FILE names it. With
-   HALO2_PORT_FRAME_NUMBER (1 for the first frame presented since the
-   program started) that frame alone is written; without it the first
-   frame is written and then the newest one at most once a second
-   (HALO2_PORT_FRAME_FILE_SECONDS gives another interval, in seconds). The
-   file is a 32-bit bitmap picture (the common BMP form: a 54-byte header,
-   then the rows from the bottom one up, four bytes a pixel: blue, green,
-   red and the pixel's fourth byte), so it holds every byte of the frame
-   in the order the frame buffer has them. It is written under a
-   temporary name and renamed, so a reader never sees half a file. Beside
-   it, under the same name with ".txt" added, go the backend's name, the
-   frame's number and size and the target layer's counts at that frame's
-   present (what a run's frames did: clears by where they were done,
-   copies, frames checked).
+/* port/graphics/graphics_frame_file.c: save presented frames as BMP files
+   with notes beside them.
 
-   The file is off the frame's path. The numbered frame and a
-   run's first frame are written by the presenting thread (a
-   test reads the numbered file right after, and a run has a picture from
-   its first frame on). Every later frame is written by a thread of its
-   own: the presenting thread copies the frame's pixels into the picture
-   file's bytes and builds the notes' text in memory, and the writer makes
-   the two files, each with one write. While the writer still has a frame
-   no other is taken; the next present tries again. On the Vulkan backend
-   the pixels are not read back with a wait either: the present's own
-   commands copy the image into host memory, as for the window
-   (port_vulkan_present), and the copy is taken at the next present, when
-   the host device has had a frame's time for it; the notes built at the
-   frame's own present go with it, so the picture and its notes are one
-   frame's. When the program ends through exit, a frame the writer has is
-   finished first. HALO2_PORT_FRAME_FILE_THREAD=0 keeps every frame on the
-   presenting thread, read back with a wait.
+   HALO2_PORT_FRAME_FILE names the picture. HALO2_PORT_FRAME_NUMBER selects
+   a single frame, counting presents from 1. Otherwise save the first frame
+   and then at most one a second. HALO2_PORT_FRAME_FILE_SECONDS sets the
+   interval in seconds, or 0 for every frame the writer can take.
 
-   HALO2_PORT_FRAME_NOTES=1 writes the notes
-   alone, at the frames the pictures would be written at (the numbered
-   frame, or the first and then one an interval), with no picture: no
-   pixels are copied, read back or written, and no writer thread is
-   started. The notes are built and written by the presenting thread
-   (a few kilobytes, under a temporary name and renamed, as always). */
+   The BMP has a 54-byte header followed by rows from the bottom up. Each
+   pixel holds blue, green and red through the frame's gamma ramp, then
+   its original fourth byte. The same name with ".txt" appended gives the
+   backend, frame number, dimensions and device counts at that present.
+   Each file is written under a temporary name and renamed when complete.
+
+   The presenting thread writes the first or numbered frame so the file
+   is ready when the present returns. For later frames it prepares the
+   picture and notes in memory and hands them to a single writer thread.
+   While a copy is pending or the writer is busy, no new frame is taken.
+
+   The software queue or Vulkan can copy the pixels for a later present
+   to collect. The notes come from the original present. If neither can
+   make the copy, the presenting thread waits and reads the pixels itself.
+
+   HALO2_PORT_FRAME_FILE_THREAD=0 keeps all writes on the presenting thread.
+   HALO2_PORT_FRAME_NOTES=1 uses the same selection rules but writes only
+   the notes, with no picture copy or writer thread. */
 
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -120,7 +108,8 @@ static int port_file_put(char const *path, void const *bytes, size_t count, char
 	return 0;
 }
 
-/* a picture file from rows of width * 4 bytes (the window's frame file) */
+/* The window's rows are packed and have already gone through the gamma
+   ramp. Pass frame 0 so port_frame_picture leaves their colours alone. */
 static int port_frame_write(char const *path, unsigned char const *pixels, DWORD width, DWORD height)
 {
 	struct port_frame_job job;
@@ -159,9 +148,10 @@ static long long port_frame_interval;    /* nanoseconds between two files */
 static int port_frame_threaded;          /* later frames by the writer */
 static int port_frame_notes_only;        /* HALO2_PORT_FRAME_NOTES=1: the notes with no picture */
 static int port_frame_any;               /* the first frame's file is written */
+/* The interval starts when we take a frame, before the writer finishes. */
 static struct timespec port_frame_written;
-/* the frame whose pixels come with the next present's copy from the
-   Vulkan backend (0: none): its notes are in port_frame_job already */
+/* Number of the Vulkan frame whose pixels are still due, or 0 for none.
+   port_frame_job already holds its notes. */
 static unsigned long port_frame_awaited;
 
 /* what port_host_fault_stack gave the frame file's writer
@@ -192,8 +182,8 @@ static void *port_frame_writer_run(void *unused)
 			port_frame_notes_write(port_frame_path, &port_frame_job);
 		else
 		{
-			/* once (not through port_graphics_note, whose table is the
-			   presenting thread's) */
+			/* Report the writer's first failure independently of the
+			   presenting thread's reports of the same error. */
 			static int said;
 			if (!said)
 				fprintf(stderr, "graphics: the frame file could not be written\n");
@@ -206,9 +196,8 @@ static void *port_frame_writer_run(void *unused)
 	return NULL;
 }
 
-/* at exit: the frame the writer has is finished first (a few seconds at
-   most, by the steady clock, which setting the calendar does not move), so
-   no half-written temporary file is left behind */
+/* At shutdown, give the writer up to five seconds on the monotonic
+   clock to finish its current job. */
 static void port_frame_writer_finish(void)
 {
 	struct timespec until;
@@ -282,12 +271,11 @@ static int port_frame_file_asked(void)
 	return port_frame_asked;
 }
 
-/* the headless device's frame for the writer, copied in the software path's queue between the draws
-   queued before its present and after it (port_raster_copy, as the window's frame is), so the
-   presenting thread does not wait for every queued draw when the file takes a frame. The copy is
-   whole once its ticket is drawn: the next present waits for that alone and hands the picture to
-   the writer, with the notes kept since the frame's own present. Where the queue does not take the
-   copy, the frame comes from the memory after a wait */
+/* The software queue copies the frame between its last draw and the next
+   frame's first draw. The presenting thread can collect the pixels later
+   by waiting for the copy's ticket alone (port_raster_copy_wait).
+   If the queue refuses the copy, the presenting thread waits for all
+   queued draws and reads the target directly. */
 static struct
 {
 	unsigned char *pixels;    /* the copy: height rows of width * 4 bytes */
@@ -330,7 +318,8 @@ static void port_frame_queued_compare(struct port_target const *target)
 		port_graphics_note("graphics: a frame for the file copied in the queue differs from the memory after a wait");
 }
 
-/* (the presenting thread, at the present after the copy's own) */
+/* Finish the queued copy and hand it to the writer at the next drawn
+   frame's present, or after eight skipped presents (graphics_present.c). */
 void port_frame_queued_hand(void)
 {
 	if (!port_frame_queued.queued)
@@ -347,6 +336,9 @@ void port_frame_queued_hand(void)
 	}
 }
 
+/* Decide whether to request a copy for a periodic capture before the
+   backend presents. The first and numbered frames return PORT_FRAME_NOT_DUE
+   here because port_frame_file handles them separately. */
 enum port_frame_due port_frame_due(void)
 {
 	struct timespec now;
@@ -404,8 +396,8 @@ static int port_frame_file_picture(struct port_target const *target, size_t byte
 	return taken;
 }
 
-/* the writer's frame, with the notes of this present. With a copy in the
-   present's commands its pixels come with the next present (port_frame_copy) */
+/* Save this present's notes. If Vulkan recorded a copy, port_frame_copy
+   supplies the pixels when ready. Otherwise build the picture here. */
 static void port_frame_file_writer(struct port_target const *target, int copied, size_t bytes)
 {
 	port_target_counts.frames_written++;
@@ -487,7 +479,8 @@ void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, uns
 {
 	if (!port_frame_awaited || frame < port_frame_awaited)
 		return;
-	if (frame == port_frame_awaited && port_frame_picture(&port_frame_job, pixels, width, height, (size_t)width * 4, frame))
+	if (frame == port_frame_awaited &&
+		port_frame_picture(&port_frame_job, pixels, width, height, (size_t)width * 4, frame))
 		port_frame_hand();
 	else
 		port_target_counts.frames_written--;

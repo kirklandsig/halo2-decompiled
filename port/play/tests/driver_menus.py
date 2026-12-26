@@ -1,4 +1,4 @@
-"""The menus' and the films' presses."""
+"""Check how the driver navigates menus for one or more players and skips films that accept a button press."""
 import json
 import os
 import re
@@ -11,17 +11,17 @@ from tests.common import ROOT, capture, check, line, load_drive, scratch
 from tests.menu_worlds import A, B, QUESTION, START, Screens, SharedScreens, SlowScreens
 
 OPTIONS = 0xda              # the campaign's options
-# the screens on the way of a new profile, as menu_worlds.Screens has them, and some that a kept one meets instead
+# Each screen gives its ID, opening row, requested row (None keeps the focus), row count and button to advance.
 AT_TITLE, NEW, NAME = (TITLE, 0, None, 1, START), (PROFILES, 1, 0, 3, A), (KEYBOARD, 0, None, 1, START)
-AT_LEVELS, HARDNESS = (LEVEL_LIST, 0, None, 9, A), (DIFFICULTIES, 1, 0, 4, A)
-NEW_WAY = [AT_TITLE, NEW, NAME, (MAIN_MENU, 3, 0, 5, A), (OPTIONS, 0, 0, 2, A), AT_LEVELS, HARDNESS]
+AT_LEVELS, AT_DIFFICULTY = (LEVEL_LIST, 0, None, 9, A), (DIFFICULTIES, 1, 0, 4, A)
+NEW_WAY = [AT_TITLE, NEW, NAME, (MAIN_MENU, 3, 0, 5, A), (OPTIONS, 0, 0, 2, A), AT_LEVELS, AT_DIFFICULTY]
 AT_MAIN, GOES_ON, TO_LEVELS = (MAIN_MENU, 0, 0, 5, A), (OPTIONS, 0, 0, 2, A), (OPTIONS, 0, 1, 2, A)
 
 
 @check
 def menu_lines_cut():
-    """With --drive the script's presses that a menu's comment names are left out of the run's copy, their numbers
-    kept; a line without a menu's place, or for a later time, stays."""
+    """Comment out menu commands identified by their comments, preserving line numbers. Leave relative
+    times and stick movements alone."""
     for name, way in script_copy.MENU_SCRIPTS.items():
         with open(os.path.join(ROOT, "port", "play", "scripts", name + ".txt"), encoding="ascii") as f:
             text = f.read()
@@ -76,8 +76,8 @@ def menus_by_their_screens():
 
 @check
 def menus_back_from_a_new_profile():
-    """A press on the kept profile that made a new one: its name keyboard gets B, which leads to the title, and the list
-    then stays up longer."""
+    """If selecting a saved profile opens the name keyboard, press B to return to the title. On the next
+    attempt, wait longer for the profile list to settle."""
     kept = (PROFILES, 1, 1, 2, A)
     for way, after in (("saved", [AT_MAIN, GOES_ON]), ("levels:easy", [AT_MAIN, TO_LEVELS, AT_LEVELS])):
         m = Screens(way, [AT_TITLE, kept, (KEYBOARD, 0, None, 1, B), AT_TITLE, kept] + after).play(200.0)
@@ -120,14 +120,15 @@ def menus_at_slow_frames():
 def shared_menus():
     """The way to a campaign for two: the second gamepad's own four presses, and the lobby switched to the campaign
     before its difficulty and its start."""
-    for way, level in (("shared", 1), ("shared:easy", 0), ("shared:legendary", 3)):
+    for way, difficulty in (("shared", 1), ("shared:easy", 0), ("shared:legendary", 3)):
         m = SharedScreens(way).play()
-        assert m.through() and m.level == level and m.players == {1, 2} and m.sec < 60.0, (way, m.wrong, m.sent)
+        assert m.through() and m.level == difficulty and m.players == {1, 2} and m.sec < 60.0, (way, m.wrong, m.sent)
         assert sum(pad == 2 for _, pad, _ in m.sent) == 4, m.sent
 
 
 def each_press_lost(way, wanted, first=1, more=()):
-    """The way with each of its presses lost once: it is made again, and the choices are the wanted ones."""
+    """Replay the menu sequence once per press from first onward, dropping that press. Check that each
+    run still selects wanted, the pair (campaign level row, difficulty row)."""
     m = SharedScreens(way, more=more).play()
     for lost in range(first, len(m.sent) + 1):
         m = SharedScreens(way, lose=(lost,), more=more).play()
@@ -202,8 +203,8 @@ def film_told_by_its_flags():
 
 
 def play_film(bits, read_at, length, way="new", done=False):
-    """A film from the start on, whose map the game has read at second read_at, the title under it: ([(second, line
-    sent)], the film's end, the log)."""
+    """Simulate a film over the title screen. The map finishes loading at read_at seconds and the film
+    lasts length seconds unless skipped. Return (timestamped commands, actual end time, log)."""
     drive, now, end, sent, logs = load_drive(), 0.0, length, [], []
     d = drive.Driver(lambda lines: sent.extend((now, l) for l in lines if l.startswith("+")), lambda: "", logs.append,
                      opts=drive.parse_opts(["menus=" + way] if way else []))

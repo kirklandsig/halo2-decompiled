@@ -4,11 +4,12 @@
     python3 port/winplay/test.py            # every check
     python3 port/winplay/test.py -k stop    # the checks whose name has 'stop'
 
-The checks are in tests/, a file for each part of the harness. Whole runs go against stand-ins for port/link.py and for Wine
-(tests/stage.py) that write what a build and a run write; the player walks and fights in stand-in levels (tests/worlds.py,
-level_worlds.py, fight_worlds.py). Every HALO2_PORT_* setting is cleared first. Scratch files go to a folder under
-build/winplay, and the stand-in Wine's prefix, which may not be inside the checkout, beside the harness's own; both are
-deleted as a check ends. Python 3, standard library only."""
+The checks live in tests/. Whole runs use stand-ins for port/link.py and Wine (tests/stage.py).
+The player walks and fights in simulated levels (tests/worlds.py, level_worlds.py and fight_worlds.py).
+
+The runner clears inherited HALO2_PORT_* settings. Each check keeps scratch files under build/winplay.
+The stand-in Wine's prefix goes beside the harness's own prefix, outside the checkout.
+Both temporary folders are removed when the check ends. Python 3, standard library only."""
 
 import argparse
 import importlib
@@ -28,6 +29,7 @@ for _name in [n for n in os.environ if n.startswith("HALO2_PORT_")]:
 from winplay.paths import OUT  # noqa: E402
 from winplay.tests.support import CHECKS, Skip  # noqa: E402
 
+# Importing each test module registers its @check functions in CHECKS.
 for _file in sorted(os.listdir(os.path.join(HERE, "tests"))):
     if _file.startswith("test_") and _file.endswith(".py"):
         importlib.import_module("winplay.tests." + _file[:-3])

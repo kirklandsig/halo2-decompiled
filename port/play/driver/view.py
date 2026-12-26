@@ -23,9 +23,10 @@ class View:
     # ---- one push
 
     def stick_for(self, ex, ey, held=(0.0, 0.0)):
-        """The look stick for a push of whole ticks that turns a view ex degrees to the side and ey up at once, each
-        axis held so long before: ((x, y), its ticks)."""
+        """Return ((stick x, stick y), whole ticks) for a turn of ex degrees sideways and ey degrees up.
+        held gives the seconds each axis has already been held."""
         pace = self.ticks_a_second()
+        # Find the duration first, then recompute both deflections for a whole number of ticks.
         _, seconds = self.look.push(ex, ey, 4.0 / pace, held)
         ticks = max(1, int(math.ceil(seconds * pace - 0.05)))
         v = [math.copysign(self.look.deflection(k, abs(e), ticks / pace, held[k]), e) if abs(e) > 0.05 else 0.0
@@ -33,14 +34,14 @@ class View:
         return self.look.stick(-v[0], v[1]), ticks
 
     def turn_by(self, ex, ey, tick, yaw, pitch):
-        """Such a push of the unit's view, as (its line, its ticks); view_turning tells when it is over."""
+        """Record the requested turn and return its stick command and duration in ticks without sending it."""
         stick, ticks = self.stick_for(ex, ey, self.look_held)
         self.s["turn"] = {"t0": tick, "n": ticks, "want": (ex, ey), "from": (yaw, pitch)}
         return "+0 stick right %.3f %.3f" % stick, ticks
 
     def steer_view(self, ex, ey, ticks, least_up):
-        """In a seat, whose vehicle turns the way the view does: the look stick's timed lines for a push that lasts to
-        the next sample, so many ticks on."""
+        """Return (tick offset, command) pairs for steering a vehicle with the look stick.
+        Ignore pitch errors below least_up degrees. Allow at least ticks ticks for a turn."""
         pace = self.running_pace()
         if max(abs(ex), abs(ey)) < 1.5:
             return [(0, "stick right 0 0")]
@@ -49,7 +50,7 @@ class View:
         return [(0, "stick right %.3f %.3f" % self.look.stick(-v[0], v[1])), (long * pace, "stick right 0 0")]
 
     def turn_view(self, ex, ey, tick, yaw, pitch):
-        """That push, sent."""
+        """Send the turn command and schedule the stick's release."""
         line, ticks = self.turn_by(ex, ey, tick, yaw, pitch)
         self.send([line, "+%dt stick right 0 0" % ticks])
 
@@ -109,8 +110,8 @@ class View:
         return not self.risen(fw, tick)
 
     def risen(self, fw, tick):
-        """The view level again after a stand, or when something else left it 45 degrees or more up or down: True once
-        it is, or never was off."""
+        """Level the view after a rest, an unfinished tilt or a pitch of at least 45 degrees either way.
+        Return True when the walk can continue."""
         if self.s.get("rested") or self.s.get("tilt") or abs(self.view(fw)[1]) >= 45.0:
             if self.tilt(0.0, fw, tick):
                 return False
@@ -120,9 +121,9 @@ class View:
     # ---- toward something
 
     def face(self, target, pos, fw, tick, close=False):
-        """Before a push of the walk, from the goal the face option names on: the view the way the walk goes, by three
-        pushes at the most. With close, before a jump, to within 5 degrees, by six: the game reads no stick so little to
-        the side as would make up for the rest. True while it turns."""
+        """From the configured face goal onward, turn toward the next step in up to three pushes.
+        Before a jump, close allows six pushes to get within 5 degrees because the move stick cannot
+        correct small sideways errors. Return True while the walk must wait."""
         s = self.s
         if not self.past(self.o["face"]):
             return False
@@ -143,7 +144,8 @@ class View:
         return True
 
     def look_to(self, place, pos, fw, tick, most=5.0):
-        """The view from the eye to a place, both ways, where it is most degrees or more off it: True while it turns."""
+        """Aim from eye height at place in both yaw and pitch. Return True while turning.
+        Both errors must be below most degrees to finish."""
         self.s["aligning"] = tick
         yaw, pitch = self.s.get("view") or self.view(fw)
         if self.view_turning(tick, yaw, pitch):
@@ -157,7 +159,8 @@ class View:
         return True
 
     def look_at(self, place, pos, fw, tick, most=12.0):
-        """The level view to the side toward a place, where it is most degrees or more off it: True while it turns."""
+        """Level the view, then turn horizontally toward place. Return True while turning.
+        Stop when the yaw error is below most degrees."""
         if not self.risen(fw, tick):
             return True
         self.s["aligning"] = tick

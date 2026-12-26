@@ -1,5 +1,6 @@
 #!/bin/sh
-# port/macos/test/gamepad.sh [real]: build and run gamepad_test.c (needs brew's llvm@22 and sdl2-compat).
+# Test the Mac gamepad mapping with an SDL virtual joystick. Pass real to read a connected pad
+# and run its rumble motors for 0.3 seconds. Requires Homebrew's llvm@22 and sdl2-compat.
 set -e
 cd "$(dirname "$0")/../../.."
 out=build/port/macos/test

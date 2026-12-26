@@ -407,7 +407,7 @@ void port_texel(struct port_sampler const *s, DWORD x, DWORD y,
 
 /* one texel of a volume, at whole texel x, y and slice z (already inside
    the level): a swizzled level in port_swizzle3's order, a compressed one
-   as slices of blocks one after the other (graphics_memory.c's shape) */
+   as consecutive slices of blocks (port_level_shape in graphics_formats.c) */
 static void port_texel3(struct port_sampler const *s, DWORD x, DWORD y, DWORD z, float out[4])
 {
 	if (s->kind >= PORT_TEXEL_DXT1 || !s->swizzled)
@@ -484,7 +484,8 @@ void port_sample3(struct port_sampler const *s, float u, float v, float w, int l
 {
 	if (!linear)
 	{
-		port_texel3_at(s, port_texel_whole(port_floorf(u)), port_texel_whole(port_floorf(v)), port_texel_whole(port_floorf(w)), out);
+		port_texel3_at(s, port_texel_whole(port_floorf(u)), port_texel_whole(port_floorf(v)),
+			port_texel_whole(port_floorf(w)), out);
 		return;
 	}
 	{
@@ -513,12 +514,11 @@ void port_sample3(struct port_sampler const *s, float u, float v, float w, int l
 	}
 }
 
-/* from one face of a cube map to the next. A cube map the device made
-   has the device's own layout (graphics_memory.c). One the game made over
-   its map's pixel data (texture_cache_bitmap_build_texture) has the
-   graphics unit's, as the public descriptions of it give it: a face's
-   levels one after the other with nothing between, the face rounded up
-   to 128 bytes. */
+/* Bytes between the starts of two cube faces. The device aligns each
+   level to 128 bytes (graphics_formats.c). For a cube map in the game's
+   map data (texture_cache_bitmap_build_texture), the levels are packed
+   together and only the whole face is rounded up to 128 bytes, as in
+   the public descriptions of the graphics unit. */
 static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
 {
 	struct port_level level;
@@ -533,22 +533,20 @@ static DWORD port_face_bytes(struct D3DPixelContainer const *texture)
 	return (bytes + 127u) & ~127u;
 }
 
-/* ---- a texture's levels, worked out once a shape ----
+/* ---- cached texture layouts ----
 
-   Each draw's state asks for the shape and the place of every level of
-   every stage's texture (port_sampler_setup below), and each of those is
-   a walk over the levels before it (graphics_memory.c), on the device's
-   thread. For a texture with no size word (swizzled or compressed) all of
-   it follows from the header's format word, whether the device made the
-   texture and whether the mode reads a cube map; only the test against the
-   memory's end reads the texture's place. So the levels are worked out the
-   first time such a shape is met, by the same calls, and copied after
-   that. The furthest byte the levels reach, kept with them, tells whether
-   the memory ends inside them; then, and for a linear texture, they are
-   worked out anew.
+   Finding a level walks all the levels before it (port_container_level
+   in graphics_formats.c). To avoid repeating that walk at every draw,
+   the device caches layouts for textures with no size word.
 
-   HALO2_PORT_PIXEL_LEVELS: unset or 1, this; 0, worked out at every draw;
-   check, both, compared byte for byte, the counts on the error output. */
+   The key is the format word, whether the device made the texture and
+   whether the stage reads a cube map. The texture's address matters only
+   when checking that the levels fit in video memory. If the cached layout
+   extends past the end, port_sampler_setup_mips checks each level in turn.
+
+   HALO2_PORT_PIXEL_LEVELS defaults to 1. Set it to 0 to work out the layout
+   at every draw, or to check to compare both samplers byte for byte and
+   report the counts on the error output. */
 struct port_level_chain
 {
 	DWORD format;                 /* the header's format word */
@@ -662,7 +660,8 @@ static struct port_level_chain const *port_level_chain_of(struct D3DPixelContain
    rule in double. HALO2_PORT_PIXEL_SPREAD=0: one read (for a comparison). */
 #define PORT_FILTER_SPREAD 3
 
-/* read I's place along the step for a count of N ([I][N]), and one over it */
+/* For N reads, port_spread_at[I - 1][N] is read I's offset from the
+   pixel centre in units of the longer step. port_spread_over[N] is 1/N. */
 float const __attribute__((aligned(32))) port_spread_at[PORT_SPREAD_READS][8] = {
 	{ 0.0f, 0.0f, -1.0f / 6.0f, -0.25f, -0.3f, 0.0f, 0.0f, 0.0f },
 	{ 0.0f, 0.0f, 1.0f / 6.0f, 0.0f, -0.1f, 0.0f, 0.0f, 0.0f },
@@ -728,14 +727,12 @@ void port_pixel_note(char const *message)
 		port_graphics_note(message);
 }
 
-/* the levels after level 0, for a texture whose format word gives more than
-   one (a linear texture has one): in a texture the device made at the device's
-   own places (graphics_memory.c), in one the game made over its map's pixel
-   data one after the other with nothing between (bitmap_locate_pixel's sum);
-   as far as the memory goes and down to one texel. A cube map's levels lie so
-   within each of its faces (port_face_bytes), so a level starts the same
-   number of bytes after its face's first byte in all six. OWN: made by the
-   device. FACES: 6, or 1 where one image is all the mode reads */
+/* Fill the sampler's level table, starting with level 0. Stop at one
+   texel or the end of video memory. A linear texture has one level.
+   If own is set, use the device's offsets (graphics_formats.c).
+   The game's map data packs levels together (bitmap_locate_pixel).
+   Each level has the same offset within each face. faces is 6 for
+   six distinct cube faces and 1 for a single image. */
 static void port_sampler_setup_mips(struct port_sampler *s, struct D3DPixelContainer const *texture,
 	struct port_level_chain const *chain, struct port_level const *level, int volume_texture, int own, DWORD faces)
 {
@@ -783,8 +780,8 @@ static void port_sampler_setup_mips(struct port_sampler *s, struct D3DPixelConta
 	}
 }
 
-/* a stage's address modes and filters; COUNTED: a bias it does not know
-   counts */
+/* Read the stage's address modes and filters. Replace an invalid level
+   bias with zero and count it unless counted is 0 for the comparison run. */
 static void port_sampler_setup_filters(struct port_sampler *s, DWORD stage, unsigned long counted)
 {
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];
@@ -815,18 +812,15 @@ static void port_sampler_setup_filters(struct port_sampler *s, DWORD stage, unsi
 	}
 }
 
-/* A texture of another kind than the stage's mode reads, counted. A cube map on
-   a stage whose mode reads a flat texture (the whole game draws so, with a
-   program whose combiners take the stage's texel) is read as the flat texture
-   its header describes without the cube bit, which is its first face and that
-   face's levels. A choice: the game's code shows no value for it. The other ways
-   round are choices by the same rule: a flat texture where the mode reads a cube
-   map is every face of it (the faces no bytes apart); a volume where the mode
-   reads a flat texture is its first slice, with each level's first slice; a flat
-   texture where the mode reads a volume is a volume one slice deep (a cube map
-   there: its first face so); a volume where the mode reads a cube map is its
-   first slice on every face (each level's first slice). Whether one image stands
-   for all six faces */
+/* Count mismatches between the texture and the kind the stage reads.
+   Return 1 if a cube lookup uses the same image for all six faces.
+
+   The game sometimes reads a cube map as a flat texture. Its code leaves
+   the result open. The port uses the first face at each level.
+   Likewise, a flat read of a volume uses each level's first slice.
+   A cube read repeats the flat image or first slice on all six faces.
+   A volume read treats a flat image or first cube face as one slice.
+   Depth textures use the shadow compare under mode 2. */
 static int port_sampler_other_kind(struct D3DPixelContainer const *texture, int kind, int volume_texture,
 	unsigned long counted)
 {
@@ -920,9 +914,8 @@ static void port_sampler_setup_by(DWORD stage, struct port_sampler *s, int kind,
 	volume_texture = ((texture->Format >> 4) & 0xf) == 3;
 	one_face = port_sampler_other_kind(texture, kind, volume_texture, counted);
 	faces = kind == 1 && !one_face ? 6 : 1;
-	/* the levels of a texture with no size word from its shape's chain (a
-	   flat texture read as a volume aside, whose level 0 is cut to one
-	   slice below) */
+	/* Only flat and cube reads use the cached layout. For a volume
+	   read, level 0 may need to be reduced to one slice below. */
 	if (!texture->Size)
 	{
 		own = port_resource_lookup(texture) != NULL;
@@ -1313,12 +1306,16 @@ void port_sample_flat(struct port_pixel_state const *state, struct port_sampler 
 	}
 	port_stage_lod_numbers(s, numbers);
 	count = port_spread_of(state, stage, numbers, most, &lod, step);
-	port_sample_lod(state, s, 0, u + step[0] * port_spread_at[0][count], v + step[1] * port_spread_at[0][count], lod, out);
+	port_sample_lod(state, s, 0, u + step[0] * port_spread_at[0][count],
+		v + step[1] * port_spread_at[0][count], lod, out);
 	if (count < 2)
 		return;
+
+	/* Sum differences from the first read so a uniform colour keeps its exact value. */
 	for (i = 1; i < count; i++)
 	{
-		port_sample_lod(state, s, 0, u + step[0] * port_spread_at[i][count], v + step[1] * port_spread_at[i][count], lod, next);
+		port_sample_lod(state, s, 0, u + step[0] * port_spread_at[i][count],
+			v + step[1] * port_spread_at[i][count], lod, next);
 		for (c = 0; c < 4; c++)
 			sum[c] = sum[c] + (next[c] - out[c]);
 	}

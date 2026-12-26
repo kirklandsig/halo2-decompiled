@@ -1,4 +1,4 @@
-"""A level saved where that cannot go well: a folder that takes nothing, a full disk, a program that is gone in the middle."""
+"""Test campaign saves when a folder restricts writes, the disk fills or the program dies during a save."""
 
 import time
 
@@ -24,7 +24,8 @@ class BlockedSaves:
         self.note("the folder takes nothing from here")
         yield from self.quit_blocked()
         if self.run.case == "folder-no-new" and self.progress.out:
-            kept.place = self.level, self.progress.out[1]       # (this one has its place: the file that is there)
+            # The folder forbids new files but permits overwriting the existing save.
+            kept.place = self.level, self.progress.out[1]
         self.run.told.append("left with the folder %s: the game shows %s" % (BLOCKED[self.run.case], self.game.seen()))
         self.stop("after the save that could not be")
         yield from self.settings_blocked()
@@ -42,7 +43,7 @@ class BlockedSaves:
         yield from self.walk(12, [1], fire=False)
 
     def settings_blocked(self):
-        """The settings changed where they cannot be saved: what does the game say?"""
+        """Change the look speed while the folder restrictions apply and record what the game shows."""
         yield from self.to_menu()
         yield from self.to_controller()
         yield from self.new_look_speed()
@@ -68,7 +69,8 @@ class BlockedSaves:
 
     def goes_on(self):
         """The campaign gone on with: (map, tick) it begins at, or None."""
-        self.progress.out = None                        # (the case judges it, not the rules)
+        # Let judge_folder or judge_found check the resumed position against the last complete save.
+        self.progress.out = None
         yield from self.main_row(0, screens.CAMPAIGN_MENU)
         yield from self.row(0)
         self.tap("a-button")
@@ -77,8 +79,8 @@ class BlockedSaves:
         return None
 
     def killed(self, kept, moment):
-        """The campaign, gone on with where the start before was killed, left with a save; MOMENT ms after the save's new file is
-        there the program is gone (None: it is left as usual, and the window closed)."""
+        """Start or resume the campaign and save on exit. Ask the stand-in to end the program moment
+        milliseconds after a new save file appears. With moment=None, save normally and close the window."""
         yield from self.begin(kept)
         if kept.place:
             yield from self.goes_on_at(kept.place)
@@ -101,7 +103,7 @@ class BlockedSaves:
         self.fault("no save's new file was seen as the level was left")
 
     def goes_on_at(self, place):
-        """The campaign gone on with, which must be at PLACE, the last whole save's."""
+        """Check that the campaign resumes on the map in place, at its saved tick or later."""
         found = yield from self.goes_on()
         for fault in judge_found(place, found):
             self.fault(fault)

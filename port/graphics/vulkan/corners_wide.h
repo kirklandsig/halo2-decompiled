@@ -1,28 +1,22 @@
-/* port/graphics/vulkan/corners_wide.h: a draw's triangles into the corners' buffer, 160 floats each: the wide form,
-   which writes a triangle weighed through 1/w straight from the SSE registers.
+/* port/graphics/vulkan/corners_wide.h: write a triangle's three corners and record to the buffer
+   using SSE, 160 floats in all. host/wide_test.c checks that every float the shader reads
+   matches port_vk_record_one (corners.h) bit for bit.
 
-   Nearly every triangle of a level's draws is one. Each number written is the one port_vk_record_one (corners.h)
-   writes, bit for bit: the same single-precision steps in the same order, a lane a corner. host/wide_test.c holds
-   the two against each other.
+   - Use one lane per corner for positions. Compute the area in double precision so the products
+     of step differences (each difference below 2^25) and their difference are exact.
+   - The shader computes the texture level at each pixel. For the triangle count, compare rho
+     with a cached threshold instead of taking a logarithm for each triangle.
+   - Prefetch the ten cache lines of a triangle PORT_VK_RECORD_AHEAD triangles ahead.
 
-   - The corners' places in steps, their differences and one over w come from one conversion and one division each.
-     The area is taken in double precision, which holds the products of two steps' differences (each below 2^25)
-     and their difference whole.
-   - The level is asked only whether it is past level 0, for the notes' count: rho against the least rho that is
-     (port_vk_past_from), with no logarithm; the shader works the level itself out at each pixel.
-   - A record's 40 vectors fill ten whole cache lines, and the buffer is far larger than a processor's caches, so
-     each line has to be fetched before it is written: the lines of the triangle PORT_VK_RECORD_AHEAD on are asked
-     for as each triangle is written, which takes a third off the time. (Stores past the caches, _mm_stream_ps, took
-     three times as long.)
-
-   A triangle goes to port_vk_record_one where it is not weighed through 1/w (or a w is not above 0), a corner's
-   place is not within 32,768 pixels (port_vk_from_step), or a number made is not a number; a whole draw does while
-   the units do not both round to the nearest. */
+   Use port_vk_record_one for the whole draw unless both x87 and SSE round to nearest.
+   It also handles individual triangles with equal w values, any nonpositive w, a window
+   coordinate outside (-32768, 32768), or a NaN in the 1/w or texture planes. */
 
 /* the layout a triangle is read in, in floats */
 typedef char port_vk_triangle_layout[offsetof(struct port_triangle, x) == 0 &&
 	offsetof(struct port_triangle, y) == 3 * sizeof(float) && offsetof(struct port_triangle, z) == 6 * sizeof(float) &&
-	offsetof(struct port_triangle, w) == 9 * sizeof(float) && offsetof(struct port_triangle, color) == 12 * sizeof(float) &&
+	offsetof(struct port_triangle, w) == 9 * sizeof(float) &&
+	offsetof(struct port_triangle, color) == 12 * sizeof(float) &&
 	offsetof(struct port_triangle, specular) == 24 * sizeof(float) &&
 	offsetof(struct port_triangle, texture) == 36 * sizeof(float) &&
 	offsetof(struct port_triangle, fog) == 84 * sizeof(float) ? 1 : -1];
@@ -34,18 +28,17 @@ typedef char port_vk_record_layout[PORT_PIXEL_CORNER_FLOATS == 32 && PORT_PIXEL_
 	PORT_PIXEL_RECORD_PLANE == 4 && PORT_PIXEL_RECORD_FIRST == 9 && PORT_PIXEL_RECORD_THROUGH_W == 10 &&
 	PORT_PIXEL_RECORD_OVER_AREA == 11 && PORT_PIXEL_RECORD_LOD_PLANES == 12 && PORT_PIXEL_RECORD_Z_PLANE == 60 ? 1 : -1];
 
-/* whether a stage with these eight numbers reads past level 0 at rho, by
-   the levels' own steps (graphics_pixel.c's port_pixel_lods) */
+/* Does this stage count as reading past level 0? port_pixel_lods uses 0.25
+   for level 0 under the minifying filter (graphics_pixel.c). */
 static int port_vk_past_at(float rho, float const numbers[8])
 {
 	return port_stage_lod(rho, rho == 0.0f ? -INFINITY : 0.5f * log2f(rho), numbers) > 0.25f;
 }
 
-/* the least rho at which it does, searched for between 0 and infinity:
-   port_stage_lod never falls as rho grows. 0 where it does at any rho,
-   and *never set where at none. Kept for the numbers met last (the two
-   texel scales are not among them: they make rho); a level's materials
-   have few */
+/* Find the smallest rho that counts as past level 0. The test is monotonic,
+   so binary search the float bit patterns from zero to positive infinity.
+   Return 0 if every rho passes. Set *never if none passes.
+   Cache the result by numbers[2..7]. The first two numbers only scale rho. */
 static float port_vk_past_from(float const numbers[8], int *never)
 {
 	static struct { float numbers[6]; float from; int never, used; } kept[16];
@@ -110,7 +103,7 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 		draw->lods[stage] = 0.0f;
 		if (!(draw->stages.flat_on & (1u << stage)))
 			continue;
-		draw->lods[stage] = -1.0f;
+		draw->lods[stage] = -1.0f;   /* the shader computes this stage's level at each pixel */
 		port_stage_lod_numbers(&pixel->samplers[stage], numbers);
 		if (!(numbers[5] > 0.5f))
 			continue;   /* it reads level 0 alone */
@@ -133,18 +126,18 @@ static void port_vk_recording_begin(struct port_vk_recording *draw, struct port_
 #define PORT_VK_SPLAT(v, lane) _mm_shuffle_ps((v), (v), _MM_SHUFFLE(lane, lane, lane, lane))
 #define PORT_VK_WIDE static inline __attribute__((always_inline))
 
-/* a triangle's corners as the wide form reads them: the three places and w's in registers (the
-   fourth lane not read), the rest where it lies. They come from a triangle written out
-   (port_triangle, the draws a cut touched) or from the draw's vertices with the triangle's three
-   numbers among them, so that a draw no cut touches never writes its triangles out */
+/* Lanes 0 to 2 hold the three corners' x, y, z, w and fog values. Lane 3 is unused.
+   Colours and texture coordinates stay in the source triangle or vertex array.
+   Indexed draws can supply the three vertices directly without building a port_triangle. */
 struct port_vk_corners
 {
 	__m128 x, y, z, w, fog;
 	float const *color[3], *specular[3], *texture[3];
 };
 
-typedef char port_vk_vertex_layout[offsetof(struct port_vertex_out, x) == 0 && offsetof(struct port_vertex_out, w) == 3 *
-	sizeof(float) && offsetof(struct port_vertex_out, color) == 4 * sizeof(float) &&
+typedef char port_vk_vertex_layout[offsetof(struct port_vertex_out, x) == 0 &&
+	offsetof(struct port_vertex_out, w) == 3 * sizeof(float) &&
+	offsetof(struct port_vertex_out, color) == 4 * sizeof(float) &&
 	offsetof(struct port_vertex_out, specular) == 8 * sizeof(float) &&
 	offsetof(struct port_vertex_out, texture) == 12 * sizeof(float) &&
 	offsetof(struct port_vertex_out, fog) == 28 * sizeof(float) ? 1 : -1];
@@ -219,8 +212,10 @@ struct port_vk_wide
    port_vk_from_step's reach */
 PORT_VK_WIDE int port_vk_wide_fits(struct port_vk_corners const *from)
 {
-	__m128 const size = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff)), far = _mm_set1_ps(32768.0f), w = from->w;
-	__m128 const near = _mm_and_ps(_mm_cmplt_ps(_mm_and_ps(from->x, size), far), _mm_cmplt_ps(_mm_and_ps(from->y, size), far));
+	__m128 const magnitude_mask = _mm_castsi128_ps(_mm_set1_epi32(0x7fffffff));
+	__m128 const limit = _mm_set1_ps(32768.0f), w = from->w;
+	__m128 const near = _mm_and_ps(_mm_cmplt_ps(_mm_and_ps(from->x, magnitude_mask), limit),
+		_mm_cmplt_ps(_mm_and_ps(from->y, magnitude_mask), limit));
 	return (_mm_movemask_ps(_mm_and_ps(_mm_cmpgt_ps(w, _mm_setzero_ps()), near)) & 7) == 7 &&
 		(_mm_movemask_ps(_mm_cmpeq_ps(w, _mm_shuffle_ps(w, w, _MM_SHUFFLE(3, 0, 2, 1)))) & 3) != 3;
 }
@@ -290,8 +285,10 @@ PORT_VK_WIDE __m128 port_vk_wide_stage(struct port_vk_corners const *from, struc
 	return _mm_or_ps(_mm_cmpunord_ps(p0, across), _mm_cmpunord_ps(down, down));
 }
 
-/* The triangle's record. Its plane is that of 1/w (with stages' planes, or the depth on w), of z, or none; the
-   plane's fifth number stands before the triangle's own three. 0 where a number is not one */
+/* Write the triangle's record. The main plane holds 1/w for texture planes or depth on w,
+   otherwise z for depth on z, otherwise zeros. tail packs the fifth plane value with the
+   first corner's float offset, the perspective flag and the signed reciprocal of the area.
+   Return 0 if the 1/w or texture plane calculations produce a NaN. */
 PORT_VK_WIDE int port_vk_wide_record(struct port_vk_recording const *draw, struct port_vk_corners const *from,
 	struct port_vk_wide const *t, float first_corner, float *record)
 {
@@ -388,9 +385,10 @@ PORT_VK_WIDE void port_vk_wide_corners(struct port_vk_corners const *from, struc
 	}
 }
 
-/* one triangle: 0 where it is port_vk_record_one's (above). *is_past: a stage reads past level 0 */
-PORT_VK_WIDE int port_vk_record_wide(struct port_vk_recording const *draw, struct port_vk_corners const *from, float *out,
-	float first_corner, int *is_past)
+/* Write one triangle and set *is_past if any stage counts as reading past level 0.
+   Return 0 if the caller must rewrite the triangle with port_vk_record_one. */
+PORT_VK_WIDE int port_vk_record_wide(struct port_vk_recording const *draw, struct port_vk_corners const *from,
+	float *out, float first_corner, int *is_past)
 {
 	struct port_vk_wide t;
 	if (!port_vk_wide_fits(from))
@@ -408,10 +406,9 @@ PORT_VK_WIDE int port_vk_record_wide(struct port_vk_recording const *draw, struc
    same time; past the draw's end they are the next draw's, past the buffer's nothing) */
 #define PORT_VK_RECORD_AHEAD 6
 
-/* a draw's triangles into corners (160 floats each), the first of them the
-   buffer's float number first_float: from TRIANGLES written out, or (NULL)
-   from the draw's vertices and the places of each triangle's corners among
-   them */
+/* Write count triangles at corners, 160 floats each. first_float is the offset
+   of corners in floats from the start of this ring part. If triangles is NULL,
+   places gives three indices into vertices for each triangle. */
 PORT_VK_WIDE void port_vk_record_each(struct port_vk_recording *draw,
 	struct port_triangle const *triangles, struct port_vertex_out const *vertices, unsigned const (*places)[3],
 	unsigned count, float *corners, size_t first_float)
@@ -454,18 +451,18 @@ static __attribute__((noinline)) void port_vk_record_triangles(struct port_vk_re
 }
 
 static __attribute__((noinline)) void port_vk_record_places(struct port_vk_recording *draw,
-	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float)
+	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners,
+	size_t first_float)
 {
 	port_vk_record_each(draw, NULL, vertices, places, count, corners, first_float);
 }
 
-/* for the host test (host/wide_test.c): count triangles of a draw of this
-   state into corners, from triangles written out or (NULL) from their places
-   among vertices; wide 0: each one number at a time. counts: past level 0,
-   written wide, one number at a time, and the masks of the stages on and of
-   those whose planes a triangle takes */
+/* Record a draw for host/wide_test.c. A zero wide forces port_vk_record_one.
+   counts[0..2] count triangles past level 0, written wide and written one at a time.
+   counts[3..4] are the active stage mask and the plane mask for perspective triangles. */
 void port_vulkan_record_test(struct port_pixel_state const *pixel, int wide, struct port_triangle const *triangles,
-	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners, size_t first_float,
+	struct port_vertex_out const *vertices, unsigned const (*places)[3], unsigned count, float *corners,
+	size_t first_float,
 	unsigned long counts[5])
 {
 	struct port_vk_recording draw;

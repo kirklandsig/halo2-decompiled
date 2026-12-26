@@ -1,4 +1,5 @@
-"""Steps in the campaign: its scenes, its own saves, and a level left and gone on with."""
+"""Check campaign difficulty, subtitles, scene skips and checkpoints.
+Compare the level and game clock before and after a restart, revert or resume."""
 import math
 import struct
 import zlib
@@ -13,16 +14,17 @@ from runner.facts import GAME_OPTIONS
 from runner.memory import read_block, read_word
 from runner.session import PLAYER_SLOTS, SLOT_SIZE
 
-# the campaign's subtitles: the line that is on (cutscene_draw_subtitle draws it), and how the last text on the screen
-# was drawn (SCENE_AT: a scene runs)
+# SCENE_AT and LINE_AT locate the playing flag and subtitle handle in g_cutscene_globals.
+# g_text_draw_state describes the most recent text draw.
 LINE, SCENE_AT, LINE_AT, TEXT, TEXT_SIZE = "g_cutscene_globals", 0x5, 0x18, "g_text_draw_state", 0x20
 # (text_set_color darkens a colour that is brighter than 0.68 in all three parts)
 LINE_COLOUR = tuple(x * 0.68 / 0.76078433 for x in (0.76078433, 0.92941177, 1.0))
 
 
 def campaign_state(mem, address):
-    """(the level's name as a number, the difficulty, whether a save is there, the save's tick), or None outside a
-    campaign."""
+    """Return (CRC32 of the map path, difficulty, has_valid_save, save tick).
+    Return None outside a campaign or if a required field cannot be read.
+    The save tick is meaningful only when has_valid_save is true."""
     options, store = read_word(mem, address(GAME_OPTIONS)), address(STORE)
     if not options or read_word(mem, options + STATE_AT) != CAMPAIGN:
         return None
@@ -45,8 +47,8 @@ def remember(kept, state, tick):
 
 
 def spoken_lines(probe, _):
-    """{campaign subtitles}: a scene's spoken lines are drawn, or not, as the players' profiles say
-    (cutscene_subtitles_are_wanted)."""
+    """{campaign subtitles} checks the drawing of subtitles against the signed-in players' settings.
+    One player choosing On (1) is enough. Default (0) requests subtitles when the languages differ."""
     asked = []
     for pad in range(4):
         raw = read_block(probe.mem, probe.at(PLAYER_SLOTS) + pad * SLOT_SIZE, PROFILE + PROFILE_SIZE)
@@ -62,8 +64,10 @@ def spoken_lines(probe, _):
         if line:
             lines[line] = lines.get(line, 0) + 1
             raw = read_block(probe.mem, probe.at(TEXT), TEXT_SIZE)
-            font, _, _, side = struct.unpack_from("<4i", raw)
-            drawn += (font, side) == (9, 2) and math.dist(struct.unpack_from("<4f", raw, 16)[1:], LINE_COLOUR) < 0.02
+            # Identify a subtitle by its font, centred alignment and colour (cutscene_draw_subtitle).
+            font, _, _, alignment = struct.unpack_from("<4i", raw)
+            drawn += (font, alignment) == (9, 2) and math.dist(
+                struct.unpack_from("<4f", raw, 16)[1:], LINE_COLOUR) < 0.02
     looks = sum(lines.values())
     probe.said([("subtitles", "the profiles' setting at %s: %s" %
                               (" and ".join(map(str, asked)), "shown" if wanted else "not shown"),
@@ -72,10 +76,10 @@ def spoken_lines(probe, _):
 
 
 def scene_skipped(probe, _):
-    """{campaign skips}: A is pressed until the scene is left out: the level stands where it was before the scene, or
-    another level runs. (A puts the level back to the save its script made as the scene began, and the script then
-    leaves the scene out; a level that is one scene gives way to the next, once that is copied:
-    players_clear_storage_references's part on the skip, 0x163b60.)"""
+    """{campaign skips} taps A while the opening scene plays.
+    A skip must change the map or end the scene and turn the game clock back.
+    The clock distinguishes a skip from a scene that runs to its end. The game can defer
+    the revert while the next map is pending (main_start_player_revert)."""
     kept, began, least, most, quiet, ran = probe.kept, probe.tick, probe.tick, probe.now + 230, None, False
 
     def another():
@@ -85,6 +89,8 @@ def scene_skipped(probe, _):
     def scene():
         raw = read_block(probe.mem, (read_word(probe.mem, probe.at(LINE)) or 0) + SCENE_AT, 1)
         return bool(raw and raw[0])
+
+    # Allow three seconds without a scene before treating it as over. Poll faster during that interval.
     while not another() and probe.now < most and (quiet is None or probe.now < quiet + 3):
         if scene():
             ran, quiet = True, None
@@ -102,8 +108,8 @@ def scene_skipped(probe, _):
 
 
 def checkpoint_made(probe, _):
-    """{campaign checkpoint}: the player walks through the level until its own script makes a save, or has made one
-    since the opening scene was left out."""
+    """{campaign checkpoint} walks until the level makes a new save.
+    A save made between the scene skip and this step also counts."""
     kept, state = probe.kept, campaign_state(probe.mem, probe.at)
     first, most, scene = saved_at(state) if state else 0, probe.now + 220, kept.pop("scene", None)
     if state and scene and scene[0] == state[0]:
@@ -127,7 +133,8 @@ def checkpoint_made(probe, _):
 
 
 def level_runs(probe):
-    """Waits until a level runs; the second at which that takes too long."""
+    """Wait for a readable campaign state and game tick, or time out after 200 seconds.
+    Return the deadline so the caller can use the remaining time."""
     most = probe.now + 200
     yield lambda: campaign_state(probe.mem, probe.at) is not None and probe.tick is not None or probe.now > most
     return most
@@ -178,9 +185,9 @@ def level_goes_back(probe, what):
     shows = "tick %d, %s, %s level and difficulty; before it tick %s and %s" % (
         tick, "a save at %d" % state[3] if state[2] else "no save", "the same" if same else "ANOTHER", kept.get("tick"),
         "a save at %s" % kept.get("save") if saved else "no save")
-    # (game_state_restore_last_save begins a level without a save again; game_state_save_to_profile keeps the save, or
-    # without one the moment of the pause, some ticks after the look that asked for it, and game_state_load_from_profile
-    # makes a save as it loads that)
+    # A revert without a save restarts the level. A resume uses the last save or, without one,
+    # the tick at which the game paused. Loading the profile makes a new save at that point.
+    # Allow 30 seconds of play after returning and up to 3 seconds for the pause to take effect.
     room, slack = 30 * TICKS, 3 * TICKS
     if what == "restarted":
         wants, right = "the level from its beginning", tick < room

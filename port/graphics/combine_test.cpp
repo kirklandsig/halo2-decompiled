@@ -1,11 +1,11 @@
-/* port/graphics/combine_test.cpp: the colour programs' arithmetic, bit for
-   bit. Each draw has a random program of one to four combiner stages and the
-   final one, over random colours and textures drawn large, so that nearly
-   every pixel has numbers of its own. About half of the draws blend with what
-   is there, a quarter have an alpha test. Both paths have to come to the same
-   byte for each pixel: a driver that joins two steps of the shader, or turns
-   them round, changes a number's last bit, and about one pixel in a million
-   with it. */
+/* port/graphics/combine_test.cpp: check that random colour programs produce
+   identical pixels on the software path and Vulkan. picture_tests.py compares
+   frame checksums and runs the backend's pixel-by-pixel check.
+
+   Each draw uses one to four combiner stages and a final combiner. Random
+   colours and enlarged textures give nearly every pixel different inputs.
+   About half the draws blend and a quarter test alpha. Combining or reordering
+   shader operations can change a last bit and, rarely, a pixel. */
 
 #include "test_drawing.h"
 
@@ -20,7 +20,9 @@ static void corner(corner_of const &c)
 	for (int i = 0; i < 4; i++)
 		D3DDevice_SetVertexData4f(registers[i], c.sets[i][0], c.sets[i][1], c.sets[i][2], c.sets[i][3]);
 	D3DDevice_SetVertexDataColor(9, c.color);
-	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f, (c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
+	/* Undo the vertex program's window transform so the corner lands at (c.x, c.y). */
+	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, (c.x - 320.5f) * c.w / 320.0f,
+		(c.y - 240.5f) * c.w / -240.0f, 0.0f, c.w);
 }
 
 static void quad(corner_of const corners[4])
@@ -67,8 +69,9 @@ static DWORD readable(void)
 	return registers[next() % 11];
 }
 
-/* four inputs of a stage: a register, its colour or its alpha, and one of the
-   eight ways to take it */
+/* Pack four inputs, one byte each. Bits 0 to 3 select a register, bit 4
+   selects alpha and bits 5 to 7 select the mapping. With bit 4 clear,
+   the colour stage reads RGB and the alpha stage reads blue. */
 static DWORD inputs(void)
 {
 	DWORD word = 0;
@@ -77,11 +80,11 @@ static DWORD inputs(void)
 	return word;
 }
 
-/* where a stage's results go. The bits from the lowest: four for the register
-   of the second product, four for the first's, four for the sum's; 0x2000 makes
-   the first product a dot product (a colour's alone, and then there is no sum),
-   0x4000 a choice of one product in the sum's place; from bit 15 on, how the
-   results are scaled */
+/* The low three groups of four bits name the destinations of C*D, A*B
+   and their sum, in that order. Zero discards a result.
+   0x4000 selects one product instead of adding them. For RGB, 0x2000
+   makes A*B a dot product and this test discards the sum.
+   Bits 15 to 17 select the scale and bias. */
 static DWORD outputs(bool color)
 {
 	static DWORD const kept[4] = { 12, 13, 12, 8 };
@@ -105,8 +108,12 @@ static void random_program(void)
 	DWORD const stages = 1 + next() % 4;
 	for (unsigned i = 0; i < sizeof(program); i++)
 		bytes[i] = 0;
+	/* All four texture stages read 2D textures, however many combiner stages follow. */
 	for (DWORD stage = 0; stage < 4; stage++)
 		program.PSTextureModes |= 1u << (5 * stage);
+
+	/* 0x11000 gives each stage its own two constants. With 0x100, the high bit
+	   of R0's alpha chooses between products. Otherwise the low bit chooses. */
 	program.PSCombinerCount = stages | 0x11000 | (next() % 2 ? 0x100 : 0);
 	for (DWORD k = 0; k < stages; k++)
 	{
@@ -119,8 +126,9 @@ static void random_program(void)
 	}
 	program.PSFinalCombinerConstant0 = next();
 	program.PSFinalCombinerConstant1 = next();
-	/* the final one: A x B + (1 - A) x C + D, a byte for each; an input may also be
-	   V1 + R0 (14) or E x F (15) */
+	/* The final combiner gets RGB from A*B + (1 - A)*C + D and alpha from G.
+	   A through D can also read V1 + R0 (14) or E*F (15). In the low byte of EFG,
+	   0x40 inverts V1, 0x20 inverts R0 and 0x80 clamps their sum to 1. */
 	for (int i = 0; i < 4; i++)
 		program.PSFinalCombinerInputsABCD = program.PSFinalCombinerInputsABCD << 8 | (next() % 4 == 0 ? 0x20 : 0) |
 			(next() % 5 == 0 ? 14 + next() % 2 : i == 3 && next() % 2 ? 0 : readable());
@@ -131,8 +139,9 @@ static void random_program(void)
 
 static void random_draw(void)
 {
-	/* nothing, all; the draw's colour, one less it; its alpha, one less it; the target's colour, one less it */
-	static DWORD const factors[8] = { 0, D3DBLEND_ONE, 0x300, 0x301, D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, 0x306, 0x307 };
+	/* Zero, one, then each of source colour, source alpha and target colour followed by its complement. */
+	static DWORD const factors[8] = { 0, D3DBLEND_ONE, 0x300, 0x301,
+		D3DBLEND_SRCALPHA, D3DBLEND_INVSRCALPHA, 0x306, 0x307 };
 	/* the sum, more often than the two differences */
 	static DWORD const operations[5] = { D3DBLENDOP_ADD, D3DBLENDOP_ADD, D3DBLENDOP_ADD, 0x800a, 0x800b };
 	corner_of corners[4];

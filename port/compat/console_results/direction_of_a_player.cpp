@@ -8,7 +8,10 @@
 
 byte player_is_walking(long) { return 0; }
 void unit_control_state_set_defaults(s_unit_control_input *) {}
-void unit_apply_control_state(long, void *control) { port_facing = ((s_unit_control_input *)control)->target_direction; }
+void unit_apply_control_state(long, void *control)
+{
+	port_facing = ((s_unit_control_input *)control)->target_direction;
+}
 
 static void port_test(void)
 {
@@ -18,7 +21,8 @@ static void port_test(void)
 	port_players.data = port_player;
 	port_objects.data = port_header;
 	*(byte **)(port_header + 8) = port_unit;
-	((s_player_datum *)port_player)->unit_index = NONE;
+	((s_player_datum *)port_player)->unit_index = NONE; /* Skip the seat's transformation of the facing vector. */
+
 	for (int i = 0; i < 6; i++)
 	{
 		memset(&input, 0, sizeof(input));

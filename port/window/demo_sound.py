@@ -1,6 +1,6 @@
-"""port/window/demo_sound.py: the sound of a run that demo.py starts: which of the host's outputs plays it, or none, and
-how much of it waits there. What the tree's own sound says of itself is read from its source (port/sound/README.md,
-"From the mixer to the sound card")."""
+"""port/window/demo_sound.py: choose the sound output and queue length for a demo.py run.
+Read the queue limits and clock support from the sound source in the tree being run
+(port/sound/README.md, "From the mixer to the sound card")."""
 
 import pathlib
 import re
@@ -12,15 +12,15 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 SOUND_OUTPUTS = ("auto", "pulse", "alsa", "windows")
 # the word for no sound. Unset would not do in a player's folder, whose start turns the sound on where nothing is set
 SOUND_OFF = "off"
-# milliseconds: the queue's least and most where the tree's own cannot be read, and the most that is asked for by itself
+# Fallback queue limits in milliseconds and the cap on demo.py's default without a mixer clock.
 QUEUE_LIMITS = (10, 2000)
 QUEUE_DEFAULT_MOST = 2000
-# With a clock of its own (port/sound/mixer.c) the sound is made every 10 ms, however long the game's frames take, and
-# this much outlasts what holds a busy PC up. Without it (the setting at 0, or an older tree) the game hands its sound
-# over once a frame, and the queue has to outlast the longest frame
+# The mixer clock runs independently of game frames (10 ms by default).
+# Without it the queue must cover the longest frame, so demo.py uses a larger cap.
 SOUND_CLOCK_SETTING = "HALO2_PORT_SOUND_TICK_MS"
 QUEUE_DEFAULT_CLOCK = 1000
-# where port/sound/host_output.c has the first name, its own default is measured for the whole game, and no queue is set
+# whole_game_queue_ms tells demo.py to leave an unspecified queue at the host output's default.
+# Read default_queue_ms separately to display that default.
 WHOLE_GAME_QUEUE_RE = re.compile(r"\bwhole_game_queue_ms\b")
 WHOLE_GAME_DEFAULT_RE = re.compile(r"\bdefault_queue_ms\s*=\s*(\d+)")
 
@@ -41,11 +41,9 @@ def queue_limits(root):
 
 
 def output_default_queue(root):
-    """the host output's own default queue where the tree's sound says it
-    is measured for the whole game (WHOLE_GAME_QUEUE_RE in
-    port/sound/host_output.c): its milliseconds (default_queue_ms), 0 when
-    the name is there but the number cannot be read; None in a tree whose
-    sound does not name it (demo.py then sets the queue itself)"""
+    """Return the whole-game queue default in milliseconds.
+    Return 0 if the marker is present but the number is unknown. Return
+    None if the marker or source is missing and demo.py must choose."""
     try:
         text = (root / "port" / "sound" / "host_output.c").read_text(errors="replace")
     except OSError:
@@ -68,10 +66,10 @@ def sound_clock(root, environment):
 
 
 def sound_asked(args, environment):
-    """the sound's output for the run, or None for a silent one: --sound's;
-    none with --no-sound, nor in a check that shows nothing; else the
-    environment's own, but for a folder for another PC; else auto, since the
-    console was never silent"""
+    """Return the requested output or None for silence.
+    An explicit --sound takes priority. Otherwise --no-sound and invisible
+    video drivers silence the run. Use the environment's output or "auto",
+    ignoring the local environment when preparing a Windows folder."""
     if args.sound or args.no_sound or args.driver in SILENT_DRIVERS:
         return args.sound
     wanted = "" if args.windows_folder is not None else environment.get("HALO2_PORT_SOUND_OUTPUT", "").strip()
@@ -79,14 +77,11 @@ def sound_asked(args, environment):
 
 
 def sound_settings(output, queue, environment, limits, clock=False, whole_game=None):
-    """the sound's settings for the run, or an error's text: off (output
-    None) sets nothing; else the output named and the queue (--sound-queue,
-    else the environment's HALO2_PORT_SOUND_QUEUE_MS, else none where the
-    tree's output has a default measured for the whole game (whole_game,
-    output_default_queue's reading, not None), for every output and for
-    the Windows image as for the Linux one, else the most the tree takes
-    up to QUEUE_DEFAULT_CLOCK with the device's own clock, up to
-    QUEUE_DEFAULT_MOST without it)"""
+    """Return a settings dict, an empty dict for silence, or an error string.
+    Use the explicit queue first, then HALO2_PORT_SOUND_QUEUE_MS.
+    If neither is set, leave the queue unset when whole_game is available
+    (including 0). Otherwise use the upper limit capped at QUEUE_DEFAULT_CLOCK
+    with a mixer clock or QUEUE_DEFAULT_MOST without one."""
     if output is None:
         return {}
     if queue is None and not environment.get("HALO2_PORT_SOUND_QUEUE_MS") and whole_game is not None:
@@ -101,6 +96,8 @@ def sound_settings(output, queue, environment, limits, clock=False, whole_game=N
 
 
 def sound_said(args, sound):
+    """Describe the settings dict from sound_settings for the dry run.
+    An empty dict means silence. An omitted queue uses the host's default."""
     if not sound:
         return "off (%s)" % ("--no-sound" if args.no_sound else
                              "a run that shows nothing plays nothing; --sound turns it on" if args.driver in SILENT_DRIVERS

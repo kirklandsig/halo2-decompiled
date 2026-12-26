@@ -1,5 +1,4 @@
-"""port/winplay/tests/test_way_crossings.py: what a way of a way file crosses: ledges and gaps jumped over, loose things on the
-floor, and holes in it."""
+"""port/winplay/tests/test_way_crossings.py: following a way over ledges, gaps and loose objects and around holes."""
 
 import os
 
@@ -10,9 +9,9 @@ from winplay.tests.level_worlds import BackWorld, WallWorld, level_world_run
 
 
 class LedgeWorld(WallWorld):
-    """WallWorld with a landing HIGH above the floor from x EDGE on:
-     its face stops the player, but for the push of a crouched jump
-    that began within CLOSE of x FROM. A walk back over the edge falls."""
+    """WallWorld with a landing of height high beyond x = edge.
+    Only a crouched jump starting within close of x = frm clears the ledge. Walking back off it drops
+    the player to floor level."""
 
     def __init__(self, start, boxes, waits, scene_end=20.0, also=None, edge=3.1, frm=2.65, close=0.2, high=1.0, **world):
         self.edge, self.frm, self.close, self.high = edge, frm, close, high
@@ -41,11 +40,10 @@ class LedgeWorld(WallWorld):
 
 @check
 def level_leap():
-    """The run-up of a jumped leg: a landing 1.0 up that only a crouched jump begun within 0.2 of one place reaches. The
-    place before a `jump` line's is come to by short pushes until the unit is as far from the landing as it is, 0.15 less or
-    0.1 more, the jump is made from there, and one that was not up is made again from there and not from the landing's foot;
-    the wait on the landing passes. With the run-up's place 0.45 too near, every jump fails: the tries are counted, and the
-    way is left."""
+    """Use short pushes to reach the take-off point before a `jump`. Aim for the recorded distance from
+    the landing, allowing 0.15 less or 0.1 more. Retry missed jumps from the same point.
+    Check a normal and a narrow take-off zone, then one 0.45 farther back than the file specifies.
+    In the last case the unit exhausts its retries and abandons the way."""
     boxes = {9: ((7.0, 0.0, 1.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
     got = {}
     for name, frm, close in (("right", 2.65, 0.2), ("narrow", 2.65, 0.08), ("wrong", 2.2, 0.2)):
@@ -68,9 +66,8 @@ def level_leap():
 
 
 class GapWorld(WallWorld):
-    """WallWorld with a gap in the floor from x 3.0 to 3.9: it is crossed only by a jump begun from 2.4 to 3.0 with at least
-    0.3 run before it in the same push, and not crouched; any other walk into it falls 3. The landing takes the stick's push
-    away."""
+    """WallWorld with a gap between x = 3.0 and 3.9. To cross, run at least 0.3 in one push and jump
+    without crouching at x = 2.4 to 3.0. Otherwise the unit falls 3 units. Landing releases the left stick."""
 
     def __init__(self, *args, **world):
         WallWorld.__init__(self, *args, **world)
@@ -101,8 +98,8 @@ class GapWorld(WallWorld):
 
 
 class SlowGapWorld(GapWorld):
-    """GapWorld in which a fall takes a while, and the unit stays over the gap in it: it is at the far side's height for some
-    reads."""
+    """Keep a falling unit over the gap. It stays at landing height until the left stick returns to neutral,
+    then drops 0.2 per read while the stick is neutral."""
 
     def settle(self):
         GapWorld.settle(self)
@@ -113,9 +110,8 @@ class SlowGapWorld(GapWorld):
 
 @check
 def level_leap_run():
-    """A leap: a gap that only a plain jump with a run before it crosses. With the file's `leap` line the place before it is
-    come to as before a crouched jump, the unit runs the line's distance, jumps and holds the stick to the landing; with a
-    `jump` line in its place it falls each time. A way file's line is read with the distance and without."""
+    """Cross the gap with a running `leap`. A crouched `jump` from the same place falls short.
+    Check how the player recognises a landing and how the file supplies or defaults the run-up distance."""
     boxes = {9: ((5.5, 0.0, 0.8), 0.0, (0.8, 1.0, 2.0), 0xffff)}
     base = {"ways": {9: [[1.0, 0.0, 0.0], [2.1, 0.0, 0.0], [4.3, 0.0, 0.0], [5.5, 0.0, 0.0]]}, "holds": {}, "avoid": {},
             "level": None, "start": None, "file": "a way", "runs": [9]}
@@ -130,7 +126,8 @@ def level_leap_run():
                            ways=dict(base, ways=far, leaps={9: [([4.9, 0.0, 0.0], 0.6)]}))
     n = e.level.summary()["way file"]["walked"][0]
     assert s.passed and not s.falls and len(s.leaps) == 1 and n["leaps landed"] == 1, (s.passed, s.falls, s.leaps, n)
-    # a fall past the landing's height, short of it, is no landing (the rule left out: it is taken for one)
+
+    # Without the settling interval, a falling unit still at landing height counts as having landed.
     keep, landed = way_walk.WAY_LEAP_WAIT, []
     with put_back():
         for wait in (keep, 0.0):
@@ -165,8 +162,8 @@ class ThingWorld(WallWorld):
 
 @check
 def level_thing():
-    """A loose thing on a place of the way: the unit stands 0.88 over the place, on the thing, and is at it: the way goes on
-    with no failed push, and the wait passes. With no more room up than down (0.6) the way is given up there."""
+    """Standing on a loose object 0.88 above the recorded place counts as reaching it.
+    Reducing the upward tolerance to 0.6 causes failed pushes or steps back."""
     boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
     keep, got = way_walk.WAY_OVER, []
     with put_back():
@@ -185,9 +182,9 @@ def level_thing():
 
 @check
 def level_holes():
-    """A way file's "hole" line: a push of any kind that would lead over the hole is turned to pass by its rim. A way whose
-    leg crosses the hole is walked round it to the next volume, where without the line, or with the hole on another floor,
-    the unit walks straight over the place; a unit on the rim is turned away from the middle, not on to it."""
+    """A `hole` line diverts the walk around a hole on the current floor. Compare the same walk with
+    no hole and with a hole on another floor. At the rim, turn an inward push sideways and leave an
+    outward push alone."""
     class HoleWorld(BackWorld):
         """Notes how near the unit came to the hole's middle."""
         nearest = 99.0
@@ -213,7 +210,8 @@ def level_holes():
         len(steps) == 2, (steps, note)
     away = [("stick", ["left", "0.00", "-1.00"]), ("stick", ["left", "0", "0"], "+4r")]
     assert lv.past_holes(here, away, "a push", 4) == (away, "a push")
-    # beside an edge a push that gained nothing jumps only at a place that is higher (a jump on to a window's sill took units out)
+
+    # Near an edge, retry a stalled push with a jump only if the target is more than BLIND_JUMP_UP higher.
     level_ways = lv.ways
     lv.passed.append((0, 12, 0.0))
     for edges, up, want in (((), 0.0, True), ((12,), 0.0, False), ((12,), 0.1, False), ((12,), 0.5, True), ((9,), 0.0, True)):

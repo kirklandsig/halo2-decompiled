@@ -1,5 +1,6 @@
-/* port/graphics/host/vulkan_watch_shaders.c: shaders and pipelines: what each is made of, held to the rules, and the
-   finished code a driver keeps of them. */
+/* port/graphics/host/vulkan_watch_shaders.c: the watch checks SPIR-V instructions, layouts and pipelines
+   against the card's limits, the enabled features and the port's shader rules.
+   WATCH_CODE simulates a driver's pipeline cache and compilation time. */
 
 #include "vulkan_watch.h"
 
@@ -12,9 +13,8 @@ static uint64_t bytes_hash(uint64_t mark, void const *bytes, size_t count)
 	return mark;
 }
 
-/* WATCH_CODE: the cache objects of a driver that compiles. An object's bytes:
-   the head the interface asks for, then for each pipeline its mark, the mark
-   once more with every bit turned, and as many bytes made from it as make 256 */
+/* WATCH_CODE stores a 32-byte device header followed by a 256-byte record per pipeline.
+   Each record contains the pipeline hash, its bitwise complement and padding derived from the hash. */
 enum { CODE_HEAD = 32, CODE_BYTES = 256, CODES = 4096 };
 struct codes { int count; uint64_t marks[CODES]; };
 
@@ -151,7 +151,8 @@ EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *si
 	return *size < whole ? VK_INCOMPLETE : 0;
 }
 
-/* a pipeline of a driver that compiles: its rest, or its code in the object */
+/* Hash the shader modules and blend and depth/stencil state. On a cache miss,
+   simulate compilation by sleeping for WATCH_CODE milliseconds, then cache the hash if there is room. */
 static void driver_compiles(VkPipelineCache c, const VkGraphicsPipelineCreateInfo *i)
 {
 	struct codes *codes = (struct codes *)(uintptr_t)c;
@@ -202,7 +203,7 @@ enum
 /* its marks, and what a stage reads and writes */
 enum
 {
-	MARK_HALF = 0, MARK_BLOCK = 3, MARK_READ_ONLY = 24, MARK_LOCATION = 30, MARK_BINDING = 33, MARK_OWN_STEP = 42,
+	MARK_HALF = 0, MARK_BUFFER_BLOCK = 3, MARK_READ_ONLY = 24, MARK_LOCATION = 30, MARK_BINDING = 33, MARK_OWN_STEP = 42,
 	STORAGE_IN = 1, STORAGE_OUT = 3, STAGE_VERTEX = 0, STAGE_FRAGMENT = 4, MODE_GROUP = 17
 };
 #define WORDS_HEAD 5                      /* the words before the first instruction; the fourth: the most names */
@@ -228,7 +229,7 @@ static void shader_mark(struct shader_read *s, uint32_t const *word)
 		s->own[name / 32] |= 1u << name % 32;
 	else if (mark == MARK_HALF)
 		s->half = 1;
-	else if (mark == MARK_BLOCK && s->block_count < 8)
+	else if (mark == MARK_BUFFER_BLOCK && s->block_count < 8)
 		s->blocks[s->block_count++] = name;
 	else if (mark == MARK_LOCATION && option_least && word[3] >= 16)
 		report("a location past those this card has");
@@ -259,8 +260,8 @@ static void shader_step(struct shader_read const *s, uint32_t op, uint32_t const
 	}
 }
 
-/* a capability: every card has a shader and its input attachments; with one that is a feature the device must be
-   opened */
+/* WATCH_LEAST accepts only Shader (1) and InputAttachment (40).
+   For capabilities tied to a device feature, check that the backend enabled it. */
 static void shader_capability(uint32_t capability)
 {
 	static struct { uint32_t capability; int feature; } const features[] = { { 2, F_GEOMETRY }, { 3, F_TESSELLATION },
@@ -278,8 +279,8 @@ static void shader_capability(uint32_t capability)
 		report("a shader reads its subgroup on an instance of Vulkan 1.0");
 }
 
-/* a structure of MEMBERS members: where it is a buffer's block, the vertex and the fragment stage need a feature to
-   write it, so each member has to be marked read-only */
+/* A buffer block with any member lacking a read-only mark requires the
+   vertex or fragment stage's storage-write feature. */
 static void shader_block(struct shader_read const *s, uint32_t name, uint32_t members)
 {
 	uint32_t block, member, k;
@@ -319,7 +320,7 @@ static void shader_instruction(struct shader_read *s, uint32_t const *word, uint
 			report("a compute shader's group of more invocations than this card runs (%u)", (uint32_t)group);
 		break;
 	case OP_VARIABLE:
-		/* a variable that has a location counts as four parts */
+		/* Count four components per vertex output or fragment input, including built-ins. */
 		if ((s->stage == STAGE_VERTEX && word[3] == STORAGE_OUT) || (s->stage == STAGE_FRAGMENT && word[3] == STORAGE_IN))
 			s->parts += 4;
 		break;
@@ -477,8 +478,8 @@ EXPORT void vkDestroyDescriptorSetLayout(VkDevice d, VkDescriptorSetLayout l, co
 	real_vkDestroyDescriptorSetLayout(d, l, a);
 }
 
-/* WATCH_NODRAW: the driver's compiler at work, and what stands in for the rest
-   of it */
+/* Count calls to the driver's pipeline compiler and record their duration in milliseconds.
+   WATCH_NODRAW also reports any pipeline the driver refuses. */
 static void pipeline_compiled(VkResult r, double took)
 {
 	pthread_mutex_lock(&watch_lock);
@@ -544,7 +545,8 @@ static void check_pipeline_blend(const VkPipelineColorBlendStateCreateInfo *z, s
 		report("a pipeline's blend states are not as many as its pass's colour images");
 }
 
-/* what a pipeline is made from is there, and its state is state the device was opened for. 0: it cannot be made */
+/* Check the pipeline's resources, limits and enabled features.
+   Return 0 only if a named render pass or shader module is gone. */
 static int check_pipeline(const VkGraphicsPipelineCreateInfo *i)
 {
 	int there;
@@ -557,7 +559,8 @@ static int check_pipeline(const VkGraphicsPipelineCreateInfo *i)
 		check_pipeline_corners(i->pVertexInputState);
 	if (i->pRasterizationState)
 		check_pipeline_raster(i->pRasterizationState);
-	if (i->pDepthStencilState && ((VkPipelineDepthStencilStateCreateInfo const *)i->pDepthStencilState)->depthBoundsTestEnable)
+	if (i->pDepthStencilState &&
+		((VkPipelineDepthStencilStateCreateInfo const *)i->pDepthStencilState)->depthBoundsTestEnable)
 		check_feature(F_BOUNDS, "a pipeline with a test of depth bounds");
 	if (i->pMultisampleState && i->pMultisampleState->sampleShadingEnable)
 		check_feature(F_SAMPLE_SHADING, "a pipeline that shades each sample");

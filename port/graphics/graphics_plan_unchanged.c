@@ -1,22 +1,17 @@
-/* port/graphics/graphics_plan_unchanged.c: the pixels a draw leaves as they were.
+/* port/graphics/graphics_plan_unchanged.c: find spans whose blend leaves
+   the target colour unchanged. A light, for example, can cover a wall
+   well beyond the reach of its light.
 
-   Much of what a scene is laid over with adds nothing where it is laid: a
-   light's draw covers a whole wall and the light ends long before it, a
-   mark's texture is empty around the mark. Such a pixel still read every
-   texture and ran the program, to add 0. Here a draw's program is looked at
-   once: which of its texels (or corners' colours), being 0, makes every
-   part of the colour 0 that the blend would add. A span reads those stages
-   first; where each of its lanes has such a 0, the others are not read, the
-   program is not run, and the span's colour is 0. The blend, the depth and
-   the stencil go on as ever, so the bytes are the same: 0 times any factor
-   is 0, and the target's part comes back times 1.
+   Once per draw, trace zero channels through the pixel program. Find
+   which texels, pairs of texels or vertex colours make the source
+   contribution zero and the destination factor one.
 
-   What is known to be 0 is followed by the exact rules alone: 0 times any
-   number is 0, 0 plus 0 is 0, and a mapping or an output's step that adds
-   something ends it. Constants are always numbers; the corners' values, and
-   so a texel at a place made of them, may not be, and a lane where one is
-   none is worked out (PORT_W(numbers)).
-   HALO2_PORT_PIXEL_DARK: unset or 1, so; 0, every span is worked out */
+   PORT_W(textures_dark) tests these inputs as it reads a span. If every
+   live lane passes a zero test and PORT_W(numbers) accepts its inputs,
+   the span skips the remaining texture reads and the combiners. It
+   supplies zero colour to the usual blend, depth and stencil steps.
+
+   HALO2_PORT_PIXEL_DARK enables this by default. Set it to 0 to disable it. */
 
 #include <math.h>
 #include <stdlib.h>
@@ -36,8 +31,10 @@ static int port_pixel_dark_mode(void)
 	return port_pixel_dark_value;
 }
 
-/* the parts (a bit each) of the draw's colour that are 0 where the parts
-   PARTS of the register SLOT are, and the parts MORE of OTHER */
+/* Assume that the channels in parts of register slot and in more of
+   register other are zero. Return the output channels guaranteed to be
+   zero. Each mask uses bits 0 to 3 for red, green, blue and alpha.
+   A product needs either input zero, a sum needs both. */
 static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned slot, unsigned parts, unsigned other,
 	unsigned more)
 {
@@ -85,7 +82,9 @@ static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned s
 			zero[write->slot] = (unsigned char)((zero[write->slot] & ~lanes) | (got & lanes));
 		}
 	}
-	/* the final combiner: E, F, A, B, C, D */
+	/* final[] holds zero masks for E, F, A, B, C, D in that order.
+	   RGB is A*B + (1-A)*C + D. The mask one marks channels where
+	   A is known to be 1, so the term containing C vanishes. */
 	sum = plan->v1_invert || plan->r0_invert ? 0 : zero[PORT_REG_V1] & zero[PORT_REG_R0] & 7;
 	for (ef = 0, k = 0; k < 6; k++)
 	{
@@ -129,12 +128,13 @@ static int port_plan_dark_blend(struct port_pixel_state const *state, DWORD mask
 	return 1;
 }
 
-/* (graphics_raster.c, once a draw, right after the plan is begun: MASK the
-   channels the draw writes) */
+/* Set up the zero tests and texture read order once per draw, after
+   graphics_queue.c or graphics_bands.c begins the plan. mask selects
+   the target channels the draw writes. */
 void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state const *state, DWORD mask)
 {
 	static unsigned char const tries[3] = { 8, 7, 15 };
-	unsigned skipped = 0;
+	unsigned skippable = 0;
 	DWORD u, count = 0, pass;
 	int any = 0, k;
 	if (!plan)
@@ -148,8 +148,10 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 	for (u = 0; u < plan->used_count + 2; u++)
 	{
 		DWORD stage = u < plan->used_count ? plan->used[u] : PORT_TEXTURE_STAGES + u - plan->used_count;
-		unsigned slot = stage < PORT_TEXTURE_STAGES ? PORT_REG_T0 + stage : stage == PORT_TEXTURE_STAGES ? PORT_REG_V0 : PORT_REG_V1;
-		/* (the parts of the register that are there to be looked at) */
+		unsigned slot = stage < PORT_TEXTURE_STAGES ? PORT_REG_T0 + stage :
+			stage == PORT_TEXTURE_STAGES ? PORT_REG_V0 : PORT_REG_V1;
+		/* Try alpha, RGB, then all four channels, using only the
+		   channels available in this register. */
 		unsigned held = stage < PORT_TEXTURE_STAGES ? (unsigned)plan->textures[stage].held :
 			plan->wide_reads & (stage == PORT_TEXTURE_STAGES ? PORT_WIDE_READS_V0 : PORT_WIDE_READS_V1) ? 15 : 0;
 		if (stage < PORT_TEXTURE_STAGES && (plan->alike >> stage & 1))
@@ -169,8 +171,10 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		{
 			DWORD a = plan->used[u], b = plan->used[pass];
 			unsigned held_a = (unsigned)plan->textures[a].held & 7, held_b = (unsigned)plan->textures[b].held & 7;
-			if (((plan->alike >> a | plan->alike >> b) & 1) || plan->dark_parts[a] || plan->dark_parts[b] || !held_a || !held_b ||
-				!port_plan_dark_blend(state, mask, port_plan_dark_of(plan, PORT_REG_T0 + a, held_a, PORT_REG_T0 + b, held_b)))
+			if (((plan->alike >> a | plan->alike >> b) & 1) ||
+				plan->dark_parts[a] || plan->dark_parts[b] || !held_a || !held_b ||
+				!port_plan_dark_blend(state, mask,
+					port_plan_dark_of(plan, PORT_REG_T0 + a, held_a, PORT_REG_T0 + b, held_b)))
 				continue;
 			plan->dark_twos[a] |= (unsigned char)(1u << b);
 			plan->dark_twos[b] |= (unsigned char)(1u << a);
@@ -178,16 +182,16 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		}
 	if (!any)
 		return;
-	/* the stages that are always read (those whose reads are counted by
-	   more than their levels: a cube map, a volume, a depth map), then the
-	   ones that may answer, a texture of one read before one of several,
-	   then those that answer in twos, the one with the most others first,
-	   and the rest last */
+	/* Read mandatory stages first so their counts are kept. dark_read
+	   marks the end of this group. The seven passes order the rest:
+	   0 and 1 test single stages, 2 to 4 test pairs (most partners
+	   first), 5 and 6 take the rest. Within the first and last groups,
+	   a single read comes before several reads. */
 	for (u = 0; u < plan->used_count; u++)
 	{
 		DWORD stage = plan->used[u];
 		if (state->texture_modes[stage] == 1 && !plan->textures[stage].shadow)
-			skipped |= 1u << stage;
+			skippable |= 1u << stage;
 		else
 			plan->dark_order[count++] = stage;
 	}
@@ -197,7 +201,8 @@ void port_pixel_plan_dark(struct port_pixel_plan *plan, struct port_pixel_state 
 		{
 			DWORD stage = plan->used[u], several = plan->textures[stage].most > 1;
 			DWORD others = (DWORD)__builtin_popcount(plan->dark_twos[stage]);
-			if ((skipped >> stage & 1) && pass == (plan->dark_parts[stage] ? several : others ? 5 - others : 5 + several))
+			if ((skippable >> stage & 1) &&
+				pass == (plan->dark_parts[stage] ? several : others ? 5 - others : 5 + several))
 				plan->dark_order[count++] = stage;
 		}
 	plan->dark = 1;

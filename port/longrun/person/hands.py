@@ -5,7 +5,7 @@ from person.reading import CAMPAIGN, MENU, SHARED
 
 
 class GaveUp(Exception):
-    """A step did not come: the plan goes back to the main menu and on."""
+    """A step could not finish. The caller decides whether to retry, return to the menu or stop the plan."""
 
 
 class Hands:
@@ -51,8 +51,9 @@ class Hands:
         return self.game.rows.get(self.game.top()[0])
 
     def press(self, button, ids, pad=1, seconds=12, tries=3, gone=None):
-        """Presses until one of the screens IDS shows (and GONE, one that stood before it, no longer does); a press with no
-        answer is made again and counted as lost."""
+        """Try the button up to tries times, waiting seconds each time for a screen in ids to appear
+        and the screen named by gone to disappear. Count a timed-out press as lost only if the display
+        is unchanged. Raise GaveUp if no attempt succeeds."""
         ids = ids if isinstance(ids, tuple) else (ids,)
         for turn in range(tries):
             before = self.game.seen()
@@ -66,8 +67,8 @@ class Hands:
         raise GaveUp("screen %s did not come after %s" % ("/".join("0x%x" % i for i in ids), button))
 
     def row(self, target, pad=1, window=None, most=14):
-        """Moves the focus of the list in front to the row TARGET, and sees that it stays: where a picture takes long, a tap can go
-        two rows, the second one a moment later."""
+        """Move to target in the given window or the frontmost list. Check again after 0.8 seconds
+        because a slow frame can turn one tap into two moves. Raise GaveUp after most attempts."""
         for _ in range(most):
             where = window or self.game.top()[0]
             row = self.game.rows.get(where)
@@ -84,7 +85,7 @@ class Hands:
         raise GaveUp("row %d never had the focus" % target)
 
     def onto(self, target):
-        """The focus on the row TARGET if it can be had, each step checked: a tap can go unread, and a long one can go two rows."""
+        """Try to focus target, but continue even if row() gives up."""
         try:
             yield from self.row(target, most=8)
         except GaveUp:
@@ -151,7 +152,7 @@ class Hands:
             self.tap("start-button")
 
     def back(self):
-        """B on a menu's screen, by whichever player it belongs to."""
+        """Try B on signed-in pads 3 and 2, then pad 1. Stop when the front screen changes."""
         before = self.game.top()
         for pad in (3, 2, 1):
             if pad == 1 or self.game.slots[pad - 1] is not None:

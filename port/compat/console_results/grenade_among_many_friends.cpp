@@ -16,7 +16,11 @@
 #include "check.h"
 #include <string.h>
 
-enum { k_friend_limit = 32, k_friends = 40, k_most_players = 4, k_units = k_friends + k_most_players, k_actor_salt = 0x10000 };
+enum
+{
+	k_friend_limit = 32, k_friends = 40, k_most_players = 4,
+	k_units = k_friends + k_most_players, k_actor_salt = 0x10000
+};
 
 static s_record_pool actors, clumps, players, objects;
 s_record_pool *g_actors = &actors, *g_clumps = &clumps, *g_player_records = &players, *g_object_headers = &objects;
@@ -46,6 +50,7 @@ extern "C" __attribute__((fastcall, no_stack_protector)) void __security_check_c
 	}
 }
 
+/* Store the unit index in the capsule's x coordinate so the distance test can count players separately. */
 void __stdcall biped_get_collision_capsule(long object_index, point3f *center, real *height, real *radius)
 {
 	center->x = (real)(object_index & 0xffff);
@@ -66,6 +71,7 @@ long segments_are_within_radius(point3f const *, vector3f const *, point3f const
 	return 0;
 }
 
+/* Activate the first player_count players and check one flight step against all the collected capsules. */
 static void throw_beside(long player_count)
 {
 	static point3f origin;
@@ -74,7 +80,8 @@ static void throw_beside(long player_count)
 	players.high_water_index = players.actual_count = player_count;
 	player_bits = (1 << player_count) - 1;
 	tested = players_tested = 0;
-	bool is_clear = ai_projectile_path_is_clear(k_actor_salt | k_friends, &origin, &velocity, 0.2f, -1.0f, NONE, false);
+	bool is_clear = ai_projectile_path_is_clear(k_actor_salt | k_friends, &origin, &velocity,
+		0.2f, -1.0f, NONE, false);
 	port_check(is_clear, "nobody is in the grenade's way");
 	port_check(tested == k_friend_limit + player_count && players_tested == player_count,
 		"each player is looked at, behind the 32 friends");
@@ -91,6 +98,8 @@ static void port_test(void)
 	players.size = sizeof(s_player_datum);
 	players.maximum_count = k_most_players;
 	players.bitmap = &player_bits;
+
+	/* Link all 40 friends into the thrower's clump. The thrower occupies the last actor slot. */
 	group.first_actor_index = k_actor_salt;
 	for (long i = 0; i <= k_friends; i++)
 	{
@@ -98,6 +107,8 @@ static void port_test(void)
 		friends[i].unit_index = i < k_friends ? i : NONE;
 		friends[i].vehicle_index = friends[i].first_prop_ref_index = NONE;
 	}
+
+	/* The friends occupy the first unit slots and the players follow them. */
 	for (long i = 0; i < k_units; i++)
 	{
 		headers[i].type = _object_kind_biped;
@@ -106,6 +117,7 @@ static void port_test(void)
 	}
 	for (long i = 0; i < k_most_players; i++)
 		player_records[i].unit_index = k_friends + i;
+
 	for (long player_count = 1; player_count <= k_most_players; player_count++)
 		throw_beside(player_count);
 }

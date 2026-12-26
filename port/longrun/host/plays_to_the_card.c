@@ -1,8 +1,8 @@
-/* For the test of stand_in_card.c (its first word is that library): plays
-   silence to the stand-in card in blocks, and says at which block a write was
-   refused and after how many milliseconds the card opened again. It asks for
-   that itself at the fifth block; with a second word it only says "asked" once
-   it plays, and the test asks. */
+/* Play silence through the stand_in_card.c library named by the first argument.
+   Before block 5 (counting from 0), ask the card to disappear. Report the
+   failed write's block number and how many milliseconds it takes to reopen.
+   With a second argument, print "asked" after the first successful write
+   and leave the request to the test. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>
@@ -48,7 +48,7 @@ static void ask(void)
 	}
 }
 
-/* waits until the card opens again; whether it did */
+/* Retry for up to eight seconds. Return 1 if the card reopens, otherwise 0. */
 static int comes_back(void)
 {
 	const struct timespec pause = {0, 20000000};

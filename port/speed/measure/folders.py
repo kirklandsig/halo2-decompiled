@@ -12,7 +12,7 @@ DRIVES = ("root", "run")        # what the game writes: its drives, and the fold
 
 
 def fresh(folder, *inside):
-    """FOLDER, emptied, with the folders INSIDE it."""
+    """Delete FOLDER and its contents, recreate it with the subdirectories named in INSIDE, and return its path."""
     shutil.rmtree(folder, ignore_errors=True)
     for name in inside or ("",):
         os.makedirs(os.path.join(folder, name))
@@ -20,13 +20,13 @@ def fresh(folder, *inside):
 
 
 def drop_drives(folder):
-    """Deletes what the game wrote in a run's FOLDER: copies of the user's data are among it."""
+    """Remove the run's drive and working directories, which can contain copies of the user's data."""
     for name in DRIVES:
         shutil.rmtree(os.path.join(folder, name), ignore_errors=True)
 
 
 def drop_pictures(folder):
-    """Deletes the frames in FOLDER: a picture of the user's data is never kept."""
+    """Delete .bmp and .png files directly in FOLDER because screenshots can contain the user's data."""
     for name in os.listdir(folder):
         if name.endswith((".bmp", ".png")):
             os.unlink(os.path.join(folder, name))

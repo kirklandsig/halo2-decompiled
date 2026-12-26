@@ -3,18 +3,19 @@
 
     python3 port/link/name_report.py REPORT PROGRAM
 
-REPORT is the report.txt that a player sends, or a log.txt, which has a crash as addresses. PROGRAM is the player's program
-with its names: for Linux halo2-port from the player's folder, or link.py's image-run.elf that it was made of; for Windows
-link.py's windows/image-msvcrt.exe with its .map beside it. The report's part "The build" says which commit it is of, and the
-folder's built-from.txt has the command that makes it again.
+REPORT is the player's report.txt or log.txt. PROGRAM must match the build that crashed.
 
-For each crash it prints the line in which the game told of it, then the function it was in and that one's callers, the
-innermost first. Linux's line has the callers. Windows' has every return address that lay on the stack, those of calls that
-were over too: the ones whose call leads to the next function are taken, and "perhaps" stands before one that cannot be told
-so. After a crash on Windows it says the same of the other threads.
+  Linux    halo2-port from the player's folder, or the image-run.elf that link.py built.
+  Windows  windows/image-msvcrt.exe from link.py, with its .map file beside it.
 
-Exit status: 0; 1 when the report has no crash in it; 2 when there is nothing to read, or PROGRAM is another program than the
-player's.
+"The build" in report.txt gives the source commit. The player's built-from.txt gives the command to rebuild it.
+
+For each crash the output gives the crash line, the function and its callers, innermost first.
+Linux reports the callers directly. On Windows the stack can contain return addresses from calls that
+have already ended. The script finds the chain of calls that fits best and marks uncertain callers
+with "perhaps". It also lists the other Windows threads.
+
+Exit status is 0 for a crash, 1 for no crash and 2 for unreadable input or an unsuitable program.
 """
 
 import argparse
@@ -33,8 +34,8 @@ from linker.objects import text_symbols  # noqa: E402
 from linker.windows_objects import WINDOWS_BASE, WindowsCode, windows_map  # noqa: E402
 from linker.windows_places import WINDOWS_CRASH_RE, WINDOWS_PLACE_RE  # noqa: E402
 
-# A crash on Linux: port/runtime/sse_fixup.c's two lines (where the game was, or what called a place with no code; the callers),
-# and those of the handler that every link has (port/linker/missing_code.s).
+# port/runtime/sse_fixup.c writes the crash and callers on one line.
+# port/linker/missing_code.s writes a signal line and a separate line for each frame.
 LINUX_LINE_RE = re.compile(
     r"^(?P<crash>port runtime: (?:the game crashed: |stack overflow on thread ).*?"
     r"(?:(?:, called from|: at|, at) 0x(?P<at>[0-9a-f]{8}).*?)?); callers(?P<callers>(?: 0x[0-9a-f]{8})*).*$"
@@ -49,8 +50,9 @@ class Unusable(Exception):
     """why there is nothing to say, a sentence for the one who asked"""
 
 
-# Where a thread was. said: the report's words for it; at: the address, or None; stack: the addresses that may be its callers',
-# innermost first; base: where Windows had put the program, or None for a Linux program, whose callers are all sure.
+# A thread's description (said), instruction address (at, possibly None),
+# caller addresses on Linux or candidate stack words on Windows (stack),
+# and the Windows image base (base, None on Linux).
 Place = collections.namedtuple("Place", "said at stack base")
 # One crash. known: the return addresses that the player's program itself found; others: the other threads' Places.
 Crash = collections.namedtuple("Crash", "place known others")
@@ -61,23 +63,28 @@ def numbers(text):
 
 
 def windows_crashes(text):
+    """Return one Crash per crash line, with the thread records up to the next crash.
+    Keep the crash line's return addresses in known to check the program's identity."""
     text = LEFT_OUT_RE.sub("", text)
     lines, crashes = list(WINDOWS_CRASH_RE.finditer(text)), []
     for line, following in zip(lines, lines[1:] + [None]):
         at, base, known = int(line.group(2), 16), int(line.group(3), 16), numbers(line.group(6))
         crash = Place(line.group(0).split("; stack: ")[0], at, known, base)
         listed = text[line.end():following.start() if following else len(text)]
-        others = [Place("thread 0x" + thread.group(1) + (thread.group(2) or ""), int(thread.group(3), 16), numbers(thread.group(7)), base)
+        others = [Place("thread 0x" + thread.group(1) + (thread.group(2) or ""),
+                        int(thread.group(3), 16), numbers(thread.group(7)), base)
                   for thread in WINDOWS_PLACE_RE.finditer(listed) if thread.group(3)]
-        if others and others[0].at == at:           # the thread that crashed is the first, with more of its stack than the line has
+        # The first thread is the one that crashed. Its stack may give us more callers.
+        if others and others[0].at == at:
             crash = crash._replace(stack=others.pop(0).stack or known)
         crashes.append(Crash(crash, known, others))
     return crashes
 
 
 def linux_crashes(text):
-    """Behind the runtime's line for a crash comes the link's own report, whose callers go further out. Older programs wrote that
-    one alone when the crash was in the program itself."""
+    """Read crashes from either the runtime or the link's signal handler.
+    Merge a signal line with the preceding crash at the same address.
+    Keep the longer of the two caller lists."""
     crashes = []
     for line in LINUX_LINE_RE.finditer(text):
         fault, frame = FAULT_RE.match(line.group()), FRAME_RE.match(line.group())
@@ -88,7 +95,8 @@ def linux_crashes(text):
         elif frame and crashes:
             crashes[-1][3] += numbers(frame.group(1))
     chains = [max(callers, frames, key=len) for _, _, callers, frames in crashes]
-    return [Crash(Place(said, at[0] if at else None, chain, None), chain, []) for (said, at, _, _), chain in zip(crashes, chains)]
+    return [Crash(Place(said, at[0] if at else None, chain, None), chain, [])
+            for (said, at, _, _), chain in zip(crashes, chains)]
 
 
 class Program:
@@ -111,13 +119,14 @@ class Program:
             raise Unusable("%s is no 32-bit program" % path)
 
     def lies_at(self, base):
-        """The addresses to come are of a game in which Windows had put the program there."""
+        """Adjust Windows address lookups to the image base recorded for this crash."""
         if self.windows:
             self.code.delta = base - WINDOWS_BASE
 
     def is_the_players(self, crashes):
-        """Whether the return addresses of the player's program are some in this one. (One in four may not be: a number on a stack
-        can look like an address. Those in the system's libraries say nothing.)"""
+        """Accept the program if at least three quarters of the reported return addresses
+        within its functions follow a call instruction. Ignore addresses outside its functions.
+        With no addresses to check, accept the program."""
         right = []
         for crash in crashes:
             self.lies_at(crash.place.base)
@@ -146,7 +155,8 @@ def crash_lines(program, crash):
     lines = [crash.place.said]
     if crash.place.at is not None:
         lines.append("  in " + program.words(crash.place.at))
-    lines += ["  %s from %s" % ("called" if sure else "perhaps", caller) for caller, sure in program.callers(crash.place)[:CALLERS]]
+    lines += ["  %s from %s" % ("called" if sure else "perhaps", caller)
+              for caller, sure in program.callers(crash.place)[:CALLERS]]
     for place in crash.others:
         lines.append("%s: in %s" % (place.said, " <- ".join(
             [program.words(place.at)] + [caller.split(" (")[0] for caller, _ in program.callers(place)[:OTHER_CALLERS]])))

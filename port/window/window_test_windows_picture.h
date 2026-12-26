@@ -1,12 +1,16 @@
-/* port/window/window_test_windows_picture.h: a part of window_test_windows.c,
-   the pixels of a frame in the window: as large as it is, fitted with bars, and
-   blended by each filter (README.md, "Sharp or smooth pixels"). */
+/* port/window/window_test_windows_picture.h is part of window_test_windows.c.
+   It reads pixels back from the Windows window to check frame scaling,
+   black bars and the linear and sharp filters (README.md, "Sharp or smooth
+   pixels"). */
 
 /* ---- frames ---- */
 
 #define FRAME_PITCH_MAX (640 * 4 + 64)
 static unsigned char test_frame[FRAME_PITCH_MAX * 480];
 
+/* Fill test_frame with a colour pattern that depends on position and seed.
+   Rows start pitch bytes apart. The window must ignore the fourth byte
+   of each pixel and any padding between rows. */
 static void make_frame(unsigned width, unsigned height, unsigned pitch, unsigned seed)
 {
 	unsigned x, y;
@@ -21,7 +25,8 @@ static void make_frame(unsigned width, unsigned height, unsigned pitch, unsigned
 		}
 }
 
-/* a frame, and what the window's thread has to do before and after it */
+/* Present test_frame and return 1 if shown, 0 otherwise. In the +own modes,
+   wait for the window's thread to drain its queue before and after the call. */
 static int show_frame(unsigned width, unsigned height, unsigned pitch, unsigned format)
 {
 	int shown;
@@ -65,10 +70,11 @@ static int client_is(int width, int height)
 
 static int test_wide; /* frames are shown a third wider (mode_wide) */
 
-/* the largest picture of the frame's shape in an area, centred, worked out
-   here again (README.md, "The picture") */
-static void rule_fit(unsigned width, unsigned height, unsigned area_width, unsigned area_height, unsigned *fit_x, unsigned *fit_y,
-	unsigned *fit_width, unsigned *fit_height)
+/* Independently calculate the largest centred picture that fits the area.
+   Preserve the frame's aspect ratio, widened by a third in wide mode.
+   Return the top left corner and size through the four fit parameters. */
+static void rule_fit(unsigned width, unsigned height, unsigned area_width, unsigned area_height,
+	unsigned *fit_x, unsigned *fit_y, unsigned *fit_width, unsigned *fit_height)
 {
 	const unsigned long long across = test_wide ? 4 * width : width, down = test_wide ? 3 * height : height;
 	if (area_width * down <= area_height * across)
@@ -85,11 +91,10 @@ static void rule_fit(unsigned width, unsigned height, unsigned area_width, unsig
 	*fit_y = (area_height - *fit_height) / 2;
 }
 
-/* the window's pixels against the frame fitted into it (the frames of this
-   test fit at whole factors, where the system's stretch is exact): the
-   status's picture must be the rule's, each picture pixel the frame's, each
-   other pixel black.
-   The pixels that differ (a wrong place counts as all of them), or -1 */
+/* Count pixels that differ from the fitted frame or its black bars.
+   The tests use whole scale factors so the expected colours are exact.
+   A mismatch in the reported window size or picture rectangle counts
+   as every pixel wrong. Return -1 if the window cannot be read. */
 static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
 {
 	struct port_window_status status;
@@ -200,10 +205,10 @@ static void mode_frames(void)
 	test_check("port_window_present", "the window's inside is the frame's size times HALO2_PORT_WINDOW_SCALE (2)", fits);
 	if (!opened || !fits)
 		note_window_shape("frames", "after the first frame");
-	/* the process aware of the display's density from the window's opening
-	   (not before it), and the display kept on: the execution state the
-	   window set on this, the presenting thread, given back by setting
-	   the same again */
+
+	/* Opening the window should make the process DPI-aware.
+	   Asking again to keep the display on returns the presenting thread's
+	   previous execution state. */
 	test_check("port_window_present", "the process is marked aware of the display's density when the window opens "
 		"(not before)", aware_before == 0 && system_density_aware() != 0);
 	kept_state = system_execution_state(0x80000002u);
@@ -303,11 +308,10 @@ static double filter_place(unsigned at, unsigned magnified, unsigned count)
 	return (double)(unsigned long long)(place * 256 + 0.5) / 256 - 0.5;
 }
 
-/* the rule's colour byte c of the picture pixel (x, y) of an across x down
-   picture: its centre placed in the frame magnified by the sharp filter's
-   whole factors (1 for linear; the largest whole factor each way, at
-   least 1), whose pixels' centres are at whole numbers plus a half, and
-   the four magnified pixels round it blended by its distance from each */
+/* Calculate the expected colour channel c at (x, y) in an across by down
+   picture. Sharp first repeats each frame pixel by the largest whole
+   factor that fits on each axis, at least once. Linear uses a factor
+   of one. Both blend the four pixels around the mapped centre. */
 static double filtered_byte(unsigned width, unsigned height, unsigned pitch, unsigned across, unsigned down,
 	int filter, unsigned x, unsigned y, int c)
 {
@@ -321,6 +325,8 @@ static double filtered_byte(unsigned width, unsigned height, unsigned pitch, uns
 	}
 	u = filter_place(x, width * factor_x, across);
 	v = filter_place(y, height * factor_y, down);
+	/* Shift before truncating to round down even when u or v is
+	   between -0.5 and 0 at the top or left edge. */
 	i = (int)(u + 1.0) - 1;
 	j = (int)(v + 1.0) - 1;
 	fu = u - i;
@@ -332,12 +338,11 @@ static double filtered_byte(unsigned width, unsigned height, unsigned pitch, uns
 	return (1 - fv) * top + fv * bottom;
 }
 
-/* the window's pixels against the frame filtered into its picture (the
-   fit worked out as compare_fitted does): each picture pixel's bytes
-   within half a step of the rule's blend (the window's own drawing, whose
-   last rounding to a byte is all that is left, handed to the window one
-   to one), each bar pixel black. The pixels out (a wrong place counts as all of them), or -1; the
-   largest difference in *most */
+/* Count nonblack bar pixels and picture pixels with any colour channel
+   more than half a step from the expected blend, allowing for rounding.
+   Store the largest channel difference in *most. As in compare_fitted,
+   a wrong size or position counts as every pixel wrong. Return -1 if
+   the window cannot be read. */
 static long compare_filtered(unsigned width, unsigned height, unsigned pitch, double *most)
 {
 	struct port_window_status status;
@@ -413,10 +418,9 @@ static void filter_inside(int width, int height)
 	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
 }
 
-/* the filter (test.py runs it with each word): a 160 x 120 frame of noise
-   at scale 2, then in the player's sizes, each read back and checked
-   against the rule (sharp at a whole scale is the nearest pixel; linear
-   blends there too) */
+/* wine_test.py runs this mode with linear and sharp. Check a 160 x 120
+   noise frame at twice its size and after each resize. At whole multiples
+   sharp reproduces the nearest pixel while linear still blends neighbours. */
 static void mode_filter(void)
 {
 	static const struct { int width, height; const char *what; } sizes[] = {

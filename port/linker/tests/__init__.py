@@ -1,3 +1,3 @@
-"""The checks of port/link/link_test.py, a module a subject. A check is a function named check_...; it is given what its
-parameters name (case.py's Case), prints a line that begins with ok or FAIL for each thing it looked at, and returns how many
-failed. sources/ has the larger C and C++ files that they compile."""
+"""Checks for port/link/link_test.py, grouped by subject. Case.run supplies each check_... function with the Case
+attributes named by its parameters. Checks print ok, FAIL or skip and return a failure count.
+sources/ contains the larger C and C++ files the checks compile."""

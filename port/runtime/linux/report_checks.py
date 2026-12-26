@@ -27,11 +27,10 @@ exit %d
 SETTINGS_FILE = "HALO2_PORT_DRIVE_D = COPY\r\n# HALO2_PORT_WINDOW = 0\r\nHALO2_PORT_LOG_MB = 20\r\nHALO2_PORT_GRAPHICS=vulkan\r\n" \
                 "HALO2_PORT_SOUND_ALSA_DEVICE = desk of zyxolina\r\nPORT_ONLINE_ADDRESS = 192.0.2.7\r\n"
 VERSION = "Halo 2 (native port)\nSource: 0123456789 of 2026-01-02\n"
-# what is changed: nothing; a program of another build than play.sh's, and one with no name; the awk that is not the system's
-# own; a folder that takes nothing; a program that does not start; a double click; a log that is far too long; a player who has
-# not said yet where the copy of the game is (the program with no folder named becomes play.sh, which would ask for one); the
-# saves in a folder named drives beside the program
-RUNS = ("as it is", "another build", "a build with no name", "another awk", "read only", "no start", "a double click", "a long log",
+# In "no copy yet", starting the program without a data folder runs play.sh,
+# which would ask the player for one. Making a report must never prompt.
+RUNS = ("as it is", "another build", "a build with no name", "another awk",
+        "read only", "no start", "a double click", "a long log",
         "no copy yet", "saves beside it")
 
 
@@ -43,7 +42,7 @@ def other_awk():
 
 
 class ReportRun:
-    """make-report.sh with one of RUNS changed; wrong: what is wrong with it"""
+    """Run one case from RUNS in its own folder. Collect failures in self.wrong."""
 
     def __init__(self, shell, how):
         self.shell, self.how, self.wrong = shell, how, []
@@ -63,10 +62,15 @@ class ReportRun:
         if self.how == "read only":
             self.own.chmod(0o555)
         double = self.how == "a double click"
-        env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.tools, "USER": report_cases.USER, "LANG": "de_DE.UTF-8",
-               "DISPLAY": ":port-test", "PORT_PC_CHECK_ROOT": str(self.base / "system"), "PORT_TEST_SHOWN": str(self.shown)}
-        p = subprocess.run([shutil.which(self.shell), "make-report.sh"], env=env, cwd=str(self.own), stdin=subprocess.DEVNULL, text=True,
-                           errors="replace", stdout=subprocess.DEVNULL if double else subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        env = {"HOME": str(self.home), "PATH": "%s:/usr/bin:/bin" % self.tools,
+               "USER": report_cases.USER, "LANG": "de_DE.UTF-8", "DISPLAY": ":port-test",
+               "PORT_PC_CHECK_ROOT": str(self.base / "system"), "PORT_TEST_SHOWN": str(self.shown)}
+
+        # A double click leaves no terminal. The stand-in for zenity records what the player sees.
+        p = subprocess.run([shutil.which(self.shell), "make-report.sh"], env=env, cwd=str(self.own),
+                           stdin=subprocess.DEVNULL, text=True, errors="replace",
+                           stdout=subprocess.DEVNULL if double else subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=120)
         self.own.chmod(0o755)
         path = (self.saves if self.how == "read only" else self.own) / "report.txt"
         if not path.exists():
@@ -95,10 +99,12 @@ class ReportRun:
             script(self.own / "halo2-port", program)
             (self.own / "play.sh").write_text("#!/bin/sh\nbuild=\n")
         else:
-            script(self.own / "halo2-port", "# port build: %s\n" % ("test build 4" if how == "another build" else build) + program)
+            script(self.own / "halo2-port",
+                   "# port build: %s\n" % ("test build 4" if how == "another build" else build) + program)
             (self.own / "play.sh").write_text("#!/bin/sh\nbuild='%s'\n" % build)
         script(self.tools / "uname", "case $1 in -n) echo %s ;; *) echo x86_64 ;; esac\n" % report_cases.PC)
-        script(self.tools / "getent", "echo '%s:x:1000:1000:%s,room 5,,:%s:/bin/sh'\n" % (report_cases.USER, report_cases.PERSON, self.home))
+        script(self.tools / "getent", "echo '%s:x:1000:1000:%s,room 5,,:%s:/bin/sh'\n" %
+               (report_cases.USER, report_cases.PERSON, self.home))
         script(self.tools / "id", "case $1 in -un) echo %s ;; *) echo 1000 ;; esac\n" % report_cases.ACCENT_USER)
         script(self.tools / "zenity", "cat > \"$PORT_TEST_SHOWN\"\n")
         if how == "another awk":
@@ -114,7 +120,9 @@ class ReportRun:
             log += "".join("a line of the beginning, %d of %s\n" % (i, report_cases.USER) for i in range(30000))
         lines = [line for line, _ in report_cases.lines(False, self.places)]
         (self.saves / "log.txt").write_bytes((log + "\n".join(lines)).encode("utf-8", "surrogateescape"))
-        (self.saves / "log-before.txt").write_text("written by %s\nport link: stack 0x00401000 0x7a797821\n" % report_cases.PERSON)
+        (self.saves / "log-before.txt").write_text(
+            "written by %s\nport link: stack 0x00401000 0x7a797821\n" % report_cases.PERSON)
+
         settings = SETTINGS_FILE.replace("COPY", str(self.copy))
         if self.how == "no copy yet":
             settings = settings.split("\r\n", 1)[1]
@@ -144,14 +152,18 @@ class ReportRun:
         total = subprocess.run(["cksum", str(program)], capture_output=True, text=True).stdout.split()[0]
         builds = {"another build": "NOT OF ONE BUILD: the program is test build 4, play.sh is test build 5\n",
                   "a build with no name": "The build's name: none\n"}
-        # (a program that does not start says no settings: the file has the player's own lines)
-        settings = "HALO2_PORT_LOG_MB = 20 (settings.txt)\nHALO2_PORT_WINDOW = 1 (a start file)\n" if self.how != "no start" else \
+        # The stand-in prints settings even when it exits with 127. In that case the report
+        # must use settings.txt and omit private values.
+        settings = "HALO2_PORT_LOG_MB = 20 (settings.txt)\nHALO2_PORT_WINDOW = 1 (a start file)\n" \
+            if self.how != "no start" else \
             "HALO2_PORT_LOG_MB = 20\nHALO2_PORT_GRAPHICS = vulkan\nHALO2_PORT_SOUND_ALSA_DEVICE = (a text, left out here)\n" \
             "PORT_ONLINE_ADDRESS = (an address)\n"
-        wants = [("The build", "Source: 0123456789 of 2026-01-02\nThe game's program: halo2-port, %d bytes, checksum %s (cksum)\n" % (
+        wants = [("The build",
+                  "Source: 0123456789 of 2026-01-02\nThe game's program: halo2-port, %d bytes, checksum %s (cksum)\n" % (
                       program.stat().st_size, total)),
                  ("The build", builds.get(self.how, "The build's name: test build 5\n")), ("Settings", settings),
-                 ("The game before it", "written by (user)\n"), ("The check of this PC", "What check-pc.sh found on this PC")]
+                 ("The game before it", "written by (user)\n"),
+                 ("The check of this PC", "What check-pc.sh found on this PC")]
         if self.how == "as it is":
             wants += [("The last game", report_cases.COPY_LINE + report_cases.FOLDER + "\n"),
                       ("The check of this PC", "The folder of your copy of the game's files is in order.")]

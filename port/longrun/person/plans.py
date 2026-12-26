@@ -13,7 +13,7 @@ class Plans:
         self.stop(place)
 
     def part(self, name, steps):
-        """One part of the evening; when a step does not come it is written down and the evening goes on."""
+        """Run STEPS, log any GaveUp and try to return to the main menu before the next part."""
         began, lost = self.now, self.lost
         self.note("BEGIN " + name)
         try:
@@ -44,7 +44,7 @@ class Plans:
         self.note("END %d laps, %d presses, %d lost" % (self.lap, self.presses, self.lost))
 
     def split_screen(self, lap, seconds):
-        """Two players, another map and type for the second round, and another second player."""
+        """Play two rounds with player one. Switch the other player, map and game type between rounds."""
         first, second = (2, 3) if lap % 2 else (3, 2)
         yield from self.to_lobby(first)
         self.stop("lobby")
@@ -60,8 +60,8 @@ class Plans:
         yield from self.press("b-button", screens.MAIN, seconds=25)
 
     def again(self, before):
-        """The game started once more on the drives that BEFORE, an evening's folder, left: the player's name need not be made again,
-        and nothing saved is lost."""
+        """Check that a restart finds the saved player, settings and campaign map.
+        BEFORE is the previous evening's output folder, which contains kept.tsv."""
         with open(os.path.join(before, "kept.tsv")) as f:
             settings, key, tick = f.read().split("\n")[0].split("\t")
         yield from self.title()
@@ -84,7 +84,7 @@ class Plans:
         self.note("END")
 
     def campaign_again(self, key, tick):
-        """The campaign gone on with, which was left on the map KEY at TICK."""
+        """Resume the campaign, check its map against KEY and log the starting tick alongside TICK."""
         yield from self.main_row(0, screens.CAMPAIGN_MENU)
         self.stop("campaign menu, started again")
         yield from self.row(0)
@@ -100,8 +100,8 @@ class Plans:
         yield from self.quit_campaign()
 
     def maps(self):
-        """The campaign begun and left, then one short split screen game after another, each on the next map of the list:
-        what a new map adds and keeps."""
+        """Leave the campaign, then play each split screen map in turn.
+        Measure memory back in the lobby after each game."""
         yield from self.part("start", self.start())
         yield from self.part("campaign", self.campaign(True, 8))
         yield from self.to_lobby(2)
@@ -113,16 +113,17 @@ class Plans:
         self.note("END %d games" % self.lap)
 
     def party(self, players, minutes=6, games=None):
-        """Split screen with PLAYERS gamepads, game after game, each on the next map; one gamepad out for a while half way.
-        With GAMES that many, all on one map and no gamepad out."""
+        """Play split screen games of MINUTES minutes with PLAYERS gamepads.
+        Normally change maps each game and unplug one gamepad once in the second half of the session.
+        If GAMES is given, play up to that many games on one map with all gamepads connected."""
         yield from self.part("start", self.start())
         pads = list(range(1, players + 1))
         yield from self.to_lobby(*pads[1:])
-        pulled = games is not None
+        skip_pull = games is not None
         while self.now < self.length and self.lap != games:
             self.lap += 1
             self.stop("lobby")
-            pulled = yield from self.party_game(pads, 60 * minutes, pulled)
+            skip_pull = yield from self.party_game(pads, 60 * minutes, skip_pull)
             for pad in pads:
                 if self.game.slots[pad - 1] is None:
                     self.note("FAULT player %d is gone from the lobby after the game" % pad)
@@ -131,8 +132,9 @@ class Plans:
         self.stop("lobby")
         self.note("END %d games, %d presses, %d lost" % (self.lap, self.presses, self.lost))
 
-    def party_game(self, pads, seconds, pulled):
-        """One game of a party. Unless PULLED, a gamepad is out for a while once half of the session is over; gives whether one was."""
+    def party_game(self, pads, seconds, skip_pull):
+        """Play one game. Skip the unplug test if disabled or already done.
+        Return whether subsequent games should skip it."""
         place = "%d players" % len(pads)
         yield from self.shared_begins()
         self.note("GAME with players %s on map %s" % (pads, self.game.map))
@@ -143,11 +145,11 @@ class Plans:
             yield from self.walk(50, pads)
             self.check_settings("in the split screen game")
             self.stop(place + " going")
-            if not pulled and self.now > self.length / 2.0 and end - self.now > 90:
-                pulled = True
+            if not skip_pull and self.now > self.length / 2.0 and end - self.now > 90:
+                skip_pull = True
                 yield from self.pull(pads[-2], "game of %d" % len(pads), True, held=30)
                 self.stop(place + " after the pull")
                 self.note("the sticks after it: %s" % [self.game.sticks(pad - 1) for pad in pads])
         self.stop(place + " end")
         yield from self.end_shared()
-        return pulled
+        return skip_pull

@@ -1,9 +1,7 @@
-/* port/runtime/saves_test_folder.h: part of the test of the saves
-   (saves_test.cpp): what an end, a disk or a player's own copying can leave
-   in the folder of the saves. */
+/* port/runtime/saves_test_folder.h: the "broken" tests in saves_test.cpp.
+   Check which damaged or unfinished saves the game lists or recovers,
+   and whether it can still create and delete a save beside them. */
 
-/* what may lie in the folder of the saves: the game lists the saves, makes a
-   profile, and deletes it, whatever is there */
 static const wchar_t g_second_name[] = L"Second";
 
 static void strange_neighbours()
@@ -32,11 +30,12 @@ static void strange_neighbours()
 			if (left[i].file)
 				make_file(host, left[i].bytes ? (const void *)left[i].bytes : g_back, left[i].size);
 		}
-		/* (a name with no file beside it is listed at first: another program may be making that save) */
+		/* Wait until the runtime can rule out a save still being made by another program. */
 		if (left[i].folder)
 			Sleep(PAST_MAKING_MS);
 		before = list();
-		bool good = XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS && list() == before + 1;
+		bool good = XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS &&
+			list() == before + 1;
 		good = good && XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) != ERROR_SUCCESS;
 		XDeleteSaveGame("u:\\", g_second_name);
 		TEST_CHECK("XCreateSaveGame", left[i].what, good && list() == before);
@@ -52,12 +51,14 @@ static void strange_neighbours()
 	}
 }
 
-/* a save whose name the disk lost is not listed, and nothing touches its files */
+/* A save with an unreadable name stays off the list. A new save must leave its profile in place. */
 static void lost_names()
 {
 	char folder[256], host[1100];
-	static const struct { const char *what, *bytes; int size; } lost[] = {{"a save whose name is lost: an empty file", "", 0},
-		{"a save whose name is lost: zeros", "\0\0\0\0\0\0\0\0", 8}, {"a save whose name is lost: half a letter", "P", 1}};
+	static const struct { const char *what, *bytes; int size; } lost[] = {
+		{"a save whose name is lost: an empty file", "", 0},
+		{"a save whose name is lost: zeros", "\0\0\0\0\0\0\0\0", 8},
+		{"a save whose name is lost: half a letter", "P", 1}};
 	for (int i = 0; i < 3; i++)
 	{
 		CreateDirectoryA("u:\\00000001", NULL);
@@ -76,7 +77,8 @@ static void lost_names()
 	}
 }
 
-/* a save another program was making when it ended: the game had made its file but not written it */
+/* Which saves count when the profile is empty? made is the folder's timestamp,
+   or zero for a save another program may still be writing. saves is the expected list size. */
 static void half_made_saves()
 {
 	char folder[256], host[1100];
@@ -107,14 +109,17 @@ static void half_made_saves()
 		bool good = list() == half[i].saves && (!half[i].made || list() == half[i].saves);
 		for (int again = 0; !good && !half[i].made && again < 20; again++)
 		{
-			/* (a busy PC may take longer to get here than such a save is left alone) */
+			/* Refresh the folder's timestamp in case the test outlasts the wait for a new profile. */
 			CreateDirectoryA("u:\\00000001\\now", NULL);
 			RemoveDirectoryA("u:\\00000001\\now");
 			good = list() == half[i].saves;
 		}
-		/* the name is free where the save is none */
+		/* The name is free exactly when the old save is absent from the list. */
 		if (half[i].made)
-			good = good && (XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS) == !half[i].saves && list() == 1;
+			good = good &&
+				(XCreateSaveGame("u:\\", g_second_name, CREATE_NEW, 0, folder, sizeof(folder)) == ERROR_SUCCESS)
+					== !half[i].saves &&
+				list() == 1;
 		XDeleteSaveGame("u:\\", g_second_name);
 		TEST_CHECK("XFindFirstSaveGame", half[i].what, good && (!half[i].made || list() == 0));
 		DeleteFileA("u:\\00000001\\SaveImage.xbx");
@@ -151,7 +156,7 @@ static void strange_dates()
 }
 #endif
 
-/* A rename interrupted before the new file was written. */
+/* Refuse the first attempt to restore the old name. The next search must try again. */
 static void retry_name()
 {
 	char host[1100];
@@ -194,8 +199,8 @@ static void waiting_profile()
 	XDeleteSaveGame("u:\\", g_name);
 }
 
-/* A program that ended as it renamed a save, while a scanner held the new
-   one's signed file. */
+/* An interrupted rename leaves the new profile full of zeros and its signed
+   replacement beside it. Recover the replacement before choosing which save to keep. */
 static void waiting_name()
 {
 	char host[1100];

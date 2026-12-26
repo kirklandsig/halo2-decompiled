@@ -1,4 +1,4 @@
-"""The sampler and the names given to what it saw; the graphics card that takes no time."""
+"""Test sampling and address resolution, and check the exports of the stand-in Vulkan libraries."""
 import os
 import re
 import shutil
@@ -7,8 +7,8 @@ import subprocess
 from measure import builds, folders, launch, run_files, stages, symbols
 from tests.common import check, compiled, read, scratch
 
-# two functions of known work on the main thread (three parts to one), one in a thread that starts with every signal
-# blocked, as the host Vulkan device's threads do, and a start that runs the program again once, as the port's can
+# Restart once, then run two main-thread loops with a 3:1 iteration ratio.
+# The worker inherits a mask blocking every signal, like the host Vulkan device's threads.
 PROGRAM = r"""
 #define _GNU_SOURCE
 #include <pthread.h>
@@ -17,10 +17,40 @@ PROGRAM = r"""
 #include <string.h>
 #include <unistd.h>
 volatile double sink;
-__attribute__((noinline)) void speed_test_three(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.5; sink = x; }
-__attribute__((noinline)) void speed_test_one(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.25; sink = x; }
-__attribute__((noinline)) void speed_test_blocked(long n) { double x = 0; long i; for (i = 0; i < n; i++) x += i * 0.125; sink = x; }
-static void *worker(void *argument) { (void)argument; speed_test_blocked(150000000); return NULL; }
+__attribute__((noinline)) void speed_test_three(long n)
+{
+	double x = 0;
+	long i;
+	for (i = 0; i < n; i++)
+		x += i * 0.5;
+	sink = x;
+}
+
+__attribute__((noinline)) void speed_test_one(long n)
+{
+	double x = 0;
+	long i;
+	for (i = 0; i < n; i++)
+		x += i * 0.25;
+	sink = x;
+}
+
+__attribute__((noinline)) void speed_test_blocked(long n)
+{
+	double x = 0;
+	long i;
+	for (i = 0; i < n; i++)
+		x += i * 0.125;
+	sink = x;
+}
+
+static void *worker(void *argument)
+{
+	(void)argument;
+	speed_test_blocked(150000000);
+	return NULL;
+}
+
 int main(int argc, char **argv, char **envp)
 {
 	pthread_t thread;
@@ -41,9 +71,9 @@ int main(int argc, char **argv, char **envp)
 	return 0;
 }
 """
-# a program that ends as the port's does: a function given to exit after main began ends the process at once with _exit,
-# before any destructor. Its own nanosleep stops the sampler's writer for good first, so the samples of the work after
-# that reach the file at the end of the run or never
+# The exit handler calls _exit before destructors run, as the port does.
+# The replacement nanosleep blocks the sampler's writer before speed_test_last runs.
+# Only the sampler's _exit wrapper can save those last samples.
 END_PROGRAM = r"""
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -78,9 +108,13 @@ static void last(void)
 	speed_test_last();
 	_exit(7);
 }
-int main(void) { atexit(last); return 0; }
+int main(void)
+{
+	atexit(last);
+	return 0;
+}
 """
-FIXED_32 = ["--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie"]     # a 32-bit program whose code stays where it is
+FIXED_32 = ["--target=i686-linux-gnu", "-O1", "-g", "-no-pie", "-fno-pie"]     # Fixed addresses for symbol lookup.
 KNOWN = {}                      # known_program's answer, made once
 
 
@@ -94,12 +128,14 @@ def known_program():
 
 
 def sampled(program, name, *arguments, only=None):
-    """PROGRAM run under the sampler, or as if it were to sample ONLY another program: (its result, the samples' file)."""
+    """Run PROGRAM with the sampler loaded. ONLY selects the executable name the sampler accepts.
+    Return the process result and the expected sample file path."""
     folder = scratch(name)
     samples = os.path.join(folder, run_files.SAMPLES)
     env = dict(os.environ, HALO2_SPEED_EXE=only or os.path.basename(program),
                **launch.sampler(builds.build_sampler(folder), samples, 1000))
-    p = subprocess.run([program, *arguments], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=600)
+    p = subprocess.run([program, *arguments], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       text=True, timeout=600)
     return p, samples
 
 
@@ -147,7 +183,8 @@ def sampler():
     check("samples split by function as the work (three parts to one)", one and 2.0 <= three / one <= 4.5,
           "%d and %d samples" % (three, one))
     check("a thread started with every signal blocked is sampled",
-          blocked and threads["speed_test_blocked"].isdisjoint(threads.get("speed_test_three", ())), "%d samples" % blocked)
+          blocked and threads["speed_test_blocked"].isdisjoint(threads.get("speed_test_three", ())),
+          "%d samples" % blocked)
     check("the program's code is named by its source file",
           all(file.endswith("speed_program.c") for _, name, file in named.values() if name.startswith("speed_test_")))
 
@@ -171,8 +208,8 @@ def last_samples():
 
 
 def code_without_a_file():
-    """The mappings the port names for its machine code are stages of their own, apart from other anonymous code; and a
-    library's code that it names to nobody is not given the name of the function before it."""
+    """Check that generated pixel code, vertex code and anonymous shaders get distinct stages.
+    Check that an unexported library function falls outside the preceding exported symbol."""
     named = symbols.Namer([(0x1000, 0x2000, 0, stages.PIXEL_CODE_MAP), (0x3000, 0x4000, 0, ""),
                            (0x5000, 0x6000, 0, stages.VERTEX_CODE_MAP)]).name_all([0x1800, 0x3800, 0x5800])
     pixels, shaders, vertices = (named[address][0] for address in (0x1800, 0x3800, 0x5800))

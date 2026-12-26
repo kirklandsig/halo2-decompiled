@@ -1,7 +1,8 @@
 /* Compare the game's assembly blocks with their C++ replacements.
    x86_in_c_test.py extracts each block and the call that replaces it.
-   Give both the same inputs, including halfway cases and special values.
-   Compare every bit except when both floating-point results are NaNs. */
+   The sampled tests accept two NaNs as equal. The exhaustive pass compares
+   every bit, including NaN bits. On ARM, report checksums of the replacements
+   for the Python driver to compare with the x86 run. */
 
 #include <pthread.h>
 #include <stdint.h>
@@ -24,7 +25,8 @@ typedef unsigned char byte;
 #define TEXT_OF(x) #x
 #define TEXT(x) TEXT_OF(x)
 #define IN(name) TEXT(name.FORM)
-/* (another processor has the calls alone) */
+/* On 32-bit x86, compile the assembly from .inc files in namespace block.
+   Every build compiles the replacements from .call files in namespace call. */
 #if defined(__i386__)
 #define ON_A_PC 1
 #define BESIDE(what) block::what
@@ -62,8 +64,8 @@ static const uint32_t special[] = {
 	0x3effffff, 0x3fc00000, 0x40200000, 0xbfc00000, 0xc0200000, 0x4affffff, 0xcaffffff, 0x4b000001, 0x4effffff,
 	0x4f000000, 0xcf000000, 0xcf000001, 0x4f7fffff, 0x7e7fffff, 0x7e800000, 0x7f7fffff, 0xff7fffff, 0x7f800000,
 	0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0xff812345};
-/* a number: any bits at all, or one of the size the game has, or half way
-   between two integers, or a special one */
+/* Generate finite inputs, including halfway cases. With wild set, also
+   draw arbitrary bit patterns and values from the special cases above. */
 static real number(bool wild)
 {
 	const uint32_t kind = any() % 16;
@@ -88,7 +90,7 @@ static void numbers(real *to, int count, bool wild)
 struct result
 {
 	const char *name;
-	unsigned long inputs, wrong, none;
+	unsigned long inputs, wrong, none; /* none counts pairs of NaNs in corresponding components */
 	uint32_t sum; /* of the calls' answers: the same on every processor */
 };
 static result results[32];
@@ -141,10 +143,17 @@ static void same_reals(result *r, real const *block, real const *body, int count
 #if ON_A_PC
 #define SAME_BITS(name, arguments) same_bits(r, block::name arguments, call::name arguments)
 #define SAME_REAL(name, arguments) \
-	do { const real one = block::name arguments, other = call::name arguments; same_reals(r, &one, &other, 1); } while (0)
+	do { \
+		const real one = block::name arguments, other = call::name arguments; \
+		same_reals(r, &one, &other, 1); \
+	} while (0)
 #else
 #define SAME_BITS(name, arguments) same_bits(r, 0, call::name arguments)
-#define SAME_REAL(name, arguments) do { const real other = call::name arguments; same_reals(r, &other, &other, 1); } while (0)
+#define SAME_REAL(name, arguments) \
+	do { \
+		const real other = call::name arguments; \
+		same_reals(r, &other, &other, 1); \
+	} while (0)
 #endif
 static void end(result *r)
 {
@@ -207,7 +216,7 @@ static void every(void)
 }
 #endif
 
-/* ---- one try for each kind of block, with new inputs; I counts the tries ---- */
+/* ---- Each try generates fresh inputs. The zero-based trial number i selects special cases. ---- */
 
 #define ALIGNED __attribute__((aligned(16)))
 
@@ -298,6 +307,8 @@ static void try_transform_points(result *r, long i)
 	numbers(left, 12, i % 8 == 0);
 	memcpy(right, left, sizeof right);
 	const long count = any() % 5;
+	/* Transform up to four points in place. Compare all four so a write
+	   beyond count also shows up. */
 	BESIDE(points(a, count, left, left));
 	call::points(a, count, right, right);
 	same_reals(r, left, right, 12);
@@ -320,6 +331,7 @@ static void try_orientation_to_matrix(result *r, long i)
 {
 	ALIGNED real a[16], left[16], right[16];
 	numbers(a, 8, i % 8 == 0);
+	/* Small quaternions exercise the identity matrix case near zero length. */
 	if (i % 5 == 0)
 		for (int k = 0; k < 4; k++)
 			a[k] *= 0.01f;
@@ -400,7 +412,7 @@ static void try_xmmintrin(result *r, long i)
 	BOTH(__builtin_ia32_minps(p.v, q.v), PORT_MINPS(p.v, q.v));
 	BOTH(__builtin_ia32_maxps(p.v, q.v), PORT_MAXPS(p.v, q.v));
 	x = p;
-	__asm__("sqrtss %0, %0" : "+x"(x.v));     /* (newer versions of clang have no built-in call for it) */
+	__asm__("sqrtss %0, %0" : "+x"(x.v));
 	BOTH(x.v, PORT_SQRTSS(p.v));
 	BOTH(__builtin_ia32_rsqrtss(p.v), _mm_rsqrt_ss(p).v);
 	BOTH(__builtin_ia32_shufps(p.v, q.v, 0x1b), PORT_SHUFPS(p.v, q.v, 0x1b));

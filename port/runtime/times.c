@@ -6,7 +6,7 @@
      compares a difference of two with a number of seconds times 10000000;
    - CompareFileTime returns exactly 1 when the first is later
      (window_channels.cpp tests == 1), 0 when equal (font_loading.cpp,
-     disc_error_overlay.cpp) and less than 0 when earlier (cache_file_slots.cpp
+     cache_file_reads.cpp) and less than 0 when earlier (cache_file_slots.cpp
      tests > 0 and <= 0);
    - GetLocalTime fills year +0, month +2, day +6, hour +8, minute +0xa and
      second +0xc (local_time_get);
@@ -30,6 +30,8 @@
 #define PORT_UNIX_EPOCH_SECONDS 11644473600LL
 #define PORT_UNITS_PER_SECOND 10000000LL
 
+/* Discard fractions of 100 ns. The game compares stored file times
+   for exact equality (font_loading.cpp). */
 uint64_t port_file_time_from_unix(int64_t seconds, long nanoseconds)
 {
 	return (uint64_t)((seconds + PORT_UNIX_EPOCH_SECONDS) * PORT_UNITS_PER_SECOND + nanoseconds / 100);
@@ -111,10 +113,13 @@ BOOL WINAPI port_FileTimeToLocalFileTime(const FILETIME *time, FILETIME *local_t
 {
 	uint64_t value = port_file_time_load(time);
 	int64_t seconds = (int64_t)(value / PORT_UNITS_PER_SECOND) - PORT_UNIX_EPOCH_SECONDS;
-	port_file_time_store(local_time, value + (uint64_t)((int64_t)port_local_offset(seconds) * PORT_UNITS_PER_SECOND));
+	port_file_time_store(local_time,
+		value + (uint64_t)((int64_t)port_local_offset(seconds) * PORT_UNITS_PER_SECOND));
 	return TRUE;
 }
 
+/* Break the count into calendar fields without applying a time zone offset.
+   For a local date the caller has already applied it with FileTimeToLocalFileTime. */
 PORT_EXPORT(FileTimeToSystemTime, "_FileTimeToSystemTime@8");
 BOOL WINAPI port_FileTimeToSystemTime(const FILETIME *time, SYSTEMTIME *system_time)
 {

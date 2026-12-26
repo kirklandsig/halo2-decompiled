@@ -1,13 +1,12 @@
-"""When the level is set back to its last save, after the unit has fallen: what is forgotten, and the stand
-before the unit goes on."""
+"""Reset the driver's state after a checkpoint restore and decide when to resume walking."""
 from driver import levels
 from driver.geometry import bearing, half_turn
 
-QUICK = 400                 # a life this short, twice in a row from one save, counts as lost at once (early)
-# ticks of the stand until the shield is full, at the most, and of the second one at the same save, at the least
+QUICK = 400                 # fewer ticks lost on a repeat restore count as a short life
+# Maximum wait for the shield and usual minimum wait from the second restore of a save onward, in ticks.
 STAND_MOST, STAND_MORE = 600, 300
 SAME_SAVE = 60              # a save's restores begin within so many ticks of each other
-# what holds by the later game time: left there, it would rule until the clock has caught up
+# Discard actions and timestamps from the lost stretch of play when the game clock goes back.
 LATER_MARKS = ("retreat", "trail", "trail_full", "retreat_back", "return", "return_last", "return_stuck", "return_from",
                "hit_at", "actors_at", "fight", "turn", "going", "moving_at", "swapped", "threw", "aligning", "rushed",
                "rose", "low_at")
@@ -39,17 +38,16 @@ class SetBacks:
         s["quick"] = s.get("quick", 0) + 1 if lived < QUICK and saves[save] > 1 else 0
 
     def early(self):
-        """Whether the last lives from one save were each lost at once: such a save is made in the enemies' sight, so
-        the unit does not stand after a set back, and fights from farther off, before the first hit. Every fourth such
-        life goes by the old rule."""
+        """After two consecutive short lives, drop the minimum wait and engage enemies from farther away.
+        Try the usual rules again at counts 5, 9, 13 and so on."""
         n = self.s.get("quick", 0)
         return n >= 2 and n % 4 != 1
 
     def restored(self, seconds, tick, pos):
-        """The stand after a set back, until the shield is full (STAND_MOST ticks at the most), and STAND_MORE ticks at
-        the second set back to the same save, unless its shield falls while it stands; then the view turned at where
-        the last hit came from. Not on a way where nobody is fought: the unit would be struck where it stands. True
-        while it has the sample."""
+        """Return True while waiting for the shield or turning toward the suspected attacker.
+        Skip both on routes that avoid combat. Otherwise wait for a full shield up to STAND_MOST ticks.
+        Repeat restores normally require at least STAND_MORE ticks and a turn toward the last hit.
+        A shield below 0.7 during the wait ends it and cancels the turn."""
         s, r, fw = self.s, self.s.get("restored"), self.s.get("fw_seen")
         if not r:
             return False
@@ -59,8 +57,8 @@ class SetBacks:
         vitality, since = s.get("vit_now"), tick - r["tick"]
         stand = 0 if self.early() else STAND_MORE * min(1, r["n"] - 1)
         shield = vitality[3] if vitality else 1.0
-        falling = r.get("stood") and shield < 0.7
-        if not falling and (since < stand or shield < 0.99 and since < max(stand, STAND_MOST)):
+        low_while_waiting = r.get("stood") and shield < 0.7
+        if not low_while_waiting and (since < stand or shield < 0.99 and since < max(stand, STAND_MOST)):
             if not r.get("stood"):
                 r["stood"] = True
                 self.log("%.1f s t%d: set back %d of this save: standing %d ticks, and until the shield (%.2f) is "
@@ -71,8 +69,8 @@ class SetBacks:
         if r.get("stood") and not r.get("said"):
             r["said"] = True
             self.log("%.1f s t%d: stood %d ticks after the set back, shield %.2f%s: the walk goes on" % (
-                seconds, tick, since, shield, " and falling" if falling else ""))
-        if r["n"] >= 2 and s.get("hit_by") and r.get("turned", 0) < 8 and not falling:
+                seconds, tick, since, shield, " and falling" if low_while_waiting else ""))
+        if r["n"] >= 2 and s.get("hit_by") and r.get("turned", 0) < 8 and not low_while_waiting:
             if not self.risen(fw, tick):
                 return True
             yaw, pitch = self.view(fw)

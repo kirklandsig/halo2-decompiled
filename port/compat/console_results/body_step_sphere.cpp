@@ -1,4 +1,4 @@
-// Check the angle swept by a sphere in one tick. Interpolation uses the sphere's saved angular velocity.
+// Check the sweep distance of a sphere in one tick. Interpolation uses its saved angular velocity.
 
 #include "../../../src/havok_sphere_solver_results.cpp"
 #include "check.h"
@@ -10,7 +10,7 @@ static void port_turn(c_havok_sphere_motion *motion, unsigned long const *speed)
 	motion->c_havok_sphere_motion::interpolate(1.0f, 1.0f / 30.0f);
 }
 
-/* this kind takes the angle by another way, so its lengths are others */
+/* The sphere multiplies angular speed by radius first. The other tests multiply radius by time first. */
 static unsigned long const port_sphere_steps[][5] =
 {
 	{ 0xbd98ea60, 0xbed55260, 0x3e1578c8, 0x3f6caf8a, 0xbb271d2a },

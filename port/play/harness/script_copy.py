@@ -12,10 +12,9 @@ DIFFICULTY_DEFAULT = 1
 DIFFICULTY_LINE = "choose difficulty"
 DIFFICULTY_LEAD = 8.0       # seconds before that line's press at which the moves to the entry begin
 
-# With the player's film files the game begins with a film of 18.6 s (src/loading.cpp). It takes a button only once the
-# game has read the menus' map, and a start pressed in it ends it without reaching the title. So a script played at its
-# own seconds gets three taps of X before its title's start, which no screen there takes, and one that presses start
-# earlier than FILM_TITLE has all its times in seconds moved on
+# The opening film lasts 18.6 s (src/loading.cpp) and takes input only after the menu map loads.
+# Start can end the film before the title screen sees it. Tap X three times instead, then press
+# Start at FILM_TITLE or later. FILM_TAPS gives the seconds before that press.
 FILM_FILES = os.path.join("*", "*.[bB][iI][kK]")            # (the port finds a file whatever the case of its name)
 FILM_LINE, FILM_TITLE, FILM_TAPS = "title screen", 30.0, (20.0, 14.0, 8.0)
 
@@ -35,9 +34,8 @@ SECONDS_RE = re.compile(r"^\d+(\.\d+)?$")
 
 
 def with_difficulty(text, name, opens_on=DIFFICULTY_DEFAULT):
-    """The script's text with the moves to the difficulty screen's entry of that name before its press: taps of the
-    direction pad from the entry OPENS_ON, a second apart. A script whose lines wait for the screen goes to a row by
-    itself: there the row is changed."""
+    """Select the named difficulty in the script. For screen waits, change the row number (from 1).
+    For timed presses, insert d-pad taps a second apart, starting from opens_on (from 0)."""
     if name not in DIFFICULTIES:
         raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
     entry, lines = DIFFICULTIES.index(name), text.split("\n")
@@ -69,8 +67,8 @@ def film_files(data):
 
 
 def with_film(text):
-    """The script's text with the taps that end the film, or as it is where no line of it, timed in seconds,
-    names the title screen."""
+    """Insert the film taps before the first title step timed in seconds. If necessary, delay that step
+    and all later absolute times in seconds. Leave the script alone if there is no such step."""
     lines, first, move = text.split("\n"), None, 0.0
     for i, l in enumerate(lines):
         step, _, note = l.partition("#")
@@ -90,8 +88,8 @@ def with_film(text):
 
 
 def menu_cut(text):
-    """(the text without the presses whose comments name a menu's screen, how many they were): lines timed in seconds,
-    or waiting for the screen. Each is kept as a comment, so that the lines' numbers stay."""
+    """Comment out the menu steps the driver takes over, preserving line numbers.
+    Return (edited text, number of steps commented out)."""
     out, n = [], 0
     for l in text.split("\n"):
         step, _, note = l.partition("#")
@@ -105,10 +103,9 @@ def menu_cut(text):
 
 
 def drive_cut(text):
-    """(the followed script's first text, the held lines, how many the driver replaces). A script may hand over
-    more than once: the lines after the first hand-over's end are held, those of each later one are left out of
-    them, and its HAND_OVER line is kept, which tells the driver where its next part begins. ValueError where the
-    markers do not alternate."""
+    """Return (text before the first hand-over, held lines, number of steps the driver replaces).
+    Hold the steps after each GIVEN_BACK up to the next HAND_OVER. Keep later HAND_OVER markers
+    so the driver knows when to take over again. Raise ValueError if the markers do not alternate."""
     lines = text.split("\n")
     marks = [i for i, l in enumerate(lines) if l.strip().startswith(("# drive: hand", "# drive: given"))]
     if not marks:

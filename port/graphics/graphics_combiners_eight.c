@@ -1,39 +1,28 @@
-/* port/graphics/graphics_combiners_eight.c: a draw's colour program (the console's
-   register combiners) for eight pixels at once: as the processor's own code on a
-   PC, or as a list of steps for a short loop. A program made is kept, and found
-   again for the next draw that asks for the same.
+/* port/graphics/graphics_combiners_eight.c: compile a draw's register
+   combiners into a colour program for eight pixels at once. Cache the
+   program for later draws.
 
-   The combiners for four pixels (graphics_combiners.c) are taken one after the
-   other, each part loaded, worked on and stored again. For eight pixels the
-   draw's program is first put down as values, each a sum, a product or a bound
-   of two others (port_mix_put_down). From those comes the processor's own code
-   (port_mix_write_code), or, where the host runs none or none is asked for, a
-   list of the same steps that a short loop goes through (port_mix_write_list,
-   and PORT_W(steps) in graphics_pixel_lanes.h). A phone takes the list; it costs
-   about a sixth of the combiners.
+   port_mix_put_down builds the values the four output parts depend on.
+   It shares identical calculations across parts and stages and drops
+   unused results. It also:
+   - tracks each value's range to omit redundant bounds. Texture parts,
+     vertex colours and fog start in [0, 1]. Bounds pass NaNs through.
+   - evaluates constant expressions, drops additions of 0 and products
+     with 1, and turns addition of a negated value into subtraction.
 
-   - a value two parts or two stages ask for is worked out once, and one
-     nothing reads (a stage's alpha no later stage takes) never;
-   - each value carries the range its steps leave it in, so a bound it
-     cannot pass is left out: a texture's parts, the two colours and the
-     fog are 0 to 1 as they come, a product of such stays there, and
-     every stage's result was bounded when it was made. (A value that is
-     not a number passes through a bound as it does through none.)
-   - a product with 1 and a sum with 0 are left out, a step on two known
-     numbers is taken here once, and a sign is carried to the next sum,
-     which becomes a difference;
-   - in code the values stay in the eight registers as long as they are
-     read soon; one that must give way is kept beside the span's registers,
-     where the list keeps them all.
+   These shortcuts can change the sign of zero or the sign and payload
+   of a NaN. Neither affects the remaining arithmetic, the alpha test,
+   the blend or the output bytes. Multiplication by 0 stays when the
+   other factor might be infinite or NaN.
 
-   Each step left out gives back the bits it was given, but for the sign
-   of a zero, and the sign and payload of a value that is not a number:
-   no later step (sums, products, bounds, the alpha's test, the blend, the
-   conversion to a byte) tells either apart. A product with 0 is kept,
-   since the other factor may be infinite or no number.
+   port_mix_write_code emits machine code for 32-bit x86. It keeps values
+   needed soon in eight registers and stores the rest beside the span's
+   registers. When machine code is unavailable or disabled,
+   port_mix_write_list writes steps for PORT_W(steps) in graphics_pixel_lanes.h.
+   The list keeps all intermediate results beside the span's registers.
 
-   Which parts of each texture's register the program reads is left in the
-   texture's PARTS, so the reads weigh no others. */
+   port_mix_reads records which texture parts and vertex colours the
+   program needs so the sampler and rasteriser can skip unused inputs. */
 
 #define _GNU_SOURCE
 #include <math.h>
@@ -54,12 +43,14 @@ enum
 #define PORT_MIX_NEVER 0x7fffffff
 #define PORT_MIX_NUMBERS 60
 
-/* one value: how it is made from others (their places in the list; a
-   bound's first is the bound), its range, and while the code is written
-   the register it is in (-1: none), its place in memory (-1: none; a
-   number's in the region's numbers, an input's among the span's
-   registers, another's among the kept ones) and the step that reads it
-   next */
+/* A value records its operation, operands and range. Operand a holds
+   the bound for LEAST and MOST. need estimates the registers required
+   to compute the value. seen marks values already ordered into steps.
+
+   While emitting code, held is the register and home the memory slot
+   (-1 if absent). Constants live in the number pool, inputs in the
+   span's registers and intermediate results in the kept slots.
+   next is the next step that reads the value. */
 struct port_mix_value
 {
 	unsigned char op, need, seen;
@@ -81,9 +72,9 @@ struct port_mix
 	short table[PORT_MIX_TABLE];
 	struct port_mix_step steps[PORT_MIX_VALUES + 4];
 	int count, step_count, failed;
-	unsigned long long kept;                 /* a bit a kept value's place that is taken */
+	unsigned long long kept;                 /* one set bit per occupied slot */
 #if PORT_CODE_HOST
-	/* the writer's of machine code */
+	/* machine code writer */
 	struct port_code code;
 	int now, numbers;
 	int twice;                               /* the code is for four lanes, in SSE4.1's steps, and runs twice */
@@ -92,8 +83,9 @@ struct port_mix
 #endif
 };
 
-/* a value given as twice its place in the list, plus 1 when it is taken
-   with its sign turned (never a number: that is turned itself) */
+/* Find an identical value or add a new one. Return its index shifted
+   left one bit. The low bit of a value reference means negate the value.
+   Constants carry their sign in the number itself. */
 static int port_mix_value_of(struct port_mix *m, int op, int a, int b, int c, float number, float low, float high)
 {
 	struct port_mix_value *v;
@@ -319,8 +311,8 @@ static int port_mix_scale(struct port_mix *m, struct port_plan_stage const *st, 
 	return port_mix_clamp(m, x, -1.0f, 1.0f);
 }
 
-/* port_span_stage_run's steps; 0 for a stage left to port_span_combine
-   (port_code_stage's rule) */
+/* Build one stage's products, sum or selection, then update the registers
+   it writes. Return 0 if the draw needs the four-pixel combiners. */
 static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
 {
 	struct port_mix *m = p->m;
@@ -515,7 +507,8 @@ static int port_mix_operands(struct port_mix const *m, struct port_mix_step cons
 	return v->op == PORT_MIX_BIT || v->op == PORT_MIX_PICK ? 3 : 2;
 }
 
-/* a place among the kept values; -1 when all are taken */
+/* Reserve a free slot for a kept value. If all slots are taken, set
+   m->failed and return 0. Slot 0 is also a valid result. */
 static int port_mix_keep(struct port_mix *m)
 {
 	int place = 0;
@@ -736,11 +729,12 @@ static struct port_mix_do port_mix_lists[PORT_PLAN_POOL + 1][PORT_MIX_DO_MOST];
 
 /* ---- the program as machine code ---- */
 
-/* an AVX operation on eight lanes: its prefix (PREFIX 0 none, 1 66, 2 f3;
-   FIRST the register of its first operand, or -1), then the operation,
-   then the other operand: register or place in memory (the numbers at
-   their own address, the rest from eax, the span's registers). TWICE: the
-   same on four lanes, whose first operand is the register it goes into */
+/* Emit the instruction prefix and opcode. prefix selects none (0),
+   0x66 (1) or 0xf3 (2). AVX encodes the first source register in the
+   prefix (-1 if absent). With twice, SSE uses the destination as its
+   first source.
+   port_mix_place encodes the other operand as a register or a memory
+   address relative to ecx for constants and eax for the span. */
 static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int first)
 {
 	if (m->twice)
@@ -777,9 +771,9 @@ static void port_mix_place(struct port_mix *m, int into, int at)
 	}
 }
 
-/* a register for a new value, none of KEEP's: an empty one, else the one
-   whose value is read last (one that has a place in memory before one
-   that must be stored first) */
+/* Choose a register outside the keep mask. Prefer an empty register.
+   Otherwise take the largest distance to the next use, counting the
+   distance three times for a value already in memory. */
 static int port_mix_register(struct port_mix *m, unsigned keep)
 {
 	int r, best = -1, far = -1;
@@ -870,7 +864,8 @@ static int port_mix_write_bit(struct port_mix *m, int const of[3])
 	return into;
 }
 
-/* one of two sums by the mask of[0]: vblendvps into, CD, AB, the mask */
+/* Select AB where the mask of[0] is all ones and CD where it is zero.
+   AVX uses vblendvps into, CD, AB, mask. */
 static int port_mix_write_pick(struct port_mix *m, int const of[3])
 {
 	unsigned keep = port_mix_held(m, of[0]) | port_mix_held(m, of[1]) | port_mix_held(m, of[2]);
@@ -1173,12 +1168,13 @@ static int port_mix_make(struct port_pixel_plan const *plan, DWORD const *modes,
 	return made->bytes != 0;
 }
 
-/* the programs already written, by all they are made from. A frame of a
-   level has a program for each of its hundreds of draws, and most are the
-   same as one before. The key holds every number port_mix_make reads (a
-   constant by its value), compared in full, so the bytes kept are those it
-   would write again; under HALO2_PORT_PIXEL_WIDE=check it does, and the
-   two are compared. A place taken by another thread is passed over. */
+/* Cache compiled programs across draws. The key records the inputs to
+   port_mix_make, including constants by value. A lookup compares the
+   full key and skips entries another thread holds.
+
+   An entry with zero bytes records a draw that needs the four-pixel
+   combiners. HALO2_PORT_PIXEL_WIDE=check rebuilds each cache hit and
+   compares both the program bytes and the description in port_mix_made. */
 #define PORT_MIX_KEPT_SETS 128
 #define PORT_MIX_KEPT_WAYS 2
 #define PORT_MIX_KEY_WORDS 1022

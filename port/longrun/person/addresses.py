@@ -6,18 +6,20 @@ SIZES = ((64 << 10, "to 64 KB"), (1 << 20, "to 1 MB"), (4 << 20, "to 4 MB"), (32
 
 
 def process(pid):
-    """A process's own memory (with what is swapped out), files, threads, mappings and processor seconds."""
+    """Return [anonymous resident memory plus swap in KB, open descriptors, threads, mappings, CPU seconds].
+    Return five "-" entries if the process cannot be read."""
     try:
-        d = {}
+        status = {}
         with open("/proc/%d/status" % pid) as f:
             for line in f:
                 key, _, value = line.partition(":")
-                d[key] = (value.split() or ["0"])[0]
+                status[key] = (value.split() or ["0"])[0]
         with open("/proc/%d/stat" % pid) as f:
             stat = f.read().rsplit(")", 1)[1].split()
         with open("/proc/%d/maps" % pid) as f:
             maps = sum(1 for _ in f)
-        return [int(d["RssAnon"]) + int(d.get("VmSwap", 0)), len(os.listdir("/proc/%d/fd" % pid)), int(d["Threads"]),
+        return [int(status["RssAnon"]) + int(status.get("VmSwap", 0)),
+                len(os.listdir("/proc/%d/fd" % pid)), int(status["Threads"]),
                 maps, (int(stat[11]) + int(stat[12])) // 100]
     except (OSError, KeyError, IndexError, ValueError):
         return ["-"] * 5
@@ -47,14 +49,17 @@ def room(got):
 
 
 def kinds(got):
-    """The pieces by what holds them: {(kind, size): (count, bytes)}. A file is told by its kind alone, never by its name."""
+    """Group mappings by kind and size range. Return {(kind, size range): (count, total bytes)}.
+    File names help determine the kind but do not appear in the result."""
     out = {}
     for start, stop, access, name in got:
         if name.startswith("["):
             kind = "the first heap" if name == "[heap]" else "the stack and the system's own"
         elif name:
-            kind = "libraries and programs" if name.split(".so")[0] != name or name.endswith((".dll", ".exe", ".elf", ".drv", ".sys")) \
-                else "shared memory" if name.startswith(("/dev/shm", "/memfd:", "/SYSV")) else "other files"
+            kind = "libraries and programs" if name.split(".so")[0] != name or name.endswith(
+                (".dll", ".exe", ".elf", ".drv", ".sys")) \
+                else "shared memory" if name.startswith(("/dev/shm", "/memfd:", "/SYSV")) \
+                else "other files"
         else:
             kind = "code made at run time" if "x" in access else "held, not used" if access.startswith("---") else "memory"
         size = next(word for most, word in SIZES if stop - start <= most)

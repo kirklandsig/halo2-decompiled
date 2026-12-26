@@ -1,9 +1,9 @@
-"""The way to a goal: pushes of the move stick along a known way, straight at the volume, or by the search (search.py).
+"""Walk to a goal along a known route, straight toward its volume or by grid search (search.py).
 
-A known way is a list of places of the start's frame, (x, y), (x, y, height) or (x, y, height, "jump"). In the state's
-keys and in the log it is called a hint, as in the option that turns the known ways off: s["hint_i"] is the index of its
-next place, s["hint_line"] which of the goal's lines is walked, s["hint_fail"] how many pushes in a row moved nothing,
-and s["hint_off"] says that it is walked to its end or given up."""
+A known route lists waypoints in the start's frame as (x, y), (x, y, height) or (x, y, height, "jump").
+The driver calls these routes hints. In s, "hint_line" selects a route and "hint_i" its next waypoint.
+"hint_fail" counts consecutive pushes that move less than 0.3, excluding fine adjustments.
+"hint_off" marks a route as finished or abandoned."""
 import math
 
 from driver import levels
@@ -53,10 +53,9 @@ class Walk:
         return "(%+.2f %+.2f z%+.2f)" % self.frame(p) if "origin" in self.s else "(world %.2f %.2f %.2f)" % p
 
     def push(self, pos, fw, target, ticks, tick, why, jump=False, pace=1.0):
-        """One push of the move stick from pos toward target (world), ticks long; with jump, the jump button three ticks
-        into it; "crouched", the crouch button too, held from 6 ticks later for 24 or until the push ends, which is then
-        6 ticks longer than the way there: the edge to be crossed holds the unit until its feet are over it. pace is how
-        far the stick is pushed."""
+        """Push toward target in world coordinates. pace scales the stick movement. Return False if already there.
+        Jump 3 ticks into the push. For a "crouched" jump, extend the push by 6 ticks to clear the edge,
+        with a minimum of 24 ticks. Start crouching 6 ticks after the jump and hold for at least 24 ticks."""
         dx, dy = target[0] - pos[0], target[1] - pos[1]
         far, ahead = math.hypot(dx, dy), math.hypot(fw[0], fw[1]) or 1.0
         if far < 1e-6:
@@ -83,7 +82,7 @@ class Walk:
             self.s.pop(k, None)
 
     def past(self, goal):
-        """Whether the walk's goal now is the one named or one after it."""
+        """Return True at or beyond the given level-three goal, or on any later level."""
         return self.level > 3 or goal in level3.GOALS and self.s.get("goal", -1) >= level3.GOALS.index(goal)
 
     def stand_at(self, goal, place, seconds, tick, pos, fw, near=1.0, floor=None):
@@ -100,9 +99,8 @@ class Walk:
     # ---- into a volume
 
     def approach(self, goal, b, pos, fw, tick, seconds, ways=None):
-        """One sample's work toward standing inside the box b, of the volume or the place goal: True when the unit is
-        inside (s["inside_since"] has the tick it came in); else the push that has ended is judged and the next one
-        made. ways has a known way for something that is no goal."""
+        """Advance the walk by one sample. Return True inside box b and record the entry tick in s["inside_since"].
+        Otherwise check the previous push before choosing the next step. ways overrides the usual routes by goal."""
         s, last = self.s, self.s.get("pending")
         if inside(pos, b):
             self.came_in(goal, pos, tick, seconds)
@@ -120,6 +118,7 @@ class Walk:
             cx, cy = s["climb"]
             if self.push(pos, fw, (pos[0] + cx * 1.3, pos[1] + cy * 1.3), int(1.3 / SPEED) + 2, tick, "climb"):
                 return False
+        # Try the known route, a straight walk and a later waypoint on the route before starting a grid search.
         lines = self.lines_to(goal, pos, tick, ways)
         way = lines[s["hint_line"]] if len(lines) > 1 else lines[0]
         if way and self.o["hints"] and not s.get("hint_off") and "search" not in s and \
@@ -192,9 +191,9 @@ class Walk:
     # ---- the known way
 
     def lines_to(self, goal, pos, tick, ways):
-        """The lines of places that lead to a goal: its known way, and for a goal with other ways onto that one (LEADS)
-        each of those too, s["hint_line"] being the one to walk: the line with the place nearest the unit, until the
-        unit falls off its floor onto another line's."""
+        """Return the main route and any alternatives that join it. Each LEADS entry gives an approach
+        and the index where it joins the main route. Keep the nearest route in s["hint_line"] unless
+        the unit falls to the height of another route."""
         s, own = self.s, ways is None
         way = (self.ways if own else ways).get(goal)
         if way and self.o["hints"] and own and "search" in s and \
@@ -280,8 +279,8 @@ class Walk:
         return self.push_on(goal, way, pos, fw, tick)
 
     def push_on(self, goal, way, pos, fw, tick):
-        """The push toward the way's next place. One that comes after a push that moved nothing is made with a
-        jump, over a low rim say."""
+        """Move toward the next waypoint. Jump up to marked landings. After a failed push, try a hop
+        unless the unit is at an edge or the goal is in NO_HOP."""
         s, w = self.s, way[self.s["hint_i"]]
         spot, away, up = self.unframe(w), self.away_from(way, pos), len(w) > 3
         if self.face(spot, pos, fw, tick, up):
@@ -361,9 +360,9 @@ class Walk:
                 tick, at, self.where(pos), s["hint_i"] + 1))
 
     def gains_nothing(self, goal, way, lines, pos, tick, last):
-        """Pushes that move but bring the unit no nearer, back and forth between two spots: after four of them on from
-        another line, or from the way's later place nearest the unit, three times a goal; then the way counts as
-        blocked. True when the walk has been put on another line."""
+        """After four pushes without gaining more than 0.2, try to rejoin a route.
+        Return True if rejoin succeeds. Otherwise skip to the nearest later waypoint up to three times
+        per goal, then mark the route blocked."""
         s, gain, away = self.s, self.s.get("hint_gain"), self.away_from(way, pos)
         if not gain or gain[:2] != [goal, s["hint_i"]] or away < gain[2] - 0.2:
             s["hint_gain"] = [goal, s["hint_i"], away, 0]
@@ -419,8 +418,8 @@ class Walk:
         return True
 
     def rejoin(self, lines, pos, tick, goal, away):
-        """Blocked before the way's next place with another place of its lines much nearer: on from that one, three
-        times a goal, but never back to a place given up before."""
+        """Try to resume at an earlier waypoint or on another route, up to three times per goal.
+        Require a gain of at least 0.5 and penalize previously abandoned waypoints."""
         s = self.s
         if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= 3:
             return False
@@ -455,8 +454,8 @@ class Walk:
         return NEAR_JUMP if i + 1 < len(way) and len(way[i + 1]) > 3 and self.s.get("aims", 0) < 8 else NEAR
 
     def nearest_point(self, way, pos):
-        """The index of the way's place nearest pos (off_place). One marked "jump" is come to from
-        the place before it only."""
+        """Return the waypoint index with the lowest off_place score. Penalize jump landings by 100
+        so the unit normally approaches them from the preceding waypoint."""
         return min(range(len(way)), key=lambda k: self.off_place(way[k], pos) + (100.0 if len(way[k]) > 3 else 0.0))
 
     def off_place(self, w, pos):

@@ -2,13 +2,14 @@
    many there are, how many of them are at work, and how they fall asleep and
    are called.
 
-   A thread asks port_pipe_work (graphics_bands.c) for something to do. One
-   that finds nothing looks a while, one of them at a time, and then sleeps.
-   Whoever makes work, a band opened or a draw to set up, calls as many
-   threads as there are pieces of it, less those that look already, the last
-   to fall asleep first (port_pipe_call). A thread that stops looking says so
-   before it looks a last time, and one that takes a piece and sees more calls
-   another: no piece is left with every thread asleep.
+   Workers ask port_pipe_work (graphics_bands.c) for work. When none is ready,
+   at most one worker keeps polling. The others prepare to sleep.
+   port_pipe_call wakes one worker per available task, allowing for workers
+   already looking. The last worker to sleep wakes first.
+
+   Each worker registers as idle before its final check for work. A worker
+   that takes a band wakes another if work remains and nobody is looking.
+   Together these rules keep work from waiting while every worker sleeps.
 
    The device's thread, when it has to wait for the queue, is one of the
    drawing threads until what it waits for is done (port_pipe_wait). */
@@ -64,13 +65,10 @@ long port_raster_fast_ones(long const *pace, long count)
 	return fast;
 }
 
-/* the drawing threads worth starting: one for each processor this process may
-   run on, but for the small ones of a phone. A band is one thread's while it
-   has draws ready, so a frame ends with its slowest band, and at a fifth or a
-   third of a large processor's pace a small one often holds the last band
-   longer than it helped with the others. The game's own thread, the sound and
-   the system have those to themselves. The system says each processor's pace;
-   where it does not, they are all alike */
+/* A frame waits for its slowest band. On a phone, a slow core can hold the
+   last band longer than it saves on earlier bands. Count allowed processors
+   with at least half the capacity of the fastest. Fall back to the processor
+   count when capacity information is unavailable. */
 static long port_raster_threads_worth(void)
 {
 #ifdef CPU_COUNT
@@ -334,7 +332,7 @@ void port_pipe_call(unsigned pieces)
 		pthread_cond_signal(&port_pipe_workers[who[i]].more);
 }
 
-/* (asked by a thread that has just taken something) */
+/* Wake one idle worker if work remains and nobody is looking for it. */
 void port_pipe_call_on(void)
 {
 	if (__atomic_load_n(&port_pipe_idle, __ATOMIC_SEQ_CST) && !__atomic_load_n(&port_pipe_looking, __ATOMIC_SEQ_CST) &&
@@ -362,6 +360,8 @@ static void port_pipe_rest(unsigned self, unsigned long const *first)
 		_mm_pause();
 	}
 	pthread_mutex_lock(&port_pipe_lock);
+	/* Join the idle list before the final check. A producer must either see
+	   us there or leave work that this check sees. */
 	w->called = 0;
 	port_pipe_sleeping[port_pipe_idle] = (unsigned char)self;
 	__atomic_store_n(&port_pipe_idle, port_pipe_idle + 1, __ATOMIC_SEQ_CST);
@@ -399,6 +399,7 @@ void port_pipe_device_told(void)
 	if (!port_pipe_reached(&first))
 		return;
 	pthread_mutex_lock(&port_pipe_lock);
+	/* Remove the device thread from anywhere in the idle list, preserving wake-up order. */
 	for (i = 0; i < port_pipe_idle; i++)
 		if (port_pipe_sleeping[i] == PORT_PIPE_DEVICE)
 			found = 1;
@@ -417,8 +418,8 @@ void port_pipe_device_told(void)
 
 void port_pipe_wait(unsigned long first)
 {
-	/* (where it begins to look: a band on each time, as it draws only while
-	   it waits and no band's rows are in its caches) */
+	/* Start the search one band further on each time. The device thread draws
+	   only while waiting, so it has no preferred band in its cache. */
 	static unsigned from;
 	fenv_t own;
 	unsigned int own_sse;
@@ -483,10 +484,8 @@ static void *port_pipe_thread(void *argument)
 	return NULL;
 }
 
-/* as many threads as HALO2_PORT_RASTER_THREADS asks for, all at work; else as
-   many as are worth starting, those past PORT_PIPE_THREADS_FLOOR at work only
-   while the host has processors for them (without that rule there are no more
-   than the floor) */
+/* Start the requested number of workers, or choose a count from the available processors.
+   Set the initial active count before starting any worker. Return 0 if none starts. */
 int port_pipe_start(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");
@@ -530,7 +529,8 @@ void port_threads_note(void)
 	unsigned at_work;
 	pthread_mutex_lock(&port_pipe_lock);
 	at_work = port_pipe_active < port_pipe_threads ? port_pipe_active : port_pipe_threads;
-	fprintf(stderr, "raster notes, threads: started %u, with the runtime's stack for faults %u, at work %u, least %u, most %u, "
+	fprintf(stderr,
+		"raster notes, threads: started %u, with the runtime's stack for faults %u, at work %u, least %u, most %u, "
 		"hundredths on average %lu, looks %lu, that put more to work %lu, fewer %lu, none %lu, that found them asleep %lu, "
 		"ms awake %lu, ms awake without a processor %lu, times one slept %lu, times one was called %lu\n", port_pipe_threads,
 		__atomic_load_n(&port_pipe_stacks, __ATOMIC_RELAXED), at_work, port_pipe_follow_least, port_pipe_follow_most,

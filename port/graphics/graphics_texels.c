@@ -100,9 +100,9 @@ static void port_bytes_words(struct port_sampler const *s, uint32_t *out)
 	}
 }
 
-/* a compressed level whose last row or column of blocks lies partly past it,
-   the smallest levels among them */
-static inline __attribute__((always_inline)) void port_block_bytes(struct port_sampler const *s, int kind, uint32_t *out)
+/* Decode a level with partial 4 x 4 blocks. Copy only the texels inside its edges. */
+static inline __attribute__((always_inline)) void port_bytes_clipped_blocks(struct port_sampler const *s,
+	int kind, uint32_t *out)
 {
 	DWORD const block_bytes = kind == PORT_TEXEL_DXT1 ? 8 : 16;
 	DWORD x, y, j;
@@ -130,13 +130,14 @@ static inline __attribute__((always_inline)) void port_block_bytes(struct port_s
 	}
 }
 
-/* a compressed level: whole blocks have four complete rows to write */
-static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_sampler const *s, int kind, uint32_t *out)
+/* Decode a compressed level. When both dimensions are multiples of four, copy four full rows per block. */
+static inline __attribute__((always_inline)) void port_bytes_blocks(struct port_sampler const *s,
+	int kind, uint32_t *out)
 {
 	DWORD x, y, width = s->width;
 	if ((width | s->height) & 3)
 	{
-		port_block_bytes(s, kind, out);
+		port_bytes_clipped_blocks(s, kind, out);
 		return;
 	}
 	for (y = 0; y < s->height; y += 4)
@@ -244,7 +245,8 @@ int port_sampler_decode_bytes(struct port_sampler const *sampler, DWORD level, D
 {
 	struct port_sampler s;
 	port_sampler_level_of(sampler, level, &s);
-	return port_decode_blocks() && !s.volume && !s.signs && s.width <= PORT_BYTES_WIDEST && port_bytes_level(&s, face, out);
+	return port_decode_blocks() && !s.volume && !s.signs && s.width <= PORT_BYTES_WIDEST &&
+		port_bytes_level(&s, face, out);
 }
 
 /* a level's texels for an image of fours, 16 bytes each: the texel, the one

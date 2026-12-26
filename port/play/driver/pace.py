@@ -5,7 +5,7 @@ import os
 FIGHT_TICKS, FIGHT_MOST = 4.0, 0.4
 # and of a walk with no enemy near: a sample stops the game, and a walk needs few
 CALM_TICKS, CALM_MOST = 10.0, 1.0
-SLOW = 2.5                                  # under so many ticks a second over 20 seconds the view is turned away
+SLOW = 2.5                                  # usual threshold in ticks per second for turning away from a slow view
 
 
 class Pace:
@@ -13,8 +13,8 @@ class Pace:
     tick)."""
 
     def sample_rate(self, tick):
-        """The sampler's interval: closer in a fight, for 150 ticks after a hit, and while an enemy near sees the unit;
-        never closer than the run's own."""
+        """Sample more often during fights, for 150 ticks after a hit or a nearby enemy sighting,
+        and for 30 ticks after the vehicle tilts or slows at a hazard. Keep the run's minimum interval."""
         every = getattr(self.sampler, "every", None)
         if not every:
             return
@@ -25,20 +25,20 @@ class Pace:
         self.sampler.every = max(s.setdefault("every", every), min(most, ticks / self.ticks_a_second()))
 
     def ticks_a_second(self):
-        """The game's pace over the last four seconds of the run or over the last one, the quicker of the two, so that a
-        stall is soon forgotten; 8 where it is not known."""
+        """Return the faster of the one-second and four-second tick rates so a stall soon stops affecting the
+        estimate. Use 8 ticks per second if neither rate is available."""
         kept, got = self.s.get("pace") or (), []
         for back in (4.0, 1.0):
-            h = [x for x in kept if x[0] >= kept[-1][0] - back]
-            if len(h) >= 2 and h[-1][0] - h[0][0] >= 0.5 and h[-1][1] > h[0][1]:
-                got.append((h[-1][1] - h[0][1]) / (h[-1][0] - h[0][0]))
+            samples = [x for x in kept if x[0] >= kept[-1][0] - back]
+            if len(samples) >= 2 and samples[-1][0] - samples[0][0] >= 0.5 and samples[-1][1] > samples[0][1]:
+                got.append((samples[-1][1] - samples[0][1]) / (samples[-1][0] - samples[0][0]))
         return max(got) if got else 8.0
 
     def running_pace(self):
-        """The pace while the game runs, for the aim: over the last six steps from sample to sample that were no
-        stall; 8 at the least."""
-        h = (self.s.get("pace") or ())[-24:]
-        steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(h, h[1:])]
+        """Estimate ticks per second for aiming from the last six intervals without a stall.
+        Use at least 8 for that estimate. If no interval qualifies, use ticks_a_second()."""
+        samples = (self.s.get("pace") or ())[-24:]
+        steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(samples, samples[1:])]
         steps = [(t, n) for t, n in steps if 0.0 < t < 1.0 and n > 3.0 * t][-6:]
         return max(8.0, sum(n for _, n in steps) / sum(t for t, _ in steps)) if steps else self.ticks_a_second()
 
@@ -55,18 +55,19 @@ class Pace:
     # ---- a slow view
 
     def pace(self, seconds, tick, pos=None, fw=None):
-        """The pace noted; and a view that costs the graphics device seconds a frame turned away to the right, at most
-        once every 30 seconds and in no fight. True when it was."""
+        """Record the tick rate and return True if the driver turns right to leave a slow view.
+        Allow one turn every 30 seconds outside fights."""
         s = self.s
-        h = s.setdefault("pace", [])
-        if h and tick < h[-1][1]:
-            del h[:]                        # (set back: ticks lost are no slow view)
-        h.append((seconds, tick))
-        while h and h[0][0] < seconds - 20.0:
-            h.pop(0)
-        if len(h) < 5 or seconds - h[0][0] < 15.0 or (s.get("fight") or {}).get("on"):
+        samples = s.setdefault("pace", [])
+        if samples and tick < samples[-1][1]:
+            del samples[:]                  # A restore moves the game clock back. Start a fresh estimate.
+        samples.append((seconds, tick))
+        while samples and samples[0][0] < seconds - 20.0:
+            samples.pop(0)
+
+        if len(samples) < 5 or seconds - samples[0][0] < 15.0 or (s.get("fight") or {}).get("on"):
             return False
-        rate = (tick - h[0][1]) / (seconds - h[0][0])
+        rate = (tick - samples[0][1]) / (seconds - samples[0][0])
         # (a view on the floor, or kept the way the walk goes, is given up only for a crawl)
         low = 1.0 if s.get("rested") or self.past(self.o["face"]) else SLOW
         if not 0.0 <= rate < low or seconds - s.get("pace_turned", -1e9) < 30.0 or \
@@ -79,9 +80,8 @@ class Pace:
         return True
 
     def slow_view(self, seconds, tick, rate, pos, fw):
-        """Before a slow view is turned away, to the log: its place and direction, and how busy the run's threads
-        were over 20 seconds of it, whether the drawing works all that time or waits for a processor. True once that
-        is told, or cannot be."""
+        """Log the slow view and compare thread run and wait times at least 20 seconds apart.
+        Return False while collecting the readings, True when done or when measurement is unavailable."""
         s, was = self.s, self.s.get("slow")
         if was and seconds - was["at"] > 60.0:
             was = s.pop("slow") and None

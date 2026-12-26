@@ -52,6 +52,9 @@ int test_end_beside(void (*end)(void))
 }
 
 /* the answers, once that thread is done */
+/* Wait for shutdown. answers[0] is its duration in milliseconds.
+   answers[1] counts threads still making graphics pipelines, or is -1
+   if the initial wait timed out. */
 void test_end_answers(long answers[2])
 {
 	pthread_join(beside, NULL);

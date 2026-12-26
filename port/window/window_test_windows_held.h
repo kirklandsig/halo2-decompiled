@@ -1,34 +1,29 @@
-/* port/window/window_test_windows_held.h: a part of window_test_windows.c, the
-   window held by its title bar, or with its system menu open (README.md, "Held
-   by its title bar"). */
+/* port/window/window_test_windows_held.h: tests for window_test_windows.c
+   while the player holds the title bar or opens the system menu
+   (README.md, "Held by its title bar").
 
-/* ---- the window held by its title bar, or with its system menu open
-   (README.md, "Held by its title bar") ----
-
-   The system then keeps the messages of the thread the window belongs to
-   in a loop of its own until the button is up. A thread beside this one
-   plays the player: it posts the command the title bar's press gives (or
-   the menu's), so that the system's real loop runs, and ends it after some
-   seconds, while this thread goes on as the game does: a frame, a read.
-   (Wine's loop of a move goes on only while the mouse's button is down by
-   the thread's own state of the keys, so held_wine_default sets that; the
-   input calls that would press it are refused on a desktop nobody sees.) */
+   Windows runs its own message loop on the thread that owns the window.
+   A helper thread starts and ends the drag or menu. Meanwhile the test
+   tries to present frames and read the gamepad. Check that the game
+   continues when the window has its own thread and stalls when the
+   presenting thread owns the window. */
 static struct
 {
 	int menu;                /* the system menu, else the title bar */
 	unsigned milliseconds;   /* the hold */
-	int work;                /* half way: 1 keys and the mouse, 2 the game's frame of another size, 3 the window
-	                            made larger, 4 closed, 5 dragged to a display of another scale, whose settings change */
-	/* what it saw half way, and whether it is done */
+	int work;                /* halfway through the hold, 1 sends input, 2 changes the game's frame size,
+	                            3 resizes and uncovers the window, 4 closes it, 5 changes display scale and settings */
 	volatile int begun, half, done;
+	/* At the midpoint, in_loop is the system's report and looping is the
+	   window's. clipped says whether the window confines the pointer. */
 	int in_loop, looping, clipped;
-	long redrawn;
+	long redrawn;            /* zero passes the repaint checks (work 3) or the size check (work 5) */
 	uint32_t from, to;
 } held;
 static uint32_t held_last_shown, held_longest;
 static unsigned long held_frames;
 static int held_something; /* reads with something held while the loop ran */
-static int held_resized;   /* the frame of another size, shown while the loop ran */
+static int held_resized;   /* 0 uses 320 x 240, 1 uses 160 x 120, 2 also confirms the resize during the hold */
 
 /* whether the window's thread is in the system's loop: 1 a move or a
    sizing, 2 a menu, by the system's own account of that thread */
@@ -55,9 +50,9 @@ static int held_loop_of(void *window)
 	return thread.flags & 2 ? 1 : thread.flags & 4 ? 2 : 0;
 }
 
-/* whether the pointer is held in the window now: its room the window's
-   inside, wherever the player has moved it (Wine's loop moves it a little
-   past the display's corner here, where the system cuts the room) */
+/* Return 1 if the pointer's clipping rectangle matches the client area
+   in screen coordinates. Wine can drag the window past the top left of
+   the display, where the system clips the rectangle to the display. */
 static int held_pointer(void)
 {
 	static int (TEST_SYSTEM_CALL *to_screen)(void *window, int32_t *point);
@@ -96,10 +91,10 @@ static void *held_player(void *unused)
 	held.clipped = held_pointer();
 	if (held.work == 1)
 	{
-		/* W's release, and D pressed and not let go: a move's loop hands
-		   the release on (or, on a PC, keeps it), and keeps the press.
-		   F, sent straight to the window, stands for a press a loop does
-		   hand on; and the mouse moves, as it does in any drag */
+		/* Post W up and D down through the loop. Wine's move loop passes
+		   on the release, while the PC stand-in consumes both messages.
+		   Send F down and mouse motion directly to exercise input that
+		   reaches the window during the hold. */
 		post_key(SCAN_W, 0, 0);
 		post_key(SCAN_D, 1, 0);
 		system_send(test_window, MESSAGE_KEY_DOWN, 0, 1 | SCAN_F << 16);
@@ -194,8 +189,10 @@ static void held_turn(void)
 	test_sleep(8);
 }
 
-/* the player's hold, this thread going on: with a pause (milliseconds)
-   the game loads something half a second into it, no frame and no read */
+/* Run the frame and read loop while held_player simulates the hold.
+   menu selects the system menu or title bar. work selects the action
+   listed in held above. A nonzero pause simulates loading by stopping
+   frames and reads for that many milliseconds, 500 ms into the hold. */
 static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 {
 	pthread_t thread;
@@ -237,10 +234,10 @@ static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 	pthread_join(thread, NULL);
 }
 
-/* the default procedure as a PC's: a press on the title bar with the
-   mouse still first waits half a second, in which this thread takes
-   nothing at all; then the loop, which keeps every key and mouse message
-   for itself, the releases too (Wine's hands the releases on) */
+/* Simulate a PC's move loop. A stationary press on the title bar blocks
+   the window thread for 500 ms. Then the loop consumes queued key and
+   mouse messages, including releases, until the left button comes up.
+   Other commands go to the system's default procedure. */
 static intptr_t (TEST_SYSTEM_CALL *held_own_default)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
 static int held_pc_loops;
 static intptr_t TEST_SYSTEM_CALL held_pc_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
@@ -270,6 +267,9 @@ static intptr_t TEST_SYSTEM_CALL held_pc_default(void *window, uint32_t message,
 	return 0;
 }
 
+/* Wine's move loop checks the thread's keyboard state for the left mouse
+   button. Mark it down for the duration of the call because this desktop
+   refuses the input calls that would press it. */
 static intptr_t TEST_SYSTEM_CALL held_wine_default(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	static int (TEST_SYSTEM_CALL *set_keys)(const unsigned char *keys);
@@ -311,7 +311,9 @@ static void held_note(const char *what)
 	test_line("NOTE", "held", text);
 }
 
-/* the close mode's hold: the close comes half way into it */
+/* The close mode installs Wine's move-loop stand-in before opening the
+   window. After opening it, held_close starts a drag and requests a
+   close halfway through it. */
 static void held_stand_in(void)
 {
 	*(void **)&held_own_default = dlsym(dlopen("user32.dll", RTLD_NOW), "DefWindowProcA");
@@ -475,7 +477,8 @@ static void mode_held(int pc)
 				break;
 		}
 		test_check("held", i ? "and again leaves it, the window as it was" : own ? "after it the full-screen key fills "
-			"the display, the game loading meanwhile" : "after it the full-screen key fills the display", status.fullscreen == !i && !(system_get_long(test_window, -16) & 0x00c00000) == !i &&
+			"the display, the game loading meanwhile" : "after it the full-screen key fills the display",
+			status.fullscreen == !i && !(system_get_long(test_window, -16) & 0x00c00000) == !i &&
 			(!i || client_is(640, 480)));
 	}
 }

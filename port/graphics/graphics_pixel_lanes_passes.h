@@ -1,64 +1,39 @@
-/* port/graphics/graphics_pixel_lanes_passes.h: the stages of a pass over the screen
-   as one step. A part of graphics_pixel_lanes.h, which includes it once a form.
+/* port/graphics/graphics_pixel_lanes_passes.h: shade eight adjacent pixels
+   of a screen pass together. Reuse texture reads across stages and rows.
+   graphics_pixel_lanes.h includes this file once per vector form.
 
-   A pass over the screen (the menus' four blurs, a picture, the text's
-   panels) reads each texture a whole texel further a pixel: across, a
-   coordinate in texels is the column and a number K that is the same for
-   the whole triangle, down the row and another. The coordinates are then
-   not weighed at the pixels: K's whole part says which texel, its fraction
-   is every pixel's weight, and eight pixels' texels are one load from the
-   texture's row. The four stages of a blur read one texture a texel or two
-   apart: a texel that two stages weigh is loaded and turned to numbers
-   once.
+   At one texel per pixel, the texture column is the screen column plus
+   a fixed offset. The same holds for rows. The whole part of each offset
+   selects the texels and the fraction gives the filter weight. The four
+   stages of a menu blur can share the texels they read in common.
 
-   It must give each pixel the bits the longer way gives. That holds where
-   every step of the longer way is exact: the step across is 1 and down 0
-   (or the other way round) times a power of two, the corner's coordinate
-   and place are multiples of 1/256 and at most PORT_EVEN_FAR, so every
-   product, sum and difference on the way to the texel's number is a
-   multiple of 1/256 below 2^15, which a float holds; q is 1. The weighing
-   is PORT_W(weigh_large)'s. Stages of one colour are numbers in the
-   program's code by now. The groups at a row's ends whose texels are
-   held at the texture's edge, or come round, go the longer way.
-   HALO2_PORT_PIXEL_EVEN=0: every group does
+   The result must match the ordinary path bit for bit. With q equal to 1,
+   a power-of-two scale and the bounds in even_place, the calculations
+   stay on a grid of 1/256 below 2^15, which a float holds exactly.
+   Groups that need columns beyond the texture use the ordinary path.
 
-   A pass that makes a picture larger or smaller (the glow over the scene
-   is a picture of 160 by 120 laid over 640 by 480, and is made by passes
-   that step four texels a pixel) steps another power of two, from an
-   eighth to eight. The sums are as exact, on a finer grid. Its pixels'
-   weights along the row are not one number, but they are the same on every
-   row, and so are the texels' columns: both are worked out once a draw. A
-   row of the texture, weighed along itself for the pass's columns, eight at
-   a time as they are asked for, is kept while the rows that weigh it are
-   drawn: a picture made four times as high reads each of its rows four
-   times and more, and only the weighing between two rows is left to a
-   pixel. Each drawing thread has such rows of its own, two a stage, right
-   for one draw. The steps are the longer way's in its order: along the row
-   first, then between the rows.
+   When a pass resizes a picture, the source columns and their weights
+   still repeat on every row. Each thread caches two horizontally filtered
+   rows per stage, eight columns at a time. It then filters between rows,
+   in the same order as PORT_W(weigh_large).
 
-   A place off that grid, or a step that is no power of two (half of the
-   passes of a level's blur, the loading picture's), rounds at some pixels
-   and not at others, so K and its like do not give it. But a coordinate
-   that does not change down the screen is the same on every row as the
-   longer way works it out, rounding and all, and one that does not change
-   across it is the same in every column. So such a stage goes by rows too,
-   with its places from the raster stage's own steps (PLACES, the function
-   the longer way's coordinates come from): once a draw for the columns,
-   once a row for the row.
+   Steps from 1/8 to 8 texels per pixel that are powers of two allow
+   exact calculation on a finer grid. For other steps or off-grid
+   coordinates, PLACES supplies the rasteriser's own rounded values.
+   The horizontal coordinate depends only on the column and the vertical
+   coordinate only on the row, so both can still be reused.
 
-   A pass may also move a picture's place by what it reads from another (the
-   menus' background, the haze over a scene): stage 1 (mode 17) and stage 2
-   (mode 9) each multiply the vector a texel of an earlier stage makes with
-   their own coordinates, and stage 2 reads at the two products. Its other
-   stages go by rows as above; the two products and the read are the longer
-   way's own (port_wideN_dots), and need those two stages' coordinates
-   weighed at the pixels. A group with a place the read does not take (a
-   number that is none) goes the longer way from its start */
+   For effects such as haze, stages 1 and 2 (modes 17 and 9) each take
+   a dot product of their coordinates with a vector from an earlier
+   stage. Stage 2 samples at the two results. The other stages still use
+   the rows above. If this read fails, the ordinary path shades the
+   whole group again. HALO2_PORT_PIXEL_EVEN=0 selects it for every group. */
 
 #if PORT_WIDE_LANES == 8
-/* K, a coordinate's number of texels past the pixel's own place: from the
-   first corner's coordinate C, SCALE texels a unit, and the corner's place
-   F; its whole part and its fraction; 0 where a step may round */
+/* Split the fixed offset into its floor (WHOLE) and fraction (PART).
+   C is the first corner's texture coordinate, SCALE converts it to texels
+   and F is its screen coordinate. HALF is 0.5 for linear filtering and
+   0 for the nearest texel. Return 0 if the calculation may round. */
 static inline int PORT_W(even_place)(float c, float scale, float f, float half, int *whole, float *part)
 {
 	uint32_t bits;
@@ -109,16 +84,18 @@ static inline __attribute__((always_inline)) void PORT_W(even_columns)(struct po
 	PORT_M(store_si256)((__m256i *)(void *)&stage->at[0][8 * unit], (__m256i)x0);
 	PORT_M(store_si256)((__m256i *)(void *)&stage->at[1][8 * unit], (__m256i)x1);
 	PORT_M(store_ps)(&stage->a[8 * unit], (__m256)a);
-	/* the texels all in eight beside each other; or each column's two
-	   beside each other; or neither */
+	/* Choose the loads for even_fill. 0 means one run of eight texels
+	   covers all the pairs, 1 means each pair is adjacent, 2 means
+	   the texels need separate loads. */
 	stage->how[unit] = x0[0] <= across->last - 7 && !port_w_bits(((x0 - x0[0]) | (x1 - x0[0])) > 7) &&
 		!port_w_bits(((x0 - x0[0]) | (x1 - x0[0])) < 0) ? 0 : port_w_bits(x1 == x0 + 1) == PORT_W_ALL ? 1 : 2;
 }
 
-/* a stage of such a pass: its columns' texels and weights, unless the
-   thread's last such stage had the same, and its rows' source. 1: its
-   columns are still to be given (PORT_W(even_give)) */
-static __attribute__((noinline)) int PORT_W(even_stage_of)(struct port_even_stage *stage, struct port_even_across const *across,
+/* Reuse the cached columns if ACROSS matches. Reuse the filtered rows
+   only if DOWN also matches. Return 1 if PORT_W(even_give) still has
+   to supply the columns from the rasteriser. */
+static __attribute__((noinline)) int PORT_W(even_stage_of)(struct port_even_stage *stage,
+	struct port_even_across const *across,
 	struct port_even_down const *down)
 {
 	long unit, units = (across->to - across->from) / 8 + 1;
@@ -152,9 +129,11 @@ static inline __attribute__((always_inline)) wide_vec PORT_W(even_texels)(wide_v
 	return coordinate;
 }
 
-/* the columns of the stages of WHICH, a bit each, from the raster stage's
-   own coordinates; 0: one of them is no number */
-static __attribute__((noinline)) int PORT_W(even_give)(struct port_wide_even *e, struct port_even_across const *columns, unsigned which)
+/* Fill the columns for the stages marked in WHICH from the rasteriser's
+   coordinates. Return 0 if any texel coordinate is infinite or NaN.
+   Mark the columns reusable only after every group succeeds. */
+static __attribute__((noinline)) int PORT_W(even_give)(struct port_wide_even *e,
+	struct port_even_across const *columns, unsigned which)
 {
 	wide_vec in[25];
 	long unit, units = 0;
@@ -181,11 +160,12 @@ static __attribute__((noinline)) int PORT_W(even_give)(struct port_wide_even *e,
 	return 1;
 }
 
-/* whether a coordinate from corner C, STEP a pixel, SCALE texels a unit, of a
-   triangle whose corner lies at F may be given: every place on the way is a number */
-static inline int PORT_W(even_may)(float c, float step, float scale, float f)
+/* Bound the inputs to the rasteriser's coordinate calculation so its
+   intermediate values stay finite. STEP is the change per screen pixel. */
+static inline int PORT_W(even_in_range)(float c, float step, float scale, float f)
 {
-	return c >= -1e6f && c <= 1e6f && step >= -1e6f && step <= 1e6f && scale > 0.0f && scale <= PORT_EVEN_FAR && f >= -1e6f && f <= 1e6f;
+	return c >= -1e6f && c <= 1e6f && step >= -1e6f && step <= 1e6f &&
+		scale > 0.0f && scale <= PORT_EVEN_FAR && f >= -1e6f && f <= 1e6f;
 }
 
 /* whether the draw is a pass with a moved read, as the part above has it:
@@ -258,8 +238,8 @@ static int PORT_W(even_add_rows)(struct port_wide_even *e, struct port_pixel_pla
 	if (!PORT_W(even_start)(c[0], l->wide_a[0], of->fx, columns.step, half, &columns.x) ||
 		!PORT_W(even_start)(c[1], l->wide_a[1], of->fy, rows.step, half, &rows.y))
 	{
-		if (!PORT_W(even_may)(c[0], of->across[stage][0], l->wide_a[0], of->fx) ||
-			!PORT_W(even_may)(c[1], of->down[stage][1], l->wide_a[1], of->fy))
+		if (!PORT_W(even_in_range)(c[0], of->across[stage][0], l->wide_a[0], of->fx) ||
+			!PORT_W(even_in_range)(c[1], of->down[stage][1], l->wide_a[1], of->fy))
 			return 0;
 		columns.given = rows.given = 1;
 		columns.x = of->fx;
@@ -323,12 +303,12 @@ static int PORT_W(even_add_texels)(struct port_wide_even *e, struct port_plan_te
 	return 1;
 }
 
-/* whether every stage of the triangle's pixels goes this way: its first
-   corner's four stages' coordinates, their planes, and that corner's place
-   (FX, FY); its columns, from LEFT to RIGHT. LEAST and MOST: the first and
-   the last column a group of eight may start at. PLACES, asked with OF: the
-   pixels' inputs, for a stage whose places are off the grid. The answer's
-   bits 2 and 3: the stages (1 and 2) whose coordinates the pixels need */
+/* Prepare a triangle for even_shade. CORNER holds the texture coordinates
+   at (FX, FY). ACROSS and DOWN give their changes per pixel. PLACES uses
+   OF to supply the rasteriser's inputs when rounding matters.
+   LEAST and MOST bound the starting columns of groups of eight.
+   Return 0 if the ordinary path is needed. Bit 0 marks success. Bits 2
+   and 3 ask the rasteriser for the coordinates of stages 1 and 2. */
 int PORT_W(even_begin)(struct port_pixel_plan const *plan, unsigned band, struct port_pixel_state const *state,
 	struct port_lod_planes const *planes, float const (*corner)[4], float const (*across)[4], float const (*down)[4],
 	float fx, float fy, long left, long right, long *least, long *most, port_even_places places, void const *of)
@@ -513,10 +493,12 @@ static __attribute__((noinline)) void PORT_W(even_between)(struct port_wide_even
 	}
 }
 
-/* eight pixels' colours, from COLUMN of ROW on; IN: the two colours, the
-   fog and the coordinates of a moved read's stages as PORT_W(span)'s, where
-   the draw reads them. 0: the longer way has to give them */
-int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state, long column, long row,
+/* Shade eight pixels starting at COLUMN on ROW. INPUTS uses PORT_W(span)'s
+   layout for the colours, fog and any coordinates requested by even_begin.
+   Return 1 with the result in COLOURS, or 0 to retry the whole group
+   through the ordinary path. */
+int PORT_W(even_shade)(struct port_pixel_plan *plan, unsigned band, struct port_pixel_state *state,
+	long column, long row,
 	void const *inputs, void *colours)
 {
 	struct port_wide_even *e = &port_wide_evens[band];
@@ -655,8 +637,8 @@ made:
 		PORT_W(program)(plan, s, colours);
 		return 1;
 	}
-	/* (what the wide code knows by itself, the combiners for four read: a
-	   grey's other parts, an alpha of 1, a texture of one colour) */
+	/* The four-pixel combiners need explicit register values for the
+	   channels and constant colours the eight-pixel program supplies itself. */
 	for (k = 0; k < e->stages; k++)
 	{
 		wide_vec *out = s[e->stage[k].slot];

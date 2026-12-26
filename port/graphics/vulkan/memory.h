@@ -25,7 +25,8 @@ static int port_vk_reached(VkDeviceMemory memory, VkDeviceSize size, VkFlags kin
 	return 1;
 }
 
-/* a piece of a kind, with its addresses */
+/* Allocate memory and check that it passes the mapping test.
+   Return 1 on success or 0 with *memory set to VK_NULL_HANDLE. */
 static int port_vk_piece(VkMemoryAllocateInfo const *info, VkDeviceMemory *memory)
 {
 	if (vkAllocateMemory(port_vk_device, info, NULL, memory) == VK_SUCCESS)
@@ -188,7 +189,8 @@ static int port_vk_allocate_written(VkMemoryRequirements const *requirements, Vk
 	info.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
 	info.allocationSize = requirements->size;
 	for (i = 0; i < port_vk_memory.memoryTypeCount && i < 32; i++)
-		if ((requirements->memoryTypeBits & port_vk_kinds_usable & (1u << i)) && (port_vk_memory.memoryTypes[i].propertyFlags & wanted) == wanted)
+		if ((requirements->memoryTypeBits & port_vk_kinds_usable & (1u << i)) &&
+			(port_vk_memory.memoryTypes[i].propertyFlags & wanted) == wanted)
 		{
 			info.memoryTypeIndex = i;
 			return port_vk_piece(&info, memory);
@@ -216,8 +218,8 @@ static int port_vk_allocate_read(VkMemoryRequirements const *requirements, int b
 	return port_vk_allocate(requirements, seen | coherent, memory);
 }
 
-/* all of a piece. It has to be mapped to its end for that: a mapping that
-   ends earlier must end on a step of the card's own (nonCoherentAtomSize) */
+/* Describe the whole allocation for a flush or invalidation. Callers map
+   it through its end so the range needs no rounding to nonCoherentAtomSize. */
 static VkMappedMemoryRange port_vk_all_of(VkDeviceMemory memory)
 {
 	VkMappedMemoryRange range;

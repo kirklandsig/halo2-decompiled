@@ -13,7 +13,8 @@ s_random_globals *g_random_seeds = &port_random;
 s_tag_instance *g_tag_instances = port_tags;
 transform4x3f *g_real_math_identity_matrix4x3 = &port_identity;
 
-/* what the file's start-up line reads and the function below calls */
+/* The view initializer reads the fallback angle. layered_fog_update
+   reads the frame globals and calls the geometry stubs below. */
 extern real const g_view_fallback_horizontal_fov = 1.0f;
 s_frame_storage g_frame_storage;
 s_render_frame_parameters g_frame_parameters;
@@ -27,7 +28,8 @@ void point2f_set(point2f *point, real x, real y)
 void matrix4x3_invert(transform4x3f const *, transform4x3f *) {}
 int __fastcall matrix4x3_concatenate(transform4x3f const *, transform4x3f const *, transform4x3f *) { return 0; }
 
-/* Zero depth bounds stop the update before it draws any sheets. */
+/* Zero depth bounds make the update return after it initializes the
+   four points but before it computes the sheet positions. */
 static void port_test(void)
 {
 	port_tags[1].bytes = port_definition;

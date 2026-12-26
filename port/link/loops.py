@@ -2,41 +2,40 @@
 """port/link/loops.py: the loops of 32-bit x86 objects that can never end
 by themselves.
 
-The game's source was written for a compiler that assumed little. It waits
-for another thread by reading plain memory again, with nothing that tells a
-compiler the value can change, and it ends three functions with an endless
-loop on purpose. An optimising build of today may read such a flag once and
-then wait for ever, or drop the endless loop and run on into the next
-function. This file finds both in the compiled objects, where it can be
-seen what the compiler did:
+The game waits for another thread by reading a flag without telling the
+compiler that the flag can change. It also ends three functions with an
+endless loop on purpose. An optimising compiler may read a flag just once,
+or drop an endless loop and let execution run into the next function.
 
-  wait     a loop with no call in which only a value read again from a
-           fixed place outside the stack can change: it ends when another
-           thread writes there, as long as the compiler keeps the read
-  endless  a loop with no call in which nothing is read again and nothing
-           changes: once round it goes round for ever (an endless loop
-           written on purpose, or a wait whose read the compiler folded)
+This file looks for two kinds of loop in the compiled code.
 
-How: each loop of a function's control flow that holds no call is followed
-from its entries with every register and memory word as an unknown of its
-own. A branch on two known numbers goes one way; a branch on an unknown
-goes both ways, and the same way every later time the same unknown is
-tested. When the walk comes back to a place with every value as it was
-there, it can go round for ever. A loop that counts or walks a list never
-comes back so: its values grow, and the walk gives it up at a bound. Loops
-of more than MAX_LOOP instructions are left out (a wait is short). A store
-is taken to change only the place it names. A path through a call or
-an indirect jump is not followed (a call may change anything).
+  wait     A test in the loop depends on a value the loop reads from
+           outside the stack. Another thread can change that value.
+  endless  No test depends on such a read. This includes waits whose
+           flag the compiler reads only once, before the loop.
 
-It reads objdump's listing only and names no function: port/link.py writes
-its rows for the game's objects (loops.tsv), and --compare sets two builds
-side by side. By itself:
+The walk starts at each entry to a loop. Each register and memory word
+starts with a distinct unknown value, except for registers known to hold
+constants. A store changes only the address it names. The walk tries both
+outcomes of an unknown test and remembers the choice on each path.
+
+A path can repeat forever if it reaches the same instruction with the same
+registers, memory and flags. A counter or a pointer advancing through a
+list keeps changing, so the walk stops at a depth or step limit.
+
+The walk skips loops longer than MAX_LOOP instructions, ignoring no-ops.
+It stops at calls and indirect jumps.
+
+The analysis uses objdump's listing and needs no list of functions to
+check. port/link.py writes the results to loops.tsv and compares two
+builds with --compare. To run this file alone:
 
     python3 port/link/loops.py [--jobs N] [--list FILE] [--kept FILE] OBJECT-OR-FOLDER [...]
 
-An object's rows come from its bytes, this file and the disassembler alone,
-so --kept FILE keeps them from one time to the next: an object that is the
-same byte for byte is not read again. port/link.py --reuse asks for that.
+--kept FILE caches the rows by the object's contents. An unchanged object
+is still read to compute its hash, but need not be disassembled again.
+A change to this script or the disassembler invalidates the cache.
+port/link.py --reuse uses this option.
 """
 import argparse
 import concurrent.futures
@@ -240,7 +239,8 @@ def step(state, m, ops, reads):
     if m.startswith(NOTHING_DONE) or (m in ("xchg", "lea") and two and ops[0].strip("()") == ops[1]):
         return
     if two and m.startswith(("cmp", "test")) and not m.startswith("cmpxchg"):
-        state.flags = (("cmp" if m[0] == "c" else "test"), read(state, ops[0], reads, mask), read(state, ops[1], reads, mask), mask)
+        state.flags = (("cmp" if m[0] == "c" else "test"),
+                       read(state, ops[0], reads, mask), read(state, ops[1], reads, mask), mask)
     elif two and m.startswith(("ucomis", "comis")):
         state.flags = (m, read(state, ops[0], reads), read(state, ops[1], reads), 0)
     elif two and m.startswith("mov"):
@@ -292,8 +292,9 @@ def arithmetic(name, a, b, mask):
 
 
 def step_unknown(state, m, ops, reads):
-    """The rest of the integer and all of the floating-point instructions: what
-    one writes is built from what it reads and held."""
+    """Model instructions that step does not handle individually.
+    Build an unknown result from the inputs. The register "other" tracks
+    changes to implicit state such as the x87 stack."""
     other = state.regs.get("other", ("in", "other"))
     grown = make(m, *([read(state, o, reads) for o in ops] or [other]))
     if m.startswith("f") or not ops:                    # the x87 stack, string and one-word instructions
@@ -365,7 +366,9 @@ class Walk:
         self.found, self.gave_up = None, False
         start = State()
         start.regs.update(constants_before(code, loop))
-        # each a place, the state there, and the path to it: (a place and its state's key, the reads and the tests since)
+        # Each pending path has a next instruction and a state.
+        # Each path entry records an instruction and state key, followed
+        # by the memory reads and tests up to the next entry.
         self.pending, self.seen = [(entry, start, ())], set()
 
     def run(self):
@@ -390,8 +393,9 @@ class Walk:
         return self
 
     def arrive(self, at, state, path):
-        """The path with this place on it; None where the walk ends here: it was
-        here with every value as it is now, on this path or on another."""
+        """Append this instruction and state to the path, or return None to stop.
+        A repeat on this path identifies a cycle. On another path we can
+        skip the remaining work only if the earlier test choices also match."""
         key = (at, state.key())
         for i, (before, _, _) in enumerate(path):
             if before == key:
@@ -497,7 +501,7 @@ def components(succ):
 
 def function_loops(name, code):
     """[(kind, function, address, instructions, listing)] for one function,
-    and how many of its loops the walk gave up on."""
+    and the number of entry walks that gave up."""
     index = dict((a, i) for i, (a, m, o) in enumerate(code))
     succ = []
     for i, (a, m, ops) in enumerate(code):
@@ -523,8 +527,10 @@ def function_loops(name, code):
         if sum(1 for i in loop if not code[i][1].startswith("nop")) > MAX_LOOP:
             continue
         inside = set(loop)
-        # entered from outside the loop, from a call inside it, or (no such
-        # place in the listing) at its first instruction
+        # Start at the function entry, an edge from outside the loop, or
+        # an instruction with no predecessor. Calls have no outgoing edge
+        # here, so also try the instruction after a call. If none qualify,
+        # start at the first instruction in the listing for this loop.
         entries = [i for i in loop if i == 0 or any(b not in inside for b in before[i]) or not before[i] or
                    code[i - 1][1].startswith("call")]
         kind = None
@@ -540,7 +546,7 @@ def function_loops(name, code):
 
 
 def object_loops(path, objdump="objdump"):
-    """The rows of every function of one object, and the loops given up."""
+    """Return the object's loop rows and the number of entry walks that gave up."""
     p = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(path)], capture_output=True, text=True,
                        errors="replace")
     rows, gave_up, name, code = [], 0, None, []
@@ -582,9 +588,9 @@ def reader(objdump="objdump"):
 
 
 def scan(paths, jobs=8, objdump="objdump", kept=None):
-    """([(object path, [rows], loops given up)] for every object, in order;
-    how many of them the file kept already held). The file, when one is
-    named, is written again with what these objects gave."""
+    """Return (results, number of objects served from the cache).
+    Each result is (object path, rows, number of entry walks that gave up),
+    in input order. If supplied, kept is the cache file to read and update."""
     paths = [str(p) for p in paths]
     by, before = reader(objdump), {}
     if kept:

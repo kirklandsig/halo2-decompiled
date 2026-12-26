@@ -1,7 +1,7 @@
-/* For the test of stand_in_clock.c: waits a tenth of a second in each of the
-   ways the port has, and says how far the steady clock went meanwhile. It does
-   so twice; between the two it says "go", reads a line, during which the test
-   moves the clock, and says how many seconds went by. */
+/* Test stand_in_clock.c by timing a 100 ms sleep and a 100 ms condition
+   wait before and after a clock jump. Print "go" so the test can advance
+   the clock, wait for its reply, then report the elapsed seconds and repeat
+   both waits. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>

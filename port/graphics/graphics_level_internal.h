@@ -1,19 +1,18 @@
-/* port/graphics/graphics_level_internal.h: what the three files of a level's shapes share: the game's memory and its
-   textures (graphics_level_tables.c), the trails (graphics_level_trails.c), and the walk through the level's materials
-   (graphics_level.c) */
+/* port/graphics/graphics_level_internal.h: shared declarations for finding
+   the pixel shader shapes a loaded level can use before its first draw.
+   graphics_level.c walks the materials, graphics_level_tables.c reads the
+   game's tables and textures, and graphics_level_trails.c handles trails. */
 #ifndef PORT_GRAPHICS_LEVEL_INTERNAL_H
 #define PORT_GRAPHICS_LEVEL_INTERNAL_H
 
 #include "graphics_pixel.h"
 
-/* The game's own pointers: its table of loaded tags, the level's
-   structure, the level itself and the globals' bitmaps. Named by the game's
-   symbols in their Microsoft form and defined weakly in graphics_level.c,
-   null, as port/runtime's gamepad script names the game's time (its comment
-   says why a definition and not a weak reference): in the game's image the
-   game's own definitions take their place, and in a program without the
-   game there is no level. A game built with names of another form leaves
-   them null, and its shapes are made at their draws. */
+/* Pointers to the game's tags, light map, level structure, scenario and
+   render globals. graphics_level.c supplies weak null definitions under
+   the game's Microsoft symbol names. Matching game definitions replace
+   them. Without a match the pointers stay null and shapes are made at
+   draw time. See port/runtime/gamepad_script.c for why these symbols
+   need weak definitions. */
 extern volatile port_game_address port_level_tags __asm__("?g_tag_instances@@3PAUs_tag_instance@@A");
 extern volatile port_game_address port_level_lightmap __asm__("?g_level_baked_lighting@@3PAUs_lightmap_tag_view@@A");
 extern volatile port_game_address port_level_structure __asm__("?g_loaded_level_section@@3PAUs_structure_bsp_tag@@A");
@@ -55,28 +54,33 @@ unsigned char const *port_level_tag(DWORD handle, DWORD *data);
 
 /* the header of a texture in rows, POWERS: with sides that are powers of two */
 void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *size);
-/* a bitmap's texture header as the game would make it: 0 where there is none, 2 where only few of its levels may be
-   there as yet */
+/* Build a representative texture header for bitmap index in tag.
+   Return 0 if unavailable, 1 on success or 2 if reducing the bitmap
+   can leave a single mip level and require another shape. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size);
-/* the bitmap's other picture, or PORT_LEVEL_NONE */
+/* First bitmap index in the set with a different channel layout,
+   or PORT_LEVEL_NONE if none is found. */
 DWORD port_level_other(DWORD tag, DWORD index);
 /* a bitmap of the globals', by its place there */
 int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size);
 
-/* the ways a pass's textures may be. The functions that look at one way give back a bit for each other one there is */
+/* Texture variants of a pass. port_level_stages returns a mask of other
+   variants to try, with one PORT_LEVEL_BIT per variant. */
 enum
 {
 	PORT_LEVEL_LIKELIEST,
 	PORT_LEVEL_PICTURE_WORDS,      /* an interface's own picture in words of four bits a channel, */
 	PORT_LEVEL_PICTURE_SWIZZLED,   /* or swizzled */
-	PORT_LEVEL_SMALL,              /* a bitmap of one level as yet; an interface's picture whose sides are powers of two */
+	PORT_LEVEL_SMALL,              /* a single mip level, or an interface picture with power-of-two sides */
 	PORT_LEVEL_OTHER,              /* the bitmap's other picture (port_level_other) */
 	PORT_LEVEL_TARGET,             /* one of the game's own targets, of the rarer kind: far from the likeliest */
 	PORT_LEVEL_LETTER              /* the picture of the letters */
 };
 #define PORT_LEVEL_BIT(way) (1u << (way))
 
-/* the texture the game sets itself for a stage: 2 where it is one the game has drawn into */
+/* Build the header for an engine-supplied texture in the requested variant.
+   Return 0 for no header, 1 for a texture or 2 for a render target that
+   the caller must mark in the pass's surfaces mask. */
 int port_level_own(int mode, int way, DWORD *header, DWORD *size);
 
 /* ---- the trails (graphics_level_trails.c) ---- */
@@ -86,13 +90,16 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size);
 struct port_level_trail
 {
 	DWORD format, size;                  /* the texture's header */
-	unsigned char blend, twice, clamped, nearest;   /* clamped: a bit for u and one for v */
+	/* twice selects the bright core. Bits 0 and 1 of clamped select u and v. */
+	unsigned char blend, twice, clamped, nearest;
 };
 extern struct port_level_trail port_level_trails[PORT_LEVEL_TRAILS];
 extern int port_level_trail_count;
-/* the trail a tag defines, kept once for each different one */
+/* Read a trail tag at game address data and keep each distinct combination
+   of texture header, blend, shader and sampler settings once. */
 void port_level_trail_keep(DWORD data);
-/* the device's states as the game sets them for it */
+/* Set the device state for this trail. The caller supplies one temporary
+   texture header per stage and restores the device state afterwards. */
 void port_level_trail_states(struct port_level_trail const *one, struct D3DBaseTexture *headers);
 
 #endif

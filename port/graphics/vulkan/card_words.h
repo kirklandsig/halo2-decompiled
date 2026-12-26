@@ -1,17 +1,17 @@
-/* port/graphics/vulkan/card_words.h: words the card works out itself with a compute shader, in a buffer of its own
+/* port/graphics/vulkan/card_words.h: convert pixels on the card with a shared compute buffer.
 
-   Two shaders work here: the first makes a depth buffer's words from its image (below), the second puts
-   a swizzled target's words into the other order (pixel_order.h). Both read and write one buffer of the
-   card's own memory: a copy brings an image's pixels to its start, the shader writes its words behind
-   them, and the words go on into an image (target_copies.h) or to the carry buffer. A card whose drawing
-   queue runs no compute shaders takes the way through the memory. */
+   One shader packs depth and stencil into the game's words or extracts depth as floats.
+   The other converts between rows and swizzled order (pixel_order.h).
+   Copy the input from an image or the carry buffer to the start of the shared buffer.
+   The shader writes its result after the input for a copy to an image or the carry buffer.
+   If the drawing queue cannot run compute shaders, the conversion goes through host memory. */
 
 /* the groups of the shader that a number of pixels takes */
 #define PORT_VK_WORDS_GROUPS(pixels) (((pixels) + PORT_SHADER_WORDS_GROUP - 1) / PORT_SHADER_WORDS_GROUP)
 #define PORT_VK_WORDS_GROUPS_MOST 65535u   /* what every card runs at once: an image of more goes through the memory */
 
-/* a depth image in the buffer, in words a group: a word a pixel for its depths and a byte for its
-   stencils, then a word a pixel for what the shader makes of them */
+/* Buffer space per workgroup, in 32-bit words. The input has one depth word and one stencil
+   byte per pixel. The output needs one more word per pixel. Round up to whole workgroups. */
 #define PORT_VK_WORDS_OF_PARTS (PORT_SHADER_WORDS_GROUP + PORT_SHADER_WORDS_GROUP / 4)
 #define PORT_VK_WORDS_OF_ALL (PORT_VK_WORDS_OF_PARTS + PORT_SHADER_WORDS_GROUP)
 
@@ -28,9 +28,8 @@ static VkBuffer port_vk_words_buffer;
 static VkDeviceMemory port_vk_words_memory;
 static VkDeviceSize port_vk_words_size;
 
-/* the shader, its pipeline and the set that names its buffer, the first time;
-   1 when they are there. What a failure leaves half made goes with the device
-   (port_vk_release_buffers) */
+/* Create the depth pipeline and shared descriptor set on first use. Return 1 on success.
+   Cache failures too. port_vk_release_buffers frees any objects created before a failure. */
 static int port_vk_words_ready(void)
 {
 	VkDescriptorSetLayoutBinding binding;
@@ -165,8 +164,8 @@ static int port_vk_words_room(VkDeviceSize bytes)
 	return 1;
 }
 
-/* before the buffer is used again: the copies recorded from here on wait for
-   all that was recorded before to have read and written it */
+/* Before reusing the buffer, make the next transfer wait for earlier transfers
+   and compute shaders to finish accessing it. */
 static void port_vk_words_begin(void)
 {
 	port_vk_close_pass();
@@ -183,8 +182,8 @@ static void port_vk_words_of_image(struct port_vulkan_image *image, VkBufferImag
 		count, regions);
 }
 
-/* a shader over what a copy brought, with its three numbers. A copy of the
-   words it writes needs a barrier of its own */
+/* Wait for the input copy, then dispatch `groups` workgroups with three push constants.
+   The caller supplies the barrier before copying the shader's output. */
 static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], uint32_t groups)
 {
 	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -198,8 +197,8 @@ static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], ui
 	vkCmdDispatch(port_vk_commands, groups, 1, 1);
 }
 
-/* the words from a byte of the buffer on into the carry buffer, where the
-   memory has the image */
+/* Copy the image's words from byte offset `from` in the compute buffer
+   to the image's physical address in the carry buffer. */
 static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceSize from)
 {
 	VkBufferCopy copy;
@@ -221,9 +220,9 @@ static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceS
 	port_vk_carry_busy_add(image->physical, image->physical + image->pitch * image->height);
 }
 
-/* a depth image's words, as the memory holds them, or its raw depths as
-   floats (raw): recorded. Returns the byte of the buffer they start at,
-   behind the image's two parts */
+/* Record the conversion to packed depth and stencil, or to depth alone as floats when raw is set.
+   The three push constants are the output offset in words, format flags and pixel count.
+   Return the output offset in bytes for the next copy. */
 static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 {
 	uint32_t const pixels = held->width * held->height, groups = PORT_VK_WORDS_GROUPS(pixels);

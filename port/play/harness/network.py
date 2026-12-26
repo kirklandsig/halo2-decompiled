@@ -1,13 +1,12 @@
-"""Two copies of the game on one machine: the port bases, and port/online's settings for the loopback address."""
+"""Choose and check port bases for copies of the game that play together on one machine."""
 import socket
 
-# the game's datagram ports, each added to a copy's base, and the address port/online binds them on
-# (port/online/README.md, "Settings")
+# Add these UDP port numbers to each copy's base. Check availability on all local addresses.
+# port/online/online_host.c also reserves 1003 plus the base between transport starts.
 GAME_PORTS, GAME_PORTS_ADDRESS = range(1000, 1007), "0.0.0.0"
 LOOPBACK_BASE_MAX = 65535 - GAME_PORTS[-1]
-# the bases that port/play's own runs take (README, "Network port bases"), and those of other folders' runs,
-# which these keep clear of: port/menus' scripts for one copy, and those for copies that play together (it moves the
-# bases of a call up together by 10 to 90 where their ports are taken: its runner/port_bases.py)
+# Keep port/play's bases clear of port/menus' bases. When ports are busy, port/menus/runner/port_bases.py
+# can move all the bases of one call up together by 10, 20, ... 90.
 PLAY_BASES = (47300, 47400, 47500, 47600, 48720, 48820)
 OTHER_BASES = (51300, 51500, 51600, 51700, 51800, 51900, 52100, 52200)
 
@@ -31,8 +30,7 @@ def online_loopback(text):
 
 
 def ports_in_use(base, address=GAME_PORTS_ADDRESS):
-    """The ports of a copy's base that another process holds now: a copy that does not get one of them is
-    never found by the others."""
+    """Return the port numbers at this base that a UDP socket cannot bind on address."""
     busy = []
     for port in GAME_PORTS:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:

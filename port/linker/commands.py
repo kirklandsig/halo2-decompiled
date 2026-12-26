@@ -1,4 +1,4 @@
-"""The commands that compile: a game file's (port/probe.py's own), and a port C file's (its folder's own)."""
+"""Build compiler commands for game files from port/probe.py and for port C files from their folders."""
 
 import argparse
 import ast
@@ -14,11 +14,10 @@ from .common import ROOT, load_file, run
 # never had. They change the object code, not what compiles.
 GCC_OBJECT_FLAGS = ["-fcheck-new", "-fno-rtti", "-fno-exceptions", "-fno-stack-protector"]
 
-# --game-opt LEVEL: each flag takes away something an optimising compiler assumes and the game's source does not keep to
-# (port/link/README.md, "An optimised game build"): memory read through a pointer of another type; signed numbers that wrap
-# round; a null pointer offset before it is tested; a function that ends without its result; an endless loop written on
-# purpose; a loop that waits for another thread by reading plain memory again. The last one keeps a frame pointer in every
-# function, by which a fault's report names the callers.
+# --game-opt LEVEL limits optimisations that conflict with the game's use of pointer aliasing, signed wraparound,
+# offsets from null pointers, missing returns, deliberate endless loops and waits that reread shared memory.
+# The final flag keeps frame pointers so a fault report can name the callers.
+# See port/link/README.md, "An optimised game build".
 GAME_OPT_FLAGS = {
     "clang": ["-fno-strict-aliasing", "-fwrapv", "-fno-delete-null-pointer-checks", "-fno-strict-return",
               "-fno-finite-loops", "-mllvm", "-enable-load-in-loop-pre=false", "-fno-omit-frame-pointer"],
@@ -82,8 +81,7 @@ def game_command(args, probe):
 
 
 def object_flags(args, compile_cmd):
-    """The flags a link adds to the probe's command (compile_cmd) for its objects: GCC_OBJECT_FLAGS, those of them the command
-    lacks, with GCC; none with clang."""
+    """Return the GCC_OBJECT_FLAGS missing from compile_cmd, or an empty list for clang."""
     return [flag for flag in GCC_OBJECT_FLAGS if flag not in compile_cmd] if args.compiler == "gcc" else []
 
 
@@ -101,8 +99,8 @@ CONVENTIONS_KEPT = {}
 
 
 def conventions_kept(compile_cmd):
-    """Whether a compile command keeps Microsoft's calling conventions (clang reads the keywords, or the compiler layer maps
-    them to the compiler's attributes) or defines them away, asked of the preprocessor with the command's own includes."""
+    """Check whether __stdcall or __fastcall survives preprocessing with this command's headers.
+    Assume the conventions survive if the probe fails or its markers are missing."""
     key = tuple(compile_cmd)
     if key not in CONVENTIONS_KEPT:
         p = run(list(compile_cmd) + ["-E", "-P", "-x", "c++", "-"],
@@ -113,8 +111,8 @@ def conventions_kept(compile_cmd):
 
 
 def cdecl_default_of(compile_cmd):
-    """Whether every function a Linux name stands for is a C call. A Linux name records no convention, so with other ones in
-    use it does not tell how its function returns."""
+    """Whether stand-ins for Linux names can assume the caller removes the arguments from the stack.
+    Linux names omit the calling convention, so this requires cdecl throughout."""
     return not any("default-calling-conv" in c or c == "-mrtd" for c in compile_cmd) and \
         not conventions_kept(compile_cmd)
 
@@ -136,7 +134,8 @@ def folder_c_words(folder):
         except (OSError, SyntaxError, ValueError):
             continue
         for node in tree.body if tree is not None else ():
-            if not isinstance(node, ast.Assign) or not any(isinstance(t, ast.Name) and t.id == "RUNTIME_CC" for t in node.targets):
+            if not isinstance(node, ast.Assign) or not any(
+                    isinstance(t, ast.Name) and t.id == "RUNTIME_CC" for t in node.targets):
                 continue
             try:
                 flags = ast.literal_eval(node.value)
@@ -147,14 +146,15 @@ def folder_c_words(folder):
             if flags[0] not in ("clang", "gcc"):
                 return None
             target = [f for f in flags[1:] if f.startswith(("--target", "-m32"))] or ["-m32"]
-            return tuple(flags[:1] + target + [f for f in flags[1:] if not f.startswith(("--target", "-m32", "-W"))] + ["-w"])
+            return tuple(flags[:1] + target +
+                         [f for f in flags[1:] if not f.startswith(("--target", "-m32", "-W"))] + ["-w"])
     return None
 
 
 def folder_c_command(folder):
-    """The C command a port folder gives its own code, read (not run) from a RUNTIME_CC list in one of the folder's Python
-    files: its compiler, its flags without the warnings; None when it names none. The folder's compiler is kept whatever
-    --compiler says, since its code may use what only that one reads."""
+    """Read a literal RUNTIME_CC list from the folder's Python files without running them.
+    Return a fresh command list with warnings disabled, or None if no suitable command is found.
+    Keep the folder's compiler regardless of --compiler. Its C code may depend on that compiler."""
     words = folder_c_words(folder)
     return None if words is None else list(words)
 
@@ -183,11 +183,11 @@ HOST_FP_FLAGS = ["-msse2", "-mfpmath=sse"]
 
 
 def with_host_fp(cmd, mode):
-    """A port C command with the port's floating point (--host-fp): for 'sse' those of HOST_FP_FLAGS it does not name yet,
-    unless it names an -mfpmath of its own or turns SSE off; for 'folder' the command as it is. Code the game calls needs
-    -mstackrealign with SSE2 on Linux, which every folder's command has. That realigns the frame and not the arguments: a
-    function the game calls with 16 bytes of arguments or more reads them one by one (port/link/game_runtime.c's
-    PORT_GAME_READ)."""
+    """For --host-fp sse, add missing HOST_FP_FLAGS unless cmd sets -mfpmath or disables SSE.
+    For --host-fp folder, return a copy of cmd unchanged.
+
+    On Linux, -mstackrealign aligns the callee's frame. Incoming arguments retain the game's 4-byte alignment.
+    For 16 bytes of arguments or more, port/link/game_runtime.c uses PORT_GAME_READ to load each separately."""
     if mode == "folder" or any(f.startswith(("-mfpmath=", "-mno-sse")) for f in cmd):
         return list(cmd)
     return list(cmd) + [f for f in HOST_FP_FLAGS if f not in cmd]
@@ -205,8 +205,8 @@ def port_c_note(args):
 
 # ---- what a link with Linux names builds otherwise
 
-# The names only such a link's game objects call (operator new and delete, the C++ start-up and guard calls, the 64-bit
-# divisions): the port's link of its own compiler would only ask the PC's library for more with them in.
+# Game objects with Linux names need extra runtime definitions, including new, delete, C++ start-up and guard
+# functions, and 64-bit division. Enable those definitions in game_runtime.c only for these objects.
 GAME_RUNTIME_FILE, GAME_RUNTIME_LINUX_DEFINE = "port/link/game_runtime.c", "-DPORT_GAME_RUNTIME_LINUX_NAMES"
 MEMBER_TABLES_FILE, MEMBER_TABLES_DEFINE = "port/link/member_tables.cpp", "-DPORT_LINK_MEMBER_TABLES"
 

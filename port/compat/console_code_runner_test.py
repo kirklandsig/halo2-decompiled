@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""port/compat/console_code_runner_test.py: the comparison's own program (console_code/test.c) with two small functions.
-
-A bad count of inputs or a system call that fails has to fail the run, also where every function that was compared agrees.
+"""Test the comparison runner in console_code/test.c. One pair of functions agrees and
+the other differs on a packed colour. Invalid input counts and simulated system call
+failures must make the runner report an error.
 Needs clang with a 32-bit host C library."""
 
 import re
@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 SOURCE = Path(__file__).parent / "console_code" / "test.c"
-# in the place of what console_code_test.py writes; the console's program is any file of a byte or more
+# Supply functions.h directly. Both sides call local functions, so the loader needs just one byte from a file.
 FUNCTIONS = r"""
 #define CONSOLE_BASE 0x10000000u
 #define CONSOLE_SIZE 4096u
@@ -36,7 +36,7 @@ static struct function const functions[] = {
 /* (the comparison runs ahead of this, and ends the program) */
 int main(void) { return 9; }
 """
-# ahead of the program's own text: system calls that fail when the environment asks for it
+# Include these wrappers before test.c so each FAIL_* variable can trigger a specific error.
 FAULTS = r"""
 #define _GNU_SOURCE
 #include <errno.h>
@@ -85,8 +85,8 @@ def main():
         header, faults, program = (Path(folder) / name for name in ("functions.h", "faults.h", "runner"))
         header.write_text(FUNCTIONS)
         faults.write_text(FAULTS)
-        subprocess.run(["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-w", "-no-pie", "-include", faults,
-                        "-I", folder, SOURCE, "-lm", "-o", program], check=True)
+        subprocess.run(["clang", "--target=i686-linux-gnu", "-msse2", "-mfpmath=sse", "-O1", "-w", "-no-pie",
+                        "-include", faults, "-I", folder, SOURCE, "-lm", "-o", program], check=True)
         failed = 0
         for count, fault in (("500", ""), ("0", ""), ("4294967297", ""), ("500", "FAIL_FORK"),
                              ("500", "FAIL_STACK"), ("500", "FAIL_LIMIT"), ("500", "FAIL_TIMER"),

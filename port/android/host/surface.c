@@ -17,8 +17,9 @@ struct image
 	VkDeviceMemory memory;
 };
 
-/* A frame on its way: packed by the processor, then on the graphics chip,
-   then for the sharp filter again at a whole multiple of its size. */
+/* The CPU packs the frame into the mapped buffer. The GPU copies it
+   into frame. The sharp filter also needs an enlarged image with each
+   pixel repeated a whole number of times. */
 struct upload
 {
 	VkBuffer buffer;
@@ -55,7 +56,8 @@ static struct surface
 
 static int failed(const char *call, VkResult code)
 {
-	/* Rotation and detach can invalidate a usable swapchain at any call. */
+	/* Rotation or detach can invalidate the swapchain. Let the next
+	   frame reopen it. Other errors ask the app to stop the game. */
 	if (code != VK_ERROR_OUT_OF_DATE_KHR && code != VK_ERROR_SURFACE_LOST_KHR)
 	{
 		__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: %s (%d)", call, code);
@@ -63,7 +65,11 @@ static int failed(const char *call, VkResult code)
 	}
 	return 0;
 }
-#define TRY(call) do { VkResult result = (call); if (result != VK_SUCCESS) return failed(#call, result); } while (0)
+#define TRY(call) do { \
+	VkResult result = (call); \
+	if (result != VK_SUCCESS) \
+		return failed(#call, result); \
+} while (0)
 
 static int open_device(VkPhysicalDevice gpu, uint32_t family)
 {
@@ -121,7 +127,8 @@ static int device_for_window(void)
 static int surface_format(VkSurfaceFormatKHR *chosen)
 {
 	VkFormatProperties properties;
-	VkFormatFeatureFlags source = VK_FORMAT_FEATURE_BLIT_SRC_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+	VkFormatFeatureFlags source = VK_FORMAT_FEATURE_BLIT_SRC_BIT |
+		VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 	vkGetPhysicalDeviceFormatProperties(view.gpu, VK_FORMAT_B8G8R8A8_UNORM, &properties);
 	if ((properties.optimalTilingFeatures & source) != source)
 		return failed("no filtered BGRA blit source", 0);
@@ -158,6 +165,7 @@ static int open_swapchain(ANativeWindow *window)
 	if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT))
 		return failed("surface does not accept transfers", 0);
 	view.extent = caps.currentExtent;
+	/* UINT32_MAX leaves the choice of size to us. Use the native window's size. */
 	if (view.extent.width == UINT32_MAX)
 	{
 		int width = ANativeWindow_getWidth(window), height = ANativeWindow_getHeight(window);
@@ -375,7 +383,8 @@ static void transition(VkCommandBuffer commands, VkImage image, VkImageLayout fr
 		.oldLayout = from, .newLayout = to, .image = image, .subresourceRange = colour,
 		.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED};
 	vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
-		to == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ? VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
+		to == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR ?
+			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
 		0, 0, NULL, 0, NULL, 1, &barrier);
 }
 
@@ -420,7 +429,8 @@ static int record(struct frame_slot *slot, VkImage target, const struct port_win
 	{
 		VkClearColorValue black = {.float32 = {0, 0, 0, 1}};
 		vkCmdClearColorImage(commands, target, dst, &black, 1, &colour);
-		/* The blit writes over the middle of the clear. */
+		/* The clear must finish before the blit writes the same pixels.
+		   The barrier orders the writes even though the layout stays the same. */
 		transition(commands, target, dst, dst);
 	}
 	blit(commands, source, target, (VkOffset3D){p->x, p->y, 0}, (VkOffset3D){p->x + p->width, p->y + p->height, 1},
@@ -430,6 +440,8 @@ static int record(struct frame_slot *slot, VkImage target, const struct port_win
 	return 1;
 }
 
+/* Return 1 for a presented frame, -1 to skip this frame and keep the
+   surface, or 0 to discard the surface and try opening it again. */
 static int present(ANativeWindow *window, const struct port_frame *frame)
 {
 	if (!view.chain && !open_surface(window))
@@ -442,7 +454,8 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	/* Give a slow surface 50 ms, then let the app take the window lock. */
 	const uint64_t acquire_ns = 50000000;
 	uint32_t index;
-	VkResult acquired = vkAcquireNextImageKHR(view.device, view.chain, acquire_ns, slot->acquired, VK_NULL_HANDLE, &index);
+	VkResult acquired = vkAcquireNextImageKHR(view.device, view.chain, acquire_ns,
+		slot->acquired, VK_NULL_HANDLE, &index);
 	if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY)
 		return -1;
 	if (acquired != VK_SUBOPTIMAL_KHR && acquired != VK_SUCCESS)
@@ -475,7 +488,6 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
 {
 	int result = present(window, frame);
-	/* A timeout (-1) skips just this frame. Zero discards the surface. */
 	if (!result)
 		port_surface_close();
 	return result > 0;

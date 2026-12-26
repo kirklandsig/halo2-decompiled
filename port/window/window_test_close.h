@@ -1,6 +1,6 @@
-/* port/window/window_test_close.h: a part of window_test.cpp, the player's
-   close and the program's signals, an answer within a long frame, and no window
-   at all. */
+/* port/window/window_test_close.h: tests in window_test.cpp for closing
+   the window, handling signals and processing events during a long frame.
+   Also checks what happens when the window is disabled or fails to open. */
 
 static void mode_close(bool quit)
 {
@@ -25,17 +25,13 @@ static void mode_close(bool quit)
 	TEST_CHECK("close", "the program ended at the close", false);
 }
 
-/* the close in a program that has set its own handler of the interrupt
-   signal (as a start-up may: README.md, "Closed in a campaign level"): the
-   handler runs once and the close's call comes back, so the program goes
-   on until it ends by that handler's way. The window is done with at the
-   close: hidden at once (the library's own flags), the mouse let go, its
-   gamepad still plugged in with nothing held (a key, a button, a wheel
-   notch and the mouse's motion all down or moving just before), no frame
-   shown and no event taken after it, so a key pressed then never reaches
-   the game, nor does the full-screen key switch anything; the library
-   left the handler in place when it started (its own handlers are off).
-   The program then ends itself */
+/* The program's interrupt handler returns, so the test can inspect the
+   window after a close or quit event. The library must preserve the
+   handler and the close must invoke it once.
+
+   The window hides immediately, releases the mouse and leaves its gamepad
+   connected with nothing held. Input queued behind the close has no effect.
+   Later frames process no events and draw nothing. */
 static int volatile g_interrupts;
 
 static void __cdecl count_interrupt(int number)
@@ -138,10 +134,8 @@ static void mode_signal(int number)
 	TEST_CHECK("signals", "the signal ended the program", false);
 }
 
-/* with no window open, an answer reads
-   only the window's flag: the calls' counts on this thread (the host's
-   clock and its lock, window_test_calls.c) over many answers, none taking
-   the events, stay as they were. No time is measured */
+/* With no window open, every answer must return 0 without reading the clock
+   or taking a lock. Compare this thread's call counts in window_test_calls.c. */
 static bool answers_free(int count)
 {
 	unsigned long clocks, locks, clocks_after, locks_after;
@@ -155,8 +149,8 @@ static bool answers_free(int count)
 	return taken == 0 && clocks_after == clocks && locks_after == locks;
 }
 
-/* the counts move as the window's own calls make them: a read of the
-   window's status takes its lock */
+/* Check that both counters work. Reading the status takes a lock and
+   host_seconds reads the clock. */
 static bool calls_counted()
 {
 	struct port_window_status status;
@@ -168,17 +162,10 @@ static bool calls_counted()
 	return locks_after > locks && clocks_after > clocks;
 }
 
-/* the window answered within a long frame (port_window_answer, README.md
-   "Answered within a long frame"): with no frame and no read, an answer
-   on the presenting thread 50 ms after the last events takes the waiting
-   ones (a key and a button), and the game's next read has them; called
-   again at once it takes nothing; on another thread nothing; in a frame
-   of 2.5 s with the answer called every 20 ms the answers keep taking the
-   events at most every 50 ms and
-   the title's rate (HALO2_PORT_WINDOW_TITLE_RATE=1, test.py) is given
-   again within it, and says at last that the game loads; the close taken by an answer
-   (the program's own interrupt handler set, as in close-handler) ends
-   the window as at a frame, and later answers do nothing */
+/* port_window_answer processes events between frames on the presenting
+   thread, at least 50 ms after the last event poll. The tests below check
+   input, title updates, gaps between polls and closing during a long frame.
+   test.py enables the frame rate in the title for these tests. */
 static int volatile g_answered_elsewhere = -1;
 
 static DWORD WINAPI answer_elsewhere(LPVOID unused)
@@ -239,11 +226,10 @@ static void answer_long_frame()
 	push_button(1, false);
 	port_window_read_status(&status);
 	unsigned long updates = status.title_updates;
-	/* the frames the first rate within it should count: those handed
-	   since the window opened, or since the one rate given before (at a
-	   frame, when this host was slow); not known after two */
+	/* Count frames handed over since opening or the one previous rate update.
+	   After two or more updates the status lacks the earlier counts, so skip the comparison. */
 	unsigned long handed = status.frames + status.undrawn - (updates == 1 ? status.title_frames : 0);
-	long first_rate = -1;
+	long first_update_frames = -1;
 	unsigned long answers = status.answers;
 	/* how long the window went unanswered, as the window counts
 	   it (the stretches between two takings of its events), beside this
@@ -255,8 +241,8 @@ static void answer_long_frame()
 	{
 		port_window_answer();
 		port_window_read_status(&status);
-		if (first_rate < 0 && status.title_updates > updates)
-			first_rate = (long)status.title_frames;
+		if (first_update_frames < 0 && status.title_updates > updates)
+			first_update_frames = (long)status.title_frames;
 		host_usleep(20000);
 		double now = host_seconds(HOST_CLOCK_STEADY);
 		if (now - turn > longest_turn)
@@ -270,10 +256,11 @@ static void answer_long_frame()
 	TEST_CHECK("answer", "a frame of 2.5 s answered every 20 ms: the window counts no stretch of half a second "
 		"unanswered in it (unless this host held the test itself up that long)",
 		status.unanswered_half_seconds == halves || longest_turn > 0.4);
-	printf("NOTE answer: the first rate within the frame counted %ld frames, of %lu handed before it%s\n", first_rate,
+	printf("NOTE answer: the first rate within the frame counted %ld frames, of %lu handed before it%s\n",
+		first_update_frames,
 		handed, updates > 1 ? " (two rates given before it: not checked)" : "");
 	TEST_CHECK("answer", "the first rate given within it counts the frames handed before it, no more (an answer "
-		"hands no frame)", updates > 1 || first_rate == (long)handed);
+		"hands no frame)", updates > 1 || first_update_frames == (long)handed);
 	port_window_read_status(&status);
 	printf("NOTE answer: a frame of 2.5 s: %lu answers, %lu us in them; the title \"%s\"\n", status.answers - answers,
 		status.answer_microseconds, status.title);
@@ -287,9 +274,9 @@ static void answer_long_frame()
 
 static void answer_taps()
 {
-	/* what is pressed and let go early in a frame of
-	   1.2 s, whose answers take the events some twenty times and hand the
-	   state over at each once the reads have been quiet for half a second */
+	/* Queue complete taps, two wheel notches and mouse motion before a
+	   1.2 s pause in gamepad reads. After half a second, repeated answers
+	   update the gamepad state. The next read must still see the taps. */
 	push_window(LIBRARY_FOCUS_GAINED);
 	present_test_frame();
 	read_pad(g_pad);

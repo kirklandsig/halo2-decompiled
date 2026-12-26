@@ -1,15 +1,15 @@
-/* port/runtime/settings_file_test.cpp: the settings file (settings.c), as a
-   program finds it at its start. test.py puts a file into the root before
-   each run (settings_test.py has the files and what each has to give), and
-   looks at what this program says and at the file it leaves.
+/* port/runtime/settings_file_test.cpp tests how settings.c reads and writes
+   the player's file. settings_test.py supplies the cases and checks the
+   output and the file left after each run.
 
-   HALO2_PORT_TEST_MODE:
-   - none: every setting that has a value is said, "VALUE NAME=value", and
-     where it comes from;
-   - start: the same, then the game's own start (its call for the utility
-	 drive), which writes the file or adds to it
-   - flush-refused, close-refused, rollback: the disk then refuses the flush,
-	 the close, or both the flush and shortening the file again. */
+   Every run prints each set value and its source. HALO2_PORT_TEST_MODE
+   selects what happens next.
+   - Unset or unrecognized modes leave the file alone.
+   - start calls XMountSecondaryUtilityDrive to create or update the file.
+   - flush-refused and close-refused do the same with a simulated error
+     on flush or close.
+   - rollback simulates failure both on flush and on the attempt to
+     restore the file's original length. */
 
 #include "test.h"
 #include "test_root.h"
@@ -39,6 +39,7 @@ static void disk_error()
 #endif
 
 static bool fail_flush, fail_close, fail_shorten;
+/* Only the last file passed to flush can fail on close or truncation. */
 static int flushed = -1;
 extern "C" int __cdecl HOST_FLUSH(__real_)(int file);
 extern "C" int __cdecl HOST_FLUSH(__wrap_)(int file)
@@ -69,7 +70,8 @@ extern "C" int __cdecl HOST_SHORTEN(__wrap_)(int file, long long length)
 	return -1;
 }
 
-/* the table's names, by the table itself */
+/* Check every name in the table and include drive N explicitly so the
+   test can read it even when the table lists only other drive letters. */
 #define GROUP(title, folders)
 #define GROUP_VARIABLES(title, folders)
 #define GROUP_OUTSIDE(title, folders)
@@ -86,7 +88,8 @@ static void say_values()
 	{
 		const char *value = port_setting(g_names[i]);
 		if (value)
-			printf("VALUE %s=%s\nFROM %s %s\n", g_names[i], value, g_names[i], from[port_settings_from(g_names[i])]);
+			printf("VALUE %s=%s\nFROM %s %s\n", g_names[i], value,
+				g_names[i], from[port_settings_from(g_names[i])]);
 	}
 }
 
@@ -95,7 +98,8 @@ int __cdecl main()
 	test_own_root();
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	say_values();
-	TEST_CHECK("port_setting", "gives null for a name that is not set", !port_setting("HALO2_PORT_NO_SUCH_SETTING"));
+	TEST_CHECK("port_setting", "gives null for a name that is not set",
+		!port_setting("HALO2_PORT_NO_SUCH_SETTING"));
 	fail_shorten = mode && test_same(mode, "rollback");
 	fail_flush = fail_shorten || (mode && test_same(mode, "flush-refused"));
 	fail_close = mode && test_same(mode, "close-refused");

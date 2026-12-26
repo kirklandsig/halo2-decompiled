@@ -1,9 +1,8 @@
-"""port/winplay/player/way_search.py: the grid that a way to a volume's box is searched on by trying it.
+"""port/winplay/player/way_search.py: plan a path to a trigger volume and learn from the unit's actual steps.
 
-A flat grid of cells, in floors of one height, both counted from the place the search began at. A place is (i, j, floor). The
-unit's steps from place to place fill in what is known: where it has stood, which steps failed, and where one that worked
-led. plan() gives the cheapest way from a place to the nearest one inside the box: a step into a cell never stood in may lead
-to that cell on the same floor, or, a little dearer, on the floor above or below, by stairs not found yet."""
+A cell is a horizontal grid position (i, j). A place is (i, j, floor). Both are relative to the search origin.
+The grid records visited places, failed steps and where successful steps led. An unexplored step can lead to
+the same floor or, at extra cost, one floor up or down. This lets the search try stairs it has yet to find."""
 
 import heapq
 import math
@@ -12,20 +11,21 @@ from winplay.geometry import cross, flat, volume_centre, volume_local
 from winplay.player.common import LEVEL_CELL
 
 SEARCH_REACH = 48               # the grid reaches so many cells each way from the first
-SEARCH_DOUBT = 2.0              # a cell costs so much more to plan through for each step into it that failed
-SEARCH_SIDES = 3                # one that no step got into from so many cells is solid
-SEARCH_MARGIN = 0.5             # the cells to get to have their middles so far inside the box's footprint, or a quarter of it
-FLOOR_HIGH = 1.0                # how high the floors are,
-SEARCH_FLOORS = 12              # and how many of them above and below the first the box can be on
-SEARCH_CLIMB = 1.0              # what a step planned to lead a floor up or down costs more
-FINE_SETTLE = 0.5               # what a straight step into a cell with a failed step is cheaper by, in the finer grid
+SEARCH_DOUBT = 2.0              # extra cost per distinct failed approach on the wide grid
+SEARCH_SIDES = 3                # failed approaches needed to mark an unvisited place solid on the wide grid
+SEARCH_MARGIN = 0.5             # inset for goal cell centres, capped at a quarter of each box dimension
+FLOOR_HIGH = 1.0                # default distance between floors
+SEARCH_FLOORS = 12              # floors to check above and below the origin for the goal
+SEARCH_CLIMB = 1.0              # extra cost for a possible change of floor on an unexplored step
+FINE_SETTLE = 0.5               # discount for a straight approach to a disputed place on the fine grid
 STEPS = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))
 
 
 class WaySearch:
-    """The grid. ORIGIN: the middle of its cell (0, 0) on floor 0; POSITION, FORWARD, UP, EXTENTS: the box; AVOID: [(x, y,
-    r)], the circles kept out of. The finer grid has only the cells NEAR the box's footprint, and with EVERY_SIDE a cell is
-    solid only once the step from every cell beside it that was stood in has failed."""
+    """ORIGIN is the centre of cell (0, 0) on floor 0. POSITION, FORWARD, UP and EXTENTS describe the target box.
+    AVOID lists circles (x, y, radius) to exclude. NEAR limits the grid to a circle around the box's centre,
+    extending NEAR beyond its horizontal half-diagonal. EVERY_SIDE requires failed approaches from all visited
+    neighbouring cells at nearby heights before a place counts as solid."""
 
     def __init__(self, origin, position, forward, up, extents, cell=LEVEL_CELL, reach=SEARCH_REACH, floor=FLOOR_HIGH,
                  near=None, climb=SEARCH_CLIMB, every_side=False, avoid=()):
@@ -72,8 +72,8 @@ class WaySearch:
         return self.cells[cell]
 
     def goal_cells(self):
-        """The cells whose middles are inside the box's footprint; the one of its own middle when the box is smaller than
-        that."""
+        """Find cells whose centres lie inside the footprint by the required margin.
+        If none qualify, use the cell containing the box's centre if it belongs to the grid."""
         position, forward, up, extents = self.box
         left = cross(up, forward)
         corners = [[position[k] + a * extents[0] * forward[k] + b * extents[1] * left[k] for k in (0, 1)]
@@ -90,8 +90,8 @@ class WaySearch:
         return got or ({own} if self.within(own) else got)
 
     def goal_floors(self):
-        """The floors on which the unit's centre is between the box's bottom and top; for a box that does not stand upright
-        only the first."""
+        """Find floors whose height intervals overlap the interior of the box at its centre.
+        Use floor 0 alone when the box's up axis is nearly horizontal."""
         position, forward, up, extents = self.box
         if abs(up[2]) < 0.5:
             return [0]
@@ -122,7 +122,8 @@ class WaySearch:
         return place
 
     def fail(self, a, cell):
-        """A step from place A toward CELL failed."""
+        """Block the failed step from A to CELL and its reverse on the same floor.
+        Count the failure against the destination only if the unit has never stood there or one floor away."""
         self.failed += 1
         self.shut.add((a, cell))
         self.shut.add(((cell[0], cell[1], a[2]), a[:2]))
@@ -151,8 +152,8 @@ class WaySearch:
         return not any(c not in tried and self.stood_in(c, place[2]) for c in beside)
 
     def doubt(self, place, straight=False):
-        """What a place costs more for the steps into it that failed. In the finer grid a STRAIGHT step into it is even a
-        little cheaper than one into a fresh cell: it settles what the place is while the unit is by it."""
+        """Return the cost adjustment for failed approaches to PLACE.
+        On the fine grid, favour a straight approach to check whether the place is passable. Penalise a diagonal one."""
         n = len(self.fails.get(place, ()))
         if self.every_side and n:
             return -FINE_SETTLE if straight else SEARCH_DOUBT
@@ -169,6 +170,7 @@ class WaySearch:
             if not self.within(c) or (n, c) in self.shut or \
                     across and fails and self.solid((c[0], n[1], floor)) and self.solid((n[0], c[1], floor)):
                 continue                # (no way between the corners of two solid cells)
+            # Prefer the recorded landing, then the nearest visited floor. Otherwise try all plausible floors.
             stood = self.stood_in(c, floor) if c in self.cols else None
             if (n, c) in self.known:
                 ends = [(self.known[(n, c)], 0.0)]
@@ -184,22 +186,24 @@ class WaySearch:
         return got
 
     def plan(self, start):
-        """The way from the place START to the nearest place inside the box: [START, the next place, ...], START alone when
-        it is one, None when there is no way."""
+        """Return a path of places from START to a candidate goal, including both ends.
+        Return [START] if it is already a goal, or None if no path remains."""
         self.plans += 1
         if not any((c[0], c[1], k) not in self.not_goal for c in self.goals for k in self.floors):
             return None
         half = 0.5 * math.hypot(self.box[3][0], self.box[3][1])
         low, high = min(self.floors), max(self.floors)
 
-        away = {}                       # a cell: the steps from it to the box at the least
+        away = {}                       # horizontal distance to the box's enclosing circle, in cells
 
         def ahead(n):
-            """No more than the way from the place N on costs."""
+            """Estimate the remaining cost from N using the larger of the horizontal and vertical distances."""
             cell = n[:2]
             if cell not in away:
                 away[cell] = max(0.0, flat(self.middle_of(cell), self.middle) - half) / self.cell
             return max(away[cell], low - n[2], n[2] - high)
+
+        # Queue places by cost so far plus estimated cost to the goal. Keep predecessors to reconstruct the path.
         best, came, done = {start: 0.0}, {}, set()
         heap = [(ahead(start), 0.0, start)]
         while heap:

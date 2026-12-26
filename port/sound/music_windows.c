@@ -1,10 +1,7 @@
-/* The game's music on Windows: the system's own decoder for it (the file
-   wmadmod.dll, in every Windows since Vista but the N editions, sold
-   without the media player, which can add it), loaded at run time. The
-   file gives its decoder through one call by name. Its objects
-   begin with a pointer to their table of calls, each call taking the
-   object first; the places and the records are the public description's.
-   Windows only. */
+/* Decode the game's WMA music with Windows' wmadmod.dll.
+   Load DllGetClassObject at run time and ask the factory for a decoder.
+   Each COM object starts with a pointer to its method table. Each method
+   takes the object as its first argument. */
 #ifdef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -22,8 +19,8 @@ static const struct component_id
     audio_type = {0x73647561, 0x0000, 0x0010, {0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71}},
     wave_shape = {0x05589f81, 0xc356, 0x11ce, {0xbf, 0x01, 0, 0xaa, 0, 0x55, 0x59, 0x5a}};
 
-/* A kind of sound as the decoder takes it: the plain format's number in
-   the name, and the format's record. */
+/* Describe either compressed WMA input or PCM output. The format tag
+   goes in both minor.first and the wave record's kind field. */
 struct media_type {
     struct component_id major, minor;
     int even_sizes, needs_others;
@@ -45,8 +42,9 @@ enum { plain_wave_bytes = 18, plain_kind = 1 };
 enum { call_make = 3, call_input_type = 8, call_output_type = 9, call_break = 17,
        call_input = 21, call_output = 22 };
 
-/* A block of bytes the decoder is given or fills: an object of the port's
-   own with the decoder's table of calls. It ends with its last holder. */
+/* The port supplies input and output buffers with their own COM method
+   table. The decoder can retain a buffer after the call returns.
+   The last holder frees it. */
 struct bytes_object;
 struct bytes_calls {
     long(__stdcall *ask)(struct bytes_object *, const struct component_id *, void **);
@@ -135,7 +133,7 @@ typedef long(__stdcall *input_call)(void *self, unsigned long stream, struct byt
 struct output_place { struct bytes_object *bytes; unsigned long state; long long at, lasts; };
 typedef long(__stdcall *output_call)(void *self, unsigned long flags, unsigned long count,
                                      struct output_place *places, unsigned long *state);
-enum { block_whole = 1, more_waits = 0x1000000 };
+enum { block_whole = 1, more_output = 0x1000000 };
 
 /* HALO2_PORT_SOUND_MUSIC_LIBRARY names another file with the same call
    (the sound test's stand-in). The file stays loaded. */
@@ -191,7 +189,8 @@ static const char *load(void)
     return NULL;
 }
 
-/* Tells the decoder one side's kind of sound: 1 when it takes it. */
+/* PLACE selects the input or output method. Return 1 if the decoder
+   accepts the wave format. */
 static int give_type(void *decoder, unsigned place, struct wave_shape *wave)
 {
     struct media_type type = {.major = audio_type, .minor = audio_type, .even_sizes = 1, .shape = wave_shape};
@@ -232,6 +231,9 @@ static void close_decoder(void *made)
     free(d);
 }
 
+/* Submit one block, or signal the end of input when BYTES is NULL.
+   A block can produce several output buffers. Append their samples as
+   stereo pairs, repeating a mono channel on both sides. */
 static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound_music_pairs *sound)
 {
     struct decoder *d = made;
@@ -265,7 +267,7 @@ static int decode(void *made, const uint8_t *bytes, unsigned count, struct sound
         bytes_let_go(place.bytes);
         if (gave < 0 || !room)
             return 0;
-        if (!pairs || !(place.state & more_waits))
+        if (!pairs || !(place.state & more_output))
             return 1;
     }
 }

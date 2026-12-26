@@ -1,7 +1,7 @@
-/* port/runtime/gamepad_windows_test_joypads.h: part of the Windows gamepad test
-   (gamepad_windows_test.cpp): pads that the system's gamepad library does not
-   present and that are read by the joystick calls and a line with their
-   buttons (gamepad_windows_maps.c). */
+/* port/runtime/gamepad_windows_test_joypads.h is part of gamepad_windows_test.cpp.
+   It tests the Windows joystick reader (gamepad_windows_maps.c) with
+   player-supplied maps, known models and layouts inferred from the controls.
+   It also tests a pad that the gamepad library presents a second time. */
 
 static fake_joypad *g_joypads;
 
@@ -65,7 +65,7 @@ static bool joypad_sticks(HANDLE pad, int id, const int axes[4])
 	{
 		for (long raw = 0; raw <= 65535; raw += 257)
 		{
-			/* down and left are the calls' low ends; the game's up is positive */
+			/* Raw 0 means left on X and up on Y. The game's Y increases upwards. */
 			const long want = i & 1 ? 32767 - raw : raw - 32768;
 			g_joypads[id].axis[axes[i]] = raw;
 			bool good = sample_and_read(pad) && *read[i] == want;
@@ -88,10 +88,10 @@ static bool joypads_there(void *library)
 	return g_joypads && g_listed;
 }
 
-/* "joypads": a DualSense and a Switch Pro Controller that the player has lines
-   for (test.py sets them), and a pad nobody knows. Every button, stick and
-   trigger of the first two as the game reads it, a pad pulled out and put back
-   under another number, and a gamepad of the library's that comes later */
+/* "joypads" checks every control on a DualSense and a Switch Pro Controller
+   using the maps in windows_tests.py. An unknown pad stays out of the game.
+   Then the DualSense returns under a different joystick number and a
+   library pad joins the game. */
 static int run_with_joypads(const char *, void *library)
 {
 	DWORD seen_in, seen_out;
@@ -187,8 +187,10 @@ static int run_with_joypads(const char *, void *library)
 	return test_done();
 }
 
-/* The search has counted one pad and is looking for the other.
-   Unplug and return the first while Windows answers about number 0. */
+/* "joypads-search" pauses the search at joystick 0 after it counts
+   the DualSense. The stand-in sets checking to 2 and waits for 0.
+   Unplug and reconnect the DualSense during that pause. This search
+   should find the Switch and the next should find the DualSense. */
 static int run_joypad_search(const char *, void *library)
 {
 	if (!joypads_there(library) || !reports_can_be_read(library))
@@ -258,16 +260,19 @@ static int run_with_forms(const char *, void *library)
 	return test_done();
 }
 
-/* pads whose triggers are buttons, at the first number of the joystick calls.
-   What the game has for each of a pad's buttons is a letter, in their order:
-   A, B, X, Y; W and K the white and the black one; L and R the triggers; < and
-   > back and start; ( and ) the left and the right stick pressed; - nothing */
+/* Test joystick 0 with triggers that act as buttons. Each character in
+   the string gives the game control for the next button, starting at 0.
+   A B X Y are the face buttons. W K are white and black, L R the triggers,
+   < > back and start, ( ) the stick presses. A dash means no control. */
 #define TWO_STICKS (FAKE_HAS_Z | FAKE_HAS_R | FAKE_HAS_DIRECTION)
 
 static bool two_sticks_play(const char *buttons, const int sticks[4])
 {
-	static const struct { char letter; unsigned short digital; int analog; } meanings[] = {{'A', 0, 0}, {'B', 0, 1}, {'X', 0, 2}, {'Y', 0, 3},
-		{'K', 0, 4}, {'W', 0, 5}, {'L', 0, 6}, {'R', 0, 7}, {'<', 0x20, -1}, {'>', 0x10, -1}, {'(', 0x40, -1}, {')', 0x80, -1}, {'-', 0, -1}};
+	static const struct { char letter; unsigned short digital; int analog; } meanings[] = {
+		{'A', 0, 0}, {'B', 0, 1}, {'X', 0, 2}, {'Y', 0, 3},
+		{'K', 0, 4}, {'W', 0, 5}, {'L', 0, 6}, {'R', 0, 7},
+		{'<', 0x20, -1}, {'>', 0x10, -1}, {'(', 0x40, -1}, {')', 0x80, -1},
+		{'-', 0, -1}};
 	joypad_button wanted[16];
 	int count = 0;
 	for (; buttons[count]; count++)
@@ -286,13 +291,13 @@ static bool two_sticks_play(const char *buttons, const int sticks[4])
    with as many buttons and axes, and a pad whose buttons are too few to tell */
 static int run_with_two_sticks(const char *, void *library)
 {
-	static const int straight[] = {0, 1, 2, 3}, turned[] = {0, 1, 3, 2};
+	static const int straight[] = {0, 1, 2, 3}, right_xy_swapped[] = {0, 1, 3, 2};
 	static const struct { unsigned short maker, model; const char *buttons; const int *sticks; const char *what; } known[] = {
 		{0x046d, 0xc216, "XABYWKLR<>()", straight, "a pad of Logitech's plays"},
 		{0x20d6, 0xa711, "XABYWKLR<>()--", straight, "a pad with a cable for the Switch plays"},
 		{0x2563, 0x0575, "YBAXWKLR<>()-", straight, "one whose buttons are counted from the uppermost plays"},
 		{0x146b, 0x0c01, "ABXYWKLR<>()-", straight, "one whose buttons are counted from A plays"},
-		{0x0810, 0x0001, "YBAXLRWK<>()", turned, "a PlayStation 2 pad's adapter plays"},
+		{0x0810, 0x0001, "YBAXLRWK<>()", right_xy_swapped, "a PlayStation 2 pad's adapter plays"},
 		{0x0925, 0x8866, "YBAXLRWK><()", straight, "another maker's adapter plays"},
 		{0x2dc8, 0x6002, "BA-YX-WKLR<>-()", straight, "one with gaps in its numbers plays"}};
 	if (!joypads_there(library))
@@ -340,8 +345,8 @@ static void press_twins(unsigned short button, unsigned long joypad_button)
 	Sleep(300);
 }
 
-/* "joypads-twin": one pad that Windows shows twice, as both kinds, which is one
-   player's */
+/* "joypads-twin" checks that a joystick and its copy in the gamepad
+   library occupy one port, even when the copy disappears and returns. */
 static int run_with_twins(const char *, void *library)
 {
 	DWORD seen_in, seen_out;
@@ -389,9 +394,9 @@ static int run_with_twins(const char *, void *library)
 	return test_done();
 }
 
-/* the player's own lines (test.py sets them): one for the pad nobody knows,
-   one that changes the DualSense's A and B, and the Switch pad left to
-   another program */
+/* "joypads-map" uses JOYPAD_MAPS in windows_tests.py to map an unknown
+   pad, swap A and B on the DualSense and reverse its two trigger halves.
+   SDL_GAMECONTROLLER_IGNORE_DEVICES excludes the Switch pad. */
 static int run_with_maps(const char *, void *library)
 {
 	DWORD seen_in, seen_out;
@@ -438,6 +443,9 @@ static int run_with_maps(const char *, void *library)
 	g_joypads[1].buttons = 1 << 2;
 	TEST_CHECK("XInputGetState", "a line of the player's goes before the port's own", pad != NULL && sample_and_read(pad) && buttons_are(0, 0, 0xff));
 	g_joypads[1].buttons = 0;
+
+	/* Each raw value is a quarter of the way along its half of the axis.
+	   Reversing that half gives a three-quarter pull (191 out of 255). */
 	g_joypads[1].axis[0] = 40959;
 	right = sample_and_read(pad) && buttons_are(0, 6, 191);
 	g_joypads[1].axis[0] = 24576;

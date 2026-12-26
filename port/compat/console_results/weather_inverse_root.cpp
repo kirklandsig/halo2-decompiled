@@ -6,7 +6,7 @@
 
 extern real const g_view_fallback_horizontal_fov = 1.0f;
 
-/* The caller expects the result in xmm0 and the argument off the stack. */
+/* PORT_RSQRTSS_XMM0_FROM pushes one float. Return it in xmm0 and pop its four bytes. */
 extern "C" __declspec(naked) void __cdecl port_rsqrtss_xmm0_from()
 {
 	__asm {

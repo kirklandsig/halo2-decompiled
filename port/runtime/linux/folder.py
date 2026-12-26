@@ -134,14 +134,16 @@ def main():
         for source, name in [(program, PROGRAM)] + [(HERE / script, script) for script in SCRIPTS]:
             shutil.copyfile(str(source), str(folder / name))
             (folder / name).chmod(0o755)
-        name = build_name(image)
-        (folder / "play.sh").write_text(start_file(name), encoding="utf-8")
+        build = build_name(image)
+        (folder / "play.sh").write_text(start_file(build), encoding="utf-8")
         (folder / TEXT).write_text(WORDS, encoding="ascii")
         build_version.write(folder)
     except OSError as e:
         print("folder.py: %s could not be written: %s" % (folder, e), file=sys.stderr)
         return 1
-    print("%s is ready: %s%s" % (folder, ", ".join((PROGRAM,) + SCRIPTS + (build_version.NAME, TEXT)), ", of " + name if name else ""))
+    print("%s is ready: %s%s" % (
+        folder, ", ".join((PROGRAM,) + SCRIPTS + (build_version.NAME, TEXT)),
+        ", of " + build if build else ""))
     print("it starts on a system whose C library is version 2.%d or newer" % library_asked(image))
     return 0
 

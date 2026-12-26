@@ -4,7 +4,7 @@
 
 #include <new>
 
-/* blocks full of 0xcd, each remembered with the size and the tag it was asked for */
+/* Fill each block with 0xcd and keep its requested size and tag outside the block. */
 c_havok_block_release_view *g_havok_memory_allocator;
 
 struct s_port_block
@@ -35,7 +35,8 @@ public:
 	}
 };
 
-/* what the console's code leaves in the block: its size where the allocation wrote it, and one reference */
+/* Check the allocation record and the constructed object. After the virtual table pointer,
+   words 2 and 3 hold the allocation size and reference count. */
 static void port_check_block(void *object, long size, long tag, char const *what)
 {
 	unsigned short *words = (unsigned short *)object;
@@ -51,7 +52,7 @@ static void port_check_block(void *object, long size, long tag, char const *what
 	port_check(words[3] == 1, "and is held once");
 }
 
-/* (a global's constructor would not run in this build) */
+/* Construct the test allocator explicitly because this build skips global constructors. */
 static void port_make_memory(void)
 {
 	static long room[sizeof(c_port_memory) / sizeof(long)];

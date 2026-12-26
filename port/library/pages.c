@@ -1,8 +1,7 @@
-/* The memory for the network's small records. The game has a heap of 4 KB pages
-   and asks the console's library for an allocator over it, which this is. It
-   takes runs of pages (spans) and divides each into slots of one size. A block
-   given back frees its slot; compact() gives spans without a block back to the
-   heap. The lists and the method tables have the game's layout. */
+/* The console library's allocator for the game's network records.
+   It divides runs of 4 KB pages (spans) into equal-sized slots.
+   release() frees a slot. compact() returns empty spans to the game's heap.
+   The method tables match the game's layout. */
 #include <limits.h>
 #ifdef PORT_ARM64_32
 /* For ARM this file is compiled as the game's code is, with four-byte addresses.
@@ -30,8 +29,8 @@ struct c_page_allocator {
 	const struct page_methods *methods;
 };
 
-/* The base of the game's page heap has no fields, and the game puts its own
-   method table in at once: there is nothing to make here or to take down. */
+/* The game installs the page heap's method table. The base class has
+   no other state to initialise or destroy. */
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
 	__asm__("??0c_page_allocator@@QA" PORT_CC("E") "@XZ");
 struct c_page_allocator *__thiscall page_base_construct(struct c_page_allocator *heap)
@@ -64,7 +63,7 @@ struct c_paged_heap_allocator {
 	const unsigned long (*large)[4];
 	struct c_page_allocator *heap;
 	struct span *spans;
-	long page_size; /* 0: no heap, so no block either */
+	long page_size; /* Zero disables allocation if the heap is absent or its page size is invalid. */
 	long split;     /* from this size on only the large table counts */
 };
 
@@ -87,8 +86,8 @@ struct allocator_methods {
 	void (__thiscall *dispose)(struct c_paged_heap_allocator *, long);
 };
 
-/* A row of the game's tables has four words: the first is the slot's size, the
-   third how many bytes a span of such slots had best have. A row of zeros ends it. */
+/* Each four-word row gives the slot size in word 1 and the preferred span
+   size in word 3, both in bytes. A row of zeros ends the table. */
 enum { slot_capacity = 0, preferred_span = 2 };
 
 /* The first row whose slots hold SIZE bytes, or NULL. */
@@ -101,7 +100,8 @@ static const unsigned long *size_row(const unsigned long (*rows)[4], unsigned lo
 	return NULL;
 }
 
-/* Under the lock. Whole pages for slots of STRIDE bytes; NULL when the heap has none. */
+/* Called with the lock held. Add a span of STRIDE-byte slots, trying the
+   preferred byte count first and then enough pages for one slot. Return NULL on failure. */
 static struct span *new_span(struct c_paged_heap_allocator *self, long stride, unsigned long preferred)
 {
 	long page = self->page_size;
@@ -140,7 +140,8 @@ static struct span *new_span(struct c_paged_heap_allocator *self, long stride, u
 	return span;
 }
 
-/* The game passes 0 for both options. */
+/* Choose the first slot size that fits, or use the requested size beyond
+   the tables. A zero-byte request still gets a slot. The game passes 0 for both options. */
 static void *__thiscall allocate(struct c_paged_heap_allocator *self, long size, long option1, long option2)
 {
 	(void)option1;
@@ -193,7 +194,8 @@ static struct span *find_block(struct c_paged_heap_allocator *self, const void *
 	return NULL;
 }
 
-/* Writes the size that was asked for, or -1 for an address that is no block. */
+/* Return true if BLOCK starts a live allocation. If INFO is supplied,
+   write the requested size there, or -1 for an unrecognised address. */
 static bool __thiscall get_info(struct c_paged_heap_allocator *self, void *block, void *info)
 {
 	unsigned slot;
@@ -244,8 +246,8 @@ static void __thiscall compact(struct c_paged_heap_allocator *self, long size)
 	port_pages_unlock();
 }
 
-/* The game made the object with its own `new`, so its own `delete` takes it back.
-   A link under Linux names defines __thiscall and names that one differently. */
+/* Match the game's operator new with its operator delete.
+   The build with Linux symbol names defines __thiscall as a macro. */
 #ifdef __thiscall
 #define PAGE_DELETE_NAME "_ZdlPv"
 #else
@@ -270,11 +272,13 @@ const struct allocator_methods c_network_page_allocator __asm__("??_7c_network_p
 	.release = release, .get_info = get_info, .allocate = allocate, .compact = compact, .dispose = dispose
 };
 
-/* The parameters with a number for a name are not used. The number is the place,
-   and README.md, "Network pages", has what the game passes in each. */
-struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *, void *, void *, long, long,
-	long, long, void *, void *, long, long, long, long, long) __asm__("??0c_paged_heap_allocator@@QA" PORT_CC("E") "@PAX0JJJJ00JJJJJ@Z");
-struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(struct c_paged_heap_allocator *self, void *small, void *large,
+/* The unused parameters retain their positions in the game's constructor call
+   in src/network_memory_initialize.cpp. The numbering starts at small. */
+struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(
+	struct c_paged_heap_allocator *, void *, void *, long, long, long, long, void *, void *, long, long, long, long, long)
+	__asm__("??0c_paged_heap_allocator@@QA" PORT_CC("E") "@PAX0JJJJ00JJJJJ@Z");
+struct c_paged_heap_allocator *__thiscall c_paged_heap_allocator(
+	struct c_paged_heap_allocator *self, void *small, void *large,
 	long a3, long a4, long split, long a6, void *a7, void *heap, long a9, long a10, long a11, long a12, long a13)
 {
 	(void)a3;

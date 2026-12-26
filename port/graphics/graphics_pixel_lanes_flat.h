@@ -1,25 +1,23 @@
-/* port/graphics/graphics_pixel_lanes_flat.h: a flat stage's eight pixels from one
-   level. A part of graphics_pixel_lanes.h, which includes it once a form.
+/* port/graphics/graphics_pixel_lanes_flat.h: sample a flat texture or one
+   cube face for eight pixels at once. Part of graphics_pixel_lanes.h.
 
-   Most spans read one level in every lane (the next one too where they
-   weigh two), from compressed blocks or a palette's indices. PORT_W(level)
-   takes any lanes: each lane's level by its address, the four texels of
-   each lane together, then turned to a corner a vector. PORT_W(flat)
-   takes such a span alone: the level's numbers once, its corners straight
-   from the tile's rows (PORT_W(blocks_beside)) or from the indices, and
-   the same weighing. It answers 0 before it has counted anything where a
-   lane is not so (levels that differ, a border, a side below four texels,
-   a coordinate that is no number), and the span goes the other way. A lane
-   that does not weigh a second level is read from it all the same, and
-   weighs it with 0: its first level's part, whatever the second's. */
+   PORT_W(flat) reads compressed blocks, swizzled texels or rows. It
+   gathers each corner's eight texels together for filtering. The lanes
+   usually start at the same mip level. PORT_W(flat_two) also handles
+   two adjacent starting levels. Each lane can blend in the next level.
+
+   A return of 1 means OUT holds the result. A return of 0 leaves the
+   counts unchanged so the caller can retry with the general reader.
+   That reader can choose a different level for every lane. */
 
 #if PORT_WIDE_LANES == 8
-/* a byte N's value, N / 255, 2^24 times as large: N three times over is N *
-   (2^24 - 1) / 255, a whole number a float holds, and that plus its own
-   2^24th part, rounded once, is N / 255 rounded, 2^24 times over
-   (port_wide_begin tries all 256). PORT_W(weigh)'s steps on such numbers
-   round as on the values themselves, so the scale comes off at the end,
-   once a part and not once a texel (PORT_W(flat)) */
+/* Repeating byte N three times gives N * (2^24 - 1) / 255, an integer
+   a float holds exactly. Adding 2^-24 of that number in one fused step
+   gives the rounded value of N / 255 scaled by 2^24. port_wide_begin
+   checks all 256 bytes.
+
+   This scale preserves the rounding of PORT_W(weigh). Keep it through
+   filtering and remove it once per output component in PORT_W(flat_end). */
 static inline __attribute__((always_inline)) void PORT_W(weigh_large)(struct port_plan_texture const *t,
 	wide_vec const words[4], wide_vec a, wide_vec b, wide_vec out[4])
 {
@@ -42,11 +40,13 @@ static inline __attribute__((always_inline)) void PORT_W(weigh_large)(struct por
 	}
 }
 
-/* one level's part of it: the parts at U, V into OUT, 2^24 times as large;
-   0: the other way */
+/* Sample level L at each lane's U, V. LINEAR selects lanes that blend
+   four texels. LINEAR_BITS holds the same mask as one bit per lane.
+   On success return 1 with the components in t->own scaled by 2^24 in
+   OUT. Return 0 if this reader cannot handle the span. */
 static inline __attribute__((always_inline)) int PORT_W(flat_level)(struct port_plan_texture const *t,
-	struct port_plan_level const *l, wide_vec u, wide_vec v, wide_ivec linear, int linear_bits, unsigned band, DWORD stage,
-	wide_vec out[4], int flat)
+	struct port_plan_level const *l, wide_vec u, wide_vec v, wide_ivec linear, int linear_bits,
+	unsigned band, DWORD stage, wide_vec out[4], int flat)
 {
 	/* any number: past 2^23 a coordinate is whole, so its weight is 0, and
 	   one no 32-bit whole number holds gives the lowest, as
@@ -106,8 +106,8 @@ static inline __attribute__((always_inline)) int PORT_W(flat_level)(struct port_
 		if (!linear_bits)
 			goto one;
 	}
-	else if ((kept = __atomic_load_n(&l->kept, __ATOMIC_ACQUIRE)) != port_kept_none && (kept || (kept = port_kept_of(l)) != NULL) &&
-		kept != port_kept_none)
+	else if ((kept = __atomic_load_n(&l->kept, __ATOMIC_ACQUIRE)) != port_kept_none &&
+		(kept || (kept = port_kept_of(l)) != NULL) && kept != port_kept_none)
 	{
 		/* the level's texels kept in rows */
 		x0 &= port_w_splati(l->wrap_u);
@@ -155,7 +155,8 @@ one:
 }
 
 /* PORT_W(flat_level) out of line, for the rarer spans */
-static __attribute__((noinline)) int PORT_W(flat_any)(struct port_plan_texture const *t, struct port_plan_level const *l,
+static __attribute__((noinline)) int PORT_W(flat_any)(struct port_plan_texture const *t,
+	struct port_plan_level const *l,
 	wide_vec u, wide_vec v, wide_ivec linear, int linear_bits, unsigned band, DWORD stage, wide_vec out[4], int flat)
 {
 	return flat == 1 ? PORT_W(flat_level)(t, l, u, v, linear, linear_bits, band, stage, out, 1) :
@@ -176,11 +177,11 @@ static inline __attribute__((always_inline)) void PORT_W(flat_end)(struct port_p
 		out[3] = port_w_splat(1.0f);
 }
 
-/* a span whose lanes lie on two levels, one after the other (FIRST: each
-   lane's): both read in every lane, and the one after them where a lane on
-   the second weighs it, and each lane takes its own two. WEIGHED: the live
-   lanes that weigh a second level. 0 where the lanes are further apart, or
-   a level's read does not answer */
+/* FIRST gives each lane's starting mip level. The two starting levels
+   must be adjacent. Read both for every lane, plus a third if any lane
+   starting at the second blends in the next. REST is each lane's weight
+   for its next level. WEIGHED marks live lanes with a positive weight.
+   Return 0 if the levels are too far apart or any read fails. */
 static __attribute__((noinline)) int PORT_W(flat_two)(struct port_pixel_state const *state,
 	struct port_plan_texture const *t, struct port_plan_level const *l, wide_vec u, wide_vec v, wide_ivec linear,
 	int linear_bits, wide_ivec first, wide_vec rest, int weighed, unsigned band, DWORD stage, wide_vec out[4], int flat)
@@ -214,8 +215,8 @@ static __attribute__((noinline)) int PORT_W(flat_two)(struct port_pixel_state co
 
 /* PORT_W(sample_of) for a flat stage; FLAT: the stage's kind of read (t->flat) */
 static inline __attribute__((always_inline)) int PORT_W(flat_of)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *l, wide_vec u, wide_vec v,
-	wide_vec const *level, int live, unsigned band, DWORD stage, wide_vec out[4], int flat)
+	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *l,
+	wide_vec u, wide_vec v, wide_vec const *level, int live, unsigned band, DWORD stage, wide_vec out[4], int flat)
 {
 	wide_vec lod = *level, rest, next[4];
 	wide_ivec minified = lod > port_w_splat(0.0f), all = port_w_splati(-1), first, last, linear;
@@ -269,20 +270,22 @@ PORT_WIDE_FLAT(PORT_W(flat_rows), 3)
 #undef PORT_WIDE_FLAT
 
 static inline __attribute__((always_inline)) int PORT_W(flat)(struct port_pixel_state const *state,
-	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *l, wide_vec u, wide_vec v,
-	wide_vec const *level, int live, unsigned band, DWORD stage, wide_vec out[4])
+	struct port_plan_texture const *t, struct port_sampler const *s, struct port_plan_level const *l,
+	wide_vec u, wide_vec v, wide_vec const *level, int live, unsigned band, DWORD stage, wide_vec out[4])
 {
 	return (t->flat == 1 ? PORT_W(flat_blocks) : t->flat == 2 ? PORT_W(flat_swizzled) : PORT_W(flat_rows))(state, t,
 		s, l, u, v, level, live, band, stage, out);
 }
 
-/* PORT_W(spread) for a flat stage whose lanes read one level (and weigh the
-   next one): the level is the same in every read of a pixel, so it is
-   worked out once, and the reads' sums are kept 2^24 times as large, as
-   PORT_W(flat_level) gives them (a power of two, so each step rounds as
-   on the values themselves), and made the values once. 0, with nothing
-   counted, where a lane's level is another or a read does not answer: the
-   span goes a read at a time */
+/* Average several samples along each pixel's longer step. HOW holds
+   each lane's sample count and the step's U and V components.
+   All lanes must start at the same mip level. Choose the levels once
+   and keep the 2^24 scale until the mean is complete.
+
+   As in port_sample_flat, add the mean difference from the first sample
+   to that sample. Identical samples then keep their exact value.
+   Return 0 without updating counts if the starting levels differ or a
+   read fails. PORT_W(spread) then handles one sample at a time. */
 static inline __attribute__((always_inline)) int PORT_W(flat_spread_of)(struct port_pixel_state const *state,
 	struct port_plan_texture const *t, struct port_sampler const *s, wide_vec const place[2], wide_vec const *level,
 	wide_vec const how[3], int live, unsigned band, DWORD stage, wide_vec out[4], int flat)
@@ -364,7 +367,8 @@ static inline __attribute__((always_inline)) int PORT_W(flat_spread)(struct port
 	struct port_plan_texture const *t, struct port_sampler const *s, wide_vec const place[2], wide_vec const *level,
 	wide_vec const how[3], int live, unsigned band, DWORD stage, wide_vec out[4])
 {
-	return (t->flat == 1 ? PORT_W(flat_spread_blocks) : t->flat == 2 ? PORT_W(flat_spread_swizzled) : PORT_W(flat_spread_rows))(state,
+	return (t->flat == 1 ? PORT_W(flat_spread_blocks) :
+		t->flat == 2 ? PORT_W(flat_spread_swizzled) : PORT_W(flat_spread_rows))(state,
 		t, s, place, level, how, live, band, stage, out);
 }
 #endif

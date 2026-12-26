@@ -164,6 +164,7 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 		s->width = 1 + test_next() % TEST_SIDE;
 		s->height = s->cube ? s->width : 1 + test_next() % TEST_SIDE;
 	}
+	/* Leave volume clear even at depth 4 so the flat read takes slice 0. */
 	s->depth = s->swizzled && !s->cube && s->width * s->height <= 4096 && test_next() % 4 == 0 ? 4 : 1;
 	s->mip_levels = s->linear || s->depth > 1 ? 1 : 1 + test_next() % 6;
 	for (level = 0; level < s->mip_levels; level++)
@@ -191,15 +192,15 @@ static void check_level(int which, struct port_sampler const *s, DWORD level, DW
 	DWORD k;
 	int i;
 	DWORD const count = s->mips[level].width * s->mips[level].height;
-	double a = test_seconds(), b, c;
+	double values_start = test_seconds(), values_end, bytes_start;
 	int got;
 	port_sampler_decode(s, level, face, values);
-	b = test_seconds();
+	values_end = test_seconds();
 	memset(bytes, 0xa5, (count + 1) * sizeof(*bytes));
-	c = test_seconds();
+	bytes_start = test_seconds();
 	got = port_sampler_decode_bytes(s, level, face, bytes);
-	sums.quick += test_seconds() - c;
-	sums.slow += b - a;
+	sums.quick += test_seconds() - bytes_start;
+	sums.slow += values_end - values_start;
 	sums.levels++;
 	sums.past += bytes[count] != 0xa5a5a5a5u;
 	if (!f->red)
@@ -267,8 +268,9 @@ static void random_textures(void)
 		sums.images == sums.levels - sums.refused && !sums.different);
 }
 
-/* the textures that are left to the long way */
-static void left_textures(void)
+/* Check which textures each byte reader refuses. The column table
+   can still decode the last case, a swizzled level seven texels wide. */
+static void byte_reader_limits(void)
 {
 	struct port_sampler s;
 	uint32_t mark = 0x5a5a5a5au;
@@ -312,7 +314,7 @@ int main(void)
 		((DWORD *)(void *)memory)[n] = test_next();
 	random_textures();
 	test_check("palette and index writes change only the next filling", test_rewrite());
-	left_textures();
+	byte_reader_limits();
 	printf("random textures %d, %llu levels and faces, %lu packed, %llu texels: %.1f ns a texel as values, %.1f as bytes\n",
 		TEST_TEXTURES, sums.levels, sums.images, sums.texels, 1e9 * sums.slow / (double)sums.texels,
 		1e9 * sums.quick / (double)sums.texels);

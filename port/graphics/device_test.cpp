@@ -1,8 +1,7 @@
-/* port/graphics/device_test.cpp: every call the game makes of the graphics device, through the game's
-   own declarations and on the software path. Each check is one thing the game's callers rely on; one
-   that says "returns" has nothing else to look at. The calls come as the game makes them: first those
-   of its start-up, in its order, then those of a frame, then the shutdown. Above each part stands the
-   function of the game it follows. test.py asks for a check of every name the device defines. */
+/* port/graphics/device_test.cpp: test the graphics device through the game's own declarations
+   on the software path. Follow the game from start-up through drawing to shutdown.
+   test.py requires a check for every function and data word the device defines for the game.
+   A check marked "returns" only checks that the call returns. */
 
 #include "test.h"
 
@@ -44,10 +43,9 @@ static volatile long g_vblank_calls;
 static volatile DWORD g_vblank_last_word4;
 static volatile DWORD g_vblank_changes;
 
-/* a thread's alternate signal stack as Linux's sigaltstack tells it: its
-   start, its flags (2: the thread has none), its size. A 64-bit host's
-   C library fills in 8 bytes for each also where the game's own addresses
-   have 4 */
+/* Linux's sigaltstack reports the stack address, flags and size. Flag 2
+   means the thread has no alternate stack. Under PORT_ARM64_32 the host
+   uses 8 bytes for the address and size even though game pointers take 4. */
 struct test_signal_stack
 {
 #ifdef PORT_ARM64_32
@@ -72,6 +70,7 @@ static void __cdecl vblank_callback(D3DVBLANKDATA *data)
 		test_signal_stack stack;
 		g_vblank_alternate = sigaltstack(NULL, &stack) == 0 && !(stack.flags & 2) ? 1 : 0;
 	}
+	/* render_device_count_vblanks reads the number of frames presented at byte offset 4. */
 	DWORD word4 = ((DWORD const *)data)[1];
 	if (g_vblank_calls > 0 && word4 != g_vblank_last_word4)
 		g_vblank_changes++;
@@ -251,9 +250,12 @@ static void frame_buffers(void)
 	D3DDevice_GetBackBuffer(-1, D3DBACKBUFFER_TYPE_MONO, &g_front);
 	D3DDevice_GetDepthStencilSurface(&g_depth);
 	TEST_CHECK("D3DDevice_GetBackBuffer", "0 and -1 give two surfaces", g_back && g_front && g_back != g_front);
-	TEST_CHECK("D3DDevice_GetBackBuffer", "with data words (frame_buffers_create copies them)", g_back && g_back->Data && g_front->Data);
-	TEST_CHECK("D3DDevice_GetBackBuffer", "a reference for the caller (one more)", g_back && (g_back->Common & 0xffff) == 2);
-	TEST_CHECK("D3DDevice_GetDepthStencilSurface", "a third surface with data", g_depth && g_depth->Data && g_depth != g_back);
+	TEST_CHECK("D3DDevice_GetBackBuffer", "with data words (frame_buffers_create copies them)",
+		g_back && g_back->Data && g_front->Data);
+	TEST_CHECK("D3DDevice_GetBackBuffer", "a reference for the caller (one more)",
+		g_back && (g_back->Common & 0xffff) == 2);
+	TEST_CHECK("D3DDevice_GetDepthStencilSurface", "a third surface with data",
+		g_depth && g_depth->Data && g_depth != g_back);
 	TEST_CHECK("D3DDevice_GetBackBuffer", "640 x 480 x 4 bytes at data | 0x80000000",
 		g_back && test_writable((void *)(g_back->Data | 0x80000000), 640 * 480 * 4, 1));
 	TEST_CHECK("D3DDevice_GetDepthStencilSurface", "640 x 480 x 4 bytes at data | 0x80000000",
@@ -402,8 +404,9 @@ static void render_textures(void)
 	D3DResource_Release(mipped);
 }
 
-/* the game's own headers: render_target_create, texture_cache_level_build_texture */
-static void headers_of_the_games(void)
+/* Register two headers over the same memory, as render_target_create and
+   texture_cache_level_build_texture do with the game's own headers. */
+static void register_game_headers(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 1, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	void *data = (void *)(texture->Data | 0x80000000);
@@ -434,12 +437,11 @@ static void headers_of_the_games(void)
 	D3DResource_Release(texture);
 }
 
-/* A busy PC wakes this thread and the vertical blank's late, by many blanks at times. So the checks of the pace below
-   may try this often: a right pace is met in one of the tries, a wrong one in none. */
+/* Either thread can wake late on a busy PC. One measurement within tolerance is enough. */
 enum { PACE_TRIES = 5 };
 
-/* whether the callback comes RATE times a second: its calls while this thread sleeps, against the time that really went
-   by, to 70 milliseconds */
+/* Sleep for the requested milliseconds. Check the callback count against the
+   actual elapsed time at RATE calls per second, allowing 70 ms worth of calls either way. */
 static bool blanks_keep_to(int rate, unsigned milliseconds)
 {
 	double const apart = rate * 0.07;
@@ -491,8 +493,8 @@ static void resets(void)
 	TEST_CHECK("D3DDevice_Reset", "the old memory stays readable for the game's views",
 		test_writable((void *)(data | 0x80000000), 640 * 480 * 4, 8));
 	D3DResource_Release(after);
-	/* between the two sizes, back and forth: the video memory (64 MB) would
-	   be full after about ten if each reset took more */
+	/* Alternate sizes long enough to exhaust the device's share of video
+	   memory if every reset keeps another set of frame buffers. */
 	int fits = 1;
 	for (int i = 0; i < 40; i++)
 	{
@@ -661,13 +663,16 @@ static void push_buffer(void)
 	push[0] = D3DPUSH_ENCODE(D3DPUSH_SET_BEGIN_END, 1);
 	push[1] = 0;
 	device[0] = (DWORD)(push + 2);
+
+	/* immediate_primitive_end clears both flags and asks for a fence if 0x1000 was set. */
 	device[2] |= 0x1000;
 	DWORD flags = device[2];
 	device[2] = flags & ~0x1800;
 	DWORD fence = D3D::SetFence(1);
 	TEST_CHECK("D3D::SetFence", "each fence after the last", D3D::SetFence(1) == fence + 1);
-	/* the device reads what the game wrote at the next request for space (the last two counts: words read, and words it
-	   could make nothing of) */
+
+	/* MakeSpace processes the two push words. Count 8 records words read,
+	   count 9 words passed over. */
 	unsigned long before[10], after[10];
 	port_backend_draw_counts(before);
 	D3DDevice_MakeSpace();
@@ -755,9 +760,8 @@ static void states_and_shaders(void)
 	drawing_calls();
 }
 
-/* surface_select_with_viewport's viewport, then render_target_clear's clear: the colour word fills the viewport's
-   rectangle of the target and no more (render_target_clear_full_screen clears the whole picture first for that
-   reason); the game then finds it in the memory it locks */
+/* Check that render_target_clear affects only the viewport set by surface_select_with_viewport.
+   Read back the full colour, then clear just the alpha channel. */
 static void clear_in_the_viewport(void)
 {
 	D3DVIEWPORT8 saved;
@@ -854,7 +858,7 @@ int main()
 
 	frame_buffers();
 	render_textures();
-	headers_of_the_games();
+	register_game_headers();
 	vertical_blank();
 	resets();
 	refresh_rates();

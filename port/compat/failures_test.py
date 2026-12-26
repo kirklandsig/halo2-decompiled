@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the compiler layer when memory, output or a test worker fails.
+"""Check how the runtime and its tests handle allocation, output, rounding and worker failures.
 
 Run python3 port/compat/failures_test.py on Linux with clang and a 32-bit C library.
 Each small program supplies a failure that the ordinary tests rarely meet.
@@ -40,6 +40,7 @@ static int print(char *buffer, const char *format, ...)
 int main(void)
 {
 	char text[32];
+	/* The middle key is the minimum, so the lower partition is empty. */
 	char keys[] = "432101234";
 	struct port_sort_part all = {keys, keys + 8}, lower, upper;
 	port_sort_divide(all, 1, minimum_first, &lower, &upper);
@@ -56,6 +57,7 @@ typedef float real;
 #include "two_forms/numbers.h"
 
 static unsigned int sent;
+/* Accept at most three bytes per call and check where the next write resumes. */
 extern "C" int send_bytes(int, const void *data, unsigned int size)
 {
 	if (getenv("FAIL_WRITE"))
@@ -87,6 +89,7 @@ int main(void)
 	tick = 2;
 	strcpy(file, "counts");
 	strcpy(work, "counts.new");
+	/* The first pass starts a picture. Each later pass finishes one. */
 	for (int i = 0; i < 201; i++)
 	{
 		rate_enter(pass);
@@ -141,13 +144,17 @@ def main():
 
         runtime = build("runtime.c", RUNTIME)
         subprocess.run([runtime], check=True)
+
         numbers = build("numbers.cpp", NUMBERS)
         subprocess.run([numbers], env={}, check=True)
         assert subprocess.run([numbers], env={"FAIL_WRITE": "1"}).returncode == 1
+
         counter = build("counter.c", COUNTER)
         subprocess.run([counter], cwd=folder, env={}, check=True)
         counts = Path(folder, "counts")
         assert "pictures 0 1 200" in counts.read_text()
+
+        # A failed write of the next sample must leave the last complete sample intact.
         counts.write_text("previous sample")
         Path(folder, "counts.new").symlink_to("/dev/full")
         subprocess.run([counter], cwd=folder, env={}, check=True)

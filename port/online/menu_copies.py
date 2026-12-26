@@ -25,12 +25,11 @@ WINDOWS_END_LINE = "end"            # menu_pad.c: the copy ends itself
 # ---------------------------------------------------------------- the process
 
 class DesktopCopy:
-    """The process of a Windows copy on a desktop of Wine's own
-    (--windows-desktop), with what the runner asks of a process: pid and
-    poll(). LINK is port/link.py's module, whose functions name the command and
-    find the program; ENV holds the copy's own HALO2_PORT_ROOT, which tells its
-    program from the other copies'. FOLDER takes the batch file, the program's
-    output and its status."""
+    """Start a Windows copy on its own Wine desktop and expose pid and poll().
+
+    link is the port/link.py module. It builds the launch command and finds
+    the game process by its unique HALO2_PORT_ROOT in env. The batch file,
+    output and exit status go in folder."""
 
     def __init__(self, link, wine, image, folder, size, name, env, preexec_fn=None):
         self.link, self.image, self.folder = link, image, folder
@@ -58,9 +57,9 @@ class DesktopCopy:
         return self.found or self.starter.pid
 
     def poll(self):
-        """The program's exit status as a parent would get it, once the batch
-        file has written it; the command's own when it ended and there is none
-        (Wine did not start the program), and None before."""
+        """Return the low byte of the game's exit status, or None while waiting.
+        If the batch file still gives no status DESKTOP_STATUS_WAIT seconds
+        after the launcher exits, use the launcher's exit code or 1 if zero."""
         if self.status is None:
             try:
                 with open(os.path.join(self.folder, "status.txt"), errors="replace") as f:
@@ -101,13 +100,12 @@ class Copy:
         self.saved_profiles = None  # the saved profiles the copy's drives had at the start (saved_profiles)
         self.profiles_start = None  # and each one's name and remembered account (profile_accounts)
         self.state_log = []       # (seconds, the session's owner state) each time it changed (Session)
-        self.results_log = []     # (seconds, the results as the game keeps them) while the results screen is shown (Results)
+        self.results_log = []     # (seconds, results text) when the screen opens or the results change
         self.results_shown = False
 
     def memory(self):
-        """(the process whose memory is the copy's, how far its image lies
-        from the addresses the names have), or None while a Windows copy's
-        image is not mapped yet."""
+        """Return (PID, offset to add to symbol addresses), or None until
+        the Windows image is mapped. The offset is zero on POSIX."""
         if self.windows is None:
             return self.proc.pid, 0
         if self.base is None:
@@ -145,8 +143,8 @@ class Copy:
                         time.sleep(0.1)
                         continue
                 pending += data
-                whole, _, pending = pending.rpartition(b"\n")
-                if not _:
+                whole, newline, pending = pending.rpartition(b"\n")
+                if not newline:
                     pending = whole + pending
                     continue
                 t = time.time() - start
@@ -208,22 +206,20 @@ def describe_accounts(profiles):
 
 
 def saved_profiles(root):
-    """How many saves the copy's u: drive holds (the runtime keeps each as
-    a folder with its display name in a file beside the game's files): the
-    saved profiles the title's list of profiles shows after "create new
-    profile"."""
+    """Count saved profiles on the copy's u: drive by counting save
+    folders with a display name file. The menu lists them after "create
+    new profile"."""
     return len(glob.glob(os.path.join(root, "u", "*", SAVE_NAME_FILE)))
 
 
-# The maps the game has copied into its cache (the cache copy's states,
-# cache_copy_advance in src/cache_copy_state_machine.cpp): each slot is a file on a drive
-# (cache_file_path_from_slot 0x214cc0: slots 0 and 1 on z:, 2 to 5 on n:,
-# "cache%03d.map"), and its 0x800-byte header at the start. A copy clears the
-# slot's header first (state 7) and writes the map's header last (state 14),
-# so a header that names a map (its path at +0x20, 256 bytes) is a finished
-# copy. Slot by the map's type (cache_file_choose_slot 0x214b80): 0 and 1 the
-# maps of types 3 and 4 that other maps draw on, 2 the main menu, 3 a multiplayer
-# map, 4 and 5 the campaign's.
+# A map path in the header means the copy is complete. cache_copy_advance
+# clears the header before copying (state 7) and writes it last (state 14).
+# The path occupies 256 bytes at +0x20 in the 0x800-byte header.
+#
+# cache_file_path_from_slot (0x214cc0) names each file cache%03d.map.
+# cache_file_choose_slot (0x214b80) assigns slots 0 and 1 on z: to the
+# shared maps, 2 on n: to the main menu, 3 to multiplayer and 4 and 5
+# to the campaign (src/cache_file_slots.cpp).
 CACHE_SLOTS = [("z", 0), ("z", 1), ("n", 2), ("n", 3), ("n", 4), ("n", 5)]
 CACHE_HEADER_PATH = 0x20
 
@@ -260,9 +256,10 @@ class CacheSlots:
 # ---------------------------------------------------------------- its pictures
 
 def png_of_bmp(data):
-    """A PNG picture of the device's frame file (a 32-bit bitmap, rows from
-    the bottom up, four bytes a pixel in blue, green, red order), or None
-    for anything else."""
+    """Convert a 32-bit BMP frame to PNG bytes, or return None for an
+    unsupported or incomplete frame. Rows run bottom up for positive
+    heights and top down for negative heights. Ignore the fourth byte
+    of each blue, green, red pixel."""
     if len(data) < 54 or data[:2] != b"BM":
         return None
     offset, = struct.unpack_from("<I", data, 10)
@@ -327,8 +324,8 @@ class FrameTimes:
         for address, kind, name in image_symbols(image)[0]:
             if kind in "bBdD" and name == READS_SYMBOL:
                 self.address = address
-        # copy -> [(seconds, reads)]; one dict for every image of a mixed
-        # run, so a join's lines can name the other copies' frames
+        # copy -> [(seconds, reads)]. Readers for different images can share
+        # this dict so a join report includes frame counts from every copy.
         self.samples = samples if samples is not None else {}
 
     def look(self, copy, t):
@@ -383,11 +380,14 @@ class FrameTimes:
 
 
 class Watch:
-    """--watch NAME[+OFFSET][->OFFSET2]:SIZE: the bytes of a global (a data
-    symbol of the image, by its plain name) in each copy, or with ->OFFSET2
-    the bytes at that offset from the pointer the global holds (nothing
-    while it is null), read with its screens and written to <copy>/watch.txt
-    each time they change, as 4-byte words."""
+    """--watch NAME[+OFFSET][->OFFSET2]:SIZE
+
+    Read SIZE bytes at the global's address plus OFFSET. With ->OFFSET2,
+    read a pointer there and take the bytes at that pointer plus OFFSET2.
+    Treat pointers below 0x10000 as null.
+
+    Sample with the screens. Log changes to <copy>/watch.txt as whole
+    4-byte words, or "(null)" for empty data."""
 
     def __init__(self, image, specs):
         data = {}

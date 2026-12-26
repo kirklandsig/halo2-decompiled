@@ -13,11 +13,13 @@ def earlier_link(folder):
     with open(folder / "undefined.tsv") as f:
         rows = [row for row in csv.reader(f, delimiter="\t")][1:]
     files = json.loads((folder / "results.json").read_text())["files"]
-    return set(r["file"] for r in files if r["status"] == "built"), dict((r[2], (r[0], r[7] != NAMED_BY_PORT)) for r in rows)
+    return set(r["file"] for r in files if r["status"] == "built"), dict(
+        (r[2], (r[0], r[7] != NAMED_BY_PORT)) for r in rows)
 
 
 def compare(link, loops):
-    """Holds this link to the one --compare names; loops: loops.tsv's rows, or None."""
+    """Compare built files, undefined names and loops with the link named by --compare.
+    loops contains the raw rows from list_loops, or None. Write the details to compare.txt."""
     if not link.args.compare:
         return
     folder = ROOT / "build" / "port" / link.args.compare
@@ -32,19 +34,25 @@ def compare(link, loops):
     lines = ["compare with %s: objects %d -> %d (%d now build, %d no longer build); undefined %d -> %d" % (
         link.args.compare, len(old_files), len(files), len(more), len(fewer), len(old), len(now))]
     for group in GROUPS:
-        a, b = (set(n for n, (g, _) in names.items() if g == group) for names in (old, now))
-        if a or b:
-            lines.append("  %-22s %5d -> %5d (%d new, %d gone)" % (group, len(a), len(b), len(b - a), len(a - b)))
-    a, b = (set(n for n, (_, game) in names.items() if game) for names in (old, now))
+        before, after = (set(n for n, (g, _) in names.items() if g == group) for names in (old, now))
+        if before or after:
+            lines.append("  %-22s %5d -> %5d (%d new, %d gone)" % (
+                group, len(before), len(after), len(after - before), len(before - after)))
+
+    before, after = (set(n for n, (_, game) in names.items() if game) for names in (old, now))
     lines.append("  %-22s %5d -> %5d (%d new: %s; %d gone: %s)" % (
-        "named by game objects", len(a), len(b), len(b - a), ", ".join(sorted(b - a)[:12]) or "-", len(a - b),
-        ", ".join(sorted(a - b)[:12]) or "-"))
+        "named by game objects", len(before), len(after),
+        len(after - before), ", ".join(sorted(after - before)[:12]) or "-",
+        len(before - after), ", ".join(sorted(before - after)[:12]) or "-"))
     said, details = compare_loops(folder / "loops.tsv", loops) if loops is not None else (None, [])
-    link.tell("compare", *lines, "  %s%s" % (said, " (%s)" % "; ".join(d.split("\t")[2] for d in details[:6]) if details else "")
+    link.tell("compare", *lines,
+              "  %s%s" % (said, " (%s)" % "; ".join(d.split("\t")[2] for d in details[:6]) if details else "")
               if said else "")
     names = [(title, ["%s\t%s\t%s" % ((now.get(n) or old[n])[0], link.plain.get(n, n), n) for n in sorted(which)])
-             for title, which in (("new undefined names", set(now) - set(old)), ("undefined names now resolved", set(old) - set(now)))]
+             for title, which in (("new undefined names", set(now) - set(old)),
+                                  ("undefined names now resolved", set(old) - set(now)))]
     with open(link.out / "compare.txt", "w") as f:
         f.write("\n".join(lines) + "\n")
-        for title, rows in [(said, details)] * bool(said) + [("files that now build", more), ("files that no longer build", fewer)] + names:
+        for title, rows in [(said, details)] * bool(said) + [
+                ("files that now build", more), ("files that no longer build", fewer)] + names:
             f.write("\n# %s\n" % title + "".join(row + "\n" for row in rows))

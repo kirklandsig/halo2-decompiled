@@ -46,28 +46,31 @@ def data_offsets(objs, names):
         shentsize, shnum = struct.unpack_from("<HH", data, 0x2e)
         secs = [struct.unpack_from("<10I", data, shoff + i * shentsize) for i in range(shnum)]
         symnames = {}
-        for s in secs:
-            if s[1] not in (4, 9) or s[6] >= len(secs) or s[7] >= len(secs):
-                continue                                    # SHT_RELA, SHT_REL
-            symtab, target = secs[s[6]], secs[s[7]]
+        for reloc in secs:
+            # SHT_RELA and SHT_REL point to a symbol table and the section being relocated.
+            if reloc[1] not in (4, 9) or reloc[6] >= len(secs) or reloc[7] >= len(secs):
+                continue
+            symtab, target = secs[reloc[6]], secs[reloc[7]]
             if target[1] == 8 or symtab[6] >= len(secs):
                 continue                                    # NOBITS: nothing to read
             strtab = secs[symtab[6]]
-            esize = 12 if s[1] == 4 else 8
-            for k in range(s[5] // esize):
-                off, info = struct.unpack_from("<II", data, s[4] + esize * k)
+            esize = 12 if reloc[1] == 4 else 8
+            for k in range(reloc[5] // esize):
+                off, info = struct.unpack_from("<II", data, reloc[4] + esize * k)
                 if info & 0xff not in (1, 9):
                     continue
                 si = info >> 8
-                key = (s[6], si)
+                key = (reloc[6], si)
                 if key not in symnames:
                     st_name = struct.unpack_from("<I", data, symtab[4] + 16 * si)[0]
                     start = strtab[4] + st_name
                     symnames[key] = data[start:data.index(b"\0", start)].decode("latin-1")
                 if symnames[key] not in names:
                     continue
-                if s[1] == 4:
-                    add = struct.unpack_from("<i", data, s[4] + esize * k + 8)[0]
+
+                # RELA stores the addend in the relocation. REL stores it in the target section.
+                if reloc[1] == 4:
+                    add = struct.unpack_from("<i", data, reloc[4] + esize * k + 8)[0]
                 elif off + 4 <= target[5]:
                     add = struct.unpack_from("<i", data, target[4] + off)[0]
                 else:
@@ -78,7 +81,10 @@ def data_offsets(objs, names):
 
 
 def sizes_in(compile_cmd, src, unit, names):
-    """{mangled: (bytes, how, game file)} of the names, [(mangled, qualified name)], that one game file's unit measures."""
+    """Measure (mangled name, qualified name) pairs in a unit that includes src.
+    Try sizeof on each whole variable, then on its first element if the compiler rejects it.
+    Drop names that fail both attempts so the remaining measurements can compile together.
+    Return {mangled name: (bytes, 'whole' or 'element', src)}."""
     head, forms, logs = GLOBAL_UNIT_HEAD % (src, str(ROOT / src)), dict((m, "whole") for m, _ in names), []
     first, obj = head.count("\n") + 1, unit.with_suffix(".o")
     for attempt in range(3):
@@ -95,7 +101,10 @@ def sizes_in(compile_cmd, src, unit, names):
             measured = [(live[int(name[len("port_link_size_"):])][0], size) for name, _, size in read_symbols(obj)
                         if name.startswith("port_link_size_") and size]
             return dict((m, (size, forms[m], src)) for m, size in measured)
-        lines = set(int(e.group("line")) - first for e in ERROR_RE.finditer(p.stderr) if os.path.basename(e.group("file")) == unit.name)
+
+        # Each generated declaration occupies one line, in the same order as live.
+        lines = set(int(e.group("line")) - first for e in ERROR_RE.finditer(p.stderr)
+                    if os.path.basename(e.group("file")) == unit.name)
         refused = [live[k][0] for k in lines if 0 <= k < len(live)]
         if not refused:
             break                               # an error outside the generated lines
@@ -105,10 +114,10 @@ def sizes_in(compile_cmd, src, unit, names):
 
 
 def global_sizes(compile_cmd, out, items, jobs):
-    """{mangled: (bytes, how, game file)} for [(mangled, qualified name, [game files that use it, best first])]: one unit a
-    game file (globals/<file>.cpp, and .log with every attempt's errors), which declares a char array of sizeof each name,
-    with access checks off for a private static member. A name sizeof refuses is measured by its element (how: 'element'). One
-    neither form measures is tried in the next file, up to GLOBAL_TRIES; one no file measures is left out."""
+    """Measure globals in batches grouped by game file.
+    Each item gives a mangled name, a qualified name and candidate files in order of preference.
+    Try up to GLOBAL_TRIES files per name. Keep generated units and compiler logs under globals/.
+    Return {mangled name: (bytes, 'whole' or 'element', game file)} for successful measurements."""
     udir = out / "globals"
     if udir.exists():
         shutil.rmtree(udir)
@@ -175,7 +184,9 @@ def game_text(rel):
 
 
 def declared_at(link, ident, users, measured_in):
-    """(the place of a global's declaration, its text), as the file that uses it sees it."""
+    """Return (file:line, declaration text), using empty strings for missing information.
+    Prefer a declaration visible in the file that measured the global, then try the index
+    and finally search the files that use it."""
     if not users:
         return "", ""
     index = link.index
@@ -208,8 +219,9 @@ def stand_in_size(measured, top, users, tried):
 
 
 def stand_in_globals(link, missing):
-    """[(mangled, bytes)] of the missing names that are variables, for their zero-filled stand-ins, and globals.tsv. A table
-    of virtual functions, and a name declared as no variable, gets none and stays at address 0."""
+    """Write globals.tsv and return (mangled name, bytes) pairs for zero-filled stand-ins.
+    Skip special symbols such as virtual tables. Recognize variables by their Microsoft or Linux
+    mangling, or by a variable declaration in the source index."""
     wanted = []
     for mangled in missing:
         plain = link.plain.get(mangled, mangled)
@@ -221,8 +233,11 @@ def stand_in_globals(link, missing):
             users = sorted(link.file_of(o) for o in link.symbols.asked_by[mangled]
                            if o not in link.port_objects and link.file_of(o).endswith(".cpp"))
             wanted.append((mangled, plain, qualified, ident, users))
+
+    # Measure what the compiler can see. Relocation offsets help size the rest.
     tries = dict((mangled, files_to_try(link, ident, users)) for mangled, _, _, ident, users in wanted if users)
-    sizes = global_sizes(link.compile_cmd, link.out, [(m, q, tries[m]) for m, _, q, _, _ in wanted if m in tries], link.args.jobs)
+    sizes = global_sizes(link.compile_cmd, link.out,
+                         [(m, q, tries[m]) for m, _, q, _, _ in wanted if m in tries], link.args.jobs)
     tops = data_offsets([ROOT / o for m, *_ in wanted for o in link.symbols.asked_by[m]], [m for m, *_ in wanted])
     groups = dict((r.mangled, r.group) for r in link.rows)
     found, rows = [], []

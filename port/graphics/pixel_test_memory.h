@@ -764,7 +764,7 @@ static void test_swizzled_target_read(void)
 		((DWORD *)locked.pBits)[swizzled(50, 9, 64, 64)] = 0xff123456u;
 		((DWORD *)locked.pBits)[swizzled(1, 60, 64, 64)] = 0xff654321u;
 		D3DTexture_UnlockRect(read, 0);
-		/* a fourth fan over them, and the level read again */
+		/* Draw the fourth fan away from both edited texels so the next read must still show them. */
 		D3DDevice_SetRenderTarget(read_level, NULL);
 		set_viewport(0, 0, 64, 64);
 		plain_program(0, SHOW_VERTEX_COLOR);

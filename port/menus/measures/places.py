@@ -1,4 +1,4 @@
-"""The places a map has for vehicles and weapons: what stands at each, against what the variant asks for there."""
+"""Read the map's item placements and check vehicle and weapon station choices and respawn times."""
 import collections
 import struct
 
@@ -21,8 +21,7 @@ COLLECTIONS = b"cmti", b"chev"                          # the tags that name sev
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
 # tag of what STANDS there or None, and the seconds still to WAIT
 MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands wait")
-# the longest watch of them in seconds; and as long as a watch for waits no longer than that may take, on a machine
-# where the game runs slower than the clock (a measurement has PROBE_MOST)
+# Watch a full countdown of up to PLACES_WATCH game seconds. Allow PLACES_SLOW real seconds on a slow machine.
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
@@ -35,16 +34,15 @@ CHOICES = {1: _LIGHT, 2: _LIGHT, 3: _HEAVY, 4: {1: 4, 2: 4, 3: ANY, 4: NOTHING},
 
 
 def respawn_seconds(seconds, respawn):
-    """The seconds until the next vehicle, of a place whose map gives it
-    SECONDS, with setting 0x4b at RESPAWN (game_engine_update_map_items); -1 is never."""
+    """Apply RESPAWN to the map's delay in SECONDS. Return -1 for no respawn.
+    Vehicles use setting 0x4b and weapons use 0x57 (game_engine_update_map_items)."""
     return {1: -1, 2: seconds >> 1, 3: seconds << 1}.get(respawn, seconds)
 
 
 def wait_right(asks, seen, tick):
-    """Whether SEEN, the longest wait of an empty place, is what a wait of ASKS
-    seconds shows (game_engine_update_map_items takes the first second off as it sets it):
-    a whole one that began in the watch, or what is left at the game's TICK of
-    the one the level began with."""
+    """Check the longest countdown SEEN against the requested delay ASKS in seconds.
+    The game subtracts one second as it starts a countdown. Accept either that initial value
+    or the time left at TICK if the countdown started with the level."""
     if asks < 0:
         return seen < 0
     return seen == asks - 1 or abs(asks - 1 - (tick or 0) // TICKS - seen) <= 2
@@ -67,6 +65,7 @@ def judge_map_places(got):
         asked = CHOICES[kind].get(value)
         if not those:
             continue
+        # None leaves the map's choice unchecked. [None] requires an empty place.
         may = {None: None, NOTHING: [None], ANY: [objects[n] for n in CHOICES[kind].values() if n not in (ANY, NOTHING)]
                }.get(asked, [objects[asked]] if asked not in (None, NOTHING, ANY) else None)
         other = [p for p in those if may is not None and p[3] not in may]
@@ -125,6 +124,7 @@ def read_places(probe, kinds):
             continue
         seconds, = struct.unpack_from("<h", raw, i * PLACE_SIZE + PLACE_SECONDS)
         group, tag = struct.unpack_from("<4si", raw, i * PLACE_SIZE + PLACE_GROUP)
+        # A zero delay inherits the collection's delay, then defaults to 30 seconds (game_engine_get_item_spawn_time).
         if not seconds and tag != -1 and group in COLLECTIONS:
             at = probe.tag(tag)
             seconds, = struct.unpack("<h", read_block(probe.mem, at and at + 8, 2) or bytes(2))
@@ -143,14 +143,10 @@ def map_places(probe):
 
 
 def watch_map_places(probe):
-    """The places as they are, and for each empty one the longest wait
-    seen and the level's tick at which it ran out: something stands there
-    then, or, where neither the map nor the variant names a thing for the
-    place, the game places nothing and begins the wait again
-    (game_engine_create_map_item). The watch lasts as long as the longest wait can be,
-    or until every wait has run out. The game begins each place's wait at 1
-    (game_engine_restart_map_items) and counts it down only for the places its game type
-    uses, so one that stays at 1 is not the game's."""
+    """Record the initial placements and the longest countdown at each empty place.
+    Record the first tick when an object appears (came) or the countdown restarts without one (again).
+    game_engine_restart_map_items sets every countdown to 1. Only active placements count down,
+    so a place that stays at 1 goes in others."""
     options = read_word(probe.mem, probe.at(GAME_OPTIONS))
     raw = read_block(probe.mem, options and options + VARIANT_AT, VARIANT_SIZE)
     rules = read_word(probe.mem, probe.at(MAP_GLOBALS))
@@ -176,7 +172,7 @@ def watch_map_places(probe):
                 last[place] = wait
     if waits:
         longest = max(max(respawn_seconds(p[2], got["respawn"]) for p in first if p[0] in waits) * 1.1 + 5, 20.0)
-        # the waits go by the game's ticks; one too long to be seen whole is judged by what is left of it
+        # For longer countdowns, sample for PLACES_WATCH real seconds and judge the remaining time.
         whole = probe.ticks(longest * TICKS) if longest <= PLACES_WATCH else lambda: False
         over = probe.seconds(PLACES_SLOW if longest <= PLACES_WATCH else PLACES_WATCH, see)
         yield lambda: over() or whole() or len(came) + len(again) == len(waits)

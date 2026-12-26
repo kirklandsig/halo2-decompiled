@@ -15,8 +15,8 @@ SHAPES_TEST = "pixel_test.cpp"
 SHAPES_AT_LEAST = 60
 LEVELS_TEST = "levels_test.cpp"
 LEVELS = 7
-LEVELS_DRAWN = 28       # the ways of a level's 24 materials that it draws (of LEVELS_SHAPES, above)
-LEVELS_OWN = 49         # the shapes its draws come to: with a small bitmap, one level alone, and with the whole one
+LEVELS_DRAWN = 28       # passes actually drawn out of LEVELS_SHAPES
+LEVELS_OWN = 49         # distinct shapes those passes use across both small and full bitmaps
 LEVELS_ROOM = 96        # pipelines kept, less than two levels have
 LEVELS_PLACES = 24      # a list cut short: fewer than a level's shapes,
 LEVELS_FEW = 8          # and than those its first frame draws with
@@ -59,12 +59,10 @@ OWN_FILED = 147
 
 
 def run_shapes_test(objs, log, report):
-    """SHAPES_TEST on Vulkan with the shapes kept from run to run (graphics_shapes.c): once with no list
-    yet, then twice at once on the list that run left, one waiting for the whole list before its first draw and one
-    drawing while it is made. Every run's checks pass and its drawn frames are the first's; the first run's draws
-    make every pipeline, one more than the others' draws need, which comes first, so that no shape has the same
-    number in the others; the waiting run's draws make none and take all but that one; the other's take, or make,
-    each"""
+    """Run SHAPES_TEST on Vulkan without a saved list, then run two copies in parallel with the list it writes.
+    The first run draws an extra shape first so that the same shapes have different numbers in later runs.
+    One copy waits for every pipeline and must reuse all but the extra one. The other starts drawing at once
+    and may make any pipeline it needs. All three runs must pass their checks and draw identical frames."""
     exe = build_test(SHAPES_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % SHAPES_TEST)
@@ -178,14 +176,14 @@ def run_levels_with_lists(exe):
                                      on_list(kept, SHAPES_WAIT="1", VULKAN_PIPELINES=room))}
 
     def half_a_level(kept):
-        """a level half of which the list knows, with places for no more shapes than that half: twice each if its open ones
-        came before what the list does not know"""
+        """Save shapes for half the materials, then compare the first frame with and without that list.
+        Making both the open and settled forms of each saved shape first would leave no room for the rest."""
         few = on_list(kept, LEVEL_SHAPES_MOST=str(LEVELS_PLACES))
         run_levels(exe, "knowing", ["part", LEVELS_PLACES // 2], few)
         got = {"known": run_levels(exe, "known", ["part"], few),
                "unknown": run_levels(exe, "unknown", ["part"], dict(few, HALO2_PORT_SHAPES="0"))}
-        # (and what the list knows of a level is made past the most of its shapes: the run before drew all of it, and no
-        # more than those few of the list are made at the start)
+        # "known" saves the whole level. Only LEVELS_FEW pipelines fit at startup.
+        # When the level loads, its saved shapes may exceed that limit.
         got["filed"] = run_levels(exe, "filed", ["part"], on_list(kept, LEVEL_SHAPES_MOST=str(LEVELS_FEW),
                                                                   VULKAN_PIPELINES="%d,600" % LEVELS_FEW))
         return got
@@ -201,26 +199,29 @@ def run_levels_with_lists(exe):
         return {name: result for got in pool.map(with_its_list, chains) for name, result in got.items()}
 
 
-# columns of "level": levels, passes told of, there already, put on the list, made, made in time, taken, made at a
-# draw, milliseconds waited, drawn with an open one at first, of them at the end, and after the first frames; of
-# "kept": given back drawn, given back undrawn, made again, there drawn, there ahead
+# run_levels drops the level number from both lines printed by levels_part in levels_test.cpp.
+# "level"  0 levels loaded, 1 passes found, 2 already available, 3 shapes listed, 4 made ahead,
+#          5 ready before the wait ends, 6 taken by draws, 7 made at a draw, 8 milliseconds waited,
+#          9 shapes using an open pipeline at first, 10 still using one at the end, 11 after the first frames.
+# "kept"   0 released after use, 1 released unused, 2 made again, 3 still held after use, 4 ready but unused.
 def check_levels_made(got, check):
-    """the shapes made ahead are all a level's draws want, whichever are made: every one, too few in the time given, none,
-    or open ones alone"""
+    """Check which pipelines are ready when a level loads, which its draws use and which the device releases."""
     ahead, short, off, young = (got[name] for name in ("ahead", "short", "off", "young"))
     check(len(ahead["level"]) == LEVELS + 1 and all(
         l[1] == l[3] == l[4] == l[5] == LEVELS_SHAPES and l[6] == LEVELS_DRAWN and l[7] == 0 and l[9] >= LEVELS_OWN and
         l[10] == 0 for l in ahead["level"][:-1]),
           "ahead: a level's shapes not all made before its first frame, or not all its draws found one: %s" % ahead["level"])
-    # (the first level come again: beside those, every shape its draws came to when it was there, each made before its draw)
-    check([l[1:8] + l[9:11] for l in ahead["level"][-1:]] == [[LEVELS_SHAPES, 0] + [LEVELS_SHAPES + LEVELS_OWN] * 3 + [LEVELS_OWN, 0, 0, 0]],
+    # On the return to the first level, prepare both its open shapes and every shape its draws used before.
+    check([l[1:8] + l[9:11] for l in ahead["level"][-1:]] ==
+          [[LEVELS_SHAPES, 0] + [LEVELS_SHAPES + LEVELS_OWN] * 3 + [LEVELS_OWN, 0, 0, 0]],
           "ahead: a level come again without what it drew before: %s" % ahead["level"][-1:])
     check(ahead["kept"] and all(k[3] + k[4] <= LEVELS_ROOM + LEVELS_OWN for k in ahead["kept"]) and
           sum(ahead["kept"][-1][:2]) >= (LEVELS - 2) * (LEVELS_SHAPES + LEVELS_OWN) and ahead["kept"][-1][2] > 0,
           "ahead: the pipelines past the room of %d not given back, or none made again: %s" % (LEVELS_ROOM, ahead["kept"][-1:]))
-    # (one pipeline for a material, whatever its bitmaps' states, and no second start of a draw with another)
+    # One open pipeline serves each pass with either bitmap. No draw needs a temporary replacement.
     check(len(got["open"]["level"]) == LEVELS + 1 and all(
-        l[1] == l[3] == l[4] == LEVELS_SHAPES and l[6] == LEVELS_DRAWN and l[7] == l[9] == l[10] == 0 for l in got["open"]["level"]),
+        l[1] == l[3] == l[4] == LEVELS_SHAPES and l[6] == LEVELS_DRAWN and l[7] == l[9] == l[10] == 0
+        for l in got["open"]["level"]),
           "open: more than one pipeline for a material, or one made at a draw: %s" % got["open"]["level"])
     settled = [line.split()[1:] for line in got["settled"]["lines"] if line.startswith("list ")]
     check(settled == [[str(LEVELS_OWN), "0"]], "settled: of a list of settled shapes (on it, made at the start) some were made "
@@ -286,9 +287,10 @@ def check_levels_other(got, check):
 
 
 def levels_memory(got, check):
-    """the megabytes the program took from the level LEVELS_SETTLED on, with pipelines given back and with every one kept"""
+    """Return memory growth in MB since LEVELS_SETTLED. Use the peak with pipeline releases and the last
+    new level with every pipeline kept."""
     ahead, off = got["ahead"], got["off"]
-    # (not the last, which has twice the pipelines)
+    # Exclude the return to the first level, which also prepares the shapes its draws used before.
     grown = max(ahead["memory"][LEVELS_SETTLED:-1], default=9999) - (ahead["memory"] + [0] * 3)[LEVELS_SETTLED - 1]
     grown_off = off["memory"][LEVELS - 1] - off["memory"][LEVELS_SETTLED - 1] if len(off["memory"]) > LEVELS else 0
     check(grown <= LEVELS_GROWN, "ahead: %d MB more after the last levels than after level %d" % (grown, LEVELS_SETTLED))
@@ -351,7 +353,7 @@ def run_own(exe, job):
         shapes.unlink(missing_ok=True)
         if len(job) > 3:
             shutil.copy(OUT / ("own-%s.shapes" % job[3]), shapes)
-        # (a level waits for all of its shapes, however busy the PC is)
+        # Allow up to 60 seconds for a level's shapes on a busy PC.
         env.update({"HALO2_PORT_GRAPHICS": "vulkan", "HALO2_PORT_SHAPES": str(shapes), "HALO2_PORT_SHAPES_WAIT": "1",
                     "HALO2_PORT_LEVEL_SHAPES": "60",
                     "HALO2_PORT_VULKAN_DEVICE": os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)}, **settings)
@@ -445,10 +447,9 @@ def check_own_again(got, check):
 
 
 def run_own_test(objs, log, report):
-    """own_test.cpp in each of OWN_RUNS, and on lists other runs left. Returns 0 when each of the game's own passes draws
-    the software path's picture, with a pipeline made ahead and none made at its draw, also when a level comes after every
-    pipeline was given back; and when a run that is told to make none makes them at the draws, so that the counts say
-    something"""
+    """Compare the game's own passes with the software path, with and without saved shapes.
+    Check which pipelines are ready before the first draws and which are rebuilt when a level loads.
+    With preparation disabled, every pass must make its pipeline at its first draw."""
     exe = build_test(OWN_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % OWN_TEST)

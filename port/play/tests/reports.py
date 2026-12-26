@@ -16,9 +16,8 @@ from tests.common import HERE, ROOT, check, line, load_drive, scratch, write_bmp
 
 @check
 def time_per_frame():
-    """The time per frame from link.py's samples: the window's frames from progress.tsv, each group's share of the main
-    thread's samples and its milliseconds per frame, the game's call into the port, stale return addresses ('?') left
-    out, and the frame loop named once."""
+    """Use the frame count from progress.tsv to convert each group's share of main-thread samples to milliseconds
+    per frame. Check which game calls enter the port, skip addresses marked '?' and list the frame loop once."""
     key = "calls (innermost first; ? a return address that may be stale)"
     loop = " <- render_draw_game_views+0x2a3 (src/a.cpp) <- main_loop_run_frame+0x31d (src/b.cpp) <- " \
            "main+0x28 (port/link/start.cpp)"
@@ -52,7 +51,8 @@ def time_per_frame():
     text = "\n".join(frame_time.frame_time_text(ft))
     assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
     assert frame_time.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
-    # the device's work per frame from two kept frames' notes
+
+    # Only frames 100 and 104 fall in the time window. Divide the change in each counter by four frames.
     work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
     try:
         notes = []
@@ -73,9 +73,8 @@ def time_per_frame():
 
 @check
 def sampler_stops():
-    """How long link.py's sampler held the game still: its number, sum, middle, longest and share from run.txt's summary
-    words, nothing for a run without a sampler or one that was only read as it went, the report's line; and the driver's
-    words for the half minute since its last status line."""
+    """Check how the report summarises sampler pauses and omits the summary when the game never stops.
+    The driver's status line counts only pauses since its previous update."""
     note = ("image-run.elf linked, 1 bytes; the run was still going after 100 s; 802 samples every 0.12 s "
             "(samples.tsv), the run stopped 800 times to read them (25.50 s in all, half of the stops under 31 ms, the "
             "longest 3780 ms); x")
@@ -94,6 +93,7 @@ def sampler_stops():
     with open(os.path.join(folder, "progress.tsv"), "w") as f:
         f.write("seconds\tframes presented\n0.0\t0\n50.0\t40\n")
     summary = outcome.summarise(folder, map_letters.MapLetters(os.path.join(folder, "key.tsv")))
+    # The last progress row puts the run at 50 s, so the same 25.5 s of pauses account for 51% of it.
     assert summary["sampler"] == dict(want, share=51.0), summary["sampler"]
     settings = {"name": "n", "script": "s", "seconds": 1, "graphics": "vulkan", "port_opt": "3", "data": False,
                 "defines": [], "trace": False}
@@ -120,9 +120,9 @@ def sampler_stops():
 
 @check
 def held_frames_and_pace():
-    """Each press's frames while held, from progress.tsv's count of frames presented (several frames between two rows at
-    that row's second), with the pace around it; a button's down is paired with its own up, a stick push with that
-    stick's centring, a step with no up or no run second is left out, and the report prints the section."""
+    """Count frames during each button hold or stick push and measure the frame gaps around it.
+    Frames between two progress rows take the later row's time. Both ends of a hold need a matching control
+    and a known run time."""
     progress = [{"seconds": "%.2f" % t, "frames presented": str(n)} for t, n in (
         (0.0, 0), (98.0, 1), (100.5, 2), (101.5, 3), (103.5, 4), (104.5, 5), (106.0, 7), (108.0, 8),
         (110.0, 8), (112.0, 9))]
@@ -167,6 +167,7 @@ def frames_counts_and_png():
         assert (width, height) == (4, 3) and rows[0][:4] == bytes((0, 0, 255, 255)), "the top row comes first"
         pictures.bmp_to_png(path, path + ".png")
         data = open(path + ".png", "rb").read()
+        # The four bytes before IDAT give the compressed length. Each decoded row begins with a filter byte.
         idat = data[data.index(b"IDAT") + 4:]
         raw = zlib.decompress(idat[:struct.unpack(">I", data[data.index(b"IDAT") - 4:data.index(b"IDAT")])[0]])
         assert raw[:4] == bytes((0, 255, 0, 0)), "the PNG's first pixel is the top left, red"
@@ -223,11 +224,9 @@ print(json.dumps(dict((n, letters.letter("maps/" + n)) for n in names)))
 
 @check
 def map_letters_side_by_side():
-    """Runs side by side share build/play's key (two copies of a system link game start together and letter the same
-    maps at once): eight processes letter the same 40 names in eight orders at the same moment, and the key ends with
-    each name once, each letter once, and every process's letter for a name the key's. A key from before (a name
-    written twice with two letters) keeps the first, the next letter follows the last in use, and a lock left by a
-    killed run is taken over."""
+    """Eight processes assign letters to the same 40 maps in different orders. All must agree with the shared key,
+    which must contain each name and letter once. A duplicate name keeps its first letter, but both letters remain
+    reserved. A stale lock can be reclaimed."""
     work = tempfile.mkdtemp(prefix="letters2-", dir=scratch())
     try:
         key = os.path.join(work, "k.tsv")
@@ -270,9 +269,9 @@ def map_letters_side_by_side():
 
 @check
 def readme_is_a_document():
-    """README.md says what is true now to a reader who has never seen the project: 900 lines at most, no line far wider
-    than the rest outside its tables, no round, lane or run letter (nor in the folder's other files), every file of the
-    folder named, and the sections that the kept scripts and other folders' files name are there."""
+    """Check the README's length, line widths, file and script names, and sections cited by scripts.
+    Also check the README and the folder's Python and text files for references to numbered rounds or lanes
+    and lettered runs."""
     text = open(os.path.join(HERE, "README.md")).read()
     lines = text.split("\n")
     assert len(lines) <= 900, "%d lines" % len(lines)

@@ -2,8 +2,7 @@
    (saves_test.cpp): a virus scanner that looks at the new file of a save as
    soon as it is closed. */
 
-/* the new file of a save, left by this program, as one that a program which
-   has ended left: with that one's number in its name */
+/* Give the new campaign file a different program's suffix so it looks like a leftover at startup. */
 static bool leave_new_file()
 {
 	WIN32_FIND_DATA data;
@@ -19,8 +18,8 @@ static bool leave_new_file()
 	return HOST_RENAME(__real_)(from, beside(g_campaign_host, ".port-new-00000abc")) == 0;
 }
 
-/* a save whose new file is held until this program has ended */
-static bool save_held_for_good(DWORD number)
+/* Hold the new file through close, then release it and change its suffix to simulate a restart. */
+static bool leave_campaign_for_restart(DWORD number)
 {
 	g_scanned_until = seconds_now() + 3600;
 	const bool good = save_campaign(number);
@@ -28,15 +27,16 @@ static bool save_held_for_good(DWORD number)
 	return good && leave_new_file();
 }
 
-/* a virus scanner looks at the new file as soon as it is closed, and may let
-   nobody else have it meanwhile */
+/* Opening the campaign checks this program's .port-new file.
+   Listing saves also finds files left by other programs. */
 static void scanner()
 {
 	DWORD number = 1;
 	bool good = save_campaign(number);
 	g_scanned_until = seconds_now() + 3;
 	good = save_campaign(++number) && good;
-	TEST_CHECK("CloseHandle", "the new file held for three seconds: the save is there", good && campaign_is(number) && !left_over());
+	TEST_CHECK("CloseHandle", "the new file held for three seconds: the save is there",
+		good && campaign_is(number) && !left_over());
 
 	g_scanned_until = seconds_now() + 3600;
 	good = save_campaign(++number);
@@ -44,28 +44,29 @@ static void scanner()
 	TEST_CHECK("CreateFileA", "released after close, the new save can be read without restarting",
 		good && campaign_is(number) && !left_over());
 
-	good = save_held_for_good(++number) && campaign_is(number - 1);
+	good = leave_campaign_for_restart(++number) && campaign_is(number - 1);
 	TEST_CHECK("CloseHandle", "held for good: the save before is there, and the new one beside it", good);
 	host_age(g_campaign_host, 1000000000);
 	host_age(beside(g_campaign_host, ".port-new-00000abc"), 1000000000);
-	TEST_CHECK("XFindFirstSaveGame", "at the next start the new one wins even in the same clock tick", list() == 1 && campaign_is(number) && !left_over());
+	TEST_CHECK("XFindFirstSaveGame", "at the next start the new one wins even in the same clock tick",
+		list() == 1 && campaign_is(number) && !left_over());
 
-	good = save_held_for_good(++number);
+	good = leave_campaign_for_restart(++number);
 	host_age(beside(g_campaign_host, ".port-new-00000abc"), 900000000);
-	TEST_CHECK("XFindFirstSaveGame", "one older than the save there does not", good && list() == 1 && campaign_is(number - 1));
+	TEST_CHECK("XFindFirstSaveGame", "one older than the save there does not",
+		good && list() == 1 && campaign_is(number - 1));
 	HOST_UNLINK(__real_)(beside(g_campaign_host, ".port-new-00000abc"));
 
-	/* a PC without power in the middle of the copy leaves the file with
-	   nothing in it */
-	good = save_held_for_good(++number);
+	/* Simulate a power cut that leaves the destination empty during a copy. */
+	good = leave_campaign_for_restart(++number);
 	make_file(g_campaign_host, "", 0);
 	TEST_CHECK("XFindFirstSaveGame", "the save there cut to nothing: the new one takes its place", good && list() == 1 &&
 		campaign_is(number) && !left_over());
 
 	DeleteFileA(g_campaign);
-	good = save_held_for_good(++number) && !host_there(g_campaign_host);
-	TEST_CHECK("XFindFirstSaveGame", "a campaign's first save held for good is there at the next start", good && list() == 1 &&
-		campaign_is(number) && !left_over());
+	good = leave_campaign_for_restart(++number) && !host_there(g_campaign_host);
+	TEST_CHECK("XFindFirstSaveGame", "a campaign's first save held for good is there at the next start",
+		good && list() == 1 && campaign_is(number) && !left_over());
 
 	g_scanned_until = seconds_now() + 3600;
 	good = save_campaign(++number);

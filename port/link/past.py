@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""Places past a variable's end that the objects themselves name, for
-port/link.py.
+"""Find references before the start or at or beyond the end of a variable
+in the object files passed to port/link.py.
 
-The game's own compiler put its variables one behind the other, and a file
-may lean on that: it declares an array of 256 words and writes the 300th, or
-clears three neighbours through the address of the first. A link has its own
-order, and what lies there is some other variable. This module reads every
-relocation of the compiled objects, code and start values, and lists each one
-whose place lies before the variable it names or at or past the end the
-largest definition in the link declares.
+Some game code relies on the order of neighbouring variables. For example,
+it may declare an array of 256 words and write the 300th. A different link
+can put another variable there.
 
-An unoptimised object says such a place as the source does: the variable's
-name and the distance. An optimised one also has names of places outside that
-are never read (a loop that counts up to zero starts from the end; an index
-that starts at 12 is added to the place 8 bytes before the table), so
-port/link.py asks only for the unoptimised build of the game, and names the
-port's C files, which are always optimised, as such: of those only the start
-values are held to the variables. A place reached through a
-pointer or an index is not in a relocation at all: port/link/reach.py follows
-the fixed ones through the calls, and port/link/README.md ("Past a variable's
-end") says what neither sees.
+A relocation gives a symbol and a byte offset. We check offsets in code
+and initial values against the largest definition of each variable in the
+link.
+
+Optimised code can form an address outside a variable without using it
+there. For example, an index starting at 12 can be added to an address
+8 bytes before a table. port/link.py runs this check only for unoptimised
+game builds. For the port's C files, which are always optimised, it checks
+only initial values.
+
+Offsets added through pointers or indices need not appear in a relocation.
+port/link/reach.py follows fixed offsets through calls. See "Past a
+variable's end" in port/link/README.md for the limits of both checks.
 """
 
 import collections
@@ -34,9 +33,9 @@ ALLOCATED, CODE = 2, 4                       # a section the program has in memo
 
 
 def read(data):
-    """({variable: its declared bytes}, [(section, name, distance, whether
-    it is code)]) of a 32-bit ELF object's bytes: every variable it defines
-    under a name the link sees, and every place it names by one."""
+    """Read a 32-bit ELF object from bytes and return (sizes, references).
+    sizes maps externally visible variable names to their sizes in bytes.
+    Each reference gives (section, symbol name, signed byte offset, is code)."""
     if data[:7] != b"\x7fELF\x01\x01\x01":
         raise ValueError("not a 32-bit ELF object")
     shoff, = struct.unpack_from("<I", data, 32)
@@ -52,10 +51,16 @@ def read(data):
     if table is None:
         return {}, []
     symbols = list(struct.iter_unpack("<IIIBBH", data[table[4]:table[4] + table[5]]))
+
+    # Collect sizes from definitions. A reference can name a variable
+    # whose definition is in another object.
     sizes, places = {}, []
     for name, value, size, info, other, section in symbols:
         if info & 15 == 1 and info >> 4 and section and size:
             sizes[text(table[6], name)] = size
+
+    # For each relocation section, h[7] identifies the section to patch.
+    # Its bytes hold the offset to add to the symbol's address.
     for h in heads:
         if h[1] != 9 or not heads[h[7]][2] & ALLOCATED or heads[h[7]][1] == 8:
             continue
@@ -83,25 +88,27 @@ def read_file(path):
 
 
 def outside(paths, jobs=1, optimised=()):
-    """(the Places outside the variables they name, how many places name a
-    variable, the objects not read) of a link's objects. A variable no object
-    defines has no size here, and its places are not judged; nor are those the
-    code of an optimised object names (optimised: some of the paths)."""
+    """Return (distinct out-of-bounds Places, references checked, unread paths).
+    Skip references to variables of unknown size. For paths in optimised,
+    skip references from code but still check initial values."""
     paths, optimised = list(paths), set(optimised)
     if jobs > 1 and len(paths) > 100:
         with concurrent.futures.ProcessPoolExecutor(jobs) as pool:
-            read_ = list(pool.map(read_file, [str(p) for p in paths], chunksize=16))
+            results = list(pool.map(read_file, [str(p) for p in paths], chunksize=16))
     else:
-        read_ = [read_file(p) for p in paths]
+        results = [read_file(p) for p in paths]
+
+    # Find the largest definition across all objects before checking any reference.
     size, total, unread = {}, 0, []
-    for path, got in zip(paths, read_):
+    for path, got in zip(paths, results):
         if got is None:
             unread.append(path)
             continue
         for name, bytes_ in got[0].items():
             size[name] = max(size.get(name, 0), bytes_)
+
     found = set()
-    for path, got in zip(paths, read_):
+    for path, got in zip(paths, results):
         for section, name, at, code in (got[1] if got else ()):
             if code and path in optimised:
                 continue

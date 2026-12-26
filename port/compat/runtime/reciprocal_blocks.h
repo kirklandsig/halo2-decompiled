@@ -17,6 +17,9 @@ __attribute__((constructor)) static void port_reciprocal_start(void)
 
 /* In the FXSAVE image the XMM registers start at byte 160. */
 enum { port_xmm_offset = 160, port_xmm_lanes = 4 };
+/* Update the destination lanes in the saved XMM registers. instruction
+   is the routine's which argument below. Cases 2 and 4 read the float
+   bits in operand. The other cases read xmm0. */
 void port_reciprocal_block(unsigned char *state, int instruction, unsigned operand)
 {
 	float *xmm0 = (float *)(state + port_xmm_offset);
@@ -47,10 +50,10 @@ void port_reciprocal_block(unsigned char *state, int instruction, unsigned opera
 #define PORT_TEXT_(x) #x
 #define PORT_TEXT(x) PORT_TEXT_(x)
 #define PORT_NAME(name) PORT_TEXT(__USER_LABEL_PREFIX__) #name
-/* INSTRUCTION is the processor's own; FROM is 4 where the argument was pushed
-   (it lies at 4(%esp) when the instruction runs, and at 40(%ebp) under the
-   saved flags and registers), else 0. The C function runs with an emptied
-   float unit and a stack on a multiple of 16; fxrstor puts back everything. */
+/* The direct path runs instruction. The table path calls C with an empty
+   x87 stack and a 16-byte aligned stack, then restores the edited state.
+   from is the number of argument bytes to pop on return. A pushed operand
+   lies at 4(%esp) on entry and 40(%ebp) after pushfl and pushal. */
 #define PORT_RECIPROCAL_ROUTINE(name, instruction, which, from) \
 	__asm__( \
 		".text\n" \

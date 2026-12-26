@@ -6,7 +6,7 @@
 #include "damage_kinds.h"
 
 s_network_configuration g_network_configuration; /* an event's time to live is read from it */
-static int port_given;
+static int port_given; /* The damage byte captured by simulation_event_send_excluding_player. */
 
 bool simulation_unit_is_local_on_client(long, long)
 {
@@ -21,7 +21,7 @@ static void port_test(void)
 {
 	static s_unit_melee_hit hit;
 
-	hit.object_index = NONE;
+	hit.object_index = NONE; /* A surface hit skips the lookup of a replicated target object. */
 	for (int kind = 0; kind < 256; kind++)
 	{
 		*(byte *)&hit.damage_reporting_type = (byte)kind;

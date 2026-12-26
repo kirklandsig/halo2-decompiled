@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""port/compat/campaign_players_test.py: what the game's source does with three and four players in a campaign, by the
-setting HALO2_PORT_CAMPAIGN_PLAYERS (include/campaign_players.h), and that without it nothing changes.
+"""Test campaign play with limits of two, three and four players. The tests supply the value that
+port_campaign_players() normally reads from HALO2_PORT_CAMPAIGN_PLAYERS (include/campaign_players.h).
 
-The game's own session, spawn, relocation and script functions run on a made-up game (campaign_players/game.h). Each
-other file of that folder is a test, a program of its own, and says at its head what it is about.
+Each .cpp file in campaign_players except game.cpp is a separate test. It links the game's own functions
+with the players, units and script calls supplied by game.cpp.
 
     python3 port/compat/campaign_players_test.py                    # all of them
     python3 port/compat/campaign_players_test.py flight options     # these alone
@@ -24,7 +24,7 @@ SOURCES = ("src/campaign_players.cpp", "src/session_options.cpp", "src/player_re
            "src/object_list_creation.cpp", "src/object_list_storage.cpp", "src/script_object_list.cpp",
            "src/object_memory_and_update.cpp", "src/ai.cpp", "src/ai_vehicle_events.cpp",
            "src/ai_player_vehicle_events.cpp")
-# the made-up game's functions come first on the line, so they stand in for the game's own
+# Link the test first, then game.cpp, then the game sources. The first definition of each function wins.
 LINK = game_tests.LINK + ["-Wl,--allow-multiple-definition"]
 
 

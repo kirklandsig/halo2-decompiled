@@ -13,10 +13,10 @@ seconds reached, the gamepad's steps, the files the game opened, and where the r
     python3 port/play/run.py --script system-link-join --online-loopback 47400,47300 --name join
     python3 port/play/run.py --clean                                # everything made from the data deleted
 
-Everything it writes goes under build/. The data folder is only read; the drives that the game writes go to a scratch
-folder, build/play/NAME/root, which is emptied after the run. The report names no map file: each is called map A, map
-B and so on, by a key that stays in build/play/map-letters.tsv. Its parts are in harness/, by subject. Python 3,
-standard library only."""
+By default, output goes under build/. The data folder is read only. The run's scratch drives live under
+build/play/NAME/root, which is removed after the run. Reports call the player's maps map A, map B and so on.
+The shared key is build/play/map-letters.tsv. The parts of run.py are in harness/, by subject.
+Python 3, standard library only."""
 import importlib.util
 import json
 import os
@@ -44,7 +44,7 @@ from harness.pictures import bmp_pixels, frame_note_number  # noqa: E402, F401
 from harness.report import file_result, game_path  # noqa: E402, F401
 from harness.script_copy import MENU_SCRIPTS, drive_cut, menu_cut  # noqa: E402, F401
 
-DRIVE = os.path.join(HERE, "drive.py")      # (port/longrun/campaign.py puts another file and its loading here)
+DRIVE = os.path.join(HERE, "drive.py")      # port/longrun/campaign.py overrides both DRIVE and drive_module
 DRIVE_SAMPLE = 0.12         # seconds between a driven run's samples: its look pushes are aimed from one to the next
 FOLLOW = "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"
 # link.py's files that a run's folder gets a copy of
@@ -93,7 +93,7 @@ class Plan:
         args = self.args
         with open(self.script) as f:
             kept = text = f.read()
-        # (only for a script kept here: port/menus hands its own ones over, and writes into some as the run goes)
+        # Add film taps only to scripts in port/play/scripts. port/menus can append to its own scripts during a run.
         self.film = os.path.dirname(self.script) == os.path.abspath(SCRIPTS) and script_copy.film_files(args.data)
         try:
             if args.difficulty:
@@ -228,13 +228,12 @@ def ready_folder(plan, settings):
 
 
 def play(plan, settings, env):
-    """The run itself: (link.py's status, None where run.py was stopped from outside, the frames that were kept, when it
-    was started)."""
+    """Run link.py and return (exit status, kept frames, launch time). The status is None on interruption."""
     args, launched = plan.args, time.time()
     keeper = FrameKeeper(os.path.join(plan.link_run, "frame.bmp"), plan.file("frames"), args.frames, args.every,
                          args.at, args.png)
     with open(plan.file("link.out"), "w") as log:
-        status, long = launch.watch(plan.command(), env, log, args.seconds, plan.link_run, keeper)
+        status, elapsed = launch.watch(plan.command(), env, log, args.seconds, plan.link_run, keeper)
     if args.keep_saves:
         print("run.py: %d saved game files kept as %s" % (
             copy_saves(plan.root, folders.saves_folder(args, args.keep_saves)), args.keep_saves))
@@ -243,13 +242,13 @@ def play(plan, settings, env):
         for name in ("frame.bmp", "frame.bmp.txt"):
             folders.remove(os.path.join(plan.link_run, name))
         print("run.py: stopped from outside after %.0f s of the run; the run is stopped and its scratch root deleted "
-              "(no report: link.py writes its files only at the end of a run)" % long)
+              "(no report: link.py writes its files only at the end of a run)" % elapsed)
     return status, keeper.kept, launched
 
 
 def keep_files(plan, launched):
-    """link.py's files copied to the run's folder; none of an earlier run's. The player's executable is taken out of
-    them, of link.py's own words, and of the long streams, which are not copied."""
+    """Copy only files from this run and remove stale copies. Hide the player's executable in the logs,
+    including link.out and the long streams. Leave the long streams in link.py's folder."""
     here = [name for name in KEPT_FILES + LONG_STREAMS if os.path.exists(os.path.join(plan.tag_dir, name)) and
             os.path.getmtime(os.path.join(plan.tag_dir, name)) >= launched]
     for name in here:
@@ -307,7 +306,8 @@ def counted(number, second, path, why):
 
 
 def last_settings(plan):
-    """The settings and the script's steps of the run that --report-only writes of again, not today's."""
+    """For --report-only, read the saved settings and prefer the script copy used in the run.
+    Fall back to the current plan if the settings file cannot be read."""
     try:
         with open(plan.file("settings.json")) as f:
             settings = json.load(f)
@@ -318,11 +318,13 @@ def last_settings(plan):
 
 
 def write_report(plan, settings, steps, frames, launched=0.0):
-    """The report from link.py's and the driver's files, printed and kept: the harness's answer."""
+    """Write report.json and report.txt and print the text. Return 1 for a port bind failure, otherwise 0."""
     args = plan.args
     folder = plan.run_dir if os.path.exists(plan.file("run.txt")) else plan.tag_dir
     summary = outcome.summarise(folder, MapLetters(os.path.join(args.out, "map-letters.tsv")), steps)
     failed = outcome.bind_failure([plan.run_dir, plan.tag_dir] if launched else [folder], launched)
+
+    # By default, measure frame time and graphics work starting ten seconds after the last timed gamepad step.
     since = args.profile_from if args.profile_from is not None else 10.0 + max(
         (p["run second"] for p in summary["gamepad"] if p.get("run second") is not None), default=0.0)
     notes = [(f["second"], os.path.join(ROOT, f["file"]) + ".txt") for f in frames]

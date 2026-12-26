@@ -1,5 +1,5 @@
-/* port/compat/console_code/call.h: one call of a function, with its arguments in whatever registers the console's linker
-   chose, that may fault or go round for ever. */
+/* Call a console or port function with arguments in chosen registers and stack slots.
+   Recover if the call faults or runs past two timer ticks. */
 
 enum { ARGUMENTS = 12 };
 enum { EAX, ECX, EDX, EBX, ESI, EDI, REGISTERS };
@@ -11,11 +11,13 @@ struct call
 	float vectors[4];
 	int count;
 	unsigned stack[ARGUMENTS];
-	unsigned whole; /* what came back in eax, in xmm0 and on the float unit */
-	float vector;
-	double unit;
+	unsigned whole; /* result in eax */
+	float vector;   /* result in xmm0 */
+	double unit;    /* result on the x87 stack */
 };
 
+/* The byte offsets below follow struct call. Push the stack arguments in reverse order,
+   load the registers, then save all three possible results. */
 void __attribute__((naked, cdecl)) make_call(struct call *call)
 {
 	__asm__("push %ebp\n mov %esp, %ebp\n push %ebx\n push %esi\n push %edi\n"
@@ -23,7 +25,8 @@ void __attribute__((naked, cdecl)) make_call(struct call *call)
 		"1: test %ecx, %ecx\n jz 2f\n pushl 44(%eax,%ecx,4)\n dec %ecx\n jmp 1b\n"
 		"2: pushl (%eax)\n"
 		"movss 28(%eax), %xmm0\n movss 32(%eax), %xmm1\n movss 36(%eax), %xmm2\n movss 40(%eax), %xmm3\n"
-		"mov 8(%eax), %ecx\n mov 12(%eax), %edx\n mov 16(%eax), %ebx\n mov 20(%eax), %esi\n mov 24(%eax), %edi\n mov 4(%eax), %eax\n"
+		"mov 8(%eax), %ecx\n mov 12(%eax), %edx\n mov 16(%eax), %ebx\n"
+		" mov 20(%eax), %esi\n mov 24(%eax), %edi\n mov 4(%eax), %eax\n"
 		"push %ebp\n mov 4(%esp), %ebp\n mov %ebp, called\n pop %ebp\n add $4, %esp\n call *called\n"
 		"mov 8(%ebp), %ecx\n mov %eax, 96(%ecx)\n movss %xmm0, 100(%ecx)\n fstpl 104(%ecx)\n fninit\n fldcw control\n"
 		"lea -12(%ebp), %esp\n pop %edi\n pop %esi\n pop %ebx\n pop %ebp\n ret\n"
@@ -33,8 +36,8 @@ void __attribute__((naked, cdecl)) make_call(struct call *call)
 static sigjmp_buf out_of_the_call;
 static volatile sig_atomic_t call_state;
 enum { IDLE, IN_CALL, ONE_TICK };
-enum { WRITTEN_OVER = 3 };         /* the exit status of a test that an earlier call has written over */
-static volatile unsigned fault_at; /* the address that the last call could not read or write; GOES_ROUND: it did not end */
+enum { WRITTEN_OVER = 3 };         /* exit status for a fault outside a call */
+static volatile unsigned fault_at; /* address reported by the signal handler, or GOES_ROUND on timeout */
 enum { GOES_ROUND = 0xffffffffu };
 
 static void faulted(int number, siginfo_t *about, void *state)
@@ -46,7 +49,7 @@ static void faulted(int number, siginfo_t *about, void *state)
 	siglongjmp(out_of_the_call, number);
 }
 
-/* comes every hundredth of a second of the process's own time: a call that is there for the second time will not end */
+/* The timer ticks every 10 ms of user CPU time. Stop a call still running at its second tick. */
 static void looked_at_the_clock(int number)
 {
 	if (call_state == ONE_TICK)
@@ -73,7 +76,7 @@ static int calls(struct call *call)
 	return 1;
 }
 
-/* 0 when the system refuses it */
+/* Install the fault and timer handlers on a separate stack. Return 0 if setup fails. */
 static int catch_faults(void)
 {
 	static char room[65536];

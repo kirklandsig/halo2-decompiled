@@ -1,4 +1,4 @@
-"""A player who holds what the game shows against what an earlier start on the same drives left, and tells its run of every fault."""
+"""Check that the player's profile, settings and campaign survive a restart on the same drives."""
 
 import struct
 
@@ -18,9 +18,9 @@ class Kept:
     def __init__(self):
         self.player = self.second = False       # whether the first player's profile is made, and a second one's
         self.settings = ()                      # the first player's settings, as words_of writes them: any of these is right
-        self.place = None                       # (map, tick) that the campaign must go on at
-        self.scene = None                       # whether the level was left in a scene that it must go on with; "seen" once it did
-        self.before, self.newer = {}, None      # the saves' files before the program was ended, and the (map, tick) it was saving
+        self.place = None                       # expected resume point (map key, tick)
+        self.scene = None                       # True if the scene must resume, "seen" once it has
+        self.before, self.newer = {}, None      # file checksums before interruption and the pending resume point
 
 
 class Careful(Player):
@@ -43,7 +43,7 @@ class Careful(Player):
         self.note("FAULT " + what)
 
     def close_the_window(self):
-        """The window closed. The program is gone long before the wait behind it is over."""
+        """Request a window close and give the program up to 90 seconds to exit."""
         self.run.close()
         yield from self.wait(90)
 
@@ -66,8 +66,9 @@ class Careful(Player):
         self.known.add(1)
 
     def new_look_speed(self):
-        """The look speed a row on, taken, back on the profile's page: not saved until that is left. Gives the settings with it, as
-        words_of writes them (the slot shows them only once they are saved)."""
+        """Move look speed by one row and return to the controller page.
+        The slot still shows the saved settings, so calculate the new settings in words_of format.
+        Return None if the old speed is unreadable."""
         look, *rest = (self.words_of(self.game.slots[0]) or "").split("/")
         yield from self.choose(2, screens.LOOK_SPEED)
         down = (self.focus() or 0) < 5
@@ -82,6 +83,7 @@ class Careful(Player):
         yield from self.main_row(0, screens.CAMPAIGN_MENU)
         if kept.place:
             where, tick = kept.place
+            # Kept stores a map key across runs. Progress compares the letters assigned in this run.
             self.progress.out = self.game.letters.setdefault(where, chr(65 + len(self.game.letters))), tick, True
             yield from self.row(0)
         else:
@@ -100,14 +102,14 @@ class Careful(Player):
         self.tap("a-button")
 
     def in_level(self):
-        """Until the level is there."""
+        """Wait for a campaign tick and allow four more seconds for the level to start. A scene may still be playing."""
         if not (yield from self.until(lambda: self.game.state == CAMPAIGN and self.game.tick, 420)):
             raise GaveUp("the campaign did not start")
         yield from self.wait(4)
 
     def played(self, seconds=600):
-        """Until the level itself is played: scenes skipped as a player does, and the next level read. (A film that was left goes on
-        with its end: the game's time then stands until the level behind it is there.)"""
+        """Skip scenes with A and wait for more than 40 ticks of play.
+        A resumed scene can end before the next level loads. The clock stalls during that gap."""
         end, began = self.now + seconds, None
         while self.now < end and self.game.state == CAMPAIGN:
             tick = self.game.tick or 0

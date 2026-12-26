@@ -1,63 +1,43 @@
-/* port/graphics/levels_test.cpp: the shapes of a level made before its first frame, and the
-   pipelines given back (graphics_level.c, graphics_vulkan.c). test.py runs it on both paths
-   and with each part turned off.
+/* port/graphics/levels_test.cpp: test which Vulkan pipelines the backend
+   builds before a level's first frame, keeps for later or releases.
 
-   The program stands for the game: it has the game's pointers to its
-   loaded tags (graphics_level.c names them weakly, so the ones here take
-   their place), sets them to null while a level "loads", and lays a
-   level's materials in the device's memory as the game's own tables lie
-   there. Every level has materials of its own; a frame draws them with the
-   states the game's drawing would set for them, and with a small stand-in
-   for the bitmaps with levels at first, as the game has while it reads
-   them from the disk.
+   levels_test.h supplies the game's tag pointers and builds a different set
+   of materials for each level. While a level loads, the pointers are null.
+   While its bitmaps load, a small bitmap stands in for each mipmapped one.
+   An open pipeline can draw either version while the backend builds a
+   pipeline specific to the draw (vulkan/pipelines.h).
 
-     levels  so many levels, one after another, each drawn for some frames,
-             and the first one again at the end. For each a line "level" with
-             what was made and found, one "hash" of the picture and one
-             "memory" with the program's own in megabytes. With "whole"
-             after the number no material is drawn with a small bitmap
-     quiet   a level drawn, and then presents alone until every pipeline has
-             gone
-     few     a level come and nothing drawn, with room for fewer pipelines
-             than were made for it: which ones go
-     late    a level whose shapes come long after its draws asked for them,
-             each just before the pipelines not used for long are given back
-             (the stand-in loader makes the pipelines slow, or
-             refuses some, in this part and the five after it)
-     left    so many levels, each left as soon as it has come
-     refused a level some of whose pipelines the host device refuses, and the
-             same level come again
-     place   the same, and then every pipeline given back and another level
-             drawn, whose shaders take the places of the first one's
-     ends    a device lost for good while a level's shapes are being made
-     stood   the host device refuses the draws' own pipelines and has made
-             the open ones: how many of a frame's draws it draws
-     asked   a level whose draws ask for more shapes than the list has places
-             for, those of the first bitmaps before those of the whole ones
-     part    a level's first so many materials drawn (what an earlier run
-             leaves on the list), or all of them: the pipelines that the
-             first frame's draws had to make
-     back    a level's first so many materials drawn, another level that
-             draws its last three, every pipeline gone, and the first level
-             once more, of the kind its word says (0 the campaign's, 1 a
-             shared one, 2 the menus): what is put on its list, and the
-             pipelines its draws make, of the same materials, of the last
-             three and of the rest
-     menus   the menus, so many levels one after another, and then the menus
-             and one new level by turns, of the menus their first so many
-             materials drawn: how many shapes the menus' list has each time
-     kept    a level's first so many materials drawn, another level for so
-             many frames, and the first once more: how many pipelines there
-             are when all but so many (the room there is for them) were given
-             back, and those that the draws of the same materials make then
-     away    the program ends on one thread, as when a window is closed,
-             while another draws and pipelines are being made
-     trails  a level with a trail of every kind (what a rocket or a spark
-             leaves behind it, which no material names), each drawn as the
-             game draws it: the shapes made at the draws, and a line "hash"
-     damage  a level's tables with one word after another changed: the walk
-             through them ends every time, with the device's states as they
-             were */
+   The first argument selects a test. shape_tests.py and watch_tests.py
+   set the limits and check the counts and picture hashes.
+
+     levels  Draw successive levels, then revisit the first. Report shapes,
+             pipelines, memory in MB and picture hashes for each visit.
+             "whole" after the level count skips the small bitmaps.
+     quiet   Present without drawing until at most one used pipeline remains.
+     few     Load a level without drawing. Check which pipelines go first.
+     late    Keep drawing while slow pipeline builds finish just before
+             the backend checks for unused pipelines.
+     left    Leave each level immediately. Count builds that finish anyway.
+     refused Retry the same level after the driver refuses some pipelines.
+     place   After a refusal, let another level reuse the shader slots.
+     ends    Lose the device permanently during pipeline builds.
+     stood   Count draws that use open pipelines when the driver refuses
+             their own pipelines.
+     asked   Request more shapes than fit on the list, first with small
+             bitmaps and then with full ones.
+     part    Draw the first N materials or all of them. Count pipelines
+             built during the first frame and leave a list for the next run.
+     back    Revisit a level after drawing some of its materials elsewhere.
+             Compare the lists and count builds for each group of materials.
+             The level kind is 0 for campaign, 1 for shared or 2 for menus.
+     menus   Revisit the menus between levels and track the size of their list.
+     kept    Revisit a level with limited room for pipelines. Count how many
+             remain and how many the same draws have to rebuild.
+     away    Exit on another thread while drawing and building pipelines.
+     trails  Draw trails with small and full bitmaps. Report both picture
+             hashes and how many pipelines the draws need to build.
+     damage  Change one to three words per trial. Check that the table walk
+             ends and preserves the device's render and texture states. */
 #include "levels_test.h"
 
 extern "C" int __cdecl pthread_create(unsigned long *thread, const void *kind, void *(__cdecl *main)(void *), void *word);
@@ -75,7 +55,8 @@ static long memory_pages(void)
 	return own;
 }
 
-/* (from: the first level's number, for a start whose list has it at its end) */
+/* Start at level from. This lets the caller pick a level whose shapes
+   lie beyond the part of the saved list that fits at startup. */
 static void levels_part(int levels, int whole, int from)
 {
 	enum { LOADING = 40, FRAMES = 40, SMALL = 12 };
@@ -85,7 +66,7 @@ static void levels_part(int levels, int whole, int from)
 	{
 		int const level = from + (n == levels ? 0 : n);
 		level_counts counts;
-		unsigned long pipelines[5], at_once;
+		unsigned long pipelines[5], standing_before_wait;
 		DWORD hashes[2];
 		/* the level before goes, and this one loads */
 		level_there(0);
@@ -102,9 +83,8 @@ static void levels_part(int levels, int whole, int from)
 		}
 		DWORD const tags = build(level);
 		level_there(tags);
-		/* the first frames with the small pictures, the later ones with the
-		   whole: the first frame of each is drawn as the pipelines made
-		   ahead have it */
+		/* Save a picture hash at the start and when the full bitmaps arrive.
+		   With whole set, both pictures use the full bitmaps. */
 		for (int i = 0; i < FRAMES; i++)
 		{
 			if (i == 0 || i == SMALL)
@@ -117,13 +97,11 @@ static void levels_part(int levels, int whole, int from)
 			}
 		}
 		port_vulkan_level_counts(&counts);
-		at_once = counts.standing;
-		/* frames until each shape has a pipeline of its own (some 50), and
-		   both pictures again. Each frame is read back before the next, so
-		   that the host device has finished it: a driver that draws on the
-		   processor holds one lock while it draws or makes a pipeline, and
-		   frames given one behind the other would leave that lock to the
-		   thread that makes the pipelines by chance alone */
+		standing_before_wait = counts.standing;
+
+		/* Keep drawing while open pipelines stand in for the draws' own.
+		   The software driver uses one lock for drawing and building pipelines.
+		   Reading each frame back gives the build thread a chance to take it. */
 		for (int i = 0; i < 2000 && counts.standing; i++)
 		{
 			frame(level, i & 1 && !whole);
@@ -136,8 +114,9 @@ static void levels_part(int levels, int whole, int from)
 			first = hashes[0] ^ hashes[1];
 		port_vulkan_level_counts(&counts);
 		port_vulkan_pipeline_counts(pipelines);
-		printf("level %d %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu\n", n, counts.levels, counts.shapes, counts.had, counts.told,
-			counts.made, counts.in_time, counts.taken, counts.own, counts.waited / 1000, counts.stood, counts.standing, at_once);
+		printf("level %d %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu %lu\n",
+			n, counts.levels, counts.shapes, counts.had, counts.told, counts.made, counts.in_time,
+			counts.taken, counts.own, counts.waited / 1000, counts.stood, counts.standing, standing_before_wait);
 		printf("kept %d %lu %lu %lu %lu %lu\n", n, pipelines[0], pipelines[1], pipelines[2], pipelines[3], pipelines[4]);
 		printf("memory %d %ld\n", n, memory_pages() / 256);
 		printf("hash %d %08lx %08lx\n", n, hashes[0], hashes[1]);
@@ -149,9 +128,8 @@ static void levels_part(int levels, int whole, int from)
 
 /* ---- quiet ---- */
 
-/* presents with nothing drawn between them, long enough for every pipeline
-   to go, the one the last draw was sent with too: the state kept as sent
-   must not name it afterwards */
+/* Present without drawing until at most one used pipeline remains.
+   The cached draw state must never refer to a released pipeline. */
 static void quiet_part(void)
 {
 	enum { QUIET = 80 };
@@ -166,9 +144,8 @@ static void quiet_part(void)
 	for (int i = 0; i < 4; i++)
 		stale += frame(0, 0) != hash;
 	TEST_CHECK("quiet", "a level's frame is the same each time", stale == 0);
-	/* (a frame nobody reads: a read of the picture makes the backend forget
-	   what it sent. Twice: one pipeline stays, and what it is the second
-	   time is not the one drawn with last) */
+	/* Skip readback because it clears the cached draw state. Repeat so
+	   the one pipeline that survives can differ from the last one used. */
 	for (int turn = 0; turn < 2; turn++)
 	{
 		clear_all(0xff203040);
@@ -413,7 +390,8 @@ static void part_part(int many)
 	}
 }
 
-/* a frame with the materials from one to another */
+/* Draw level 0's materials from first up to but excluding end, even when
+   another level is loaded. This lets two levels use the same shapes. */
 static void some_draw(int first, int end)
 {
 	clear_all(0xff203040);
@@ -574,10 +552,9 @@ static void damage_part(int tries)
 	told = 0;
 	port_level_passes(count_pass, NULL);
 	sound = told;
-	/* as many as the materials have ways: seventeen of one, four of the
-	   stages' parts with two, and each of those with the stipple too (as an
-	   object fades); three with the stencil on, off, and on with the
-	   stipple */
+	/* 17 materials have one program and 4 have two. Count each program
+	   with and without stipple. The other 3 materials each have three
+	   variants: stencil on, stencil off, and stencil on with stipple. */
 	TEST_CHECK("damage", "every way of every material is told of", sound == (17 + 4 * 2) * 2 + 3 * 3);
 	TEST_CHECK("damage", "the passes come in the order of how likely a draw is", told_early == 0 && told_far);
 	memcpy(render, D3D__RenderState, sizeof(render));

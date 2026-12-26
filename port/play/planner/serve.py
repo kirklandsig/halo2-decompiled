@@ -12,6 +12,7 @@ from planner.floors import Floors  # noqa: E402
 
 
 def serve(floors):
+    """Answer one JSON request per line. Echo its id so the driver can match the reply to the request."""
     for line in sys.stdin:
         q = json.loads(line)
         try:
@@ -23,8 +24,7 @@ def serve(floors):
 
 
 def end_with_parent(parent, kept, every=1.0):
-    """Ends this process, and clears its unfinished file away, once the one that began it is gone: an
-    interrupted run closes nothing."""
+    """If the parent exits during --lay, remove this process's unfinished grid file and exit."""
     while os.getppid() == parent:
         time.sleep(every)
     for name in os.listdir(kept) if os.path.isdir(kept) else ():

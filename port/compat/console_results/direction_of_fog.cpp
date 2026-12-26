@@ -4,6 +4,9 @@
 #include "check.h"
 #include "directions.h"
 
-static void port_direct(vector3f *out, real const *given) { fog_direction_from_angles(out, (s_fog_angles const *)given); }
+static void port_direct(vector3f *out, real const *given)
+{
+	fog_direction_from_angles(out, (s_fog_angles const *)given);
+}
 
 static void port_test(void) { port_check_directions(port_direct); }

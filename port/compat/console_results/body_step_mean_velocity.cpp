@@ -1,5 +1,4 @@
-// Check the angle swept by a body moving at its mean velocity. Start with the identity rotation and advance the
-// solver by one tick.
+// Check the sweep distance after one tick at the solver's mean velocity. Start with the identity rotation.
 
 #include "../../../src/havok_mean_velocity_integration.cpp"
 #include "check.h"

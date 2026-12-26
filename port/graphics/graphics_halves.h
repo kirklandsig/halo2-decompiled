@@ -1,18 +1,14 @@
-/* port/graphics/graphics_halves.h: the steps of eight lanes in two registers
-   of four, for graphics_lanes.h.
+/* port/graphics/graphics_halves.h: implement the software renderer's
+   eight-lane operations with two four-lane registers.
 
-   The part of the software drawing that works on eight pixels is written in
-   the steps of a processor with AVX2. A processor that has SSE4.1 alone (most
-   made before 2013, and many cheap ones since) takes the steps here in their
-   place, each of which does the same to two registers. Every one gives the
-   bits the wide step gives, for what the drawing asks of it. What is decided
-   once for eight pixels stays decided once, and that is most of the gain over
-   four pixels at a time.
+   graphics_lanes.h selects these operations for SSE4.1 and for 64-bit ARM
+   through graphics_neon.h. Processing eight pixels together lets them share
+   decisions even when the arithmetic runs four pixels at a time.
 
-   port_halves_fmadd_ps rounds twice where the wide step rounds once: it is
-   asked for products that a float holds whole alone (a power of two times a
-   whole number, or a byte times two bits), so there is one rounding here
-   too. */
+   Only the operand combinations used by the renderer need to match AVX2.
+   For example, port_halves_fmadd_ps multiplies and adds separately.
+   Its callers choose products that fit exactly in a float, so only the
+   addition rounds, just as in the fused operation. */
 
 #ifndef PORT_GRAPHICS_HALVES_H
 #define PORT_GRAPHICS_HALVES_H
@@ -21,7 +17,10 @@ PORT_BUILT_FOR("sse4.1")
 #define PORT_HALVES static inline __attribute__((always_inline))
 PORT_HALVES __m128 port_halves_low(__m256 v) { return __builtin_shufflevector(v, v, 0, 1, 2, 3); }
 PORT_HALVES __m128 port_halves_high(__m256 v) { return __builtin_shufflevector(v, v, 4, 5, 6, 7); }
-PORT_HALVES __m256 port_halves_both(__m128 a, __m128 b) { return __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7); }
+PORT_HALVES __m256 port_halves_both(__m128 a, __m128 b)
+{
+	return __builtin_shufflevector(a, b, 0, 1, 2, 3, 4, 5, 6, 7);
+}
 PORT_HALVES __m128i port_halves_lowi(__m256i v) { return __builtin_shufflevector(v, v, 0, 1); }
 PORT_HALVES __m128i port_halves_highi(__m256i v) { return __builtin_shufflevector(v, v, 2, 3); }
 PORT_HALVES __m256i port_halves_bothi(__m128i a, __m128i b) { return __builtin_shufflevector(a, b, 0, 1, 2, 3); }
@@ -30,8 +29,10 @@ PORT_HALVES __m256i port_halves_bothi(__m128i a, __m128i b) { return __builtin_s
 	PORT_HALVES type port_halves_##name(from v) { return both(_mm_##name(low(v)), _mm_##name(high(v))); }
 #define PORT_HALVES_TWO(name, step, type, both, low, high) \
 	PORT_HALVES type port_halves_##name(type a, type b) { return both(step(low(a), low(b)), step(high(a), high(b))); }
-#define PORT_HALVES_WHOLE(name, step) PORT_HALVES_TWO(name, step, __m256i, port_halves_bothi, port_halves_lowi, port_halves_highi)
-#define PORT_HALVES_FLOAT(name, step) PORT_HALVES_TWO(name, step, __m256, port_halves_both, port_halves_low, port_halves_high)
+#define PORT_HALVES_WHOLE(name, step) \
+	PORT_HALVES_TWO(name, step, __m256i, port_halves_bothi, port_halves_lowi, port_halves_highi)
+#define PORT_HALVES_FLOAT(name, step) \
+	PORT_HALVES_TWO(name, step, __m256, port_halves_both, port_halves_low, port_halves_high)
 PORT_HALVES_WHOLE(and_si256, _mm_and_si128)
 PORT_HALVES_WHOLE(andnot_si256, _mm_andnot_si128)
 PORT_HALVES_WHOLE(or_si256, _mm_or_si128)
@@ -63,15 +64,24 @@ PORT_HALVES_ONE(sqrt_ps, __m256, __m256, port_halves_both, port_halves_low, port
 #undef PORT_HALVES_FLOAT
 PORT_HALVES __m256 port_halves_set1_ps(float x) { return port_halves_both(_mm_set1_ps(x), _mm_set1_ps(x)); }
 PORT_HALVES __m256i port_halves_set1_epi32(int x) { return port_halves_bothi(_mm_set1_epi32(x), _mm_set1_epi32(x)); }
-PORT_HALVES __m256i port_halves_setzero_si256(void) { return port_halves_bothi(_mm_setzero_si128(), _mm_setzero_si128()); }
+PORT_HALVES __m256i port_halves_setzero_si256(void)
+{
+	return port_halves_bothi(_mm_setzero_si128(), _mm_setzero_si128());
+}
 PORT_HALVES __m256i port_halves_setr_epi32(int a, int b, int c, int d, int e, int f, int g, int h)
 {
 	return port_halves_bothi(_mm_setr_epi32(a, b, c, d), _mm_setr_epi32(e, f, g, h));
 }
 #define port_halves_setr_epi8(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, ...) \
 	port_halves_bothi(_mm_setr_epi8(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p), _mm_setr_epi8(__VA_ARGS__))
-PORT_HALVES __m256 port_halves_loadu_ps(float const *p) { return port_halves_both(_mm_loadu_ps(p), _mm_loadu_ps(p + 4)); }
-PORT_HALVES __m256 port_halves_load_ps(float const *p) { return port_halves_both(_mm_load_ps(p), _mm_load_ps(p + 4)); }
+PORT_HALVES __m256 port_halves_loadu_ps(float const *p)
+{
+	return port_halves_both(_mm_loadu_ps(p), _mm_loadu_ps(p + 4));
+}
+PORT_HALVES __m256 port_halves_load_ps(float const *p)
+{
+	return port_halves_both(_mm_load_ps(p), _mm_load_ps(p + 4));
+}
 PORT_HALVES __m256i port_halves_loadu_si256(__m256i const *p)
 {
 	__m128i const *q = (__m128i const *)(void const *)p;
@@ -136,7 +146,8 @@ PORT_HALVES __m256i port_halves_sll_epi32(__m256i v, __m128i n)
 {
 	return port_halves_bothi(_mm_sll_epi32(port_halves_lowi(v), n), _mm_sll_epi32(port_halves_highi(v), n));
 }
-/* 1 in the place each lane says (0 to 31): the power of two as a float, made whole */
+/* Make a mask with bit n set in each lane (0 <= n <= 31).
+   Adding n to the exponent of 1.0f gives 2^n before conversion to an integer. */
 PORT_HALVES __m128i port_halves_bit(__m128i n)
 {
 	return _mm_cvttps_epi32(_mm_castsi128_ps(_mm_add_epi32(_mm_slli_epi32(n, 23), _mm_set1_epi32(0x3f800000))));
@@ -162,18 +173,24 @@ PORT_HALVES __m256 port_halves_fmadd_ps(__m256 a, __m256 b, __m256 c)
 	return port_halves_both(_mm_add_ps(_mm_mul_ps(port_halves_low(a), port_halves_low(b)), port_halves_low(c)),
 		_mm_add_ps(_mm_mul_ps(port_halves_high(a), port_halves_high(b)), port_halves_high(c)));
 }
-/* down, the one way asked for */
-#define port_halves_round_ps(v, way) port_halves_both(_mm_floor_ps(port_halves_low(v)), _mm_floor_ps(port_halves_high(v)))
-#define port_halves_shuffle_ps(a, b, order) port_halves_both(_mm_shuffle_ps(port_halves_low(a), port_halves_low(b), order), \
-	_mm_shuffle_ps(port_halves_high(a), port_halves_high(b), order))
-/* each lane one of eight words, by its number's low three bits: a word's
-   four bytes picked from the half that has them, 0 from the other */
+/* The only caller passes 1 for way, rounding down. */
+#define port_halves_round_ps(v, way) \
+	port_halves_both(_mm_floor_ps(port_halves_low(v)), _mm_floor_ps(port_halves_high(v)))
+#define port_halves_shuffle_ps(a, b, order) \
+	port_halves_both(_mm_shuffle_ps(port_halves_low(a), port_halves_low(b), order), \
+		_mm_shuffle_ps(port_halves_high(a), port_halves_high(b), order))
+
+/* Each lane selects one of eight words with its low three bits.
+   Expand each word index into four consecutive byte indices, 0 to 31. */
 PORT_HALVES __m128i port_halves_picks(__m128i at)
 {
 	at = _mm_shuffle_epi8(_mm_slli_epi32(_mm_and_si128(at, _mm_set1_epi32(7)), 2),
 		_mm_setr_epi8(0, 0, 0, 0, 4, 4, 4, 4, 8, 8, 8, 8, 12, 12, 12, 12));
 	return _mm_add_epi8(at, _mm_set1_epi32(0x03020100));
 }
+/* Each shuffle reads one half. Adding 0x70 sets the high bit for indices
+   16 to 31. Subtracting 0x10 sets it for indices 0 to 15. A shuffle gives
+   zero for those bytes, so only the selected half contributes to the OR. */
 PORT_HALVES __m128i port_halves_pick(__m256i v, __m128i picks)
 {
 	return _mm_or_si128(_mm_shuffle_epi8(port_halves_lowi(v), _mm_add_epi8(picks, _mm_set1_epi8(0x70))),
@@ -193,7 +210,8 @@ PORT_HALVES __m256i port_halves_cvtepu8_epi32(__m128i v)
 #define port_halves_set1_pd(x) ((__m256d){ (x), (x), (x), (x) })
 PORT_HALVES __m128 port_halves_cvtpd_ps(__m256d v)
 {
-	return _mm_movelh_ps(_mm_cvtpd_ps(__builtin_shufflevector(v, v, 0, 1)), _mm_cvtpd_ps(__builtin_shufflevector(v, v, 2, 3)));
+	return _mm_movelh_ps(_mm_cvtpd_ps(__builtin_shufflevector(v, v, 0, 1)),
+		_mm_cvtpd_ps(__builtin_shufflevector(v, v, 2, 3)));
 }
 #undef PORT_HALVES
 PORT_BUILT_END

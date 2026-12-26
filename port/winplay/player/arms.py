@@ -1,8 +1,7 @@
-"""port/winplay/player/arms.py: the weapons the player's unit holds: what is left in each, which is in hand, whether it is
-too hot to fire, and the pushes that load one or change to the other.
+"""Track the player's weapons, ammunition and heat, and issue reload and weapon-switch commands.
 
-A weapon that has had rounds and has none is empty. One that never had any is taken for empty once enough bursts of it told
-on nobody."""
+Charge counts as loaded rounds. A weapon previously seen with rounds is empty when they run out.
+For a weapon never seen with rounds, infer that it is empty after ARMS_DRY ineffective bursts."""
 
 import struct
 
@@ -13,15 +12,15 @@ from winplay.player.weapons import definition_field, weapon_charge, weapon_kind,
 UNIT_WEAPON_SLOT, UNIT_WEAPONS = 0x212, 0x218   # a unit's slot in hand (two chars), and its four weapons' handles
 UNIT_GRENADES = 0x23e           # the grenades of each kind it holds (two chars)
 WEAPON_ROUNDS = 0x22a           # two shorts of a weapon: the rounds to spare, the rounds loaded
-# A weapon with a charge heats as it fires, and at its definition's most the game shuts it for some seconds. So the trigger is
-# let go at STOP of the most and held again at GO
+# Release the trigger at HEAT_STOP of maximum heat or when the game shuts the weapon down.
+# Resume at HEAT_GO or below once the shutdown flag clears.
 WEAPON_HEAT, WEAPON_STATE, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
 HEAT_STOP, HEAT_GO = 0.6, 0.25
-MUTE_AFTER, MUTE_READS = 4.0, 20    # the trigger held for so many seconds and reads with the charge the same: a blade, say
-ARMS_DRY = 10                   # bursts in a row that told on nobody: a weapon that never had rounds is empty
+MUTE_AFTER, MUTE_READS = 4.0, 20    # minimum elapsed seconds and firing reads with unchanged charge
+ARMS_DRY = 10                   # ineffective bursts before treating a weapon never seen with rounds as empty
 ARMS_ROWS = 200                 # the reads of the weapons that the report keeps
-# Between fights a weapon with less than PART of the most it was read loaded with is loaded: so many tries of so many ticks,
-# then not for a while; not so soon after a hit
+# Reload below LOAD_PART of the largest observed load. Allow LOAD_TICKS per attempt.
+# After LOADS attempts, wait LOAD_AGAIN seconds before retrying. Wait LOAD_QUIET seconds after a hit.
 LOAD_PART, LOAD_TICKS, LOADS, LOAD_AGAIN, LOAD_QUIET = 0.5, 45, 3, 60.0, 2.0
 
 
@@ -41,8 +40,8 @@ class Arms:
         self.weapon_at = {}                         # a weapon's index: its address
         self.heat_most, self.cools = {}, set()      # the most heat of each; those that cool now
         self.mute, self.tried = set(), None         # the kinds that fire nothing; the one in hand whose charge is watched
-        self.swaps = 0                              # how often the weapon in hand was changed
-        self.loaded = 0                             # how many were loaded
+        self.swaps = 0                              # weapon switches requested
+        self.loaded = 0                             # reloads confirmed by an increase in loaded rounds
         Arms.anew(self)
 
     def anew(self):
@@ -53,7 +52,8 @@ class Arms:
     # ---- what is read
 
     def read_arms(self, me, second):
-        """The weapons of the unit at ME; none where they cannot be read."""
+        """Update self.arms from the unit at address ME and record changes at run second SECOND.
+        Leave self.arms as None if the slots or handles cannot be read."""
         w, before, self.arms = self.watcher, self.arms, None
         slots, handles = w.read_at(me + UNIT_WEAPON_SLOT, 2), w.read_at(me + UNIT_WEAPONS, 16)
         if slots is None or handles is None:
@@ -97,7 +97,8 @@ class Arms:
             [x["index"] for x in before["held"]] != [x["index"] for x in self.arms["held"]]
 
     def fires_not(self, index, charge, second):
-        """Whether the weapon INDEX in hand has had the trigger held for a while with its CHARGE the same."""
+        """Has the charge stayed constant for both MUTE_AFTER seconds and MUTE_READS firing reads?
+        Restart the count when the weapon, charge or fight changes, or the weapon needs to cool."""
         t, f = self.tried, self.fight
         reads = f["note"].get("aim", [0, 0, 0])[2] if f is not None and not self.hot() else None
         if t is None or t["index"] != index or t["charge"] != charge or reads is None or t["fight"] is not f:
@@ -171,7 +172,8 @@ class Arms:
                        [("press", ["y-button", "4t"]), ("stick", ["right", "0", "0"], "+20t")], words)
 
     def give_up_least(self, view, pad, now, second, r):
-        """The weapon with the fewest rounds taken in hand, to be given up; False when it is, or it is too soon."""
+        """Request a switch to the weapon with the fewest rounds so it can be given up.
+        Return True only when a switch is requested."""
         hand, least = self.in_hand(), self.least_held()
         if hand is None or hand is least or not self.may_change(second):
             return False
@@ -180,8 +182,8 @@ class Arms:
         return True
 
     def may_load(self, second):
-        """Whether the moment is one to load in: no fight, no way back, no hit just now, no enemy near. On a way that is run
-        only at a rest, or with no round loaded at all."""
+        """Allow reloading between fights, after the last hit has had time to settle and with no nearby enemy in sight.
+        Wait for a retreat to reach its stand. On a running route, wait for a rest unless every weapon is unloaded."""
         held = self.held_arms()
         if not self.fight_on or self.vital is None or not held or self.fight is not None or not self.playing() or \
                 self.retreat is not None and self.retreat["stand"] is None or \
@@ -192,7 +194,8 @@ class Arms:
         return not any(o["distance"] <= LEVEL_FIGHT_NEAR and self.in_sight(o) for o in self.enemies())
 
     def short_arms(self, second, part):
-        """The held weapons with less than PART of their most loaded and rounds to spare, but for those let be."""
+        """Return weapons with spare rounds and less than PART of their largest observed load, skipping retry delays.
+        Count successful reloads and clear completed or expired attempts."""
         short = []
         for x in self.held_arms():
             tries = self.loads.get(x["index"])

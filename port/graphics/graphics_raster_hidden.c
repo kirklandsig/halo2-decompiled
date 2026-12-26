@@ -1,39 +1,29 @@
-/* port/graphics/graphics_raster_hidden.c: the hidden blocks of a triangle.
+/* port/graphics/graphics_raster_hidden.c: skip parts of a triangle that
+   lie entirely behind pixels already drawn.
 
-   Many of the triangles a band goes to have nothing to show there because
-   every pixel of theirs lies behind what is drawn already. Here the depth
-   is looked at in blocks of eight columns and eight rows: a block whose
-   farthest depth word lies before the nearest point the triangle's plane
-   has over it holds no pixel that passes. The box the triangle's rows are
-   walked in loses its hidden columns of blocks at the left and at the
-   right, then its hidden rows of blocks at the top and at the bottom; when
-   nothing is left, the triangle is done.
+   Test the depth buffer in 8 by 8 blocks. If the farthest stored depth
+   is nearer than the nearest point on the triangle's plane in a block,
+   no pixel there can pass. Trim hidden columns of blocks from both sides
+   of the triangle's box, then hidden rows from the top and bottom.
 
-   The farthest word of a block is read from the depth itself, the first
-   time a draw's band asks for it, and kept until that band's walk ends. So
-   nothing has to be told of a clear, of a copy into the depth, or of
-   another draw. Within the walk only its own triangles write there, and
-   the pixels let through by the tests this way serves (less, equal, less
-   or equal) never move a word away from the eye: a kept word may lie too
-   far, which leaves a block out less often, never too near. A draw whose
-   test runs the other way, or whose stencil operation changes a word where
-   a test fails, goes the longer way, as does one with the depth on z.
+   Each band caches a block's farthest depth on first use for this draw.
+   Only this band's triangles can change it during the walk. With less,
+   equal or less-or-equal tests, stored depths can only stay put or get
+   nearer. A stale value can make us miss a chance to skip a block.
+   The shortcut requires depth on w and no stencil change on a failed test.
 
-   The bound: 1/w is even over the screen, so its most over a block is at a
-   corner; the sum of what the three products can lose by rounding is added
-   to it, and two whole steps to the depth word. A block with a word at the
-   largest of all is never hidden: a pixel past the largest is held there
-   (the sky's), and is equal to it.
+   The maximum of 1/w over a rectangle is at a corner because 1/w varies
+   linearly across the screen. Allow for rounding in the plane calculation
+   and add two steps to the stored depth. Keep blocks at maximum depth
+   because farther pixels clamp to that depth and can pass an equality test.
 
-   Most hidden triangles are small, so the walk has little to lose on them:
-   a draw that finds fewer than one in 16 stops asking after
-   PORT_COARSE_TRIES triangles.
+   After PORT_COARSE_TRIES attempts, a band stops testing if it trims or
+   discards fewer than one box in 16.
 
-   HALO2_PORT_RASTER_COARSE: 0, never; unset, wherever nobody reads the
-   counts (HALO2_PORT_RASTER_COUNTS: the pixels left out here are not
-   counted as hidden); 1, always; check, always, and every pixel of the box
-   left out goes through the test itself (the counts on the error output,
-   "graphics: hidden blocks check: ..."). */
+   HALO2_PORT_RASTER_COARSE selects the shortcut for eligible draws.
+   0 disables it, 1 enables it, and check also verifies the skipped pixels
+   and reports the counts on standard error. By default it runs only when
+   port_raster_counts() is off, as skipped pixels escape the hidden count. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -61,15 +51,19 @@ static unsigned long port_raster_coarse_counts[3];             /* the check's: t
 
 static void port_raster_coarse_report(void)
 {
-	fprintf(stderr, "graphics: hidden blocks check: at the end, %lu triangles made smaller or left out, %lu pixels of theirs "
-		"asked for, %lu not hidden\n", port_raster_coarse_counts[0], port_raster_coarse_counts[1], port_raster_coarse_counts[2]);
+	fprintf(stderr,
+		"graphics: hidden blocks check: at the end, %lu triangles made smaller or left out, %lu pixels of theirs "
+		"asked for, %lu not hidden\n",
+		port_raster_coarse_counts[0], port_raster_coarse_counts[1], port_raster_coarse_counts[2]);
 }
 
 static __attribute__((noinline)) int port_raster_coarse_read(void)
 {
 	static int told;
 	char const *asked = getenv("HALO2_PORT_RASTER_COARSE");
-	int mode = !asked || !*asked ? !port_raster_counts() : strcmp(asked, "0") == 0 ? 0 : strcmp(asked, "check") == 0 ? 2 : 1;
+	int mode = !asked || !*asked ? !port_raster_counts() :
+		strcmp(asked, "0") == 0 ? 0 :
+		strcmp(asked, "check") == 0 ? 2 : 1;
 	if (mode == 2)
 		port_at_end(port_raster_coarse_report, &told);
 	port_raster_coarse_value = mode;
@@ -85,7 +79,8 @@ int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 		!(pixel->depth_near_test > 0.0f) || pixel->depth_width > 8 * PORT_COARSE_COLUMNS ||
 		pixel->depth_height > 8 * PORT_COARSE_ROWS || pixel->depth_offset)
 		return 0;
-	return pixel->stencil && (pixel->stencil_fail != D3DSTENCILOP_KEEP || pixel->stencil_depth_fail != D3DSTENCILOP_KEEP) ? 0 : mode;
+	return pixel->stencil && (pixel->stencil_fail != D3DSTENCILOP_KEEP ||
+		pixel->stencil_depth_fail != D3DSTENCILOP_KEEP) ? 0 : mode;
 }
 
 void port_raster_coarse_begin(unsigned band)
@@ -98,8 +93,10 @@ void port_raster_coarse_begin(unsigned band)
 	}
 }
 
-/* the farthest depth word of a block (its part within the depth) */
-static __attribute__((noinline)) DWORD port_raster_block_far(struct port_pixel_state const *pixel, long across, long down)
+/* Return the largest 24-bit depth in block (ACROSS, DOWN), ignoring
+   pixels outside the depth buffer and dropping the stencil byte. */
+static __attribute__((noinline)) DWORD port_raster_block_far(struct port_pixel_state const *pixel,
+	long across, long down)
 {
 	BYTE const *at = pixel->depth_bits + (size_t)down * 8 * pixel->depth_pitch + (size_t)across * 32;
 	long rows = (long)pixel->depth_height - down * 8, columns = (long)pixel->depth_width - across * 8, row, column;
@@ -134,8 +131,8 @@ static __attribute__((noinline)) DWORD port_raster_block_far(struct port_pixel_s
 	return far >> 8;
 }
 
-/* whether no pixel of a block is before what is drawn: MOST, the most 1/w
-   of the triangle's plane over it */
+/* Return 1 if the whole block can be skipped. MOST is an upper bound
+   on 1/w over the part of the block inside the triangle's box. */
 static inline __attribute__((always_inline)) int port_raster_block_hidden(struct port_raster_coarse *coarse,
 	struct port_pixel_state const *pixel, long across, long down, float most)
 {
@@ -148,8 +145,9 @@ static inline __attribute__((always_inline)) int port_raster_block_hidden(struct
 		most * ((float)(int)coarse->block[down][across].far + 2.0f) < 0.999999f;
 }
 
-/* the check: every pixel of the box BEFORE outside the box AFTER, through
-   the test itself */
+/* Check the pixels removed from BEFORE on this band's rows. LEFT says
+   whether any box remains in AFTER. Count every in-range depth that
+   could pass a less-or-equal test, even outside the triangle's edges. */
 static __attribute__((noinline)) void port_raster_coarse_check(struct port_pixel_state const *pixel, unsigned band,
 	unsigned bands, float const plane[5], long const before[4], long const after[4], int left)
 {
@@ -184,13 +182,18 @@ int port_raster_coarse_box(struct port_pixel_state const *pixel, unsigned band, 
 	long from = box[2], to = box[3], left = box[0] >> 3, right = box[1] >> 3, rows[2 * PORT_COARSE_ROWS / 2], row, column;
 	int count = 0, first = 0, last, k, trimmed = 0;
 	float most[PORT_COARSE_ROWS], rounds, ends[2];
-	/* the band's block rows in the box, and the most each adds to 1/w */
+
+	/* Bound the rounding error from the plane's values at the ends of
+	   both axes. ROUNDS includes the starting value of 1/w. */
 	ends[0] = plane[1] * ((float)box[0] - plane[3]);
 	ends[1] = plane[1] * ((float)box[1] - plane[3]);
 	rounds = __builtin_fabsf(plane[0]) + __builtin_fabsf(ends[0]) + __builtin_fabsf(ends[1]);
 	ends[0] = plane[2] * ((float)from - plane[4]);
 	ends[1] = plane[2] * ((float)to - plane[4]);
 	rounds = 1e-6f * (rounds + __builtin_fabsf(ends[0]) + __builtin_fabsf(ends[1])) + plane[0];
+
+	/* For each block row in this band, take the end that gives the
+	   larger 1/w. The column contribution comes later. */
 	for (row = from >> 3; row <= to >> 3; row++)
 	{
 		long high = row * 8 > from ? row * 8 : from, low = row * 8 + 7 < to ? row * 8 + 7 : to;
@@ -202,9 +205,12 @@ int port_raster_coarse_box(struct port_pixel_state const *pixel, unsigned band, 
 	if (!count)
 		return 0;
 	last = count - 1;
-#define PORT_COARSE_COLUMN(at) (plane[1] * ((float)(plane[1] > 0.0f ? ((at) * 8 + 7 < box[1] ? (at) * 8 + 7 : box[1]) : \
-	((at) * 8 > box[0] ? (at) * 8 : box[0])) - plane[3]))
-	/* from the left, then from the right */
+
+	/* Take the larger column contribution within the box. */
+#define PORT_COARSE_COLUMN(at) (plane[1] * ((float)(plane[1] > 0.0f ? \
+	((at) * 8 + 7 < box[1] ? (at) * 8 + 7 : box[1]) : ((at) * 8 > box[0] ? (at) * 8 : box[0])) - plane[3]))
+
+	/* Trim a column only if every block in this band is hidden. */
 	for (column = left; column <= right; column++)
 	{
 		float add = PORT_COARSE_COLUMN(column);

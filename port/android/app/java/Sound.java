@@ -4,8 +4,8 @@ import android.content.*;
 import android.media.*;
 import android.os.Build;
 
-// A transient interruption can end by itself. After an unplug or a
-// permanent focus loss only the player can turn sound back on.
+// Tell Play when audio focus allows the game to run.
+// After an unplug or permanent focus loss, wait for the player to resume.
 final class Sound extends BroadcastReceiver {
     private final Play activity;
     private final AudioManager manager;

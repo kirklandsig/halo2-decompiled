@@ -1,5 +1,4 @@
-// Check the angle swept by a body driven by key frames. Compare one tick of integration with the console at six
-// angular velocities.
+// Check the sweep distance of a keyframed body after one tick at each of six angular velocities.
 
 #include "../../../src/havok_motion_accessors.cpp"
 #include "check.h"

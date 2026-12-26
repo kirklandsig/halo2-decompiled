@@ -1,4 +1,4 @@
-"""pads.py's gamepads against a small program (host/asks_a_gamepad.c) that asks and reads them as the runtime's Linux backend does."""
+"""Test pads.py with host/asks_a_gamepad.c, a reader that uses the same device calls as the Linux backend."""
 
 import os
 import subprocess
@@ -8,18 +8,21 @@ import time
 import pads
 from tests.checks import ROOT, check
 
-SAYS = ["a 1 address stand-in:1 stick 32767", "event 1 304 1", "event 1 304 0", "event 3 0 0", "event 3 1 -32767", "ended", ""]
+# Device details, A down and up, left stick X and Y, then the end of the input stream.
+SAYS = ["a 1 address stand-in:1 stick 32767", "event 1 304 1", "event 1 304 0",
+        "event 3 0 0", "event 3 1 -32767", "ended", ""]
 
 
 def gamepads(folder):
     """A gamepad's buttons, its end when it is pulled out, and its old address when it is put back."""
     library, asker, place = pads.build(str(folder)), folder / "asks_a_gamepad", folder / "input"
-    subprocess.run(["clang", "--target=i686-linux-gnu", "-m32", "-O1", "-Wall", "-Werror", str(ROOT / "port/longrun/host/asks_a_gamepad.c"),
-                    "-o", str(asker)], check=True)
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-m32", "-O1", "-Wall", "-Werror",
+                    str(ROOT / "port/longrun/host/asks_a_gamepad.c"), "-o", str(asker)], check=True)
     hands = pads.Pads(str(place))
     env = dict(os.environ, LD_PRELOAD=library, HALO2_PORT_INPUT_DIR=str(place))
     first, again = (plugged_and_pulled(hands, asker, env, place) for _ in range(2))
-    return held(folder) + stranger(hands, asker, env, place) + check(first == SAYS, "a gamepad's questions, presses and end", first) + \
+    return held(folder) + stranger(hands, asker, env, place) + \
+        check(first == SAYS, "a gamepad's questions, presses and end", first) + \
         check(again == SAYS and not list(place.glob("event*")), "the same gamepad put back", again)
 
 
@@ -33,7 +36,7 @@ def plugged_and_pulled(hands, asker, env, place):
                          stderr=subprocess.DEVNULL, text=True)
     lines = [p.stdout.readline().strip()]
     hands.do("+0 tap a-button", "+%g stick left 0 1" % (pads.TAP + 0.1))
-    # (pulled out once all of it is heard, not by the clock: what a slow reader has not read by then goes with the gamepad)
+    # Wait for the final stick event before unplugging. Unread events disappear with the device.
     while lines[-1] not in (SAYS[4], "ended", ""):
         lines.append(p.stdout.readline().strip())
     hands.do("+0 unplug")
@@ -41,7 +44,7 @@ def plugged_and_pulled(hands, asker, env, place):
 
 
 def held(folder):
-    """A tap goes on for as long as the game has not read it."""
+    """Delay the simulated read beyond the normal tap duration and check that release waits for it."""
     hands, made, read = pads.Pads(str(folder / "held")), [], threading.Event()
     hands.make = lambda pad, what: made.append((what[0], read.is_set()))
     hands.read = lambda pad, button: read.is_set()
@@ -55,10 +58,12 @@ def held(folder):
 
 
 def stranger(hands, asker, env, place):
-    """A link left over from a gamepad that has gone, whose terminal's number another program has got since."""
+    """Simulate reuse of a terminal number by giving its identity file a mismatched timestamp.
+    Check that the reader rejects the terminal."""
     hands.plug(1)
     for file in place.glob("who-*"):
         file.write_text("stand-in:1\n1 1\n")
-    p = subprocess.run([str(asker), str(next(place.glob("event*")))], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    p = subprocess.run([str(asker), str(next(place.glob("event*")))], env=env,
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     hands.unplug(1)
     return check(p.returncode == 1 and not p.stdout, "a terminal made at another time is no gamepad of ours", p)

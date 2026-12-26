@@ -1,5 +1,5 @@
-// port/compat/console_results/large_real_as_byte.cpp: a real too large for the byte it is packed into
-// (src/motion_smoothing.cpp). The console keeps the low bits of the whole number.
+// Check how the game packs a value above the top of the scale. The console truncates 2.5 times 255
+// to 637 and keeps its low eight bits.
 
 #include "../../../src/motion_smoothing.cpp"
 #include "check.h"

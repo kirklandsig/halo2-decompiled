@@ -23,8 +23,8 @@
 /* one save made, renamed or deleted at a time */
 extern pthread_mutex_t port_save_lock;
 
-/* around each save call of a root: the lock, and the folder locked against
-   other programs */
+/* Begin takes port_save_lock, tries to lock the root against other programs
+   and checks for interrupted renames. End releases the locks held. */
 void port_save_begin(const char *root);
 void port_save_end(void);
 /* the host folder of a root ("u:\"): 0, or -1 with the last error set */
@@ -35,20 +35,20 @@ int port_save_directory(const char *root, const char *folder_name, char *path, s
 
 /* ---- save_contents.c; all under the lock ---- */
 
-/* the display name stored in a save's folder: 1; 0 when it has none, as a
-   save that was being made when the program ended; -1 (errno set) when it
-   could not be read just now (another program holds it, the disk failed, or
-   there is no room for another open file) */
+/* Read the display name into name, with room for count WCHARs including
+   the terminator. Return 1 for a usable name, 0 for a missing or empty name
+   or an unfinished save, and -1 with errno set on a read or open error. */
 int port_save_name(const char *folder, WCHAR *name, size_t count);
-/* whether the folder holds something of the player's: a file of the game's
-   with something in it, its picture apart (yes too where that cannot be
-   seen) */
+/* Whether the folder contains player data. Ignore the display name and
+   picture. A campaign copied during a rename may belong to another save.
+   If the folder cannot be opened, assume it contains player data. */
 int port_save_has_files(const char *folder);
 /* whether a save's folder may go: it holds nothing of the player's, and was
    not changed for a day (0 too for one that cannot be looked at) */
 int port_save_is_bare(const char *folder);
-/* a save's own file, whole: 2 for one that ends in its signature, 1 for one
-   with nothing but zeros in it, as a new name for a save has it at first; 0 */
+/* Check the main file, excluding the campaign and numbered side files.
+   Return 2 for a valid signature, 1 for a nonempty file of zeros awaiting
+   a rename's final write, and 0 otherwise. */
 int port_save_state(const char *folder);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
@@ -60,16 +60,17 @@ void port_save_made_forget(const char *folder_name);
 
 /* the folder's entries on the disk */
 void port_save_folder_flush(const char *folder);
-/* a save's folder and all in it, away, the name file LAST after all others */
+/* Remove the save tree. Pass the name file as last to defer its removal,
+   or NULL if no file needs to wait. */
 void port_save_remove(const char *folder, const char *last);
-/* a save was made in FOLDER: from now on an old one may wait for it */
+/* Register a newly created folder as a possible replacement for an old save. */
 void port_save_pair_begin(const char *folder);
-/* the save in FOLDER goes, at once or when the one that takes its place is
-   whole. 0, or errno's number: another program holds its name, and it stays,
-   whole */
+/* Delete the save or defer deletion until its replacement is complete.
+   Return 0 for either case. Return errno if an immediate deletion cannot
+   remove the display name. */
 int port_save_put_away(const char *folder);
-/* what an ended program left of either is put right, once for each root.
-   LOCKED: no other program can be in the middle of its steps */
+/* Recover interrupted deletes and renames. Retry deferred work on a later
+   call. When locked is zero, another program may still be changing the saves. */
 void port_save_put_right(const char *host_root, int locked);
 
 #endif

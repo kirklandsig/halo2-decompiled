@@ -17,10 +17,9 @@ the main one, and then end by the fault itself. That is a POSIX host's
 part: a Windows program has the call from the runtime's host layer, whose
 thread start keeps the room for the start-up's crash report.
 
-The compile command is port/probe.py's command() (object code at -O1 in
-place of the syntax check), so the stand-ins see the same compiler layer and
-platform headers as every game file. Without a port/probe.py in the tree, it
-falls back to a GCC command like the probe's.
+Use port/probe.py's command() to compile the game-side files with the game's
+compiler layer and platform headers. Build objects at -O1 in place of the
+syntax check. If the tree lacks port/probe.py, only --compiler gcc works.
 
 Usage, from any directory:
 
@@ -32,32 +31,26 @@ Usage, from any directory:
                                                           #   another checkout (a scratch tree)
     python3 port/online/build_test.py --native            # the native families as well
 
-What it writes under <tree>/build/port/<tag>/ (default tag: online-test,
-online-test-native or online-test-windows, with the compiler or the
-Windows C library after it when that is not the default one, so that two
-kinds can be built in one tree at the same time): the objects, the test
-programs, build.log (every command and its output) and defined.txt (the
-external names the game-side objects define, as the linker sees them:
-online_offline.o, and with --native the native files'; native-defined.txt
-lists the native ones' alone). Exit status: 0 when every step succeeds
-and every check passes.
+The build writes objects, test programs and build.log under <tree>/build/port/<tag>/.
+The default tag is online-test, online-test-native or online-test-windows.
+A nondefault compiler or Windows C library adds a suffix to the tag.
 
-With --windows (and clang) the native families and both tests are built as
-Windows programs instead (build_test_windows.py says how), and with --wine
-they then run under Wine. Output: <tag>/windows/.
+On this host, defined.txt lists the external names defined by the offline
+and any native game-side objects. With --native, native-defined.txt lists
+just the native definitions. Exit status 0 means every step and check passes.
+
+With --windows, build_test_windows.py uses clang to build the offline,
+native and Windows-specific tests under <tag>/windows/. Add --wine to run them.
 
     python3 port/online/build_test.py --windows           # build and link
-    python3 port/online/build_test.py --windows --wine    # and run both tests under Wine
+    python3 port/online/build_test.py --windows --wine    # and run the tests under Wine
     python3 port/online/build_test.py --windows --wine --windows-library ucrtbase
 
-With --native it also checks the name rule between the two sides (README,
-"On Windows"): no host object may refer to a name the game side defines
-with C linkage (the standard-call names the game's objects reference, such
-as the socket start-up, clean-up, last error, close and control calls). A
-host object that did would get the port's own function instead of the
-host's, and on Windows would pull the system library's function of the
-same name into the link beside the port's. host-names.txt lists what each
-host object refers to.
+Native builds check that host objects never refer to a stdcall name
+defined by the game side. Otherwise a host call such as closing a socket
+could resolve to the port's own function. On Windows the system library
+could also supply a second definition. host-names.txt lists each host
+object's references.
 """
 import argparse
 import importlib.util
@@ -76,11 +69,10 @@ SOURCES = ("online_offline.cpp", "online_offline_test.cpp")
 NATIVE_GAME_SIDE = ("online_native.cpp", "online_machines.cpp", "online_sockets.cpp", "online_probes.cpp",
                     "online_accounts.cpp", "voice_engine.cpp")
 NATIVE_SOURCES = ("online_offline.cpp",) + NATIVE_GAME_SIDE + ("online_offline_test.cpp", "online_native_test.cpp")
-# both hosts' parts are built on every host: the one that is not this
-# host's is an empty object
-# (voice_speakers_test_stand_in.c stands in for the sound device's voice
-# source, which these programs do not link; port/link.py leaves it out)
-HOST_SOURCES = ("online_host.c", "online_host_lag.c", "online_host_trace.c", "online_host_posix.c", "online_host_windows.c",
+# Both platforms compile the POSIX and Windows files. The other platform's files produce empty objects.
+# The tests use a stand-in for the sound device's voice source. Only the native test needs the last file.
+HOST_SOURCES = ("online_host.c", "online_host_lag.c", "online_host_trace.c",
+                "online_host_posix.c", "online_host_windows.c",
                 "voice_headset.c", "voice_codec.c", "voice_sound.c", "voice_sound_posix.c", "voice_sound_windows.c",
                 "voice_speakers_test_stand_in.c", "online_native_test_host.c")
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
@@ -89,15 +81,11 @@ SERVER_SOURCE = "online_native_test_server.c"
 SERVER_LIBRARY = "libpulse-simple.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 
-# The runtime's file with the fault calls on a POSIX host (its fix-up of
-# aligned SSE moves and port_host_fault_stack; read, not changed), which
-# the native programs link since voice_sound.c's threads call it;
-# it needs the C library and the threads' only. On Windows the call
-# is the host layer's (port/runtime/host_windows_threads.c).
+# The two voice_sound.c threads call port_host_fault_stack. POSIX builds get it from sse_fixup.c,
+# Windows builds from port/runtime/host_windows_threads.c.
 RUNTIME_FAULTS = "port/runtime/sse_fixup.c"
-# the stand-in sound library's setting that runs a stream's thread's stack
-# out (online_native_test_server.c), its two kinds, and the runtime's line
-# for it (port/runtime/sse_fixup.c; the thread's stack kept by its call)
+# Ask the stand-in sound library to overflow one thread's stack per run.
+# OVERFLOW_LINE_RE matches the runtime's report and captures the stack size and fault distance.
 OVERFLOW_SETTING = "PORT_TEST_SERVER_OVERFLOW"
 OVERFLOW_KINDS = (("recording", "the microphone's thread"), ("playing", "the earpiece's thread"))
 # the two sound files such a run leaves (it ends before it deletes them)
@@ -107,16 +95,10 @@ OVERFLOW_LINE_RE = re.compile(
     r"address 0x[0-9a-f]{8}, stack pointer 0x[0-9a-f]{8}; the thread's stack 0x[0-9a-f]{8} to 0x[0-9a-f]{8} "
     r"\((\d+) KB\), the address (\d+) bytes below its bottom; callers", re.M)
 
-# The command this folder's host code (the *.c files) is built with: the
-# host's own 32-bit ABI, and the stack realigned on entry, since the game's
-# code keeps it 4-byte aligned and the host's code may assume 16 (as the
-# port's runtime is built). Floating point in SSE2 registers: the i686
-# target's default processor has no SSE, so without -msse2 -mfpmath=sse the
-# voice codec's and the speakers' float math is x87 code; the port's link
-# builds every port C file on Linux this way, and the Windows build's
-# command names SSE2 already. Without PORT_ONLINE_NATIVE the files are
-# empty. A literal list: the port's link reads it (port/link.py,
-# folder_c_command), and GCC's command below takes the same flags.
+# Build the host C files with the 32-bit host ABI. Realign the stack on entry because game code
+# guarantees 4-byte alignment and host code may assume 16. Select SSE2 explicitly so the i686
+# compiler uses it for voice arithmetic in place of x87.
+# Keep RUNTIME_CC a literal list. port/linker/commands.py reads it without running this file.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign",
               "-msse2", "-mfpmath=sse", "-Wall", "-Wextra"]
 GCC_HOST_CC = ["gcc", "-m32"] + RUNTIME_CC[2:]
@@ -182,8 +164,9 @@ class Build:
                 open(os.path.join(folder, h), "w").close()
 
     def quiet(self, cmd, cwd=None, env=None):
-        """Runs a command and logs it."""
-        p = subprocess.run(cmd, cwd=cwd or self.tree, env=env or self.env, capture_output=True, text=True, errors="replace")
+        """Log the command and its output without printing them. Return the completed process."""
+        p = subprocess.run(cmd, cwd=cwd or self.tree, env=env or self.env,
+                           capture_output=True, text=True, errors="replace")
         self.log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
         return p
 
@@ -215,7 +198,7 @@ class Build:
 
 
 def without_settings(env):
-    """An environment with none of the port's network settings."""
+    """Return a copy of ENV with every variable whose name starts with PORT_ removed."""
     return {k: v for k, v in env.items() if not k.startswith("PORT_")}
 
 
@@ -226,11 +209,11 @@ def plain_name(name):
 
 
 def name_rule(folder, game_side, refers, words):
-    """The name rule between the two sides: whether no host object refers to a C
-    name that the game side defines. GAME_SIDE: those names; REFERS: {source: the
-    names its object refers to}, written to host-names.txt; WORDS: what the
-    host objects and that file are called."""
-    clashes = ["%s refers to %s" % (src, name) for src, names in refers.items() for name in names if plain_name(name) in game_side]
+    """Write each host object's references to host-names.txt.
+    Return True if none of their plain names occurs in GAME_SIDE.
+    REFERS maps source files to linker names. WORDS supplies the two labels for the summary."""
+    clashes = ["%s refers to %s" % (src, name)
+               for src, names in refers.items() for name in names if plain_name(name) in game_side]
     with open(os.path.join(folder, "host-names.txt"), "w") as f:
         f.write("".join("%s: %s\n" % (src, " ".join(names)) for src, names in refers.items()))
     print("name rule: the game side defines %d C names; the %s refer to %s of them (%s)" % (
@@ -248,7 +231,8 @@ def compile_host_side(build, host_cc):
     built = {}
     for src in HOST_SOURCES:
         obj = os.path.join(build.out, src[:-2] + ".o")
-        if not build.step("compile " + src + " (host)", host_cc + [NATIVE_FLAG, "-c", os.path.join(HERE, src), "-o", obj]):
+        if not build.step("compile " + src + " (host)",
+                          host_cc + [NATIVE_FLAG, "-c", os.path.join(HERE, src), "-o", obj]):
             return None
         built[src] = obj
     # the runtime's file is not this folder's, so without this folder's warnings
@@ -264,7 +248,8 @@ def build_sound_server(build, host_cc):
     """The stand-in for the sound server's library: the folder it is in, or None."""
     folder = os.path.join(build.out, "server")
     os.makedirs(folder, exist_ok=True)
-    cmd = host_cc + [NATIVE_FLAG, "-fPIC", "-shared", os.path.join(HERE, SERVER_SOURCE), "-o", os.path.join(folder, SERVER_LIBRARY)]
+    cmd = host_cc + [NATIVE_FLAG, "-fPIC", "-shared", os.path.join(HERE, SERVER_SOURCE),
+                     "-o", os.path.join(folder, SERVER_LIBRARY)]
     return folder if build.step("build " + SERVER_LIBRARY + " (the test's sound server)", cmd) else None
 
 
@@ -281,7 +266,8 @@ def link_and_run(build, built, env):
         port += [built[src] for src in NATIVE_GAME_SIDE + PORT_HOST_SOURCES] + [built[RUNTIME_FAULTS]]
     programs = [("online_offline_test", port + [built["online_offline_test.cpp"]])]
     if build.args.native:
-        programs.append(("online_native_test", port + [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
+        programs.append(("online_native_test",
+                         port + [built["online_native_test_host.c"], built["online_native_test.cpp"]]))
     for name, objects in programs:
         exe = os.path.join(build.out, name)
         if not (build.step("link " + name, link + objects + ["-o", exe]) and
@@ -441,8 +427,10 @@ def main():
     else:
         status = 0 if this_host(build) else 1
         build.write_log(build.out)
-        kind = "%s, %s" % ("clang " + args.target if args.compiler == "clang" else args.compiler, args.std or "probe's std")
-    print("tree %s, %s, %s%s: %s" % (build.tree, kind, args.cc, ", native" if args.native else "", "pass" if status == 0 else "FAIL"))
+        kind = "%s, %s" % ("clang " + args.target if args.compiler == "clang" else args.compiler,
+                           args.std or "probe's std")
+    print("tree %s, %s, %s%s: %s" % (build.tree, kind, args.cc, ", native" if args.native else "",
+                                     "pass" if status == 0 else "FAIL"))
     return status
 
 

@@ -21,12 +21,12 @@ from .scripts import read_scripts, script_globals
 from .watches import WATCH_LABEL_RE, watch_text, watched_row, WatchList
 
 
-# Every SECONDS link.py, which is the program's parent and so needs no debugger and no permission, stops the run for a moment
-# (SIGSTOP), copies each thread's place and stack and reads the game's scripts and clock, and lets it go on (SIGCONT). A run
-# under strace is read without the stop, which strace would take, so a thread that is running then gives no place.
+# At each sample link.py stops the game with SIGSTOP, copies the thread registers and stacks,
+# reads game memory and resumes the game with SIGCONT. Under strace it skips the stop because
+# strace would intercept it. A running thread then gives no instruction pointer.
 #
-# The callers are worked out once the run goes on, from the copies: of each stack its first SAMPLE_STACK_BYTES are searched
-# for the start of the chain of frames, which is then followed as far as the copy goes, SAMPLE_STACK_COPY at most.
+# Find callers after the game resumes. Search the first SAMPLE_STACK_BYTES for a chain of frames,
+# then follow it through the rest of the copy, up to SAMPLE_STACK_COPY bytes in all.
 SAMPLE_STACK_BYTES = 8192
 SAMPLE_STACK_COPY = 0x100000
 
@@ -45,7 +45,8 @@ class SampleView(object):
     sampler       the Sampler; sampler.code.function(address) names a code address, and sampler.chains may be set to "all",
                   "main" or "none": the threads whose callers are worked out from the next sample on
     pid, seconds, number    the run's process, its seconds so far, and the sample's number from 1 (0 in begin and end)
-    reads, texts  {a watch as it was given: its value}, and the same as watch.tsv writes them; None where not read
+    reads, texts  maps from watch specifications to raw values and to their text in watch.tsv
+                  An unreadable value is None in reads and "" in texts.
     labels        {LABEL: value} of the watches with one
     game_time     the game's clock, or None
     scripts       (game time, the script threads) as read_scripts gives them, or None
@@ -94,10 +95,12 @@ def stopped_to_be_read(pid):
 
 
 class Sampler(WatchList):
-    """Takes --sample's samples of a run. samples has a row each: (seconds, [(thread id, is the main thread, system call number
-    or None, stack pointer, instruction pointer, its callers)], (game time, script threads) or None, the frame file's
-    (checksum, pixels not black, distinct colours) or None). held has the seconds each sample held the run still. chains, which
-    may be set between samples, says whose callers are worked out: every thread's ("all"), the main one's or "none"."""
+    """Sample a Linux process every `every` seconds.
+    Each entry in samples is (elapsed seconds, thread rows, scripts, picture).
+    A thread row holds (id, is main, system call or None, stack pointer, instruction pointer, callers).
+    scripts is (game time, script threads) or None. picture is (checksum, nonblack pixels, distinct colours) or None.
+    held records each stop's duration in seconds. Set chains to "all", "main" or "none" between samples
+    to choose which threads get call chains."""
 
     def __init__(self, image, every, unlink=None, sym_obj=None, frame_file=None, watch=(), bodies=None, module=None,
                  module_log=None, watch_file=None, watch_log=None):
@@ -143,21 +146,22 @@ class Sampler(WatchList):
             self.run_module("sample", pid, seconds)
 
     def stack_copy(self, pid):
-        """What thread_snapshot asks for each thread: how many bytes of its stack a sample copies."""
+        """Return the function thread_snapshot calls with (is_main, sp) to get the stack copy size in bytes."""
         chains = self.chains
         ends = self.mapping_ends(pid) if chains != "none" else []
 
         def stack_bytes(is_main, sp):
             if chains == "none" or chains == "main" and not is_main:
                 return 0
-            # the first mapping that ends above the stack pointer: its own stack, or for one mapped since they were read one
-            # further up
+            # The first saved mapping end above sp usually marks the end of this stack.
+            # A stack created after we read the map may end sooner.
             i = bisect.bisect_right(ends, sp)
             return min(ends[i] - sp, SAMPLE_STACK_COPY) if i < len(ends) else SAMPLE_STACK_BYTES
         return stack_bytes
 
     def read_memory(self, pid, seconds):
-        """The script threads, or None, with the scripts' bodies and the watched values read beside them."""
+        """Return (game time, script threads) or None if the script globals are missing.
+        Record requested script bodies and watched values separately on the sampler."""
         try:
             memory = open("/proc/%d/mem" % pid, "rb")
         except OSError:
@@ -181,7 +185,8 @@ class Sampler(WatchList):
         return scripts
 
     def picture(self):
-        """The newest frame as (a sum of its bytes, its pixels that are not black, its colours), or None without one."""
+        """Return (hex CRC32 of the bytes after the 54-byte header, nonblack pixel count, distinct colour count)
+        or None if the frame is unavailable."""
         if self.frame_file is None:
             return None
         try:
@@ -269,8 +274,9 @@ class Sampler(WatchList):
                 log.write(str(text).rstrip("\n") + "\n")
 
     def run_module(self, which, pid, seconds):
-        """Calls the module's begin, sample or end where it has it. A call that raises is counted and logged, the first
-        SAMPLE_MODULE_KEPT whole; module_runs gets (which, seconds, the error's last line or None, how long it took)."""
+        """Call begin, sample or end if the module defines it.
+        Record (which, seconds, last error line or None, duration) in module_runs for every call.
+        Log tracebacks for the first SAMPLE_MODULE_KEPT failures and every SAMPLE_MODULE_EVERYth failure."""
         call = getattr(self.module[0], which, None)
         if call is None:
             return

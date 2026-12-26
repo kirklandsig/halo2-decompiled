@@ -27,8 +27,11 @@ static void port_test(void)
 	sweep->scale.m128_f32[2] = 1021.7f;
 	for (int i = 0; i < 3; i++)
 		sweep->axes[i].data = ends[i];
+	/* The slots are lower y, lower z, upper y, upper z, lower x and upper x. */
 	for (int i = 0; i < 6; i++)
 		element.slots[i] = i == 2 || i == 3 || i == 5;
+
+	/* Give both endpoints the same value so both corners must match the same result. */
 	for (int i = 0; i < 6; i++)
 	{
 		for (int j = 0; j < 3; j++)

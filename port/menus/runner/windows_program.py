@@ -1,5 +1,4 @@
-"""The port's Windows program under Wine: its image, its command, its process and its report, by port/winplay's own
-functions."""
+"""Use port/winplay to build and run the Windows game under Wine, find its process and read its report."""
 import argparse
 import json
 import os
@@ -27,16 +26,14 @@ GRACE_SECONDS = 60
 # a look for the game's process reads every process's state: not each tick
 FIND_EVERY = 0.2
 OWN_SECOND_RE = re.compile(r"^(?P<own>[\d.]+) s: ")
-# a run on its own is kept off the network, as port/link.py keeps a Linux run with no window: on it, the game asks for
-# an online account after a profile is chosen, which no path without other copies expects. A path that gives a setting
-# of the network's itself is left as it asks.
+# A game on the network asks for an online account after the player chooses a profile.
+# Scripts for a single copy expect no such question. Keep the game offline unless the script sets PORT_ONLINE_*.
 NETWORK_SETTINGS, NETWORK_OFF = "PORT_ONLINE_", "PORT_ONLINE_ADDRESS=off"
 
 
 def build_windows_image(port_out=None, again=False):
-    """Links the runs' image by port/winplay's own functions, so that its runs find it built with their settings; an
-    image that is there is linked again only with AGAIN (the game's or the port's files changed). Returns None or why
-    there is none."""
+    """Build the Windows image unless one already has the requested settings.
+    Set AGAIN to rebuild after source changes. Return None on success or the reason the build failed."""
     args = argparse.Namespace(port_opt=image.DEFAULT_PORT_OPT, define=[], link_arg=list(PLAYERS_GAME),
                               link=LINK, jobs=12, port_out=port_out or PORT_OUT)
     if not again and image.image_ready(args, WINDOWS_TAG, WINDOWS_LIBRARY)[0]:
@@ -52,8 +49,9 @@ def build_windows_image(port_out=None, again=False):
 
 def winplay_command(play, path, name, settings, env, cache=None, data=None, look=False, out=None, port_out=None,
                     harness=WINPLAY_RUN):
-    """port/winplay/run.py's command for a path's followed script. SETTINGS are the runner's own (seconds, tag, every,
-    bases), ENV the settings for the run beside those, CACHE a kept cache's folder."""
+    """Return the command to run script PATH with port/winplay/run.py.
+    SETTINGS supplies seconds, tag, every and optional loopback port bases. ENV lists NAME=value settings.
+    CACHE names the folder of a cache kept between runs."""
     cmd = [sys.executable, harness, "--script", path, "--script-delay", "0", "--name", "menus-" + name,
            "--tag", settings["tag"], "--library", WINDOWS_LIBRARY, "--seconds", "%g" % settings["seconds"],
            "--grace", "%d" % GRACE_SECONDS, "--every", str(settings["every"])]
@@ -65,7 +63,7 @@ def winplay_command(play, path, name, settings, env, cache=None, data=None, look
     if cache:
         env = (["HALO2_PORT_DRIVE_%s=%s" % (letter.upper(), wine_path(os.path.join(cache, letter)))
                 for letter in play.CACHE_DRIVES] +
-               ["HALO2_PORT_KEEP_COPIES=1"] + env)  # (a start takes the menu's away without it)
+               ["HALO2_PORT_KEEP_COPIES=1"] + env)  # Otherwise startup clears the cached menu map.
     cmd += ["--env=%s" % e for e in env]
     if look:
         cmd.append("--png")
@@ -79,8 +77,8 @@ def winplay_command(play, path, name, settings, env, cache=None, data=None, look
 
 
 class HeldCache:
-    """A kept cache held for one run, as port/play holds it: its lock taken, its drives' folders there, its preferences
-    put as MODE says. port/play's own functions do each; port/winplay has no such option."""
+    """Lock a cache for one Windows run and create its drive folders using port/play.
+    MODE selects whether to reset, freeze or keep the preferences. close() releases the lock."""
 
     def __init__(self, play, folder, mode):
         self.play, self.folder, self.lock = play, folder, None
@@ -100,9 +98,8 @@ class HeldCache:
 
 
 class WindowsProgram:
-    """The game of one Windows run, as the watch reads it: found among the run's own processes, its memory at the
-    addresses the image's map gives, its seconds from the start-up's line that it calls main (the second the harness's
-    report counts from)."""
+    """Find the game among the harness's processes and translate map addresses to addresses in the running game.
+    The watch counts time from the first sight of the startup message announcing the call to main."""
 
     def __init__(self, tag, name, out=None, port_out=None):
         self.image, self.map_file, _ = image.image_files(port_out or PORT_OUT, tag, WINDOWS_LIBRARY)
@@ -157,7 +154,7 @@ class WindowsProgram:
         return None if at is None else at + self.watcher.base - image.IMAGE_BASE
 
     def counter(self, folder):
-        """The place of the graphics device's count of frames (press_times.py)."""
+        """Return the frame counter's runtime address and struct format, or None if the map gives no counter."""
         got = windows_counter(self.map_file, folder)
         return got and (got[0] + self.watcher.base - image.IMAGE_BASE, got[1])
 
@@ -173,8 +170,8 @@ class WindowsProgram:
             pass
 
     def stop(self, game):
-        """For a program that is to stop without a word: the same interrupt. The game says nothing to the others then
-        either (its exit closes the sockets), and no Wine process is killed."""
+        """For {program stops}, send the same interrupt as end(). The game closes its sockets on exit
+        without telling the other players. Wine keeps running."""
         self.end(game)
 
     def close(self):
@@ -183,8 +180,8 @@ class WindowsProgram:
 
 
 def read_winplay_report(run_dir):
-    """port/winplay's report as the tables read port/play's: the runtime's level lines with their second in the words
-    port/play adds, and a run its own handler ended named as interrupted."""
+    """Return the Windows report in the form the menu tables expect from port/play.
+    Add run times to the runtime's timestamped lines and translate the reason the game stopped."""
     with open(os.path.join(run_dir, "report.json")) as f:
         report = json.load(f)
     summary = report.setdefault("summary", {})

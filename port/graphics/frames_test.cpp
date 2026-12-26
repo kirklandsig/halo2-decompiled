@@ -1,13 +1,13 @@
-/* port/graphics/frames_test.cpp: the frames left out (graphics_frames.c) and the visibility tests answered without a wait.
+/* port/graphics/frames_test.cpp: what a skipped frame still draws and how visibility tests answer with and
+   without a wait (graphics_frames.c and graphics_visibility.c).
 
-   With HALO2_PORT_DRAW_FRAMES in the environment (test.py's runs for the
-   frame file and the window) it presents plain frames, one colour each,
-   with nothing that waits, and prints each frame's checksum: the file left
-   must be a frame that was drawn. A numbered frame looks at the front
-   buffer first: the last drawn frame is there. With HEAVY_EVERY there each
-   drawn frame is a great many blended quads and the frames left out come
-   at once, so the host is more than four presents behind when the next one
-   is drawn: the file must still get its frames. Without it the parts are:
+   watch_tests.py sets HALO2_PORT_DRAW_FRAMES for the frame file and window tests.
+   With 5, each frame has one colour. Before drawing a numbered frame, check
+   that the front buffer holds the last drawn frame. With 7 (HEAVY_EVERY),
+   blended quads keep the host busy while six skipped frames pass. The file
+   must still get drawn frames. Both runs print checksums for the runner.
+
+   With HALO2_PORT_DRAW_FRAMES unset, the tests cover
 
    1  one frame in N (N even: N + 1 apart): the drawn frames hold their
       own pixels, the others leave the buffers alone, the front buffer
@@ -21,11 +21,10 @@
    6  a visibility test's result read at once: with the wait its own
       count; without it the last one known, and its own a little later,
       also where its index has gone to a later test
-   7  a read that waits waits for no more than it needs: two
-      frames after the test, as the game reads, and one frame after it the
-      host is never made to finish everything, and every count is its own
-      test's, with more tests than the backend's pool has places; and a
-      finished test's count is there while the host draws on
+   7  a read one or two frames later gets its own count without waiting
+      for all host commands. A finished count is available while the host
+      draws the next frame. Each test also gets its own count when there
+      are more tests than places in the query pool
    8  a target in rows, not one of the frame's own: made in a
       frame left out while neither of the last two drawn frames drew into
       it, passed over when one did; and made by the first of
@@ -177,8 +176,8 @@ static void present(void)
 	presented++;
 }
 
-/* a visibility test as visibility_slots_draw makes it (pixel_test.cpp), over a
-   row of ten pixels' height, none of them written */
+/* Test a rectangle ten pixels high with colour writes off. Its width is pixels / 10.
+   With marks set, replace the stencil as the water test does. Return whether the test ends with S_OK. */
 static bool visibility(DWORD index, UINT pixels, bool marks = false)
 {
 	DWORD **device = (DWORD **)D3D__pDevice;
@@ -267,8 +266,8 @@ static DWORD sum_of(DWORD color)
 	return sum;
 }
 
-/* test.py's run with the host far behind: seven drawn frames of 200
-   blended quads under the frame's own, six frames left out after each */
+/* Seven drawn frames with six skipped frames between them. Each drawn frame ends with
+   an opaque quad so its checksum is known despite the 200 blended quads underneath. */
 static int heavy_frames(void)
 {
 	unsigned long written[8];
@@ -286,8 +285,8 @@ static int heavy_frames(void)
 	for (int i = 1; i <= frames; i += HEAVY_EVERY)
 		printf("frame %d %d %d %08lx\n", i, WIDTH, HEIGHT, (unsigned long)sum_of(color_of((DWORD)i)));
 	printf("frame files %lu\n", written[5]);
-	/* the first frame, then every other drawn one at least (the writer may
-	   still have the one before) */
+	/* The first frame is written at once. Allow the writer to miss frames while busy,
+	   but require at least two more frames to reach the file count. */
 	TEST_CHECK("frames", "with the host far behind the frame file still gets the drawn frames", written[5] >= 3);
 	printf("done %d failures\n", test_failures);
 	return test_end();
@@ -322,7 +321,8 @@ static int plain_frames(void)
 /* the places of the water's test and of a flare's */
 enum { WATER = SLOT + 40, FLARE = SLOT + 41 };
 
-/* one frame in four, so five apart */
+/* The buffers swap at every present. An odd gap keeps the last drawn frame in front,
+   so graphics_frames.c rounds the requested interval of four up to five. */
 static void one_in_four(void)
 {
 	bool own = true, alone = true, last = true, told = true, every = true;
@@ -446,11 +446,11 @@ static void target_in_rows(void)
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 64, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 	D3DSurface *level = D3DTexture_GetSurfaceLevel2(texture, 0);
 	D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
-	/* one frame in three is drawn, then one in eleven, the first of each
-	   list among them; the frames that draw into the target, and
-	   whether that is made: in a frame left out it is while neither of
-	   the last two drawn frames drew into it and neither of the two
-	   frames before asked for it */
+	/* Each character is a frame, starting with a drawn one. '-' leaves the target alone.
+	   'm' requests a clear and a draw that take effect. 'p' requests both but expects neither.
+	   A skipped frame updates the target only if neither of the last two drawn frames drew
+	   into it and neither of the previous two frames requested it.
+	   made counts the clears and draws kept in skipped frames. */
 	static struct { char const *every, *steps; DWORD made; } const lists[2] = {
 		{ "3", "-mpm.--p--m--", 4 },      /* (i3 is a drawn frame; a clear and a draw each) */
 		{ "11", "-------mppp-p--mp", 4 },   /* (i0 and i11 are drawn) */
@@ -638,8 +638,8 @@ static void reads_of_later_tests(void)
 	present();
 }
 
-/* a test in a frame given to the host, then one on the same index that the host is not given (Vulkan: its frame is
-   not presented): the first one's count is what the slot comes to */
+/* Reuse the index before reading the first test's count. On Vulkan only the first test
+   has been submitted, so the slot must give 410. The software path may already have 420. */
 static void test_given_and_one_not(void)
 {
 	DWORD const index = SLOT * 3 + 1;
@@ -763,7 +763,9 @@ static void water_without_a_wait(void)
 static void water_test(void)
 {
 	enum { STEP = 5 };
-	static UINT const seen[6] = { 0, 0, 120, 120, 0, 0 };   /* from the frame after the drawn one before */
+	/* seen[0] is for frame i = 0. Each later entry covers the next four skipped frames
+	   and the drawn frame that follows them. */
+	static UINT const seen[6] = { 0, 0, 120, 120, 0, 0 };
 	UINT water[6] = { 0 }, flare[6] = { 0 };
 	bool some = true;
 	port_frames_choose("5", -1);
@@ -867,7 +869,9 @@ static void finished_count_read_at_once(void)
 		(!vulkan || read < 5.0 || read * 4 < rest));
 }
 
-/* the waits of the reads */
+/* Read visibility counts two frames later, one frame later, then in the same frame.
+   Only the last case requires Vulkan to submit and finish all pending commands.
+   settles[2] counts such reads. drains[ASKED] counts the full waits requested by visibility tests. */
 static void waits_of_the_reads(void)
 {
 	enum { ASKED = 2 };   /* the visibility tests' own waits for everything */

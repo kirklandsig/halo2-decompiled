@@ -1,9 +1,7 @@
-"""port/window/demo_run.py: one run of port/link.py by demo.py: started, watched for the window's state, ended at Ctrl+C
-or where no window could open, and what is told after it.
+"""port/window/demo_run.py: start port/link.py, watch for the game's window and report the run's outcome.
 
-The link runs in a session of its own, so the terminal's Ctrl+C reaches demo.py alone. It hands the interrupt on to
-the link, which ends the game itself and writes its report; or, with a link that leaves that to the game, to the game
-(ignores_interrupt). A second interrupt, or one while the game is still being built, stops the link."""
+The link runs in a separate session so demo.py receives the terminal's Ctrl+C first.
+run_link decides which processes to signal. A window that fails to open also requests a stop."""
 
 import os
 import re
@@ -17,8 +15,8 @@ from demo_log import (
     FRAMES_FILE, frame_rows, frame_table, frames_file_text, level_lines, log_text, run_end, run_end_lines,
     run_lines, run_logs, run_reports, stretch_table)
 
-# the file in which the window says, at the game's first frame, "open: " and its opening line or "none: " and why there is
-# none (window.c), and demo.py's own exit status for that
+# At the first frame window.c writes "open: " and the opening message or "none: " and the reason.
+# NO_WINDOW_STATUS is demo.py's exit status for the latter.
 WINDOW_STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
 WINDOW_STATE_FILE = "window-state.txt"
 WINDOW_STATE_RE = re.compile(r"^(open|none): (.*)$")
@@ -51,10 +49,9 @@ def window_state(path):
 
 
 def no_window_advice(words, program="linux"):
-    """what a player can do about a window that did not open, by the
-    window's own words for it (window_library.c); for the Windows program
-    under Wine (program "windows"), whose words name both its ways to a
-    window, only the display can be the matter"""
+    """Return advice for a failed window opening.
+    Match the Linux library's error text in words. For the Windows program
+    under Wine, always give the display advice."""
     if program == "windows":
         return ["Under Wine the Windows program's window needs a display, or a desktop of Wine's own with none (%s "
                 "after --), where it opens and nothing shows." % WINDOWS_DESKTOP_OPTION]
@@ -86,9 +83,8 @@ def windows_run_asked(link):
 
 
 def windows_game(out):
-    """the Windows program the link runs under Wine, by the image's file its
-    memory maps (in the link's output folder's windows/), wherever Wine
-    started it: its process id, or None"""
+    """Find the PID of a process mapping an .exe from out/windows, or None.
+    A game on Wine's desktop may run outside the link's process tree."""
     folder = str(out / "windows") + os.sep
     try:
         entries = [name for name in os.listdir("/proc") if name.isdigit()]
@@ -105,9 +101,8 @@ def windows_game(out):
 
 
 def running_game(link_pid, out):
-    """the game the link has started, among the link's descendants: the
-    process whose program lies in the link's output folder (its process
-    id), or None while the build still goes"""
+    """Search the descendants of link_pid for an executable under out.
+    Return its PID or None if no such process is found."""
     todo, seen = [link_pid], set()
     while todo:
         pid = todo.pop()
@@ -144,27 +139,22 @@ def ignores_interrupt(pid):
 
 
 def run_link(command, tree, env, out, state=None, window=None, images=("linux",)):
-    """runs the link in a session of its own and waits for it. An
-    interrupt, hang-up or termination signal to this script ends the
-    running game the way the link takes it: where the game ignores the
-    interrupt (the link's own way), it goes to
-    the link, which ends the run as at its time limit, and at a second
-    signal ends it at once (the report is written either way); where the
-    game does not, it goes to the game as an interrupt (the end the
-    window's close gives; the link then ends its run as usual). While the
-    Windows program runs under Wine, it goes to the link's whole session,
-    which the program is in too: the link expects both to get it, waits for
-    the program and reports; a second one does the same (the program's
-    start-up then ends it at once). With no game yet, or at a later signal,
-    it goes to the link's whole session.
-    state: the file the game's window writes its state to at the first
-    frame (WINDOW_STATE_SETTING), read while the link goes; its line is
-    printed at once, put in window (a dict: window_state's, and the
-    program, as images names it), and a window
-    that could not open ends the run as a first interrupt would. images:
-    the programs the link runs, in its order ("windows", "linux"): each
-    window's state is read in its turn, the file taken away between them.
-    Returns the link's exit status."""
+    """Run command in tree with environment env and return the link's exit status.
+
+    Read the optional state file in images order. Print each result and
+    replace the contents of window with the latest kind, words and program.
+    Remove the file between programs so the next one can report its state.
+
+    Ctrl+C, hang-up, termination and a failed window all request a stop.
+    If the game ignores SIGINT, signal the link so it can end the game and
+    write its report. Otherwise signal the game directly. For a Windows
+    game found through its mapped image, signal the link's process group.
+    A game on Wine's own desktop can miss that signal.
+
+    A second request repeats SIGINT to the link or the Windows process
+    group when that was the first route. Otherwise it sends SIGTERM to
+    the group, as do later requests. During the build the first request
+    sends SIGINT to the group."""
     asked = []
     names = [signal.SIGINT, signal.SIGTERM] + ([signal.SIGHUP] if hasattr(signal, "SIGHUP") else [])
     before = dict((number, signal.signal(number, lambda number, frame: asked.append(number))) for number in names)
@@ -172,7 +162,7 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
     link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
     handled = 0
     to_link = False             # the link ends the run itself at an interrupt
-    to_session = False          # the Windows program runs: the link and it both get the interrupt
+    to_session = False          # send SIGINT to the link's process group for a Windows run
     waiting = list(images)      # the programs whose windows' states are still to come
     if window is None:
         window = {}
@@ -185,8 +175,8 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
             said = window_state(state) if state is not None and waiting else None
             if said:
                 if len(waiting) > 1 and run_reports(out, began):
-                    # the Windows program's run is over (its report is
-                    # written) and its window never said: this is the next
+                    # A report already exists for the Windows run. Treat
+                    # this first window message as the Linux game's.
                     waiting.pop(0)
                 program = waiting.pop(0)
                 whose = "the Windows program's" if program == "windows" else "the"
@@ -208,6 +198,9 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
             if len(asked) == handled:
                 continue
             handled = len(asked)
+
+            # Choose the signal recipient on the first request. The game
+            # may already be gone when another request arrives.
             game = running_game(link.pid, out) if handled == 1 else None
             if game and ignores_interrupt(game):
                 to_link = True
@@ -248,11 +241,10 @@ def run_link(command, tree, env, out, state=None, window=None, images=("linux",)
 
 
 def report_run(out, began, sound):
-    """what demo.py prints after a run, from the link's output folder out
-    (the logs and reports written since began): the window's own lines, the
-    frames' table and the run's stretches (the whole table written beside
-    the log, FRAMES_FILE), the first level's lines, the sound's lines when
-    the sound was on, and last how the run ended"""
+    """Summarise logs and reports in out written since began.
+    Print window and frame data, graphics and file diagnostics, physics
+    messages, optional sound messages and the reason the run ended.
+    Save the full frame table beside each log that contains frame rows."""
     for log in run_logs(out, began):
         text, read = log_text(log, began)
         window, said = run_lines(text)

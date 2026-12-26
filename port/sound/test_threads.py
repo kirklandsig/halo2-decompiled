@@ -3,10 +3,10 @@ import re
 
 from test_build import SOUND
 
-# Every thread of the port takes the runtime's alternate signal stack first thing (port/runtime/host_faults.h). Without it a
-# stack overflow there ends the program with nothing said. threads_test.c stands on each thread, in front of the mixer's
-# call to the talkers and as the queue's output, and tells of the stack or uses the thread's own up.
-THREADS = {"clock": ("the mixer's clock thread", 2), "feed": ("the outputs' queue thread", 15)}     # (name, Windows's priority)
+# threads_test.c runs its checks on the clock thread through sound_voice_mix
+# and on the queue thread through the test output's play callback.
+# Each entry gives the thread's name and expected Windows priority (urgent.h).
+THREADS = {"clock": ("the mixer's clock thread", 2), "feed": ("the outputs' queue thread", 15)}
 NO_FAULT_STACK = {"HALO2_PORT_FAULT_STACK": "0"}
 FAULT_STACK_LEAST = 65536
 OVERFLOW = re.compile(r"port runtime: stack overflow on thread \d+ \(not the main thread\): at 0x[0-9a-f]+, "
@@ -16,6 +16,8 @@ SEGMENTATION_FAULT = -11
 
 
 def threads_part(bench, check):
+    """On Linux, check each thread's alternate signal stack and whether the runtime reports
+    a stack overflow with that stack enabled and disabled (port/runtime/host_faults.h)."""
     bench.program("threads_test", wrap=("sound_voice_mix",))
     for thread, (name, _) in THREADS.items():
         def run(what, **settings):
@@ -28,13 +30,15 @@ def threads_part(bench, check):
             return int(ended.value(f"{thread.upper()}_THREAD")[1])
 
         def overflow_lines(**settings):
+            # An overflow ends the process before DONE, so finish() would reject the expected exit.
             started = run("overflow", **settings)
             code = started.process.wait(timeout=60)
             said = started.paths[1].read_text(errors="replace").splitlines()
             return code, [line for line in said if "stack overflow" in line]
 
         size = stack_bytes()
-        check(f"{name} has an alternate signal stack ({size} bytes)", [] if size >= FAULT_STACK_LEAST else ["too small"])
+        check(f"{name} has an alternate signal stack ({size} bytes)",
+              [] if size >= FAULT_STACK_LEAST else ["too small"])
         size = stack_bytes(**NO_FAULT_STACK)
         check(f"{name} has none with HALO2_PORT_FAULT_STACK=0", [f"{size} bytes"] if size else [])
         code, lines = overflow_lines()
@@ -47,22 +51,24 @@ def threads_part(bench, check):
 
 
 def priorities_part(bench, check):
-    """Windows: each thread goes before the program's others (urgent.h). The device is linked without voice_source.c, whose
-    one call of the mixer's threads_test.c then has"""
+    """Check the Windows thread priorities in urgent.h. Omit voice_source.c so threads_test.c
+    supplies sound_voice_mix and can read the clock thread's priority inside the mixer."""
     bench.program("threads_test", [path.stem for path in sorted(SOUND.glob("*.c"))
                                    if "_test" not in path.stem and path.stem != "voice_source"])
     for thread, (name, wanted) in THREADS.items():
         found = bench.start("threads_test", [thread, "priority"]).finish()
         priority = int(found.value(f"{thread.upper()}_THREAD")[1])
-        check(f"{name} goes before the program's others (priority {priority})", [] if priority == wanted else [f"not {wanted}"])
+        check(f"{name} goes before the program's others (priority {priority})",
+              [] if priority == wanted else [f"not {wanted}"])
 
 
 def waits_part(bench, check):
-    """The game's thread in a long call of the graphics driver (waits.h). waits_test.c makes the clock's ticks itself and
-    stands in for the game's routine, so no load of the machine changes a count"""
+    """Check when the clock thread updates sound while the game waits for the graphics driver.
+    waits_test.c supplies the clock ticks and counts calls to a stand-in for the game's update routine."""
     bench.program("waits_test", ("waits",))
     run = bench.start("waits_test", []).finish()
-    found = [match for line in run.stdout for match in [re.match(r"CHECK (ok|FAIL) (.*?) \(\d+ calls\)\s*$", line)] if match]
+    found = [match for line in run.stdout
+             for match in [re.match(r"CHECK (ok|FAIL) (.*?) \(\d+ calls\)\s*$", line)] if match]
     if not found:
         raise RuntimeError("waits_test made no check")
     for match in found:
@@ -70,8 +76,8 @@ def waits_part(bench, check):
 
 
 def voices_part(bench, check):
-    """Other players' voices on the speakers (voice_source.c): the talkers' own mix, then one talker beside a game's sound
-    in the whole device's capture"""
+    """Check the talkers' mix directly, then compare a talker with a game buffer playing
+    the same samples on the other speaker in a wave recording."""
     bench.program("voice_source_test")
     wave = bench.folder / "voices.wav"
     for started in (bench.start("voice_source_test", ["unit"]),

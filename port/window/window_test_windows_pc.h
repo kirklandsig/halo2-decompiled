@@ -1,15 +1,13 @@
-/* port/window/window_test_windows_pc.h: a part of window_test_windows.c, what a
-   real PC does and Wine does not show (README.md, "What a real Windows PC
-   does"), by stand-ins for the system's calls; the end of the session; and the
-   program's text window in front of the game's. */
+/* port/window/window_test_windows_pc.h is part of window_test_windows.c.
+   It tests Windows behaviour that Wine alone cannot reproduce, the end
+   of a session and the game's response when its console comes to the front. */
 
-/* ---- what a real PC does ----
+/* ---- what a real PC does (README.md, "What a real Windows PC does") ----
 
-   Two displays of different densities, one of them unplugged later; keys
-   whose state the test tells; a mouse that reports places; a pointer's
-   room that other programs change; a clock that jumps. The backend's
-   calls go to these stand-ins, given before the window opens. The map is
-   the test's own (PC_MAP in test.py). */
+   Stand-ins for Windows calls let the test change the display density,
+   unplug a display, set key states, report absolute mouse positions,
+   change the pointer's bounds and advance the clock. The pc modes use
+   their own input map (PC_MAP in wine_test.py). */
 static struct
 {
 	void *context;                       /* the awareness asked for, and whether it is refused */
@@ -26,7 +24,7 @@ static struct
 	struct test_rect room, last_clip;    /* the pointer's room, as the system has it */
 	int gone;                            /* no display shows a place left of the origin */
 	uint32_t later;                      /* the clock's jump */
-	int saver;                           /* the system's default procedure given a screen saver's command */
+	int saver;                           /* screen saver and display-off commands that reach pc_default */
 	uint32_t key_time;                   /* the time the key messages carry; 0: their own */
 	int sizes;                           /* the displays' sizes given (pc_metric) */
 } pc;
@@ -148,8 +146,8 @@ static void *TEST_SYSTEM_CALL pc_monitor_of(void *window, uint32_t flags)
 	return flags == 0 && pc.gone && system_window_rect(window, &rect) && rect.right <= 0 ? NULL : FAKE_MONITOR;
 }
 
-/* the right alt key's message at the given time, the one before it at
-   it too, or a little before when the time is odd */
+/* A nonzero key_time sets the timestamp of every key message.
+   If it is odd, stamp Ctrl messages 1 ms earlier. */
 static void pc_stamp(struct test_message *message)
 {
 	if (pc.key_time && message->message >= 0x100 && message->message <= 0x109)
@@ -165,9 +163,9 @@ static int TEST_SYSTEM_CALL pc_peek(struct test_message *message, void *window, 
 	return any;
 }
 
-/* while the mouse is tested the main display's size is 1024 x 768 and the
-   desktop's 2944 x 1080, whatever Wine's reads as at the moment; else as it
-   reads, since the window waits for that to ask for a size that was cut */
+/* The mouse tests need fixed sizes to convert absolute positions to pixels.
+   Otherwise report Wine's sizes so the window can tell when to retry a
+   resize that Wine cut short. */
 static int TEST_SYSTEM_CALL pc_metric(int index)
 {
 	return !pc.sizes ? system_metric(index) : index == 0 ? 1024 : index == 1 ? 768 : index == 78 ? 2944 :
@@ -189,8 +187,8 @@ static intptr_t TEST_SYSTEM_CALL pc_default(void *window, uint32_t message, uint
 	return system_default(window, message, wparam, lparam);
 }
 
-/* the stand-ins given; old: a Windows that has none of the newer calls
-   (the density's, 2017) and refuses the others where it can */
+/* Install the stand-ins before opening the window. With old set, the four
+   newer DPI calls are absent and MapVirtualKeyA returns no scan code. */
 static void pc_stand_ins(int old)
 {
 	static const struct
@@ -330,8 +328,8 @@ static void pc_keys(int old)
 	pc_post(0xdc, 0x7d, 0);
 	pc_post(0x87, 0x76, 0);
 	read_pad();
-	/* the left control key the system makes up before the right alt key:
-	   the two of one time */
+	/* Windows gives the Ctrl it adds for right Alt the same timestamp.
+	   A separate Ctrl press comes 1 ms earlier in this test (pc_stamp). */
 	pc.key_time = 1000;
 	pc_control_and_alt(1);
 	read_pad();
@@ -376,7 +374,8 @@ static void pc_keys(int old)
 	test_check("keys", "all up: nothing held", nothing_held());
 }
 
-/* the speed of what was moved before read out of the window's sample */
+/* Read the pad with the mouse still until the previous motion drops
+   out of the window's speed sample. */
 static void pc_settle(void)
 {
 	int i;
@@ -387,8 +386,9 @@ static void pc_settle(void)
 	}
 }
 
-/* the raw reports sent, a read after each; the right stick's most to the
-   right (positive) or left (negative) meanwhile */
+/* Send count raw mouse reports starting at start_x, adding step_x each time.
+   Read the pad after each report and return the right stick's horizontal
+   value furthest from zero, with its sign. */
 static int pc_moves(uint32_t flags, int count, int step_x, int start_x)
 {
 	int i, most = 0;
@@ -566,10 +566,9 @@ static void pc_answers(void)
 	test_check("answers", "the screen saver and the display's rest are refused while the window is open", pc.saver == 0);
 }
 
-/* The two parts below move and size the window, which Wine cuts to nothing
-   while another of its programs starts. Such a moment can fall anywhere in
-   them, so a part with a wrong answer is done again from its beginning,
-   five times at most; code that is wrong is wrong each time. */
+/* Wine can shrink the window to zero while another program starts.
+   Retry the whole display or density test if any of its three checks
+   fail. PC_TURNS includes the first attempt. */
 #define PC_TURNS 5
 
 static void pc_press_full(void)
@@ -809,12 +808,12 @@ static void mode_session_end(void)
 
 /* ---- the program's text window in front ----
 
-   Which window is in front, which is the program's text window and what
-   the time is are made up here, and the window's wish to be in front is
-   counted. HOW: "front" (the text window comes up after the game's),
-   "owner" (a terminal program shows the text in a window of its own),
-   "key" (a key was pressed here before it came), "late" (it comes after
-   the first seconds). */
+   Simulate the foreground window, the console and the clock. Count how
+   often the game asks to return to the front.
+
+   In "front" the console appears after the game opens. In "owner" a
+   terminal window owns the console. In "key" the player presses a key
+   in the game first. In "late" the console appears after 30 seconds. */
 static struct
 {
 	void *front, *text, *owner;
@@ -867,7 +866,8 @@ static void mode_text_window(const char *how)
 	if (!test_window)
 		return;
 	text_window.owner = text;
-	test_check("text window", "a program with no text window leaves whatever is in front there", text_window_asks(other) == 0);
+	test_check("text window", "a program with no text window leaves whatever is in front there",
+		text_window_asks(other) == 0);
 	text_window.text = text;
 	test_check("text window", "with the game's window in front nothing is asked", text_window_asks(test_window) == 0);
 	test_check("text window", "with another program in front neither", text_window_asks(other) == 0);

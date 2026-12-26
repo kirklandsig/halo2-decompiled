@@ -1,4 +1,4 @@
-"""The player of trouble.py: everything that can happen to a game in a player's PC, one trouble in each file."""
+"""Combine the player actions for trouble.py's window, cutscene, sleep, sound and save tests."""
 
 from person.blocked_saves import BlockedSaves
 from person.careful import Careful

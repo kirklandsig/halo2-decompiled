@@ -6,19 +6,18 @@ import pathlib
 import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# Kept, since a blank console costs a player the profile, the settings, the campaign's progress and the filling of the
-# game's cache. Two runs would write the same files, so each holds the system's advisory lock on the folder. A game whose
-# demo.py is gone holds none and still writes: it is found by its settings (games_on)
+# Keep profiles, settings, campaign saves and the cache between runs.
+# demo.py locks the folder to prevent concurrent writes. A game can outlive
+# demo.py and its lock, so games_on also checks for running games.
 KEPT_DRIVES = ROOT / "build" / "port" / "window-drives"
 ROOT_SETTING = "HALO2_PORT_ROOT"
 GAME_IMAGE_RE = re.compile(r"^image(?:-[\w-]+)?\.(?:elf|exe)$")
 
 
 def drives_summary(path):
-    """what the console's drives in path hold: (drives, files, size in
-    bytes, bytes on disk), each drive a folder of path (the cache
-    partitions are sparse files, so their bytes on disk are fewer than
-    their size); None when path is not a folder"""
+    """Return (drive count, file count, total size, disk space used) or
+    None if path cannot be listed. Each subdirectory counts as a drive.
+    Both sizes are in bytes. Sparse cache files can use less than their size."""
     try:
         entries = sorted(pathlib.Path(path).iterdir())
     except OSError:
@@ -63,10 +62,9 @@ def processes_text(pids):
 
 
 def hold_drives(path):
-    """the lock on the kept drives' folder for a run (the system's advisory
-    lock on the folder itself, let go when demo.py ends): the folder's open
-    descriptor, held; None when another run holds it; -1 on a host with no
-    such lock"""
+    """Try to lock the drives folder without waiting.
+    Keep the returned descriptor open for the duration of the run.
+    Return None if locking fails or -1 if fcntl is unavailable."""
     try:
         import fcntl
     except ImportError:
@@ -94,12 +92,10 @@ def drives_in_use(path):
 
 
 def games_on(path):
-    """the games that run now with the console's drives in path, [process
-    id]: each process of this user's whose settings name the folder
-    (ROOT_SETTING; a Windows program under Wine is given it on Wine's drive
-    Z:) and which runs, or under Wine maps, one of the link's programs
-    (GAME_IMAGE_RE). Wine's own processes started beside a game inherit its
-    settings and outlive it, so the settings alone do not tell"""
+    """Return the process IDs of games using the drives in path.
+    Match HALO2_PORT_ROOT, translating Wine's Z: paths, then check for a
+    game image among the executable and mapped files. Wine's helpers can
+    inherit the same root and outlive the game."""
     real = os.path.realpath(str(path))
     prefix = os.fsencode(ROOT_SETTING + "=")
     found = []
@@ -134,7 +130,8 @@ def drives_shown(drives):
 
 
 def drives_said(args, drives, before):
-    """BEFORE: what the drives held as the run was asked for."""
+    """Describe the drives for this run. drives=None means a fresh console.
+    before is the drives_summary taken before the run starts."""
     if drives is None:
         return "fresh: a blank console in the link's run folder, emptied after the run (--fresh)"
     return "kept between runs in %s (%s)%s: the profile, settings, saved games and the game's cache stay for the next " \

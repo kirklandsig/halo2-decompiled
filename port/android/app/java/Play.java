@@ -28,7 +28,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     private Surface surface;
     private boolean attached;
     private boolean audible, playing, leaving, filmTouch;
-    private boolean started, attempted; // control thread only
+    // Only the control thread uses these. Even a failed start has a log to save.
+    private boolean started, attempted;
     private final Runnable poll = this::tick;
 
     protected void onCreate(Bundle state) {
@@ -136,6 +137,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         update();
     }
 
+    // The UI requests a running game only when both sound and a surface
+    // are available. The control thread starts, resumes or pauses it.
     private void update() {
         boolean run = !leaving && audible && surface != null;
         if (playing == run)
@@ -205,7 +208,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return (playing && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
-    // Back is a swipe from the edge, close to a thumb that plays. Ask first.
+    // A thumb on the controls can trigger Back by accident. Ask before leaving.
     public void onBackPressed() {
         audio.block();
         sound(false, R.string.leave);
@@ -235,6 +238,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
                 ui.post(() -> finishGame(0, ""));
                 return;
             }
+
+            // Decide who ended the game before stop() changes its state.
             LastRun.Ending ending = LastRun.Ending.GAME;
             if (started && !Bridge.ended())
                 ending = player ? LastRun.Ending.PLAYER : LastRun.Ending.INTERRUPTED;
@@ -247,6 +252,7 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
     }
 
     private void finishGame(int result, String log) {
+        // RESULT_OK tells the launcher to read the report, even if the game failed.
         setResult(RESULT_OK, new Intent().putExtra("result", result).putExtra("log", log));
         finish();
     }

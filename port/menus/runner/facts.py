@@ -1,5 +1,4 @@
-"""What the game holds about a game's teams: its variant, the players' sides, the countdown at its end, and the options'
-rows."""
+"""Read and report game variants, team assignments, game options and the finish countdown."""
 import json
 
 from runner.memory import read_word, signed
@@ -20,9 +19,8 @@ SESSION_VARIANT = 0x4db0
 VARIANT_ENGINE, VARIANT_FLAGS = 0x44, 0x48
 VARIANT_BITS = ((0, "teams"), (5, "no-team entry"), (6, "team changes"))
 VARIANT_BIT_MASK = 0x61
-# The variant under edit (c_window_manager::edited_variant), a copy of the one that was picked, or a new one's defaults:
-# the editing screens read and write it there (variant_settings_get_variant), but for a lobby's game options, which take
-# the session's
+# The editing screens work on c_window_manager::edited_variant, a copy of the chosen variant or a new one's defaults.
+# The lobby's game options use the session variant instead (variant_settings_get_variant).
 EDITED_VARIANT = 0xf08
 # a variant's editing screen, one of its categories, a setting's values
 EDIT_SCREENS = (0xb2, 0xdd, 0xdf)
@@ -32,9 +30,9 @@ SLOT_TEAM, SLOT_HANDICAP = 0x1fc, 0x200                 # in a player slot: its 
 # one began (game_engine_check_round_survivors)
 GAME_OPTIONS = "g_current_game"
 FINISH_FLAG, FINISH_TICKS = 0x1128, 0x112c
-# The rows of a screen of game options (a lobby's, 0xde, or a variant's category, 0xdd), one for each setting of the
-# category's list (c_variant_category_options_list::attach_items): the category, the list, its count and its references,
-# each with a tag's index; the first long of the tag's data is the setting's number
+# The lobby (0xde) and variant category (0xdd) screens list one row per setting.
+# Each row refers to a tag by index. The first long in the tag's data gives the setting number
+# (c_variant_category_options_list::attach_items).
 OPTION_SCREENS = (0xdd, 0xde)
 OPTION_CATEGORY, OPTION_LIST = 0xc9c, 0xca0
 OPTION_LIST_COUNT, OPTION_LIST_REFS, OPTION_ROWS_MAX = 0x8, 0xc, 32
@@ -72,8 +70,8 @@ def bits_words(bits):
 
 
 def read_option_rows(mem, screen, tags):
-    """A game options screen's rows (OPTION_SCREENS): (category, [setting index of each row, None for a row without a
-    descriptor]), or None when the list is not built yet or the memory cannot be read."""
+    """Return (category, setting indices) in screen order, or None if the list is unavailable.
+    A row with a missing or unreadable descriptor has None for its setting index."""
     category = read_word(mem, screen + OPTION_CATEGORY)
     refs_list = read_word(mem, screen + OPTION_LIST)
     if category is None or not refs_list or tags is None:
@@ -107,13 +105,10 @@ def read_facts(mem, addrs):
     level = read_level(mem, addrs[TIME_GLOBALS]) if addrs.get(TIME_GLOBALS) is not None else None
     return {
         "variant": variant,                                 # the session variant's [engine, team bits]
-        "edited variant": edited if variant is None
-        else None,      # the same of the one the settings edit, with no session live
-        "session players": session_players,                 # read_session_players
-        "players": slot_facts(mem, addrs.get(
-            PLAYER_SLOTS)),        # [team, handicap] for each of the four slots that is signed in
-        "finish": None if flag is None or left is None
-        else [flag, signed(left)],       # the finish countdown: [flag, ticks left]
+        "edited variant": edited if variant is None else None,  # [engine, team bits] when no session variant is available
+        "session players": session_players,                    # read_session_players
+        "players": slot_facts(mem, addrs.get(PLAYER_SLOTS)),    # [team, handicap] or None per local slot
+        "finish": None if flag is None or left is None else [flag, signed(left)],  # [flag, ticks left]
         "tick": level and level[1],
         "options": options}              # a screen of game options: [window, category, [setting indices]]
 
@@ -162,8 +157,8 @@ def screen_facts(mem, addrs):
 
 
 def facts_key(facts):
-    """What a facts reading is compared by: all but the tick count, and the finish countdown as its flag and whether it
-    has run out."""
+    """Return the key the watch uses to detect changes. Ignore the level tick.
+    For the finish countdown, compare only its flag and whether it has reached zero."""
     finish = facts.get("finish")
     return (json.dumps(facts.get("variant")), json.dumps(facts.get("players")), json.dumps(facts.get("options")),
             None if finish is None else (finish[0], finish[1] == 0),
@@ -213,8 +208,8 @@ def builtins_words(builtins):
 
 
 def finish_lines(facts):
-    """The finish countdown in the facts: each time it came on (second, tick, ticks left) and ran out (second, tick),
-    with the players' slots signed in just before it came on."""
+    """Report when each finish countdown starts and whether it reaches zero,
+    switches off early or is still running at the last reading."""
     out, on = [], None
     for at, f in facts:
         finish = f.get("finish")
@@ -225,6 +220,7 @@ def finish_lines(facts):
         elif finish[0] and finish[1] == 0 and on is not None and len(on) == 3:
             out.append("finish countdown: on at %.1f s (tick %s, %d ticks left), ran out at %.1f s (tick %s): "
                        "%.1f s" % (on[0], on[1], on[2], at, f.get("tick"), at - on[0]))
+            # A fourth field marks a countdown already reported at zero.
             on = on + (at,)
         elif not finish[0]:
             if on is not None and len(on) == 3:

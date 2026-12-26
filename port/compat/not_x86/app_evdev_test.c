@@ -22,6 +22,7 @@ int main(void)
 	for (int i = 0; i < PORT_EVDEV_MAX; i++)
 		port_evdev_pads[i].fd = -1;
 	assert(!pipe(port_evdev_wake));
+	/* Give the fake pad its own descriptor so closing the wake pipe cannot close it. */
 	int fd = dup(port_evdev_wake[0]);
 	assert(fd >= 0);
 	struct port_evdev_pad *pad = port_evdev_pads;

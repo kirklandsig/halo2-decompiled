@@ -156,6 +156,9 @@ static int port_vk_image_staging(struct port_vulkan_image *image)
 
 /* a target's image, not filled yet; 0 where there is no room for it or its
    buffer (the caller destroys what was made) */
+/* Set up an empty target image. In check mode, shadow keeps a copy of
+   the game's pixels for comparison. On failure the caller destroys
+   the partially built image. */
 static int port_vk_image_create(struct port_vulkan_image *image, struct port_target const *target)
 {
 	uint32_t const format = target->depth ? port_vk_depth_format : VK_FORMAT_B8G8R8A8_UNORM;
@@ -210,14 +213,17 @@ static uint32_t port_vk_copy_regions(struct port_vulkan_image const *image, VkBu
 	return 2;
 }
 
-/* (graphics_shader.h) the clear's value divides on the processor, exactly; the
-   floating-point buffer's fraction is a product with a power of two */
+/* Convert a 24-bit depth to the fraction the shaders use (graphics_shader.h).
+   A floating-point buffer uses depth / 2^24. A 24-bit buffer uses
+   depth / (2^24 - 1), rounded to a float. */
 float port_vulkan_depth_fraction(DWORD depth, int float_depth)
 {
 	depth &= PORT_DEPTH_MAX;
 	return float_depth ? (float)depth * PORT_DEPTH_STEP : (float)((double)depth / PORT_DEPTH_MAX);
 }
 
+/* Round a floating-point buffer's fraction to the nearest 24-bit depth.
+   Clamp to the word's range and map NaN to zero. */
 DWORD port_vulkan_depth_word(float fraction)
 {
 	double steps;
@@ -229,6 +235,8 @@ DWORD port_vulkan_depth_word(float fraction)
 	return steps >= (double)PORT_DEPTH_MAX ? PORT_DEPTH_MAX : (DWORD)steps;
 }
 
+/* For the lighter path's w test, store the reciprocal of the depth.
+   Zero maps to 1 and the farthest depth maps to 0 (graphics_vulkan.h). */
 float port_vulkan_depth_over(DWORD depth)
 {
 	depth &= PORT_DEPTH_MAX;
@@ -247,10 +255,10 @@ static DWORD port_vk_depth_word_held(struct port_vulkan_image const *image, floa
 	return port_vulkan_depth_word(!image->over_w ? held : held > 0.0f ? PORT_DEPTH_STEP / held : 1.0f);
 }
 
-/* The kind of depth a depth buffer holds (port_vulkan_depth_over), for a draw
-   that tests on w or on z: the draw's, where the image is about to be filled or
-   cleared whole; else it stays, and the draw's shader writes its depth in that
-   kind (struct port_shader_key's depth in the lighter way) */
+/* The lighter path can store a depth fraction or a reciprocal (over_w).
+   Switch only when an upload or a full depth clear replaces every depth.
+   Otherwise the draw's shader converts to the image's existing encoding.
+   A pending clear must use the same encoding as the image. */
 static void port_vk_depth_kind(struct port_vulkan_image *image, int over_w)
 {
 	VkRect2D const *cleared = &image->cleared.rect;
@@ -416,10 +424,9 @@ enum
 };
 static unsigned long long port_vk_memory_compares[PORT_COMPARED_COUNTS];
 
-/* the check: the pixels the game wrote since the image and the memory
-   were last in step (the memory against the copy kept then) go to the
-   image, their bounding rectangle alone, so the rest of the image stays
-   what the backend drew */
+/* In check mode, compare memory with shadow to find the game's writes.
+   Upload the bounding rectangle of changed colour pixels so the rest
+   keeps what Vulkan drew. Any depth or stencil change needs a full upload. */
 static int port_vk_upload_changes(struct port_vulkan_image *image)
 {
 	unsigned char const *memory;

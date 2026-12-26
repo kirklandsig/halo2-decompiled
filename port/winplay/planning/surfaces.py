@@ -1,7 +1,6 @@
-"""port/winplay/planning/surfaces.py: the surfaces of the level that is loaded and of the objects that move in it, and what a
-straight line between two places passes through.
+"""Read collision surfaces from the loaded level and moving objects, and test lines of sight.
 
-A surface, as crosses() takes it, is (low corner, high corner, the plane's normal and distance, points)."""
+crosses() takes a five-element surface (low corner, high corner, plane normal, plane distance, vertices)."""
 
 import math
 import struct
@@ -9,13 +8,13 @@ import struct
 from winplay.carriers import CARRIER_MATRICES, CARRIER_MATRIX, CARRIER_MODEL
 from winplay.geometry import to_node
 
-INSTANCES_MOST = 4096   # of a structure's instances so many are read
-SIGHT_FAR = 16.0        # the surfaces this far from the eye are kept for the questions after it,
-SIGHT_MOVED = 4.0       # until it is this far from there
-SIGHT_ENDS = (0.05, 0.25)       # left out of a line at its eye and at its other end
-# an object's collision model, as the game goes to it (the object's definition, its model, that one's collision model: the handle
-# in the reference of the group below among the model's first bytes): its regions, their first looks, those looks' meshes, each
-# with the number of the node it moves with; a node's matrix as carriers.py's CARRIER_* reads it
+INSTANCES_MOST = 4096   # maximum number of instances to read per structure
+SIGHT_FAR = 16.0        # half-width of the cube of level surfaces cached around the eye
+SIGHT_MOVED = 4.0       # refresh the cache when the eye moves farther than this from the cube's centre
+SIGHT_ENDS = (0.05, 0.25)       # distances to trim from the eye and target ends of a sight line
+# Follow the object definition to its model. Search the first SHAPE_IN bytes for SHAPE_GROUP
+# followed by the collision model's handle. Read the first look of each region.
+# Each mesh names the node whose matrix places it in the world (see carriers.py).
 SHAPE_GROUP, SHAPE_IN = 0x636f6c6c, 0x100
 SHAPE_REGIONS, SHAPE_REGION, SHAPE_LOOKS, SHAPE_MESHES, SHAPE_MESH, SHAPE_POLYGONS = 0x1c, 0xc, 4, 4, 0x44, 4
 SHAPE_MOST = 256
@@ -30,7 +29,7 @@ def moved(points, matrix):
 
 
 def bounds(polygons, matrix):
-    """The box, in the world, round what POLYGONS are placed at."""
+    """Return the world-axis bounds of the polygons' local bounding box after applying MATRIX."""
     low = [min(c[k] for corners, _ in polygons for c in corners) for k in range(3)]
     high = [max(c[k] for corners, _ in polygons for c in corners) for k in range(3)]
     ends = moved([[(low, high)[(i >> k) & 1][k] for k in range(3)] for i in range(8)], matrix)
@@ -38,9 +37,8 @@ def bounds(polygons, matrix):
 
 
 def flat_of(p):
-    """The surface with the corners P as crosses() takes it: (low corner, high corner, the plane's normal and distance,
-    points); None for one with no area."""
-    # (the normal over all its corners: a mesh's plane is not placed with its points)
+    """Build a surface for crosses() from vertices P. Return None for a polygon with negligible area."""
+    # Recompute the normal from the vertices because the stored mesh normal may be in another frame.
     n = [sum((c[(k + 1) % 3] - d[(k + 1) % 3]) * (c[(k + 2) % 3] + d[(k + 2) % 3])
              for c, d in zip(p, p[1:] + p[:1])) for k in range(3)]
     size = math.sqrt(sum(x * x for x in n))
@@ -61,7 +59,10 @@ def crosses(a, b, surface):
     if da * db >= 0.0:
         return False
     q = [a[k] + da / (da - db) * (b[k] - a[k]) for k in range(3)]
-    k = max(range(3), key=lambda i: abs(n[i]))      # flat along its steepest axis
+
+    # Drop the axis with the largest normal component. In the remaining two dimensions,
+    # the intersection must lie on the same side of every directed edge of the convex polygon.
+    k = max(range(3), key=lambda i: abs(n[i]))
     i, j, side = (k + 1) % 3, (k + 2) % 3, 0
     for c, e in zip(p, p[1:] + p[:1]):
         turn = (e[i] - c[i]) * (q[j] - c[j]) - (e[j] - c[j]) * (q[i] - c[i])
@@ -77,6 +78,7 @@ def through(a, b, near, moving):
     if any(crosses(a, b, surface) for surface in near):
         return True
     for _, matrix, surfaces in moving:
+        # Moving surfaces stay in node coordinates. Transform the line into that frame.
         c, d = to_node(matrix, a), to_node(matrix, b)
         if any(crosses(c, d, surface) for surface in surfaces):
             return True
@@ -178,8 +180,8 @@ class Surfaces:
 
     @staticmethod
     def faces(lots, low, high):
-        """The polygons of LOTS that reach into the box between two corners: (their corners in the world, the normal as it is
-        kept, the matrix that places them)."""
+        """Yield polygons whose world bounds overlap the box from LOW to HIGH.
+        Each result is (world vertices, original normal, matrix or None)."""
         for polygons, matrix, (a, b) in lots:
             if any(a[k] > high[k] or b[k] < low[k] for k in range(3)):
                 continue

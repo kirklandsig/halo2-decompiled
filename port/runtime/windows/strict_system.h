@@ -1,12 +1,9 @@
-/* port/runtime/windows/strict_system.h: put in front of the host layer's
-   files (and of places_windows.c, for places_test.cpp)
-   (clang's -include) for one more build of the host layer's test, it sends
-   the layer's calls on files, its calls that ask for memory at an address
-   or let a new process go,
-   its sleeps and its timed waits, its lines in the text window, the
-   system's language and the calls it looks up through strict_system.c, which adds what
-   Windows does by its documents and Wine does not. The program itself
-   never uses it: port/runtime/test.py --windows does. */
+/* port/runtime/windows/strict_system.h redirects selected system calls
+   to strict_system.c to test Windows behaviour that Wine does not show.
+
+   port/runtime/test.py --windows uses clang's -include to put this header
+   before the host layer and places_windows.c in selected test builds.
+   The game never includes it. */
 #ifndef PORT_STRICT_SYSTEM_H
 #define PORT_STRICT_SYSTEM_H
 

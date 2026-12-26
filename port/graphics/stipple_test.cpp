@@ -1,20 +1,19 @@
 /* port/graphics/stipple_test.cpp: the stipple pattern. The game
    fades an object in or out with a pattern of holes: it turns the stipple
    on (D3DRS_STIPPLEENABLE) and hands the device 32 rows of 32 bits
-   (D3DDevice_SetStipple). A pixel of the target at a column and a row has
-   the pattern's word row modulo 32 and in it the bit 31 less column modulo
-   32, and is not drawn where that bit is 0: no colour, no depth, no
-   stencil, and no visibility test counts it (README.md, the stipple).
+   (D3DDevice_SetStipple). At target pixel (x, y), use word y % 32
+   and bit 31 - (x % 32). The pattern starts at the target's origin,
+   regardless of the viewport. A zero bit leaves a hole.
 
-   Each scene is one draw of random triangles that lie over each other, made
-   twice on a cleared target: with the stipple off, and through a pattern. A
-   pixel of the second picture must then be the first one's where the
-   pattern has a 1 and the clear's where it has a 0: in the colour, in the
-   depth and in the stencil, which counts the triangles drawn there. The
-   visibility test must have counted the triangles at the kept pixels alone.
-   The scenes go through the depth settings (none, z, w), with the blend and
-   the alpha test on and off, and one has no pixel stage at all. test.py runs
-   them on both paths and with the backend's check. */
+   Draw the same overlapping triangles twice on a cleared target, first
+   without stipple and then with it. At a set bit the colour, depth and
+   stencil must match the first draw. At a hole they must stay clear.
+   Each triangle that passes the tests increments the stencil. Summing
+   those increments at the kept pixels gives the expected visibility count.
+
+   The scenes vary the depth test (off, z or w), blending and alpha testing.
+   A separate scene without a pixel stage checks the pattern without using
+   stencil counts. test.py runs both paths and the backend's check. */
 
 #include "test_drawing.h"
 
@@ -124,8 +123,8 @@ static char const *pattern_of(DWORD number, DWORD rows[32])
 
 static DWORD colors[2][HEIGHT][WIDTH], depths[2][HEIGHT][WIDTH];
 
-/* the scene drawn on the next back buffer, its picture and its depth
-   buffer kept as the first or the second */
+/* Draw and present the scene. Save colour and depth in slot `way`
+   (0 without stipple, 1 with it) and return the visibility count. */
 static UINT drawn(DWORD number, int way, D3DSurface *depth)
 {
 	D3DSurface *back = NULL;
@@ -163,7 +162,7 @@ static result scene_checked(DWORD number, DWORD const rows[32], D3DSurface *dept
 		for (int x = 0; x < WIDTH; x++)
 		{
 			bool const kept = (rows[y & 31] >> (31 - (x & 31)) & 1) != 0;
-			/* (the first pixel is outside the viewport: the clear's) */
+			/* Pixel (0, 0) lies outside the viewport and gives both clear values. */
 			DWORD const color = kept ? colors[0][y][x] : colors[0][0][0];
 			DWORD const word = kept ? depths[0][y][x] : depths[0][0][0];
 			bool const touched = colors[0][y][x] != colors[0][0][0] || depths[0][y][x] != depths[0][0][0];

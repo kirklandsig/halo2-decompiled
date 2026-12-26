@@ -1,42 +1,32 @@
 #!/usr/bin/env python3
-"""port/runtime/windows/run_program.py: starts one of the port's Windows
-programs under Wine for a set time, and sees to it that it has ended.
+"""Run one of the port's Windows programs under Wine on Linux.
+At the time limit, ask it to exit and report any processes still running.
 
     python3 port/runtime/windows/run_program.py --seconds 300 --out DIR \\
         [--folder DIR] [--set NAME=VALUE ...] -- PROGRAM [WORD ...]
 
-Why it is there: a time limit on Wine's own command (timeout 300 wine ...)
-ends that command and not the program. A program started on a desktop of its
-own is no child of the command that started it: it goes on, unseen, and
-takes a processor or more for as long as nobody looks.
+A timeout on Wine's launcher can leave the program running unseen on its
+own desktop. This script follows the program through /proc.
 
-What it does:
+- Run the .exe or .cmd on a private, invisible Wine desktop with empty
+  input. Save its output in DIR/output.txt.
+- Give each run a distinct PORT_RUN_MARK. Child processes inherit it.
+- At the limit, ask the window to close with taskkill without /F.
+  Use process IDs on this desktop because a name alone can select a
+  program from another run.
+- If the program stays open, send Ctrl+C to processes identified by
+  both the mark and the executable they have mapped.
+- Never force a process to exit. List remaining processes by ID and name,
+  excluding Wine's shared services.
 
-- the program (an .exe, or a .cmd that starts one) runs on a Wine desktop of
-  its own that shows nothing, with no display in its environment, its input
-  empty and its output in DIR/output.txt;
-- every process of the run has a word of the run's own in its environment
-  (PORT_RUN_MARK), which Wine hands on to each process that one starts, so
-  the run's processes are found in /proc and never taken for another run's;
-- when the time is over the program is asked to end, in the ways a player
-  ends it: first its window's close button (Wine's taskkill without /F, on
-  the run's own desktop, where no other program has a window; by process
-  id, since by name it asks only the first program of that name in the
-  whole Wine folder, which may be another run's), then, if it
-  has not ended, Ctrl+C (the signal goes to the program's own process, found
-  by the mark and by the file it runs). Each time it has PATIENCE seconds
-  (the asking itself takes as many at most, where no window answers),
-  a few more than the port's start-up gives the exit-time functions;
-- it never stops a process by force, and never signals one of Wine's own:
-  what is still there at the end is named, with its process id;
-- should this script itself be stopped by force, the program's own time limit
-  (HALO2_PORT_WINDOWS_SECONDS, unless --set gives another) ends it a little
-  later.
+The default wait after each request is PATIENCE seconds. The program
+also gets a later time limit in case this script is stopped. An existing
+HALO2_PORT_WINDOWS_SECONDS or a value supplied by --set takes precedence.
 
-Other scripts import it: run(words, seconds, out) gives a Result. The
-command's own status is the program's lowest byte where it ended by itself,
-124 where it was asked to end and did (as timeout's), 125 where something is
-left, 2 where it was not started. Only for a Linux host.
+Other scripts can call run(words, seconds, out) for a Result.
+The command returns the low byte of the program's status on a normal
+exit (0 if unknown), 124 after a requested exit, 125 if processes remain,
+or 2 if the program could not start.
 """
 import argparse
 import collections
@@ -60,9 +50,10 @@ LIMIT_AFTER = 3 * PATIENCE
 SERVICES = {"services.exe", "winedevice.exe", "plugplay.exe", "svchost.exe", "rpcss.exe", "wineserver",
             "wineserver64", "explorer.exe", "tabtip.exe", "wineboot.exe"}
 
-# how: "itself", "window" or "interrupt" (what it took to end it), or "left";
-# status: the program's own, as Windows gives it, or None; seconds: how long
-# it ran; left: the processes still there, as (id, name)
+# how records "itself", "window", "interrupt" or "left".
+# status is the 32-bit Windows exit status, or None if unknown.
+# seconds excludes time spent asking the program to exit.
+# left lists remaining processes as (id, name) pairs.
 Result = collections.namedtuple("Result", "how status seconds left")
 Process = collections.namedtuple("Process", "id began name files")
 
@@ -126,18 +117,22 @@ def program_file(word, folder=None):
 
 def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size="1280x720", wine="wine", during=None,
         environment=None):
-    """Runs the program words[0] with the other words for at most this many
-    seconds (above). out: a folder of the run's own for its output;
-    folder: where it runs (words[0]'s if None); settings: names and values
-    for its environment; during, if given, is called about once a second
-    with the seconds since the start, and ends the run when it returns
-    True."""
+    """Run words[0] with the remaining arguments and return a Result.
+
+    Save output in out. Run in folder, defaulting to the program's folder.
+    Start with environment or the current environment, then apply settings.
+
+    After seconds, ask the program to exit. If supplied, during(elapsed)
+    runs about once a second and can request an earlier exit by returning
+    True. Allow patience seconds after each request.
+    """
     program = program_file(words[0], folder)
     folder, out = pathlib.Path(folder or program.parent).resolve(), pathlib.Path(out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     mark = "port-run-" + os.urandom(6).hex()
-    # a start file starts a program that lies beside it
-    images = {str(p) for p in ([program] if program.suffix.lower() == ".exe" else program.parent.glob("*.[eE][xX][eE]"))}
+    # A .cmd can start any executable beside it. Match these paths against /proc maps.
+    images = {str(p) for p in ([program] if program.suffix.lower() == ".exe"
+                               else program.parent.glob("*.[eE][xX][eE]"))}
     env = dict(os.environ if environment is None else environment)
     for name in ("DISPLAY", "WAYLAND_DISPLAY"):
         env.pop(name, None)
@@ -179,9 +174,8 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
         lasted = time.monotonic() - began
         if how is None:
             how = finish(desktop, env, mark, images, ended, patience, out, said)
-    # what is left, and whether the program is among it, by one look: it may end
-    # at any moment. Once it has, a helper of Wine's that started it may take a
-    # moment longer on a busy host: that is nothing left behind
+    # Check for the program and its helpers in the same process list.
+    # If only helpers remain, give them time to exit before reporting them.
     end = time.monotonic() + PATIENCE
     left = processes(mark)
     while left and not of_the_port(left, images) and time.monotonic() < end:
@@ -197,31 +191,32 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
 def finish(desktop, env, mark, images, ended, patience, out, said):
     """asks the program to end; what it took, or "left" """
     def ask(name, command):
-        """one of Wine's own commands on the run's desktop; what it said.
-        It has another mark: it is none of the run's processes. The one who
-        starts a command on a desktop that is there does not wait for it,
-        so the command file says when it is through"""
+        """Run a Wine command on this desktop and return its output.
+        Give it a separate mark so processes() ignores it. The launcher
+        can return before the command finishes, so wait for its .done file.
+        """
         file, answer, through = (out / (name + end) for end in (".cmd", ".txt", ".done"))
         for old in (answer, through):
             old.unlink(missing_ok=True)
         file.write_bytes(("@echo off\r\n%s > %s 2>&1 < nul\r\necho.> %s\r\n" % (
             command, answer.name, through.name)).encode("ascii"))
-        subprocess.run(desktop + ["cmd", "/c", file.name], cwd=str(out), env=dict(env, LC_ALL="C.UTF-8", **{MARK: mark + "-ask"}),
+        subprocess.run(desktop + ["cmd", "/c", file.name], cwd=str(out),
+                       env=dict(env, LC_ALL="C.UTF-8", **{MARK: mark + "-ask"}),
                        stdin=subprocess.DEVNULL, stdout=said, stderr=said, start_new_session=True)
         limit = time.monotonic() + PATIENCE
         while not through.exists() and time.monotonic() < limit:
             time.sleep(0.05)
         return answer.read_text(errors="replace") if answer.exists() else ""
 
-    # a program that is still starting is not in the list yet, and one that
-    # is may not have opened its window: so until a window was asked. The
-    # asking has a time of its own: on a busy host each of Wine's commands
-    # takes seconds, however short the wait for the program's end is
+    # Retry until the program appears in tasklist and its window gets
+    # the close request. Wine's commands can take seconds, so this loop
+    # has a separate deadline from the wait for the program to exit.
     end = time.monotonic() + PATIENCE
     asked = False
     while not asked and time.monotonic() < end:
         names = {pathlib.Path(name).name.lower() for p in own(mark, images) for name in p.files & images}
-        rows = [row.strip().strip('"').split('","') for row in ask("list", "tasklist /fo csv /nh").splitlines()] if names else []
+        rows = [row.strip().strip('"').split('","')
+                for row in ask("list", "tasklist /fo csv /nh").splitlines()] if names else []
         numbers = [row[1] for row in rows if len(row) > 1 and row[0].lower() in names and row[1].isdigit()]
         if numbers:
             # another run's program of the same name has no window on this

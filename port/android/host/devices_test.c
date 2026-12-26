@@ -45,8 +45,18 @@ static atomic_int drawing, detaching, removed;
 static int closes;
 
 void ANativeWindow_acquire(struct ANativeWindow *window) { window->refs++; }
-void ANativeWindow_release(struct ANativeWindow *window) { assert(!drawing); window->refs--; }
-void port_surface_close(void) { assert(!drawing); closes++; }
+void ANativeWindow_release(struct ANativeWindow *window)
+{
+	assert(!drawing);
+	window->refs--;
+}
+
+void port_surface_close(void)
+{
+	assert(!drawing);
+	closes++;
+}
+
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame)
 {
 	assert(window->refs == 1);
@@ -55,7 +65,8 @@ int port_surface_present(struct ANativeWindow *window, const struct port_frame *
 	unsigned across, down;
 	assert(frame->fit(frame, window->width, window->height, &across, &down) == PORT_WINDOW_NEAREST);
 	drawing = 1;
-	/* Keep the first frame busy until the other thread sees it. */
+	/* Give the other thread time to call port_window(NULL).
+	   It must wait for this frame to finish. */
 	while (!detaching)
 		usleep(1000);
 	usleep(50000);
@@ -91,6 +102,8 @@ static void window_test(void)
 	assert(!pthread_join(thread, NULL));
 	assert(!wide.refs && closes == 1 && !picture());
 	assert(place.x == 1 && place.y == 0 && place.width == 4 && place.height == 4);
+
+	/* Replace the wide window with a tall one while both exist. */
 	removed = 0;
 	port_window(&wide);
 	port_window(&tall);
@@ -107,7 +120,9 @@ int main(void)
 	while (port_status().state != PORT_RUNNING)
 		usleep(1000);
 	window_test();
-	/* Check the setting before connecting all four pads. */
+
+	/* The app supplies four pads and an out-of-range slot.
+	   The game sees no pads until the setting allows them. */
 	DWORD added, gone;
 	setenv("HALO2_PORT_GAMEPADS", "0", 1);
 	struct port_pad_state state = {.buttons = 16, .analog = {0, 0, 255, 0, 0, 0, 1, 201}, .left_x = -1234};
@@ -151,7 +166,9 @@ int main(void)
 	puts("PASS a tap presses A once during a film and never carries over");
 	assert(!port_stop());
 	puts("PASS four pads, disable, swap, trigger threshold, sticks, motors and disconnect");
-	/* Keep the worker alive through the first stop attempt. */
+
+	/* With a failed worker, stop must time out and a new start
+	   must fail until the old game thread exits. */
 	stalled = 1;
 	assert(!port_start(NULL, 0));
 	while (port_status().state != PORT_RUNNING)

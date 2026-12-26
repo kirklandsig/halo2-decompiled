@@ -1,6 +1,5 @@
-// port/compat/console_results/first_shot_delay.cpp: how many ticks an actor waits before its first shot
-// (src/actor_firing_patterns.cpp). The console's linker hands the difficulty's factor back in a register of SSE, so the
-// product with it is rounded before it is multiplied by the tick rate (port/compat/float_returns.txt).
+// Check the delay before an actor's first shot. The console returns the difficulty factor in an SSE register
+// and rounds the adjusted delay in seconds before multiplying by the tick rate (port/compat/float_returns.txt).
 
 #include "../../../src/actor_firing_patterns.cpp"
 #include <string.h>
@@ -11,14 +10,15 @@ s_random_globals *g_random_seeds;
 s_current_game *g_current_game;
 s_game_time_globals *g_game_time_globals;
 
-/* a delay that runs from a number to the same one, and the factor of each row below */
+/* Each row fixes both ends of the random delay range at the same value and supplies its own difficulty factor. */
 static real port_factor;
 real random_real_between(dword *, char const *, long, real lower, real) { return lower; }
 real game_lookup_difficulty_modifier(short, short) { return port_factor; }
 
 static void port_test(void)
 {
-	/* a delay in seconds, the factor, and the console's ticks. Rounded once, at the end, each comes out one tick away. */
+	/* Each row holds seconds, difficulty factor and expected ticks. Rounding only at the end
+	   changes every result by one tick. */
 	static struct { unsigned long seconds, factor; short ticks; } const delays[] =
 	{
 		{ 0x41645078, 0x3ec722d1, 166 },

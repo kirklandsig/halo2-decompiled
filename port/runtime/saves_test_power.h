@@ -1,20 +1,19 @@
-/* port/runtime/saves_test_power.h: part of the test of the saves
-   (saves_test.cpp): the PC's power.
+/* port/runtime/saves_test_power.h: track what a simulated power cut can lose
+   in saves_test.cpp. power_goes() in saves_test_watch.h applies the losses.
 
-   A program that ends leaves its files to the system, which writes them to
-   the disk in its own time. When the power goes, that time does not come:
-   what was written to a file since its last flush is lost (here: zeros, as
-   the length is there already), while its new name may have come through.
-   That is the host "power". With "power names" the names given, taken and
-   made since the folder's last flush are lost as well. Windows has no flush
-   of a folder, so that one is for Linux alone. */
+   With "power", replace the contents of each file with unflushed writes
+   with zeros. Keep its length and name.
+   With "power names", also undo name changes since the last folder flush.
+   Only Linux has the folder flush this test needs. */
 
 static bool g_power, g_power_names;
 enum { MOST_PATHS = 16, PATH_SIZE = 1200 };
 static char g_open_path[MOST_PATHS][PATH_SIZE];   /* of the files being written, by g_open_file */
 static int g_open_file[MOST_PATHS], g_folder_file; /* handles, plus 1 */
 static char g_behind[MOST_PATHS][PATH_SIZE];      /* files with bytes that are not on the disk */
-struct s_name_change { char from[PATH_SIZE], to[PATH_SIZE], kept[PATH_SIZE]; }; /* no TO: made or taken away; KEPT: the file that was there */
+/* An empty from means creation, an empty to means deletion, and both names mean a rename.
+   kept names the backup of any file the change removes or replaces. */
+struct s_name_change { char from[PATH_SIZE], to[PATH_SIZE], kept[PATH_SIZE]; };
 static s_name_change g_names[MOST_PATHS];
 static int g_name_count;
 static void power_goes();
@@ -27,18 +26,18 @@ static char *path_of(int file)
 	return NULL;
 }
 
-static void behind(const char *path, bool is)
+static void behind(const char *path, bool unflushed)
 {
 	int place = -1;
 	for (int i = 0; i < MOST_PATHS; i++)
 	{
 		if (test_same(g_behind[i], path))
 			place = i;
-		else if (place < 0 && is && !g_behind[i][0])
+		else if (place < 0 && unflushed && !g_behind[i][0])
 			place = i;
 	}
 	if (place >= 0)
-		test_copy(g_behind[place], is ? path : "");
+		test_copy(g_behind[place], unflushed ? path : "");
 }
 
 static bool is_behind(const char *path)

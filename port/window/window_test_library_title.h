@@ -1,8 +1,9 @@
-/* port/window/window_test_library_title.h: a part of window_test_library.c, an
-   answer within a long frame, and what the title says of a load and of a black
-   picture. */
+/* port/window/window_test_library_title.h: window_test_library.c checks
+   when the title shows the loading message or the frame rate, including
+   periods with no frames or only black frames. */
 
-/* answers and no frame, as while the game loads */
+/* Advance the test clock in tenths of a second and handle window events
+   without presenting a frame. */
 static void answers(double seconds)
 {
 	long long until = clock_now + (long long)(seconds * 1e9);
@@ -39,12 +40,17 @@ static void part_loads(void)
 		library.titles == set);
 	present();
 	present();
-	check("loads", "with the game's pictures the title is the window's own again", title_says("Halo 2 (native port)"));
+	check("loads", "with the game's pictures the title is the window's own again",
+		title_says("Halo 2 (native port)"));
+
+	/* At 150 updates the map counts as being played. Try a running level,
+	   the gap between levels and the first updates of a new map. */
 	level_time = time_record;
 	time_record[0] = 1;
 	updates_pass(1000);
 	answers(5);
-	check("loads", "in a level that is played a PC that draws slowly does not load", title_says("Halo 2 (native port)"));
+	check("loads", "in a level that is played a PC that draws slowly does not load",
+		title_says("Halo 2 (native port)"));
 	time_record[0] = 0;
 	answers(5);
 	check("loads", "and between two levels it does", title_says(LOADS));
@@ -81,10 +87,13 @@ static void part_dark(void)
 	dark_frame();
 	frames(30);
 	check("loads", "black frames at the game's own pace are the game's own", library.titles == 0);
+
+	/* A lit frame starts a fresh count of consecutive black frames. */
 	frame[0] = 1;
 	present();
-	/* the menus' map after the loading screen, on a slow PC: its time runs,
-	   and the picture stays black for some hundred updates */
+
+	/* Simulate the menu map on a slow PC. Its 14 groups of nine updates
+	   keep it below the 150-update threshold while the screen stays black. */
 	dark_frame();
 	level_time = time_record;
 	time_record[0] = 1;
@@ -103,6 +112,8 @@ static void part_dark(void)
 	}
 	check("loads", "black at a frame a second is a slow PC's load, though the map's time runs",
 		title_says(LOADS) && library.titles == set);
+
+	/* The title code samples every eighth row. Light one pixel on row 24. */
 	frame[(24 * WIDTH + 11) * 4 + 1] = 1;
 	present();
 	present();
@@ -130,7 +141,8 @@ static void part_loads_rate(void)
 	check("loads", "then the load, with no rate of 0.0 over it", title_says(LOADS));
 	for (i = 0; i < 90; i++)
 		present();
-	check("loads", "then the rate of the new frames alone", strstr(library.title, ", 59.") || strstr(library.title, ", 60."));
+	check("loads", "then the rate of the new frames alone",
+		strstr(library.title, ", 59.") || strstr(library.title, ", 60."));
 }
 
 static void part_loads_without(void)

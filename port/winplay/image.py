@@ -1,9 +1,7 @@
-"""port/winplay/image.py: the Windows image: how port/link.py's link makes it, whether one is there that will do, and what
-the link says of it.
+"""Build or reuse the Windows executables and read the linker's reports and symbol maps.
 
-The link makes two images at once, one for each C library DLL. A note beside them has the settings they were built with, so
-that a run with the same ones uses them again. An image can lack things: port files that do not compile for Windows, and
-names no object defines, which the link leaves as address 0. Both are for scratch runs only and are asked for by name."""
+port/link.py builds one executable per C library DLL. A file beside them records the settings for reuse.
+Scratch builds can explicitly allow files that fail to compile or undefined symbols that resolve to address 0."""
 
 import importlib.util
 import json
@@ -18,7 +16,7 @@ from winplay.paths import LINK, ROOT
 
 LIBRARIES = ("msvcrt", "ucrtbase")  # the C library DLLs, the older system library first
 DEFAULT_TAG, DEFAULT_GRAPHICS, DEFAULT_PORT_OPT = "winplay", "vulkan", "3"
-# what every link of the harness has: the options that a player's program is built with (port/link/player_folder.py)
+# Build options the harness shares with port/link/player_folder.py.
 AS_PLAYERS_GET_IT = ("--compiler", "clang", "--reuse", "--game-opt", "2", "--no-loops")
 IMAGE_BASE = 0x400000               # where the linker puts a 32-bit program: the map's addresses
 # the link's files beside an image: its port files and how each was built, and the names no object defines
@@ -52,7 +50,7 @@ def image_files(port_out, tag, library):
 
 
 def build_settings(args):
-    """What decides the image's bytes."""
+    """The settings image_ready() compares with the previous build before reusing an image."""
     got = {"port_opt": args.port_opt, "defines": sorted(args.define), "link_args": list(args.link_arg)}
     got.update((name, True) for name in ("allow_left_out", "allow_missing") if getattr(args, name, False))
     return got
@@ -84,7 +82,7 @@ def link_command(args, tag):
 
 
 def no_display(env):
-    """ENV without a display: no window can open on the user's screen."""
+    """Remove the X11 and Wayland display variables from ENV in place and return it."""
     for name in ("DISPLAY", "WAYLAND_DISPLAY"):
         env.pop(name, None)
     return env
@@ -137,8 +135,8 @@ def link_summary(log_path, library):
 
 
 def image_left_out(image):
-    """What makes an image a scratch one, from the list of port files beside it: [(file, why)] for each left out because it
-    does not compile for Windows, not by rule, and for each built from a scratch form in its place."""
+    """Return (file, reason) pairs for compilation failures and scratch source replacements.
+    Skip files the Windows build excludes by design."""
     got = []
     for line in text_lines(os.path.join(os.path.dirname(image), PORT_FILES_NAME))[1:]:
         name, built, why = ([c.strip() for c in line.split("\t")] + ["", ""])[:3]
@@ -150,8 +148,8 @@ def image_left_out(image):
 
 
 def image_names_missing(image, library):
-    """The names the link left with no definition in this library's image, from the list beside it: [{"name", "by"}], the
-    files that refer to it. Code that reads through such a name, or calls it, faults."""
+    """List undefined symbols for this library's image. Each entry has a "name" and a list of
+    referring files under "by". References to these symbols resolve to address 0."""
     def words(cell):
         return [w.strip() for w in (cell or "").split(",") if w.strip()]
     rows = [[c.strip() for c in line.split("\t")] for line in text_lines(
@@ -162,7 +160,7 @@ def image_names_missing(image, library):
 
 
 def file_key(name):
-    """A source or object file's name as one word, by which a place of the map and a file of the link's lists are the same."""
+    """Give source and object paths a common key for matching map entries to the linker's file lists."""
     return re.sub(r"\.(obj|o|cpp|c)$", "", name.replace("\\", "/").strip()).replace("/", "__")
 
 
@@ -238,7 +236,7 @@ def load_link(path=LINK):
 
 
 class Stopped(BaseException):
-    """This script was asked to stop. Not an Exception: the guard round an answer's own faults would take it for one of those."""
+    """A request to stop the script. Inherit from BaseException so the player's exception handlers let it through."""
 
 
 def stop_signal(signum, frame):
@@ -246,8 +244,8 @@ def stop_signal(signum, frame):
 
 
 def stop_group(proc, wait=20):
-    """A command and everything it started ended, by its own process group: asked to first, then made to. Nothing else on the
-    host is touched."""
+    """Send SIGTERM to the command's process group. Wait up to WAIT seconds for the command,
+    then send SIGKILL to the group and wait for the command to exit."""
     for how in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(proc.pid, how)

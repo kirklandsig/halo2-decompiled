@@ -1,5 +1,5 @@
-"""trouble.py: its player's ways to the first screens and what it finds missing there, against a made-up game, and each of its rules
-against a run that keeps it and runs that do not."""
+"""Test how trouble.py reaches the opening screens and notices a missing profile or changed settings.
+Check each rule against examples that should pass and fail."""
 
 import copy
 import os
@@ -13,7 +13,8 @@ from starts.wine import UnderWine
 from tests.checks import ROOT, check
 from tests.made_up import Opening, troubled
 
-CLOSED, LEFT_FIRST = "port window: the window was closed; the game ends", "port window: the window was closed in a campaign level: leaving"
+CLOSED, LEFT_FIRST = ("port window: the window was closed; the game ends",
+                      "port window: the window was closed in a campaign level: leaving")
 DRIVES, LOST = "port runtime: drives: x", "sound: pulse output: no sound device now, silence until one opens"
 BACK = "sound: pulse output: a sound device opened, playing on it"
 STOPPED = "sound: pulse output: the host stopped %d times"
@@ -56,15 +57,15 @@ RULES = (
 
 def closes(folder):
     bad = 0
-    for place, screen in (("title", screens.TITLE), ("players", screens.PROFILES), ("name", screens.KEYBOARD), ("main", screens.MAIN),
-                          ("settings", screens.SETTINGS)):
+    for place, screen in (("title", screens.TITLE), ("players", screens.PROFILES), ("name", screens.KEYBOARD),
+                          ("main", screens.MAIN), ("settings", screens.SETTINGS)):
         game, kept = Opening(), Kept()
         run = troubled(folder, game, lambda p: p.close_at(place, kept))
         bad += check(run.closed == 1 and game.screens["5.4"] == screen and not run.faults, "the window closed at %s" % place,
                      "%s, %s, %s" % (run.closed, game.seen(), run.faults))
 
     def next_start(game):
-        """Another start on the drives that the last of those left."""
+        """Give each restart a copy of the profile and settings expected after the settings-screen case."""
         return troubled(folder, game, lambda p: p.close_at("main", copy.copy(kept)))
     run = next_start(Opening(new=False))
     bad += check(run.closed == 1 and not run.faults, "the next start finds the player and the settings", run.faults)
@@ -75,14 +76,15 @@ def closes(folder):
 
 
 def new_save():
-    """Which save counts after a kill."""
+    """After a kill, count the new save if the file changed or a .port-whole file remains."""
     counts = [judge_killed(-9, -9, {"a": 1}, {"a": now}, left)[1] for now, left in (
         (1, []), (1, ["a.port-new-1"]), (2, []), (1, ["a.port-whole"]))]
     return check(counts == [False, False, True, True], "which save counts after a kill: the new one once its file is whole", counts)
 
 
 def unfinished(folder):
-    """An unfinished file goes with a save that comes half a minute later, not before."""
+    """Check the wait before the next save can clear all unfinished files.
+    left_too_young adds two seconds to the age limit, so a 20-second-old file leaves LEFT_SECONDS - 18."""
     left, now = folder / "left", 1000000.0
     (left / "u" / "1").mkdir(parents=True)
     waits = [saves.left_too_young(left, now)]

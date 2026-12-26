@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_saves.py: saves asked for on the way, and which of the game's files are kept."""
+"""port/winplay/tests/test_saves.py: saving and resuming the game, copying profiles and checking the way files."""
 
 import os
 
@@ -9,8 +9,9 @@ from winplay.tests.level_worlds import LevelWorld, SaveWorld, answer_of, level_w
 
 
 def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
-    """A SaveWorld played with saves before the volumes AT, or when the file ASK is there; or begun from a save (RESUME: the
-    count of volumes of the way file's level): the world, the view answer, the names of the copies made."""
+    """Run SaveWorld with saves requested before the volumes in at or by the file ask.
+    Set resume to the way file's trigger volume count to start from a save.
+    Return the world, the view answer and the volume numbers copied (None for a file request)."""
     copies, answers, begin = [], [], view.ViewAnswer.__init__
 
     class World(SaveWorld):
@@ -38,9 +39,9 @@ def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
 
 @check
 def level_saves():
-    """Before the wait of a volume of --save-at is gone for the answer saves and quits the game through its pause screen,
-    copies the profile's drives, goes back in by the menus and walks on, with no set back counted; a quit that does nothing
-    is tried again, then left; and a file asks for one."""
+    """Before approaching a --save-at volume, save and quit, copy the profile drives and resume through the menus.
+    This return to the checkpoint counts as a save. Also check the retry limit for an ignored quit
+    and a save requested by file."""
     w, a, copies = save_run()
     s = a.level.summary()
     made = s["saves"][0]
@@ -65,7 +66,7 @@ def level_saves():
 
 @check
 def level_save_fresh():
-    """A save whose checkpoint is old waits for the first goal with a fresh one, and none is made without one."""
+    """Keep a save request pending while the checkpoint is too old. Honour it once at the first fresh checkpoint."""
     lv = answer_of(LevelWorld([0.0, 0.0, 1.6], {}, (9,)))
     lv.save_at = {33}
 
@@ -74,7 +75,8 @@ def level_save_fresh():
         lv.scripts.game_time = lambda: now
         return lv.save_due(volume)
     old = 1000 + saves.SAVE_AGE
-    told = [due(1000, old + 30, 20), due(1000, old + 30, 33), due(1000, old + 60, 53), due(5000, 5100, 37), due(5000, 5100, 38)]
+    told = [due(1000, old + 30, 20), due(1000, old + 30, 33), due(1000, old + 60, 53),
+            due(5000, 5100, 37), due(5000, 5100, 38)]
     assert told == [False, False, False, True, False] and any(
         "the save before volume 33 waits: the game's newest checkpoint is 31 s old" in r["what"] for r in lv.rows), told
 
@@ -93,9 +95,8 @@ def saves_copied():
 
 @check
 def level_from_save():
-    """A run from such a copy (--saves-from) begins the level answer as soon as that level is there, or, for a save of a level
-    other than the way file's (30 trigger volumes, the file's 31), once it has been there a while; the menus alone (3) begin
-    nothing."""
+    """The saved level has 30 trigger volumes. With --saves-from, start playing it immediately if the way file
+    also says 30. If the file says 31, wait RESUME_OTHER seconds. Stay in the waiting phase in the menus (3)."""
     for resume, begins in ((30, 60.0), (31, 60.0 + view.RESUME_OTHER)):
         w, a, _ = save_run(at=(), resume=resume, menu=60.0)
         first = a.level.hops[0]["read at"]
@@ -107,9 +108,8 @@ def level_from_save():
 
 @check
 def level_kept_files():
-    """Every way file kept in ways/ reads, each for a level of its own; a volume that a rule names (a place to stand, edges,
-    a wait too early, something to strike, a flight) is one the file leads to or has among its goals; and a flight has the
-    place of its vehicle."""
+    """Check that each way file parses and names a distinct level. In files with goals, the rules below
+    must refer to a way, goal or flight. Every flight needs a boarding point and every cut needs a blade."""
     folder, levels, places = os.path.join(HERE, "ways"), {}, 0
     for name in sorted(n for n in os.listdir(folder) if n.endswith(".txt")):
         got = way_files.read_ways(os.path.join(folder, name))

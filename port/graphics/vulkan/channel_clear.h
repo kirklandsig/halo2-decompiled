@@ -34,11 +34,11 @@ static VkDeviceSize port_vk_clear_corners(DWORD x, DWORD y, DWORD width, DWORD h
 	return at;
 }
 
-/* a clear of some channels (mask: the colour word's bytes it writes, not all
-   four) on the target's image. The rectangle's corners are whole pixels and
-   the scissor is the rectangle, so it covers just the pixels the software
-   clear writes. No visibility test counts it. Returns as port_vulkan_clear: 0
-   not done, 1 done, 2 done with the check (the caller clears the memory too) */
+/* Clear selected colour channels. Convert the selected bytes of mask into
+   Vulkan write bits 1, 2, 4 and 8 for red, green, blue and alpha respectively.
+   Integer corners and a matching scissor give the software clear's coverage.
+   Visibility tests ignore this draw. Return 0 if the caller must clear in
+   software, 1 if done, or 2 if the caller must also clear memory for the check. */
 int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color)
 {
@@ -68,6 +68,7 @@ int port_vulkan_clear_some(struct port_target const *target, DWORD x, DWORD y, D
 		scissor.extent.height = height;
 		port_vk_layout(image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
 		port_vk_pass_on(image, NULL);
+		/* Record any pending draw before the clear changes its pipeline and viewport. */
 		port_vk_held_give();
 		vkCmdBindPipeline(port_vk_commands, VK_PIPELINE_BIND_POINT_GRAPHICS, port_vk_pipeline(write));
 		port_vk_state_forget();

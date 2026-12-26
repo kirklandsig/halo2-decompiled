@@ -2,7 +2,10 @@
    (saves_test.cpp): the host's calls that the runtime makes for a save, by
    their names on each system, and what else the test asks of the host. */
 
-enum { HOST_READ_ONLY = 0, HOST_NOT_ALLOWED = 1, HOST_FAILS = 5, HOST_REFUSED = 13, HOST_NO_CALL = 22, HOST_NO_ROOM = 28 };
+enum { HOST_READ_ONLY = 0, HOST_NOT_ALLOWED = 1, HOST_FAILS = 5,
+	HOST_REFUSED = 13, HOST_NO_CALL = 22, HOST_NO_ROOM = 28 };
+
+/* Pass __wrap_ for the test's replacement or __real_ for the host call it wraps. */
 
 #ifdef __ELF__
 #define HOST_WRITE(prefix) prefix##write
@@ -20,7 +23,11 @@ struct s_host_disk { unsigned long long block_size, unit, blocks, free_blocks, a
 #define HOST_UTIME utime
 #else
 #define HOST_UTIME __utime64
-struct s_host_disk { unsigned long block_size, unit; unsigned long long blocks, free_blocks, available, rest[8]; }; /* glibc's, 32-bit */
+struct s_host_disk /* glibc's 32-bit statvfs64 */
+{
+	unsigned long block_size, unit;
+	unsigned long long blocks, free_blocks, available, rest[8];
+};
 #endif
 #define HOST_PLACE lseek64
 extern "C" long long __cdecl lseek64(int file, long long offset, int origin);

@@ -23,9 +23,14 @@ int __android_log_print(int priority, const char *tag, const char *format, ...)
 }
 
 void port_window(struct ANativeWindow *window) { (void)window; }
-int port_android_show(const struct port_frame *frame) { (void)frame; return 0; }
+int port_android_show(const struct port_frame *frame)
+{
+	(void)frame;
+	return 0;
+}
 
-/* The log line buffer belongs to a single unbuffered Bionic stream. */
+/* Four writers share one unbuffered stream. Delay each callback so the
+   assertion catches a second writer entering before the first leaves. */
 static int write_chunk(void *cookie, const char *bytes, int size)
 {
 	atomic_int *inside = cookie;
@@ -94,8 +99,9 @@ int main(int argc, char **argv)
 	if (end.state != PORT_ENDED || end.result || end.stacks || end.mappings || !strstr(log, "ended with status 0"))
 		return 1;
 	puts("PASS Bionic start, log, pause, resume and stop");
-	/* The package only has to supply the two folders. With the
-	   static linker there is no Vulkan driver and no native window. */
+
+	/* Restart with just the root and drive D settings. Leave the graphics
+	   defaults in place even though this test has no Vulkan driver or window. */
 	if (port_start(settings, 2))
 		return 1;
 	for (;;)

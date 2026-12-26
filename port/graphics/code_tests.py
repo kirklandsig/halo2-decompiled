@@ -14,10 +14,11 @@ from graphics_tools import (
 CODE_FILE = "driver-code.bin"
 CODE_FOLDER = "driver-code"
 CODE_MS = 40                    # how long the stand-in's driver compiles a pipeline
-CODE_HEAD = 32                  # the head of an object's bytes
-CODE_MOST = CODE_HEAD + 12 * 256    # a file's most in the build that holds few codes
-# the programs: the device as it is, one that writes soon after a pipeline, one whose file holds few codes, and one that
-# loses its card and opens it again: the test each is made of, the compiler's options, and the files that have them
+CODE_HEAD = 32                  # bytes in the simulated driver's cache header
+CODE_MOST = CODE_HEAD + 12 * 256    # the "few" build allows the header and 12 pipeline records
+
+# Each build gives the test, the compiler options and the source files to rebuild with those options.
+# "soon" and "again" shorten the delay before saving. "again" also tests device loss and recovery.
 BOTH = ("graphics_vulkan", "graphics_code")
 PROGRAMS = {"plain": ("levels_test", [], ()),
             "soon": ("levels_test", ["-DPORT_VK_CODE_REST=100"], BOTH),
@@ -33,7 +34,9 @@ def build_program(name, objs, log):
         source, made = (GRAPHICS / (n + ".c")).relative_to(ROOT), OUT / ("code_%s_%s.o" % (name, n))
         if run(RUNTIME_CC + options + ["-c", str(source), "-o", str(made)], log).returncode:
             return None
-    parts = [str(OUT / ("code_%s_%s" % (name, pathlib.Path(o).name))) if pathlib.Path(o).stem in files else str(o) for o in objs]
+    # Substitute the rebuilt objects in the original link order.
+    parts = [str(OUT / ("code_%s_%s" % (name, pathlib.Path(o).name)))
+             if pathlib.Path(o).stem in files else str(o) for o in objs]
     exe = OUT / ("code_" + name)
     p = run(LINK + [str(OUT / (test + ".o"))] + parts + LINK_LIBS + ["-o", str(exe)], log)
     return exe if p.returncode == 0 else None
@@ -80,7 +83,9 @@ class CodeRuns:
         return p.wait()
 
     def go(self, root, name, program="plain", words=("levels", 2), watch=True, until=None, **settings):
-        """one run: its picture lines, and of the stand-in's report compiled, found, bytes given, times asked"""
+        """Run one program and record failures. Return its picture hashes, output lines, status and elapsed seconds.
+        The four entries in "code" count pipelines compiled, cache hits, bytes given to the first device
+        and requests for cache data, in that order. They default to zero without a CODE report."""
         log = self.folder / ("%s.log" % name)
         log.unlink(missing_ok=True)
         began = time.monotonic()
@@ -147,6 +152,7 @@ class CodeRuns:
         self.check(got["code"][0] > 0 and not nowhere.exists(), "nowhere: a folder made for the code")
 
     def damaged(self):
+        """Check that each damaged file causes a silent rebuild, preserves the picture and leaves reusable code."""
         home = self.root("damaged")
         first = self.go(home, "whole")
         kept = (home / CODE_FILE).read_bytes() if (home / CODE_FILE).exists() else b""
@@ -181,7 +187,8 @@ class CodeRuns:
         self.check(got["code"][1] > 0 and got["code"][2] > CODE_HEAD, "killed: nothing of it found: %s" % got["code"])
 
     def most(self):
-        """a file that holds few codes is begun anew when it would hold too many"""
+        """The first run saves a limited cache. The second loads it and deletes it when it outgrows the limit.
+        The third starts empty and saves a new cache."""
         home = self.root("most")
         for turn, name in enumerate(("most-first", "most-second", "most-third")):
             got = self.go(home, name, "few")
@@ -197,24 +204,26 @@ class CodeRuns:
         self.check((home / CODE_FILE).exists(), "slow: nothing written")
 
     def lost(self):
-        """a card that is lost, or hangs, and is opened again is given the code; the last one hangs while the driver is asked
-        for its bytes, and that thread stays with it. That is a first start, as nothing is asked of a driver that compiled
-        nothing. Each rests a frame while there is no device: without that the frames can be over before the card is asked
-        for again"""
+        """Check that the first device receives saved code before a loss or hang, then test recovery.
+        In the last case, start empty so the driver compiles and the cache writer asks for its bytes.
+        The driver holds that thread for 60 seconds. The program must finish in under 40.
+        The 50 ms pause per frame gives the backend time to retry while the device is unavailable."""
         for name, words, settings in (("lost", "1 1 1 50", {"WATCH_LOST": "6"}),
                                       ("hangs", "1 1 1 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3"}),
                                       ("hangs-asked", "1 0 0 50", {"WATCH_HANG": "6", "HALO2_PORT_VULKAN_WAIT": "3",
                                                                    "WATCH_SLOW": "vkGetPipelineCacheData:60000"})):
-            home, asked = self.root(name), name == "hangs-asked"
-            if not asked:
+            home, hang_during_save = self.root(name), name == "hangs-asked"
+            if not hang_during_save:
                 self.go(home, name + "-before", "again", ("again",), WATCH_CARDS="discrete")
                 self.check((home / CODE_FILE).exists(), "%s: no code written before" % name)
             got = self.go(home, name, "again", ["again"] + words.split(), WATCH_CARDS="discrete", **settings)
-            self.check(got["code"][0] > 0 and got["took"] < 40 if asked else got["code"][2] > CODE_HEAD, "%s: %s, %.0f s" % (
-                       name, "nothing compiled, or the driver waited for" if asked else "no code given to the first device",
-                       got["took"]))
-            # (the log says it when a thread was in the driver, so when the driver was asked)
-            self.check(any("keeps a thread of the port" in line for line in got["lines"]) == asked,
+            self.check(got["code"][0] > 0 and got["took"] < 40
+                       if hang_during_save else got["code"][2] > CODE_HEAD,
+                       "%s: %s, %.0f s" % (
+                           name, "nothing compiled, or the driver waited for" if hang_during_save
+                           else "no code given to the first device", got["took"]))
+            # Only the stalled cache writer should leave a thread in the driver.
+            self.check(any("keeps a thread of the port" in line for line in got["lines"]) == hang_during_save,
                        "%s: the log on a thread left in the driver: %s" % (name, got["lines"][:6]))
 
     def lost_last(self):
@@ -227,7 +236,8 @@ class CodeRuns:
         self.check(not (home / CODE_FILE).exists(), "lost-last: a lost device's code kept")
 
     def store(self):
-        """the driver on the processor: its own folder in the port's; the files there, None with no such driver"""
+        """Test the host driver's cache folder, including damaged files and the player's settings.
+        Return the number of files other than the index after the first run, or None if Vulkan is unavailable."""
         home, place = self.root("store"), self.root("store") / CODE_FOLDER
 
         def files():
@@ -255,10 +265,9 @@ class CodeRuns:
 
 
 def run_code_test(objs, log, report):
-    """levels_test.cpp and watch_test.cpp on a stand-in for a driver that compiles and keeps its code in the interface's
-    object, and on the driver that draws on the processor, which keeps a folder of its own. Returns 0 when each second
-    start finds what the first compiled and draws the same, and what is damaged, foreign, too much or not wanted costs
-    nothing but the compiling"""
+    """Test two ways to keep compiled pipelines between runs. The simulated driver uses a Vulkan cache object.
+    The host driver uses its own folder. Check reuse, picture hashes and recovery from unusable caches.
+    Return 0 on success or when the host cannot run Vulkan, 1 on failure."""
     folder = build_watch("code", log, report)
     if folder is None:
         return 1

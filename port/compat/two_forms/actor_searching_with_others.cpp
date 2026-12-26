@@ -1,5 +1,5 @@
-// Compare a searching actor's aim and gaze when it has a target and when it has none.
-// Vary the tracking record even when the actor should ignore it.
+// Compare the actor's aim and gaze with GAME_BUILD on and off.
+// With no target, only the GAME_BUILD form ignores the tracking record.
 // @part a agree: a searching actor with a target
 // @part b differ: a searching actor with none
 
@@ -32,13 +32,14 @@ static void port_test(void)
 			((long *)port_actors)[j] = (long)port_step();
 		for (int j = 0; j < (int)(sizeof(list.entries) / sizeof(*list.entries)); j++)
 			list.entries[j].actor_index = (long)(port_step() >> 30) - 1 > 0 ? 1 : NONE;
-		/* The stub returns this record even for a missing target. */
+		/* Vary the record so a lookup with no target can change the result. */
 		view->last_position_sight = (short)(port_step() >> 30) - 1;
 		*(byte *)&view->is_last_position_checked = (byte)(port_step() >> 31);
 		actor->prop_ref_index = none ? NONE : i & 2 ? 1 : 0;
 		actor_behavior_cover_regroup_control(0, 0, &list);
-		long const found[] = { actor->aiming_mode, actor->aiming_direction_type, actor->wants_weapon_lowered, actor->looking_mode,
-			actor->looking_direction_type, actor->looking_target.object_index, actor->unknown444 };
+		long const found[] = { actor->aiming_mode, actor->aiming_direction_type,
+			actor->wants_weapon_lowered, actor->looking_mode, actor->looking_direction_type,
+			actor->looking_target.object_index, actor->unknown444 };
 		for (unsigned int j = 0; j < sizeof(found) / 4; j++)
 			port_put(none ? 'b' : 'a', false, 0, found[j]);
 	}

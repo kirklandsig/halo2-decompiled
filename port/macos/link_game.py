@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """port/macos/link_game.py: the whole game as one arm64 image for port/macos/loader, built on a Mac.
 
-    python3 port/macos/link_game.py            (after port/macos/link_pc.sh)
+    python3 port/macos/link_game.py            (after port/macos/test/run.sh and port/macos/link_pc.sh)
 
-port/compat/not_x86/link_arm.py does the same for ARM Linux, and this takes what it takes from a PC link's folder: the
-order of the objects, the units for inline functions, the joined names and the names set aside. The differences: the
-game's objects take the window's pass (port/macos/pass), the port's C files that need Linux are not there, and every name
-the image lacks gets a stand-in (a function that stops the run, so the loader can say its name; data of zeros). The
-image starts no game yet: it is for finding what a Mac has to supply, in the order the game asks."""
+Reuse the PC build's object order, inline function sources and choices of symbol definitions.
+The LLVM pass in port/macos/pass moves the game's memory accesses into the loader's address window.
+
+The loader starts the game and connects missing functions to their Mac implementations.
+A call through an empty slot stops the run. Missing data gets zero-filled storage."""
 
 import argparse
 import concurrent.futures
@@ -59,7 +59,7 @@ def main():
     arm.ENV = env
     pool = concurrent.futures.ThreadPoolExecutor(args.jobs)
 
-    # every time, and from nothing: an object kept from an earlier build holds the game as it was before an update
+    # Clear old objects first. Below, a game object qualifies for the link just by existing.
     game = ROOT / "build/port/macos-game/obj"
     shutil.rmtree(game, ignore_errors=True)
     print(run([sys.executable, "port/probe.py", "--compiler", "clang", "--target", "arm64-32", "--objects", "--opt", "2",
@@ -67,7 +67,7 @@ def main():
     for name in ("own", "units", "copies"):
         (out / name).mkdir(parents=True, exist_ok=True)
 
-    # ---- the units, the port's C++ and the four C files that take the game's side
+    # ---- Compile the inline function sources and the port files that run inside the game image.
     settings = argparse.Namespace(compiler="clang", target="arm64-32", std="gnu++11", cc="cdecl", compat="port/compat",
                                   platform="port/platform", host_dirs=[], game_build=True, no_game_build=False)
 
@@ -90,13 +90,15 @@ def main():
     own = {stem: f for stem, f in files.items() if f.endswith(".cpp") or f in arm.GAME_C}
     units = {f.stem: str(f) for f in (pc / "keep").glob("*.cpp")}
     jobs = [(f, out / "own" / (stem + ".o")) for stem, f in own.items()] + \
-        [(f, out / "units" / (stem + ".o")) for stem, f in units.items()] + [(f, out / "own" / (Path(f).stem + ".o")) for f in GUEST_C]
+        [(f, out / "units" / (stem + ".o")) for stem, f in units.items()] + \
+        [(f, out / "own" / (Path(f).stem + ".o")) for f in GUEST_C]
     bad = [done for done in pool.map(compile_one, jobs) if done[1]]
     print("units and the port's game-side files: %d of %d compile" % (len(jobs) - len(bad), len(jobs)))
     for source, _, text in bad:
         print("  not built: %s: %s" % (source, next((l for l in text.split("\n") if "error" in l), "")[:200]))
     failed = {source for source, _, _ in bad}
 
+    # Follow the PC link order, each numbered PC object replaced by its arm64 object.
     objects, seen = [], set()
     for path in map(Path, (pc / "objects.rsp").read_text().split()):
         stem = re.sub(r"^\d{5}_", "", path.stem)
@@ -115,7 +117,7 @@ def main():
 
     objects += [out / "own" / (Path(f).stem + ".o") for f in GUEST_C if f not in failed]
 
-    # ---- names: joins and what the PC link set aside (as link_arm.py)
+    # ---- Recreate the PC link's symbol aliases and choices between duplicate definitions.
     def symbols(obj):
         return [(line.split()[0], line.split()[1]) for line in run(["llvm-nm", "-P", obj]).splitlines()]
 
@@ -126,6 +128,9 @@ def main():
             if kind in "TDBRVWC":
                 where.setdefault(name, []).append(obj)
     records = {m.group(1): name for name in where for m in [re.match(r"\?(\w+)@@3", name)] if m}
+
+    # A joined name refers to a field at a fixed offset in a larger record.
+    # Make its separate definition weak so the linker can use the alias.
     weak, joins, unjoined = {}, [], 0
     with open(pc / "inside.tsv") as f:
         for row in csv.DictReader(f, delimiter="\t"):
@@ -137,8 +142,9 @@ def main():
             joins.append('"%s" = "%s" + %s;' % (row["mangled"], records[row["record"]], row["at"]))
             for obj in where[row["mangled"]]:
                 weak.setdefault(obj, []).append(row["mangled"])
-    # the port's replacements (port/link/*.cpp): an object marked port_link_replaces_NAME has the NAME that wins.
-    # port/link.py applies the marks as it links; the pass this link starts from stops short of that
+
+    # The object marked port_link_replaces_NAME supplies NAME. Weaken competing definitions
+    # in the newly compiled arm64 objects, including decorated forms of the name.
     replaced = 0
     for marked, table in tables.items():
         for mark in [n[len("port_link_replaces_"):] for n, k in table if n.startswith("port_link_replaces_")]:
@@ -157,7 +163,9 @@ def main():
     def copy(numbered):
         number, obj = numbered
         new, names = out / "copies" / ("%05d_%s" % (number, obj.name)), out / "copies" / ("%05d.map" % number)
-        names.write_text("".join("%s %s\n" % (n, n.replace("@", "~")) for n in sorted({n for n, _ in tables[obj]}) if "@" in n))
+        # Use the same spelling for decorated names in the objects, joins.ld and the shared symbol table.
+        names.write_text("".join("%s %s\n" % (n, n.replace("@", "~"))
+                                 for n in sorted({n for n, _ in tables[obj]}) if "@" in n))
         run(["llvm-objcopy"] + arm.GAME_COPY + ["--weaken-symbol=" + n for n in weak.get(obj, [])] +
             ["--redefine-syms=" + str(names), obj, new])
         names.unlink()
@@ -193,8 +201,10 @@ def main():
                         'cbz x16, 1f\nbr x16\n1:\nbrk #1\n'
                         '.section ".data.port_mac_slots","aw"\n.p2align 3\n.globl "port_mac_slot.{0}"\n'
                         '"port_mac_slot.{0}":\n.quad 0\n'.format(name))
-    # the linker gives the constructor list's two ends only to a program that asks for them
+
+    # Give each shared variable the same address that host_bias.cpp assigns it from shared.h.
     text += ['.globl "%s"\n.set "%s", %#x\n' % (n, n, at) for n, at in places.items()]
+    # Reference both ends of the constructor list so the linker defines them for the loader.
     text.append('.section ".data.port_mac_starts","aw"\n.word __start_game_starts, __stop_game_starts\n')
     (out / "stand_ins.s").write_text("".join(text))
     run(["clang", "--target=aarch64-linux-gnu", "-c", out / "stand_ins.s", "-o", out / "stand_ins.o"])

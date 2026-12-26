@@ -1,5 +1,6 @@
-/* Let the real host code build and read both iovecs of each packet.
-   Only packets addressed to the bound port come back. */
+/* Simulate a socket and a clock for qos_test.cpp. The real host code
+   sends and receives the frame and body in separate buffers.
+   Queue only packets addressed to the bound port. */
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +10,7 @@
 #include "../../online/online_host.h"
 
 enum { packet_slots = 128, body_bytes = 1040, probe_port = 1002 };
+/* first and end count packets read and queued. Only the array indices wrap. */
 static unsigned now, first, end, bound;
 static int refuse;
 static struct packet

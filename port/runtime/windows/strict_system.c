@@ -1,40 +1,33 @@
-/* port/runtime/windows/strict_system.c: a Windows as strict as its
-   documents say, for a test under Wine, which is more lenient. The host
-   layer (host_windows*.c), built once more with strict_system.h in front,
-   calls these in place of the system's; each checks what Windows would
-   refuse and passes the rest on.
+/* port/runtime/windows/strict_system.c simulates Windows behaviour that
+   Wine does not reproduce in the runtime tests. strict_system.h redirects
+   selected system calls here. The tests control the following cases.
 
-   - A path in the plain form is refused from 260 characters with its end
-     (error 3, path not found), or 248 for a folder that is made (error
-     206). Wine takes any length.
-   - A path in the longer form ("\\?\" in front) is read as it is: one with
-     a slash, a "." or a ".." in it is refused (error 123, a bad name).
-   - Another program may hold a file for a moment: while port_strict_hold
-     is above 0, each open, delete, rename or removal of a folder counts it
-     down and fails (error 32, a sharing violation; 145, a folder not
-     empty, for a folder). The first port_strict_let of them go through, so
-     that a test can reach a call's later steps.
-   - A disk may fill up between two steps: while port_strict_full is above
-     0, each move to a name it is not to take from another file counts it
-     down and fails (error 112).
-   - port_strict_room, when it is not below 0, is the room left on the disk,
-     in bytes. A write of more takes that much and fails as in Wine's C
-     library, whose reason is the last error, some earlier call's; one that
-     finds no room fails with the system's own error (112).
+   - Reject plain paths of 260 characters or more (error 3), or 248 when
+     creating a folder (error 206). Both counts exclude the final zero.
+   - Reject extended paths ("\\?\" prefix) containing a forward slash or
+     a "." or ".." component (error 123).
+   - port_strict_hold counts failures caused by another program holding
+     a file. Opening, deleting or moving a file gives error 32. Removing
+     a folder gives error 145. Skip the first port_strict_let attempts
+     so the test can reach a later step.
+   - port_strict_full counts moves that fail with a full disk (error 112).
+     Only moves without the replace-existing flag count.
+   - A nonnegative port_strict_room limits writes except to standard error.
+     A partial write uses the remaining bytes and reports failure with
+     the previous system error, as Wine's C library does. A write that
+     finds no room reports error 112.
    - port_strict_disk set: that is the name of every disk's file system.
    - port_strict_old set: the file system has no delete and no rename by
      POSIX's rule (error 87), as an older Windows or a memory stick has none.
-   - Otherwise the rename by POSIX's rule works, as on a Windows PC: the
-     words of the request are checked against their documents (an unknown
-     flag, a folder's handle, a length that is not the name's: error 87) and
-     the rename is made with Wine's plain calls, over an open file too, with
-     no moment at which another call here finds no file at the name. A
-     folder takes no file's name (error 5). Wine has no such rename.
-     port_strict_renames counts them.
-   - A deleted file that is still open keeps its name, and every call on it
-     fails (error 5, with the status 0xc0000056): each call on a file's name
-     fails so while port_strict_pending is above 0, and counts it down. Wine
-     opens such a file.
+   - Otherwise, simulate a POSIX rename with Wine's ordinary file calls.
+     Reject invalid flags, a root handle or inconsistent sizes (error 87).
+     A folder cannot replace a file or be replaced (error 5). Hold the
+     names lock so opens and attribute queries see the rename as one step,
+     even when the destination file is open. port_strict_renames counts
+     successful renames.
+   - port_strict_pending simulates a deleted file that is still open.
+     Each call that checks for this condition decrements a positive count
+     and fails with error 5 and status 0xc0000056.
    - port_strict_empty set: a search finds nothing at all, as at the top of
      an empty drive, where there is no "." either.
    - port_strict_link set: every name is a link's, whose own entry has
@@ -43,24 +36,24 @@
    - Memory asked for at an address past the highest one the system says it
      gives the program (GetSystemInfo) is refused (error 487), as a 32-bit
      Windows refuses everything from 0x80000000 up. Wine maps it.
-   - Memory asked for in another process that has not begun is refused
-     (error 487) while port_strict_stopped is above 0, and counts it down,
-     as where that process has something at the address from its making.
-   - A process let go (ResumeThread) that was not made stopped is ended with
-     status 90 instead: under Wine a new process is slow enough to begin
-     that a start without the stop would mostly pass.
+   - port_strict_stopped counts allocation requests in another process
+     that fail with error 487. This simulates an address already occupied
+     when the new process is created.
+   - ResumeThread checks that the child thread has a suspend count of one.
+     Otherwise the parent exits with status 90. It exits with status 91
+     if its shutdown level is outside 0x100 through 0x27f. The parent
+     must stay alive until the child exits.
    - port_strict_early set: a timed wait or a sleep ends before its time, by
      half, as a Windows one may by up to one tick of its timer.
 
-   - port_strict_window set: the program has a text window (its name opens),
-     and while port_strict_selecting is set the player has a selection
-     there: a write to the window does not come back until it is cleared, or
-     ten seconds have passed.
-     port_strict_lines counts the lines written.
-   - port_strict_language, when not 0, is the number of the language the
-     user's Windows speaks.
-   - A Windows before 8: a call that one brought is not found by its name.
-     port_strict_lacked counts those asked for.
+   - port_strict_window lets the test open a console handle.
+     A console write waits up to ten seconds for port_strict_selecting
+     to clear, as if the player has selected text in the window.
+     port_strict_lines counts completed writes.
+   - A nonzero port_strict_language overrides the user's UI language.
+   - Hide GetSystemTimePreciseAsFileTime to simulate Windows before 8.
+     port_strict_lacked counts lookups of that call. A nonzero
+     port_strict_time supplies the time returned by the fallback clock.
 
    port_strict_refused counts the names refused for their form, so the test
    sees that no call was given one. Built only for Windows, only by
@@ -248,8 +241,8 @@ int __stdcall port_strict_GetFileAttributesExW(const unsigned short *path, int l
 		return 0;
 	if (port_strict_link)
 	{
-		/* the attributes; three times of two words, the write's last; the
-		   size's two halves */
+		/* Mark the entry as a link. Words 5 and 6 hold its last write
+		   time, and words 7 and 8 hold its size. */
 		words[0] |= 0x400;
 		words[5] = words[6] = 0x01000000;
 		words[7] = words[8] = 0;
@@ -309,7 +302,7 @@ static int strict_rename(void *file, const struct strict_rename *words, unsigned
 	static unsigned short from[1200], aside[1200];
 	unsigned long length = 0, i, delete_words = 0x13;
 	unsigned long there_words[9];
-	int there, good = 0;
+	int moved_aside, good = 0;
 	while (words->name[length] && length < 1100)
 		length++;
 	if ((words->flags & ~0x43ul) || !(words->flags & 2) || words->root || words->bytes != length * 2 ||
@@ -328,15 +321,15 @@ static int strict_rename(void *file, const struct strict_rename *words, unsigned
 		!(GetFileAttributesExW(from, 0, there_words) && (there_words[0] & 0x10) &&
 		GetFileAttributesExW(words->name, 0, there_words)))
 	{
-		there = MoveFileExW(words->name, aside, 1);
+		moved_aside = MoveFileExW(words->name, aside, 1);
 		good = MoveFileExW(from, words->name, 0);
-		if (there && good)
+		if (moved_aside && good)
 		{
 			void *old = CreateFileW(aside, 0x10000, 7, NULL, 3, 0x200000, NULL);
 			SetFileInformationByHandle(old, 21, &delete_words, sizeof(delete_words));
 			NtClose(old);
 		}
-		else if (there)
+		else if (moved_aside)
 			MoveFileExW(aside, words->name, 0);
 	}
 	ReleaseSRWLockExclusive(&strict_names);
@@ -389,8 +382,8 @@ void __stdcall port_strict_GetStartupInfoW(void *start)
 	}
 }
 
-/* that flag "cannot be used with" the one for the three handles, which
-   needs handles that go on to the new process */
+/* The shortcut key (0x200) and standard handles (0x100) share a slot.
+   A child given standard handles must inherit them. */
 int __stdcall port_strict_CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
 	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
 	void *process)

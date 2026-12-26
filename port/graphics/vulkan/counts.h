@@ -23,6 +23,8 @@ void port_vulkan_forget_all(void)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* In order, texture comparisons, differences found, comparisons skipped because the
+   texture is current in this epoch, and bytes held in the saved copies. */
 void port_vulkan_texture_compare_counts(unsigned long counts[4])
 {
 	int i;
@@ -76,8 +78,8 @@ unsigned port_vulkan_memory_marked(void const *bits, size_t bytes)
 	return marked;
 }
 
-/* the textures' images of bytes (port_vk_texture_divisors): images made of bytes, of four floats
-   (not a render target's own), fillings of bytes, textures made again of floats */
+/* In order, byte images created, four-float images created, byte images filled and
+   failed attempts to stage texels as bytes. The lighter path can retry with rounded bytes. */
 void port_vulkan_texture_byte_counts(unsigned long long counts[4])
 {
 	int i;
@@ -87,9 +89,8 @@ void port_vulkan_texture_byte_counts(unsigned long long counts[4])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* the textures kept: how many the backend has room for, the most
-   kept at one time, the most bytes of their images, those let go to make
-   room for another */
+/* In order, texture table capacity, highest slot reached plus one,
+   peak image bytes and textures evicted to make room. */
 void port_vulkan_texture_room_counts(unsigned long long counts[4])
 {
 	pthread_mutex_lock(&port_vulkan_lock);
@@ -109,6 +110,8 @@ void port_vulkan_texture_four_counts(unsigned long long counts[2])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* Combined shader and pipeline counts, in order, for lookups, entries skipped
+   because their hashes differ and entries with matching hashes. */
 void port_vulkan_lookup_counts(unsigned long long counts[3])
 {
 	int i;
@@ -118,6 +121,9 @@ void port_vulkan_lookup_counts(unsigned long long counts[3])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* counts[0..1] give texture comparisons and bytes compared.
+   counts[2..5] give target comparisons, depth comparisons among them,
+   target comparisons that found changes and total target bytes compared. */
 void port_vulkan_memory_compare_counts(unsigned long long counts[6])
 {
 	int i;
@@ -127,6 +133,7 @@ void port_vulkan_memory_compare_counts(unsigned long long counts[6])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* Depth buffers converted to colour textures on the card, then reads left to video memory. */
 void port_vulkan_depth_colour_counts(unsigned long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);
@@ -166,6 +173,7 @@ void port_vulkan_shadow_raw_counts(unsigned long counts[4])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* The seven counts follow the PORT_CARRY_ enum in carried_ranges.h, from PARKED through TURNS. */
 void port_vulkan_carry_counts(unsigned long counts[7])
 {
 	int i;

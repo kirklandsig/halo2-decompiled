@@ -4,8 +4,8 @@ from tests.programs import PC, host_test, right
 
 
 def level_as_bytes():
-    """A level straight to the bytes a card's image takes against the texels decoded, once with the stage's own check of
-    each level too."""
+    """Compare direct conversion of a texture level to image bytes with decoding its texels.
+    One run also enables the decoder's own check of each level."""
     what = "a level as bytes"
     runs = host_test(what, "card_bytes_test.c", [
         (2500, 0, "as set"), (2500, 1, "as set"), (2500, 2, "as set"),
@@ -27,7 +27,7 @@ def level_bound():
         (40000, "as set"), (40000, "cubes", "as set"), (40000, "eight by halves"), (40000, "cubes", "eight by halves")])
     if not runs:
         return
-    # cases, at the edge, of them bound, ...
+    # cases, cases at the bound, cases where scaling further changes the level, pixels, wrong
     ok, bad = right(runs[:1], "40000 cases, ")
     check(what + ": level 0 at every pixel, each case at the bound's edge",
           ok and runs[0].numbers[1] > 30000 and runs[0].numbers[2] > 25000, bad or runs[0].line)
@@ -38,19 +38,20 @@ def level_bound():
 
 
 def wide_reads(halves=False):
-    """Eight reads of one level at once against the reads that take any lanes, volumes with their borders against the
-    plain read of each pixel, and the levels kept worked out against the memory's bytes. With HALVES the eight are done
-    with registers of four."""
+    """Compare eight simultaneous texture reads with the general lane reads, and volume reads with individual pixels.
+    Check cached levels against memory. HALVES splits the eight lanes into two groups of four."""
     how = " by halves" if halves else ""
     what = "the eight reads at once" + how
-    runs = host_test(what, "wide_reads_test.c", [(5000, part, "eight by halves" if halves else "as set") for part in range(4)],
+    runs = host_test(what, "wide_reads_test.c",
+                     [(5000, part, "eight by halves" if halves else "as set") for part in range(4)],
                      name="wide-reads" + how.replace(" ", "-"), words=["-DTEST_HALVES"] if halves else [])
     if not runs:
         return
     lines = [r.line for r in runs]
     here = lines[0] != "wide_reads: no eight lanes here"
-    # draws, spans, in blocks, swizzled, in rows, of cube maps, of kept levels, worked out again, stale, of volumes, past a
-    # border, wrong: the sums of the four parts
+    # Totals across four runs, in output order:
+    # draws, spans, blocks, swizzled, rows, cube maps, cached levels, rebuilt levels, stale levels,
+    # volume spans, pixels past a border, wrong
     sums = [sum(x) for x in zip(*(r.numbers for r in runs))]
     check(what + ": the same bits and counts as the reads that take any lanes",
           all(r.code == 0 for r in runs) and (not here or (sums[0] == 20000 and sums[-1] == 0)), lines)
@@ -66,8 +67,7 @@ def wide_reads_by_halves():
 
 
 def row_reads():
-    """The shorter ways of a pass that steps along a texture's rows, of a stage whose texture is one colour, and of places
-    millions of texels away, against each pixel's own reads."""
+    """Compare three shortcuts with per-pixel reads for texture rows, solid textures and distant coordinates."""
     what = "the simple reads"
     forms = [(10000, 0, "as set"), (10000, 2, ("other draws", {})), (10000, 0, "four"), (10000, 0, "eight by halves"),
              (10000, 0, "by halves, each band both ways"), (10000, 0, "each band both ways"), (10000, 0, "one thread"),
@@ -87,12 +87,13 @@ def row_reads():
     wide = [n for n in (numbers[0], numbers[1], numbers[3])] if eight else []
     check(what + ": each way taken often, and none where it is turned off",
           all(n[1] > 150 and n[2] > 100 and n[3] > 150 and n[4] > 70 for n in wide) and
-          all(n[5] > 150 for n in numbers[:4]) and all(n[6] > 100 for n in numbers[:2]) and numbers[9][1:6] == [0] * 5, numbers)
+          all(n[5] > 150 for n in numbers[:4]) and all(n[6] > 100 for n in numbers[:2]) and
+          numbers[9][1:6] == [0] * 5, numbers)
 
 
 def several_reads():
-    """A texture read several times along a pixel's longer side, and the alpha state of a stage of mode 6, against the rule
-    worked out in double and in another way. One read a pixel (the setting for a comparison) must not pass."""
+    """Check anisotropic filtering and mode 6 alpha handling against an independent double-precision calculation.
+    The comparison run with one texture read per pixel must fail."""
     what = "several reads a pixel"
     forms = ["eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "no plan", "no queue",
              "one thread", ("the levels' planes both ways", {"HALO2_PORT_RASTER_SETUP": "check"}),
@@ -111,23 +112,24 @@ def several_reads():
 
 
 def water():
-    """The water's texture mode and its texture of pairs of bytes against the rule worked out in double and in another
-    way; each draw keeps the numbers it was queued with."""
+    """Check water texture mode 6 and byte-pair textures against a double-precision calculation.
+    Each queued draw must retain its original stage settings."""
     what = "the water"
     runs = host_test(what, "water_test.c", [(300, form) for form in (
         "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "one thread", "no queue")])
     if not runs:
         return
-    check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in seven forms", *right(runs, "300 draws, "))
-    # draws, pixels, passed over, of signed pairs, fed by a stage of mode 6, its number, wrong
+    check(what + ": texture mode 6 and the pairs of bytes, every pixel by the rule, in seven forms",
+          *right(runs, "300 draws, "))
+    # draws, pixels, skipped pixels, pixels from signed pairs, pixels fed by a mode 6 stage, wrong
     numbers = runs[0].numbers
     check(what + ": signed pairs, and stages fed by one of the same mode, both many",
           len(numbers) == 7 and min(numbers[3:5]) > 300000, runs[0].line)
 
 
 def shadow_maps():
-    """The reads of the lights' depth maps through the shadow compare against the rule worked out in double and in another
-    way; the wild places the rule says nothing of are the same in every way of drawing."""
+    """Check shadow comparisons against a double-precision calculation.
+    Compare checksums across drawing modes for all pixels, including coordinates outside the reference calculation."""
     what = "the lights' depth maps"
     runs = host_test(what, "shadow_maps_test.c", [(400, form) for form in (
         "eight or four columns at a time", "four", "eight by halves", "one", "each band both ways", "no plan", "no queue",

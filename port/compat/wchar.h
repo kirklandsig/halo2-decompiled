@@ -27,9 +27,9 @@ wint_t __cdecl towlower(wint_t character) PORT_WIDE(towlower);
 int __cdecl iswspace(wint_t character) PORT_WIDE(iswspace);
 int __cdecl iswalnum(wint_t character) PORT_WIDE(iswalnum);
 
-/* Microsoft's names, which the port's runtime defines. _vsnwprintf writes
-   at most count characters and, as the game's own comment on it says, does
-   not end the text with a zero when it fills the buffer. */
+/* The port's runtime supplies these Microsoft functions.
+   _vsnwprintf writes at most count characters and adds a terminating
+   zero only if there is room. */
 int __cdecl _wcsicmp(const wchar_t *a, const wchar_t *b);
 int __cdecl _vsnwprintf(wchar_t *buffer, size_t count, const wchar_t *format, va_list arguments);
 

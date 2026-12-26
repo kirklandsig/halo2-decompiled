@@ -58,7 +58,8 @@ class Closer:
         yield from self.wait(2)
 
     def settings_changed(self, written, kept):
-        """The controller's page with a change taken; WRITTEN: up to the moment the profile is written."""
+        """Change the look speed. If written is true, also press B to start saving the profile.
+        The next run may find either the old settings or the new ones."""
         yield from self.to_controller()
         old = self.words_of(self.game.slots[0])
         kept.settings = old, (yield from self.new_look_speed())         # (either is whole)
@@ -92,7 +93,8 @@ class Closer:
     def campaign_of_two(self, kept):
         """A level that two play on one screen. The game never saves one, so the first player's own campaign must stay as it is."""
         yield from self.main_row(0, screens.CAMPAIGN_MENU)
-        yield from self.choose(2 if kept.place else 1, screens.SIGN_IN)         # (below a saved game and a new one)
+        # A saved campaign adds a resume row above the two-player option.
+        yield from self.choose(2 if kept.place else 1, screens.SIGN_IN)
         if kept.second:
             self.known.add(2)
         yield from self.sign_in(2)
@@ -105,7 +107,8 @@ class Closer:
     def in_the_level(self, place, kept):
         """A level begun or gone on with, played up to PLACE."""
         yield from self.in_level()
-        if kept.scene and self.game.scene:              # (each start of the save made in it has it again)
+        # A save made during the simulated scene can restore its flags on every restart.
+        if kept.scene and self.game.scene:
             self.note("the scene goes on where the level was left")
             kept.scene = "seen"
             yield from self.scene(False)

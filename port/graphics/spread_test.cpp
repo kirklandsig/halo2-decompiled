@@ -2,18 +2,17 @@
    times along it (the anisotropic filter: graphics_pixel.c's
    port_spread_of, graphics_shader_texture.c's port_shader_sample_spread).
 
-   Frames of random draws, floors and walls: rectangles whose corners have w
-   of their own, or one w and a texture squeezed one way; one to four reads
-   at most or another filter, one level or all of them, any address mode,
-   one stage or the product of two. test.py runs them on the backend with
-   its check, which holds each frame against the software path's bit for
-   bit, and once more with HALO2_PORT_PIXEL_SPREAD=0, one read each, whose
-   pictures have to be others.
+   Random quads represent floors and walls. Their corners share one w or
+   have different depths. Each draw uses one texture or multiplies two,
+   varying the filters, address modes, mip levels and limit on reads.
+   picture_tests.py compares Vulkan with the software path, including
+   runs with one read per pixel (HALO2_PORT_PIXEL_SPREAD=0). Switching
+   to one read must change either every software frame or none of them.
 
-   With the word "mean" the program first holds single pixels to what the
-   console's reads give: a texture that shrinks one to sixteen times one way
-   and not the other, against the mean of its reads worked out here; and the
-   level the reads come from. */
+   With "mean", two checks precede the random draws. The first computes
+   the expected grey of each pixel from evenly spaced reads across a
+   strip. The second gives each mip level a different grey so the result
+   reveals which levels the filter samples. */
 
 #include "test_drawing.h"
 
@@ -32,8 +31,8 @@ enum
 
 #define VERTEX_COLOR 0xff0055aau      /* no draw here shows it */
 
-/* every stage reads flat; the pixel is the texel of stage `one` times that
-   of stage `two`, or the one's alone where they are the same */
+/* All stages read 2D textures. Use stage `one` alone when the stages match.
+   Otherwise multiply their RGB values. Alpha always comes from `one`. */
 static void use_pixel_program(DWORD one, DWORD two)
 {
 	static D3DPIXELSHADERDEF program;
@@ -86,7 +85,7 @@ static void quad(corner_of const corners[4])
 
 static D3DTexture *colors[4];      /* one for each stage */
 
-/* a random colour at every texel; the first three textures have all levels, the fourth one alone */
+/* Fill every texel with a random colour. The fourth texture has only the base level. */
 static void fill_textures(void)
 {
 	D3DLOCKED_RECT locked;
@@ -163,12 +162,12 @@ static void set_only_texture(D3DTexture *t)
 		D3DDevice_SetTexture(stage, stage ? NULL : t);
 }
 
-/* A texture that shrinks a little less than `times` along x and not along
-   y (a whole number would lie on the edge between two counts), read up to
-   four times: each pixel of a flat strip against the mean of the reads
-   worked out here. Every column has a grey of its own; the reads lie
-   evenly along the pixel's step. worst: the steps the pixel furthest off
-   is from it */
+/* Draw a strip with one texel per pixel down and `times` minus 0.25 across.
+   The quarter texel keeps the scale away from a change in the read count.
+   Each column has a random grey. Compute each pixel's expected grey by
+   averaging up to four evenly spaced reads.
+   Store the largest error in *worst and return true if it is at most
+   one grey step. */
 static bool strip_right(D3DSurface *back, int times, int *worst)
 {
 	enum { ACROSS = 32, DOWN = 8 };
@@ -235,9 +234,9 @@ static bool strip_right(D3DSurface *back, int times, int *worst)
 	return *worst <= 1;
 }
 
-/* a square of a texture whose levels each have a grey of their own, twelve
-   times shorter one way: the grey says which level its reads came from */
-static int level_read(D3DSurface *back)
+/* Draw at twelve texels per pixel across and one down. Return the grey
+   at an interior pixel, with 32 grey steps per mip level. */
+static int read_level_grey(D3DSurface *back)
 {
 	D3DTexture *t = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, D3DFMT_A8R8G8B8, D3DRTYPE_TEXTURE);
 	D3DLOCKED_RECT locked;
@@ -279,7 +278,7 @@ static int level_read(D3DSurface *back)
 static void mean_of_reads(D3DSurface *back)
 {
 	bool right = true;
-	int worst, level;
+	int worst, grey;
 	for (int times = 1; times <= 16; times++)
 		if (!strip_right(back, times, &worst))
 		{
@@ -288,12 +287,12 @@ static void mean_of_reads(D3DSurface *back)
 		}
 	TEST_CHECK("spread", "a texture one to sixteen times shorter one way: each pixel is the mean of as many reads as "
 		"the slant asks for, four at most, laid evenly along the pixel's step", right);
-	/* twelve times shorter, four reads: each stands for three texels, so they
-	   come from between the first level and the second, log2(3) */
-	level = level_read(back);
-	printf("note twelve times shorter one way: a grey of %d, 32 a level\n", level);
+	/* Four reads cover twelve texels. At three texels per read the mip level
+	   is log2(3), between levels 1 and 2, so the expected grey is about 51. */
+	grey = read_level_grey(back);
+	printf("note twelve times shorter one way: a grey of %d, 32 a level\n", grey);
 	TEST_CHECK("spread", "the level the reads come from is that of the part each stands for",
-		level > 49 && level < 53);
+		grey > 49 && grey < 53);
 }
 
 /* what the check compared, and which path drew, for test.py */

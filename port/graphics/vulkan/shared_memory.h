@@ -81,7 +81,8 @@ static int port_vk_carry_ready(void)
 	if (port_vk_carry_state == 0)
 	{
 		port_vk_carry_state = port_vk_host_buffer(PORT_VULKAN_CARRY_BYTES, VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
-			VK_BUFFER_USAGE_TRANSFER_DST_BIT, PORT_VK_FOR_BOTH, &port_vk_carry, &port_vk_carry_memory, &port_vk_carry_bytes) ? 1 : -1;
+			VK_BUFFER_USAGE_TRANSFER_DST_BIT, PORT_VK_FOR_BOTH, &port_vk_carry, &port_vk_carry_memory,
+			&port_vk_carry_bytes) ? 1 : -1;
 		if (port_vk_carry_state < 0)
 			port_graphics_note("graphics: no buffer for the pixels of targets that share memory: they go through the "
 				"memory, with a wait");
@@ -229,7 +230,8 @@ static int port_vk_carry_gaps(DWORD start, DWORD end)
 		}
 		if (carried)
 			continue;
-		if ((port_vk_carry_all_busy || port_vk_ranges_touch(&port_vk_carry_busy, at, gap_end)) && !port_vk_flush(PORT_DRAIN_CARRIED))
+		if ((port_vk_carry_all_busy || port_vk_ranges_touch(&port_vk_carry_busy, at, gap_end)) &&
+			!port_vk_flush(PORT_DRAIN_CARRIED))
 			return 0;
 		memcpy(port_vk_carry_bytes + at, port_video_pointer(at), gap_end - at);
 		at = gap_end;

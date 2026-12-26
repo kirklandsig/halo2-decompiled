@@ -41,8 +41,8 @@
 #define PORT_RUNTIME(name) __asm__("port_" #name)
 #endif
 
-/* Both math.h and stdlib.h declare abs. The long overload lets C++
-   choose between integer and floating-point forms for a long argument. */
+/* math.h and stdlib.h share these declarations. Give a C++ long
+   argument an exact match alongside the floating-point overloads in math.h. */
 PORT_EXTERN_C_BEGIN
 int __cdecl abs(int value);
 PORT_EXTERN_C_END

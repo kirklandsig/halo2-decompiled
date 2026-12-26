@@ -1,4 +1,4 @@
-"""The campaign's difficulty: how a script comes to the asked one, where its screen opens, and what a report tells."""
+"""Check how scripts select a campaign difficulty, how the game remembers it and how the run reports it."""
 import argparse
 import json
 import os
@@ -8,7 +8,7 @@ from harness import folders, outcome, report, script_copy
 from tests.common import HERE, capture, check, line, refused, scratch
 
 BY_SECONDS = ("campaign-timed", "campaign-slow", "tutorial")        # the scripts that press at a time of their own
-FOUR = tuple(enumerate(script_copy.DIFFICULTIES))
+INDEXED_DIFFICULTIES = tuple(enumerate(script_copy.DIFFICULTIES))
 
 
 def kept(name):
@@ -24,9 +24,9 @@ def for_difficulty(text):
 
 @check
 def difficulty_by_its_screen():
-    """A script that waits for its screens moves the focus to the row itself, wherever the screen opens."""
+    """A script that waits for the screen selects the requested row directly, whatever the initial focus."""
     text = kept("campaign")
-    for goal, name in FOUR:
+    for goal, name in INDEXED_DIFFICULTIES:
         for opens in range(4):
             got = script_copy.with_difficulty(text, name, opens)
             row = str(goal + 1)
@@ -37,8 +37,8 @@ def difficulty_by_its_screen():
 
 @check
 def difficulty_by_taps():
-    """A script with seconds gets taps of the direction pad, a second apart, before the screen's press; none for
-    normal, which the screen opens on."""
+    """Timed scripts move from the default difficulty, normal, with direction pad taps one second apart.
+    Selecting normal needs no taps."""
     for script in BY_SECONDS:
         text = kept(script)
         assert script_copy.with_difficulty(text, "normal") == text
@@ -59,7 +59,7 @@ def difficulty_from_the_one_chosen_last():
         text = kept(script)
         press = for_difficulty(text)[0]
         for opens in range(4):
-            for goal, name in FOUR:
+            for goal, name in INDEXED_DIFFICULTIES:
                 got = script_copy.with_difficulty(text, name, opens).split("\n")
                 i = got.index(press)
                 taps = got[i - abs(goal - opens):i]
@@ -94,7 +94,7 @@ class KeptCache:
             f.write(data)
 
     def opens_on(self, **given):
-        """Where the next run with these options finds the screen."""
+        """Return the zero-based difficulty index the next run opens on with these options."""
         options = dict(out=self.out, cache="remembers", saves_from=None, forget_preferences=False,
                        freeze_preferences=False)
         return folders.remembered_difficulty(argparse.Namespace(**dict(options, **given)))
@@ -105,8 +105,8 @@ ON_Z, FROZEN = ("z", "Preferences.dat"), ("preferences.kept",)
 
 @check
 def difficulty_a_kept_cache_remembers():
-    """The next run on a kept cache finds the screen on the difficulty in the game's preferences: on normal with none,
-    with a file the game would not take, and where the run deletes or replaces that file first."""
+    """The screen opens on the saved difficulty, clamped to 0 through 3. Missing or invalid preferences
+    give normal. Check which file the run uses when it forgets, replaces or freezes preferences."""
     cache = KeptCache("remembered")
     assert cache.opens_on() == 1 and cache.opens_on(cache=None) == 1
     for value, want in ((0, 0), (1, 1), (2, 2), (3, 3), (9, 3), (-4, 0)):

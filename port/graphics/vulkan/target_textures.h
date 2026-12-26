@@ -44,15 +44,21 @@ static struct port_vulkan_texture *port_vk_target_texture(struct port_sampler co
 		}
 		return port_vk_depth_colour(s, held, draw, format);
 	}
+	/* format is the linear equivalent of s->format. A difference here
+	   identifies 0x06 or 0x07, the swizzled forms of 0x12 and 0x1e. */
 	if (held->swizzled && s->swizzled && format != s->format && s->mip_reads)
 		return port_vk_target_levels(s, held, draw, format);
 	if (held->swizzled ? !s->swizzled || format == s->format :
 		!s->linear || format != s->format || held->pitch != s->pitch)
 		return NULL;
-	/* the target this draw draws into: a copy of it */
+
+	/* The draw needs the target's pixels as they are before it writes. */
 	if (held->physical == drawing)
 		return port_vk_target_snapshot(s, held, draw, format);
 	/* the view of the image that an earlier read made, or a new one */
+
+	/* Reuse or create a view for this format. The target owns the image.
+	   Format 0x1e reads alpha as 1. */
 	for (i = 0; i < port_vk_texture_top && !texture; i++)
 		if (port_vk_textures[i].used && port_vk_textures[i].target == held && port_vk_textures[i].format == s->format)
 			texture = &port_vk_textures[i];

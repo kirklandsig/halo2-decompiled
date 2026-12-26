@@ -232,8 +232,8 @@ static int port_vk_level_append(struct port_vk_shape_record const *record, int s
 	port_vk_level_records[i - port_vk_shapes_listed] = *record;
 	pthread_mutex_lock(&port_vk_shapes_lock);
 	port_vk_shapes_set(i, &port_vk_level_records[i - port_vk_shapes_listed], hash,
-		(sure ? 0 : PORT_VK_LEVEL_LATER) + (unsigned)port_vk_level_now.told++, there ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_WAITS,
-		there);
+		(sure ? 0 : PORT_VK_LEVEL_LATER) + (unsigned)port_vk_level_now.told++,
+		there ? PORT_VK_SHAPE_MADE : PORT_VK_SHAPE_WAITS, there);
 	port_vk_shapes[i].level = 1;
 	port_vk_level_now.made += there != VK_NULL_HANDLE;
 	port_vk_shapes_count++;
@@ -334,9 +334,10 @@ static int port_vk_level_pass(struct port_level_pass const *pass, void *unused)
 	return 1;
 }
 
-/* a shape put on the level's list: made with it, and once more where it
-   was given back. past: also when the level has as many as it may. 0 with
-   no place */
+/* Add a shape to this level or reuse its existing entry.
+   sure gives it priority over predicted shapes. past exempts it from
+   the level limit, though the list still needs space for a new entry.
+   Return 1 if listed, 0 if it cannot fit. */
 static int port_vk_level_put(struct port_vk_shape_record const *record, int sure, int past)
 {
 	int const i = port_vk_shapes_find(record);
@@ -360,26 +361,18 @@ static int port_vk_level_put(struct port_vk_shape_record const *record, int sure
 	return 1;
 }
 
-/* A level that comes again: what it drew here before goes on its list
-   first, whatever drew it (a material, or the game's own code: the menus'
-   own passes were made at a draw after every game).
+/* Recognise a returning level by the combined hashes of its passes.
+   The game can load different levels at the same address.
 
-   The menus come after every game, and are the same place each time. Of a
-   whole list of the likeliest they draw some thirty, and with each of the
-   others the program gives megabytes of its addresses (the host device is
-   the processor where the list has a most). So beside what they drew they
-   get PORT_VK_LEVEL_BESIDE shapes, those some other level drew before the
-   likeliest: with 30 none was missing over 14 returns, with 20 two were.
+   The menus repeatedly draw much the same shapes. Once their visits total
+   PORT_VK_LEVEL_STAYED seconds, a limited list gives them what they drew
+   before plus up to PORT_VK_LEVEL_BESIDE more shapes. Shapes drawn elsewhere
+   come before predictions. In 14 returns, 30 extra shapes covered every
+   draw and 20 missed two.
 
-   Not so the other levels: one of the campaign's is left and gone on with
-   at a later place, a shared one is walked through on other ways, and both
-   draw others there. Of what later places drew in four levels, nothing
-   short of the whole list had as many ready. So those have the whole list
-   of the likeliest each time, and on top of it what is past its end and
-   was drawn before, here or on another level.
-
-   The levels that were here are known by their passes' hashes together (the
-   game may lay another one at the same address) */
+   Other levels can resume in a different place or follow a different
+   route. Keep the full allowance for predictions on every visit and
+   include previously drawn shapes beyond that limit. */
 #ifndef PORT_VK_LEVEL_BESIDE             /* (a test has fewer passes, and less time) */
 #define PORT_VK_LEVEL_BESIDE 30
 #define PORT_VK_LEVEL_STAYED 20          /* the seconds the menus were there before their list is a short one */

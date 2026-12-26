@@ -1,5 +1,5 @@
-"""keys.py: every key and button of the window's default map is pressed in one of its games, each of its rules passes a press that did
-its work and fails one that did not, and it knows from the window's own lines when a press is made."""
+"""Check which inputs keys.py exercises, how it judges their effects and how it reads the window's log.
+The tests use made-up readings of the game."""
 
 import re
 
@@ -13,7 +13,7 @@ from tests.made_up import Asked, Opening
 
 
 class Read:
-    """A made-up reading of the player's records: at rest on the ground, with MORE as given."""
+    """A player standing still on the ground. Keyword arguments override individual fields."""
 
     def __init__(self, **more):
         self.tick, self.screen, self.row, self.scores, self.actions = 0, None, None, 0, 0
@@ -32,11 +32,13 @@ BOTH = dict(left=1)                     # a weapon in the left hand too
 CHARGED = dict(BOTH, rounds=[None, (0, 0, 0.1)])
 FREE = dict(offer=body.FREE_SEAT, target=5)
 ON_ITS_BACK = dict(offer=body.TURN_OVER, target=5, watched=5, roof=-0.9)
-# (the rule, before, meanwhile and after a press that did its work, then after ones that did not)
+# Each row gives a name, a rule and the readings before, during and after a successful press.
+# The last tuple gives alternative final readings the rule must reject with a default reading during the press.
 RULES = (
     ("W", rules.goes(1, 0), {}, {}, dict(place=(0, 1, 0)), ({}, dict(place=(0, -1, 0)), dict(place=(1, .2, 0)))),
     ("A", rules.goes(0, 1), {}, {}, dict(place=(-1, 0, 0)), (dict(place=(1, 0, 0)),)),
-    ("the mouse to the left", rules.looks(1, 0), dict(across=179.0), {}, dict(across=-175.0), (dict(across=170.0), dict(across=179.0))),
+    ("the mouse to the left", rules.looks(1, 0), dict(across=179.0), {}, dict(across=-175.0),
+     (dict(across=170.0), dict(across=179.0))),
     ("the mouse down", rules.looks(0, -1), {}, {}, dict(up=-4.0), (dict(up=4.0), {})),
     ("crouch", rules.acts(body.CROUCH, "crouch"), {}, dict(actions=body.CROUCH), {}, ()),
     ("jump", rules.jumps, {}, dict(actions=body.JUMP, place=(0, 0, 1.0)), {}, ()),
@@ -67,14 +69,17 @@ RULES = (
     ("a way in it", rules.drives, dict(rides=5, ride_place=(1, 1, 0)), {}, dict(rides=5, ride_place=(1, 3, 0)),
      (dict(rides=5, ride_place=(1, 1.1, 0)), {})),
     ("out of it", rules.gets_out, dict(rides=5), {}, {}, (dict(rides=5),)))
-MEANWHILE = ("crouch", "jump", "the scores", "a vehicle's gun")         # what is seen only while the press goes on
+# These cases must fail if the reading during the press shows no effect.
+MEANWHILE = ("crouch", "jump", "the scores", "a vehicle's gun")
 
 
 def every_key():
-    """No key of the window's default map is left out, nor one of the player's own file."""
+    """Check coverage of the default map and the custom bindings used in play."""
     bad = check(presses.pressed() == keys.default_map(), "every key and button of the default map is pressed in a game",
                 sorted(presses.pressed() ^ keys.default_map()))
-    own = set(re.findall(r":\s*(\w+)", presses.OWN_FILE.decode("utf-8-sig"))) - {"enter", "g"}       # (the menus' key, and the slip)
+
+    # Enter is used in menus. The binding for g deliberately misspells lefttrigger.
+    own = set(re.findall(r":\s*(\w+)", presses.OWN_FILE.decode("utf-8-sig"))) - {"enter", "g"}
     return bad + check(own <= {inputs for inputs, _, _ in presses.OWN}, "every key of the player's own file is pressed in a game",
                        sorted(own))
 
@@ -92,7 +97,7 @@ def key_rules():
 
 
 def no_work_of_the_press():
-    """What was so before the press, or out of reach, is no work of it."""
+    """Reject effects that precede the press or require a target the player cannot reach."""
     seated, taken, stands = Read(rides=5, sits=0), Read(weapons=(9, 8, -1, -1)), Read()
     bad = check(all(rules.gets_in(Read(**dict(FREE, **before)), [], seated) for before in (dict(offer=1), dict(rides=5)))
                 and rules.gets_out(stands, [], stands),
@@ -108,7 +113,8 @@ def no_work_of_the_press():
 
 
 def made(folder):
-    """The keyboard's player writes the key for a gamepad's button, and knows from the window's lines when a press is made."""
+    """Check button-to-key translation and when the window's log confirms a command.
+    A press needs the key-up entry. A wheel command needs only the matching line number."""
     source = (ROOT / "port" / "window" / "window_script.c").read_text()
     form = re.search(r'"port window: (key script: %\.2f s \(line %d, read %lu\): %s%s%s)\\n"', source).group(1).replace("%lu", "%d")
 
@@ -120,9 +126,11 @@ def made(folder):
     player.say("+0 press a-button 0.3", "+1 tap w")
     told = (run.folder / "keys.txt").read_text()
     player.lines_said = 7
-    for lines in ([], said(1.0, 6, 9, "w", " up", ""), said(1.0, 7, 9, "w", " down", ""), said(1.5, 7, 10, "w", " up", "")):
+    for lines in ([], said(1.0, 6, 9, "w", " up", ""),
+                  said(1.0, 7, 9, "w", " down", ""), said(1.5, 7, 10, "w", " up", "")):
         seen.append((player.made("+0 press w 0.5"), player.made("+0 wheel up")))
-    return check(told == "+0 press enter 0.3\n+1 tap w\n" and seen == [(False, False), (False, False), (False, True), (True, True)],
+    return check(told == "+0 press enter 0.3\n+1 tap w\n" and
+                 seen == [(False, False), (False, False), (False, True), (True, True)],
                  "keys.py's player: a gamepad's button by its key, and a press that is made", (told, seen))
 
 

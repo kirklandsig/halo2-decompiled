@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""port/compat/kept_objects_test.py: kept_objects.py's tests.
+"""Check when the compiler reuses cached objects and when it builds new ones.
 
     python3 port/compat/kept_objects_test.py
 
-A small game file with two headers, compiled over and over in a folder of its own while one thing after another changes. An
-object is to come from the kept ones exactly when nothing that it is made of has changed, and is then the same, byte for
-byte, as the one a compile makes. Needs clang; no game data. The exit status is 0 when everything agrees."""
+Compile a small source file with two headers in a temporary folder. Change one input at a time
+and compare the result byte for byte with a fresh compile. Check how many objects enter the cache.
+Requires clang and no game data. Exits with 0 if all checks pass."""
 
 import os
 import subprocess
@@ -33,20 +33,23 @@ class Trial:
             self.write(name, text)
 
     def write(self, name, text, ago=60):
+        """Set the file's time to ago seconds in the past. A negative value puts it in the future."""
         path = self.tree / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
         os.utime(path, (time.time() - ago,) * 2)
 
     def compile(self, *more, kept=None, tree=None):
-        """The object, or None where the compile refuses."""
+        """Return the object bytes, or None if no object is produced.
+        Use the trial's cache by default, a supplied cache path, or kept=False to bypass the cache."""
         made = (tree or self.tree) / "thing.o"
         made.unlink(missing_ok=True)
         env = {name: value for name, value in os.environ.items() if name != "HALO2_PORT_KEPT_OBJECTS"}
         if kept is not False:
             env["HALO2_PORT_KEPT_OBJECTS"] = str(kept or self.kept)
-        subprocess.run([sys.executable, "-B", str(HERE / "float_unit.py"), "clang++"] + FLAGS + ["-O2", *more, "-c", "-o",
-                       "thing.o", "src/thing.cpp"], cwd=tree or self.tree, env=env, capture_output=True)
+        subprocess.run([sys.executable, "-B", str(HERE / "float_unit.py"), "clang++"] + FLAGS +
+                       ["-O2", *more, "-c", "-o", "thing.o", "src/thing.cpp"],
+                       cwd=tree or self.tree, env=env, capture_output=True)
         return made.read_bytes() if made.exists() else None
 
     def objects(self):
@@ -56,12 +59,12 @@ class Trial:
         self.bad += not right
         print("%s: %s" % ("ok" if right else "FAIL", what))
 
-    def after(self, what, comes_anew, *more, **options):
-        """Compiles again. COMES_ANEW: whether a new object has to join the kept ones. The object is right in any case."""
+    def after(self, what, expected_new_objects, *more, **options):
+        """Compare the result with a fresh compile and check the expected increase in cached objects."""
         before = len(self.objects())
         got = self.compile(*more, **options)
         self.check(what, got is not None and got == self.compile(*more, kept=False, tree=options.get("tree")) and
-                   len(self.objects()) - before == comes_anew)
+                   len(self.objects()) - before == expected_new_objects)
 
 
 def main():
@@ -93,13 +96,16 @@ def main():
         trial.write("second/inner.h", "#define NUMBER 9.0f\n", ago=-1)
         trial.after("a header that may have changed during the compile is not kept", 0)
         trial.write("second/inner.h", "#define NUMBER nothing\n")
-        trial.check("a file that does not compile is refused each time", trial.compile() is None and trial.compile() is None)
+        trial.check("a file that does not compile is refused each time",
+                    trial.compile() is None and trial.compile() is None)
         trial.write("second/inner.h", FILES["second/inner.h"])
         second = Path(folder) / "a second"
         trial.compile("-DNUMBERS=4")
-        trial.check("two folders: found in the second", trial.compile("-DNUMBERS=4", kept="%s%s%s" % (second, os.pathsep, trial.kept))
+        trial.check("two folders: found in the second",
+                    trial.compile("-DNUMBERS=4", kept="%s%s%s" % (second, os.pathsep, trial.kept))
                     is not None and not second.exists())
-        trial.check("and a new one goes into the first", trial.compile("-DNUMBERS=5", kept="%s%s%s" % (second, os.pathsep, trial.kept))
+        trial.check("and a new one goes into the first",
+                    trial.compile("-DNUMBERS=5", kept="%s%s%s" % (second, os.pathsep, trial.kept))
                     is not None and len(list(second.rglob("*.o"))) == 1)
         no_folder = Path(folder) / "a file"
         no_folder.write_text("")

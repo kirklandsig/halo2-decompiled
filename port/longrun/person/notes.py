@@ -23,9 +23,10 @@ class Notes:
         os.makedirs(os.path.join(folder, "pictures"), exist_ok=True)
         self.events = self.table("events", "second", "utc", "what", "map", "tick", "state", "screens")
         self.stops = self.table(
-            "stops", "second", "utc", "lap", "place", "map", "tick", "ticks a second", "buffers heard", "looping", "streams", "held",
-            "buffers", "streams made", "own memory KB", "files", "threads", "mappings", "processor s", "load", "settings", "picture",
-            "addresses MB", "largest free piece MB")
+            "stops", "second", "utc", "lap", "place", "map", "tick", "ticks a second",
+            "buffers heard", "looping", "streams", "held", "buffers", "streams made",
+            "own memory KB", "files", "threads", "mappings", "processor s", "load",
+            "settings", "picture", "addresses MB", "largest free piece MB")
         self.rooms = self.table("room", "second", "utc", "addresses MB", "largest free piece MB", "pieces", "load")
         self.holds = self.table("holds", "second", "what holds the addresses", "size of a piece", "pieces", "MB")
         self.room_at, self.holds_at = -99.0, -999.0
@@ -39,11 +40,13 @@ class Notes:
 
     def note(self, what):
         g = self.game
-        self.events.write("%.1f\t%s\t%s\t%s\t%s\t%s\t%s\n" % (self.now, utc(), what, g.map or "-", g.tick, g.state, g.seen()))
+        self.events.write("%.1f\t%s\t%s\t%s\t%s\t%s\t%s\n" % (
+            self.now, utc(), what, g.map or "-", g.tick, g.state, g.seen()))
         self.events.flush()
 
     def measure_room(self):
-        """The addresses every ten seconds, and what holds them every two minutes and whenever little is left."""
+        """Record address use every ten seconds. Break it down by kind every two minutes,
+        or every 30 seconds when the largest free block is below 200 MB."""
         got = addresses.pieces(getattr(getattr(self.game, "memory", None), "pid", -1))
         if not got:
             return
@@ -64,16 +67,19 @@ class Notes:
             self.measure_room()
         self.game.look()
         self.history = [h for h in self.history if h[0] > now - 12] + [(now, self.game.tick or 0, self.game.map)]
-        word = (self.game.seen(), self.game.state, self.game.map, self.game.paused, tuple(self.game.pads),
-                tuple(self.game.asked), tuple(self.game.slots))
-        if word != self.said:
-            old, self.said = self.said, word
+
+        snapshot = (self.game.seen(), self.game.state, self.game.map, self.game.paused, tuple(self.game.pads),
+                    tuple(self.game.asked), tuple(self.game.slots))
+        if snapshot != self.said:
+            old, self.said = self.said, snapshot
+            # note() already writes the first three fields in their own columns.
             more = [] if old is None else ["%s %s" % (name, new) for name, new, was in zip(
-                ("paused", "pads", "asked back", "settings"), word[3:], old[3:]) if new != was]
+                ("paused", "pads", "asked back", "settings"), snapshot[3:], old[3:]) if new != was]
             self.note("see" + (": " + ", ".join(more) if more else ""))
 
     def rate(self):
-        """The game's ticks a second over the last looks at one map."""
+        """Return ticks per second on the current map over the last 12 seconds.
+        Return "-" for less than three seconds of samples or a decrease in ticks."""
         run = [h for h in self.history if h[2] == self.game.map]
         if len(run) < 2 or run[-1][0] - run[0][0] < 3 or run[-1][1] < run[0][1]:
             return "-"
@@ -96,7 +102,8 @@ class Notes:
         """One of the places measured each time round."""
         g, pid = self.game, self.game.memory.pid
         settings = " ".join("-" if s is None else "%s/%s/%s" % s for s in g.slots)
-        words = ["%.0f" % self.now, utc(), self.lap, place, g.map or "-", g.tick, self.rate(), *g.sounds(), *addresses.process(pid), load(),
+        words = ["%.0f" % self.now, utc(), self.lap, place, g.map or "-", g.tick, self.rate(),
+                 *g.sounds(), *addresses.process(pid), load(),
                  settings, self.picture(place), *addresses.room(addresses.pieces(pid))]
         self.stops.write("\t".join(map(str, words)) + "\n")
         self.stops.flush()
@@ -104,5 +111,6 @@ class Notes:
     def state_words(self):
         """What the game says of its gamepads."""
         g = self.game
-        return "pads %s asked %s paused %s dialogs %s" % ("".join("01"[p] for p in g.pads), "".join(str(a) for a in g.asked),
-                                                       g.paused, ["0x%x" % d for d in g.dialogs.values() if d is not None])
+        return "pads %s asked %s paused %s dialogs %s" % (
+            "".join("01"[p] for p in g.pads), "".join(str(a) for a in g.asked),
+            g.paused, ["0x%x" % d for d in g.dialogs.values() if d is not None])

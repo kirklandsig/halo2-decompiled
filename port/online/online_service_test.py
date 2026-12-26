@@ -35,11 +35,12 @@ RUN_SECONDS = 60
 
 
 def run(args, work, step):
-    """Builds the program and runs one copy, its link up on the loopback
-    address: whether every check passes."""
+    """Build and run one copy on loopback. Return True if the build
+    succeeds and the test exits with status zero."""
     source, no_randomisation = "online_service_test.cpp", None
     if args.windows:
-        exe = whole_game.build_windows_program(args.tag, args.jobs, args.reuse, source, work, step, args.windows_library, args.link_arg)
+        exe = whole_game.build_windows_program(args.tag, args.jobs, args.reuse, source, work, step,
+                                               args.windows_library, args.link_arg)
     else:
         exe = whole_game.build_program(args.tag, args.jobs, args.reuse, source, work, step, args.link_arg)
     if exe is None:

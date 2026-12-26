@@ -24,8 +24,10 @@ static void pictures(void)
 {
 	struct port_pictures *p = &host.progress.pictures;
 	unsigned black = 0xff000000, lit = black + 1;
-	/* one nanosecond of the vertex time had no processor, two waited for a read */
-	struct port_slow_frame times = {.frame_ns = 8, .worked_ns = 4, .held = 2, .ns = {[PORT_TIME_VERTEX] = 5, [PORT_TIME_FILE] = 3},
+	/* Of the five nanoseconds in the vertex stage, two go to a level
+	   read, two to other work and one to time off the processor. */
+	struct port_slow_frame times = {.frame_ns = 8, .worked_ns = 4, .held = 2,
+		.ns = {[PORT_TIME_VERTEX] = 5, [PORT_TIME_FILE] = 3},
 		.waits = {.ns = {[PORT_WORK_LEVEL] = 2}, .own_ns = 2}};
 	port_android_begin_picture();
 	port_android_program_made();
@@ -36,6 +38,8 @@ static void pictures(void)
 	host.film = 1;
 	port_android_begin_picture();
 	assert(!p->waiting_since);
+
+	/* Frame 2 predates the menu and frame 3 is black. Only frame 4 ends the wait. */
 	host.film = 0;
 	port_graphics.swaps = 2;
 	port_android_begin_picture();
@@ -49,6 +53,8 @@ static void pictures(void)
 	assert(first && !p->waiting_since && p->menus.count == 1 && p->menus.ns == 8);
 	port_android_begin_picture();
 	assert(!p->waiting_since);
+
+	/* A pending map request makes this a loading frame even with the menu active. */
 	port_map_request = 1;
 	port_android_begin_picture();
 	measure_picture(&times);
@@ -70,6 +76,8 @@ static void pictures(void)
 static VkDevice port_vk_device;
 static VkPhysicalDevice port_vk_physical;
 static int port_vk_lost, port_vk_hung;
+/* The simulated cache has a driver header followed by three words of code.
+   Each save adds one word. */
 static unsigned bytes[] = {PORT_CODE_DRIVER_HEAD, 1, 7, 9, 0, 0, 0, 0, 42, 43, 44};
 static size_t made, expected;
 
@@ -113,7 +121,9 @@ int main(int argc, char **argv)
 	assert(argc == 2 && chdir(argv[1]) == 0);
 	pictures();
 	port_vk_code_open();
-	/* A driver can block the first frame before it reaches a pause. */
+
+	/* The first save must happen without a pause or a device close.
+	   counts[1] gives the last size in bytes and counts[2] the number of saves. */
 	made = sizeof(bytes) - 8;
 	port_vk_code_more();
 	unsigned long counts[3];
@@ -133,6 +143,8 @@ int main(int argc, char **argv)
 	void *saved = port_code_read(&port_vk_code_card, &size);
 	assert(saved && size == made && !memcmp(saved, bytes, size));
 	free(saved);
+
+	/* Closing saves the last word. The next open must receive the whole cache. */
 	made = sizeof(bytes);
 	port_vk_code_more();
 	port_vk_code_close();

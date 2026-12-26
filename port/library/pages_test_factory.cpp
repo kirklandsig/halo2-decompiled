@@ -2,7 +2,10 @@
    private to the game file that is included here. */
 #include "network_memory_initialize.cpp"
 
-extern "C" s_allocator_globals *__cdecl test_holder(void *storage, unsigned bytes, void *arena, long size, long **page_counter)
+/* Construct the holder in storage and its page heap in arena.
+   page_counter points to the holder's count of pages in use, separate from its count of live blocks. */
+extern "C" s_allocator_globals *__cdecl test_holder(void *storage, unsigned bytes, void *arena, long size,
+	long **page_counter)
 {
 	if (bytes < sizeof(s_allocator_holder))
 		return 0;
@@ -11,6 +14,7 @@ extern "C" s_allocator_globals *__cdecl test_holder(void *storage, unsigned byte
 	return (s_allocator_globals *)holder;
 }
 
+/* Construct just the allocator in the caller's storage. Require an exact size to check the game's layout. */
 extern "C" c_allocator *__cdecl test_page_object(void *storage, unsigned bytes, void *heap)
 {
 	if (bytes != sizeof(c_network_page_allocator))

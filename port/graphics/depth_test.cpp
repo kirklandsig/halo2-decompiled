@@ -7,37 +7,22 @@
    does, nor two programs of one card alike, so no depth word may depend on
    a card's division.
 
-   The scenes, each a picture of counted colours (no picture of another
-   run is needed to judge one):
-   - drawn, then equal: slanted rectangles drawn white with the depth
-     written, then again in red by a pixel program of another shape where
-     the depth is equal. No white may be left. With the depth on z at
-     several slopes and heights, and with the depth on w (floors and
-     walls: w changing down the rows, along them, and both);
-   - cleared, then equal: cells cleared each to a depth word of its own
-     (in every range of the 24 bits, the largest among them), then a red
-     rectangle at that very word where the depth is equal, and a blue one
-     two steps away, which must draw nothing;
-   - from the memory, then equal: the same words written into the depth
-     buffer's memory through a lock;
-   - moved, on w: the same surfaces with a depth offset of -200 and the
-     slope 0, as the game draws the marks it lays on a surface
-     (decal_layer_set_render_state). The offset counts in the depth word's
-     own steps, so every pixel's word is 200 lower than without it. Added
-     anywhere else (to one over w, to the fraction a depth buffer holds, to
-     a corner's w) it would be another number at each depth. Drawn with no
-     pixel program, which the software path does a pixel at a time, and with
-     one, which it does eight side by side (graphics_raster.c): each loop
-     adds the offset for itself.
-   The depth words of a scene are also printed as a sum, by which the runs
-   are compared.
+   Each scene checks its own result.
+   - Draw slanted rectangles in white, writing depth. Redraw them in red
+     with an alpha test and equal depth. Every white pixel must turn red.
+     Repeat for z and w.
+   - Clear each cell to a different depth. A red rectangle at that depth
+     must appear. A blue rectangle two steps away must disappear.
+   - Repeat with the same depths written through a lock.
+   - Apply the game's decal offset of -200 to each pixel's w, with zero
+     slope scale (decal_layer_set_render_state). Check the change in depth
+     steps, allowing for rounding at 2^23. Run with and without a pixel
+     program to exercise both software loops.
 
-   test.py runs it on the software path, on the backend with the card's
-   24-bit depth and with the floating-point one
-   (HALO2_PORT_VULKAN_DEPTH_FLOAT), and on each with every division of the
-   shaders, or those of one program in two, made as a card with no divider
-   makes them (HALO2_PORT_VULKAN_DIVISION): every run must leave no white
-   and no blue, the same count of red and the same sums. */
+   picture_tests.py compares the colour counts and depth checksums with
+   the software run. It tests both Vulkan depth formats and simulates
+   division by reciprocal in all shaders or only those with an alpha test.
+   It also checks the software loops four and eight pixels at a time. */
 
 #include "test_drawing.h"
 
@@ -52,8 +37,8 @@ static DWORD const WHITE = 0xffffffffu, RED = 0xffff0000u, BLUE = 0xff0000ffu, G
 /* what the depth test compares (D3DRS_ZENABLE): z over w, or w itself */
 enum { ON_Z = 1, ON_W = D3DZB_USEW };
 
-/* a corner at a window place, its depth in steps (read with the depth on
-   z) and its w (read with the depth on w) */
+/* x and y are window coordinates. z is already in depth steps, so send
+   z*w to cancel the vertex program's division by w. ON_W uses w itself. */
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
@@ -120,17 +105,17 @@ static void equal_pass(DWORD depth_mode)
 
 enum { SLANTS = 12 };
 
-/* the slanted rectangles, side by side. ON_Z: every corner has the w 1, and
-   its z in steps is the rectangle's base and a change along the rows and one
-   down them, from a third of a step a pixel to thousands. ON_W: the corners'
-   w are the depth in steps, on floors (w falls down the rows), walls (it
-   changes along them) and surfaces where it changes both ways */
+/* Draw a grid of slanted rectangles. ON_Z keeps w at 1 and varies z
+   from a base depth by the listed steps per pixel across and down.
+   ON_W varies w from far to near down the rows, across them or both. */
 static void slanted(DWORD depth_mode, DWORD color)
 {
 	static float const base[SLANTS] = { 16000000.0f, 13000000.5f, 12582912.0f, 9000000.25f, 7000000.0f, 6291456.0f,
 		4100000.75f, 3000000.0f, 1500000.5f, 700000.0f, 90000.125f, 1200.0f };
-	static float const along[SLANTS] = { 0.0f, 0.37f, -913.0f, 5.5f, 0.0f, 1731.25f, -0.61f, 44.0f, 0.0f, 3.0f, -17.5f, 0.11f };
-	static float const down[SLANTS] = { 1.0f, 0.0f, 211.0f, -0.43f, 2999.0f, 0.0f, 7.25f, -1203.5f, 0.31f, 0.0f, 29.0f, -0.07f };
+	static float const along[SLANTS] = { 0.0f, 0.37f, -913.0f, 5.5f, 0.0f, 1731.25f,
+		-0.61f, 44.0f, 0.0f, 3.0f, -17.5f, 0.11f };
+	static float const down[SLANTS] = { 1.0f, 0.0f, 211.0f, -0.43f, 2999.0f, 0.0f,
+		7.25f, -1203.5f, 0.31f, 0.0f, 29.0f, -0.07f };
 	static float const far_w[SLANTS] = { 16700000.0f, 15000000.0f, 12600000.0f, 11000000.0f, 8400000.0f, 8000000.0f,
 		6300000.0f, 4000000.0f, 2100000.0f, 900000.0f, 250000.0f, 30000.0f };
 	static float const near_w[SLANTS] = { 12500000.0f, 9000000.0f, 8300000.0f, 5000000.0f, 4100000.0f, 2500000.0f,
@@ -139,7 +124,8 @@ static void slanted(DWORD depth_mode, DWORD color)
 	{
 		float const left = 12.0f + (float)(k % 4) * 156.0f, top = 10.0f + (float)(k / 4) * 156.0f;
 		float const right = left + 148.5f, bottom = top + 147.25f;
-		corner c[4] = { { left, top, 0, 1 }, { right, top + 3.0f, 0, 1 }, { right - 2.0f, bottom, 0, 1 }, { left + 5.0f, bottom - 1.0f, 0, 1 } };
+		corner c[4] = { { left, top, 0, 1 }, { right, top + 3.0f, 0, 1 },
+			{ right - 2.0f, bottom, 0, 1 }, { left + 5.0f, bottom - 1.0f, 0, 1 } };
 		for (int i = 0; i < 4; i++)
 			if (depth_mode == ON_Z)
 				c[i].z = base[k] + along[k] * (c[i].x - left) + down[k] * (c[i].y - top);
@@ -166,11 +152,11 @@ static void offset_on(float steps)
 	D3DDevice_SetRenderState(D3DRS_POLYGONOFFSETZSLOPESCALE, 0);
 }
 
-/* the words of the surfaces drawn with the offset against those drawn
-   without it: how many are STEPS from it, how many the same, and how many
-   anything else. (A depth of 2 to the 23 and more has no half steps and
-   goes to an even word, one below it need not: where the offset carries a
-   depth across that line the word may be one more or less.) */
+/* Compare the depth words with and without the offset. Count drawn pixels
+   that move by the requested steps, stay put or move by another amount.
+   At 2^23 the float spacing reaches one step. Rounding with d + 0.5f
+   favours even words there, so crossing below 2^23 can change the result
+   by one step. An untouched background pixel counts only if it changes. */
 struct moves
 {
 	unsigned long moved, still, other;
@@ -198,10 +184,9 @@ static moves count_moves(long steps)
 	return m;
 }
 
-/* the depth words of the cells: in the highest range of the 24 bits (the
-   even ones: a depth of 2 to the 23 and more is taken to the even word),
-   the largest, and in each range below, on both sides of one and a half
-   times the range's start */
+/* Depths shared by the clear and lock tests. Above 2^23 use even words
+   plus the maximum, 0xffffff. Lower values include pairs on either side
+   of 0x600000 and 0x300000, and depths as small as one step. */
 static DWORD const cell_words[CELLS] = {
 	0x800000, 0x900002, 0xa5a5a4, 0xbffffe, 0xc00000, 0xc00002, 0xd12346, 0xe00000,
 	0xf0f0f0, 0xfffffe, 0xffffff, 0x400000, 0x48d159, 0x5fffff, 0x600001, 0x6abcde,
@@ -270,7 +255,8 @@ static void drawn_then_equal(DWORD mode)
 	printf("depth drawn on %s: %lu pixels white alone; with the equal pass %lu white left, %lu red; words %08lx\n", name,
 		alone.white, both.white, both.red, (unsigned long)sum);
 	TEST_CHECK("depth", mode == ON_Z ? "drawn on z, then equal: every pixel drawn again" :
-		"drawn on w, then equal: every pixel drawn again", alone.white > 150000 && both.white == 0 && both.red == alone.white);
+		"drawn on w, then equal: every pixel drawn again",
+		alone.white > 150000 && both.white == 0 && both.red == alone.white);
 }
 
 /* cleared, then equal */
@@ -343,7 +329,8 @@ static void moved_by_the_offset(bool with_program)
 	printf("depth offset -200 on w%s: %lu pixels, %lu words moved by it, %lu left as they were, %lu anything else; words %08lx\n",
 		with_program ? ", with a pixel program" : "", drawn, m.moved, m.still, m.other, (unsigned long)sum);
 	TEST_CHECK("depth", with_program ? "the offset on w, with a pixel program: every word 200 of its own steps lower" :
-		"the offset on w: every word 200 of its own steps lower", drawn > 150000 && m.moved == drawn && m.still == 0 && m.other == 0);
+		"the offset on w: every word 200 of its own steps lower",
+		drawn > 150000 && m.moved == drawn && m.still == 0 && m.other == 0);
 }
 
 int main()

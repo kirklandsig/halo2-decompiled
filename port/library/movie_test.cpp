@@ -1,6 +1,6 @@
-/* The film player's calls as the game makes them, through the game's own files:
-   setting up, opening a film that is not there, every call without a film, and
-   the game's clean-up. movie_film_test.c plays films. */
+/* Test the game's movie setup and cleanup when a film fails to open.
+   Check that playback calls accept a null handle.
+   movie_film_test.c covers playback with an open film. */
 #include "base_definitions.h"
 #include "globals.h"
 #include "checks.h"
@@ -77,7 +77,10 @@ int main()
 	g_main_time_vblank_sync_overridden = 1;
 	bink_close_movie();
 	CHECK("game releases its reservation", freed == (long)pixels && !g_movie_player_state.permanent_memory);
-	CHECK("game clears playback flags", !g_movie_player_state.has_vblank_override && !g_main_time_vblank_sync_overridden);
+	CHECK("game clears playback flags",
+		!g_movie_player_state.has_vblank_override && !g_main_time_vblank_sync_overridden);
+
+	/* Give the load callback a non-null handle that the player has never opened. */
 	g_movie_player_state.movie = pixels;
 	movie_stop_before_load(0);
 	CHECK("lifecycle close clears handle", !g_movie_player_state.movie);

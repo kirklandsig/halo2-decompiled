@@ -1,24 +1,17 @@
-/* port/window/window_test_windows_close.h: a part of window_test_windows.c, the
-   player's close, and one while the window's thread is held for good by another
-   program. */
+/* port/window/window_test_windows_close.h, part of window_test_windows.c.
+   Test closing the window normally, while the player holds the title bar
+   and while an overlay blocks the window thread indefinitely. */
 
-/* the close: the start-up's exit, on a thread of its own, runs the
-   exit-time functions while this program's main thread goes on (as the
-   game's would), so the window is done with first. Checked in an exit-time
-   function of the test's, registered before the close: the window hidden
-   (its style), the pointer no longer held in the window (where the hold
-   took effect on this desktop), the mouse let go, and the gamepad's state
-   at a read nothing held (a key and a button were down at the close).
+/* Windows runs the exit handlers on a separate thread while the main
+   thread continues. By then the window must be hidden, the mouse released
+   and the gamepad clear, even with W and the left button down at close.
 
-   The pointer's room under Wine. While another program of the prefix
-   starts, the display reads no size for a moment, and Wine then cuts the
-   pointer's room to nothing (0,0-0,0) and leaves it so when the display
-   has its size again: also a room the window let go of before (README.md,
-   "Full screen and the display's size"). So the window's own calls are
-   counted here as it makes them, with the room read right after each; and
-   an empty room at the exit is no answer to whether the pointer is let go:
-   the check fails and says that it met such a moment, and test.py runs the
-   mode again */
+   When another program starts in the same Wine prefix, the display can
+   briefly report zero size. The cursor's clipping rectangle can then stay
+   empty even after a successful release. Record each ClipCursor call and
+   read the rectangle immediately afterwards. If a hold took effect but
+   the rectangle reads empty at exit, report MOMENT so wine_test.py can
+   retry the failed run. */
 static int (TEST_SYSTEM_CALL *system_clip_now)(struct test_rect *rect);
 static int (TEST_SYSTEM_CALL *system_clip)(const struct test_rect *rect);
 static struct test_rect test_clip_held, test_clip_free;
@@ -56,22 +49,20 @@ static void close_exit_checks(void)
 	struct port_window_status status;
 	struct test_rect clip;
 	int32_t style = system_get_long(test_window, -16);
-	int read, wider;
+	int read, clip_expanded;
 	char text[400];
 	port_window_read_status(&status);
 	test_check("close", "at the exit after the close: the window closed and hidden at the close (its style; the "
 		"status says so)", status.state == PORT_WINDOW_CLOSED && !(style & 0x10000000) && status.hidden_at_close == 1);
 	read = read_room(&clip);
-	/* the pointer's room after: not the window's any more, and larger
-	   (the whole display; its size is not compared, since another
-	   program of Wine's in the same prefix can change the display's
-	   size the desktop reads) */
-	wider = !same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
+	/* The new rectangle must contain the old one and extend beyond it
+	   on at least one side. Wine's display size can change during the test. */
+	clip_expanded = !same_rect(&clip, &test_clip_held) && clip.left <= test_clip_held.left &&
 		clip.top <= test_clip_held.top && clip.right >= test_clip_held.right && clip.bottom >= test_clip_held.bottom;
 	test_check("close", "at the exit after the close: the mouse let go (the window's last call for the pointer a "
 		"release that worked, and the pointer no longer held in the window)",
 		status.focused == 0 && status.capture_wanted == 0 && status.captured == 0 &&
-		test_clip_last.released && test_clip_last.result && (!test_clip_took || (read && wider)));
+		test_clip_last.released && test_clip_last.result && (!test_clip_took || (read && clip_expanded)));
 	if (!test_clip_took)
 		test_line("NOTE", "close", "the pointer's hold took no effect on this desktop; the capture's state is checked");
 	else if (!read)
@@ -121,7 +112,7 @@ static void mode_close(int in_hold)
 	post_key(SCAN_W, 1, 0);
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
 	if (in_hold)
-		test_sleep(200); /* the window's own thread takes them as they come */
+		test_sleep(200); /* Give the window thread time to take the input if it has its own thread. */
 	read_pad();
 	port_window_read_status(&status);
 	test_check("close", "before the close: focused, the mouse captured, W and the left button held",
@@ -132,8 +123,8 @@ static void mode_close(int in_hold)
 	atexit(close_exit_checks);
 	if (in_hold)
 	{
-		/* closed (from the task bar, by Alt+F4 in another way) while the
-		   title bar is held: inside the system's own loop */
+		/* held_close() posts MESSAGE_CLOSE while the system's title-bar
+		   move loop is running. */
 		held_close();
 		return;
 	}
@@ -144,15 +135,17 @@ static void mode_close(int in_hold)
 	test_check("close", "the program ended at the close", 0);
 }
 
-/* ---- the window's thread held for good ----
+/* ---- Exit while an overlay blocks the window thread ----
 
-   An overlay puts a procedure of its own before the window's, which runs on the window's
-   thread and may never return. The game's thread ends the window then as at any other time,
-   and the program must still come to its end. */
+   The overlay forwards every message except MESSAGE_STUCK, which it
+   never returns from. Check that the main thread can still call
+   port_window_end() and reach the exit handler within ten seconds. */
 #define MESSAGE_STUCK 0x7ffe
-typedef intptr_t (TEST_SYSTEM_CALL *window_procedure)(void *window, uint32_t message, uintptr_t wparam, intptr_t lparam);
+typedef intptr_t (TEST_SYSTEM_CALL *window_procedure)(void *window, uint32_t message, uintptr_t wparam,
+	intptr_t lparam);
 static window_procedure own_procedure;
-static intptr_t (TEST_SYSTEM_CALL *call_procedure)(window_procedure procedure, void *window, uint32_t message, uintptr_t wparam,
+static intptr_t (TEST_SYSTEM_CALL *call_procedure)(window_procedure procedure, void *window, uint32_t message,
+	uintptr_t wparam,
 	intptr_t lparam);
 static volatile int thread_stuck;
 static double stuck_from;
@@ -171,7 +164,8 @@ static void stuck_exit_checks(void)
 {
 	const double seconds = test_now() - stuck_from;
 	char text[200];
-	snprintf(text, sizeof(text), "at the exit after the close: the window's thread stands in another program's hook for good, "
+	snprintf(text, sizeof(text),
+		"at the exit after the close: the window's thread stands in another program's hook for good, "
 		"and the program came to its end all the same (after %.1f s)", seconds);
 	test_check("close", text, seconds < 10);
 }

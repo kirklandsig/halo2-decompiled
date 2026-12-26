@@ -10,8 +10,8 @@ import subprocess
 from demo_library import ELF_32_X86, ELF_64_X86, LIBRARY_DIRS, elf_kind, loader_cache
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# the program that asks what the game will get, how it is built, where, and the seconds it may take: it loads the PC's
-# drivers
+# Build the device probe for the same 32-bit target as the game.
+# CARD_SECONDS limits the probe's run while it loads the host's drivers.
 CARD_SOURCES = ("port/window/host/vulkan_devices.c", "port/graphics/vulkan_api.h")
 CARD_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-msse2", "-mfpmath=sse", "-w"]
 CARD_FOLDER = ROOT / "build" / "port" / "window-check"
@@ -19,10 +19,10 @@ CARD_SECONDS = 30
 # names a device by a part of its name (port/graphics/graphics_vulkan.c)
 CARD_SETTING = "HALO2_PORT_VULKAN_DEVICE"
 # the kinds of device, by Vulkan's numbers
-CARD_OWN, CARD_SOFTWARE = 2, 4
-CARD_KINDS = {1: "a graphics card in the processor's package", CARD_OWN: "a graphics card",
+CARD_DISCRETE, CARD_SOFTWARE = 2, 4
+CARD_KINDS = {1: "a graphics card in the processor's package", CARD_DISCRETE: "a graphics card",
               3: "a virtual machine's graphics card", CARD_SOFTWARE: "a software driver: the processor draws"}
-# the PC's graphics cards as its kernel lists them, by maker. NVIDIA's have a driver of their own, the others Mesa's
+# PCI vendor IDs used for installation advice. NVIDIA cards using nouveau get the Mesa advice too.
 PCI_DEVICES = "/sys/bus/pci/devices"
 CARD_MAKERS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
 NVIDIA_VERSION = "/sys/module/nvidia/version"
@@ -78,11 +78,9 @@ def card_program():
 
 
 def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
-    """the graphics devices the host's Vulkan loader gives the game, in the
-    loader's order: ([(kind, name)], None); ([], why) when it gives none;
-    (None, why) when it could not be asked. environment: the run's own (the
-    loader reads its settings there). loader: another library's name than
-    the usual loader's"""
+    """Run the probe with the game's environment and an optional loader library.
+    Return ([(kind, name)], None) in loader order, ([], why) if the loader
+    reports no devices, or (None, why) if the probe cannot give an answer."""
     program, why = card_program()
     if program is None:
         return None, why
@@ -108,26 +106,25 @@ def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
 
 
 def device_taken(devices, wanted):
-    """the place of the device the game takes (the rule of
-    port/graphics/graphics_vulkan.c, port_vulkan_pick): the first whose name
-    contains wanted, or None; with nothing wanted, the first that is not a
-    software one, else the first"""
+    """Return the index of the first device whose name contains wanted,
+    or None if none matches. With no name, take the first non-software
+    device, falling back to the first device or None for an empty list.
+    This is the starting choice for device_choice."""
     if wanted:
         return next((i for i, (_, name) in enumerate(devices) if wanted in name), None)
     return next((i for i, (kind, _) in enumerate(devices) if kind != CARD_SOFTWARE), 0 if devices else None)
 
 
 def device_choice(devices, wanted):
-    """(the place of the device that draws, or None; the name demo.py sets
-    for it, or None where the game's own choice is that one, or it was
-    named). The game's own choice stands, but where it is no card of its
-    own and a later device is (a laptop's two cards), the later one is
-    named for the run, when its name leads the game to it"""
+    """Return (device index, name to set for the run). Either may be None.
+    Honour an explicit request. Otherwise prefer a discrete GPU over an
+    integrated or virtual one if its full name selects that GPU first.
+    Leave the name unset when the starting choice stands."""
     taken = device_taken(devices, wanted)
-    if wanted or taken is None or devices[taken][0] in (CARD_OWN, CARD_SOFTWARE):
+    if wanted or taken is None or devices[taken][0] in (CARD_DISCRETE, CARD_SOFTWARE):
         return taken, None
     for i, (kind, name) in enumerate(devices):
-        if kind == CARD_OWN and device_taken(devices, name) == i:
+        if kind == CARD_DISCRETE and device_taken(devices, name) == i:
             return i, name
     return taken, None
 
@@ -139,8 +136,8 @@ def device_words(device):
 
 
 def host_cards(folder=PCI_DEVICES):
-    """the host's graphics cards as its kernel lists them: [(maker, or None
-    for one with no Vulkan driver of its own, kernel driver or "")]"""
+    """Return (maker, kernel driver) pairs for PCI display controllers.
+    An unrecognised vendor ID gives None. A missing driver link gives ""."""
     cards = []
     try:
         entries = sorted(pathlib.Path(folder).iterdir())
@@ -273,7 +270,7 @@ def graphics_said(devices, why, taken, named, wanted):
         line += ", by the name asked for"
     if others:
         line += "; also here: %s (--card NAME takes another)" % ", ".join(others)
-    if devices[taken][0] not in (CARD_OWN, CARD_SOFTWARE) and not wanted:
+    if devices[taken][0] not in (CARD_DISCRETE, CARD_SOFTWARE) and not wanted:
         return line, second_card_advice(host_cards(), drivers_only_64(), nvidia_version()), False
     if devices[taken][0] != CARD_SOFTWARE or wanted:
         return line, [], False

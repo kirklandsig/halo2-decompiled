@@ -22,6 +22,7 @@ static bool put(HANDLE file, DWORD at, const void *bytes, DWORD size)
 	return SetFilePointer(file, (LONG)at, NULL, FILE_BEGIN) == at && WriteFile(file, bytes, size, &done, NULL) && done == size;
 }
 
+/* Fill size bytes of g_data with repeatable data. The first word identifies the save. */
 static void fill(DWORD number, DWORD size)
 {
 	DWORD value = number * 2654435761u, *words = (DWORD *)g_data;
@@ -30,7 +31,8 @@ static void fill(DWORD number, DWORD size)
 	words[0] = number;
 }
 
-/* the campaign's save: 1 when every step worked */
+/* Write a blank header, the body, the real header and the signature.
+   Return true if the file opens and all four writes succeed. */
 static bool save_campaign(DWORD number)
 {
 	static const BYTE empty[HEADER] = {0};
@@ -46,7 +48,7 @@ static bool save_campaign(DWORD number)
 	good = good && put(file, 0, g_data, HEADER);
 	sign(g_data, size, mark);
 	good = good && put(file, size, mark, MARK);
-	CloseHandle(file); /* the game does not ask what it says */
+	CloseHandle(file); /* The game ignores the result of close. */
 	return good;
 }
 
@@ -65,7 +67,8 @@ static bool save_profile(DWORD number)
 	return good;
 }
 
-/* the number of the save there is, 0 for one the game throws away */
+/* Return the save number, or zero if the file cannot be opened or its length or signature is wrong.
+   size excludes the signature. Read one extra byte to detect an oversized file. */
 static DWORD read_back(const char *path, DWORD size)
 {
 	BYTE mark[MARK];
@@ -83,7 +86,7 @@ static DWORD read_back(const char *path, DWORD size)
 
 static bool campaign_is(DWORD number) { return read_back(g_campaign, HEADER + g_body) == number; }
 
-/* the saves listed, as the game does it first of all: how many */
+/* Count the saves the game sees at startup. Listing them also triggers recovery. */
 static int list()
 {
 	XGAME_FIND_DATA data;
@@ -140,6 +143,8 @@ static void make_file(const char *path, const void *bytes, unsigned int size)
 	HOST_CLOSE(__real_)(file);
 }
 
+/* Open or create the named save. On success, set the campaign and profile paths
+   in both console and host form. */
 static bool open_save(DWORD disposition, const wchar_t *name = g_name)
 {
 	char folder[256];
@@ -155,7 +160,7 @@ static bool open_save(DWORD disposition, const wchar_t *name = g_name)
 
 /* ---- the last save begun and the last one done ---- */
 
-static DWORD g_told[4]; /* the campaign's two, the profile's two */
+static DWORD g_told[4]; /* 0 campaign begun, 1 campaign done, 2 profile begun, 3 profile done */
 static HANDLE g_told_file;
 
 static void tell(int which, DWORD number)
@@ -174,22 +179,25 @@ static void told_open()
 	ReadFile(g_told_file, g_told, sizeof(g_told), &got, NULL);
 }
 
-/* the save there is after an end: whole, and none older than the last one
-   the game was told is done */
+/* Report what survived the previous run. A whole save's number must lie between
+   the last one reported done and the last one begun. which is 0 for campaign or 2 for profile. */
 static void look(const char *what, const char *path, DWORD size, int which)
 {
 	const DWORD found = read_back(path, size);
 	printf("LOOK %s %lu, begun %lu, done %lu: %s\n", what, found, g_told[which], g_told[which + 1],
-		GetFileAttributesA(path) == 0xFFFFFFFF ? "NONE" : !found ? "LOST" : found < g_told[which + 1] ? "OLDER" : found > g_told[which] ? "STRANGE" : "whole");
+		GetFileAttributesA(path) == 0xFFFFFFFF ? "NONE" :
+		!found ? "LOST" :
+		found < g_told[which + 1] ? "OLDER" :
+		found > g_told[which] ? "STRANGE" : "whole");
 }
 
 /* ---- a save's new name ---- */
 
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
 
-/* the game's steps: a new save with a file of zeros and a copy of the
-   campaign, the old one deleted, the new one's file written: whether the
-   game has seen all of them work. LEFT_OUT: the file is not written */
+/* Rename as the game does. Create a zero-filled profile, copy the campaign,
+   delete the old save, then write profile number. If left_out is true,
+   stop after the delete to simulate an unfinished rename. */
 static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
 {
 	static BYTE copy[CAMPAIGN + MARK];

@@ -1,4 +1,5 @@
-// Compare input_apply_layouts across the full range of signed stick positions.
+// Compare input_apply_layouts for every signed value of left X and right Y.
+// Give the other two axes random values.
 // Each pass maps four pads and records both triggers and all five movement and look values.
 // @part a agree: a gamepad's sticks
 

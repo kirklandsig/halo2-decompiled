@@ -1,5 +1,7 @@
-"""port/winplay/player/steering.py: how the player of the later levels moves: the pushes of the move stick, whichever way the
-view points, past the holes in a floor; and the size of a walk, by which their length is chosen."""
+"""port/winplay/player/steering.py: steer the move stick in the later levels.
+
+Turn relative to the view, steer around holes and estimate how far the unit walks per gamepad read.
+That estimate determines how long to hold the stick."""
 
 import math
 
@@ -10,9 +12,9 @@ from winplay.player.volume import VolumeAnswer
 
 HOLE_HIGH = 1.2                 # a hole counts for a unit within this of its floor's height
 HOLE_COAST = 0.5                # how much further than its push a unit may slide
-RATE_WALKS = 5                  # walks before a walk's size is checked against the largest so far
-RATE_KEPT = 12                  # the walks its size is taken from
-RATE_JUMP = 2.0                 # a walk so many times the largest one's size is none: the unit was carried or set back
+RATE_WALKS = 5                  # accepted walks before the current rate replaces the previous estimate
+RATE_KEPT = 12                  # recent walks used to estimate distance per read
+RATE_JUMP = 2.0                 # reject rates above this multiple of the estimate, e.g. when the unit is carried
 
 
 class Steering:
@@ -25,8 +27,8 @@ class Steering:
         self.rate_known = 0.0                   # and that before the last set back or save
 
     def _push(self, view, pad, now, second, r, kind, steps, note, notes=1, hold=False, go=False, **extra):
-        """One push. HOLD: the trigger is held through it and on until the next push says otherwise; GO: so is the move
-        stick, as its steps left it. Any other push lets both go first."""
+        """Send one push. HOLD keeps the right trigger down. GO leaves the move stick where the steps put it.
+        Reset a held move stick before the next push unless its first step sets that stick."""
         steps, note = self.past_holes(r, steps, note, extra.get("reads"))
         first = self.untrack()
         if hold != self.trigger_on:
@@ -37,9 +39,8 @@ class Steering:
         VolumeAnswer._push(self, view, pad, now, second, r, kind, first + list(steps), note, notes=notes, **extra)
 
     def past_holes(self, r, steps, note, reads):
-        """STEPS and their NOTE, the move stick turned when its push would lead the unit into one of the way file's holes: by
-        the hole's rim, on the side the push is nearer to. A push of a fight, a retreat or a fetch goes straight, and nothing
-        else tells it of a hole."""
+        """Return STEPS and NOTE, steering the first move-stick step around any hole in its path.
+        Turn toward the nearer side of the rim. This applies to fights, retreats and fetches too."""
         holes = self.ways["holes"] if self.ways and not self.ways_off and self.frame is not None else ()
         u = r.get("unit centre") if r and holes else None
         if u is None or not steps or steps[0][0] != "stick" or len(steps[0]) > 2 or steps[0][1][0] != "left":
@@ -57,6 +58,7 @@ class Steering:
             if abs(u[2] - at[2]) > HOLE_HIGH or away - rim > far:
                 continue
             hole_way = bearing(u, at)
+            # NEED is the angle from the hole's centre to a tangent, or a right angle inside the rim.
             side, need = off(go, hole_way), 90.0 if away <= rim else math.degrees(math.asin(rim / away))
             if abs(side) < need:
                 go = hole_way - math.copysign(need, side)
@@ -71,8 +73,8 @@ class Steering:
         return max(self.rate_best, self.walk_rate, 0.01)
 
     def walk_by(self, view, pad, now, second, r, want, reads, words, jump=None, **extra):
-        """One push of the move stick for READS reads, WANT degrees left of the view's way; JUMP: a jump so many reads after
-        its start."""
+        """Walk for READS gamepad reads, WANT degrees left of the view.
+        If JUMP is given, press the jump button that many reads into the walk."""
         steps = held("left", toward(want), reads if jump is None else reads - jump)
         if jump is not None:
             press = ("press", ["a-button", "%dr" % WAY_JUMP])
@@ -95,9 +97,9 @@ class Steering:
         return away - flat(after, goal), min(away, reads * max(self.rate_best, 0.01))
 
     def learn_rate(self, moved, reads):
-        """A walk of READS reads moved the unit MOVED; whether that says something of a walk's size. The second largest of
-        the last ones is taken: one walk may have been helped on by a blast. One far beyond any before is no walk at all, and
-        the first ones after a set back or a save are checked by the size known before."""
+        """Update the walking rate from distance MOVED over READS gamepad reads. Return False if the rate is too high.
+        After a reset, check the first walks against the previous estimate. With at least three samples, use the
+        second highest recent rate so a single blast that pushes the unit forward does not set the pace."""
         rate = moved / max(1, reads)
         known = max(self.rate_best, self.walk_rate) if self.rate_walks >= RATE_WALKS else self.rate_known
         if known > 0.0 and rate > RATE_JUMP * known:

@@ -29,18 +29,18 @@ def full_scale_part(bench, check):
               f"the right)", problems)
 
 
-# echo_test.c: the late level names the whole loudness of a room's late field, so noise must come back at that level from the
-# speakers in front and from those behind, however long the decay is. The echo behind is another than the one in front, so
-# folded in on two speakers both are 1.8 dB over the front alone. And a click must come back as many small returns: a copy of
-# it some tens of milliseconds later would be heard as a second one. Six speakers have the sound itself on the centre.
+# echo_test.c sends noise to the room and, on six speakers, the original sound to the centre for comparison.
+# The front and rear pairs must each return the set level at every decay time.
+# Their echoes differ, so mixing them to stereo adds about 1.8 dB over the front pair alone.
+# A click must produce many small returns. A strong delayed copy would sound like a second click.
 ECHO_DECAYS_MS = (300, 1000, 1500, 3000, 6000)
 ECHO_LEVEL_DB = 0.4             # the most the echo may be off its level (left and right are up to 0.35 dB apart from it)
 ECHO_FOLDED_DB = (1.4, 2.2)
-ECHO_RUMBLE_DB = 4.0            # the most a rumble under 35 Hz may come back over its level, after three seconds' decay
-ECHO_COPY_PART = 0.05           # the most of a speaker's whole echo that one frame of a click's may have
-ECHO_STANDS_OUT_DB = 6.0        # the most its loudest millisecond may be over the mean of the ten on each side
-ECHO_FIRST_MS = 20              # the late field is dense from its start: in its first 20 ms
-ECHO_RETURNS = 150              # at least so many frames have a return within 20 dB of the biggest
+ECHO_RUMBLE_DB = 4.0            # maximum gain below 35 Hz with the decay time set to 3 s
+ECHO_COPY_PART = 0.05           # maximum fraction of one speaker's echo energy in a single frame
+ECHO_STANDS_OUT_DB = 6.0        # maximum rise of the loudest millisecond over its neighbours' mean energy
+ECHO_FIRST_MS = 20              # interval measured from the start of the late field
+ECHO_RETURNS = 150              # minimum frames per speaker within 20 dB of that interval's peak
 FRONT, CENTRE, REAR = (0, 1), (2,), (4, 5)
 
 
@@ -49,8 +49,9 @@ def level_db(power, beside):
 
 
 def echo_power(recording, speakers):
-    """The mean power of SPEAKERS from the second second on, when the room is full"""
-    return sum(sum(v * v for v in recording.channel(c)[96000:]) for c in speakers) / len(speakers) / (len(recording) - 96000)
+    """Return the mean power across SPEAKERS after skipping the first two seconds."""
+    return sum(sum(v * v for v in recording.channel(c)[96000:]) for c in speakers) / len(speakers) / (
+        len(recording) - 96000)
 
 
 def echo_part(bench, check):
@@ -79,16 +80,17 @@ def echo_part(bench, check):
         speakers = [recording.channel(c) for c in FRONT + REAR]
         starts = [next((i for i, v in enumerate(heard) if v), len(heard)) for heard in speakers]
         worst = max(max(v * v for v in heard) / max(1, sum(v * v for v in heard)) for heard in speakers)
-        # (within the first tenth of the longest line's way: 5 ms)
+        # Each speaker's first return must fall between the programmed delay and 5 ms later.
         problems = [f"the speakers begin at frames {starts}, not at {delay}"] if min(starts) < delay or \
             max(starts) > delay + 240 else []
         check(f"a click's {name} hold no copy of it: the biggest single return has {100 * worst:.1f}% of a speaker's echo",
               problems + ([f"over {100 * ECHO_COPY_PART:g}%"] if worst > ECHO_COPY_PART else []))
+    # The last iteration records the late field alone.
     check(*late_field_density(speakers, delay))
 
 
 def late_field_density(speakers, delay):
-    """The late field of a click is dense from its start, and another on every speaker"""
+    """Check for an isolated peak, too few early returns or too much correlation between speakers."""
     loud = [sum(v * v for heard in speakers for v in heard[i:i + 48]) for i in range(delay, len(speakers[0]) - 48, 48)]
     most = max(range(len(loud)), key=loud.__getitem__)
     around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]
@@ -115,6 +117,9 @@ PITCHES = ((22050, -4597), (32000, -2396)) + tuple(
 LEVELS = (-14, -300, -600, -900, -1400, -2200, -3815, -5527, -6180, -6400)
 CORNERS = (0, 0xffb4, 0xfec6, 0xf589, 0xe898, 0xd540)
 HIGHS = (-18, -73, -141, -616, -889, -1200, -2634)
+# numbers_test.c room arguments in order. Levels are in hundredths of a dB and delays in ms.
+# Room level, highs, decay (ms), high-frequency decay ratio (thousandths), early level and delay,
+# late level and delay, diffusion, density, reference frequency (Hz).
 ROOM = (-1200, 0, 1490, 590, -10000, 7, 441, 11, 100, 100, 5000)
 IN_PARTS = ("Hz", "s")          # units whose error counts as a part of the value
 
@@ -135,8 +140,9 @@ def tone_pitch(heard, near, first, count=4800):
 
 
 def decay_time(heard, hz):
-    """The seconds in which the tones about HZ (130 Hz to each side) lose 60 dB: the slope of their energy in steps of
-    50 ms from 100 ms on, as far as 25 dB down"""
+    """Estimate the time in seconds for energy near HZ to fall by 60 dB.
+    Fit a line to 50 ms energy measurements in dB, starting at 100 ms and stopping at a 25 dB drop.
+    """
     turn = [complex(math.cos(2 * math.pi * hz * i / 48000), -math.sin(2 * math.pi * hz * i / 48000)) for i in range(160)]
     parts = [abs(sum(map(operator.mul, heard[i:i + 160], turn))) ** 2 for i in range(4800, len(heard) - 159, 160)]
     steps = [sum(parts[i:i + 15]) for i in range(0, len(parts) - 14, 15)]
@@ -148,7 +154,9 @@ def decay_time(heard, hz):
 
 
 def loop_level(word, inverse, hz):
-    """What the low-pass of these two numbers makes of a tone of HZ, in decibels: a loop of two integrators (filter.c)"""
+    """Return the low-pass gain at HZ in dB. WORD encodes the step in 4,096 steps per octave.
+    INVERSE is the inverse resonance used as damping in filter.c.
+    """
     step, z = 2 ** ((word - 65536 if word & 0x8000 else word) / 4096), complex(math.cos(2 * math.pi * hz / 48000),
                                                                              -math.sin(2 * math.pi * hz / 48000))
     return 20 * math.log10(abs(step * step / (1 - (2 - step * inverse - step * step) * z + (1 - step * inverse) * z * z)))

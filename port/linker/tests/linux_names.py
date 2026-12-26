@@ -1,4 +1,4 @@
-"""A link with Linux names: the bridge to the port's Microsoft ones, and the game's C library calls."""
+"""Check the bridge between Linux and Microsoft names, replacements for game definitions, and C runtime calls."""
 
 import argparse
 import re
@@ -24,9 +24,9 @@ unsigned long port_test_bridge_own_release_array(void *block) { second_delete_ar
 """
 
 
-# the names the bridge test's files share, each with what the bridge has to do with it: what the game calls of the port, a
-# standard call and a fast call; and, where the C++ names can be read, a C++ standard call, operator delete, which the port
-# calls, its array form, which the second port file has a definition of its own of, and a global that the port fills
+# The game calls the port's __stdcall and __fastcall functions. With llvm-undname it also calls a C++ function.
+# In the other direction the port calls the game's delete and delete[] and sets its level.
+# The second port file keeps its own delete[] for its own calls.
 BRIDGED_C = ("port_test_bridge_s", "port_test_bridge_f")
 BRIDGED_CPP, DELETE, DELETE_ARRAY, LEVEL = "_Z20port_test_bridge_cppmPKc", "??3@YAXPAX@Z", "??_V@YAXPAX@Z", "?port_test_bridge_level@@3JA"
 # and those it has to leave alone, with why
@@ -154,8 +154,8 @@ MEMBERS_SAY = "port test: members 0006 002a 0007 0013 001b 0003 same"
 
 
 def members_program(link, folder, compile_cmd, drv, compiler, game, port_built):
-    """(what is wrong with the bridge's rows and the replacements, the program's status and words) of the game's object with the
-    port's, linked as port/link.py links them; the third object, where there is one, replaces the game's hand-built one."""
+    """Link and run the member tests. An optional second entry in port_built replaces the game's hand-built object.
+    Return (bridge and replacement faults, (exit status, stripped stdout))."""
     folder.mkdir()
     tables = dict((r["object"], link.read_symbols(ROOT / r["object"])) for r in [game] + port_built)
     bridge = link.Bridge(argparse.Namespace(compiler=compiler), list(compile_cmd), folder, [game], port_built, tables,
@@ -188,7 +188,8 @@ def check_members(link, compile_cmd, out, drv, asm, compiler, ms_names):
         return passed("members: skipped (no llvm-undname, so no C++ Microsoft name is read)")
     folder = fresh(out / "members")
     game, port, replacement = built_files(link, folder, (
-        ("members-game.cpp", MEMBERS_GAME, compile_cmd), ("members-port.c", MEMBERS_PORT, port_command(link, asm) + [link.HOST_MEMBER_CALL_DEFINE]),
+        ("members-game.cpp", MEMBERS_GAME, compile_cmd),
+        ("members-port.c", MEMBERS_PORT, port_command(link, asm) + [link.HOST_MEMBER_CALL_DEFINE]),
         ("members-replace.cpp", MEMBERS_REPLACEMENT, compile_cmd)))
     faults, got = members_program(link, folder / "replaced", compile_cmd, drv, compiler, game, [port, replacement])
     if got != (0, MEMBERS_SAY):
@@ -226,9 +227,8 @@ const char port_test_mark = 1;
 
 def check_replaced(link, compile_cmd, out, drv, asm, ms_names):
     """A port file that takes the place of a game's function with a decorated name (port_replacements, rename_objects,
-    replaced_in_image): the game's definition is weak in the link's copy, whichever tool makes it, the program calls the
-    port's in either order of the objects, and the count that goes into the log says so. Without the mark the program
-    has the game's, and the count sees that too."""
+    replaced_in_image). With the mark, each tool weakens the game's definition and the port's wins in either order.
+    Without weakening, the first object wins. The replacement count must agree with the running program."""
     if not ms_names:
         return passed("replaced: no part of a link with Linux names")
     rdir = fresh(out / "replaced")
@@ -282,18 +282,18 @@ RUNTIME_HOST = source("runtime_host_test.c")
 
 
 class RuntimeCalls:
-    """A game file that calls each C library function port/link/game_runtime.c defines for the game (RUNTIME_GAME), that file, and
-    the host library's own functions to hold the answers to (RUNTIME_HOST); defined, the names the file defines; tested and
-    absent, those the game file's object asks for, and those it does not."""
+    """Build the test game's calls, the port's game_runtime.c and the host functions used for comparison.
+    defined lists the port's runtime names without their prefix. tested and absent divide them according to
+    whether the game object references them."""
 
     def __init__(self, case):
         self.case, self.link, self.folder = case, case.link, fresh(case.out / "runtime")
         link, folder = self.link, self.folder
-        # a Linux-named build has tests of its own names, and the file a part for them, as link.py turns it on
+        # Enable the Linux-only calls in the test game and their definitions in the runtime together.
         linux = [] if case.ms_names else [link.GAME_RUNTIME_LINUX_DEFINE]
         self.game = case.compiled(folder, "game.cpp", RUNTIME_GAME, ["-DPORT_TEST_LINUX_NAMES"] if linux else [])
-        # in SSE2 arithmetic, as link.py builds it; the host's answers in the plain command's, since the game file calls that one
-        # from its own stack too, which is aligned to 4 bytes
+        # Build game_runtime.c with link.py's SSE2 flags. Keep the folder's command for the host comparison functions,
+        # which the game calls directly with a stack aligned to four bytes.
         plain = link.folder_c_command("port/link") or case.cc + link.PORT_C_FLAGS
         self.source = "port/link/game_runtime.c"
         self.port = case.built(link.with_host_fp(plain, "sse") + linux, folder / "game_runtime.o", ROOT / self.source)
@@ -301,7 +301,8 @@ class RuntimeCalls:
         self.host = case.built(plain + linux, folder / "host.o", folder / "host.c")
         self.tables = dict((rel(obj), link.read_symbols(obj)) for obj in (self.game, self.port))
         prefix = link.GAME_RUNTIME_PREFIX
-        self.defined = sorted(n[len(prefix):] for n, t, _ in self.tables[rel(self.port)] if t in link.STRONG_TYPES and n.startswith(prefix))
+        self.defined = sorted(n[len(prefix):] for n, t, _ in self.tables[rel(self.port)]
+                              if t in link.STRONG_TYPES and n.startswith(prefix))
         asked = set(n for n, t, _ in self.tables[rel(self.game)] if t in link.UNDEF_TYPES)
         self.tested, self.absent = ([n for n in self.defined if (n in asked) == there] for there in (True, False))
 
@@ -336,7 +337,8 @@ def runtime_faults(tested, answers, text, began):
         if not said or abs(int(said.group(0)) - began) > 10:
             faults.append("time: %r, the host's clock says %d" % (answers["time"][3], began))
     if "printf" in tested and text.count("runtime printf says halo\n") != 2:
-        faults.append("printf: the line written %d times (expected twice, the game's and the host's)" % text.count("runtime printf says halo\n"))
+        faults.append("printf: the line written %d times (expected twice, the game's and the host's)" %
+                      text.count("runtime printf says halo\n"))
     ran = re.findall(r"atexit ran (\w+)", text)
     if {"atexit", "__cxa_atexit"} & set(tested) and ran != ["second", "first"]:
         faults.append("atexit: the destructors ran %s (expected second, then first)" % ran)

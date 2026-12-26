@@ -1,9 +1,9 @@
 /* port/graphics/test.h: what the graphics device's test programs share: the
    checks, a clock, and the C library's calls. The tests are compiled the way
    the game's objects are (Microsoft ABI, the platform layer's <xtl.h>), so
-   every call goes through the game's own declaration and symbol. Each check
-   prints one line, "PASS <call> <what>" or "FAIL <call> <what>", which
-   port/graphics/test.py counts per call. */
+   every call goes through the game's own declaration and symbol. TEST_CHECK
+   prints "PASS <call> <what>" or "FAIL <call> <what> (line <number>)".
+   graphics_tools.py groups these lines by call. */
 #ifndef PORT_GRAPHICS_TEST_H
 #define PORT_GRAPHICS_TEST_H
 
@@ -123,8 +123,7 @@ extern "C" VOID WINAPI XGSetPaletteHeader(D3DPALETTESIZE, IDirect3DPalette8 *, U
 
 #include "../window/window.h"
 
-/* 1 when the window library's file is in the process's memory map, 0 when it
-   is not, -1 on a system that has no such map to read */
+/* Return 1 if /proc/self/maps mentions libSDL2, 0 if absent and -1 if the map cannot be opened. */
 static inline int test_window_library_loaded(void)
 {
 	char line[512];
@@ -141,10 +140,10 @@ static inline int test_window_library_loaded(void)
 /* The window's state at the end of a frame test, before its "done" line:
    "window <state> <frames shown> <width> <height> <scale> <library loaded>"
    (state 0 off, 1 open, 2 failed, 3 closed), then "window answers <made>
-   <left out>" (port_target_window_answer_counts). test.py checks that a run
-   without the window's switch has it off, with no frame shown and nothing
-   loaded, and that its window runs (the library's dummy driver, no display)
-   showed every presented frame */
+   <left out>" (port_target_window_answer_counts). With the window off,
+   frame_tests.py expects no frames shown and no SDL2 loaded. With the
+   window open, the display may lag by one frame on the software path
+   or two on Vulkan. */
 static inline void test_window_line(void)
 {
 	struct port_window_status status;

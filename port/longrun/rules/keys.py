@@ -1,5 +1,6 @@
-"""The rules of keys.py for each key: each is given the player's records (person/body.py) BEFORE a press, SEEN while it goes on and
-AFTER it, and says what is wrong, or None."""
+"""Check the effects of keyboard, mouse and gamepad input in keys.py.
+Each rule takes readings BEFORE and AFTER a press and a list of readings SEEN in between.
+It returns a description of the fault or None. slower() also takes the measured full speed."""
 
 import math
 
@@ -13,14 +14,17 @@ def ways(before, after):
 
 
 def turned(before, after):
+    """Return the turn in degrees (left, up), wrapping the horizontal change into [-180, 180)."""
     return (after.across - before.across + 180) % 360 - 180, after.up - before.up
 
 
 def goes(ahead, left):
     def rule(before, seen, after):
-        a, l = ways(before, after)
-        far = a * ahead + l * left
-        return None if far > 0.15 and far > abs(a * left) + abs(l * ahead) else "went %.2f ahead and %.2f to the left" % (a, l)
+        forward, sideways = ways(before, after)
+        far = forward * ahead + sideways * left
+        # Movement in the requested direction must exceed the sideways drift relative to that direction.
+        return None if far > 0.15 and far > abs(forward * left) + abs(sideways * ahead) else \
+            "went %.2f ahead and %.2f to the left" % (forward, sideways)
     return rule
 
 
@@ -31,13 +35,15 @@ def slower(before, seen, after, full):
 
 def looks(left, up):
     def rule(before, seen, after):
-        l, u = turned(before, after)
-        return None if l * left + u * up > 0.3 else "the view went %.1f to the left and %.1f up" % (l, u)
+        horizontal, vertical = turned(before, after)
+        return None if horizontal * left + vertical * up > 0.3 else \
+            "the view went %.1f to the left and %.1f up" % (horizontal, vertical)
     return rule
 
 
 def acts(bit, name):
-    return lambda before, seen, after: None if any(r.actions & bit for r in seen + [after]) else "the game was not asked to %s" % name
+    return lambda before, seen, after: None if any(r.actions & bit for r in seen + [after]) else \
+        "the game was not asked to %s" % name
 
 
 def jumps(before, seen, after):
@@ -47,7 +53,7 @@ def jumps(before, seen, after):
 
 
 def loads(hand, more):
-    """The rounds in a hand's weapon, more or fewer than before."""
+    """Check that the weapon in HAND gains ammunition or charge if MORE is true, and loses it otherwise."""
     def rule(before, seen, after):
         was, now = before.loaded(hand), after.loaded(hand)
         good = None not in (was, now) and (now > was if more else now < was)
@@ -74,8 +80,9 @@ def throws(before, seen, after):
 
 
 def lights(before, seen, after):
-    """(where it is bright the game puts the light out by itself after four seconds)"""
-    return None if any(r.light != before.light for r in seen + [after]) else "the light stays %s" % ("on" if before.light else "off")
+    """Check for a change at any reading. In bright areas the game turns the light off after four seconds."""
+    return None if any(r.light != before.light for r in seen + [after]) else \
+        "the light stays %s" % ("on" if before.light else "off")
 
 
 def scores(before, seen, after):
@@ -94,8 +101,10 @@ def shuts(before, seen, after):
 
 
 def row(step):
+    """Expect one STEP. A larger change in row number allows for wrapping around the list."""
     return lambda before, seen, after: None if None not in (before.row, after.row) and after.row != before.row and \
-        (after.row - before.row == step or abs(after.row - before.row) > 1) else "the row was %s and is %s" % (before.row, after.row)
+        (after.row - before.row == step or abs(after.row - before.row) > 1) else \
+        "the row was %s and is %s" % (before.row, after.row)
 
 
 def takes_left(before, seen, after):
@@ -140,7 +149,8 @@ def sets_upright(before, seen, after):
     if before.offer != TURN_OVER or before.target != before.watched:
         return "the vehicle on its back was not in reach as the press began"
     up = max(r.roof for r in seen + [after])
-    return None if up > 0.8 else "the vehicle still lies on its back" if up < 0 else "the vehicle came only half way round"
+    return None if up > 0.8 else \
+        "the vehicle still lies on its back" if up < 0 else "the vehicle came only half way round"
 
 
 def switches(before, seen, after):

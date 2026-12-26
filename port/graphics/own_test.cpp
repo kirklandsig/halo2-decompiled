@@ -1,36 +1,31 @@
-/* port/graphics/own_test.cpp: the shapes of the game's own passes made
-   before their draws (graphics_own.c, vulkan/level_shapes.h's
-   port_vk_own_begin). test.py runs it on both paths, with a list of shapes
-   from an earlier run and with none.
+/* port/graphics/own_test.cpp
+   Test whether Vulkan prepares the pipelines for the game's own passes
+   before their first draw (graphics_own.c, port_vk_own_begin in
+   vulkan/level_shapes.h).
 
-   The program asks graphics_own.c for every pass, keeps the states each
-   one sets, and later draws a rectangle with each through the device's own
-   calls. The stages read real pictures: targets it has drawn into, words
-   and bitmaps. This shows of each pass that the device can draw with it,
-   that the pipeline made ahead is the one the draw wants, and, by the
-   pictures' sums, which test.py compares, that the pixels are those of
-   the software path.
+   Save each pass's states and draw a rectangle with them. shape_tests.py
+   compares the pixels with the software path's and checks when Vulkan
+   makes each pipeline, with and without a list from an earlier run.
 
      own RANK [few | turn]
-                the passes of at most that rank. A line "own" with how many
-                passes there are, how many shapes went on the list, were
-                made and were taken, and how many pipelines were made at a
-                draw; a line "pass" for each draw with its picture's sum and
-                whether a pipeline was made at it. Some presents go by
-                before those draws, and some after them, long enough for
-                every pipeline to be given back where the room is small;
-                then a level comes, and all are drawn once more: a line
-                "again" with how many of the passes are a level's, how many
-                pipelines made ahead were given back before the first draws,
-                how many drawn with after them, how many were made at the
-                second draws, and how many at a third time right after.
-                A line "still" with how many were made after another level
-                came to pipelines that were there, unused for a while.
-                "few": the presents without a draw, so that the list the run
-                leaves is that of the passes alone. "turn": no draw, but a
-                line with how many passes there are and are made, and of the
-                shapes on the file's list how many there are and were made
-                by then */
+
+   Include passes up to RANK. The output gives these counts in order.
+
+     pass   Pass number, picture checksum, pipelines made at this draw.
+     own    Passes, shapes added to the list, made ahead, used by a draw,
+            pipelines made at draws.
+     again  Passes used in levels, unused pipelines released before the
+            first draws, used pipelines released after them, pipelines
+            made at the second draws (after a level loads) and at the third.
+     still  Pipelines made at draws after another level loads while the
+            previous level's pipelines are still available.
+
+   Between rounds of draws, present enough frames for unused pipelines
+   to be released. "few" skips the extra draws in those frames.
+   "turn" skips the pass draws and reports how far the earlier run's list
+   has progressed when the game's own shapes are ready or the wait ends.
+   Its four counts are passes, shapes made for them, shapes on the file's
+   list and shapes made from that list. */
 #include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480, MOST = 192, SIDE = 60 };
@@ -71,8 +66,8 @@ struct kept
 static kept passes[MOST];
 static int pass_count;
 
-/* a pass told of (port_own_passes): what the device has set for it now */
-static int __cdecl keep(level_pass const *told, void *)
+/* Save the state port_own_passes sets for this pass. Return 0 to stop when the table is full. */
+static int __cdecl keep_pass(level_pass const *told, void *)
 {
 	kept &k = passes[pass_count];
 	D3DBaseTexture *textures[4];
@@ -109,24 +104,24 @@ static D3DBaseTexture *picture(int which)
 	return (D3DBaseTexture *)(swizzled_picture[which] ? swizzled_picture[which] : &linear[which]);
 }
 
-/* which picture a pass's stage has: from the header its row set and
-   whether it is one the game has drawn into */
+/* Match the stage's texture header to a test picture. A zero size means
+   swizzled. Otherwise the low 12 bits hold the width minus one. */
 static int picture_of(kept const &k, int stage)
 {
-	bool const drawn = (k.told.surfaces >> stage & 1) != 0, square = (k.size[stage] & 0xfff) == 63;
+	bool const drawn = (k.told.surfaces >> stage & 1) != 0, side_is_64 = (k.size[stage] & 0xfff) == 63;
 	DWORD const format = k.format[stage] >> 8 & 0xff;
 	if (!k.size[stage])
 		return drawn ? SURFACE_SWIZZLED : format == FORMAT_565 ? BITMAP_565 : format == FORMAT_4444 ? BITMAP_4444 :
 			format == FORMAT_1555 ? BITMAP_1555 : BITMAP;
 	if (format == FORMAT_ROWS_4444)
 		return WORDS_FOUR;
-	return drawn ? (square ? SURFACE_SQUARE : SURFACE) : square ? WORDS_SQUARE : WORDS;
+	return drawn ? (side_is_64 ? SURFACE_SQUARE : SURFACE) : side_is_64 ? WORDS_SQUARE : WORDS;
 }
 
 /* ---- drawing ---- */
 
-/* a corner's colour (v9) is the front's and the back's alike, and v2 to v5 the four texture
-   coordinates; its place is given in pixels */
+/* Send v9 to both the colour and specular outputs (3 and 4), and v2 to v5
+   to the four texture outputs. The vertex position is in pixels. */
 static void use_own_program(void)
 {
 	static own_move const moves[5] = { { 2, 9 }, { 3, 10 }, { 4, 11 }, { 5, 12 }, { 9, 4 } };
@@ -267,9 +262,12 @@ static void pass_draw(kept const &k, float x, float y)
 		for (int i = 0; i < STAGE_STATES; i++)
 			D3DDevice_SetTextureStageState(s, (D3DTEXTURESTAGESTATETYPE)kept_stage_states[i], k.stage[s][i]);
 		D3DDevice_SetTextureStageState(s, D3DTSS_BORDERCOLOR, 0);
-		sides[s] = which == SURFACE_SWIZZLED || which >= BITMAP ? 1.0f : which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
+		/* Swizzled textures use coordinates from 0 to 1. Linear textures use texels. */
+		sides[s] = which == SURFACE_SWIZZLED || which >= BITMAP ? 1.0f :
+			which == SURFACE || which == WORDS ? (float)SIDE : 64.0f;
 	}
-	/* (the constants belong to a draw, not to its pass: any that leave a picture) */
+
+	/* The pass leaves the combiner constants to the draw. Choose values that give visible colours. */
 	for (int i = 0; i < 8; i++)
 	{
 		program.PSConstant0[i] = 0x90a0b0c0u - i * 0x08102018u;
@@ -289,8 +287,8 @@ static unsigned long made_at_draws(void)
 	return counts[4];
 }
 
-/* every pass drawn, each in a cell of the picture: the cells' sums, and the
-   pipelines made at each one's draw; how many in all */
+/* Draw one pass per cell. Store each cell's checksum in sums and the number
+   of pipelines made at its draw in made. Return the total made at these draws. */
 static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 {
 	enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN };
@@ -321,10 +319,10 @@ static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 	return at_draws;
 }
 
-/* So many presents, that a pipeline not used in them counts as unused. In each,
-   but with "few", the same 156 small draws of shapes no pass has: 13 choices of
-   the channels written, blended in 12 ways. So a room as large as the list is
-   too small, and the pipelines in use are never the ones to go */
+/* Let the passes' pipelines age without using them. Unless "few" is set,
+   each frame draws 156 other shapes (13 channel masks and 12 blends).
+   These fill the smaller pipeline tables and stay in use, so the passes'
+   pipelines are the ones eligible for release. */
 static int few;
 static void quiet(int presents)
 {
@@ -358,7 +356,7 @@ int main(int count, char **words)
 	D3DPRESENT_PARAMETERS parameters = present_parameters(WIDTH, HEIGHT);
 	static DWORD sums[MOST], sums_again[MOST];
 	unsigned long own[3], made[MOST], given[5], early, drawn_early, at_draws, third;
-	int unlike = 0, levels;
+	int pass_errors = 0, levels;
 	few = count > 2;
 	Direct3D_CreateDevice(0, D3DDEVTYPE_HAL, NULL, D3DCREATE_HARDWARE_VERTEXPROCESSING, &parameters, (D3DDevice **)&g_device);
 	if (!g_device)
@@ -379,14 +377,14 @@ int main(int count, char **words)
 
 	memcpy(render, D3D__RenderState, sizeof(render));
 	memcpy(stages, D3D__TextureState, sizeof(stages));
-	int const told = port_own_passes(PORT_OWN_ALWAYS, rank, keep, NULL);
+	int const told = port_own_passes(PORT_OWN_ALWAYS, rank, keep_pass, NULL);
 	TEST_CHECK("own", "every pass is told of", told == pass_count && told > 0);
 	TEST_CHECK("own", "the device's states are as they were", !memcmp(render, D3D__RenderState, sizeof(render)) &&
 		!memcmp(stages, D3D__TextureState, sizeof(stages)));
 	for (int i = 0; i < pass_count; i++)
 		for (int k = 0; k < i; k++)
-			unlike += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
-	TEST_CHECK("own", "no pass is in the table twice", unlike == 0);
+			pass_errors += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
+	TEST_CHECK("own", "no pass is in the table twice", pass_errors == 0);
 
 	/* "turn": how many of the file's shapes are made when the last of the
 	   game's own is */
@@ -425,12 +423,13 @@ int main(int count, char **words)
 	g_loaded_level_section = (s_structure_bsp_tag *)g_tag_instances;
 	g_scenario = (s_loaded_scenario *)g_tag_instances;
 	at_draws = draw_all(sums_again, made);
-	unlike = memcmp(sums, sums_again, sizeof(sums)) != 0;
+	pass_errors = memcmp(sums, sums_again, sizeof(sums)) != 0;
 	D3DDevice_Swap(0);
 	third = draw_all(sums_again, made);
 	printf("again %d %lu %lu %lu %lu\n", levels, early, given[0] - drawn_early, at_draws, third);
-	/* a level come while the pipelines are there, unused for almost as long
-	   as they may be */
+	/* Simulate another level loading before 30 unused frames make the pipelines
+	   eligible for release. A clear with no tags tells port_level_arrived that
+	   the previous level has gone. The next clear sees the restored tags. */
 	quiet(24);
 	{
 		s_tag_instance *tags = g_tag_instances;
@@ -442,7 +441,8 @@ int main(int count, char **words)
 	}
 	quiet(16);
 	printf("still %lu\n", draw_all(sums_again, made));
-	TEST_CHECK("own", "every pass drawn again has the picture it had", !unlike && !memcmp(sums, sums_again, sizeof(sums)));
+	TEST_CHECK("own", "every pass drawn again has the picture it had",
+		!pass_errors && !memcmp(sums, sums_again, sizeof(sums)));
 	printf("done %d\n", test_failures);
 	return test_end();
 }

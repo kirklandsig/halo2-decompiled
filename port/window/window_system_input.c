@@ -40,7 +40,7 @@ enum
 {
 	PORT_SYSTEM_MOUSE_LEFT = 1, PORT_SYSTEM_MOUSE_RIGHT = 2, PORT_SYSTEM_PAUSE_KEY = 0x13, PORT_SYSTEM_ALT = 0x12,
 	PORT_SYSTEM_LEFT_SHIFT = 0xa0, PORT_SYSTEM_RIGHT_SHIFT = 0xa1, PORT_SYSTEM_TEXT_KEY = 0xe7,
-	PORT_SYSTEM_OWN_KEY = 0x5b /* the left one; the right one comes next */
+	PORT_SYSTEM_LEFT_WINDOWS_KEY = 0x5b /* the right Windows key comes next */
 };
 
 /* one of the system's helps for the keyboard (sticky keys, toggle keys,
@@ -50,7 +50,7 @@ struct port_system_help
 	uint32_t size, flags, times[4];
 };
 
-/* a mouse's report, after its header */
+/* A raw mouse report including its header. The mouse data starts at flags. */
 struct port_system_raw_input
 {
 	uint32_t type, size;
@@ -73,8 +73,8 @@ static struct
 	int shifts[2], controls[2];
 	unsigned buttons; /* the mouse's buttons held, a bit each */
 	int wheel_part;   /* the part of a wheel's notch turned so far */
-	/* the last place that a mouse gave which reports places, in 65,535ths of a pixel,
-	   and whether across all the displays; known: there is one */
+	/* For absolute motion, the position accounted for so far, in 1/65535 of a pixel.
+	   place_known marks a valid position. place_desktop selects all displays or just the main one. */
 	int64_t place_x, place_y;
 	int place_known, place_desktop;
 	/* the pointer is held and hidden; when its hold was last looked at. frame_press: a
@@ -116,12 +116,18 @@ enum
 
 /* a key's scan code (set 1, as the key messages give it) to its USB HID usage */
 static const unsigned char port_system_keys[0x5a] = {
-	0, 41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 42, 43,      /* 0x00: escape, 1-0, minus, equals, backspace, tab */
-	20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 40, 224, 4, 22,      /* 0x10: q-p, brackets, enter, left control, a, s */
-	7, 9, 10, 11, 13, 14, 15, 51, 52, 53, 225, 49, 29, 27, 6, 25,       /* 0x20: d-l, semicolon, apostrophe, grave, left shift, backslash, z-v */
-	5, 17, 16, 54, 55, 56, 229, 85, 226, 44, 57, 58, 59, 60, 61, 62,    /* 0x30: b, n, m, comma, period, slash, right shift, keypad *, left alt, space, caps lock, f1-f5 */
-	63, 64, 65, 66, 67, 72, 71, 95, 96, 97, 86, 92, 93, 94, 87, 89,     /* 0x40: f6-f10, pause, scroll lock, keypad 7-9, -, 4-6, +, 1 */
-	90, 91, 98, 99, 70, 0, 100, 68, 69, 103};                           /* 0x50: keypad 2, 3, 0, period, print screen with alt, the key by a short left shift, f11, f12, keypad = */
+	/* 0x00: unused, escape, 1-0, minus, equals, backspace, tab */
+	0, 41, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 45, 46, 42, 43,
+	/* 0x10: q-p, brackets, enter, left control, a, s */
+	20, 26, 8, 21, 23, 28, 24, 12, 18, 19, 47, 48, 40, 224, 4, 22,
+	/* 0x20: d-l, semicolon, apostrophe, grave, left shift, backslash, z-v */
+	7, 9, 10, 11, 13, 14, 15, 51, 52, 53, 225, 49, 29, 27, 6, 25,
+	/* 0x30: b, n, m, comma, period, slash, right shift, keypad *, left alt, space, caps lock, f1-f5 */
+	5, 17, 16, 54, 55, 56, 229, 85, 226, 44, 57, 58, 59, 60, 61, 62,
+	/* 0x40: f6-f10, pause, scroll lock, keypad 7-9, -, 4-6, +, 1 */
+	63, 64, 65, 66, 67, 72, 71, 95, 96, 97, 86, 92, 93, 94, 87, 89,
+	/* 0x50: keypad 2, 3, 0, period, alt+print screen, unused, key by a short left shift, f11, f12, keypad = */
+	90, 91, 98, 99, 70, 0, 100, 68, 69, 103};
 
 /* the same for a code with the extended bit */
 static unsigned port_system_extended_key(unsigned code)
@@ -182,10 +188,9 @@ static int port_system_is_down(int key)
 	return port_system.key_now && (port_system.key_now(key) & 0x8000) != 0;
 }
 
-/* Many keyboard layouts have a right alt key that types third signs. The
-   system sends such a press as two: a left control key nobody pressed,
-   then the right alt key, of the same time. The first is left out, or the
-   key would press whatever the map gives the left control key. */
+/* On some layouts Windows sends a synthetic left Ctrl message just before
+   right Alt. If the next key message is right Alt with the same timestamp,
+   ignore the Ctrl message so it cannot trigger a game action. */
 static int port_system_made_up_control(void)
 {
 	struct port_system_message next;
@@ -195,11 +200,9 @@ static int port_system_made_up_control(void)
 		next.wparam == PORT_SYSTEM_ALT && (next.lparam & (1 << 24)) && next.time == port_system_input.message_time;
 }
 
-/* The two shift keys held at once: the system sends no message for the
-   first of them let go, and one for the last. Once one of the two is up
-   (at each turn of the events), or a release came, the state of the keys
-   now decides. A release the keys' state does not show (a key made by
-   another program) is taken as its message says. */
+/* With both Shift keys down, Windows can omit the first release message.
+   If we still track both keys but Windows reports exactly one down,
+   send the game the missing release. */
 static void port_system_check_shifts(void)
 {
 	int left, right;
@@ -260,15 +263,11 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 
 /* ---- the system's shortcuts ---- */
 
-/* The system's own shortcuts on keys the default map gives the game. Five
-   presses of a shift key in a row (walk) bring the question whether to
-   turn the sticky keys on, eight seconds of the right one or five of num
-   lock those of the other two helps: the question takes the focus in the
-   middle of a fight. While the window has the focus the shortcut of each
-   help the player does not use is off, for this session alone (nothing is
-   written to the player's profile), and it is put back as the focus goes
-   or the program ends. A help that is on is the player's need: left as
-   it is. */
+/* Five presses of Shift (walk), holding right Shift for eight seconds or
+   holding Num Lock for five can open a prompt that takes the game's focus.
+   While the window has focus, disable the shortcuts for accessibility
+   features that are off. Leave enabled features alone. Restore the
+   shortcuts on focus loss or exit without changing the player's profile. */
 static const struct
 {
 	uint32_t get, set, size;
@@ -306,19 +305,16 @@ static void port_system_put_helps_away(void)
 		at_exit = atexit(port_system_put_helps_back) == 0;
 }
 
-/* Control with escape opens the system's start menu, and no window hears
-   of the escape: start pressed while crouched would leave the game
-   running, without the player. What the window does see is that its focus
-   goes while the control key is held. The game then gets the press of
-   start that the system kept, and pauses behind the menu. Not with alt or
-   the system's own key down: the player goes to another program. (No
-   routine is asked for with every key of the desktop for this: a virus
-   scanner may take a program that has one for a thief of passwords.) */
+/* Ctrl+Escape opens the Windows Start menu. The game misses Escape
+   (Start on the default map) and would keep running behind the menu.
+   Infer the shortcut from loss of focus with Ctrl held. Exclude Windows
+   move, resize and menu loops, and switches with Alt or a Windows key.
+   This avoids monitoring keystrokes in other programs. */
 static int port_system_start_kept(void)
 {
 	return (port_system_input.controls[0] || port_system_input.controls[1]) && !port_system_input.looping &&
-		!port_system_is_down(PORT_SYSTEM_ALT) && !port_system_is_down(PORT_SYSTEM_OWN_KEY) &&
-		!port_system_is_down(PORT_SYSTEM_OWN_KEY + 1);
+		!port_system_is_down(PORT_SYSTEM_ALT) && !port_system_is_down(PORT_SYSTEM_LEFT_WINDOWS_KEY) &&
+		!port_system_is_down(PORT_SYSTEM_LEFT_WINDOWS_KEY + 1);
 }
 
 /* ---- the mouse ---- */
@@ -448,8 +444,8 @@ void port_system_hold_follows(void)
 
 int port_system_hold(int on)
 {
-	/* the player has the window by its title bar or frame: the pointer
-	   held inside now would pull the window along with it */
+	/* Return 1 even when capture must wait for a frame press or a Windows
+	   loop to end. Clipping the pointer during a drag would move the window. */
 	port_system_input.hold_waits = on && (port_system_input.frame_press || port_system_input.looping);
 	if (port_system_input.hold_waits)
 		return 1;
@@ -536,13 +532,11 @@ void port_system_focus_came(int gained)
 	}
 }
 
-/* The system's own loop begins or ends: the window held by its title bar
-   or a border, or its system menu open. The loop takes the keys and the
-   mouse for itself, and a release it took is never told, so the game's
-   keys and buttons are let go as it begins and again as it ends (a key
-   still down then counts from its next press); and the pointer is the
-   player's until it ends. The mouse's messages are not given back here:
-   the loop has them by now, and would end. */
+/* Windows runs its own message loop while moving or resizing the window
+   or showing its menu. It can consume key and button releases, so clear
+   the game's input at both ends of the loop.
+   Free the pointer during the loop. Leave mouse capture to Windows,
+   since releasing it here would end the loop. */
 void port_system_loop(int on)
 {
 	if (on == port_system_input.looping)

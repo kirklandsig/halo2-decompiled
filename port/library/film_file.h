@@ -1,14 +1,14 @@
-/* Reads a film's file for movie.c, its only user. A header, a list of where each
-   frame begins, then the frames: for each sound track a length and a packet,
-   then the picture. All numbers have their low byte first. Each is held against
-   the file's own length, so a damaged file is refused and one whose end is
-   missing plays as far as it is whole. */
+/* Reads Bink films for movie.c. The header and track tables precede the
+   frame index. Each frame holds a length and packet for each sound track,
+   then the picture. Numbers are little-endian.
+   Opening requires a complete index and at least one complete frame.
+   Playback checks packet lengths as it reads each frame. */
 #ifndef PORT_LIBRARY_FILM_FILE_H
 #define PORT_LIBRARY_FILM_FILE_H
 
-/* The width and the height are the decoder's own limits. A frame's bytes are
-   more than the largest picture takes unpacked: the player makes room for the
-   largest frame twice, and that sum has to stay far below 4 GB. */
+/* Width and height follow the decoder's limits. The frame size limit applies
+   to the whole frame on disk. The player needs two buffers that large,
+   with room to spare in a 32-bit address space. */
 enum {
 	film_header_bytes = 44,
 	film_most_frames = 1000000,
@@ -19,7 +19,8 @@ enum {
 	film_most_frame_bytes = 64 * 1024 * 1024
 };
 
-/* A sound track's flags: two channels, and which of the two sound decoders it needs. */
+/* A set stereo bit selects two channels, otherwise one.
+   A set cosine bit selects binkaudio_dct, otherwise binkaudio_rdft. */
 enum { film_track_stereo = 0x2000, film_track_cosine = 0x1000 };
 
 struct film_file {
@@ -66,9 +67,10 @@ static size_t film_file_index_bytes(const struct film_file *file)
 	return ((size_t)file->frames + 1) * 4;
 }
 
-/* Behind the header, revision k has one word more. Then come three tables of a
-   word for each sound track: its decoded size, its rate and flags, its number.
-   Only the first track's rate and flags are read. WHY says what is wrong. */
+/* Revision k adds one word after the header. Three tables follow, each
+   with one word per track. They hold decoded sizes, rates and flags,
+   and track numbers. Only the first track's rate and flags are needed.
+   Return 0 on failure and set *why to the reason. */
 static int film_read_header(struct film_file *file, const char **why)
 {
 	uint8_t header[film_header_bytes], track[4];
@@ -111,6 +113,9 @@ static int film_read_header(struct film_file *file, const char **why)
 	return 1;
 }
 
+/* Open separate handles for the picture and sound threads and read the header.
+   On success the caller can allocate the index and call film_file_read_index.
+   On failure close both handles, set *why and return 0. */
 static int film_file_open(struct film_file *file, const char *name, const char **why)
 {
 	memset(file, 0, sizeof(*file));
@@ -128,8 +133,9 @@ static int film_file_open(struct film_file *file, const char *name, const char *
 	return 0;
 }
 
-/* Reads the list of frames into BUFFER (film_file_index_bytes long), which the
-   film keeps. The lowest bit of a place is a mark of the format's, not a part of it. */
+/* Read the frame offsets into buffer, which the caller keeps for the film's
+   lifetime. Allocate film_file_index_bytes(file) bytes, including the final
+   end offset. Clear the flag in bit 0 of each offset before comparing them. */
 static int film_file_read_index(struct film_file *file, uint32_t *buffer, const char **why)
 {
 	uint32_t count = file->frames + 1, i;
@@ -144,6 +150,7 @@ static int film_file_read_index(struct film_file *file, uint32_t *buffer, const 
 		if (i ? offset <= buffer[i - 1] : offset < index_end)
 			return 0;
 		buffer[i] = offset;
+		/* Offset i ends frame i - 1. A truncated file can still have a full index. */
 		if (i && offset <= file->size) {
 			uint32_t bytes = offset - buffer[i - 1];
 			*why = "the file is damaged: a picture in its list is larger than any can be";
@@ -167,8 +174,9 @@ struct film_parts {
 	uint32_t picture_bytes;
 };
 
-/* Reads a whole frame and finds its picture behind the sound packets. 0 when the
-   file does not have the frame whole or its lengths do not fit it. */
+/* Read zero-based frame into buffer and point parts->picture past its sound
+   packets. The buffer must hold file->largest bytes. Return 0 if the frame
+   is unavailable, the read fails or a packet extends past the frame. */
 static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t *buffer, struct film_parts *parts)
 {
 	uint32_t bytes, at = 0, track;
@@ -192,9 +200,10 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
 	return 1;
 }
 
-/* Reads the frame's packet of the first sound track, as film_file_frame does the
-   picture. A packet too short for the word with its decoded size is no sound:
-   BYTES is 0 then. */
+/* Read the first track's packet into buffer, including its decoded size word.
+   Return 1 and set *bytes to the packet length. A packet shorter than four
+   bytes counts as silence and succeeds with *bytes set to 0.
+   Return 0 for a missing frame or track, a bad length or a failed read. */
 static int film_file_sound(const struct film_file *file, uint32_t frame, uint8_t *buffer, uint32_t *bytes)
 {
 	uint8_t word[4];

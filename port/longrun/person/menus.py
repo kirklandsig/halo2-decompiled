@@ -6,7 +6,7 @@ from person.hands import GaveUp
 
 class Menus:
     def title(self):
-        """Until the title screen takes a press. (It comes in slowly: at tick 158 one goes unread, from 215 on they are read.)"""
+        """Wait for the title screen to accept input. It can ignore a press at tick 158 and accepts one by 215."""
         if not (yield from self.until(lambda: self.shows(screens.TITLE), 180)):
             raise GaveUp("no title screen")
         yield from self.until(lambda: self.game.tick >= 230, 90)
@@ -32,16 +32,19 @@ class Menus:
         yield from self.choose(0, screens.CONTROLLER)
 
     def take(self):
-        """The row in focus taken, on a page of the controller's settings; back on the list of those pages."""
+        """Accept the focused setting and return to the controller menu."""
         self.tap("a-button")
         if not (yield from self.until(lambda: self.shows(screens.CONTROLLER), 5)):
             yield from self.press("b-button", screens.CONTROLLER)
 
     def settings(self, look=1, invert=False, shake=False):
-        """The first player's look speed moved LOOK rows, the inversion and the vibration turned round when asked."""
+        """Change player one's settings. Tap down for positive LOOK, up for negative, or skip it for zero.
+        INVERT and SHAKE request a toggle of the corresponding setting."""
         before = self.game.slots[0]
         yield from self.to_controller()
-        for wanted, item, page in ((look, 2, screens.LOOK_SPEED), (invert, 3, screens.LOOK_INVERT), (shake, 5, screens.VIBRATION)):
+        for wanted, item, page in ((look, 2, screens.LOOK_SPEED),
+                                   (invert, 3, screens.LOOK_INVERT),
+                                   (shake, 5, screens.VIBRATION)):
             if not wanted:
                 continue
             yield from self.choose(item, page)
@@ -53,6 +56,8 @@ class Menus:
                 self.stop("look speed page")
             yield from self.take()
             yield from self.wait(1.5)
+
+        # Leaving the profile editor saves the settings.
         yield from self.press("b-button", screens.EDIT, seconds=20)
         yield from self.press("b-button", (screens.PROFILE_LIST, screens.PROFILE_ACTIONS), seconds=20)
         if self.shows(screens.PROFILE_ACTIONS):
@@ -69,7 +74,8 @@ class Menus:
         """The settings a player saved must still be the ones in use."""
         for pad, wanted in self.expect.items():
             if self.game.slots[pad - 1] is not None and self.game.slots[pad - 1] != wanted:
-                self.note("FAULT player %d's settings forgotten %s: %s, were %s" % (pad, where, self.game.slots[pad - 1], wanted))
+                self.note("FAULT player %d's settings forgotten %s: %s, were %s" % (
+                    pad, where, self.game.slots[pad - 1], wanted))
 
     def join(self, pad, back):
         """A gamepad's player signs in on the sign-in screen or in the lobby (BACK, the screen it comes back to)."""
@@ -81,7 +87,8 @@ class Menus:
         yield from self.press("a-button", screens.PROFILES, pad)
         if pad not in self.known and back == screens.SIGN_IN:
             yield from self.row(0, pad)
-        for _ in range(3):          # (BACK stands behind the list of players all the while: the list must go, or the keyboard come)
+        # BACK is visible behind the profile list. Wait for the list to close or the keyboard to open.
+        for _ in range(3):
             self.tap("a-button", pad)
             if (yield from self.until(lambda: self.shows(screens.KEYBOARD) or not self.shows(screens.PROFILES), 12)):
                 break

@@ -5,9 +5,8 @@
 #include <string.h>
 #include "check.h"
 
-/* Each row holds 16 inputs followed by 13 results from four functions. The console keeps the
-   second coordinate difference unrounded when squaring it. It takes the root of the unrounded
-   sum of squares and compares paths before rounding their lengths. */
+/* Each row holds 16 inputs followed by 13 console results. Some lengths use an unrounded y difference
+   in one factor of the square. The corner choice also depends on comparing unrounded path lengths. */
 static unsigned long const port_paths[][29] =
 {
 	{ 0xc0af67e9, 0xbe5bb4c1, 0xbf4beeb2, 0x3e1e756e, 0xc0dfe279, 0xbf892c4b, 0xbee45671, 0xc0d036ab,
@@ -53,20 +52,26 @@ static void port_test(void)
 
 		memcpy(in, port_paths[i], sizeof(in));
 		memset(out, 0, sizeof(out));
-		/* a point beside two others */
-		path_corner_build_waypoint((point2f const *)&in[0], (point2f const *)&in[4], (point2f const *)&in[6], in[8], (point2f *)&out[0]);
-		/* a tangent to a circle, and the point when it lies inside it */
-		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2], in[9] * 0.25f, false, (point2f *)&out[2]);
-		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2], 4.0f, true, (point2f *)&out[4]);
-		/* which corner is the better way round: any five points, and two
-		   corners that mirror each other, where only the unrounded
-		   differences decide */
-		out[6] = path_is_left_corner_preferred((point2f const *)&in[0], (point2f const *)&in[2], (point2f const *)&in[4],
-			(point2f const *)&in[6], (point2f const *)&in[10]) ? 1.0f : 2.0f;
+
+		/* Build a waypoint from two corner points, the centre, the previous point and the radius. */
+		path_corner_build_waypoint((point2f const *)&in[0], (point2f const *)&in[4],
+			(point2f const *)&in[6], in[8], (point2f *)&out[0]);
+
+		/* An outside point gives a tangent point. An inside point gives the nearest point on the rim. */
+		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2],
+			in[9] * 0.25f, false, (point2f *)&out[2]);
+		path_corner_get_tangent_point((point2f const *)&in[0], (point2f const *)&in[2],
+			4.0f, true, (point2f *)&out[4]);
+
+		/* Record 1 for left and 2 for right. Try five arbitrary points, then mirror the corners
+		   across the x axis. Only the left path keeps its coordinate differences unrounded. */
+		out[6] = path_is_left_corner_preferred((point2f const *)&in[0], (point2f const *)&in[2],
+			(point2f const *)&in[4], (point2f const *)&in[6], (point2f const *)&in[10]) ? 1.0f : 2.0f;
 		point2f origin = { in[0], 0.0f }, endpoint = { in[1], 0.0f }, first = { in[2], in[3] };
 		point2f second = { in[2], 0.0f - in[3] }, target = { in[4], 0.0f };
 		out[7] = path_is_left_corner_preferred(&origin, &endpoint, &first, &second, &target) ? 1.0f : 2.0f;
-		/* the directions that pass an obstacle */
+
+		/* Record both tangent directions and the tangent length for one circular obstacle. */
 		port_obstacles.count = 1;
 		port_obstacles.obstacles[0].center.x = in[12];
 		port_obstacles.obstacles[0].center.y = in[13];

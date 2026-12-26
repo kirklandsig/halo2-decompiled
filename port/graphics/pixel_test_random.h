@@ -299,7 +299,7 @@ static void draw_texture_formats(void)
 	for (int n = 0; n < FORMATS; n++)
 	{
 		DWORD format = formats[n];
-		bool linear = n >= SWIZZLED_FORMATS, block = format == 0x0c || format == 0x0e || format == 0x0f;
+		bool use_texel_scale = n >= SWIZZLED_FORMATS, block = format == 0x0c || format == 0x0e || format == 0x0f;
 		D3DTexture *texture = D3DDevice_CreateTexture2(16, 16, 1, 1, 0, (D3DFORMAT)format, D3DRTYPE_TEXTURE);
 		D3DLOCKED_RECT locked;
 		D3DTexture_LockRect(texture, 0, &locked, NULL, 0);
@@ -311,8 +311,8 @@ static void draw_texture_formats(void)
 		D3DTexture_UnlockRect(texture, 0);
 		D3DDevice_SetTexture(0, (D3DBaseTexture *)texture);
 		D3DDevice_SetPalette(0, format == 0x0b ? palette : NULL);
-		/* a linear texture's coordinates in texels, a swizzled one's in fractions of its size */
-		float scale = linear ? 1.0f : 1.0f / 16.0f;
+		/* The test also uses texel scale for 0x19 and 0x1a, both swizzled in graphics_formats.c. */
+		float scale = use_texel_scale ? 1.0f : 1.0f / 16.0f;
 		sampler_states(0, D3DTEXF_POINT, D3DTADDRESS_WRAP);
 		set_text_registers(0.25f * scale, 0.25f * scale);
 		glyph(format_quad_x(2 * n), format_quad_y(2 * n), 64.0f, 64.0f, 0.0f, 0.0f, 0xffffffff);

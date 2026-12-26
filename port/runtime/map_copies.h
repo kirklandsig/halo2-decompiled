@@ -21,25 +21,26 @@ extern const struct port_map_copy port_map_copies[PORT_MAP_COPIES];
 /* the length of a copy by its console path; 0 for any other file */
 unsigned long port_copy_length(const char *path);
 
-/* the copies as the game starts: those it is not to find have their headers
-   taken away */
+/* At startup, invalidate the menu copy unless requested otherwise, then
+   check the remaining copies against their source maps. */
 void port_copies_start(void);
 
 #ifdef _WIN32
-/* a copy that another program holds, opened as soon as that lets it go: its
-   descriptor, or -1 */
+/* Retry an open that failed with EACCES. All copies share a ten-second
+   deadline. Return the descriptor or -1. */
 int port_copy_open_held(const char *host_path, int open_flags);
 #endif
 
 /* ---- its length ---- */
 
-/* a copy was opened that an earlier start left shorter than the game's
-   length: it has that length again, to the game */
+/* On reopening a short copy, restore the length the game sees. Leave the
+   actual length visible if the header shows that the map itself is incomplete. */
 void port_copy_promise(struct port_file *file);
-/* the game sets the file's length: 1 where that is a copy's whole one and is
-   only promised, as its disk would spend the room at once */
+/* Called by SetEndOfFile. Return 1 if the runtime records the requested
+   length without extending the file, 0 if the caller must resize it. */
 int port_copy_length_promised(struct port_file *file, off_t length);
-/* zeros for a read that goes on behind the file's end: how many */
+/* At the physical end of the file, supply zeros up to the promised length.
+   Advance the file position and return the number of bytes supplied. */
 DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 
 /* ---- its way to the disk ---- */
@@ -47,11 +48,11 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 /* SIZE more bytes were written to an unbuffered file, which its caller holds
    by HANDLE */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size);
-/* the game's own flush of such a file: 0, or errno's number, which the next
-   write gives too */
+/* Wait for both the game's flush and any background flush of this file.
+   Return the game's flush error or 0. Either flush can fail the next write. */
 int port_behind_flush(struct port_file *file);
-/* a write failed, so the game gives this copy up. Its flush may still run when
-   the next copy begins in the same file, and is no failure of that one */
+/* After a failed write, discard pending flush errors for this copy.
+   A flush still running must not fail the next copy in the same file. */
 void port_behind_abandon(struct port_file *file);
 /* the errno of a flush that failed since the last write, once; 0 for none */
 int port_behind_owed(struct port_file *file);

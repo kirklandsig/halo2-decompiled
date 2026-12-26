@@ -1,5 +1,5 @@
-// Shut down the network and check that only the two dispatch tables change. Value-initialising the
-// object during shutdown can clear the rest of its storage as well.
+// Check that network shutdown changes only the two virtual table pointers in the simulation distribution.
+// Value-initialising the objects can clear the surrounding storage too.
 
 #include "../../../src/network_memory_dispose.cpp"
 #include "check.h"
@@ -20,6 +20,8 @@ static void port_test(void)
 	}
 	g_simulation_distribution = (s_simulation_distribution_dispatchers *)port_room;
 	network_memory_dispose();
+
+	/* The entity table pointer starts at 0x2098 and the event dispatcher pointer at 0xa0ac. */
 	for (int i = 0; i < (int)sizeof(port_room); i++)
 	{
 		changed += port_room[i] != 0xcd && !(i >= 0x2098 && i < 0x209c) && !(i >= 0xa0ac && i < 0xa0b0);

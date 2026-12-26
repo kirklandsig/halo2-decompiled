@@ -1,5 +1,5 @@
-// Check all six random draws in a camera shake. The three angles share the third draw
-// and the three offsets share the sixth.
+// Check that a shake advances the seed six times. All three angles use
+// the third draw and all three offsets use the sixth.
 // @part a differ: the camera shake
 
 #include "../../../src/camera_effects.cpp"

@@ -1,8 +1,7 @@
-"""The sixth level of the campaign, 123 trigger volumes: a tower that is gone down from its top floor, height 75, to 26,
-and a flight at its foot.
+"""Routes and waits for the sixth campaign level. The unit descends a tower from height 75 to 26, then flies.
 
-A goal's number is its volume's and THOUSAND. Places are the world's, written with the world's heights; the driver keeps
-the fourth level's height for its frame (START), so `lowered` takes that off."""
+A numbered goal is the trigger volume's number plus THOUSAND. The routes in WORLD_WAYS use world coordinates.
+The driver's origin has the same height as in level four, so lowered subtracts START[2] from each height."""
 from driver.geometry import box_at, flat
 from driver.levels import level4
 
@@ -15,19 +14,18 @@ FRIENDS = (3,)                              # the teams that are no enemies here
 
 
 def lowered(way):
-    """A way's places with the world's heights as places of the driver's frame."""
+    """Convert a route from world coordinates to the driver's frame, keeping any jump markers."""
     return [(p[0], p[1], round(p[2] - START[2], 2)) + tuple(p[3:]) for p in way]
 
 
 def weapon_way(*way, box):
-    """A way to a weapon, with the world's heights, and the box it is taken from, as the tables of weapons have them."""
+    """Return the route in the driver's frame and the box from which the unit may go for the weapon."""
     return tuple(lowered(way)), box
 
 
-# Down the south ramp to the lower floor (volume 3), whose door 228 has power once the scripts have said their lines;
-# the lock behind it (volume 5) shuts, structure 3 is loaded, and the door 229 opens; over the north stair and down the
-# long ramp, round its foot and back under it to the lift 222, an open plate that comes up once the room is won and goes
-# down by the control at its east edge
+# Take the south ramp to volume 3. The dialogue ends and door 228 opens into the lock (volume 5).
+# The lock closes, structure 3 loads and door 229 opens. Take the north stairs, descend the long ramp
+# and double back under it to lift 222. The lift rises when the room is won. Its east control lowers it.
 GOALS = (3003, "door6", 3005, "lock6", 3009, 3010, 3011, 3012, 3013, 3014, "lift6", "west6", 3016, "ride6",
          3025, "panel6", "arena6",
          3047, 3048, 3049, 3051, 3054, 3058, 3059, 3062, 3064, 3065,
@@ -60,7 +58,7 @@ LOOK_ROUND = FLIGHT[:5] + FLIGHT[:4][::-1] + ((114.6, 0.0, 27.4),)
 NARROW = (((118.6, 137.0, 4.6, 7.6, 66.0), (118.6, 137.0, 5.6, 6.4)),
           ((138.9, 141.6, 2.0, 3.9, 63.5), (139.95, 140.6, 2.0, 3.9)),
           ((136.7, 139.6, -0.8, 2.6, 63.5), (136.7, 139.6, 0.85, 1.7)))
-# The ways to them, as the third level's.
+# Walking routes by goal. A fourth field of "jump" marks a landing to jump up to.
 WORLD_WAYS = {
     3003: [(121.9, -1.9, 75.0), (114.1, -5.9, 75.0), (116.1, -7.9, 75.0), (112.1, -8.9, 74.7), (100.3, -8.9, 70.77),
            (98.1, -8.9, 70.03), (94.1, -6.9, 70.0), (94.3, -0.3, 70.0)],
@@ -159,8 +157,7 @@ ARMS_UNDER = {3054: 110, 3058: 110, 3064: 110, 3067: 110, 3069: 110, "lift6": 11
 # two in the last room whom nothing from the front harms: the way out goes by them
 ARMOURED = dict.fromkeys(("halls6", 3074, "board6"), (100,))
 FOR_BOTH = (3005, 3006)
-# off the flight's end the unit runs, with no fight and no way back: some twenty hold the landing, volume 121 is 11
-# away, and the wait before it is over by then (the last flight begins once global 27 is set)
+# Run across the landing to volume 121 without fighting or retreating. The final flight starts once global 27 is set.
 DASH = dict.fromkeys(("fly6", "siege6", 3121), (-99.0, 0.0))
 
 
@@ -179,7 +176,7 @@ class Level6:
         return None
 
     def goal6(self, seconds, tick, reads, pos, fw, goal):
-        """The goals of this level that are no walk into a volume."""
+        """Handle a named wait. Return True if this method handles the goal, even while the wait continues."""
         wait = {"door6": self.before_lock, "lock6": self.in_lock, "lift6": self.before_lift, "west6": self.west_of_lift,
                 "ride6": self.on_lift,
                 "panel6": self.at_machine, "arena6": self.in_arena, "halls6": self.at_gallery,
@@ -217,7 +214,8 @@ class Level6:
             self.stand_in_tower("lock6", LOCK, seconds, tick, pos, fw)
 
     def before_lift(self, seconds, tick, pos, fw):
-        """Until the lift has been up for 60 ticks (its device: 0 while it is up, 1 at its foot)."""
+        """Wait until the lift has been up for 60 ticks and 200 ticks have passed since the previous goal.
+        Device 222 reads 0 at the top and 1 at the bottom."""
         s, lift = self.s, self.device(222)
         if lift is None or lift > 0.02 or (s.get("lift_low") or tick + 1) > tick:
             s["lift_low"] = tick
@@ -264,9 +262,8 @@ class Level6:
             self.rest(fw, tick)
 
     def at_gallery(self, seconds, tick, pos, fw):
-        """The last room's two doors up on its gallery, 221 on the north side and 215 on the south: script 345 opens
-        one, and nothing that is read says which. Each is stood before in its turn, 1,200 ticks for the way and the
-        stand, until one is open."""
+        """Script 345 opens one gallery door. Try the north door (221) and south door (215) in turn,
+        allowing 1,200 ticks for each approach and wait. Once a door reads open, keep heading through it."""
         s, here = self.s, self.frame(pos)
         side = s.get("hall6") or (1 if (tick - s["passed"][-1][1]) // 1200 % 2 == 0 else -1)
         if abs(here[1]) > 7.8 and here[2] + START[2] > 27.0:
@@ -300,8 +297,7 @@ class Level6:
             self.reset_walk()
 
     def on_landing(self, seconds, tick, pos, fw):
-        """In cover until the landing's waits are over; nobody is gone to: they are eight, and the waits
-        end without their fall."""
+        """Wait in cover at the rim until global 27 is set. The enemies can stay alive."""
         if self.script_global(27):
             self.passed(seconds, tick, pos, "global 27: the landing is won")
         else:

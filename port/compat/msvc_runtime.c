@@ -72,8 +72,9 @@ FILE *port_fopen(const char *name, const char *mode)
 		return port_host_fopen(name, mode);
 #endif
 #if defined(__aarch64__) && !defined(__APPLE__) && !defined(PORT_APP)
-	/* The standalone ARM64 game must return the whole pointer to libc.
-	   The app and the Mac pass a four-byte handle instead. */
+	/* The standalone ARM64 game stores the FILE pointer in four bytes.
+	   Reject pointers that would lose their high bits. The app and the Mac
+	   use four-byte handles instead. */
 	FILE *file = fopen(name, mode);
 	if ((__UINTPTR_TYPE__)file > 0xffffffffu)
 	{

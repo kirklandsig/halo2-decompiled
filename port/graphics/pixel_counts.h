@@ -14,7 +14,7 @@ enum port_vulkan_pixel_count
 	PORT_VKP_DEPTH_ONLY,
 	/* texture images made and filled, pipelines made and refused */
 	PORT_VKP_TEXTURES_MADE, PORT_VKP_UPLOADS, PORT_VKP_PIPELINES, PORT_VKP_PIPELINES_REFUSED,
-	/* render targets read as textures from their own images */
+	/* Render targets read as textures, directly or through copies made on the card. */
 	PORT_VKP_TARGET_READS,
 
 	/* The rest is counted under the check alone (HALO2_PORT_GRAPHICS_CHECK),

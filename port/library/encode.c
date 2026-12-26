@@ -1,22 +1,22 @@
-/* Packs a buffer into a zlib stream (RFC 1950) for the game's uploads and for
-   the state of a game. It writes one deflate block with the fixed Huffman codes,
-   and stored blocks in its place where those take no more bytes. */
+/* Packs uploads and game states into zlib streams (RFC 1950).
+   Level 0 stores the bytes unchanged. Other levels use one deflate block
+   with fixed Huffman codes if it is smaller than the stored blocks. */
 #include "format.h"
 #include <stdlib.h>
 #include <string.h>
 
 enum { window_size = 32768, bucket_count = 16384, longest_match = 258 };
 
-/* Where three bytes stood before. head: the newest place of each bucket;
-   previous: from a place to the one before it in its bucket. A place further
-   back than the window has been written over and is not followed. */
+/* Hash each three-byte sequence into a bucket. head holds the most recent
+   input position in each bucket. previous links older positions in the same
+   bucket. Its slots wrap at window_size, so the search stops at the window. */
 struct history {
 	int head[bucket_count];
 	int previous[window_size];
 };
 
-/* Bits on their way into bytes. used counts on when the output is full, which
-   tells how much room the whole block would take. */
+/* pending holds bits waiting for a full byte. used counts complete bytes
+   even after the output fills, so the caller can compare block sizes. */
 struct writer {
 	byte *output;
 	size_t capacity;
@@ -87,8 +87,9 @@ static unsigned bucket(const byte *p)
 	return ((p[0] * 251u + p[1]) * 251u + p[2]) & (bucket_count - 1);
 }
 
-/* The longest match for the bytes at POSITION among the newest ATTEMPTS places,
-   the nearest of equal ones, or 0: the shortest is three bytes. */
+/* Search up to attempts recent positions in the same bucket.
+   Return the longest match length and set *distance to the nearest such match.
+   Return 0 if fewer than three bytes match. */
 static int find_match(const struct history *history, const byte *input, int size, int position,
 	int attempts, int *distance)
 {
@@ -99,6 +100,7 @@ static int find_match(const struct history *history, const byte *input, int size
 
 	int candidate = history->head[bucket(input + position)];
 	for (int i = 0; i < attempts && candidate >= 0 && position - candidate <= window_size; ++i) {
+		/* A longer match must agree at offset best. */
 		if (input[candidate + best] == input[position + best]) {
 			int length = 0;
 			while (length < limit && input[candidate + length] == input[position + length])
@@ -115,7 +117,8 @@ static int find_match(const struct history *history, const byte *input, int size
 	return best >= 3 ? best : 0;
 }
 
-/* The whole input as one block. Returns the bytes it takes, also where that is more than CAPACITY. */
+/* Encode the input as one fixed-code block. Return its full size in bytes,
+   even if only the first capacity bytes fit. */
 static size_t fixed_block(byte *output, size_t capacity, const byte *input, int size,
 	struct history *history, int attempts)
 {
@@ -131,6 +134,8 @@ static size_t fixed_block(byte *output, size_t capacity, const byte *input, int 
 			write_fixed(&writer, input[position]);
 			count = 1;
 		}
+
+		/* Future matches can start anywhere inside the match just written. */
 		for (int end = position + count; position < end; ++position) {
 			if (size - position >= 3) {
 				unsigned index = bucket(input + position);
@@ -177,10 +182,11 @@ static void store_blocks(byte *output, const byte *input, size_t size)
 /* Two bytes stand before the blocks and the checksum's four behind them. */
 enum { header_bytes = 2, checksum_bytes = 4, container_bytes = header_bytes + checksum_bytes };
 
-/* Packs SOURCE and puts the packed size into destination_size, which holds the
-   room in DESTINATION before. A failure leaves the size as it was. LEVEL: 0
-   stores, 1 to 9 look longer and longer for matches, -1 is 6. The two callbacks
-   lend memory for the search; without them it comes from the host. */
+/* Pack source_size bytes into destination. *destination_size gives the
+   capacity on entry and the packed size on success. Return block_ok on
+   success or an error code with *destination_size unchanged.
+   Level 0 stores the input. Levels 1 to 9 search progressively more candidates.
+   Level -1 selects 6. Supply both memory callbacks or leave both NULL. */
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const byte *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque)
 {
@@ -200,8 +206,10 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const
 		if (!history)
 			return no_memory;
 		static const int attempts[] = {0, 4, 8, 16, 24, 32, 64, 96, 128, 256}; /* by level */
+		/* A trial as large as the stored blocks will be overwritten or discarded. */
 		size_t trial_room = room < stored ? room : stored;
-		used = fixed_block(destination + header_bytes, trial_room, source, source_size, history, attempts[level]);
+		used = fixed_block(destination + header_bytes, trial_room, source, source_size,
+			history, attempts[level]);
 		if (release)
 			release(opaque, history);
 		else
@@ -214,8 +222,9 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const
 	}
 	if (used > room)
 		return short_buffer;
-	/* The first byte says deflate with a window of 32 KB, the second how hard
-	   the writer tried. Both as one number must divide by 31. */
+
+	/* The first byte selects deflate with a 32 KB window. The second holds
+	   a compression level hint and makes the 16-bit header divisible by 31. */
 	unsigned hint = level <= 1 ? 0 : level <= 5 ? 1 : level <= 6 ? 2 : 3;
 	unsigned header = 0x7800 | (hint << 6);
 	header += (31 - header % 31) % 31;

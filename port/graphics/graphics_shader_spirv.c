@@ -1,9 +1,9 @@
-/* port/graphics/graphics_shader_spirv.c: a SPIR-V module's words, and the arithmetic of the backend's shaders that gives
-   the same number on every card.
+/* port/graphics/graphics_shader_spirv.c builds SPIR-V modules and emits the arithmetic that lets
+   the exact shaders match the software path.
 
-   An instruction is its word count and operation code in one word, then its operands. Ids are handed out as they are
-   needed. The declarations (types, constants, variables) are gathered apart from the function's code and put before it
-   at the end. A module that runs out of memory or of room for its constants is marked as failed and has no words. */
+   Each instruction starts with its word count and opcode, followed by its operands. The writer
+   allocates ids as needed and collects declarations separately so they precede the function code.
+   port_spirv_finish returns NULL if memory or space for constants runs out. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>
@@ -114,7 +114,8 @@ uint32_t port_const_i(struct port_spirv *s, uint32_t value)
 	return s->int_value_ids[s->ints++];
 }
 
-/* the words in order, from malloc; NULL for a module that failed. What it gathered is given back either way */
+/* Assemble the module and free the four temporary buffers, even on failure.
+   On success set *count to the number of words and return the caller's buffer to free. Return NULL on failure. */
 uint32_t *port_spirv_finish(struct port_spirv *s, size_t *count)
 {
 	size_t total = 5 + s->head.count + s->notes.count + s->globals.count + s->code.count, at = 0;
@@ -182,11 +183,9 @@ uint32_t port_discard_if(struct port_spirv *s, uint32_t condition)
 
 /* ---- quotients and square roots, the same on every card ----
 
-   The interface lets a card round a division up to two and a half steps of the last place away from the true quotient,
-   and a square root further. A step is enough where something with an edge hangs on the number: a pass that asks for an
-   equal depth misses the pixels where two programs, or a card and the software path, rounded apart; a place on the line
-   between two texels reads the other one; a shadow's edge moves. So the shaders take the card's own result as a first
-   one and put it right in whole numbers, which every card works out exactly. */
+   A card's division may be off by 2.5 units in the last place, and its square root by more.
+   Even one step can change a depth equality test or select the next texel.
+   The exact shaders correct the card's initial result with integer arithmetic. */
 
 /* whether the host device's own quotients are the nearest ones (graphics_shader.h) */
 static int port_shader_divides;
@@ -235,19 +234,19 @@ static uint32_t port_card_inverse(struct port_spirv *s, uint32_t b)
 		port_binary(s, OP_BITWISE_AND, s->t_int, port_unary(s, OP_BITCAST, s->t_int, b), port_const_index(s, 1))));
 }
 
-/* One over a number: the nearest float to it, as the processor's division gives it, from the card's own quotient.
+/* Round 1/b to the nearest float, starting from the card's quotient.
 
-   Let m be the number's 24 bits and e its exponent. The inverse's 24 bits are then 2 to the 47 over m, and its exponent
-   is 253 less e (for a power of two, 2 to the 46 over m, and one more). The first quotient has that exponent too, or
-   lies just past it, and is held within it; its 24 bits are the first steps.
+   Let m be the 24-bit significand of |b| and e its biased exponent. The reciprocal has significand
+   2^47 / m and biased exponent 253 - e. For a power of two these are 2^46 / m and 254 - e.
+   Clamp the estimate to that exponent and call its significand steps.
 
-   The steps times m should come to 2 to the 47. What is missing, over m, is how many steps the first quotient is off:
-   from four too many to three too few. The missing part fits 32 bits, and as 2 to the 47 has no bit in them, it is the
-   product turned. Its nearest whole multiple of m is never half-way, as such an inverse would need 25 bits. It is found
-   by taking off 4, 2 and 1 times m, each where nothing goes below 0: a whole division is the slowest thing a card does.
+   The correction is the nearest integer to (2^47 - steps * m) / m, from -4 to +3.
+   The numerator fits in 32 bits. Both 2^47 and 2^46 have zero low words, so subtracting
+   the product from zero gives the same low word in either case. Try increments of 4, 2 and 1
+   from four steps below the estimate to avoid integer division.
 
-   One over nothing, infinity, no number, and numbers too small or too large for whole bits keep the first quotient.
-   host/fraction_test.c works these steps in C for every fraction there is, against the processor's division */
+   Keep the card's result outside the exponent and error limits below.
+   host/fraction_test.c checks the correction against the processor's division for every fraction. */
 static uint32_t port_nearest_inverse(struct port_spirv *s, uint32_t b)
 {
 	uint32_t near = port_card_inverse(s, b);
@@ -268,11 +267,10 @@ static uint32_t port_nearest_inverse(struct port_spirv *s, uint32_t b)
 	PORT_OP(s, &s->code, OP_EXT, s->t_int, from, s->glsl, GLSL_SCLAMP, first, start,
 		port_binary_int(s, OP_BITWISE_OR, start, low));
 	steps = port_binary_int(s, OP_BITWISE_OR, port_binary_int(s, OP_BITWISE_AND, from, low), hidden);
-	/* twice what is missing, with m on it to round to the nearest and 8 m for the four steps too many */
+	/* Double the remainder. Add m for rounding and 8*m to start the search four steps below the estimate. */
 	rest = port_binary_int(s, OP_ISUB, port_binary_int(s, OP_IMUL, m, port_const_index(s, 9)),
 		port_binary_int(s, OP_IMUL, steps, port_binary_int(s, OP_IADD, m, m)));
-	/* four steps down, then up by 4, 2 and 1 as far as the rest goes. (A carry out of the 24 bits goes into the exponent
-	   by itself) */
+	/* Each step costs 2*m of the doubled remainder. A carry out of the significand increments the exponent. */
 	made = port_binary_int(s, OP_ISUB, from, port_const_index(s, 4));
 	for (k = 2; k >= 0; k--)
 	{
@@ -295,9 +293,8 @@ static uint32_t port_nearest_inverse(struct port_spirv *s, uint32_t b)
 	return port_select(s, whole, port_unary(s, OP_BITCAST, s->t_float, made), near);
 }
 
-/* one over a number, the same everywhere: the host device's own quotient where that is the nearest, else in exact steps.
-   Every quotient the shaders have is made of it: what is divided is multiplied by the divisor's inverse, as the
-   software path does, so a divisor that several numbers share costs one of these */
+/* Emit 1/b, correcting the card's quotient when requested. As in the software path,
+   several values with the same divisor can share this reciprocal. */
 uint32_t port_inverse(struct port_spirv *s, uint32_t b)
 {
 	return s->steps ? port_nearest_inverse(s, b) : port_card_inverse(s, b);
@@ -314,15 +311,15 @@ static uint32_t port_card_root(struct port_spirv *s, uint32_t x)
 		port_binary_int(s, OP_BITWISE_AND, port_unary(s, OP_BITCAST, s->t_int, x), port_const_index(s, 1))));
 }
 
-/* The square root of a number above nothing that is not too small for whole bits: the nearest float to it, as the
-   processor gives it, from the card's own root.
+/* Round the square root of a positive normal float to the nearest float.
 
-   Let m be the number's 24 bits and e its exponent. The root's 24 bits are the root of X, which is m times 2 to the 23,
-   or to the 24 where e is even, so that the exponent halves. A number t of whole steps is no more than the nearest one
-   where t times t - 1 is below X. So t starts 16 steps below the card's root and goes up by 16, 8, 4, 2 and 1, each
-   kept where that holds. Near the root the difference fits 32 bits, whatever is lost above them.
+   Let m be its 24-bit significand and e its biased exponent. The root's significand is sqrt(X),
+   where X is m * 2^23 for odd e and m * 2^24 for even e.
+   The nearest integer to sqrt(X) is the largest t for which t * (t - 1) < X.
+   Start 16 steps below the clamped estimate and try adding 16, 8, 4, 2 and 1 in turn.
+   Near the root, X - t * (t - 1) fits in 32 bits, so only the low words matter.
 
-   host/fraction_test.c has these steps in C, for every fraction and both kinds of exponent */
+   host/fraction_test.c checks every fraction with both odd and even exponents. */
 static uint32_t port_nearest_root(struct port_spirv *s, uint32_t x)
 {
 	uint32_t near = port_unary(s, OP_BITCAST, s->t_int, port_card_root(s, x));
@@ -361,9 +358,9 @@ uint32_t port_root(struct port_spirv *s, uint32_t x)
 	return s->steps ? port_nearest_root(s, x) : port_card_root(s, x);
 }
 
-/* a whole number k over a constant, with no division: k times the constant's inverse in two parts (graphics_shader.h's
-   PORT_OVER_ pairs). The first has so few bits that its product with k is exact, so the sum rounds once and is the
-   division's own number */
+/* Divide k by a constant using its two-part reciprocal (graphics_shader.h's PORT_OVER_ pairs).
+   For the supported inputs, including half steps for 127.5, k * first is exact and the sum
+   rounds to the same float as division. */
 uint32_t port_over_constant(struct port_spirv *s, uint32_t k, float first, float rest)
 {
 	return port_add(s, port_mul(s, k, port_const_f(s, first)), port_mul(s, k, port_const_f(s, rest)));
@@ -371,11 +368,10 @@ uint32_t port_over_constant(struct port_spirv *s, uint32_t k, float first, float
 
 /* ---- floats to whole numbers ---- */
 
-/* Any float to a whole number as the processor does it (cvttss2si), towards 0, from its bits alone. With m its 24 bits
-   and e its exponent, that is m moved up by e less 150 where e is 150 or more, else down by 150 less e, and 0 where e is
-   below 127; then the sign. A number of 2 to the 31 or more either way, an infinite one and no number (e of 158 and
-   above) give 0x80000000. A shift by 32 or more has no result to rely on, so the counts are masked; a masked count is
-   used only where it is the count itself. Tried for all 2 to the 32 floats */
+/* Truncate a float towards zero as cvttss2si does. For biased exponent e and 24-bit significand m,
+   shift m left by e - 150 or right by 150 - e, then apply the sign.
+   Exponents below 127 give zero. Exponents of 158 or more, including infinities and NaNs, give 0x80000000.
+   Mask both shift counts because the shader evaluates both shifts. The selected result uses the full count. */
 uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 {
 	uint32_t bits, e, m, up, down, size, sized, out_of_range;

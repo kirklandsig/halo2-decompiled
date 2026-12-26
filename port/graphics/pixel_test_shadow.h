@@ -206,6 +206,7 @@ static DWORD depth_word(D3DTexture *texture, int x, int y)
 }
 
 /* Whether a depth word holds this depth, or one at most WITHIN from it, and the stencil 0 */
+/* Require a zero stencil byte and a 24-bit depth within the given number of steps of the expected depth. */
 static bool depth_near(DWORD word, double depth, double within)
 {
 	double got = (double)(word >> 8);

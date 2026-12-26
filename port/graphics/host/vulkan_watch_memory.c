@@ -13,7 +13,7 @@ enum
 };
 /* the two parts of a depth and stencil image */
 enum { BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT };
-/* the largest piece, in bytes, in which a card may take memory that is not coherent */
+/* The watch uses this alignment in bytes for both flushes and invalidations. */
 enum { FLUSHED_AT_ONCE = 256 };
 
 /* ---- images ---- */
@@ -103,8 +103,8 @@ EXPORT void vkGetImageMemoryRequirements(VkDevice d, VkImage i, VkMemoryRequirem
 	pthread_mutex_unlock(&watch_lock);
 }
 
-/* an image or a buffer is put into a piece of memory: 1 when the piece is
-   there; the requirements asked for it must allow the place */
+/* Record an image or buffer binding at byte offset AT. Return 0 only if the allocation is gone.
+   Report other violations and let the driver handle the call. */
 static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 {
 	struct object *k = object_find(MEMORY, m);
@@ -129,8 +129,8 @@ static int object_place(struct object *o, VkDeviceMemory m, VkDeviceSize at)
 		report("%s %s that does not fit in its memory", A_KIND(o->kind), what);
 	if (!o->needed)
 		report("%s %s put into memory before its requirements were asked", A_KIND(o->kind), what);
-	/* (two images in one piece keep clear of each other; no image and buffer
-	   share one) */
+	/* Check images for overlap. If the card's buffer-image granularity exceeds one byte,
+	   report any allocation shared by an image and a buffer. */
 	if (o->kind == IMAGE && k->bound_images)
 	{
 		struct object *other;
@@ -304,9 +304,9 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	struct object *o;
 	double mb = (double)i->allocationSize / 1048576.0;
 	int hollow = 0;
-	/* the card's own memory that the processor does not see counts against
-	   WATCH_MB; a heap with room of its own (the window of the card's memory
-	   that the processor writes) against that */
+	/* WATCH_MB limits all allocations when the watch uses the host's memory types.
+	   With simulated types it limits device-local memory alone. A heap with its own
+	   limit, such as the host-visible window into device memory, has a separate count. */
 	uint32_t const kind = i->memoryTypeIndex;
 	uint32_t const heap = memory_kind_count && kind < memory_kind_count ? memory_kinds[kind].heap : 0;
 	int const own = !memory_kind_count || (kind < memory_kind_count &&
@@ -326,7 +326,7 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 		hollow = 1;
 	}
 	if (memory_kind_count)
-		info.memoryTypeIndex = 0;
+		info.memoryTypeIndex = 0;   /* The host backs every simulated memory type with its first type. */
 	__atomic_add_fetch(&threads_allocating, 1, __ATOMIC_SEQ_CST);
 	call_slow("vkAllocateMemory");
 	r = real_vkAllocateMemory(d, &info, a, m);
@@ -392,8 +392,7 @@ EXPORT void vkFreeMemory(VkDevice d, VkDeviceMemory m, const void *a)
 	real_vkFreeMemory(d, m, a);
 }
 
-/* whether the card has a kind of memory that both sides may use at once and the processor reads through its cache */
-static int memory_read_quickly(void)
+static int has_cached_coherent_host_memory(void)
 {
 	VkFlags const all = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT |
 		VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
@@ -422,7 +421,7 @@ EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDev
 		o->mapped = 1;
 		o->mapped_end = n == VK_WHOLE_SIZE ? o->size : at + n;
 		if (memory_kind_count && o->copied_into &&
-			!(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) && memory_read_quickly())
+			!(kind_flags(o->memory_kind) & VK_MEMORY_PROPERTY_HOST_CACHED_BIT) && has_cached_coherent_host_memory())
 			report("a buffer copies go into (usage %x) in memory the processor reads uncached", o->copied_into);
 	}
 	pthread_mutex_unlock(&watch_lock);
@@ -452,8 +451,8 @@ EXPORT void vkUnmapMemory(VkDevice d, VkDeviceMemory m)
 		real_vkUnmapMemory(d, m);
 }
 
-/* memory that is not coherent (WATCH_STALE). FLUSH: what the processor wrote there is the card's to read from here
-   on; else what the card wrote is the processor's */
+/* Check mapped ranges and track visibility for WATCH_STALE.
+   A flush makes the processor's writes visible to the card. An invalidation does the reverse. */
 static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int flush)
 {
 	uint32_t k;
@@ -467,8 +466,8 @@ static VkResult check_ranges(VkDevice d, uint32_t n, const mapped_range *r, int 
 			pthread_mutex_unlock(&watch_lock);
 			return REFUSED;
 		}
-		/* a range begins at a multiple of what a card may take at once, and is
-		   a multiple of it long or ends where the piece of memory does */
+		/* Both ends must be aligned, except at the end of the allocation.
+		   For VK_WHOLE_SIZE, check the end of the mapping. */
 		if (r[k].offset % FLUSHED_AT_ONCE || (r[k].size != VK_WHOLE_SIZE && r[k].size % FLUSHED_AT_ONCE &&
 			r[k].offset + r[k].size != o->size))
 			report("memory %s from a place or for a size that is no multiple of 256 bytes (what a card may ask)",
@@ -497,7 +496,7 @@ EXPORT VkResult vkInvalidateMappedMemoryRanges(VkDevice d, uint32_t n, const map
 
 /* ---- WATCH_NODRAW: what stands in for the driver ---- */
 
-/* the room an image needs: more than any format takes (16 bytes a texel, and its smaller levels as much again) */
+/* Estimate image storage at 16 bytes per texel. Allow as much again for all smaller mip levels. */
 void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m)
 {
 	struct object *o;

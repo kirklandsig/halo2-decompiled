@@ -16,12 +16,14 @@ sys.path.insert(0, str(ROOT / "port/compat/not_x86"))
 from link_arm import HERE, IMAGE_PAGES, load
 
 HOST = "port/android/host/"
-# what window.c needs beside it
+# Both window tests link these parts. The surface test includes window.c and window_draw.c itself.
 WINDOW_PARTS = ["port/window/window_%s.c" % part for part in ("counts", "map", "player", "script", "title")]
 
 
 def headless_driver():
-    """Keep both the probe and the test off the desktop and hardware drivers."""
+    """Return an environment for headless llvmpipe, or None if it is unavailable.
+    Enable synchronization checks when the validation layer is present.
+    """
     if not shutil.which("vulkaninfo"):
         return None
     for folder in ("/usr/share", "/usr/local/share", "/etc"):
@@ -52,8 +54,8 @@ def main():
     def run(name, command, env=None):
         log = out / (name + ".log")
         with log.open("w") as stream:
-            result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]}, stdout=stream, stderr=subprocess.STDOUT,
-                                    timeout=120)
+            result = subprocess.run(command, env=env or {"PATH": os.environ["PATH"]},
+                                    stdout=stream, stderr=subprocess.STDOUT, timeout=120)
         lines = log.read_text(errors="replace")
         if result.returncode or "PASS " not in lines:
             sys.exit(lines + "status %d" % result.returncode)
@@ -62,6 +64,7 @@ def main():
                 print(line)
         return lines
 
+    # Run the device stand-ins under ARM64 Linux with the Android headers.
     answers = load("answers", HERE + "/same_answers.py")
     _, cc, flags, qemu = answers.KINDS["arm64-32"]
     common = ["-O2", "-DPORT_ANDROID_TEST", "-I" + HERE, "-Iport/platform", "-fms-extensions",
@@ -74,13 +77,15 @@ def main():
         ("preparation", [HOST + "preparation_test.c", "port/graphics/graphics_slow.c", "port/graphics/graphics_code.c",
                          "port/graphics/graphics_files.c"]),
         ("devices", [HOST + "devices_test.c", HOST + "screen.c", HOST + "window.c", HOST + "pads.c",
-                     HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c", "port/window/window.c", *WINDOW_PARTS,
-                     "port/window/window_draw.c"])
+                     HERE + "/app.c", "port/runtime/input.c", "port/runtime/handles.c",
+                     "port/window/window.c", *WINDOW_PARTS, "port/window/window_draw.c"])
     ):
         subprocess.run(["clang", *cc, *flags, *common, *sources, "-pthread", "-lm", "-o", out / name], check=True)
         with tempfile.TemporaryDirectory(dir=out) as folder:
             args_for_test = [folder] if name == "preparation" else []
             run(name, answers.one_processor() + qemu + [out / name] + args_for_test)
+
+    # The surface test runs directly on the build host with its Vulkan driver.
     driver = headless_driver()
     if driver:
         subprocess.run(["clang", *common, HOST + "surface_test.c", HOST + "screen.c", HOST + "window.c", *WINDOW_PARTS,
@@ -100,13 +105,16 @@ def main():
         sys.exit("unexpected exports\n" + exports)
     print("PASS ten app exports")
 
-    # This is the exact embedded image from libgame.so, including its
-    # import table. Only the outer program and its service stand-ins differ.
+    # Link the same image.s and imports.s into a static Bionic test program.
+    # Stand-ins supply the Android services that QEMU lacks.
     program = out / "bionic"
     subprocess.run([tools / "bin/clang", "--target=aarch64-linux-android30", "-static", "-O2", "-DPORT_APP",
                     "-I" + HERE, "-Wall", "-Wextra", IMAGE_PAGES, "-Xassembler", "-I" + str(base),
                     HERE + "/app.c", HERE + "/loader.c", HOST + "start_test.c", HOST + "audio_test.c",
                     base / "image.s", base / "imports.s", "-lm", "-ldl", "-o", program], check=True)
+
+    # An empty drive gives a reproducible error picture. Compare it with
+    # family_test.py's Linux run at the same page size.
     linux = base.parent / "arm64-app/tests"
     for size, name in ((4096, "start"), (16384, "moved")):
         with tempfile.TemporaryDirectory(dir=out) as folder:

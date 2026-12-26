@@ -11,14 +11,14 @@ from winplay.tests.support import check
 
 
 def tried(d, tick, *foes, pos=HERE):
-    """What the driver does at a tick with these FOES [(squad, place)] about: whether it goes back for its shield, fights, takes a
-    weapon and stands after a set back."""
+    """Place each foe at its (squad, position) and return four decisions for this tick.
+    In order, they are retreat for shields, fight, take a weapon and wait after a checkpoint restore."""
     d.s["actors"] = [(8 + i, squad, 3, place, 3, 1.0) for i, (squad, place) in enumerate(foes)]
     return d.shield(0.0, tick, pos, HERE), d.fight(0.0, tick, pos, HERE), d.take(tick, pos, HERE), d.restored(0.0, tick, pos)
 
 
 def walked(d, *looks):
-    """The driver's own that LOOKS [(tick, place, goal)] call."""
+    """Play each (tick, position, goal) through later_walk and return the calls that reach the stand-in driver."""
     d.calls[:] = []
     for tick, at, goal in looks:
         d.later_walk(0.0, tick, {}, at, HERE, goal)
@@ -27,8 +27,8 @@ def walked(d, *looks):
 
 @check
 def stretches_run():
-    """On a stretch that is run the unit passes whoever is there: no fight, no way back, no weapon fetched; and strikes at one at
-    arm's length only once it gets no farther. One stretch is run only below a height. Elsewhere the driver does as it does."""
+    """While running, skip fights, retreats and weapon pickups. Fight an enemy within arm's reach only when stuck.
+    Check that the yard rule applies only below its height limit and that other goals keep normal behaviour."""
     near, at_arm = (156, (3.0, 0.0, 0.0)), (156, (1.0, 0.0, 0.0))
     d = unit(Stretches, goal=HALL, fight={"on": True}, retreat=5)
     assert tried(d, 65, near) == (False, False, False, True) and d.calls == ["end", "stand"] and "retreat" not in d.s, d.calls
@@ -53,7 +53,7 @@ def stretches_arms_first():
 
 @check
 def stretches_no_way():
-    """A unit whose way is still being planned after a while fights as it does elsewhere, until the way is there."""
+    """Allow fighting after HELD ticks without a planner reply. Resume running as soon as the reply arrives."""
     d = unit(Stretches, goal=HALL, planner=SimpleNamespace(answers={}), later_way={"way": None, "ask": 7, "asked_at": 100})
     foe = (156, (3.0, 0.0, 0.0))
     fought = [tried(d, 100 + stretches.HELD - 1, foe)[1], tried(d, 100 + stretches.HELD, foe)[1]]
@@ -72,9 +72,8 @@ def stretches_blades():
 
 @check
 def stretches_cleared():
-    """Before the ramp, and before the volume behind which they do not end, the unit goes after those near until nobody has
-    been for a while, but not for ever, nor once the script that sends them without an end runs. One that went up the ramp
-    after them does not come down again for its foot."""
+    """At the ramp foot and volume 6082, hunt nearby enemies until the area stays quiet or time runs out.
+    Move on at 6082 when the script starts sending enemies endlessly. A unit already up the ramp skips its foot."""
     foe = [9, 131, 3, (6.0, 0.0, 1.0), 3, 2.0]
     d, seen = unit(Stretches, goal=HALL), []
     for tick, actors in ((1000, [foe]), (1050, []), (1050 + stretches.QUIET - 1, []), (1000 + stretches.QUIET, [])):
@@ -92,8 +91,8 @@ def stretches_cleared():
 
 @check
 def stretches_awaited():
-    """A group of the twelfth level is waited for a step back; those who stay away are gone after in the end, but not for ever.
-    A unit that a checkpoint has set down beyond the place goes on, and not back."""
+    """At volume 9075, move back and wait for the enemies. After AWAIT_MOST ticks, hunt until CLEAR_MOST.
+    A unit restored beyond the waiting area continues ahead."""
     x, y, z = back = stretches.AWAIT[9075]
     foe = [9, 222, 3, (x + 9.0, y, z), 3, 1.0]
     d = unit(Stretches, goal=HALL, actors=[foe])
@@ -107,14 +106,14 @@ def stretches_awaited():
 
 @check
 def stretches_outlasted():
-    """The twelfth level's last fight, which its script ends after ten minutes: the unit goes back to its place, running and
-    not standing for its shield, stands there and goes after nobody; who comes to it there is fought. In any other wait the
-    driver's own hunt goes on."""
+    """In level 12's last fight, run back to the holding position without stopping to recover shields.
+    Fight there without pursuing enemies. Other goals keep the driver's usual hunt."""
     x, y, z = place = stretches.HOLD_OUT["last12"]
     d, inside = unit(Stretches), (x + 45.0, y, z)
     d.goals = [*d.goals, "last12"]
     d.s["goal"] = len(d.goals) - 1
-    assert [d.later_hunt(0.0, 100, {}, at, HERE) for at in (inside, place)] == [True, False] and d.calls == [("go", place)], d.calls
+    assert [d.later_hunt(0.0, 100, {}, at, HERE) for at in (inside, place)] == [True, False] and \
+        d.calls == [("go", place)], d.calls
     foe = (230, (x + 48.0, y, z))
     assert tried(d, 100, foe, pos=inside) == (False,) * 4 and tried(d, 101, foe, pos=place) == (True,) * 4, d.calls
     d.s["goal"], d.calls[:] = PLAIN, []

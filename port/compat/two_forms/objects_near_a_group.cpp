@@ -32,7 +32,8 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
 	iterator->object_index = port_next;
 	return (s_object *)port_objects[port_next++];
 }
-/* the first call for each object the function takes up */
+/* Scoring starts with this lookup. Record the attempt and return no object
+   so the candidate scores zero. */
 s_object *object_try_get(long object_index, dword)
 {
 	port_taken[object_index & (k_test_objects - 1)] = true;
@@ -81,8 +82,10 @@ static void port_test(void)
 		for (int j = 0; j < k_test_objects; j++)
 		{
 			short cluster = ((s_object_common_datum *)port_objects[j])->location.cluster_index;
-			/* the word in front of the console's table is 0x86868686, and bit 31 of it is set */
-			long console = cluster == NONE ? 1 : (port_visible[cluster >> k_cluster_word_shift] >> (cluster & k_cluster_bit_mask)) & 1;
+			/* For cluster -1 the console reads bit 31 of the word before the visibility mask.
+			   That word is the iterator signature, 0x86868686, so the bit is set. */
+			long console = cluster == NONE ? 1 :
+				(port_visible[cluster >> k_cluster_word_shift] >> (cluster & k_cluster_bit_mask)) & 1;
 			port_put(j & 1 ? 'b' : 'a', true, console, port_taken[j]);
 		}
 	}

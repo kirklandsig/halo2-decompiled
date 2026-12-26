@@ -1,13 +1,15 @@
-/* port/graphics/outside_test.cpp: the triangles left out because they lie outside the draw's rectangle
-   (graphics_target_draw.c's port_target_inside) are ones that would have drawn nothing. Random triangles in and
-   around a small viewport are drawn, and then the same ones again with none left out (port_outside_choose): the two
-   pictures and the two depth buffers must be the same, byte for byte, and the first way must have left triangles and
-   whole draws out. test.py runs it on the headless device, on the Vulkan backend, and there with the backend's check,
-   where the memory's twin of each draw is made with every triangle and each presented frame is compared.
+/* port/graphics/outside_test.cpp: check that skipping triangles outside the
+   viewport leaves the colour and depth buffers unchanged. Draw each scene
+   twice, with skipping enabled and disabled (port_outside_choose). Compare
+   the buffer hashes and check that the first run skips both individual
+   triangles and whole draws.
 
-   Many of the triangles have a corner or a side within 2.5 pixels of the viewport's edge, some lie far outside, some
-   have a corner behind the eye or a small w, and some draws lie wholly outside. The colours are added up in steps of
-   one, so that no triangle covers another, and there is a scene for each depth setting: none, z, w. */
+   The scenes exercise viewport edges, small w and vertices behind the eye,
+   with no depth test and with depth tested on z or w. Each pixel that passes
+   adds one to the low colour byte so overlapping triangles leave a count.
+
+   test.py runs this on the software and Vulkan paths. The Vulkan check also
+   draws the full triangle list in memory and compares each presented frame. */
 
 #include "test_drawing.h"
 
@@ -21,7 +23,8 @@ enum
 /* an edge of the viewport that all of a draw's places lie past */
 enum { NO_SIDE = -1, LEFT_SIDE, RIGHT_SIDE, UPPER_SIDE, LOWER_SIDE };
 
-/* a corner at a window place, with its w */
+/* Undo the window transform in set_window_constants, including its
+   half-pixel offset, so the vertex lands at window coordinates (x, y). */
 static void vertex(float x, float y, float z, float w, DWORD color)
 {
 	D3DDevice_SetVertexDataColor(9, color);
@@ -63,11 +66,10 @@ static void scene(DWORD number)
 				x[c] = place(LEFT, ACROSS);
 				y[c] = place(TOP, DOWN);
 				w[c] = next() % 12 ? between(100.0f, 4000.0f) : between(-300.0f, 20.0f);
-				/* one draw in four lies wholly past one side. One more
-				   has all its places past one side too, but a corner of
-				   each triangle is behind the eye: cut off there, the
-				   triangle reaches into the viewport; with the depth
-				   test on z it is not cut, and drawn at its places */
+				/* In two draws out of four, all vertices lie beyond one edge.
+				   In the second, each triangle has one vertex behind the eye.
+				   Clipping at the eye or near plane can bring it into view.
+				   The z test here leaves the original coordinates intact. */
 				if (side >= 0)
 					w[c] = d % 4 && c == 0 ? between(-4000.0f, -100.0f) : between(100.0f, 4000.0f);
 				if (side == LEFT_SIDE)
@@ -86,8 +88,10 @@ static void scene(DWORD number)
 	}
 }
 
-/* a surface's sum; how many of its words are not the first one's, which nothing is drawn over; and the largest
-   lowest byte, for a picture the most triangles over one pixel */
+/* Return a hash of all surface words. The first pixel lies outside the
+   viewport, so *drawn counts words that differ from the clear value.
+   *most is the largest low byte. On the colour surface it counts the
+   most contributions to one pixel, up to saturation at 255. */
 static DWORD checksum(D3DSurface *surface, int *drawn, DWORD *most)
 {
 	int changed = 0;

@@ -1,6 +1,5 @@
-"""port/window/demo_library.py: the window library in the form that the game needs. The game is a 32-bit x86 program, and
-many 64-bit desktops have the library in the 64-bit form alone. demo.py looks for it as the system's loader would,
-before anything is built (README.md, "Whether the window opened")."""
+"""port/window/demo_library.py: find a 32-bit x86 SDL 2 library for the Linux game before the build.
+A 64-bit desktop may have only the 64-bit library (README.md, "Whether the window opened")."""
 
 import os
 import shutil
@@ -68,13 +67,12 @@ def loader_cache(name):
 
 
 def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
-    """where the run's window library would be loaded from: (its file,
-    None) for the first file of the 32-bit x86 kind, or (None, why) when
-    there is none. HALO2_PORT_WINDOW_LIBRARY names another file (a path) or
-    name (searched as the default name is); "system" (Windows's own calls)
-    has nothing on Linux. A name is searched in the folders of
-    LD_LIBRARY_PATH, then the loader's cache (cache: its files for the
-    name; None reads ldconfig's), then dirs"""
+    """Return (path, None) for the first 32-bit x86 library or (None, why).
+
+    HALO2_PORT_WINDOW_LIBRARY overrides the default name. Check a path
+    directly. For a name, search LD_LIBRARY_PATH, the loader cache, then
+    dirs. Pass cache as a list of paths to substitute for ldconfig's list.
+    The special value "system" is Windows-only."""
     setting = environment.get(WINDOW_LIBRARY_SETTING, "")
     if setting == "system":
         return None, "%s=system asks for Windows's own window calls, which the Linux image does not have" % \
@@ -105,6 +103,8 @@ def window_library(environment, cache=None, dirs=LIBRARY_DIRS):
 
 
 def library_said(library, why):
+    """Describe the result of window_library. Two empty arguments select
+    the Windows description."""
     if library:
         return "%s (%s), loaded by the game at its first frame" % (library, ELF_32_X86)
     if why:

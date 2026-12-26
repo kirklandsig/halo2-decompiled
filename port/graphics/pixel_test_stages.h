@@ -291,11 +291,10 @@ static void test_stencil_modes(void)
 	free(words);
 }
 
-/* The stencil's other two operations. A farther quad the depth test keeps out, with the depth-fail operation replace
-   and reference 7: the stencil becomes 7, the colour and the depth stay the nearer quad's. Then, with the alpha test
-   on and the stencil test failing (equal to 5 where it is 0) with the fail operation replace: a quad whose alpha the
-   alpha test drops changes nothing (the tests come after the alpha test when a failing one would change the stencil),
-   one whose alpha passes gets 5 and draws nothing */
+/* Test stencil replacement on depth failure and on stencil failure.
+   The farther quad fails the depth test. It writes 7 to the stencil and leaves the nearer quad's colour and depth.
+   The next two quads both fail the stencil comparison against 5. Only the one that passes the alpha test writes 5
+   to the stencil. Neither writes colour. */
 static void test_stencil_operations(void)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
@@ -334,8 +333,8 @@ static void test_stencil_operations(void)
 	free(words);
 }
 
-/* The dot-product modes (dot_product_program, reflection_program), read with the cube map of the test before. The
-   vectors are texels: a byte is a part from -1 to 1, so 0x8080ff is 0, 0, 1 */
+/* Test dot products with a flat texture, then reflections with the cube map from test_cube_map.
+   Mapping 1 turns each RGB byte into (byte - 128) / 127, so 0x8080ff gives the vector (0, 0, 1). */
 static void test_dot_product_modes(D3DCubeTexture *cube)
 {
 	static DWORD const normals[3] = { 0xffff8080, 0xff80ff80, 0xff8080ff };
@@ -546,11 +545,11 @@ static void test_levels_of_the_games_own(void)
 	D3DDevice_SetTexture(0, NULL);
 }
 
-/* Border colours of the stage's own. The game passes a material's border colour (render_filters_and_visibility.cpp)
-   and sets 0x46000000 itself (radar_blip_rendering.cpp); the first level's draws read a texture with a transparent
-   white border. A 4 x 4 texture in one colour under the border address mode: the first coordinate from -1 to 1 across
-   a quad reads the border in its left half; and a quarter of a texel into the texture under the linear filter, three
-   quarters of the border */
+/* The game uses material border colours (render_filters_and_visibility.cpp), transparent white in the first level
+   and 0x46000000 for radar blips (radar_blip_rendering.cpp).
+   With u running from -1 to 1, the point filter reads the border on the left half of each quad.
+   At u = -0.0625, a quarter of a texel outside the 4 x 4 texture, the linear filter gives three quarters border
+   colour and one quarter texture colour. */
 static void test_border_colours(void)
 {
 	static DWORD const borders[3] = { 0xff40c080, 0x00ffffff, 0x46000000 };
@@ -563,9 +562,9 @@ static void test_border_colours(void)
 		long x = 40 + 40 * (long)i;
 		D3DDevice_SetTextureStageState(0, D3DTSS_BORDERCOLOR, borders[i]);
 		slanted_quad((float)x, 450, (float)x + 32, 470, 1000, 1000, 0xffffffff, 0xffffffff, -1.0f, 1.0f);
-		/* (a card's own white border has one alpha, 1) */
-		DWORD clear = light_way() && borders[i] == 0x00ffffff ? 0xff000000 : 0;
-		expect_rectangle(x, 450, x + 16, 470, 0xffffffffu, borders[i] | clear);
+		/* The lighter path uses the card's opaque white border even for transparent white. */
+		DWORD opaque_alpha = light_way() && borders[i] == 0x00ffffff ? 0xff000000 : 0;
+		expect_rectangle(x, 450, x + 16, 470, 0xffffffffu, borders[i] | opaque_alpha);
 		expect_rectangle(x + 16, 450, x + 32, 470, 0xffffffffu, 0xffc02020);
 	}
 	sampler_states(0, D3DTEXF_LINEAR, D3DTADDRESS_BORDER);
@@ -799,8 +798,8 @@ static void test_volume_on_a_cube_stage(D3DVolumeTexture *volume)
 			kinds_after[FLAT_AS_CUBE] == kinds[FLAT_AS_CUBE]);
 }
 
-/* A volume's levels: the first coordinate changing r texels a pixel reads level log2 r (the point mip filter), each
-   level its own depth deep */
+/* For a change of r texels per pixel, the point mip filter takes the nearest available level to log2(r).
+   Half a texel per pixel therefore selects level 0. Each level halves the volume's depth as well as its sides. */
 static void test_volume_levels(D3DVolumeTexture *levels)
 {
 	plain_program(2, 8);
@@ -903,10 +902,10 @@ static void test_levels_of_a_cube_map(D3DCubeTexture *faces)
 		"texels a pixel on the face; half a texel reads level 0, 2 level 1, 4 level 2, 16 level 4",
 		drawn_as_expected("cube map levels"));
 	{
-		/* the direction's largest part changing too: from 1, -0.7, 0.3 to 4, 2.8, 1.2 across 20 pixels. The place on
-		   the face is the quotient, (2.1 t - 0.7) / (1 + 3 t) at a fraction t across, and changes by 4.2 / (1 + 3
-		   t)^2 a quad, which is 6.72 / (1 + 3 t)^2 texels a pixel: level 3 in the first two pixels, 2 in the next
-		   three, 1 in the next five, then 0 */
+		/* The direction changes from (1, -0.7, 0.3) to (4, 2.8, 1.2) across 20 pixels.
+		   At a fraction t across, y/x = (3.5 t - 0.7) / (1 + 3 t). Its derivative is 5.6 / (1 + 3 t)^2.
+		   Multiplying by 32 texels and dividing by 20 pixels gives 8.96 / (1 + 3 t)^2 texels per pixel.
+		   The first two pixels read level 3, the next three level 2, the next five level 1 and the rest level 0. */
 		static struct level_run const runs[4] = { { 2, level_texel(0, 3) }, { 3, level_texel(0, 2) },
 			{ 5, level_texel(0, 1) }, { 10, level_texel(0, 0) } };
 		float left[4][4] = { { 1.0f, -0.7f, 0.3f, 1.0f } }, right[4][4] = { { 4.0f, 2.8f, 1.2f, 1.0f } };
@@ -944,8 +943,8 @@ static void test_filters_of_a_cube_map(D3DCubeTexture *faces)
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)small);
 	sampler_states(0, D3DTEXF_POINT);
 	D3DDevice_SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
-	float top[4][4] = { { 1.0f, -1.0f, 0.25f, 1.0f } }, bottom[4][4] = { { 1.0f, 1.0f, 0.25f, 1.0f } };
-	edge_quad(546, 70, 548, 80, 1000, 1000, top, bottom);
+	float left_edge[4][4] = { { 1.0f, -1.0f, 0.25f, 1.0f } }, right_edge[4][4] = { { 1.0f, 1.0f, 0.25f, 1.0f } };
+	edge_quad(546, 70, 548, 80, 1000, 1000, left_edge, right_edge);
 	expect_rectangle(546, 70, 547, 80, 0xffffffffu, 0xff1446a0);
 	expect_rectangle(547, 70, 548, 80, 0xffffffffu, 0xff144628);
 	float const still[4][4] = { { 1.0f, 0.6f, 0.3f, 1.0f }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 } };
@@ -1047,8 +1046,8 @@ static void test_levels_of_dot_products(D3DCubeTexture *faces)
 		edge_quad((float)x, 90, (float)x + 32, 100, 1000, 1000, left, right);
 		expect_rectangle(x, 90, x + 32, 100, 0xffffffffu, level_colors[i]);
 	}
-	/* a vector half as long (the texel 0xc0: 64 / 127) halves the products' change: 4 texels a pixel of the
-	   coordinate read as 2, level 1 */
+	/* With blue 0xc0 the vector's length is 64 / 127. The dot product changes by about 2 texels per pixel
+	   instead of 4, so the point filter reads level 1. */
 	float left[4][4] = { { 0.5f, 0.5f, 0, 1 }, { 9, 9, 0, 0 }, { 9, 9, 0.5f, 0 } };
 	float right[4][4] = { { 0.5f, 0.5f, 0, 1 }, { 9, 9, 16.0f, 0 }, { 9, 9, 0.5f, 0 } };
 	D3DDevice_SetTexture(0, (D3DBaseTexture *)vectors[1]);

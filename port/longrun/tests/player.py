@@ -1,5 +1,5 @@
-"""evening.py's player against made-up games: a press that is not answered is made again and counted, a setting that is forgotten and a
-stick that is not read are called faults, and a step that never comes is given up. And the measure of the addresses."""
+"""Test how evening.py's player handles lost presses, slow menus, forgotten settings and timeouts.
+Also check how it measures a process's address space."""
 
 from unittest import mock
 
@@ -26,6 +26,7 @@ def presses(folder):
     bad += check(fault is not None and player.lost == 3, "a screen that never comes is given up", fault)
 
     def covered(p):
+        # The main menu is visible throughout. Only the keyboard disappearing confirms the press.
         p.game.screens["2"] = screens.KEYBOARD
         yield from p.press("start-button", screens.MAIN, gone=screens.KEYBOARD)
     game = Screens(1)
@@ -58,9 +59,9 @@ def faults(folder):
 
 
 def given_up(folder):
-    """A part that has no end is told in events.tsv."""
+    """Check that part() logs a scene timeout in events.tsv and catches GaveUp."""
     def steps(player):
-        player.stop = lambda place: None        # (the reading of memory, sounds and threads: not this check's)
+        player.stop = lambda place: None        # The made-up game has no process to measure.
         return player.part("scene", player.skip_scene(40))
     player, fault, events = play(folder, Endless(), steps, 200)
     return check(fault is None and "GAVE UP scene: the scene did not end in 40 s" in events and player.presses <= 6,
@@ -68,11 +69,13 @@ def given_up(folder):
 
 
 def plan_stopped(folder):
-    """A plan that stops outside a part, called look by look as the run calls it."""
+    """Check that a GaveUp outside part() is logged and raised once.
+    The next call to evening.play must ask the game to exit."""
     memory = mock.Mock(pid=12, sound=reading.SOUND_LINUX)
     before, raised = folder / "before", 0
     before.mkdir()
     (before / "kept.tsv").write_text("3/0/0\tkey\t100\n")
+    # The "again" plan waits for the title. Screens starts at the main menu and never shows the title.
     with mock.patch.object(evening, "Game", lambda memory: Screens()), mock.patch.object(evening.os, "kill") as kill, \
             mock.patch.dict(evening.PLAYER, player=None, steps=None, ended=False):
         for second in range(400):
@@ -89,10 +92,12 @@ def plan_stopped(folder):
 
 
 def room():
+    """Check occupied space, the largest gap and the classification of a 32-bit process's mappings."""
     mb = 1 << 20
     got = [(1 * mb, 3 * mb, "r-xp", "/x/program.elf"), (3 * mb, 4 * mb, "rw-p", "[heap]"),
            (904 * mb, 914 * mb, "rw-s", "/memfd:x (deleted)"),
-           (914 * mb, 916 * mb, "---p", ""), (3000 * mb, 3001 * mb, "rwxp", ""), (3001 * mb, 3001 * mb + 4096, "rw-p", ""),
+           (914 * mb, 916 * mb, "---p", ""), (3000 * mb, 3001 * mb, "rwxp", ""),
+           (3001 * mb, 3001 * mb + 4096, "rw-p", ""),
            (4095 * mb, 4096 * mb, "r--p", "/x/some.so.1")]
     bad = check(addresses.room(got) == (17, 2084), "the addresses taken and the largest free piece", addresses.room(got))
     bad += check(addresses.room(got[:3]) == (13, 3182), "a free piece at the end", addresses.room(got[:3]))

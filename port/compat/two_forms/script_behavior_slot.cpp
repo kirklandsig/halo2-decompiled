@@ -5,7 +5,8 @@
 #include "../../../src/actor_behavior_command_script.cpp"
 #include "numbers.h"
 
-/* This behaviour writes to the slot it receives. */
+/* The game's take-cover evaluator can write to the next slot.
+   The test evaluator records the address it receives. */
 enum { k_test_behavior = 0x2b };
 s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 long g_actor_behavior_decision_stamp = 1;
@@ -36,8 +37,9 @@ static void port_test(void)
 	((s_command_script_behavior_state *)&actor->slots[0])->child_active = true;
 	for (int i = 0; i < 20000; i++)
 	{
+		/* The first two arguments have the same low byte but different upper bytes. */
 		long slot = i == 0 ? 0 : i == 1 ? (long)0xffffff00 : (long)port_step();
-		port_argument = ~slot;
+		port_argument = ~slot; /* A missing call must also fail the comparison. */
 		short result = actor_behavior_command_script_choose(0, 0, (t_slot_choice_argument)slot);
 		port_put('a', true, slot, port_argument); /* the console pushes all four bytes */
 		port_put('a', true, g_actor_behavior_result_continue, result);

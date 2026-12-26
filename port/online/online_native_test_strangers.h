@@ -1,5 +1,5 @@
-/* port: the native test's part about who is no member, and about a network that
-   loses probes: what a stranger can send, and what stops it.
+/* port: test how native networking handles nonmembers, departing peers
+   and lost quality-of-service (QoS) probes.
    online_native_test.cpp includes this file and nothing else does. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_STRANGERS_H
@@ -23,10 +23,10 @@ static bool send_forged(DWORD source, unsigned port, int kind, const XNADDR *sen
 	return port_test_send_from(source, (unsigned short)port, whole, (int)sizeof(frame) + length, times) == 0;
 }
 
-/* A copy that leaves a session: it releases the key (network_session_close
-   0x5a520), and a frame later its observer closes the connection and
-   sends the peer word of it (0x784a0), which has to go out although the
-   peer went with the key; the peer's port is read by the test itself */
+/* A departing copy releases the session key (network_session_close
+   0x5a520). One frame later its observer sends the peer a close message
+   (0x784a0). Check that the message still arrives and that the route
+   through the old address expires after two seconds. */
 static void last_word(void)
 {
 	unsigned base = 0, far_base = 0;
@@ -145,7 +145,7 @@ static void victim_is_there(void)
 	victim.member = test_console_address(here, 60001);
 }
 
-/* a header with nothing after it ends no look at the socket */
+/* One recvfrom must skip empty datagrams and return the next payload. */
 static void nothing_in_them(void)
 {
 	char buffer[64];
@@ -202,13 +202,17 @@ static void from_nobody(void)
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &everyone, &victim.kid, "all", 3);
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &group, &victim.kid, "group", 5);
 	send_forged(here, victim.port, PORT_NET_FRAME_SECURE, &nobody, &victim.kid, "none", 4);
-	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1, "outsiders: this machine, a group, everyone or nobody as the sender: dropped");
-	check(XNetXnAddrToInAddr(&everyone, &victim.kid, &again) != 0 && again.s_addr == 0 && XNetXnAddrToInAddr(&group, &victim.kid, &again) != 0 &&
-		XNetXnAddrToInAddr(&nobody, &victim.kid, &again) != 0, "outsiders: and such an address is no peer's");
+	check(read_now(victim.s, buffer, sizeof(buffer), &from) == -1,
+		"outsiders: this machine, a group, everyone or nobody as the sender: dropped");
+	check(XNetXnAddrToInAddr(&everyone, &victim.kid, &again) != 0 && again.s_addr == 0 &&
+		XNetXnAddrToInAddr(&group, &victim.kid, &again) != 0 &&
+		XNetXnAddrToInAddr(&nobody, &victim.kid, &again) != 0,
+		"outsiders: and such an address is no peer's");
 	read_out(victim.s);
 }
 
-/* a datagram under another key does not take the member with it */
+/* A member keeps its secure address under a second key. Releasing
+   that key leaves the member connected under the first. */
 static void under_another_key(void)
 {
 	char buffer[64];
@@ -294,8 +298,10 @@ static void answers_not_asked_for(void)
 	port_net_address asker;
 	BYTE question[64];
 	memset(question, 0, sizeof(question));
-	int size = wait_readable(victim.far_probes, 2000) ? port_net_receive_frame((int)victim.far_probes, &asked, question, sizeof(question), &asker) : -1;
-	check(size == 8 && asked.kind == PORT_NET_FRAME_QOS_PROBE && question[5] == 0, "outsiders: the other machine gets the probe");
+	int size = wait_readable(victim.far_probes, 2000) ?
+		port_net_receive_frame((int)victim.far_probes, &asked, question, sizeof(question), &asker) : -1;
+	check(size == 8 && asked.kind == PORT_NET_FRAME_QOS_PROBE && question[5] == 0,
+		"outsiders: the other machine gets the probe");
 	BYTE answer[14 + 4];
 	memset(answer, 0, sizeof(answer));
 	memcpy(answer, question, 6);
@@ -402,7 +408,8 @@ static void outsiders(void)
 	a_flood();
 	answers_not_asked_for();
 
-	/* a wait that signals cut short ends in its time */
+	/* Check the elapsed time of a 200 ms wait. On POSIX, repeated
+	   signals interrupt the wait. On Windows it runs uninterrupted. */
 	int waited = port_test_interrupted_wait((int)victim.s, 200);
 	check(waited >= 190 && waited < 900, "a wait of 200 ms cut short by signals for a second still takes 200 ms");
 	closesocket(victim.s);
@@ -412,9 +419,9 @@ static void outsiders(void)
 	hello_in_a_members_name();
 }
 
-/* a frame of the asking copy, then every probe that has come to the other
-   machine's port s: how many came, and which (a bit each) asked for the
-   data; the last one's first 6 bytes, which an answer gives back */
+/* Poll the link once and return the number of probes read from s.
+   Accumulate one bit per probe in seen and, for probes requesting data,
+   in wanting. Copy the last probe's first six bytes into question. */
 static int probes_come(long s, BYTE *question, unsigned *seen, unsigned *wanting)
 {
 	int count = 0;
@@ -505,9 +512,10 @@ static void three_of_eight_lost(void)
 	XNetQosRelease(probe);
 }
 
-/* no probes, only the data (session_state_joining_update_lookup 0x6f4b0): the
-   question goes out again until the data comes, or the word that there is
-   none */
+/* A lookup with a probe count of zero requests only session data
+   (session_state_joining_update_lookup 0x6f4b0). Check that it retries
+   after a lost request and a deferred reply, then finishes when the
+   peer supplies the data or says it has none. */
 static void the_data_is_lost(void)
 {
 	BYTE question[8];
@@ -531,7 +539,7 @@ static void the_data_is_lost(void)
 	}
 }
 
-/* three in ten lost each way: half of the probes come back */
+/* With 30% loss each way, about half the probes should get a reply. */
 static void three_in_ten_lost(void)
 {
 	XNADDR own;

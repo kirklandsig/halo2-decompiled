@@ -1,33 +1,26 @@
 #!/usr/bin/env python3
 """port/link/two_programs_test.py: whether the Linux program and the Windows program ask the same functions.
 
-Both programs are made from one source by one compiler, in two object formats. The compiler still knows which system it
-writes for, and may call one function of the C library for Linux and another for Windows for the same source line: clang
-writes pow(2.0, x) as a call of exp2 only where it takes the system to have one. Two functions can round differently,
-and then a game over a network between a Linux PC and a Windows PC drifts apart. No run shows where; the objects do.
+The same compiler can translate the same source line into different library calls on Linux and Windows.
+For example, it can turn pow(2.0, x) into exp2(x) on just one system. Different rounding can make the two
+players' games drift apart over a network.
 
-This test reads the objects of a link made with --windows and holds them against each other, one game function at a
-time:
+Compare the Linux and Windows objects from a --windows build, one game function at a time.
 
-  calls  the functions outside the game's code that a game function calls must be the same in both programs. Three kinds
-         of difference are by design: a call the port answers itself on Linux and leaves to Windows's C library there
-         (compat's headers name them), a short copy or length that the compiler writes out on one side (WRITTEN_OUT), and
-         a call that stands in the function on one side and in a game function it calls on the other, put inline in one
-         program only. Any other difference fails the test, with the source file, the function and the names.
-  order  the calls of a game function must be made in the same order. The compiler works out the arguments of a call from
-         the last to the first, as the console's does, but those of a C library function it knows itself from the first to
-         the last; and which functions it knows depends on the system (compat's headers give some another name on Linux).
-         So copy(a(), b(), size) may call b first in one program and a first in the other. Only an unoptimised build has
-         its calls in the order they are made, so only there is this looked at.
-  code   how many functions have the same instructions once the addresses the linker fills in are left out. (The compiler
-         fills in some itself: a call of a function beside it in the Linux object. Such a call is the same when it leads
-         to the function the Windows object names there.) Some functions differ
-         (another register, a copy written out on one side), so this fails only below SAME_AT_LEAST: then something, a
-         flag or a header, makes the compiler treat the two systems differently everywhere.
-  plant  the check itself: a small file that asks each system for another function must be reported, and one with a power
-         of two must not, since the game's command keeps clang from writing it as exp2 for Linux alone (port/probe.py); a
-         copy with two calls among its arguments must be reported for their order; and what lies between two functions must
-         be told from code.
+  calls  Compare the external functions each game function calls. Allow for the port's library names,
+         operations the compiler can write out directly (WRITTEN_OUT), and calls moved into a function
+         by inlining. Report other differences with the source file and function name.
+
+  order  Compare call order in unoptimised builds. The compiler can evaluate arguments in a different
+         order when it recognises a library function. For example, copy(a(), b(), size) can call a first
+         on one system and b first on the other.
+
+  code   Count functions with identical instructions after clearing addresses. A local call resolved by
+         the Linux compiler also counts as a match if Windows names the same target at the same offset.
+         Register choices and inlining can change the bytes. The required fraction is SAME_AT_LEAST.
+
+  plant  Check the test on small examples. It must catch different library calls and a change in argument
+         order, accept pow(2.0, x) with the game's flags, and distinguish padding from code.
 
     python3 port/link/two_programs_test.py                  # the objects of build/port/link
     python3 port/link/two_programs_test.py --tag TAG        # of another link made with --windows
@@ -95,9 +88,10 @@ def without_addresses(code, places):
 
 
 def elf_functions(path):
-    """({name: (its code without the addresses, the names it calls)}, {name: {a place in the code: the names of the function
-    that the call there leads to}} for the calls the compiler has filled in itself, the same for those it has left open) of
-    an ELF object"""
+    """Read a Linux object and return three maps keyed by function name.
+    found holds (code with relocation fields cleared, names called).
+    filled and left_open map offsets within each function to sets of possible target names.
+    filled covers calls and jumps resolved in the object. left_open covers those left to the linker."""
     data = Path(path).read_bytes()
     table, = struct.unpack_from("<I", data, 32)
     size, count = struct.unpack_from("<HH", data, 46)
@@ -142,8 +136,8 @@ def elf_functions(path):
 
 
 def coff_functions(path, lengths):
-    """the first of these for a COFF object, whose functions have no length (lengths gives the Linux object's), and {name: {a
-    place in the code: the name of the function the call there is of}}"""
+    """Read a Windows object. Return the same found map as elf_functions and a map of call targets by
+    function name and offset. Use the Linux function lengths to trim recognised padding between symbols."""
     data = Path(path).read_bytes()
     _, sections, _, symtab, count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
     strings = symtab + 18 * count
@@ -192,8 +186,9 @@ def own_names():
 
 
 def first_turned(linux, windows, own):
-    """(the function Linux calls, the one Windows calls) where the calls of one function first differ, or None: linux, [the
-    names of the function called], windows, [its name]; without what is written out on one side"""
+    """Return the first mismatched pair of call targets, or None if the sequences agree.
+    Each Linux call has a set of possible names. Each Windows call has one name.
+    Translate the port's names with own and skip calls in WRITTEN_OUT."""
     ours = [{own.get(n, n) for n in names} for names in linux]
     ours = [names for names in ours if not names & WRITTEN_OUT]
     theirs = [n for n in (own.get(n, n) for n in windows) if n not in WRITTEN_OUT]
@@ -204,14 +199,16 @@ def first_turned(linux, windows, own):
 
 
 def read_pair(job):
-    """(the functions of a file's two objects, {function: first_turned's answer}); a call that only the Linux object has
-    filled in counts as open there too when it leads to the function the Windows object names in that place"""
+    """Read (Linux path, Windows path, name translations) and return both function maps and order differences.
+    None in place of the translations skips the order check. For the byte comparison, clear a resolved
+    Linux call's address only if Windows names the same target at the same offset."""
     linux, filled, left_open = elf_functions(job[0])
     windows, named = coff_functions(job[1], {n: len(f[0]) for n, f in linux.items()})
     turned = {}
     for name in set(linux) & set(named) if job[2] is not None else ():
         theirs = [to for _, to in sorted(named[name].items())]
-        # what looks like a call the compiler filled in may be a number: it counts when Windows calls that function here too
+        # A number can look like a resolved call. For the order check, require its target anywhere in this
+        # Windows function. Requiring the same offset here would hide changes in order.
         ours = {**left_open[name], **{at: to for at, to in filled[name].items() if to & set(theirs)}}
         first = first_turned([to for _, to in sorted(ours.items())], theirs, job[2])
         if first:
@@ -235,8 +232,10 @@ def other_calls(name, linux, windows, own):
 
 
 def compare(pairs, jobs=1, in_order=False):
-    """(functions in both programs, with the same instructions, [(object, function, only on Linux, only on Windows)], [(object,
-    function, what Linux calls, what Windows calls in its place)]); the last only with in_order, for unoptimised objects"""
+    """Compare pairs of Linux and Windows object paths. Return two counts and two lists.
+    The counts are functions in both objects and functions with identical instructions.
+    Each list gives the object, function and Linux and Windows results. The first lists external calls
+    unique to each side. The second gives the first mismatch in call order when in_order is true."""
     own, linux, windows, where = own_names(), {}, {}, []
     pairs = [tuple(p[:2]) + (own if in_order else None,) for p in pairs]
     if jobs > 1:
@@ -277,7 +276,8 @@ def compile_command(target, level="-O2"):
     spec = importlib.util.spec_from_file_location("probe", ROOT / "port" / "probe.py")
     probe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(probe)
-    return [w for w in probe.command(probe.settings(target=target), "", ROOT) if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
+    return [w for w in probe.command(probe.settings(target=target), "", ROOT)
+            if w and w != "-fsyntax-only" and not (w.startswith("-O") and level != "-O2")] + [level]
 
 
 def planted(text, level="-O2", in_order=False):
@@ -340,17 +340,20 @@ def main():
         return 2
     alone = sorted(set(linux) ^ set(windows))
     try:
-        plain = not optimised(json.loads((folder / "results.json").read_text())["command"])
+        check_order = not optimised(json.loads((folder / "results.json").read_text())["command"])
     except (OSError, ValueError, KeyError):
-        plain = False
-    total, same, rows, turned = compare([(str(linux[s]), str(windows[s])) for s in pairs], max(1, args.jobs), plain)
+        check_order = False
+
+    total, same, rows, turned = compare([(str(linux[s]), str(windows[s])) for s in pairs],
+                                        max(1, args.jobs), check_order)
     print("files: %d in both programs, %d in one only%s" % (len(pairs), len(alone), "  FAIL" if alone else ""))
     if alone:
         print("  " + ", ".join(alone[:20]))
     print("calls: %d functions held against each other, %d ask for something else%s"
           % (total, len(rows), "  FAIL" if rows else ""))
     show(rows)
-    print("order: %s" % ("not looked at: the build is optimised" if not plain else "%d functions make their calls in another "
+    print("order: %s" % ("not looked at: the build is optimised" if not check_order else
+                         "%d functions make their calls in another "
                          "order%s" % (len(turned), "  FAIL" if turned else "")))
     show(turned, "Linux calls %s where Windows calls %s")
     enough = total and same >= SAME_AT_LEAST * total

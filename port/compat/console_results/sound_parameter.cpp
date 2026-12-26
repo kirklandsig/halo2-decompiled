@@ -1,6 +1,5 @@
-// port/compat/console_results/sound_parameter.cpp: a sound effect's parameter in fixed point
-// (src/sound_dsp_fixed_point.cpp). The function works on the float unit in assembly: it has to give the console's
-// number and leave the unit's stack as it was.
+// Check the signed 24-bit fixed-point encoding of a sound effect parameter. The port replaces the
+// console's assembly multiplications with C++ and must leave the floating-point stack unchanged.
 
 #include "../../../src/sound_dsp_fixed_point.cpp"
 #include "check.h"
@@ -14,6 +13,7 @@ static unsigned int port_tags(void)
 	return state[4];
 }
 
+/* Call through a volatile pointer so the test also checks a subsequent floating-point return. */
 static real port_twice(real x) { return x + x; }
 static real (*volatile port_any)(real) = port_twice;
 

@@ -1,4 +1,4 @@
-"""Forms of the drawing in turns: their order, and what the turns say of each. compare_forms.py's tables."""
+"""Schedule turns for different drawing configurations and compare their frame costs for compare_forms.py."""
 import math
 
 from measure.scenes import in_scene
@@ -6,8 +6,7 @@ from measure.text_table import table
 
 
 def order_of(count, rounds):
-    """The forms' numbers turn by turn: each round every form once, every other round the other way round (0 1 2,
-    2 1 0, ...)."""
+    """Return each form's index once per round, reversing the order on alternate rounds (0 1 2, 2 1 0, ...)."""
     out = []
     for number in range(rounds):
         out += range(count) if number % 2 == 0 else reversed(range(count))
@@ -15,10 +14,11 @@ def order_of(count, rounds):
 
 
 def turn_of(form, number, a, b):
-    """A form's turn of round NUMBER, from two frames' ends (compare_forms.FrameEnd). The program's counts have 32 bits
-    and may come round."""
+    """Measure one turn between two FrameEnd readings. Work is CPU ms per frame and got is average processors used.
+    The 32-bit frame and draw counters can wrap."""
     frames, seconds = float(max(1, (b.frames - a.frames) & 0xffffffff)), b.second - a.second
-    return {"form": form, "round": number, "at": a.second, "work": 1000 * (b.work - a.work) / frames, "fps": frames / seconds,
+    return {"form": form, "round": number, "at": a.second,
+            "work": 1000 * (b.work - a.work) / frames, "fps": frames / seconds,
             "got": (b.work - a.work) / seconds, "draws": ((b.draws - a.draws) & 0xffffffff) / frames}
 
 
@@ -32,7 +32,7 @@ def in_window(turns, window):
 
 
 def mean_error(values):
-    """(mean, its standard error); None for what so few values do not give."""
+    """Return (mean, standard error). The mean needs one value and the error needs two. Otherwise each is None."""
     if not values:
         return None, None
     mean = sum(values) / len(values)
@@ -42,8 +42,8 @@ def mean_error(values):
 
 
 def summarise(names, turns, processors=None):
-    """A row for each form of NAMES: the means over its turns, the frames a second its work leaves room for on
-    PROCESSORS at most, and by what share its work is less than the first form's in the same round."""
+    """Return one row of averages per form. Compare each turn's work with form zero in the same round,
+    then average the fractional savings. With PROCESSORS, estimate the frame rate at full processor use."""
     first = {t["round"]: t["work"] for t in turns if t["form"] == 0}
     rows = []
     for number, name in enumerate(names):
@@ -51,7 +51,8 @@ def summarise(names, turns, processors=None):
         work, error = mean_error([t["work"] for t in mine])
         less, less_error = mean_error([1.0 - t["work"] / first[t["round"]] for t in mine if first.get(t["round"])]
                                       if number else [])
-        rows.append({"form": name, "turns": len(mine), "work": work, "error": error, "less": less, "less_error": less_error,
+        rows.append({"form": name, "turns": len(mine), "work": work, "error": error,
+                     "less": less, "less_error": less_error,
                      "fps": mean_error([t["fps"] for t in mine])[0], "got": mean_error([t["got"] for t in mine])[0],
                      "draws": mean_error([t["draws"] for t in mine])[0],
                      "most": 1000.0 * processors / work if processors and work else None})
@@ -66,5 +67,6 @@ COLUMNS = (("Work a frame, ms of processor time", "work", "%.1f", 1), ("Standard
 
 def turns_table(rows):
     return "\n".join(table(["Form", "Turns"] + [head for head, _, _, _ in COLUMNS], [
-        [r["form"], "%d" % r["turns"]] + ["-" if r[key] is None else form % (times * r[key]) for _, key, form, times in COLUMNS]
+        [r["form"], "%d" % r["turns"]] +
+        ["-" if r[key] is None else form % (times * r[key]) for _, key, form, times in COLUMNS]
         for r in rows]))

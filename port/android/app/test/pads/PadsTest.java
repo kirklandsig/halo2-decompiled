@@ -1,5 +1,5 @@
 // Check controller state across a pause and device changes.
-// Record the snapshots and motor requests that would cross the Android bridge.
+// The fake bridge records pad snapshots and supplies motor requests.
 package io.github.kirklandsig.halo2port;
 
 import android.hardware.input.InputManager;
@@ -29,9 +29,11 @@ public class PadsTest {
         for (int count : new int[]{0, 4, 2}) {
             manager.count = count;
             pads.listen();
+            // Touch keeps slot zero connected when there are no controllers.
             int connected = Math.max(1, count);
             for (int i = 0; i < 4; i++) {
                 assert (Bridge.states[i] != null) == (i < connected);
+                // Leave a button held in every connected slot for pause() to clear.
                 if (i < connected)
                     Bridge.states[i][0] = 1;
             }

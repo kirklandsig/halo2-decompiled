@@ -166,8 +166,8 @@ static void file_checks(void)
 	rmdir(path);
 }
 
-/* readers of the environment beside port_code_folder: the names they look
-   for are there from the start */
+/* While port_code_folder updates the environment, count any read that
+   loses CODE_TEST_FOLDER or finds CODE_TEST_NOWHERE. */
 static int readers_end;
 static void *reader(void *missed)
 {

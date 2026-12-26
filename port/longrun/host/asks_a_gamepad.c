@@ -1,5 +1,6 @@
-/* For the test of pads.py: opens the gamepad its last word names as the
-   runtime's Linux backend does, and says what it hears of it until its end. */
+/* Test pads.py by opening the device named by the last argument.
+   Report its A button, address and stick range, then print input events
+   until the device stops responding or a read fails. */
 #define _GNU_SOURCE
 #include <fcntl.h>
 #include <linux/input.h>

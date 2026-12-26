@@ -4,15 +4,17 @@
     python3 port/compat/plain_waits.py                       # every game file, a minute
     python3 port/compat/plain_waits.py --files src/FILE.cpp
 
-clang's optimiser reads such memory once, ahead of the loop, and the loop never ends; Microsoft's compiler reads it on
-every turn. compat/msvc.h declares the functions with a real wait PORT_WAITS, which keeps clang from optimising them.
+Microsoft's compiler reads the memory on every iteration. Clang can move the read before the loop,
+so the loop never sees an update. compat/msvc.h marks functions that need these waits with PORT_WAITS
+to keep clang from optimising them.
 
-A wait is looked for in clang's own intermediate code, before the optimiser has run: a cycle
-- without a call that may write memory, and without a volatile or an atomic access,
-- whose ways out depend on what it reads alone, and not on a value it changes,
-- that writes nothing it could read itself.
-LLVM's opt first puts local variables into registers and small functions into their callers. The exit status is 1 for a
-wait that neither msvc.h declares nor HARMLESS explains, and for a file that cannot be read."""
+Start with clang's unoptimised intermediate code. Use LLVM's opt to put local variables in registers
+and inline small functions. Then look for cycles where
+- no call can write memory and no access is volatile or atomic,
+- the exit conditions depend on reads and do not rely on values carried over from the previous iteration,
+- no store can change what those exit conditions read.
+
+Exit with status 1 if a file cannot be read or a wait has neither PORT_WAITS nor an entry in HARMLESS."""
 
 import argparse
 import concurrent.futures
@@ -25,7 +27,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 HARMLESS = {
-    "simulation_world_dispose": "an empty last view leaves the count as it is, so the console's loop would not end either",
+    "simulation_world_dispose":
+        "an empty last view leaves the count as it is, so the console's loop would not end either",
     "online_tasks_dispose_all": "it frees the tasks itself; with a count of tasks and none in use the console's loop "
                                 "would not end either",
 }
@@ -43,7 +46,7 @@ PASSES = "function(sroa,simplifycfg),cgscc(inline,function-attrs),function(sroa,
 
 
 def cycles(nodes, following):
-    """The sets of nodes that lie on a common cycle (Tarjan's strongly connected components)."""
+    """Return the strongly connected components that contain a cycle, using only nodes in the given set."""
     index, low, stack, waiting, found = {}, {}, [], set(), []
 
     def enter(node):
@@ -52,6 +55,7 @@ def cycles(nodes, following):
         waiting.add(node)
         return node, iter(following[node])
 
+    # work holds unfinished visits. stack holds nodes still waiting for a component.
     for root in nodes:
         work = [enter(root)] if root not in index else []
         while work:
@@ -104,20 +108,22 @@ class Code:
         m = CALL.search(text)
         return bool(m) and m.group(1) in self.readers
 
-    def may_write(self, text):
-        """whether the text does something after which plain memory has to be read again"""
+    def rules_out_wait(self, text):
+        """Check for volatile or atomic access or a call that may write memory.
+        Ordinary stores are checked separately against the reads that control the loop."""
         return bool(SPECIAL_ACCESS.search(text)) or \
             bool(CALL.search(text)) and not HARMLESS_CALL.search(text) and not self.called_reader(text)
 
     def waits(self):
-        """for each wait the texts that read what it waits for"""
-        return self.waits_in({block for block, code in self.blocks.items() if not any(map(self.may_write, code))})
+        """Return the instructions that control each wait, grouped by wait."""
+        return self.waits_in({block for block, code in self.blocks.items()
+                              if not any(map(self.rules_out_wait, code))})
 
     def waits_in(self, nodes):
         found = []
         for part in cycles(nodes, self.following):
-            # what a loop keeps from turn to turn enters at its head; a value put together elsewhere in it, such as an
-            # inner loop's count, starts anew
+            # A head has an incoming edge from outside the cycle. A phi there can carry a value
+            # between iterations. A phi inside the cycle may belong to an inner loop.
             heads = [block for block in part
                      if any(block in self.following[other] for other in self.blocks if other not in part)]
             reads = self.reads_of_exits(part, heads)
@@ -129,7 +135,8 @@ class Code:
         return found
 
     def reads_of_exits(self, part, heads):
-        """The reads that the ways out of a cycle depend on; none where they depend on a value it changes."""
+        """Trace exit conditions back to loads and calls that write no memory.
+        Return an empty list if the trace reaches a phi at a cycle head."""
         exits = [block for block in part if any(other not in part for other in self.following[block])]
         pending = [m.group(1) for m in (re.match(r"(?:br i1|switch i\d+) (%s)" % VALUE, self.blocks[block][-1])
                                         for block in exits) if m]
@@ -148,7 +155,9 @@ class Code:
         return reads
 
     def writes_what(self, part, reads):
-        """whether a cycle writes something that one of these reads could read"""
+        """Return True if a store might change a value read by an exit condition.
+        After ruling out exact matches, allow stores to local allocations and
+        stores to distinct globals when all the reads are from globals."""
         places = [re.search(r"ptr (.*?), align", text).group(1) if text.startswith("load") else "" for text in reads]
         all_global = all(map(GLOBAL_PLACE.match, places))
         for text in (text for block in part for text in self.blocks[block] if text.startswith("store")):
@@ -171,8 +180,9 @@ def attributes_of(text):
 def file_waits(probe, args, path):
     """(what went wrong or "", [(the function, the line)], the functions msvc.h keeps from the optimiser)"""
     command = [word for word in probe.command(args, path, ROOT / "build" / "port") if word != "-fsyntax-only"]
-    made = subprocess.run(command[:-1] + ["-O1", "-Xclang", "-disable-llvm-passes", "-gline-tables-only", "-S", "-emit-llvm",
-                                          command[-1], "-o", "-"], cwd=ROOT, capture_output=True, text=True, errors="replace")
+    made = subprocess.run(command[:-1] + ["-O1", "-Xclang", "-disable-llvm-passes", "-gline-tables-only",
+                                          "-S", "-emit-llvm", command[-1], "-o", "-"],
+                          cwd=ROOT, capture_output=True, text=True, errors="replace")
     if made.returncode:
         return "does not compile", [], set()
     kept = {name for name, attributes in attributes_of(made.stdout).items() if "optnone" in attributes}

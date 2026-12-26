@@ -49,7 +49,9 @@ static void who_rides_and_who_waits()
 		{
 			long others = ((1 << players) - 1) & ~k_riders;
 			campaign_begin(players);
-			check(script_player(0) == 1 && script_player(1) == 0, "a script's two players are the first two", setting, players);
+			/* The script list puts the second player first because it prepends each unit. */
+			check(script_player(0) == 1 && script_player(1) == 0,
+				"a script's two players are the first two", setting, players);
 			check(script_player(players) == -1 && (players < 4 || (script_player(2) == 3 && script_player(3) == 2)),
 				"the others come behind them, each once", setting, players);
 
@@ -80,7 +82,7 @@ static void who_rides_and_who_waits()
 	setting = 4;
 }
 
-/* The game then goes back to the last checkpoint. */
+/* Waiting players cannot keep the team alive when both riders fall. */
 static void both_riders_fall()
 {
 	campaign_begin(4);
@@ -91,7 +93,8 @@ static void both_riders_fall()
 	check(everybody_has_fallen(), "with both riders the team has fallen");
 }
 
-/* One rider got out where there was no room, and comes back beside the other's machine as it touches a wall. */
+/* A rider who finds no room on exit can return as soon as the vehicle is grounded.
+   The other players still wait for a teammate on foot. */
 static void a_rider_without_room()
 {
 	campaign_begin(4);
@@ -110,7 +113,7 @@ static void a_rider_without_room()
 	check(!players_without_unit(), "and the others some seconds later, with a teammate on foot");
 }
 
-/* No room beside a car whose riders all stay in it: that is no flight to wait for. */
+/* Without a script seating the riders, a failed placement beside the car retries on the next tick. */
 static void no_room_beside_a_car()
 {
 	campaign_begin(4);
@@ -127,7 +130,7 @@ static void no_room_beside_a_car()
 	check(!players_without_unit() && moved_to == (real)MACHINE, "and the next try comes at once");
 }
 
-/* The place before the flight had no room for one of them, whose retry is still to come. */
+/* The flight also delays a retry already pending at a script flag. */
 static void no_room_before_the_flight()
 {
 	campaign_begin(4);
@@ -139,14 +142,15 @@ static void no_room_before_the_flight()
 	check(!attempts && players_without_unit() == k_waiting_players, "a retry from before the flight waits as well");
 }
 
-/* One who fell just before the flight waits like the others. Coming back on foot, that one would end their wait too. */
+/* A fallen player must also wait. Respawning on foot would let the others return early. */
 static void somebody_fell_before_the_flight()
 {
 	campaign_begin(4);
 	falls(2);
 	both_seated();
 	wait_seconds(10);
-	check(!born && players_without_unit() == k_waiting_players, "a fallen third player does not come back beside the machines");
+	check(!born && players_without_unit() == k_waiting_players,
+		"a fallen third player does not come back beside the machines");
 	ride(0, false);
 	wait_seconds(4);
 	check(born == 1 << 2 && players_without_unit() == 1 << 2, "but does once a teammate is on foot, with the fourth");
@@ -159,7 +163,7 @@ static void somebody_fell_before_the_flight()
 	check(!born, "nor do two fallen beside the machine of the only one left", 4, 3);
 }
 
-/* A level that starts anew gives every player a unit, also one who waited. Nothing may be left of the wait. */
+/* An initial spawn clears the wait for a ride, so a later death follows the usual respawn rules. */
 static void a_new_start_ends_the_wait()
 {
 	campaign_begin(4);
@@ -179,7 +183,7 @@ void hud_prompt_set_visible(long user_index, bool is_visible)
 	prompts = is_visible ? prompts | 1 << user_index : prompts & ~(1 << user_index);
 }
 
-static void no_prompt_stays_on_the_screen()
+static void waiting_players_lose_their_prompts()
 {
 	campaign_begin(4);
 	prompts = k_all_players;
@@ -198,5 +202,5 @@ void campaign_test()
 	no_room_before_the_flight();
 	somebody_fell_before_the_flight();
 	a_new_start_ends_the_wait();
-	no_prompt_stays_on_the_screen();
+	waiting_players_lose_their_prompts();
 }

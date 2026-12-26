@@ -12,6 +12,7 @@ void bitstream_write_number(s_bitstream *, dword, long) {}
 void player_appearance_encode(s_bitstream *, const s_player_appearance *) {}
 void bitstream_write_buffer(s_bitstream *, const void *data, long bits)
 {
+	/* Both names occupy 256 bits. The player's name follows the session name and replaces it here. */
 	if (bits == 256)
 		memcpy(sent, data, sizeof(sent));
 }
@@ -23,6 +24,7 @@ static void port_test(void)
 	char const expected[32] = "abcd";
 
 	description.player_count = 1;
+	/* Leave nonzero bytes after the UTF-16 terminator so a copy of the unused space is visible. */
 	memset(description.player_names[0], 0x55, sizeof(description.player_names[0]));
 	memcpy(description.player_names[0], L"abcd", 10);
 	session_description_encode(&stream, &description);

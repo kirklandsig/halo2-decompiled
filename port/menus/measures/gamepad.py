@@ -1,4 +1,4 @@
-"""Plays one gamepad by itself, each stick axis and each button alone, and reads what the level makes of it."""
+"""Measure how the game responds to one gamepad's sticks and buttons and record the player's profile."""
 import struct
 
 from measures.layout import (
@@ -19,17 +19,15 @@ VIEWS_LEAST = 12
 SWEEPS_MOST = 3             # times a sweep is made for them
 RUMBLE_AT = 0x19c                                       # s_input_globals::rumble, two words a gamepad
 VOICE_PORTS, VOICE_READY = 0x130, 0x140
-# the look control of the map's globals (player_control_read_gamepad): the stick's curve
-# (its places and where they are) and, across and up, how long a turn at full
-# stick is held until it is at its fastest, and how much faster it is then
+# The map's look settings (player_control_read_gamepad) hold the stick response curve's count and address.
+# The yaw and pitch ramps each give the time to reach full speed and the speed multiplier.
 MAP_LOOK, LOOK_CURVE, LOOK_HOLDS = 0xf4, 0x74, (0x4c, 0x54)
 FIRE = 7                                                # the action that fires the weapon
 AXIS_STEPS = (("left", 1, 0), ("left", 0, 1), ("right", 1, 0), ("right", 0, 1))
 
 
 def quickest_turns(probe):
-    """How much of its table's speed the view has at full stick, as a turn begins and at its fastest: [across, up], each
-    (at first, at most)."""
+    """Return the full-stick speed multipliers for yaw and pitch, each [initial, maximum], or None."""
     world = read_word(probe.mem, probe.at(MAP_GLOBALS))
     look = world and read_word(probe.mem, world + MAP_LOOK)
     raw = read_block(probe.mem, look, LOOK_HOLDS[1] + 8)
@@ -59,7 +57,7 @@ def aim_view(probe, look, pitch):
 
 
 def read_without_hands(probe, got, profile):
-    """What needs no hand on the gamepad."""
+    """Add the level contents, voice, subtitles, appearance and variant to GOT without moving the controls."""
     got["level"] = level_census(probe)
     voice, engine = probe.at(VOICE), probe.at(VOICE_ENGINE)
     raw = read_block(probe.mem, voice and voice + VOICE_PORTS, 0x14)
@@ -76,6 +74,8 @@ def read_without_hands(probe, got, profile):
     pool = read_word(probe.mem, probe.at(PLAYERS))
     data = read_word(probe.mem, pool + POOL_DATA) if pool else None
     unit = (probe.control() or (-1,))[0]
+
+    # Match the controlled unit to its player record. Fall back to the gamepad number if there is no match.
     mine = [i for i in range(PLAYERS_MOST) if data and unit != -1 and
             read_word(probe.mem, data + i * PLAYER_SIZE + PLAYER_UNIT) == unit & 0xffffffff]
     raw = read_block(probe.mem, data and data + (mine or [probe.pad])[0] * PLAYER_SIZE + PLAYER_LOOKS, LOOKS_SIZE)
@@ -89,13 +89,13 @@ def read_without_hands(probe, got, profile):
 
 
 def sweep_axis(probe, axis, drives, look, likely):
-    """Pushes one stick AXIS alone (its stick, x and y), which DRIVES one part of the player, for as long as it takes to
-    see how fast that goes; what came of it. LOOK is the look's stick and which way of it is up, LIKELY the turn's
-    speed."""
+    """Push AXIS (stick, x, y) alone and return the view speeds and movement inputs.
+    DRIVES names the expected action. LOOK gives the pitch stick and its up direction.
+    LIKELY is the expected yaw speed in degrees per second."""
     stick, x, y = axis
     sweeps = []
     for _ in range(SWEEPS_MOST):
-        # (the whole way up for the look, from below: its sweep is short)
+        # Start near the opposite pitch limit to give the look stick room to move, even when inverted.
         yield from aim_view(probe, look, -70.0 * look[1] if drives == "look" else 0.0)
         probe.pad_line("stick %s %d %d" % (stick, x, y))
         path, moves = [], [0.0, 0.0]
@@ -110,8 +110,7 @@ def sweep_axis(probe, axis, drives, look, likely):
         yield probe.seconds(3.0 if drives == "turn" else 1.5, sample)
         probe.pad_line("stick %s 0 0" % stick)
         sweeps.append((round(view_speed(path, 1, likely), 1), round(view_speed(path, 2, 0.0), 1)))
-        # (a busy machine may draw too few views for a speed: the sweep is made again, and if none has enough of them
-        # the middle one of all counts)
+        # Retry a turn or look with too few samples. If all tries fall short, take the median of each speed.
         if drives not in ("turn", "look") or len(path) >= VIEWS_LEAST:
             sweeps = sweeps[-1:]
             break
@@ -169,8 +168,8 @@ def fire_weapon(probe, button):
 
 
 def profile_measurement(probe):
-    """{probe NAME}: plays the gamepad by itself, each stick axis and each button alone, and keeps what the level made
-    of it beside the profile of its player; a generator of waits."""
+    """For {probe NAME}, yield waits while testing each stick axis, the buttons in TRIED and vibration.
+    Record the responses alongside the player's profile and the game's active preferences."""
     began, most = probe.now, probe.now + PROBE_MOST
     yield lambda: (probe.control() or (-1,))[0] != -1 or probe.now > most
     yield probe.ticks(45)

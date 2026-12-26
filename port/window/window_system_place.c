@@ -1,14 +1,11 @@
-/* port/window/window_system_place.c: the size and the place of the window on
-   Windows (window_system.h), its display and full screen.
+/* port/window/window_system_place.c: sizes and positions the Windows window.
+   Requested sizes describe the inside of the window in display pixels.
+   Under Wine, display readings can briefly fail and the window can come
+   out too small. We keep the requested size for a retry.
 
-   A size here is that of the window's inside, in the display's own pixels. The
-   system may cut one that the window asks for, or read no display at all for a
-   moment (both under Wine, while another program of the prefix starts), so a cut
-   size is asked for again. Full screen is the window without its frame over the
-   whole of the display it is on, whose mode stays as it is, and it is put over
-   that display again when the display changes. On the way back the window gets
-   its frame, size and place again, on a display that is still there. README.md,
-   "Full screen and the display's size". */
+   Full screen removes the frame and covers the current display without
+   changing its mode. On leaving full screen, restore the window's frame,
+   size and position on an available display. */
 
 #ifdef _WIN32
 
@@ -32,8 +29,8 @@
 #define PORT_SYSTEM_SHOWN_MAXIMISED 3u               /* in a placement */
 #define PORT_SYSTEM_NEAREST_MONITOR 2u               /* for monitor_of: where the window is on none */
 #define PORT_SYSTEM_WORK_AREA 0x30u                  /* for parameter: the main display less its task bar */
-#define PORT_SYSTEM_SETTLE_MS 250u                   /* a display's size held this long is the display's */
-#define PORT_SYSTEM_ASK_TRIES 3                      /* so often a size that the system cut is asked for again */
+#define PORT_SYSTEM_SETTLE_MS 250u                   /* wait for stable display bounds before refitting full screen */
+#define PORT_SYSTEM_ASK_TRIES 3                      /* maximum retries for one requested window size */
 
 /* the size that the window should have */
 static struct
@@ -100,11 +97,8 @@ static int port_system_named_display(struct port_system_monitor *monitor)
 		monitor->whole.bottom > monitor->whole.top;
 }
 
-/* the display the window is on, its place on the desktop; when the
-   system names none, the main display; when no call gives a
-   size at all (under Wine, for a moment while another program of the
-   prefix starts, every one of them can fail at once), the last reading
-   that gave one */
+/* Get the bounds of the window's display. Fall back to the main display,
+   then to the last valid reading. Return 0 if none is available. */
 static int port_system_display(struct port_system_rect *whole)
 {
 	struct port_system_monitor monitor;
@@ -147,12 +141,9 @@ static struct port_system_rect port_system_outer(unsigned width, unsigned height
 	return rect;
 }
 
-/* after a placing that should leave the window's inside at the asked
-   size: whether the system gave less (port_system_sizes.cut). That is asked
-   again later only when the display read no size just now, or has room
-   for the size, and only PORT_SYSTEM_ASK_TRIES times for one size. (The
-   system cuts a window to the whole desktop, never to the one display it
-   is on, so where the main display has the room nothing is cut) */
+/* Set cut to schedule a retry if the window is smaller than requested.
+   Skip the retry if the main display is known to be too small for the
+   window including its frame, or if we have exhausted the retries. */
 static void port_system_check_asked(void)
 {
 	struct port_system_rect inside, display, outer;
@@ -170,7 +161,7 @@ static void port_system_check_asked(void)
 	port_system_sizes.cut = port_system_sizes.tries < PORT_SYSTEM_ASK_TRIES;
 }
 
-/* a size the window asks for itself: kept as the size it should have */
+/* Remember the requested or player-chosen inside size and reset its retry count. */
 static void port_system_ask(unsigned width, unsigned height)
 {
 	port_system_sizes.width = width;
@@ -178,11 +169,9 @@ static void port_system_ask(unsigned width, unsigned height)
 	port_system_sizes.tries = 0;
 }
 
-/* the window's size message: one of the window's own placings is checked
-   after it (port_system_check_asked); one that is not, while the display
-   reads a size, is the player's (dragging the frame, maximising,
-   restoring), whose inside becomes the size to keep; one while the
-   display reads none is the system's cut, checked as the window's own */
+/* Our own resizes are checked by the caller after placement.
+   Treat other size changes as the player's choice while the main display
+   can be measured. Otherwise keep the previous size and check for a retry. */
 void port_system_size_came(uintptr_t kind)
 {
 	struct port_system_rect inside, display;
@@ -263,8 +252,8 @@ int port_system_make_window(void)
 	port_window_first_size(free_width > 0 ? (unsigned)free_width : 0, free_height > 0 ? (unsigned)free_height : 0,
 		&width, &height);
 	outer = port_system_outer(width, height);
-	/* at the area's top left when it does not fit, so the title bar can be reached; the
-	   system's own place when the work area is not known */
+	/* Centre each dimension that fits. Clamp the others to the left or top
+	   so the title bar stays in reach. Let Windows choose if the area is unknown. */
 	if (work.right > work.left && work.bottom > work.top)
 	{
 		x = work.left + ((work.right - work.left) - (outer.right - outer.left)) / 2;
@@ -280,8 +269,8 @@ int port_system_make_window(void)
 	port_system_sizes.asking = 0;
 	if (!port_system_window)
 		return 0;
-	/* a main display whose density is not the one the frame was worked out for (it was
-	   changed since the player logged on): the size again */
+	/* Recalculate the frame if the window opens at a different density
+	   from the one used before creation. */
 	if (port_system.window_density && port_system.first_density &&
 		port_system.window_density(port_system_window) != port_system.first_density())
 		port_system_resize_here(width, height);
@@ -308,15 +297,10 @@ void port_system_display_changed(void)
 	port_system_full.changed = 1;
 }
 
-/* full screen kept over its display (after each frame's events, while
-   full screen and not minimised): when the display's place and size
-   differ from the window's, the window is put over the display once the
-   display has read the same for PORT_SYSTEM_SETTLE_MS, or at once after
-   the system told of a change of the display's settings. Under Wine the
-   display's size is shared by the programs of one prefix and can read as
-   another program's for a moment (README.md); a moment is not followed, a
-   size that holds is, so a switch made in such a moment ends over the
-   display's own size all the same. */
+/* Refit full screen immediately after a display change message.
+   Otherwise wait for the display bounds to stay the same for
+   PORT_SYSTEM_SETTLE_MS. Wine can briefly report the display size of
+   another program in the same prefix. */
 static void port_system_keep_full(void)
 {
 	struct port_system_rect display, at;
@@ -415,10 +399,10 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 	return 1;
 }
 
-/* the window back at the place it had before full screen, which no display
-   shows any more (one unplugged meanwhile), or only a part of it where the
-   display it was on is gone: put in the middle of the nearest that is
-   there; and the place a maximised one's restore button gives */
+/* On leaving full screen, preserve the player's position if the original
+   display still has the same bounds. Otherwise bring an off-screen window
+   into the nearest work area. For a maximised window, check the position
+   it will have when restored too. */
 static void port_system_find_place(void)
 {
 	struct port_system_monitor monitor;

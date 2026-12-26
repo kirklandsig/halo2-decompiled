@@ -76,7 +76,8 @@ static int write_text(const char *text, int length)
 	return 1;
 }
 
-/* Cuts the line behind its format, puts the spaces back and gives the number's bits. */
+/* Terminate the format in place, restore its spaces and return the
+   hexadecimal value that follows it. */
 static unsigned long long read_number(char *format)
 {
 	unsigned long long bits = 0;
@@ -95,7 +96,8 @@ static unsigned long long read_number(char *format)
 static int is_wide(const char *format)
 {
 	for (; *format; format++)
-		if ((format[0] == 'I' && format[1] == '6' && format[2] == '4') || (format[0] == 'l' && format[1] == 'l'))
+		if ((format[0] == 'I' && format[1] == '6' && format[2] == '4') ||
+			(format[0] == 'l' && format[1] == 'l'))
 			return 1;
 	return 0;
 }
@@ -115,8 +117,8 @@ static int print_integer(char *text, const char *format, unsigned long long bits
 }
 
 #ifndef _WIN32
-/* Microsoft's sizes in C99's spelling: I64 is ll, I32 and I are none, %p is %X with 8 digits unless the format says
-   how many. */
+/* Translate the format for the host's snprintf. Replace I64 with ll
+   and drop I32 and I. Print pointers with %X and a default precision of 8. */
 static void host_format(const char *format, char *host)
 {
 	int precision = 0;

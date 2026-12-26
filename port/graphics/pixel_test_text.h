@@ -6,9 +6,8 @@
 
 #include "pixel_test.h"
 
-/* The glyph with the frame and the bar in one colour, its corner at x, 100, on whole pixels: drawn, and expected. Its
-   opaque texels have the colour; the transparent ones leave the frame, and so does every pixel's alpha byte, which is
-   not written */
+/* Draw the framed glyph at (left, 100) with vertex colour color. Its opaque texels should give the RGB of expected
+   after the material colour is applied. Transparent texels and all destination alpha bytes stay unchanged. */
 static void draw_glyph_on_the_grid(long left, DWORD color, DWORD expected)
 {
 	glyph((float)left, 100, 10, 12, 1, 1, color);
@@ -18,8 +17,8 @@ static void draw_glyph_on_the_grid(long left, DWORD color, DWORD expected)
 				expect_pixel(left + x, 100 + y, 0x00ffffffu, expected);
 }
 
-/* The text: corners on pixel corners, texture coordinates on texel centres, so every pixel is its texel, through the
-   linear filter as through the point filter */
+/* The glyph's corners lie on pixel and texel boundaries. Each pixel centre lands on a texel centre, so the linear
+   and point filters give the same colour. */
 static void test_text_filters(void)
 {
 	sampler_states(0, D3DTEXF_LINEAR);
@@ -45,8 +44,8 @@ static void test_text_filters(void)
 	TEST_CHECK("pixel", "the program is copied at the call: the caller's later change to "
 		"g_render_pixel_shader_definition's words does not reach the draw",
 		drawn_as_expected("text, the program's copy"));
-	/* the shaded glyph's four columns: white; alpha 10/15 and 5/15 of white over the clear; and alpha 0, which leaves
-	   it */
+	/* The four white columns have alpha 1, 10/15, 5/15 and 0. Check the two blended columns within one step,
+	   then keep their actual bytes in g_expected for the whole-frame comparison. */
 	glyph(180, 100, 4, 12, 13, 1, 0xffffffff);
 	for (long y = 0; y < 12; y++)
 		expect_pixel(180, 100 + y, 0x00ffffffu, 0xffffffff);
@@ -122,11 +121,10 @@ static DWORD sprite_texel(DWORD x, DWORD y)
 	return 0xff000000u | ((x * 80 + 10) << 16) | ((y * 70 + 5) << 8) | (x * 16 + y * 4);
 }
 
-/* A point sprite as the weather draws its points (view_projection_and_weather.cpp: point sprites on, a point's size
-   through the vertex program; weather_particles_set_shader's pixel program for points: stage 3 reads a flat texture,
-   and the colour is the vertex colour times that texel): the sprite's texture coordinates run across the square on
-   stage 3, 0, 0 at its top left, so a 4 x 4 texture point-filtered over a point 8 pixels square gives each texel 2 x 2
-   pixels. The vertex program is the test's own: v3's first part is the point's size */
+/* Draw a point sprite as in view_projection_and_weather.cpp. The test's vertex program takes the size from v3.x.
+   The pixel program from weather_particles_set_shader multiplies the vertex colour by the stage 3 texel.
+   Stage 3 starts at (0, 0) in the top left. With point filtering, each texel of the 4 x 4 texture covers
+   2 x 2 pixels of the 8 x 8 sprite. */
 static void test_point_sprite(void)
 {
 	static own_move const size_program[1] = { { 3, 6 } };
@@ -262,7 +260,8 @@ static void test_blend_modes(void)
 		solid(x, 100, x + 10, 110, color);
 		if (mode == 1)
 		{
-			/* the source's blue is 0xff, so the blue is the ground's; the other two are taken as they were drawn */
+			/* Check one pixel, allowing one step of rounding in red and green. Blue must match the ground
+			   exactly because the source blue is 0xff. Use this pixel as the expected colour of the square. */
 			port_backend_read_back_buffer(g_read, g_width * g_height * 4);
 			result = read_pixel((long)x + 2, 102);
 			long r = (long)((result >> 16) & 0xff), g = (long)((result >> 8) & 0xff);
@@ -319,9 +318,9 @@ static void test_cull_mode(void)
 		"anticlockwise; 0x900 the reverse; 0 keeps both", drawn_as_expected("cull"));
 }
 
-/* The pixel program's mappings: R0 = (1 - V0) times C0 (input mapping 1, unsigned inverted), then scaled by 2 (output
-   mapping 2) in a second stage, R0 times one; and the final combiner's mix: A (V0's alpha, 0 or 1) between its two
-   constants (render states PSFINALCOMBINERCONSTANT0 and 1) */
+/* Test input and output mappings, then the final combiner's choice of constants.
+   The first program computes R0 = (1 - V0) * C0 in stage 0 (input mapping 1).
+   Stage 1 doubles R0 (output mapping 2) and clamps each colour channel to 1. */
 static void test_program_mappings(void)
 {
 	memset(&g_program, 0, sizeof(g_program));
@@ -341,6 +340,8 @@ static void test_program_mappings(void)
 	/* V0 = 0x30c0e0: 1 - V0 = 0xcf, 0x3f, 0x1f; doubled 0xff (top), 0x7e, 0x3e */
 	solid(470, 100, 480, 110, 0xff30c0e0);
 	expect_rectangle(470, 100, 480, 110, 0x00ffffffu, 0xffff7e3e);
+
+	/* In the second program, V0's alpha selects final combiner constant 0 at alpha 1 and constant 1 at alpha 0. */
 	memset(&g_program, 0, sizeof(g_program));
 	g_program.PSCombinerCount = 0x11100;
 	g_program.PSFinalCombinerInputsABCD = (0x14u << 24) | (0x01u << 16) | (0x02u << 8);
@@ -356,11 +357,11 @@ static void test_program_mappings(void)
 		"combiner's mix between its two constants by an alpha of 0 or 1", drawn_as_expected("program"));
 }
 
-/* The general stages' constants set as states between draws of one program, as shader_submit_changed_pixel_constants
-   sends those that changed: 10 and the stage for the first constant, 18 and the stage for the second. R0 = C0 + C1 on
-   stage 0, times stage 0's alpha plus C0 on stage 1, each with a byte of its own; then the last stage's second
-   constant, which no stage here reads, and the state past the sixteen, which must not reach the word after them (stage
-   0's alpha would be 0). The program set again brings its own constants back */
+/* shader_submit_changed_pixel_constants sets C0 and C1 through render states 10 + stage and 18 + stage.
+   Stage 0 adds C0 (red) and C1 (green). Stage 1 multiplies that sum by stage 0's alpha and adds its own C0 (blue).
+   States 10, 18 and 11 should each change one channel. State 25 sets an unused constant. State 26 is past both
+   arrays and must leave PSAlphaOutputs[0] intact, or stage 0 loses its alpha. Reloading the program restores
+   its original constants. */
 static void test_stage_constants(void)
 {
 	static struct { DWORD state, value, color; } const steps[5] = {
@@ -420,8 +421,8 @@ static void draw_flat_frame(void)
 	present();
 }
 
-/* Text with partial alphas at places off the pixel grid, and one glyph on it: no copy of the frame, but what the
-   text's callers rely on, and a checksum that must be the same in every run */
+/* Draw text at fractional positions. Check an aligned glyph and two untouched rows, then compare the frame with
+   the locked back buffer. read_frame prints a checksum for frame_tests.py to compare across runs. */
 static void draw_text_off_the_grid(void)
 {
 	clear(0xff202020);
@@ -449,9 +450,8 @@ static void draw_text_off_the_grid(void)
 			untouched = false;
 	TEST_CHECK("pixel", "text among glyphs off the grid: a glyph on the grid keeps its exact colour", exact);
 	TEST_CHECK("pixel", "rows no glyph covers keep the clear", untouched);
-	/* what the backend holds against the memory, through a lock. With the check the memory has the software path's
-	   frame, which is the backend's to the last bit where its shaders blend themselves; a card's own blend may round a
-	   byte the other way */
+	/* With checking on, the lock reads the software frame. Allow one step per byte when the card blends.
+	   All other comparisons must match exactly. */
 	int most;
 	unsigned long apart = frame_apart(&most);
 	TEST_CHECK("pixel", "the back buffer's memory holds the frame the backend drew, through a lock (with the "

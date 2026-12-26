@@ -1,14 +1,8 @@
-/* port/runtime/input.c: the input device calls (XInitDevices,
-   XGetDeviceChanges, XInputOpen, XInputClose, XInputGetCapabilities,
-   XInputGetState, XInputSetState) over four gamepad slots that a host
-   input backend fills (port_gamepad_* below, declared in host_input.h).
-   The runtime's own backends start with XInitDevices: on Linux the one
-   that reads the kernel's event devices (gamepad_evdev.c), on Windows the
-   one that asks the system's gamepad library (gamepad_windows.c); with no
-   gamepad found the runtime reports none, which is how the game starts
-   with none plugged in. A run with no input device can replay a script
-   into the first port instead (gamepad_script.c,
-   HALO2_PORT_GAMEPAD_SCRIPT).
+/* port/runtime/input.c: the game's four gamepad ports. Host input code
+   plugs in gamepads, supplies their states and reads the requested motor
+   speeds through port_gamepad_* (host_input.h). The game sees these through
+   its usual device calls. XInitDevices starts the host's gamepad backend
+   or replays a script (gamepad_script.c, HALO2_PORT_GAMEPAD_SCRIPT).
 
    What the callers rely on (input_gamepads.cpp):
    - XGetDeviceChanges returns nonzero when gamepads came or went since the
@@ -89,13 +83,9 @@ static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
    away (a level's loading), as the console's game is then */
 #define PORT_INPUT_AWAY 1000000000ull
 
-/* a trigger that reads this or less, of 255, is let go. The game takes any
-   value above 0 for a pull until the trigger has been pulled well down once,
-   and forgets that at each map's start (input_read_gamepads, whose threshold
-   begins at 0): the console's gamepads rest at 0, and a PC's may rest a
-   little above it, worn or by its make, which held the trigger down from the
-   start and ended each film at once. The number is the port's choice, an
-   eighth of the way */
+/* Some PC triggers rest a little above zero. At each map's start the game
+   resets its thresholds to zero, so even a resting trigger can count as a
+   pull and skip a film. Treat readings up to this value out of 255 as zero. */
 #define PORT_INPUT_TRIGGER_REST 30
 
 struct port_gamepad
@@ -139,16 +129,15 @@ static void (PORT_HOST_CALL *port_gamepad_port_before_read[PORT_GAMEPAD_PORTS])(
    clears, so the numbers only grow; lock held */
 static unsigned long port_gamepad_changes[PORT_GAMEPAD_PORTS];
 static unsigned long port_gamepad_read_change[PORT_GAMEPAD_PORTS];
-/* a film is shown (port_gamepad_film), since when (milliseconds), how often
-   the presses that were over have been forgotten for one, and what the
-   last two reads of each of the game's ports gave it, the newest first; lock held */
-static int port_input_film;
-static uint64_t port_input_film_from;
-static unsigned port_input_forgets;
-static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2];
-/* which gamepad the game reads as its first, second, third and fourth: each
-   as its own port, until the first press ("who is player one", below); and
-   whether that has been. Lock held */
+/* Film playback and the states the game has read. Lock held. */
+static int port_input_film; /* a film is playing */
+static uint64_t port_input_film_from; /* last call to port_gamepad_film, in monotonic nanoseconds */
+static unsigned port_input_forgets; /* how often port_input_forget has cleared pending presses */
+static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2]; /* last two reads per seat, newest first */
+
+/* A seat is the game's port number. port_input_seats[seat] is the port
+   the backend supplies. The numbers match until the first Start or A
+   press chooses player one. port_input_seated fixes the order. Lock held. */
 static int port_input_seats[PORT_GAMEPAD_PORTS] = {0, 1, 2, 3};
 static int port_input_seated;
 
@@ -210,9 +199,9 @@ static int port_gamepad_take(unsigned ports)
 			break;
 		}
 	}
-	/* every port is taken, one of them by a keyboard that lends it: the
-	   keyboard goes beside the new gamepad, with what it holds. The game has
-	   the port open, so nothing is plugged in for it */
+	/* If no requested port is free, try the keyboard's port if the mask
+	   allows it. Keep the keyboard's state and pending presses alongside
+	   the new gamepad. The game already has this port open. */
 	if (result < 0 && port_gamepad_lent >= 0 && (ports & ~script_ports & (1u << port_gamepad_lent)))
 	{
 		result = port_gamepad_lent;
@@ -250,10 +239,10 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* whether an analog button's new value has it down, by the game's own rule
-   (input_read_gamepads, input_gamepads.cpp): it is up again 0x20 below its
-   highest and down 0x40 above its lowest, so a trigger that is pulled again
-   from half way counts as two pulls */
+/* Test the new pressure against the current threshold, then adjust the
+   threshold using the game's release and press margins (0x20 and 0x40).
+   This lets a player release a trigger partway and pull it again.
+   input_read_gamepads uses the previous pressure to count time held. */
 static int port_input_analog_down(struct port_input_button *button, BYTE value)
 {
 	int down = value > button->threshold;
@@ -267,9 +256,9 @@ static int port_input_analog_down(struct port_input_button *button, BYTE value)
 	return down;
 }
 
-/* one look at a source as it is: a button that is down and was not at the
-   look before is a press. Of the presses the game has not had it is owed
-   the first and one more, no longer a row; lock held */
+/* Sample one source. Each change from up to down queues a press.
+   Keep at most two per button, counting a press still down at the
+   game's last read. Lock held. */
 static void port_input_look(struct port_input_presses *presses, const struct port_input_gamepad *pad)
 {
 	int i;
@@ -287,18 +276,13 @@ static void port_input_look(struct port_input_presses *presses, const struct por
 	}
 }
 
-/* the looks the console's game would have had at a real gamepad up to NOW,
-   one a picture since the last read; the source has been as PAD says since
-   its last change. lock held.
-
-   At the console's pace there are none between two of the game's reads:
-   what a player does between them the game does not see, as there. A tap
-   shorter than a picture is seen when it is down at a read and lost when it
-   is not, and a button let go and pressed again between two reads stays
-   down. In a longer frame the console would have read once or more in the
-   middle, and these looks keep what it would have seen for the next reads
-   (port_input_taken) */
-static void port_input_console_looks(struct port_input_presses *presses, const struct port_input_gamepad *pad, uint64_t now)
+/* Sample a real gamepad at the console's frame intervals up to now.
+   A tap entirely between samples is lost. During a long frame we keep
+   presses that the console would have sampled for the game's next reads
+   (port_input_taken). The pad's state is constant over this interval.
+   Lock held. */
+static void port_input_console_looks(struct port_input_presses *presses,
+	const struct port_input_gamepad *pad, uint64_t now)
 {
 	if (!presses->read || now < presses->look + port_input_picture)
 		return;
@@ -306,12 +290,11 @@ static void port_input_console_looks(struct port_input_presses *presses, const s
 	port_input_look(presses, pad); /* (nothing changed: one look is as good as several) */
 }
 
-/* a source's new state in place of its last one, since WHEN; lock held. A
-   real gamepad is looked at as the console would have, before the change
-   comes in. Any other source (a script, a program's presses, keys that hold
-   a press until it is read) is looked at at every change, so each of its
-   presses counts */
-static void port_input_change(struct port_input_presses *presses, int device, uint64_t when, struct port_input_gamepad *pad,
+/* Replace the source's state. For a real gamepad, sample the old state
+   up to the time of the change (when, in monotonic nanoseconds).
+   For keys, scripts and other sources, sample every new state. Lock held. */
+static void port_input_change(struct port_input_presses *presses, int device, uint64_t when,
+	struct port_input_gamepad *pad,
 	WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
 {
 	int i;
@@ -330,20 +313,16 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 		port_input_look(presses, pad);
 }
 
-/* the game's read of a source: its state, with the presses the game has not
-   had yet; lock held.
+/* Return the source's state for this read, including any queued presses.
+   Give each queued press one read down. If the last read was down, give
+   the game a read up first so it can tell the presses apart. For an
+   analog button already released, use the highest pressure recorded.
 
-   With none waiting every button is read as it is: one that is held is down
-   at every read, however long the frames. A press that waits is given as
-   down once, at the highest value it had if it is over. Where the read
-   before gave the button as down too, the game would take the second press
-   for the first one still held, so this read gives it as up and the next one
-   as down: the player did let go between the two.
-
-   A game that was away saw nothing on the console either: what was pressed
-   and let go in that time is lost. A script's presses are a test's, whose
-   pictures can take seconds, so one of those is left */
-static struct port_input_gamepad port_input_taken(struct port_input_presses *presses, int device, const struct port_input_gamepad *pad)
+   After more than a second without a read, discard queued presses from
+   real gamepads. Keep one per button for other sources, as a scripted
+   test can take seconds per frame. Lock held. */
+static struct port_input_gamepad port_input_taken(struct port_input_presses *presses,
+	int device, const struct port_input_gamepad *pad)
 {
 	struct port_input_gamepad taken = *pad;
 	const uint64_t now = port_monotonic_ns();
@@ -896,15 +875,14 @@ static void port_input_take_seat(void)
 
 /* ---- the game's side ---- */
 
-/* the game asks for four gamepads and voice devices at startup
-   (input_open_devices); the slots are fixed, so nothing is set aside. The
-   event-device backend starts here, so gamepads already plugged in show as
-   insertions at the game's first XGetDeviceChanges after it finds them;
-   with HALO2_PORT_GAMEPAD_SCRIPT set, the scripted gamepad starts instead
-   (gamepad_script.c), in the first port. A Windows build has no event
-   devices: its backend asks the system's gamepad library
-   (gamepad_windows.c), and the script takes its place the same way. The
-   first call also registers the stop of every motor at exit (above). */
+/* input_open_devices asks for four gamepads and voice devices. The slots
+   are fixed, so the allocation requests need no work. The first call
+   registers the motor stop at exit.
+
+   A script chooses its own ports and takes the place of the host backend.
+   Otherwise start the Android, Windows, Linux or Mac backend. The Mac
+   supplies its own port_evdev_start (port/macos/host/gamepad_mac.c).
+   XGetDeviceChanges reports each gamepad as the backend finds it. */
 PORT_EXPORT(XInitDevices, "_XInitDevices@8");
 void WINAPI port_XInitDevices(DWORD count, XDEVICE_PREALLOC_TYPE *types)
 {

@@ -6,7 +6,7 @@
 #include "one_object.h"
 #include "damage_kinds.h"
 
-/* the damage a hit on a surface makes, as it is handed on */
+/* Capture the damage byte passed to breakable_surface_try_shatter. */
 static int port_given;
 
 void damage_event_initialize(s_damage_event *data, long)
@@ -28,7 +28,7 @@ static void port_test(void)
 	static s_unit_melee_hit hit;
 
 	port_make_object();
-	((s_unit_record *)port_object)->controlling_player = NONE; /* no player: nothing to end */
+	((s_unit_record *)port_object)->controlling_player = NONE; /* Skip the player's camouflage update. */
 	hit.object_index = NONE;
 	for (int kind = 0; kind < 256; kind++)
 	{

@@ -7,40 +7,36 @@
      burst FRAMES         numbered frames, all at once
      gap                  100 ms of numbered frames, 300 ms of nothing, 100 ms more
      passes FRAMES MS,... [SPREAD]
-                          numbered frames as the game's mixer brings them when
-                          its frames come slowly: once a pass, every frame due
-                          since the last pass on the real clock, at once (or
-                          spread over SPREAD ms, as the mixer takes a while to
-                          render a long pause); the pass lengths (ms) go round
-     six FRAMES           frames of six channels (HALO2_PORT_SOUND_CHANNELS=6),
-                          all at once: frame i holds i % 7000, -(i % 5000),
-                          3 * i % 4000, 12345, 5 * i % 3000 - 1500 and, every
-                          hundredth frame, 32000 and on the front left 20000
-     steps STEP...        a host that fails, step by step: "open" and "close"
-                          the output, "write:MS" numbered frames every 10 ms
-                          for that long (the numbers go on from step to step
-                          and from device to device), "behind" for the delay in
-                          frames, "sleep:MS", and on Linux
-                          "set:NAME=VALUE" a setting of the stand-in, read by
-                          the calls it gets after that, and "wall:SECONDS" the
-                          wall clock that much ahead (so a wait until a time
-                          read from it lasts as it does when the user sets the
-                          clock back that much in the middle), and "nap:MS"
-                          the steady clock an hour ahead MS from now, as when
-                          the machine sleeps in the middle of what comes
-                          next (Windows's counts the sleep). Each open and
-                          close is printed with how long it took (ms), each
-                          open and sleep with the channels the device has
+                          Repeat the list of pass lengths in milliseconds.
+                          Each pass writes all numbered frames due by the
+                          real clock, at once or spread over SPREAD ms.
+     six FRAMES           Write six channels at once (HALO2_PORT_SOUND_CHANNELS=6).
+                          Frame i holds i % 7000, -(i % 5000), 3 * i % 4000,
+                          12345 and 5 * i % 3000 - 1500 on both rear channels.
+                          At multiples of 100 the front left holds 20000
+                          and both rear channels hold 32000.
+     steps STEP...        Exercise a host that fails or recovers.
+       open, close        Open or close the output and print the time taken (ms).
+       write:MS           Write 480 numbered frames every 10 ms for MS ms.
+                          Numbering continues across steps and devices.
+       behind             Print the delay in frames.
+       sleep:MS           Wait MS ms. Both open and sleep print the channel count.
+     Linux also accepts:
+       set:NAME=VALUE     Change an environment setting for subsequent calls.
+       wall:SECONDS       Read the wall clock SECONDS ahead. A deadline based
+                          on that reading simulates a clock set back during a wait.
+       nap:MS             After MS ms, advance the steady clock by an hour to
+                          simulate a machine that sleeps during the next steps.
    A numbered frame i holds i's low 15 bits on the left, the rest on the right.
-   Before the mode, "pieces N" writes numbered frames N at a time, as the
-   mixer does while a sound's pitch or level swings (modulation.c), "silent"
-   writes zeros in place of every sample (the runs through a real host
-   library, so nothing can be heard even if it plays), "wait MS" waits that
-   long after the close before the program ends (so a thread a library left
-   behind runs while the program still does), and "limit SECONDS" ends the
-   program with status 5 after that long, from a thread that is running
-   before anything else starts: under Wine a program that ends while a thread
-   of its own is still starting can fault. */
+   Options before the mode:
+     pieces N       Write up to N numbered frames at a time, as the mixer
+                    does during modulation (modulation.c).
+     silent         Write zeros so tests of real host libraries are inaudible.
+     wait MS        Stay alive after close so a library thread can keep running.
+                    Applies to modes other than steps.
+     limit SECONDS  Exit with status 5 after this long. The timer thread
+                    starts before the test. Under Wine the program can fault
+                    if it exits while one of its threads is starting. */
 #define _POSIX_C_SOURCE 200809L
 #include "host_output.h"
 #include <pthread.h>
@@ -66,10 +62,9 @@ int __real___clock_gettime64(clockid_t which, struct timespec *now);
 #endif
 
 #ifdef _WIN32
-/* The Windows program is linked so that every sleep comes here. With
-   SOUND_TEST_TICK_US set, a sleep lasts to the end of a whole tick that
-   long, as on a PC whose timer nobody has made finer (15,625 us there; the
-   game's own start-up asks for 1 ms). */
+/* All Windows sleeps pass through this wrapper. A nonzero SOUND_TEST_TICK_US
+   rounds the requested duration up to a whole number of ticks. The test
+   uses 15,625 us to simulate a coarse timer. The game asks for 1 ms. */
 int __real_port_host_nanosleep(const struct timespec *wait, struct timespec *left);
 int __wrap_port_host_nanosleep(const struct timespec *wait, struct timespec *left);
 int __wrap_port_host_nanosleep(const struct timespec *wait, struct timespec *left)
@@ -130,9 +125,9 @@ static int start_limit(unsigned long seconds)
 }
 
 #ifdef __linux__
-/* The wall clock's lead in seconds ("wall"), and the times from which the
-   steady clock is an hour further ahead each ("nap"; only added to, so the
-   outputs' thread, which reads the clock meanwhile, never sees it go back). */
+/* "wall" sets the wall clock's lead in seconds. Each "nap" adds an hour
+   to the steady clock at the specified real time in microseconds.
+   Keep earlier naps so the output thread never sees the clock go back. */
 static long wall_ahead;
 enum { most_naps = 8, nap_s = 3600 };
 static uint64_t nap_at[most_naps];
@@ -152,15 +147,15 @@ int __wrap___clock_gettime64(clockid_t which, struct timespec *now)
 #endif
 
 /* One write as the mixer makes it, timed. */
-static void put(const int16_t *stereo, unsigned frames)
+static void put(const int16_t *samples, unsigned frames)
 {
     static const int16_t zeros[2 * block];
     if (stopped || !sound_output_active())
         return;
     if (silent)
-        stereo = zeros;
+        samples = zeros;
     uint64_t start = now_us();
-    sound_output_write(stereo, frames);
+    sound_output_write(samples, frames);
     unsigned long took = (unsigned long)(now_us() - start);
     if (took > longest_us)
         longest_us = took;
@@ -236,9 +231,8 @@ static int replay(const char *path, int paced)
     return 1;
 }
 
-/* Numbered frames spread over a time: each block when its share of the
-   time has passed (a block late goes at once, so a host whose short
-   sleeps last longer, as Wine's do, still ends on time). */
+/* Write the first block immediately. Schedule the rest at equal intervals
+   from the start so an oversleep does not delay every subsequent block. */
 static void spread_numbered(unsigned long first, unsigned long count, unsigned long spread_us)
 {
     uint64_t start = now_us();
@@ -290,9 +284,9 @@ static void passes(unsigned long total, const char *lengths, unsigned long sprea
 }
 
 #ifdef __linux__
-/* "set:NAME=VALUE" (or with nothing for the value). Every name is in the
-   environment before the first device, so a later change is
-   made in its place, while the outputs' thread may be reading another. */
+/* Parse NAME=VALUE, allowing an empty value. With only_name, add missing
+   names before opening the first device. Later steps change existing
+   settings while the output thread may be reading others. */
 static void set_name(const char *step, int only_name)
 {
     char name[64];

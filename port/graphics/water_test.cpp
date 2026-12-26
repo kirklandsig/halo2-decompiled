@@ -494,7 +494,9 @@ static void leveled_make(void)
 			leveled[way][k] = D3DDevice_CreateTexture2(SIDE, SIDE, 1, LEVELS, 0, (D3DFORMAT)(k ? 0x07 : 0x06), D3DRTYPE_TEXTURE);
 }
 
-/* a level gets the noise from a row and a column on, one of its own for each picture, level and step */
+/* Fill one mip level from the noise texture, starting at (from, from)
+   and wrapping at its edges. The offset depends on the picture, level
+   and step. Draw the texels for way 0 and copy them directly for way 1. */
 static void level_fill(int way, int k, int level, int step)
 {
 	int const side = SIDE >> level, from = 1 + 5 * k + 3 * level + 7 * step;

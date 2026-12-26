@@ -1,7 +1,7 @@
 package io.github.kirklandsig.halo2port;
 
-// Keys and axes can describe the same control. Releasing one source
-// must leave the other intact.
+// Combine a controller's keys and axes into the state the game reads.
+// Keep them separate until snapshot() so releasing one leaves the other intact.
 final class Pad {
     private int keys, hat;
     private final int[] axes = new int[6];
@@ -18,6 +18,8 @@ final class Pad {
         hat = (y < -.5f ? 1 : y > .5f ? 2 : 0) | (x < -.5f ? 4 : x > .5f ? 8 : 0);
     }
 
+    // Indices 0 to 3 are left X, left Y, right X and right Y.
+    // Use the larger of the device's dead zone and 8%, then reverse Y.
     void stick(int index, float value, float flat) {
         float magnitude = Math.abs(value);
         float zone = Math.max(.08f, flat);
@@ -32,8 +34,8 @@ final class Pad {
         axes[3] = lookAxis(-y);
     }
 
-    // input_gamepads.cpp removes 9000 counts on each axis. Touch has
-    // no hardware drift, so even a slow drag starts past that threshold.
+    // Offset touch input by the 9000 counts that input_gamepads.cpp
+    // removes from each stick axis. This preserves slow drags.
     private static int lookAxis(float value) {
         if (value == 0)
             return 0;

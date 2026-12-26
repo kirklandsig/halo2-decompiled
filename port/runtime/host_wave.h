@@ -1,25 +1,11 @@
-/* port/runtime/host_wave.h: the system's wave calls (the multimedia
-   library's waveIn and waveOut calls), loaded at run time once for the
-   whole program, for the port's host code on Windows: the sound device's
-   output (port/sound) and the voice headset's microphone and speaker
-   (port/online). Built only for Windows (host_windows.c); plain C, no
-   platform type, the C calling convention for the loader and the system's
-   standard calls for the wave calls themselves.
+/* port/runtime/host_wave.h: Windows audio input and output through the
+   multimedia library's waveIn and waveOut calls. The game's sound output,
+   the voice headset and the PC check share the loader in host_windows.c.
 
-   The library is loaded by its file name (NULL or "" for the system's,
-   winmm.dll), so a test can name a stand-in with the same calls; each
-   name is loaded once and kept until the program ends (a device's own
-   thread may still be in the library after its last close, so it is
-   never unloaded). Every call is looked up on its own: a stand-in with
-   only the output calls gives those, and the table says which set is
-   whole. The table is the loader's and never changes once given.
-
-   The forms below are what the two callers pass (their own files say
-   where each field comes from): a sound's form (the plain kind, 1), a
-   block of sound as the library takes it (32 bytes), the block's flags
-   and the default device. The output's pause and restart (the sound
-   output holds a new device still until its blocks are in) and its
-   playback position are outside the output's set. */
+   The loader uses the C calling convention. The wave calls use __stdcall.
+   Each library stays loaded until the program ends because a device
+   thread may still be running its code after the device closes.
+   The loader owns the table and never changes it once returned. */
 #ifndef PORT_HOST_WAVE_H
 #define PORT_HOST_WAVE_H
 
@@ -33,9 +19,10 @@ extern "C" {
 
 #define PORT_WAVE_CALL __stdcall
 
-/* a sound's form: its kind (1, plain samples), the channels, the rate, the
-   bytes a second, the bytes of one sample of every channel, the bits, and
-   the bytes of more description that follow (0) */
+/* Audio format. rate counts sample frames per second, step counts bytes
+   per frame across all channels, and bits counts bits per sample.
+   Plain samples use kind 1 and more 0. Six-channel output uses kind
+   0xfffe and follows the first 18 bytes with 22 more (output_windows.c). */
 struct port_wave_format
 {
 	unsigned short kind, channels;
@@ -91,18 +78,20 @@ struct port_wave_calls
 	unsigned int (PORT_WAVE_CALL *out_close)(void *device);
 	/* 1 when every call of the set was found */
 	int input, output;
-	/* Outside the output's set. A library without these still has a
-	   whole output. */
+	/* These three calls do not affect the output flag. The game's sound
+	   output also needs pause and restart to queue its first blocks.
+	   It uses the playback position when available. */
 	unsigned int (PORT_WAVE_CALL *out_pause)(void *device);
 	unsigned int (PORT_WAVE_CALL *out_restart)(void *device);
 	unsigned int (PORT_WAVE_CALL *out_position)(void *device, struct port_wave_position *position, unsigned int size);
 };
 
-/* The library's calls: the table, or NULL when the library cannot be
-   loaded (nothing is said: a caller with a fallback goes on to it). Any
-   thread may call it; the first call for a name loads the library, and a
-   name that failed is tried again at the next call. At most
-   PORT_WAVE_LIBRARIES names are kept; a call for one more gives NULL. */
+/* Return the table for this library name. NULL and "" select winmm.dll.
+   Tests can name a stand-in. Missing calls have NULL entries.
+   Any thread can call the loader. It keeps one table per name, up to
+   PORT_WAVE_LIBRARIES. It returns NULL without a message if the name is
+   too long, the table is full for a new name, or loading fails.
+   A failed load is retried on the next request. */
 #define PORT_WAVE_LIBRARIES 4
 const struct port_wave_calls *PORT_HOST_CALL port_host_wave_calls(const char *library);
 

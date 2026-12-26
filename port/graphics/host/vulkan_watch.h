@@ -95,8 +95,8 @@ struct object
 	int kind;
 	uint64_t handle;
 	unsigned long used;   /* the last submission that uses it */
-	/* its own number: a name (the handle) may be given to a newer object once
-	   this one is destroyed, and what still means this one is then found out */
+	/* A handle can be reused. The serial distinguishes the original object
+	   from a new one with the same handle. */
 	unsigned long serial, memory_serial, of_serial, view_serials[3];
 	int written;   /* an image: something was written to it, and no change of layout gave it up since */
 	uint32_t flags, kinds_allowed;
@@ -130,9 +130,9 @@ struct object
 	int depth_test;
 	struct slot slots[8];
 	uint64_t pool;
-	/* a set layout: its descriptors by type (the specification's 11); a
-	   set: those of its layout; a pool: the most it was made for and those
-	   its sets have now, the sets themselves counted at 11 */
+	/* Indices 0 to 10 count descriptors by type. Index 11 counts sets.
+	   held gives the counts for a layout, a set or all sets in a pool.
+	   held_most gives the pool's capacity. */
 	uint32_t held[12], held_most[12];
 	/* fences, command buffers */
 	unsigned long submission;
@@ -250,7 +250,7 @@ void check_driver_data(char const *call);
 /* ---- vulkan_watch_card.c ---- */
 
 extern struct made_card const made_cards[MALI + 1];
-extern port_vk_limits_start own_limits;   /* the device's, as it last said them */
+extern port_vk_limits_start own_limits;   /* last limits before the WATCH_LAYERS override */
 int card_named(char const *v);
 void kinds_set(void);
 VkFlags kind_flags(uint32_t k);

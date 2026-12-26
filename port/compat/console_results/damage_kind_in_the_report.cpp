@@ -13,7 +13,7 @@ static void port_test(void)
 	static s_damage_report report;
 
 	port_make_object();
-	((s_damage_object *)port_object)->type = 5; /* neither a unit nor a creature: nobody else is told */
+	((s_damage_object *)port_object)->type = 5; /* Skip the unit reaction and creature death callbacks. */
 	for (int kind = 0; kind < 256; kind++)
 	{
 		*(byte *)&data.attack_category = (byte)kind;

@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""port/compat/console_results_test.py: places where the game's source could give another result in the port than on the
-console, each compared with what the console's code gives.
+"""Run game functions on the host and compare their results with the console's.
 
     python3 port/compat/console_results_test.py                      every place
     python3 port/compat/console_results_test.py tree_cells 'dir*'    these alone
@@ -14,7 +13,8 @@ as port/link.py builds it by default, and with the flags of the player's build. 
     // @flags WORD ...    more words for the compiler
     // @only -O2: WHY     only this level
 
-Needs clang with a 32-bit host C library. Prints a line for each check; the exit status is 0 when every one passes."""
+With no arguments, also check the lifetime of the playlist name in the compiler's output.
+Needs clang and a 32-bit host C library. Exits with 0 if at least one test runs and all checks pass."""
 
 import concurrent.futures
 import fnmatch
@@ -33,8 +33,8 @@ def levels_of(compiler, source):
 
 
 def playlist_name_lives(compiler, folder):
-    """Whether the name of a playlist's row lives until the last virtual call, in which the widget copies it. Its place on
-    the stack can hold the right letters after its life, so the compiler's own mark for the end is looked at, not a result."""
+    """Check that the widget copies the hopper name before its 32-byte buffer goes out of scope.
+    The bytes can survive on the stack, so check LLVM's lifetime marker directly."""
     command = compiler.command("src/settings_and_options_screens.cpp", folder, plain_floats=True)
     code = game_tests.run(command + ["-O2", "-S", "-emit-llvm", "-o", "-"]).stdout
     row = re.search(r"^define [^\n]*bind_item_row@c_playlist_saved_game_file_list.*?^}", code, re.M | re.S)

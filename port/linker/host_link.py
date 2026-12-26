@@ -1,5 +1,5 @@
-"""The three links of the Linux program: the plain one, of the objects alone; the one with the PC's libraries, which tells what
-is still missing; and the one that runs, with stand-ins for that."""
+"""Link three Linux images. image.elf shows what the objects define. image-host.elf adds the host libraries
+to find unresolved names. image-run.elf adds stand-ins so the program can run."""
 
 import collections
 import os
@@ -30,9 +30,8 @@ def host_unresolved(log):
 
 
 def own_library_flags():
-    """The driver's words that link the PC's C++ library and the compiler's support library into the program, so that it does
-    not ask a player's system for them. Where the PC has no static C++ library, only a program that names something in the
-    shared one asks for it."""
+    """Request static copies of the compiler support and C++ libraries when available.
+    If the static C++ library is absent, use --as-needed so only programs that use the shared library require it."""
     return (["-static-libgcc"] if host_file("libgcc_eh.a") else []) + \
         (["-static-libstdc++"] if host_file("libstdc++.a") else ["-Wl,--as-needed"])
 
@@ -55,9 +54,9 @@ def debug_bytes(image):
 
 
 def split_debug(image):
-    """Moves a program's debug information, more than a quarter of it, to a file beside it (image-run.elf.debug), which the
-    program names, so a debugger finds it by itself. What is loaded and the symbols' names stay. Returns the summary's words;
-    a program without such information, or one objcopy cannot split, stays as it was linked."""
+    """Move debug sections to a neighbouring .debug file and add a link so the debugger can find it.
+    Keep the loadable contents and symbol names. Replace the image only if both objcopy commands succeed.
+    Return a line for the summary."""
     aside = image.with_name(image.name + DEBUG_FILE_SUFFIX)
     slim = image.with_name(image.name + ".slim")
     for old in (aside, slim):
@@ -86,8 +85,9 @@ def split_debug(image):
 
 
 def write_object_list(link):
-    """objects.rsp, the linkers' own list: every object as an object, never in an archive, from which GNU ld takes a member
-    only for a name still undefined, and never for a weak reference."""
+    """Write every object path to objects.rsp and return the linker's @file argument.
+    Listing objects individually includes even those that only satisfy weak references.
+    GNU ld would leave those members in an archive."""
     path = link.out / "objects.rsp"
     path.write_text("\n".join(from_root(o) for o in link.paths) + "\n")
     return "@" + from_root(path)
@@ -116,9 +116,9 @@ def link_plain(link):
 
 
 def host_link_command(link, image, more=()):
-    """The compiler driver's link with the PC's start-up code and 32-bit libraries, at a fixed address (Microsoft's code is
-    built for one), every missing name a warning. The start of a thread is wrapped, and exported for the PC's libraries, where
-    an object of the link has the beginning for it (port/link/thread_start.c)."""
+    """Build the command to link image at a fixed address with the host's 32-bit libraries and start-up code.
+    Insert more before the object list and report unresolved names as warnings.
+    Wrap pthread_create if the objects define its wrapper. Export pthread_create if they define it directly."""
     driver = ["g++", "-m32"] if link.args.compiler == "gcc" else \
         ["clang++", "--target=i686-linux-gnu"] + (["-fuse-ld=bfd"] if link.microsoft else [])
     return driver + ["-no-pie", "-pthread", "-o", from_root(image)] + list(more) + [
@@ -166,8 +166,8 @@ def thread_words(link, image):
 
 
 def check_groups(link):
-    """host-check.tsv: the groups held to the link with the PC's libraries. A name grouped as theirs should be gone, any other
-    still missing."""
+    """Write disagreements between undefined.tsv and the host link to host-check.tsv.
+    The host link should resolve the runtime and compiler-helper groups and leave the other groups unresolved."""
     if link.host_missing is None:
         return
     groups, theirs, rows = dict((r.mangled, r.group) for r in link.rows), ("runtime", "compiler-helper"), []
@@ -204,8 +204,8 @@ def program_refused(link):
 
 
 def missing_functions(link):
-    """({a name the program lacks: whether it is a function}, the functions as standins_text takes them). A name says so
-    itself, but for a plain C one: that is a function where an object calls it."""
+    """Return a map from missing names to function flags and a list of function records for standins_text.
+    Use the symbol spelling or signature where possible. For plain C names, look for direct calls in the objects."""
     kinds, unsure = {}, []
     for name in sorted(link.host_missing):
         plain = link.plain.get(name, name)
@@ -226,8 +226,8 @@ def missing_functions(link):
 
 
 def link_program(link):
-    """image-run.elf, the program: the link with the PC's libraries and a stand-in for everything it still lacks. Not made
-    where a step refuses it, and then none an earlier link left stays."""
+    """Link image-run.elf with the host libraries and stand-ins for missing functions and eligible globals.
+    If a step refuses the build, remove any previous executable and its debug file."""
     image = link.program_file = link.out / "image-run.elf"
     refused = program_refused(link)
     if refused:

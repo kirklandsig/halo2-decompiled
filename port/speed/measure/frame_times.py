@@ -1,20 +1,21 @@
-"""The frames of a run by the device's own times (HALO2_PORT_GRAPHICS_TIMES), or counted in its program's memory: how
-many came a second, how many late, and what they waited for. small_pc.py's tables."""
+"""Build small_pc.py's frame rate tables from the graphics device's timings or the frame counter in memory.
+With timings, also show late frames and where each frame spends its time."""
 import os
 
 from measure.scenes import Window, in_scene
 from measure.text_table import table
 
 LATE_MS = 41.7                  # half way between two blanks (33.3 ms) and three (50 ms)
-WAITS = ("pace",)               # the times' parts that are a wait for the blank and no work
-PARTS_SHOWN, PART_LEAST = 4, 0.05       # the parts of a frame in the table, and the milliseconds a part needs to be there
+WAITS = ("pace",)               # Exclude the wait for the presentation interval from frame work.
+PARTS_SHOWN, PART_LEAST = 4, 0.05       # Maximum parts to show and minimum mean time in ms.
 TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
 
 
 # ---- the run's files
 
 def read_times(path):
-    """(the parts' names, the frames as {"ms", each part, "draws"}) of a times file; a last line cut short is left out."""
+    """Return (part names, frame rows). Each row gives total and part times in ms, draws and, if present, CPU ms.
+    Skip an unfinished last line."""
     with open(path) as f:
         head, *lines = f.read().split("\n")
     names = head.split("\t")
@@ -39,15 +40,16 @@ def read_looks(path):
 
 
 def set_times(rows, looks):
-    """Gives every frame its second of the run ("at", its end). The frames follow each other without a gap, so one look
-    at how many there were at a known second sets them all; the look that sets them earliest is the one the file's
-    writing held up least."""
+    """Set each row's "at" to the frame's end in seconds from the start of the run.
+    Each frame count gives an estimate of when the first frame began. Use the earliest estimate
+    to minimise the delay from writing the timings. Without a usable count, start at zero."""
     total, ends = 0.0, []
     for r in rows:
         total += r["ms"] / 1000.0
         ends.append(total)
-    start = min([look["seconds"] - ends[int(look["frames"]) - 1] for look in looks if 1 <= look["frames"] <= len(rows)] or
-                [0.0])
+
+    start = min([look["seconds"] - ends[int(look["frames"]) - 1]
+                 for look in looks if 1 <= look["frames"] <= len(rows)] or [0.0])
     for r, end in zip(rows, ends):
         r["at"] = start + end
 
@@ -61,7 +63,7 @@ def of_window(rows, window):
 
 
 def every_seconds(first, last, seconds):
-    """A window for every so many SECONDS from FIRST to LAST."""
+    """Return full windows of SECONDS seconds, starting at the multiple that contains FIRST in its window."""
     out, a = [], seconds * int(first / seconds)
     while a < last:
         out.append(Window("%.0f s" % a, a, a + seconds, None))
@@ -70,8 +72,8 @@ def every_seconds(first, last, seconds):
 
 
 def quiet_frames(rows, looks, most):
-    """The frames that ended between two looks in which other programs had at most MOST of the run's processors: those
-    tell what a PC of its own does."""
+    """Keep frames ending in intervals where other programs use at most MOST processors on average.
+    Each pair of consecutive readings defines one interval."""
     out, i = [], 0
     for a, b in zip(looks, looks[1:]):
         seconds = b["seconds"] - a["seconds"]
@@ -86,9 +88,8 @@ def quiet_frames(rows, looks, most):
 # ---- what they come to
 
 def processors_in(looks, a, b):
-    """What the run got between two of its seconds: the processors, those that other programs had of the same ones, the
-    milliseconds of all threads and of the main one a frame, the frames a second, the load. None with fewer than two
-    looks there."""
+    """Use the first and last readings in [a, b] seconds to calculate processor use, CPU ms per frame and frame rate.
+    Average the load over all readings in the interval. Return None for fewer than two readings."""
     inside = [look for look in looks if a <= look["seconds"] <= b]
     if len(inside) < 2:
         return None
@@ -107,7 +108,8 @@ def below(values, part):
 
 
 def summary(name, parts, rows, looks):
-    """What some of the run's frames come to; None without a frame."""
+    """Summarise the selected frames, or return None if there are none.
+    Frame work excludes pacing. Processor use covers the interval from the first selected frame to the last."""
     if not rows:
         return None
     count = float(len(rows))
@@ -167,8 +169,8 @@ def settings_line(folder, looks):
 
 
 def frame_table(folder, windows=(), by=None, most=None):
-    """The table of a run in FOLDER: a line for each of WINDOWS (scenes.Window) and for every BY seconds, or one for the
-    whole run. MOST: only the frames of the seconds in which others had at most so many of its processors."""
+    """Return a table for the named windows and each BY-second interval, or for the whole run if neither is given.
+    With frame timings, MOST limits other programs' processor use. Without timings, only time windows apply."""
     looks, windows = read_looks(os.path.join(folder, LOOKS)), list(windows)
     if not os.path.exists(os.path.join(folder, TIMES)):
         if looks and looks[-1]["frames"] > 0:
@@ -182,5 +184,6 @@ def frame_table(folder, windows=(), by=None, most=None):
         lines = ["Only the %d of %d frames in whose second other programs had at most %g of these processors." % (
             len(rows), whole, most), ""]
     cuts = every_seconds(rows[0]["at"], rows[-1]["at"], by) if by and rows else []
-    found = [summary(w.name, parts, of_window(rows, w), looks) for w in cuts + windows] or [summary("all", parts, rows, looks)]
+    found = [summary(w.name, parts, of_window(rows, w), looks)
+             for w in cuts + windows] or [summary("all", parts, rows, looks)]
     return "\n".join(lines + settings_line(folder, looks) + times_table([r for r in found if r])) + "\n"

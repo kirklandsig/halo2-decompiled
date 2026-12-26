@@ -19,8 +19,8 @@
 #include "../runtime/host_memory.h"
 
 #ifdef _WIN32
-/* what the system says of the program's memory: kernel32's own call (the
-   older one of nearly this name is the runtime's there, for the game) */
+/* Ask kernel32 for the host's memory figures. The runtime supplies
+   GlobalMemoryStatus to the game (port/runtime/memory.c). */
 struct port_system_memory
 {
 	uint32_t length, load;
@@ -47,14 +47,12 @@ struct port_video_block
 static struct port_video_block port_video_blocks[PORT_VIDEO_BLOCKS];
 static int port_video_block_count;
 
-/* The window's two views are one block of the host's memory, which the
-   runtime's host layer maps at both addresses (port_host_map_twin,
-   port/runtime/host_memory.h: an in-memory file mapped twice on Linux, a
-   section with two views on Windows, where the block starts 0x5000 bytes
-   lower so both views sit on 64 KB boundaries; the addresses the device
-   hands out are the same on both). 0 when both views are in place, else
-   what the call gave: PORT_HOST_TWIN_TAKEN when something already sits
-   at one of the addresses, -1 for any other failure. */
+/* port_host_map_twin maps one block at both addresses. On Windows the
+   mapping starts 0x5000 bytes earlier to align both views to 64 KB.
+   The device still hands out the same addresses on every host.
+
+   port_video_map_views returns 0 on success, PORT_HOST_TWIN_TAKEN if
+   either address range is occupied, and -1 on other failures. */
 #define PORT_VIDEO_FIRST ((void *)(uintptr_t)(PORT_VIDEO_CACHED | PORT_VIDEO_PHYSICAL_START))
 #define PORT_VIDEO_SECOND ((void *)(uintptr_t)(PORT_VIDEO_WRITE_COMBINED | PORT_VIDEO_PHYSICAL_START))
 
@@ -78,13 +76,10 @@ static void port_video_map_first_alone(void)
 		port_video_cached = PORT_VIDEO_FIRST;
 }
 
-/* mapped when the program starts, after the runtime's start-up function
-   (priority 101) has every fixed place, and before the game's constructors
-   and its large VirtualAllocs can take the addresses. On both hosts
-   something else may sit in a place as a program starts (the C library on
-   Linux; a library or another program's part on Windows): the runtime then
-   has started the program again before this runs (port/runtime/memory.c,
-   places_windows.c), and says so when no start helped */
+/* Map the views after the runtime tries to reserve the fixed addresses
+   (priority 101) and before the game's constructors can allocate there.
+   The runtime handles occupied addresses, including restarts where
+   possible (port/runtime/memory.c, places_windows.c). */
 __attribute__((constructor(102))) static void port_video_map(void)
 {
 	if (port_video_map_views() != 0)
@@ -96,6 +91,9 @@ int port_video_has_write_combined_view(void)
 	return port_video_write_combined != NULL;
 }
 
+/* Return a zero-filled block in the cached view, or NULL on failure.
+   Round the size up to whole pages. Align the offset from the start
+   of the window to at least one page. */
 void *port_video_alloc(size_t size, size_t alignment)
 {
 	DWORD at = 0, length;
@@ -137,7 +135,8 @@ void *port_video_alloc(size_t size, size_t alignment)
 	}
 	pthread_mutex_unlock(&port_video_lock);
 	if (!result)
-		port_graphics_note("graphics: the video memory window is full or could not be mapped: pictures will be missing. End other "
+		port_graphics_note(
+			"graphics: the video memory window is full or could not be mapped: pictures will be missing. End other "
 			"programs and start the game again");
 	return result;
 }
@@ -161,6 +160,8 @@ void port_video_free(void *block)
 	pthread_mutex_unlock(&port_video_lock);
 }
 
+/* Check the physical range against the mapped window. The range may
+   include free space between allocated blocks. */
 int port_video_contains(DWORD physical, size_t bytes)
 {
 	return port_video_cached && physical >= PORT_VIDEO_PHYSICAL_START && physical < PORT_VIDEO_PHYSICAL_END &&
@@ -213,9 +214,9 @@ __attribute__((constructor(102))) static void port_addresses_count(void)
 }
 #endif
 
-/* Whether the program has so many megabytes of addresses left, as the system
-   counts them; 1 where nothing can be told. (Taking them to see would leave a
-   driver without, for a moment, just where there are few.) Any thread may ask */
+/* Return 1 if the process has at least MEGABYTES of free address space
+   in total, or if the estimate is unavailable. Any thread may ask.
+   Reserving space to test it could briefly deprive the driver of it. */
 int port_addresses_left(unsigned megabytes)
 {
 #ifdef _WIN32

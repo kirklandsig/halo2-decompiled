@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the answer writer with a small table in place of the game.
-Each call either returns, exits the child or stops it with a signal."""
+A direct exit leaves no record. The child records SIGSEGV and the parent
+records SIGTERM."""
 
 import signal
 import struct
@@ -52,6 +53,8 @@ def main():
             return subprocess.run([*start, program, out, str(first), str(step), str(trials)], timeout=20).returncode
 
         assert run(output, 0, 1, 2) == 0
+        # These calls change no trial memory, so each record is just the seven-word header.
+        # Check the row, trial, status and first result word.
         rows = [record[:4] for record in struct.iter_unpack("<7I", output.read_bytes())]
         assert rows == [(0, 0, 0, 42), (0, 1, 0, 42),
                         (2, 0, signal.SIGTERM, 0), (2, 1, signal.SIGTERM, 0),

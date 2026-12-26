@@ -1,6 +1,6 @@
-/* Leave the two fixed graphics views and the game's physical addresses
-   free until the runtime takes them. Prefer the upper half for everything
-   that can use it. The game's signed block limit needs the lower half. */
+/* Find space below 4 GB for the app's game image, heap and stacks.
+   Skip the game's fixed physical and graphics addresses. Prefer addresses
+   above 2 GB so the game can allocate virtual memory below 2 GB. */
 #ifndef PORT_APP_SPACE_H
 #define PORT_APP_SPACE_H
 #include <stdint.h>
@@ -21,8 +21,8 @@
 #define PORT_GAME_PLACE 0x80060000ul
 #define PORT_GAME_PLACE_END 0x84000000ul
 
-/* Both the standalone program and the app round low stacks to the
-   same boundary and leave one step below or between stacks as a guard. */
+/* Round the usable stack size up to a whole step. Use the default for
+   requests outside the limits. Callers allow a separate guard step. */
 static inline size_t port_stack_size(size_t requested)
 {
 	if (requested < PORT_STACK_MIN || requested > PORT_STACK_MAX)
@@ -32,6 +32,8 @@ static inline size_t port_stack_size(size_t requested)
 
 typedef int port_reserve_at(uintptr_t, size_t);
 
+/* take returns nonzero when it reserves size bytes at the proposed address.
+   Return the first address it reserves, or zero if none fits. */
 static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 {
 	static const uintptr_t ranges[][2] = {
@@ -49,8 +51,8 @@ static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 	return 0;
 }
 
-/* What the Java runtime calls one of its larger ranges, in plain letters
-   only: such a name can also hold a path. */
+/* Copy the name after "[anon:dalvik-" from a /proc/self/maps line.
+   Accept only lowercase letters, spaces and hyphens to keep paths out of the log. */
 static inline int port_java_range(const char *line, char *name, size_t size)
 {
 	static const char owner[] = "[anon:dalvik-";

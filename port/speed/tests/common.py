@@ -28,7 +28,7 @@ def read(path):
 
 
 def scratch(name, *inside):
-    """An empty folder of the checks' own; all of them go at the end."""
+    """Return a fresh test folder with any requested subfolders. The test runner removes the scratch tree on exit."""
     if not SCRATCH:
         os.makedirs(folders.OUT, exist_ok=True)
         SCRATCH.append(tempfile.mkdtemp(prefix="test-", dir=folders.OUT))
@@ -49,15 +49,15 @@ def compiled(name, source, *options):
 
 def write_samples(folder, rows, main=MAIN):
     """samples.bin from ROWS of (milliseconds, thread, address), a sample for every 2 ms of processor time."""
-    head = struct.pack("<%dI" % run_files.HEADER_WORDS, run_files.MAGIC, 2000, len(rows), 0, 65536, main, 0, 0, *([0] * 8))
+    head = struct.pack("<%dI" % run_files.HEADER_WORDS, run_files.MAGIC, 2000, len(rows), 0, 65536,
+                       main, 0, 0, *([0] * 8))
     with open(os.path.join(folder, run_files.SAMPLES), "wb") as f:
         f.write(head + b"".join(run_files.SAMPLE.pack(*row, 0) for row in rows))
 
 
 def made_run(name, samples=(), maps="", threads=None, progress=(), report=None, log=None):
-    """The folder of a made-up run: SAMPLES as write_samples takes them; MAPS and THREADS the sampler's files as text;
-    PROGRESS (seconds, frames, draws, triangles) a row, or the whole file's text; REPORT and LOG what the harness and
-    the program wrote."""
+    """Create and return a test run folder. SAMPLES contains write_samples rows. MAPS, THREADS and LOG are text.
+    PROGRESS accepts file text or (seconds, frames, draws, triangles) rows. REPORT is written as JSON."""
     folder = scratch(name)
     write_samples(folder, samples)
     folders.write(os.path.join(folder, "samples.bin.maps"), maps)

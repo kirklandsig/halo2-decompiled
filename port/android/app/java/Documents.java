@@ -42,6 +42,7 @@ final class Documents implements GameFiles.Tree {
                 throw new IOException();
             while (cursor.moveToNext()) {
                 boolean directory = Document.MIME_TYPE_DIR.equals(cursor.getString(2));
+                // GameFiles rejects files of unknown size. A missing timestamp is allowed.
                 entries.add(new GameFiles.Entry(cursor.getString(0), cursor.getString(1), directory,
                         cursor.isNull(3) ? -1 : cursor.getLong(3), cursor.isNull(4) ? 0 : cursor.getLong(4)));
             }

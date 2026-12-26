@@ -23,6 +23,7 @@ def registers_text():
     return "".join(code), "".join(data)
 
 
+# System call 174 installs one signal handler. The placeholders are the signal number and action label.
 INSTALL_ONE = """	movl	$174, %%eax
 	movl	$%d, %%ebx
 	movl	$%s, %%ecx
@@ -38,11 +39,14 @@ def asm_string(s):
 
 
 def standins_text(functions, through=False, globals_=(), names=None, words=STACK_WORDS):
-    """stand-ins.s for the missing functions, [(mangled, demangled, group, bytes the callee pops or None, returns a float)],
-    and the missing globals, [(mangled, bytes)]. A stand-in ends the program; with through (--run-through) one whose argument
-    bytes are known reports its first call only and returns zero, popping its arguments as its convention does. names
-    ({mangled: link name}) gives the labels; the messages keep the real names. words: how many of the stack's words a fault's
-    report lists."""
+    """Generate stand-ins.s, including the fault handler and missing definitions.
+    functions contains (mangled name, demangled name, group, bytes to pop or None, floating-point result).
+    globals_ contains (mangled name, bytes).
+
+    A missing function reports the call and stops the program. With --run-through, a function with
+    a known pop count reports only its first call and returns zero on every call.
+    names maps mangled names to assembly labels. Messages keep the original names.
+    words sets the number of stack words in a fault report."""
     names = names or {}
     registers, register_data = registers_text()
     actions = [(number, "port_link_action") for number in FAULT_SIGNALS] + [(TIME_SIGNAL, "port_link_time_action")]
@@ -51,16 +55,17 @@ def standins_text(functions, through=False, globals_=(), names=None, words=STACK
                         ("REGS", registers), ("REGDATA", register_data), ("TIMESIG", TIME_SIGNAL),
                         ("INSTALL", "".join(INSTALL_ONE % action for action in actions))):
         text = text.replace("@%s@" % mark, str(value))
+
     body, data, flags = [], [], []
-    for k, (n, d, g, pop, fret) in enumerate(functions):
-        msg = "port link: missing %s: %s [%s]\n" % (g, d, n)
-        ln = names.get(n, n)
-        body.append('\t.globl\t"%s"\n\t.type\t"%s", @function\n"%s":\n' % (ln, ln, ln))
+    for k, (mangled, demangled, group, pop, float_result) in enumerate(functions):
+        msg = "port link: missing %s: %s [%s]\n" % (group, demangled, mangled)
+        label = names.get(mangled, mangled)
+        body.append('\t.globl\t"%s"\n\t.type\t"%s", @function\n"%s":\n' % (label, label, label))
         body.append("\tmovl\t$.Lport_link_m%d, %%ecx\n\tmovl\t$%d, %%edx\n" % (k, len(msg.encode())))
         if through and pop is not None:
             body.append("\tcmpb\t$0, .Lport_link_f%d\n\tjne\t1f\n\tmovb\t$1, .Lport_link_f%d\n"
                         "\tcall\tport_link_note\n1:\txorl\t%%eax, %%eax\n\txorl\t%%edx, %%edx\n%s"
-                        "\tret%s\n" % (k, k, "\tfldz\n" if fret else "", "\t$%d" % pop if pop else ""))
+                        "\tret%s\n" % (k, k, "\tfldz\n" if float_result else "", "\t$%d" % pop if pop else ""))
             flags.append(".Lport_link_f%d:\n\t.byte\t0\n" % k)
         else:
             body.append("\tjmp\tport_link_stop\n")
@@ -76,9 +81,9 @@ ARG8_TYPES = {"double", "long double", "__int64", "unsigned __int64", "long long
 
 
 def callee_pops(mangled, demangled, ms_names, cdecl_default):
-    """(the bytes a missing function's own return would pop off the stack, whether it returns a float), from its name; (None,
-    False) when the name does not tell: a structure by value, whose size it does not give, or a Linux name where not every
-    function is a C call (cdecl_default)."""
+    """Return (argument bytes the callee pops, whether the name indicates a floating-point result).
+    A pop count of None means the stand-in must stop. A Linux name gives no calling convention,
+    so assume zero bytes only when cdecl_default says all calls use cdecl."""
     m = C_DECORATED_RE.match(mangled) if ms_names else None
     if m:
         n = int(mangled.rsplit("@", 1)[1])
@@ -95,11 +100,13 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
     conv = (re.findall(r"\b__(\w+call)\b", head) or ["cdecl"])[-1]
     ret = re.sub(r"^\s*(?:(?:public|private|protected):\s*)?(?:(?:virtual|static)\s+)?", "", head)
     ret = re.split(r"\s+__\w+call\b", ret)[0].strip()
-    fret = ret in ("float", "double", "long double")
+    float_result = ret in ("float", "double", "long double")
     if re.match(r"(struct|union|class)\s", ret) and "*" not in ret and "&" not in ret:
         return None, False                  # a result by value: its size decides how it returns
     if conv == "cdecl":
-        return 0, fret
+        return 0, float_result
+
+    # Each pair gives the argument's size and whether it must stay on the stack under __fastcall.
     sizes = []
     for a in ([] if params.strip() in ("", "void") else split_top(params)):
         a = a.strip()
@@ -110,22 +117,22 @@ def callee_pops(mangled, demangled, ms_names, cdecl_default):
         elif re.sub(r"\bconst\b", "", a).strip() in ARG8_TYPES:
             sizes.append((8, True))
         else:
-            return None, fret               # a structure by value
-    # a member function's object: in ECX for __thiscall, the first argument for the others (on the stack for __stdcall, ECX
-    # for __fastcall)
+            return None, float_result       # the name gives no usable argument size
+
+    # __thiscall passes the object in ECX. Count it as the first argument for __stdcall and __fastcall.
     member = bool(re.match(r"\s*(public|private|protected):", head)) and \
         not re.search(r"\bstatic\b", head)
     if member and conv in ("stdcall", "fastcall"):
         sizes.insert(0, (4, False))
     if conv == "fastcall":
         regs, total = 0, 0
-        for size, not_reg in sizes:
-            if size == 4 and not not_reg and regs < 2:
+        for size, stack_only in sizes:
+            if size == 4 and not stack_only and regs < 2:
                 regs += 1
             else:
                 total += size
-        return total, fret
-    return sum(sz for sz, _ in sizes), fret
+        return total, float_result
+    return sum(sz for sz, _ in sizes), float_result
 
 
 def global_standins_text(globals_):

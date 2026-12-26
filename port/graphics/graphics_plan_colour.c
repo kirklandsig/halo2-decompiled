@@ -4,18 +4,15 @@
    program as machine code is in graphics_combiners.c and graphics_combiners_eight.c;
    what they do not cover runs here.
 
-   A stage's eight inputs are kept as the register each part reads (or the stage's
-   own constant, held in a slot of its own) and the input's mapping as three lane
-   steps; the colour half and the alpha half side by side, the colour in the first
-   three lanes of one vector and the alpha in the fourth, so a stage's products,
-   sums, choices, scales and clamps are one step for both; its writes as lane masks,
-   in the order the stage writes them.
+   A stage pairs its four colour inputs with its four alpha inputs (A to D).
+   Each pair fills one vector, with red, green and blue in the first three
+   lanes and alpha in the fourth. The plan records which register each lane
+   reads and how to map its value. Each stage's constants have their own slots.
+   A mask says which lanes of a register each result replaces.
 
-   A pixel goes through the same single-precision steps on the same values in the
-   same order as the plain way's (graphics_pixel_colour.c, "the interpreter"), so every
-   value it keeps is that one's, bit for bit. The input mappings, the one place the
-   steps are written another way (a lane step for each of the eight mappings), are
-   exact case by case:
+   The arithmetic follows the interpreter (graphics_pixel_colour.c) in the
+   same order and gives the same bits. The input mappings use equivalent
+   operations, shown below.
 
      mapping       interpreter          plan: kept, sign, times, plus
      0 unsigned    c                    c, -, 1, -0
@@ -59,7 +56,9 @@ static void port_plan_mapping(struct port_plan_stage *st, int k, int lane, unsig
 	st->bias[k][lane] = addends[mapping];
 }
 
-/* an input's reads in fewer steps, and the same reads part by part, for the spans */
+/* For one pixel, whole is 1 to read a register as it is, 2 to repeat its
+   alpha in all four lanes, 0 to assemble the parts separately. For spans,
+   record the source and mapping of each part. */
 static void port_plan_input_steps(struct port_plan_stage *st, int k)
 {
 	struct port_plan_input *in = &st->input[k];
@@ -111,9 +110,9 @@ static struct port_plan_outputs port_plan_outputs_of(DWORD word)
 	return out;
 }
 
-/* a general stage's writes in the stage's order (port_combiner_write_rgb, then
-   port_combiner_write's alpha): the last write of each lane of each register
-   decides, then one masked write for each register and result */
+/* Follow the interpreter's write order, colour before alpha. Keep only
+   the last result written to each lane, then group the surviving writes
+   by register and result. */
 static void port_plan_writes_of(struct port_plan_stage *st, DWORD rgb_out, struct port_plan_outputs color,
 	struct port_plan_outputs alpha)
 {
@@ -248,6 +247,8 @@ static inline __attribute__((always_inline)) port_vec port_plan_product(port_vec
 	return p;
 }
 
+/* Compute once per draw the mapped inputs that read only constants or
+   zero, and the products whose two inputs are both known. */
 static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r)
 {
 	int k;
@@ -275,7 +276,8 @@ static void port_plan_known_of(struct port_plan_stage *st, port_vec const *r)
 	}
 }
 
-/* port_vfinal_input's */
+/* Read a final combiner input from a register, V1 + R0, E times F or
+   zero. Clamp it to [0, 1] before applying any inversion. */
 static inline __attribute__((always_inline)) port_vec port_plan_final_read(port_vec const *r,
 	struct port_plan_final_input in, port_vec sum, port_vec ef)
 {
@@ -298,6 +300,10 @@ static int port_plan_final_constant(struct port_plan_final_input in)
 	return in.kind == PORT_PLAN_FINAL_ZERO || (in.kind == PORT_PLAN_FINAL_SLOT && port_plan_constant_slot(in.slot));
 }
 
+/* The inputs are E, F, A, B, C, D in that order. E and F read both
+   special results as zero. Only A through D can require V1 + R0 or
+   E times F. Precompute the constant inputs and, when possible,
+   A * B + (1 - A) * C. */
 static void port_plan_final_known_of(struct port_pixel_plan *plan, port_vec const *r)
 {
 	port_vec zero = port_vsplat(0.0f);
@@ -462,6 +468,8 @@ static inline __attribute__((always_inline)) port_vec port_plan_final_input(stru
 	return plan->final_known[k] ? plan->final_value[k] : port_plan_final_read(r, plan->final[k], sum, ef);
 }
 
+/* Run the stages on one pixel's registers in r. The final combiner
+   writes A * B + (1 - A) * C + D to RGB and G to alpha in out. */
 void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float out[4])
 {
 	port_vec zero = port_vsplat(0.0f), e, f, v1, r0, sum = zero, ef = zero, a, b, c, d, rgb;
@@ -510,32 +518,21 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
 
 /* ---- spans: PORT_SPAN pixels through the combiners together ----
 
-   port_plan_combine takes a pixel through the combiners with the four
-   parts of a register (red, green, blue, alpha) in the four lanes of a
-   vector, and decides each of the plan's choices (which slot and part an
-   input reads, a clamp, a sign, a write's lanes) again at every pixel. A
-   span turns that round: the four lanes are four pixels of a row, a
-   register is four vectors (its parts), and each choice is made once for
-   the span's pixels. Each pixel's value in each lane goes through exactly
-   the steps port_plan_stage_run and port_plan_combine give it, on the
-   same values, in the same order (a lane step of the plan is the same
-   step on the part's vector of pixels; a dot product's sum is the red
-   plus the green, plus the blue, as there), so every pixel's colour is
-   the plan's, bit for bit, which the check compares with the
-   interpreter's at every pixel.
+   For one pixel, a register is one vector of four parts (RGBA). For a
+   span, it is four vectors, each holding one part of four pixels. This
+   lets all four pixels share the decisions about inputs, mappings and
+   writes. The arithmetic stays in the same order for each pixel, down
+   to adding a dot product's red and green before its blue.
 
-   graphics_raster.c gives each pixel of a span to
-   port_pixel_plan_span_pixel right after the pixel's level of detail, in
-   the pixel's turn: its textures are read and its inputs kept (the
-   textures read the level of detail and the places the raster stage set
-   for that pixel). After the span's last pixel, or at the end of a row,
-   port_pixel_plan_span_shade runs the combiners on the span and gives
-   each pixel's colour back; the raster stage then finishes the pixels in
-   their order (the alpha test, the blend, the tests and writes after:
-   the span's pixels are different pixels of one triangle, so none of
-   these reads what another of them writes). A span of fewer pixels fills
-   its other lanes with its first pixel's inputs, worked out and never
-   kept. */
+   port_pixel_plan_span_pixel reads a pixel's textures and saves its
+   inputs. The rasteriser calls it directly or waits for
+   port_pixel_plan_span_lods to work out the span's levels first.
+
+   At four pixels or the end of a row, port_pixel_plan_span_shade runs
+   the combiners and returns the colours in pixel order. Unused lanes
+   repeat the first pixel and their results are ignored. In check mode
+   each pixel's colour is compared bit for bit with the interpreter's.
+   The rasteriser then finishes the pixels in order. */
 
 int port_pixel_plan_spans(struct port_pixel_plan const *plan)
 {
@@ -775,8 +772,8 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 	for (lane = lanes; lane < PORT_SPAN; lane++)
 		for (k = 0; k < PORT_SPAN_INPUTS; k++)
 			b->span_in[k][lane] = b->span_in[k][0];
-	/* port_pixel_plan_shade's registers: 0 (those the program reads
-	   before the inputs set them: the plan's span_zero), then the inputs */
+	/* Clear the registers the program reads that the inputs do not
+	   fill completely. This includes R0, whose alpha alone is set below. */
 	for (k = 0; k < 16; k++)
 		if (plan->span_zero & (1u << k))
 			for (part = 0; part < 4; part++)
@@ -788,8 +785,9 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 		port_span_turn(b->span_in[3 + k], s[PORT_REG_T0 + k]);
 	/* R0 starts with stage 0's alpha */
 	s[PORT_REG_R0][3] = s[PORT_REG_T0][3];
-	/* the draw's machine code, when it has one; under its check both, from
-	   the same registers, port_span_combine's parts kept */
+	/* The machine code leaves RGBA in span_work[12] through [15].
+	   In check mode run both versions from the same registers, compare
+	   their results and keep port_span_combine's. */
 	if (!plan->code)
 		port_span_combine(plan, s, parts);
 	else if (!plan->code_check)

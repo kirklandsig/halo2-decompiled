@@ -1,7 +1,7 @@
-// port/compat/console_results/warning_sound_in_a_fade.cpp: a warning icon of the HUD that starts to flash while it still
-// fades makes no sound (src/new_hud_warning_pulses.cpp). The byte is the count of ticks the fade has left, and the
-// console's build asks of it as of a bool, whether it is 0. A compiler that takes the lowest bit for the answer lets the
-// sound through at every second tick.
+// A HUD warning icon makes no sound if it starts flashing during a fade.
+// The game reads the remaining fade ticks as a bool. The console tests the
+// whole byte for zero. Testing only the lowest bit lets the sound play
+// whenever the remaining count is even.
 // @only -O2: without optimisation clang takes that bit.
 
 #include "../../../src/new_hud_warning_pulses.cpp"

@@ -1,34 +1,22 @@
-/* port/graphics/draw_test.cpp: tests of the first geometry: immediate
-   primitives (D3DDevice_Begin, the vertex data registers, D3DDevice_End)
-   drawn through the game's own built-in vertex program (g_vertex_shader_builtin_code's words,
-   which test.py copies out of the game's source into a header beside the
-   test's objects) with the window registers render_view_set_constants gives it.
-   port/graphics/test.py runs it as it runs frame_test.cpp: on the headless
-   device (the software rasteriser into the back buffer's memory), with the
-   Vulkan drawing backend on (its pipeline, the port's own SPIR-V, on an
-   image), and with the backend's check (both, compared at every presented
-   frame).
+/* port/graphics/draw_test.cpp: seven frames that test drawing through
+   immediate calls, the push buffer and vertex streams. Most draws use
+   the game's built-in vertex program and render_view_set_constants's
+   window registers. test.py copies the program from the game's source.
 
-   The test keeps its own copy of what the frames must hold where the
-   rules decide every pixel: rectangles whose corners are whole pixels of
-   the game's window (the edges then pass through pixel centres, so the
-   rule for a centre on an edge decides: left and top edges in, right and
-   bottom out), each kind of primitive, the colour write mask, the
-   viewport, the game's lock. Frame 4 is such a frame; test.py compares
-   the frame file with the copy. Frame 5 holds triangles with corners
-   anywhere and colours weighed between corners: no copy there; the test
-   prints "drawn 5 <checksum>" of what the backend holds, test.py compares
-   that line across the runs, and the run with the check compares the
-   Vulkan pipeline's frame with the software rasteriser's pixel by pixel
-   (the headless device is the reference: the same pixels, blended colours
-   at most one step apart in a few). Frame 6 draws with the push words the
-   game writes itself, in the forms push_buffer_draw_vertices, effect_sprite_draw_quad and
-   immediate_primitive_end write them. Frame 7 draws from vertex streams the way
-   the game sets them (vertex_stream_add's buffer word, stride and offset,
-   vertex_shader_apply's call) with D3DDevice_DrawVertices and
-   D3DDevice_DrawIndexedVertices, and a quad through a program of the
-   test's own whose position needs a paired scalar result in temporary
-   1, as the game's programs end. */
+   test.py runs the test on the software rasteriser, on Vulkan and with
+   both drawing each frame for comparison.
+
+   Frames 1 to 4 test primitive coverage, colour masks, clipping and writes
+   through a lock. The test keeps its own copy of the expected pixels.
+   test.py also checks the file of frame 4 against that copy.
+
+   Frame 5 has triangles at arbitrary positions with flat and interpolated
+   colours. There is no expected picture. The test prints the back buffer's
+   checksum as "drawn 5 <checksum>" for comparison across runs.
+
+   Frame 6 mixes device calls with words the game writes into the push buffer.
+   Frame 7 tests vertex streams with and without indices, then a vertex
+   program that needs a paired scalar result in temporary 1. */
 
 #include "test_drawing.h"
 #include "game_program.h"   /* g_vertex_shader_builtin_code's words as game_program (test.py) */
@@ -149,14 +137,13 @@ static bool backend_holds_expected(void)
 	return true;
 }
 
-/* lines anywhere, of widths from an eighth of a pixel to 8, each in a
-   place of its own 80 pixels square, against the rule of graphics_triangles.c's
-   port_line_triangles worked out here in whole numbers: the ends' places in
-   sixteenths of a pixel; a centre is the line's when it is between the two
-   lines square to it through its ends and no further from its middle than
-   half the width times (long + short / 2) / length. A centre nearer than a
-   64th of a pixel to a side is left as it was drawn: the rasteriser puts a
-   corner on a 256th */
+/* Check 48 random lines against port_line_triangles, each in an 80 x 80
+   square. Endpoints are in sixteenths of a pixel and widths in eighths.
+   A pixel centre must lie between the perpendiculars through the endpoints
+   and within half the effective width of the line. For the longer and
+   shorter axis spans, that width is width * (long + short / 2) / length.
+   Accept the drawn pixel within 1/64 of a pixel of any edge because the
+   rasteriser rounds corners to 1/256 of a pixel. */
 static void lines_by_rule(void)
 {
 	static struct { long x[2], y[2], eighths; } lines[48];
@@ -182,8 +169,8 @@ static void lines_by_rule(void)
 		float width = (float)lines[i].eighths / 8.0f;
 		D3DDevice_SetRenderState(D3DRS_LINEWIDTH, *(DWORD *)&width);
 		D3DDevice_Begin(D3DPT_LINELIST);
-		/* (half a sixteenth past the place, which the cut takes off; the
-		   program adds half a pixel) */
+		/* Subtract 1/2 pixel for the program's offset and add 1/32 so
+		   rounding down to a sixteenth gives the intended endpoint. */
 		for (int k = 0; k < 2; k++)
 			vertex((float)lines[i].x[k] / 16.0f - 0.46875f, (float)lines[i].y[k] / 16.0f - 0.46875f, 0xff80ff40);
 		D3DDevice_End();
@@ -194,7 +181,8 @@ static void lines_by_rule(void)
 	for (int i = 0; i < 48; i++)
 	{
 		double dx = (double)(lines[i].x[1] - lines[i].x[0]), dy = (double)(lines[i].y[1] - lines[i].y[0]);
-		double across = dx < 0 ? -dx : dx, down = dy < 0 ? -dy : dy, square = dx * dx + dy * dy, length = __builtin_sqrt(square);
+		double across = dx < 0 ? -dx : dx, down = dy < 0 ? -dy : dy,
+			square = dx * dx + dy * dy, length = __builtin_sqrt(square);
 		double side = (double)lines[i].eighths * (across > down ? across + down / 2 : down + across / 2);
 		for (long y = i / 8 * 80; y < i / 8 * 80 + 80; y++)
 			for (long x = i % 8 * 80; x < i % 8 * 80 + 80; x++)
@@ -447,7 +435,7 @@ static void register_0_and_bytes(void)
 		"a quad of two vertices draws nothing", backend_holds_expected());
 }
 
-/* frame 1: rectangles on whole pixels, each kind of primitive */
+/* frame 1: rectangles on whole pixels drawn with quads and triangles */
 static void first_frame(void)
 {
 	clear_viewport(0, 0, 640, 480, 0xff000000);
@@ -714,14 +702,11 @@ static void fourth_frame(void)
 		"from the front buffer)", shown_holds_expected());
 }
 
-/* a fan of 12 triangles around a centre between pixels, each writing one channel alone, the next another: no pixel
-   along a shared edge gets two */
+/* Each triangle in the fan writes a different RGB channel from its
+   neighbours. Two nonzero RGB channels in a pixel reveal an overlap. */
 static void fan_drawn_once(void)
 {
 	bool none_twice = true;
-	/* a fan of 12 triangles around a centre between pixels, each
-	   writing one channel alone, the next another: no pixel along a
-	   shared edge gets two */
 	DWORD masks[3] = { 0x10000, 0x100, 0x1 };
 	float centre_x = 160.37f, centre_y = 120.81f;
 	for (int i = 0; i < 12; i++)
@@ -788,9 +773,9 @@ static void triangles_anywhere(void)
 	TEST_CHECK("draw", "every vertex ran through the program with no operation it did not know", counts.faults == 0);
 }
 
-/* what the backend holds against the memory, through a lock, right before the frame is presented (after the Swap
-   the back buffer is the other memory): the same frame; with the check the memory is the software rasteriser's,
-   and the two weigh blended colours each in its own way */
+/* Before Swap changes the back buffer, compare its pixels byte for byte
+   with the memory returned by a lock. With the Vulkan check on, that
+   memory holds the software rasteriser's frame. */
 static void memory_holds_the_draws(void)
 {
 	unsigned const bytes = g_width * g_height * 4;
@@ -965,10 +950,11 @@ static void make_streams(void)
 	g_streams[1][2] = 16 * sizeof(stream_vertex) + 4;
 }
 
-/* a list through indices with its colour from stream 1: two streams, one with an offset. Registers the game's program
-   does not read are given every other kind of part from stream 0's bytes (the places' floats and the colour word read
-   as shorts over 32767 and plain, as bytes and as three packed parts, with each count; the colour word's packed parts
-   128, 16 and -2), so that the stream plan's check compares each kind's reads with the reads at every vertex */
+/* Draw two indexed triangles with positions from stream 0 and colours
+   from stream 1. The program ignores registers 10 to 15, so we can use
+   them to read the same bytes as normalised and plain shorts, bytes and
+   packed values without changing the picture. The stream plan's check
+   compares these registers with those read one vertex at a time. */
 static void draw_two_streams(void)
 {
 	static long const kinds[6][2] = { { 0x41, 12 }, { 0x35, 2 }, { 0x24, 5 }, { 0x16, 16 }, { 0x11, 18 }, { 0x34, 9 } };
@@ -1017,10 +1003,10 @@ static void draw_streams(void)
 		reused[1] - reused[0] == (on ? 2u : 0u) && rerun[1] - rerun[0] == (on && check ? 2u : 0u) && apart[1] == apart[0]);
 }
 
-/* a program of the test's own, in the instruction fields graphics_program.c decodes: a vector operation that writes
-   only an output, paired with the reciprocal of v0.w into temporary 10, then the position as v0 times temporary 1's w.
-   The game's programs end so (their window transform reads the reciprocal from temporary 1): the vertices land where
-   the test puts them only when the paired scalar result goes to temporary 1 */
+/* Test where a paired scalar result goes when the vector operation writes
+   only an output. The instruction names temporary 10, but the pairing
+   sends the reciprocal of v0.w to temporary 1. The last instruction reads
+   it there to divide the position by w, as the game's programs do. */
 static void draw_by_a_paired_result(void)
 {
 	static DWORD own[1 + 3 * 4];
@@ -1030,8 +1016,8 @@ static void draw_by_a_paired_result(void)
 	own[1 + 1] = (1u << 21) | (9u << 9) | 0x1bu;
 	own[1 + 2] = 2u << 26;
 	own[1 + 3] = (0xfu << 12) | (1u << 11) | (3u << 3);
-	/* 4: multiply v0 by v0 into output 9's x and y alone; with it the reciprocal of v0.w (operand C, wwww) into
-	   temporary 10's w */
+	/* 4: write v0 * v0 to output 9's x and y. The paired reciprocal
+	   of v0.w goes to temporary 1's w despite the encoded 10. */
 	own[5 + 0] = 0;
 	own[5 + 1] = (3u << 25) | (2u << 21) | (0u << 9) | 0x1bu;
 	own[5 + 2] = (2u << 26) | (2u << 11) | (0x1bu << 17) | (0xffu << 2);

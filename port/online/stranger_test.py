@@ -10,19 +10,15 @@ client that joins it).
 The parts, one after another, in a private network (unshare), so nothing
 leaves the machine; the stranger is one more base the copies' broadcasts
 reach:
-- searches: a client's own search is caught and sent to the host, once and
-  then as many times over as one datagram holds; the host's answers, which
-  go to everyone, must stay few.
+- searches: check the host's replies to single and repeated searches,
+  the limit on reply bytes per second, and recovery after the test.
 - noise: the pair finds each other and joins while the stranger sends
   datagrams that are not the port's, --rate a second, half to each copy;
   every check of both must pass.
-- damage: the same pair while the stranger sends damaged copies of all the
-  two send each other, from its own address and from made-up ones, to both
-  copies and every port. The stranger has the session's key, which the game
-  announces, so it may join or spoil the join ("What a stranger on the
-  network can send" in README.md); no copy may stop or hang.
-- member: as damage, but in the members' own names and from their address:
-  the session may end, no copy may stop.
+- damage: test the pair with damaged datagrams from outside the session.
+- member: repeat the test with datagrams attributed to session members.
+  In both parts the join may fail or the session may end. Each copy must
+  finish and print its check count.
 
 Needs Linux with user namespaces, and the whole game's link (port/link.py,
 as system_link_test.py; --reuse takes an earlier one). Output:
@@ -89,7 +85,8 @@ def output_of(work, role):
 
 
 def end(copy, seconds):
-    """Waits for a copy, and ends it after so long; its exit status."""
+    """Return the copy's exit status. On timeout, terminate it and return
+    'none in time'."""
     try:
         return copy.wait(timeout=max(0.1, seconds))
     except subprocess.TimeoutExpired:
@@ -175,7 +172,8 @@ def searches(program, work, args):
 
 
 def damaged(datagram, inside):
-    """One damaged copy of a datagram; its header stays the sender's own unless inside is false."""
+    """Return a test copy of the datagram. The inside flag selects the
+    member case. Either case can change the header."""
     d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)
     if not inside:                       # its own address, or a made-up one
         d[16:20] = d[26:30] = bytes((127, 0, 0, 9)) if random.random() < 0.7 else random.randbytes(4)
@@ -192,7 +190,7 @@ def damaged(datagram, inside):
         d[random.randrange(HEADER)] = random.randrange(256)
     elif how == 6:
         d[HEADER:] = bytes([random.randrange(256) | 1]) + random.randbytes(random.randrange(1, 1100))
-    return bytes(d)                      # and 7: the same again, late and doubled
+    return bytes(d)                      # Case 7 makes no further changes.
 
 
 def pair(program, work, args, part):
@@ -242,10 +240,10 @@ def pair(program, work, args, part):
         code = end(copy, 0.1)
         text = output_of(work, name)
         lines = text.splitlines()
-        # a copy that stops ends by a signal (a negative status) or prints no count of its checks
-        whole = code in (0, 1) and any("checks pass" in l for l in lines)
-        good = good and whole and (code == 0 or part != "noise")
-        print("  %s: exit %s; %s" % (name, code, lines[-1] if whole else "stopped: " + text[-400:]))
+        # Exit 1 with a check count means the test finished with failed checks.
+        finished = code in (0, 1) and any("checks pass" in l for l in lines)
+        good = good and finished and (code == 0 or part != "noise")
+        print("  %s: exit %s; %s" % (name, code, lines[-1] if finished else "stopped: " + text[-400:]))
         if part == "noise":
             for l in lines:
                 if l.startswith("FAIL"):

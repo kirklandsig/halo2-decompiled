@@ -18,24 +18,24 @@ HS_THREAD_KINDS = ("script", "global initialise", "runtime evaluate", "expressio
 GAME_TIME_OFFSET = 8                                           # s_game_time_globals::game_time
 HS_NODE_NEXT, HS_NODE_VALUE = 8, 0x10                          # s_hs_expression_node::next_node_index, value
 
-# how much of an expression scripts.tsv shows: levels of calls, arguments of one call, nodes a level and in all
-HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODES_LEVEL = 8, 16, 32
-HS_TREE_NODES = HS_TREE_DEPTH * HS_TREE_NODES_LEVEL
+# Limit call depth and arguments per call. All levels share one budget of nodes.
+HS_TREE_DEPTH, HS_TREE_ARGUMENTS, HS_TREE_NODE_FACTOR = 8, 16, 32
+HS_TREE_NODES = HS_TREE_DEPTH * HS_TREE_NODE_FACTOR
 
 # A script's whole body, from the level's script block (include/hs_scheduler.h): where a script's type, its return type and
 # its root node lie in its record, and how much is read: levels of calls, arguments of one call, nodes in all, and the most
 # scripts a level is taken to have.
 SCENARIO_GLOBAL = "g_scenario"
 HS_SCENARIO_SCRIPT_COUNT, HS_SCENARIO_SCRIPTS = 0x1b8, 0x1bc
-HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # s_hs_script; type, return_type, root at 0x20
-HS_SCRIPT_NAME = 0x20                                          # s_hs_script::name, its first 32 bytes
+HS_SCRIPT_SIZE, HS_SCRIPT_TYPE = 0x28, 0x20                    # record size and offset of the first field after name
+HS_SCRIPT_NAME_BYTES = 0x20                                    # s_hs_script::name starts at offset zero
 HS_BODY_DEPTH, HS_BODY_ARGUMENTS, HS_BODY_NODES = 200, 4096, 0x9000
 HS_SCRIPTS_MOST = 0x8000
 
 
 def script_globals(image):
-    """{name: address} of the script runtime's globals in a program, the level's among them where it is there; {} when one
-    lacks."""
+    """Return {name: address} for SCRIPT_GLOBALS, or {} if any is missing.
+    Include SCENARIO_GLOBAL when available."""
     p = subprocess.run([find_tool("nm") or "nm", str(image)], capture_output=True, text=True, errors="replace")
     got = {}
     for line in p.stdout.splitlines():
@@ -58,6 +58,8 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
     if nb is None:
         return ("...",)
     budget[0] -= 1
+    # The flags select what the short at offset 2 means in s_hs_expression_node.
+    # It holds a function index, a script index or a constant's type.
     fi, nflags = struct.unpack_from("<h", nb, 2)[0], nb[6]
     value = struct.unpack_from("<i", nb, HS_NODE_VALUE)[0]
     if nflags & 1:
@@ -83,9 +85,12 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
 
 
 def read_scripts(read_mem, addrs):
-    """(game time, [(thread index, kind, script index, when it wakes, flags, what each frame evaluates, innermost first)]) of
-    the script threads; (None, []) before the runtime is set up. A frame is ('function', index, evaluator, its expression
-    in the innermost one), ('script', index) or ('value',)."""
+    """Use read_mem(address, size) and the globals in addrs to return (game time, thread rows).
+    The clock can be available even when the thread list is empty.
+    Each row holds (thread id, kind, script index, sleep_until, flags, frames).
+    The id combines the salt in the high 16 bits with the pool index in the low 16 bits.
+    Frames run innermost first. Each is ('function', index, evaluator address), ('script', index)
+    or ('value',). An innermost function frame also holds its expression."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
@@ -145,15 +150,16 @@ def read_scripts(read_mem, addrs):
 
 def script_name(raw):
     """A script's name from its record, a byte outside printable ASCII, a backslash or a quotation mark as \\xNN."""
-    raw = raw[:HS_SCRIPT_NAME].split(b"\0", 1)[0]
+    raw = raw[:HS_SCRIPT_NAME_BYTES].split(b"\0", 1)[0]
     return "".join(chr(b) if 0x20 <= b < 0x7f and b not in (0x22, 0x5c) else "\\x%02x" % b for b in raw)
 
 
 def read_script_bodies(read_mem, addrs, wanted, cache=None):
-    """(how many scripts the level has, {index: (type, return type, root node, nodes read, expression, name)}, the script
-    block's key: its address, count and checksum), or None before the level and the runtime are set up. wanted: indexes, or
-    None for every script. The block and the nodes are read at once; with a cache, kept between reads, a body whose bytes
-    are the same is not walked again."""
+    """Read the indexes in wanted, or all scripts if wanted is None.
+    Return (script count, bodies, block key), or None if the required data is unavailable.
+    bodies maps each index to (type, return type, root node, nodes read, expression, name).
+    The block key holds the script block's address, count and checksum.
+    The cache also checks the node pool's address, byte count and checksum before reusing all the bodies."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
@@ -199,7 +205,7 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
         budget = [HS_BODY_NODES]
         expr = hs_expression(node_at, evaluator, root, HS_BODY_DEPTH, budget, HS_BODY_ARGUMENTS)
         got[i] = (stype, rtype, root & 0xffffffff, HS_BODY_NODES - budget[0], expr,
-                  script_name(sraw[i * HS_SCRIPT_SIZE:i * HS_SCRIPT_SIZE + HS_SCRIPT_NAME]))
+                  script_name(sraw[i * HS_SCRIPT_SIZE:i * HS_SCRIPT_SIZE + HS_SCRIPT_NAME_BYTES]))
     if cache is not None:
         cache["key"], cache["got"] = key, (count, got, scripts_key)
     return count, got, scripts_key
@@ -271,7 +277,8 @@ def script_body_lines(expr, name_of, types, indent="  "):
 
 
 def script_body_list(texts):
-    """--script-body's values: (the indexes in order, or None for all, None), or (None, what is wrong)."""
+    """Parse --script-body values. Return (sorted unique indexes, None), (None, None) for all,
+    or (None, error message) for an invalid index."""
     got = set()
     for text in texts:
         for item in text.split(","):

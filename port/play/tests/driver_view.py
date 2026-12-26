@@ -12,8 +12,8 @@ def pushes(sent):
 
 @check
 def view_faces_the_way():
-    """The walk turns the view its own way from goal 46 on, then goes: not before that goal, nor when the view is near
-    it, and by three pushes at the most. Before a jump, close, to within 5 degrees, by up to six."""
+    """From goal 46 onward, turn toward the walking direction before moving if the view is far enough off.
+    Allow three pushes, or six with close=True to align within 5 degrees before a jump."""
     d, sent, _ = fighter([])
     assert not d.face((-5.0, 0.0), ORIGIN, AHEAD, 100) and not sent
     d.s["goal"] = level3.GOALS.index(2)
@@ -27,15 +27,15 @@ def view_faces_the_way():
     for off, close, turned in ((-9, False, 0), (4, True, 0), (-9, True, 6)):
         d, sent, _ = fighter([])
         d.s["goal"] = level3.GOALS.index(39)
-        assert [d.face((5.0, 0.0), ORIGIN, facing(off), 1000 + 100 * k, close) for k in range(7)] == [True] * turned + [
-                False] * (7 - turned), off
+        assert [d.face((5.0, 0.0), ORIGIN, facing(off), 1000 + 100 * k, close)
+                for k in range(7)] == [True] * turned + [False] * (7 - turned), off
 
 
 @check
 def view_on_the_floor():
-    """In a long stand the view goes down once, and level again before the walk; not within 300 ticks of a hit.
-    On the walk before the face goal it is down with no enemy within 12, level with one within 9, and no step
-    is made while it turns."""
+    """At rest, look down once and level the view before walking. A hit delays looking down for 300 ticks.
+    Before goal 46, look down while walking if enemies are more than about 12 units away. Look up when
+    one comes within 9. Pause the walk while the view turns."""
     d, sent, log = fighter([])
     d.rest(facing(0, 0), 1000)
     assert len(sent) == 2 and pushes(sent)[0][1] < -0.9, sent
@@ -52,6 +52,7 @@ def view_on_the_floor():
     d.s["hit_at"] = 1100
     d.rest(facing(0, 0), 1200)
     assert len(sent) == 6, sent
+
     d, sent, _ = fighter([(40, 6, 3, (11.0, 0.0, 0.0))])
     assert not d.quiet(ORIGIN, facing(0, 0), 1000) and not sent
     d.s["actors"] = [(40, 6, 3, (13.0, 0.0, 0.0)), (41, 2, 2, (3.0, 0.0, 0.0))]
@@ -66,7 +67,7 @@ def view_on_the_floor():
 
 @check
 def view_after_a_set_back():
-    """A push down that was made in a later game time, the level set back since, is made again."""
+    """When the game returns to an earlier tick, start the downward turn again."""
     d, sent, _ = fighter([])
     d.rest(facing(0, 0), 5000)
     d.rest(facing(0, 0), 1000)
@@ -75,8 +76,8 @@ def view_after_a_set_back():
 
 @check
 def view_pace():
-    """The game's pace over the last seconds of the run, after a stall over the last one alone; 8
-    where it is not known."""
+    """Use the faster of the one-second and four-second tick rates so a stall soon stops affecting the
+    estimate. With no usable readings, assume 8 ticks per second."""
     d, _, _ = fighter([])
     assert d.ticks_a_second() == 8.0
     d.s["pace"] = [(10.0 + k, 1000 + 30 * k) for k in range(6)]
@@ -91,8 +92,8 @@ def view_pace():
 
 @check
 def slow_view_is_told():
-    """A view that is slow to draw: its direction and the threads' times go to the log, the same again 20 seconds later,
-    then it is turned away."""
+    """Log the slow view's direction and read the thread times. After 20 seconds, log how long the threads
+    ran and waited, then turn the view away."""
     drive, logs, sent = load_drive(), [], []
     d = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
     d.pid = os.getpid()
@@ -120,8 +121,8 @@ def slow_view_is_turned_away():
 
 @check
 def sampling_interval():
-    """The run's own interval in a fight and soon after a hit, a second otherwise, or 10 of the game's ticks at its
-    pace; in a fight 4 of them at the least, 0.4 s at the most."""
+    """Sample more often during a fight or soon after a hit. The run's configured interval is always the
+    shortest allowed, even when it exceeds the usual limit for a fight."""
     drive = load_drive()
     d = drive.Driver(lambda l: None, lambda: "", lambda t: None)
     d.sampler = type("Sampler", (), {"every": 0.5})()
@@ -130,14 +131,14 @@ def sampling_interval():
         d.s.update(state)
         d.sample_rate(tick)
         assert d.sampler.every == want, (state, tick, d.sampler.every)
-    # (or 10 of the game's ticks at its pace, never under the run's own interval)
+    # Outside a fight, aim for 10 game ticks between samples, capped at one second.
     for pace, own, want in ((30, 0.12, 1.0 / 3.0), (5, 0.12, 1.0), (60, 0.25, 0.25)):
         d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
         d.sampler = type("Sampler", (), {"every": own})()
         d.s["pace"] = [(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, own, d.sampler.every)
-    # (and in a fight 4 of its ticks at the least, 0.4 s at the most; its own interval while the pace is unread)
+    # In a fight, aim for 4 ticks, capped at 0.4 seconds. Use the configured interval until the pace is known.
     for pace, want in ((40, 0.12), (30, 4.0 / 30.0), (16, 0.25), (3, 0.4), (None, 0.12)):
         d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
         d.sampler = type("Sampler", (), {"every": 0.12})()

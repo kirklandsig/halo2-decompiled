@@ -27,8 +27,9 @@ PORT_X86_NAME void port_float_word_set(unsigned int word)
 }
 #endif
 
-/* Swap the rounding bits between ARM and x86. ARM uses one flush
-   bit for both inputs and results. Keep all x86 exceptions masked. */
+/* ARM and x86 store the two rounding bits in opposite orders.
+   Either x86 flush bit sets ARM's single flush bit. Reading it back
+   sets both x86 bits. Report all x86 exceptions as masked. */
 #if defined(__arm__) || defined(__aarch64__)
 PORT_X86_NAME unsigned int port_control_word(void)
 {
@@ -43,6 +44,7 @@ PORT_X86_NAME void port_control_word_set(unsigned int word)
 		((rounding & 1) << 1 | rounding >> 1) << 22 | (word & 0x8040 ? 1u << 24 : 0));
 }
 #else
+/* On other processors, remember the word per thread without changing the hardware. */
 static __thread unsigned int port_control_word_kept __attribute__((__unused__)) = 0x1f80;
 PORT_X86_NAME unsigned int port_control_word(void) { return port_control_word_kept; }
 PORT_X86_NAME void port_control_word_set(unsigned int word) { port_control_word_kept = word; }

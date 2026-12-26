@@ -22,7 +22,7 @@ from .streams import stream_readers
 # finds all of it the same starts the program at once, and the link's own steps go on beside it. --relink links again.
 START_RECORD = "start.json"
 
-# a start with another option than these links the program again: the key does not hold them
+# Only these options may differ from their defaults on an early start.
 START_OPTIONS = ("tag", "jobs", "compiler", "target", "game_opt", "port_opt", "online_native", "no_loops", "short", "reuse",
                  "run", "port_root", "keep_run_files", "relink")
 START_SHAPE = ("compiler", "target", "game_opt", "port_opt", "online_native")      # of those, what the image depends on
@@ -31,27 +31,27 @@ START_TEXTS = (".md", ".txt", ".pyc")                              # words for p
 
 
 def start_key(asked, defaults, compile_cmd, root=None):
-    """The digest of what the program is made of: the compile command, the options that shape it, the tools and what they read
-    of the environment, and the name and mark (file_mark) of every file under src/, include/ and port/ but the texts for
-    people. None where the options (asked, with their defaults) are not a player's start."""
+    """Return None unless asked requests --reuse and --run and satisfies START_OPTIONS.
+    Otherwise hash the compile command, START_SHAPE options, compiler environment, tools and file marks
+    under src/, include/ and port/. Skip START_TEXTS and __pycache__ directories."""
     if any(name in defaults and value != defaults[name] for name, value in asked.items()
            if name not in START_OPTIONS) or \
             not asked.get("reuse") or asked.get("run") is None:
         return None
     root = Path(root) if root is not None else ROOT
-    made_of = [json.dumps([list(compile_cmd), [asked.get(name) for name in START_SHAPE],
+    entries = [json.dumps([list(compile_cmd), [asked.get(name) for name in START_SHAPE],
                            [os.environ.get(name) for name in COMPILER_SETTINGS]])]
     for tool in [shutil.which(name) for name in START_TOOLS] + [gnu_ld(), find_tool("llvm-undname")]:
         path = os.path.realpath(shutil.which(tool) or tool) if tool else ""
-        made_of.append("%s\t%s\t%s" % (tool, path, file_mark(path)))
+        entries.append("%s\t%s\t%s" % (tool, path, file_mark(path)))
     for top in ("src", "include", "port"):
         for folder, folders, names in os.walk(root / top):
             folders[:] = sorted(f for f in folders if f != "__pycache__")
             for name in sorted(names):
                 if os.path.splitext(name)[1] not in START_TEXTS:
                     path = os.path.join(folder, name)
-                    made_of.append("%s\t%s" % (os.path.relpath(path, root), file_mark(path)))
-    return hashlib.sha256("\n".join(made_of).encode("utf-8", "surrogateescape")).hexdigest()
+                    entries.append("%s\t%s" % (os.path.relpath(path, root), file_mark(path)))
+    return hashlib.sha256("\n".join(entries).encode("utf-8", "surrogateescape")).hexdigest()
 
 
 def write_start_record(out, key, image, **notes):
@@ -121,7 +121,8 @@ def early_start(args, out, key):
 
 
 def start_early(link):
-    """Starts the program of the tag's last link where nothing has changed since; otherwise its record goes."""
+    """Start the previous program if its record matches and --relink is off.
+    Delete the record if the program does not start early."""
     args = link.args
     link.start_key = start_key(args.asked, args.defaults, link.compile_cmd)
     link.early = early_start(args, link.out, link.start_key) if not args.relink else None
@@ -133,8 +134,8 @@ def start_early(link):
 
 
 def check_early(link):
-    """A file that was built again beside the program that runs already: the program is the last link's, and the next start
-    links anew."""
+    """If any object needs rebuilding after an early start, warn the player and discard the start record.
+    The running game keeps the previous program until the next start."""
     other = [r["file"] for r in link.everything if not r.get("reused")]
     if link.early is not None and other:
         (link.out / START_RECORD).unlink(missing_ok=True)
@@ -143,8 +144,8 @@ def check_early(link):
 
 
 def check_changes(link):
-    """A file changed after this link read it: the objects made of it may hold either text, so their records go and no start
-    takes this program for the one of what is there now."""
+    """On a fresh link, check for files that changed during the build.
+    changed_meanwhile discards affected object records. Save the changed paths to prevent early reuse."""
     link.changed = changed_meanwhile() if link.early is None else []
     if link.changed:
         print("port link: %s changed while the link ran, so the program may hold the text from before: the next start makes it "
@@ -153,7 +154,8 @@ def check_changes(link):
 
 
 def leave_record(link):
-    """Leaves the start's record of a whole program: one with a stand-in, or that lacks what it can come to, is linked again."""
+    """Save a successful, unchanged build for an early start.
+    Reachable missing names, unresolved symbols and stand-in globals rule out reuse."""
     if link.start_key is not None and link.early is None and not link.changed and link.linked and link.made and \
             not (any(l.reached for l in link.lacks) or link.unanswered or link.stand_in_globals):
         write_start_record(link.out, link.start_key, link.program_file, link_note=link.link_note, host_note=link.host_note,

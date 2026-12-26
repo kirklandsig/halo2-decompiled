@@ -1,7 +1,7 @@
-/* port/graphics/graphics_pixel_lanes_levels.h: the stages' levels of detail at a
-   span's pixels, and the reads that are more than one place of a flat texture: a cube
-   map's, several along a pixel's longer side, a light's depth map's. A part of
-   graphics_pixel_lanes.h, which includes it once a form. */
+/* port/graphics/graphics_pixel_lanes_levels.h: choose a texture level for each
+   pixel of a span. Read cube maps and shadow maps, and average several
+   samples along the longer side of a pixel in texture space.
+   graphics_pixel_lanes.h includes this file once per vector form. */
 
 /* graphics_lod.h's cube map steps at this width */
 #undef LOD_T
@@ -25,7 +25,8 @@
 #include "graphics_lod.h"
 #pragma GCC diagnostic pop
 
-/* port_vlog2 */
+/* Approximate log2 in each lane using the exponent and a polynomial
+   in the mantissa minus 1, in the same order as port_vlog2. */
 PORT_W_INLINE wide_vec PORT_W(log2)(wide_vec x)
 {
 	wide_ivec bits = (wide_ivec)x;
@@ -41,7 +42,10 @@ PORT_W_INLINE wide_vec PORT_W(log2)(wide_vec x)
 	return exponent + x1 * p;
 }
 
-/* port_stage_vlod (level 0, 0.0, for a lane that is not minified) */
+/* Choose each lane's level from the squared distance in texels (RHO),
+   half its base 2 logarithm (HALF) and port_stage_lod_numbers' settings.
+   Both 0 and 0.25 can select level 0. The former selects the magnifying
+   filter. The latter selects the minifying filter without a second level. */
 PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float const numbers[8])
 {
 	wide_vec zero = port_w_splat(0.0f), quarter = port_w_splat(0.25f), exact = half + port_w_splat(numbers[2]);
@@ -68,11 +72,13 @@ PORT_W_INLINE wide_vec PORT_W(stage_lod)(wide_vec rho, wide_vec half, float cons
 	return (wide_vec)(minified & (wide_ivec)port_w_select(nearest >= port_w_splat(1.0f), nearest, quarter));
 }
 
-/* the span's levels of detail (port_plan_span_levels' steps, the cube map
-   stages' coordinates a coordinate a vector too): each stage's level into
-   LODS; 0 when a number they come from is not one (the span then goes
-   pixel by pixel, as port_pixel_plan_span_lods does) */
-static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *plan, struct port_lod_planes const *planes,
+/* Compute the levels that vary from pixel to pixel, one vector per stage.
+   LODS has room for PORT_PIXEL_LEVELS vectors. Stages with several reads
+   also store the count and the steps in u and v at PORT_PIXEL_SPREAD(stage).
+   Return 0 if a squared distance or a cube direction or its change is NaN.
+   The caller then falls back to the pixel-by-pixel path. */
+static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *plan,
+	struct port_lod_planes const *planes,
 	int const *columns, int const *rows, wide_vec lods[PORT_TEXTURE_STAGES])
 {
 	DWORD stage, cubes = plan->cube_lods & planes->needs & ~(planes->needs >> PORT_LOD_NEAR_CUBES);
@@ -88,8 +94,8 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 		int k, c;
 		if (((planes->stages | cubes) & (1u << stage)) && plan->textures[stage].any_level)
 		{
-			/* (a cube map's too, which is worked out only to be counted:
-			   port_level_free) */
+			/* Only level 0 is read and both filters agree. Even for a cube
+			   map, port_level_free excludes this read from the minification counts. */
 			lods[stage] = port_w_splat(0.0f);
 			continue;
 		}
@@ -122,8 +128,9 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 			rho = port_w_select(a > b, a, b);
 			if (plan->textures[stage].most > 1)
 			{
-				/* port_spread_of's steps: the count, the step, and the level
-				   by the shorter side */
+				/* Space the reads along the longer side. Choose the level
+				   from the shorter side or the longer side divided by MOST,
+				   whichever is larger. The lengths here are squared. */
 				int most = (int)plan->textures[stage].most;
 				wide_vec shorter = port_w_select(a > b, b, a), least = rho * port_w_splat(1.0f / (float)(most * most));
 				wide_ivec count = port_w_splati(1), far = rho > port_w_splat(1.0f), many;
@@ -170,8 +177,9 @@ static __attribute__((noinline)) int PORT_W(lods)(struct port_pixel_plan const *
 	return !port_w_bits(odd);
 }
 
-/* a cube map's texels at the lanes' DIRECTIONs: the place on the face,
-   then the face's levels at LOD (port_plan_cube's steps and count) */
+/* Use each lane's direction to select a face and a place on it, then
+   sample at LOD. Invalid directions give zero and do not count as reads.
+   Return a bit for each lane sampled separately. */
 PORT_W_INLINE int PORT_W(cube)(struct port_pixel_state const *state, struct port_plan_texture const *t,
 	struct port_sampler const *sampler, wide_vec const direction[3], wide_vec const *lod, int live, unsigned band,
 	DWORD stage, wide_vec out[4])
@@ -215,11 +223,13 @@ PORT_W_INLINE void PORT_W(count_lod)(struct port_pixel_state const *state, wide_
 		port_w_bits(lod > port_w_splat(0.25f))));
 }
 
-/* a flat stage's lanes that take several reads each (HOW: a lane's count,
-   then its step's two parts, as PORT_W(lods) left them), and their means
-   (port_sample_flat's steps). A lane whose reads are all taken reads its
-   place again, for nothing */
-static __attribute__((noinline)) int PORT_W(spread)(struct port_pixel_state const *state, struct port_plan_texture const *t,
+/* Average each lane's samples of a flat texture. HOW holds the count
+   and the steps in u and v. Add differences from the first sample so
+   identical samples keep their exact value. Ignore further samples
+   once a lane reaches its count. Return a bit for each lane sampled
+   separately on any read. */
+static __attribute__((noinline)) int PORT_W(spread)(struct port_pixel_state const *state,
+	struct port_plan_texture const *t,
 	struct port_sampler const *sampler, wide_vec const place[2], wide_vec const *lod, wide_vec const how[3], int live,
 	unsigned band, DWORD stage, wide_vec out[4])
 {
@@ -302,16 +312,13 @@ PORT_W_INLINE wide_vec PORT_W(compare)(DWORD function, wide_ivec words, wide_vec
 	return (wide_vec)(holds & (wide_ivec)port_w_splat(1.0f));
 }
 
-/* a light's depth map read through the shadow compare for the span, by
-   port_sample_shadow's steps: the place over q in texels, the four texels
-   around it (or the nearest) each compared with the third coordinate over
-   q, and the four answers weighed. A lane's texels are two loads, one a
-   row, of two texels beside each other: held at the map's edge the two are
-   the last two, and the first or the second stands for both. AT: the
-   stage's four coordinates. A lane whose two columns are not beside each
-   other (they come round the map's edge), or whose place is no number or
-   too far away (as over a q of 0), is read by port_sample_shadow itself;
-   the answer is whether any was */
+/* Read a shadow map at AT = (u, v, reference, q). Divide the first three
+   coordinates by q. Compare the depth at each texel with the reference
+   before filtering the results.
+   Load two adjacent texels per row. At a clamped edge either texel can
+   stand for both. Use port_sample_shadow for lanes whose columns wrap
+   apart or whose projected coordinates are out of range. Return a bit
+   for each lane read that way. */
 static __attribute__((noinline)) int PORT_W(shadow)(struct port_pixel_state const *state,
 	struct port_plan_texture const *t, struct port_sampler const *s, wide_vec const at[4], wide_vec const *lod, int live,
 	wide_vec out[4])
@@ -397,6 +404,8 @@ static __attribute__((noinline)) int PORT_W(shadow)(struct port_pixel_state cons
 	}
 	if (__builtin_expect(odd, 0))
 	{
+		/* Undo port_sample_shadow's individual counts so the final
+		   count includes each live lane just once. */
 		unsigned long lookups = state->counts->shadow_lookups;
 		for (lane = 0; lane < PORT_WIDE_LANES; lane++)
 			if (odd & (1 << lane))

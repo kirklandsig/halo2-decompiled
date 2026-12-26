@@ -5,10 +5,10 @@
     python3 port/menus/test.py -k table   # the checks whose name has "table"
     python3 port/menus/test.py -j 12      # twelve side by side
 
-The scripts, the runner's readings against the game's source, its tables, and the measurements against made-up games are
-each a file of tests/. Whole passes are played on stand-ins for port/play, port/winplay and the game: 32-bit programs
-built with clang, and skipped without it. Every HALO2_PORT_DRIVE_* setting is cleared first. Python 3, standard library
-only; scratch files go to folders of their own under build/menus, which are deleted."""
+Importing the modules in tests/ registers their @check functions in CHECKS.
+They check scripts, compare the runner's readings with the game's source, and test tables and simulated games.
+Whole runs use stand-ins for the harnesses and the game. Building the stand-in game needs 32-bit clang support.
+The runner clears HALO2_PORT_DRIVE_* before importing the checks."""
 import argparse
 import multiprocessing
 import os
@@ -33,7 +33,7 @@ from tests import profile_and_variant, things_carried, vehicles  # noqa: E402, F
 
 
 def run_check(name):
-    """One check's result: (its name, "ok", "FAILED" or "skipped", why)."""
+    """Return (name, status, reason). Status is "ok", "FAILED" or "skipped". Success has an empty reason."""
     check = next(check for check in CHECKS if check.__name__ == name)
     try:
         check()
@@ -51,7 +51,7 @@ def main():
     ap.add_argument("-k", default="", help="run only the checks whose name has this")
     ap.add_argument("-j", type=int, default=4, help="how many checks run side by side (4)")
     args = ap.parse_args()
-    # (what a check starts writes into no player's folder)
+    # Give programs started by the checks their own root so they leave the player's files alone.
     test_settings.own(os.path.join(ROOT, "build", "menus", "test-root"))
     names = [check.__name__ for check in CHECKS if args.k in check.__name__]
     counts = {"ok": 0, "FAILED": 0, "skipped": 0}

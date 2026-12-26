@@ -1,11 +1,12 @@
-/* Only game threads enter input.c. The app can keep giving snapshots
-   while the image is loading, paused or going away. */
+/* Game threads copy the app's pad snapshots into input.c and send
+   motor speeds back. The app can update the snapshots even while
+   the game is loading, paused or shutting down. */
 #include "app_internal.h"
 #include "../../runtime/host_input.h"
 #include "../../runtime/host_settings.h"
 
-static unsigned present;
-static int enabled, swap;
+static unsigned present; /* One bit per pad that input.c knows about. */
+static int enabled, swap_xy_buttons;
 
 void port_android_film(int shown)
 {
@@ -29,13 +30,14 @@ static void update_pad(int port, int reading)
 			port_gamepad_device(port);
 			present |= bit;
 		}
-		/* A connection poll must not spend the tap before the game reads it. */
+		/* A film tap presses A on slot zero for one state read.
+		   Polling for connections leaves the tap pending. */
 		if (reading && port == 0 && session->tap)
 		{
 			pad.analog[0] = 255;
 			session->tap = 0;
 		}
-		if (swap)
+		if (swap_xy_buttons)
 		{
 			unsigned char x = pad.analog[2];
 			pad.analog[2] = pad.analog[3];
@@ -80,7 +82,7 @@ void port_android_pads(void)
 {
 	if (!port_setting_off("HALO2_PORT_GAMEPADS"))
 	{
-		swap = port_setting_number("HALO2_PORT_GAMEPAD_SWAP_XY", 0) == 1;
+		swap_xy_buttons = port_setting_number("HALO2_PORT_GAMEPAD_SWAP_XY", 0) == 1;
 		port_gamepad_backend_calls(read_pad, motors);
 		enabled = 1;
 		port_android_changes();

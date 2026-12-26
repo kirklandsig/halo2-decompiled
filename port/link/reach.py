@@ -1,44 +1,45 @@
 #!/usr/bin/env python3
-"""Finds the variables that code reads or writes past the end of through their
-address, across files: a function given the address of a 6 byte local that
-stores 8 bytes there, a global read through a cast to a larger type. No
-compiler says a word about such a call when the callee is in another file, and
-the linker sees only two names.
+"""Find reads and writes outside a variable's bounds, even across source files.
+For example, a caller passes the address of a 6-byte local to a function that
+writes 8 bytes, or a cast lets a function read a global as a larger type.
 
 Why the link needs it: what lies behind a short variable is the compiler's
 choice. The game's own compiler may have left padding there, and so may an
 unoptimised build, while the next build puts the return address or a saved
 register there (port/link/README.md, "An optimised game build").
 
-How: each file is compiled to LLVM's text form with the flags of its own
-command, pointers are moved out of memory (mem2reg), and in a second copy
-small loops are unrolled too. Then every function's parameters get the range
-its fixed offsets reach, through the calls it makes, and every local, by-value
-parameter and global is held to that range. Only fixed offsets count, so a
-row is a real access on some path, though perhaps a path no caller takes.
-A global pointer that no file does more with than read it still holds its
-start value, so what is reached through it counts for the variable it points
-at.
+Compile each file to LLVM text with its own flags. Read two versions, one
+after mem2reg and one with additional passes that unroll small loops.
+
+For each pointer parameter, find the range of bytes read and written at
+fixed offsets, including accesses through calls. Compare those ranges with
+the sizes of locals, by-value parameters and globals. A reported access
+may lie on a path no caller takes.
+
+If all files only read a global pointer, use its initial value to identify
+the variable accessed through it.
 
 What it cannot see: an offset computed at run time, any other pointer read
 back from memory, calls through pointers, inline assembly, and host library
 functions other than the block copies and fills the compiler knows.
 
-The same text form answers a second question, with --names FILE: do the files
-that share a name mean the same by it? A Microsoft name says a parameter's or a
-result's type by its name alone, so a structure two files define differently
-passes the linker: a caller that leaves 1 byte for a result of 4, or takes it in
-a register where the callee writes it through a pointer, links without a word.
-So does a global a file declares larger than the one that defines it. FILE gets
-a row for each such name (see `disagreements`).
+With --names FILE, also compare how files pass arguments and return values
+for the same function. Two files can use the same Microsoft symbol name
+but disagree about a structure's layout. A caller might reserve 1 byte for
+a 4-byte result or expect a register where the callee uses a pointer.
+
+FILE lists each distinct conflicting signature or oversized declaration
+of a global, together with the files that use it (see `disagreements`).
 
 Usage: python3 port/link/reach.py [--jobs N] [--names FILE] COMMANDS
 COMMANDS: a file with one JSON pair a line, [source, [the compile command,
 with no -c, -o or source]]; port/link.py --reach writes it. Needs clang and
-the opt of the same LLVM. Rows go to standard output, tab separated: kind
-(local, parameter, global), access (write, read), the variable's file, its
-function, its name, its size, the first and the last byte reached (the byte
-after it), where the access is and the calls that lead to it.
+the matching version of opt. Standard output has nine tab-separated columns:
+kind, access, file, function, variable, size, reached, at and calls.
+Size and reached are in bytes. A negative reached is the first offset
+accessed before the variable. A positive reached is one past the last
+byte accessed. If both bounds are exceeded, the offset with the larger
+absolute value wins. The last two columns give the access site and call chain.
 """
 import argparse
 import collections
@@ -113,8 +114,9 @@ class Types:
         return out
 
     def info(self, t):
-        """(size, alignment, form) of a type; form is None, ("array", element,
-        stride) or ("struct", [(offset, type)]). None: not a sized type."""
+        """Return None if the size is unknown, otherwise (size, alignment, form).
+        The form is ("array", element, stride) for arrays and vectors,
+        ("struct", [(offset, type)]) for structs, and None for scalar types."""
         t = t.strip()
         if t in self.cache:
             return self.cache[t]
@@ -198,8 +200,8 @@ TYPE = re.compile(r"%%(%s) = type (.*)$" % NAME)
 RESULT = re.compile(r"  %%(%s) = (.*)$" % NAME)
 LOCATION = re.compile(r"!(\d+) = (?:distinct )?!DILocation\(line: (\d+)")
 CALL = re.compile(r"(?:tail |musttail |notail )?(?:call|invoke) (.*?)@(%s)\((.*)\)" % NAME)
-# the block copies and fills: the compiler's own, and the copy of
-# port/compat/msvc.h (its loops for words and bytes would read as both run)
+# Use the byte count for LLVM's block operations and port_memcpy_forward
+# in port/compat/string.h. This avoids counting its word and byte loops separately.
 BLOCK = re.compile(r"llvm\.mem(cpy|move|set)\.|\?port_mem(cpy)_forward@@")
 NAMED = re.compile("@(%s)" % NAME)
 READ_POINTER = re.compile("load (?:volatile )?ptr, ptr @(%s)(?:,|$)" % NAME)
@@ -234,8 +236,10 @@ def split_args(text):
 
 
 class Function:
-    """What is known of one function as it is read: its variables, {name: (what it is, bytes)}; the pointers its values are,
-    {name: ((base, offset), ...)}; the bytes it touches, and its calls."""
+    """Collect a function's variables, pointer values, accesses and calls.
+    variables maps names to (kind, size in bytes). values maps names to possible (base, byte offset) pairs.
+    A base is ("a", local or by-value parameter name), ("p", argument index),
+    ("g", global name) or ("s", name of a global pointer whose value was loaded)."""
 
     def __init__(self, variables, values):
         self.variables, self.values, self.accesses, self.calls = variables, values, [], []
@@ -311,7 +315,8 @@ class File:
         return self.step(split_args(m.group(1)), values) if m else ()
 
     def step(self, parts, values):
-        """A getelementptr's result: [type, "ptr base", "i32 index", ...]."""
+        """Given getelementptr operands [type, "ptr base", "i32 index", ...],
+        return possible (base, byte offset) pairs, or () if the offset or base is unknown."""
         base = self.pointer(parts[1].split(" ", 1)[1], values)
         if not base:
             return ()
@@ -525,12 +530,11 @@ def stack_bytes(signature):
 
 
 def same_call(name, defined, other):
-    """Whether a call made as other says reaches a function that is as defined
-    says. True too for what no call can show: a declaration that says nothing
-    (UNTOLD: the file leaves a type incomplete, and only a class table names the
-    function), a result in registers the caller leaves there, and a parameter
-    built in its place on the stack by one file and copied there by the other
-    (inalloca and byval), when the whole takes the same room."""
+    """Can a caller using other call a function with signature defined?
+    Accept UNTOLD for Microsoft names and allow a caller to ignore a register result.
+    If either signature uses inalloca, compare total stack bytes and register
+    arguments. One file may construct an argument on the stack where another
+    copies it by value."""
     if defined == other or (name.startswith("?") and UNTOLD in (defined, other)):
         return True
     a, b = ([w for w in x[0].split(" ")] for x in (defined, other))
@@ -638,6 +642,8 @@ class Program:
         return r
 
     def gather(self, source, accesses, calls, base):
+        """Find the lowest start and highest exclusive end for reads and writes relative to base.
+        Add each argument's offset to the callee's bounds and keep the call chain for each bound."""
         r = {}
 
         def add(kind, first, last):

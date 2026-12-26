@@ -1,10 +1,9 @@
-/* port/window/window_system_calls.c: the system's calls that the window on
-   Windows makes (window_system.h). The program imports them from the system's
-   user, graphics and input method libraries, as any program with a window
-   does: one that keeps the names as text and looks each up while it runs looks
-   to a virus scanner as if it hid what it does. Four alone are looked up,
-   those that came with Windows 10, since a program that imports a call its
-   Windows lacks does not start. */
+/* port/window/window_system_calls.c: fills the table of Windows calls in
+   window_system.h. The program imports most calls directly. Looking them
+   all up by name can look suspicious to a virus scanner.
+
+   Four calls for display density are optional. We look them up at run
+   time so the program can start on Windows versions that lack them. */
 
 #ifdef _WIN32
 
@@ -16,10 +15,9 @@
 struct port_system_calls port_system;
 static void *port_system_user; /* the library that the four newer calls are looked up in */
 
-/* each call with its name in the system. (A test that builds this file on
-   another system says first where it takes them from: PORT_SYSTEM_OWN.) The time
-   is the system's wide one: the narrow one's name is also a call of the game's
-   own, which is the runtime's here */
+/* Each table member and its Windows name. Tests on other systems define
+   PORT_SYSTEM_OWN to supply their own calls.
+   Use GetTickCount64 because the game's runtime defines GetTickCount. */
 #define PORT_SYSTEM_CALLS(CALL) \
 	CALL(register_class, RegisterClassExA) CALL(create, CreateWindowExA) \
 	CALL(show_window, ShowWindow) CALL(peek, PeekMessageA) \
@@ -55,11 +53,9 @@ PORT_SYSTEM_CALLS(PORT_SYSTEM_DECLARE)
 #undef PORT_SYSTEM_DECLARE
 #endif
 
-/* the calls that a test may hand to stand-ins of its own
-   (port_window_system_stand_in): those that read the display's place and the free
-   room, those through which a real PC does what Wine does not, the title's, and
-   the one in which the window's thread waits. OWN: the system's, from the window's
-   opening on; STAND_IN: the test's, or NULL */
+/* Only these calls can be replaced by a test. Each entry points to a slot
+   in port_system. At opening we save the original call in own before
+   installing any stand_in the test has supplied. */
 static struct
 {
 	const char *name;
@@ -128,6 +124,9 @@ void port_system_leave_calls(void)
 	port_system_user = NULL;
 }
 
+/* Replace a call by its Windows name, even before the window opens.
+   NULL restores the original. PORT_WINDOW_SYSTEM_LACKS simulates a missing
+   call. Return 1 if the name is in the table. */
 int port_window_system_stand_in(const char *name, void *call)
 {
 	size_t i;

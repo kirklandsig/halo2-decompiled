@@ -95,12 +95,11 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	return 1;
 }
 
-/* The game makes swizzled render textures in two places. small_render_targets_create makes two of 64 x 64, whose level 0
-   surfaces are surface_select_with_viewport's targets 16, 29 and 17. render_targets_initialize makes render entries 13,
-   21 and 22; entry 13 is 256 x 256 with three levels, each with a header of its own (Common 0x50001, the level's data,
-   no size word, texture_pack_format's format word with the level's shape), and surface_select_with_viewport's case 13
-   binds one of them with no depth buffer. So such a target has format 0x06 or 0x07, the swizzled twins of 0x12 and
-   0x1e, and one flat level, whose shape the format word gives */
+/* A swizzled colour target describes one flat level. Its size word is zero and its format word gives
+   the dimensions. Formats 0x06 and 0x07 correspond to the linear formats 0x12 and 0x1e.
+   small_render_targets_create makes two 64 x 64 textures for targets 16, 29 and 17.
+   render_targets_initialize makes entries 13, 21 and 22. Entry 13 has three levels, each with its own
+   surface header, so surface_select_with_viewport can bind any one of them without a depth buffer. */
 int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
@@ -161,7 +160,8 @@ void port_memory_changes(void)
 		port_memory_epoch = 1;
 }
 
-/* (only the Vulkan backend keeps copies the epoch stands for) */
+/* Mark Vulkan textures whose pixels or palette overlap this range for comparison at the next draw.
+   Return the number newly marked. The global epoch stays unchanged. */
 unsigned port_memory_changes_of(void const *bits, size_t bytes)
 {
 	return port_vulkan_on() ? port_vulkan_memory_marked(bits, bytes) : 0;
@@ -169,17 +169,15 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes)
 
 /* ---- a swizzled target's pixels in rows ----
 
-   The drawing backend draws and clears a swizzled target on an image in rows, as any other, and puts the pixels in the
-   memory's order on their way (graphics_vulkan.c). The software path works on a copy in rows: port_swizzled_open makes
-   it, and port_swizzled_close puts it back in bitmap_get_swizzled_offsets's order, in which the game reads the memory
-   as a texture.
+   Both paths draw and clear in rows. Vulkan converts between its image and swizzled memory when it copies
+   pixels. The software path copies the pixels into rows at port_swizzled_open and back into the game's
+   swizzled order at port_swizzled_close.
 
-   With the software path alone both copies go into its queue, in the draws' order, and the device's thread waits for
-   nothing (graphics_raster.h's port_raster_swizzled_open; the rows are then the queue's). The device makes them itself,
-   each after a wait for every queued draw, for the backend and for what the queue does not take: a visibility test
-   that counts, the queue off, a ninth size. */
+   With Vulkan off, the software queue can do both copies in draw order. It keeps a row buffer for each of
+   up to eight sizes (graphics_queue.c). With Vulkan on, or when a copy cannot be queued, the device thread
+   waits for queued draws and does that copy itself. */
 
-/* the device's own rows, one copy for every swizzled target */
+/* One row buffer shared by all swizzled targets copied by the device thread. */
 static BYTE *port_swizzled_rows;
 static size_t port_swizzled_room;
 
@@ -188,9 +186,8 @@ enum
 {
 	PORT_SWIZZLED_DEVICE,   /* 0: the device */
 	PORT_SWIZZLED_QUEUED,   /* unset or 1: the queue */
-	PORT_SWIZZLED_CHECK,    /* check: the queue, and after each the device waits and compares it with its own */
-	PORT_SWIZZLED_OPEN      /* open: the queue the one into rows, the device the one back, as where the queue does not
-	                           take it (for a test) */
+	PORT_SWIZZLED_CHECK,    /* check: wait after each queued copy and compare the rows with swizzled memory */
+	PORT_SWIZZLED_OPEN      /* open: queue the copy into rows and test the device's fallback for the copy back */
 };
 static int port_swizzled_queue_mode = -1;        /* not read yet */
 
@@ -307,23 +304,20 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
 
 /* ---- a frame left out (graphics_frames.c) ----
 
-   In a frame that is not drawn, a draw or a clear is passed over unless a later frame may read what it makes:
+   A skipped frame can still produce a texture that a later frame reads. For example, the game saves a
+   scene's last picture to fade into the next scene. Targets it redraws every frame, such as the motion
+   sensor, need no such update.
 
-   - the frame's own targets (the back buffer, the depth buffer, the scene's and the blooms') are drawn anew in every
-     frame that is drawn, so nothing reads what a frame left out would have put there;
-   - a swizzled target is a texture the game may keep, so it is made;
-   - so is a colour target that neither of the last two drawn frames drew into (two, as some change places from frame
-     to frame). The game makes some pictures in one frame alone and reads them in later ones: at a cut between two
-     scenes it keeps the old one's last picture and fades it into the new one.
+   Count frames that request each target, including drawn frames. Two frames without a request start a
+   new run. In a skipped frame, keep the draws and clears for:
 
-   But not in frame after frame. A target the game asks for in every frame (the sky mirrored in water, the motion
-   sensor) is one it draws anew before it reads it, and making it costs the host device as much as in a drawn frame. So
-   of the frames that ask for a target in a row, only the first makes one in rows, and the first PORT_LATE_ROW a
-   swizzled one; both are made again when neither of the two frames before asked. A picture that is asked for longer
-   than that and read after the game stopped making it is the last drawn frame's, an interval old at most. Whole runs
-   had one such, target 18, a copy of the scene's picture (saved_screen_fade_draw), which a frame left out does not
-   draw anyway. */
-#define PORT_LATE_ROW 32
+   - a swizzled target during the first PORT_LATE_SWIZZLED_LIMIT requests of a run, counting once per frame;
+   - a linear colour target on the first request, if neither of the last two drawn frames used it.
+     Some targets alternate between two buffers, so we check both frames.
+
+   The front and back buffers are always skipped. If the game keeps a picture after the limit, it may see
+   the last drawn frame's version, up to one drawing interval old. */
+#define PORT_LATE_SWIZZLED_LIMIT 32
 #define PORT_LATE_TARGETS 64
 static struct port_late_target
 {
@@ -331,7 +325,7 @@ static struct port_late_target
 	unsigned long drawn;    /* the last drawn frame that drew into it, by the count of drawn frames; 0 none */
 	int swizzled;
 	unsigned long asked;    /* the last frame that asked for it, drawn or left out, by its present; 0 none */
-	unsigned row;           /* the frames in a row that asked for it before that one */
+	unsigned row;           /* earlier requests in this run, counting once per frame and allowing a one-frame gap */
 	int made;               /* whether that frame makes it if it is left out */
 } port_late_targets[PORT_LATE_TARGETS];
 static unsigned port_late_count;
@@ -357,8 +351,8 @@ static struct port_late_target *port_late_target_of(struct port_target const *ta
 	return &port_late_targets[i];
 }
 
-/* the game asks for the target in the frame it is in, after so many DRAWN frames: 1 when this frame makes it if it is
-   left out. The answer holds for the whole frame, whose later draws add to the first */
+/* Record a request for this target. drawn counts drawn frames, while swaps counts all completed frames.
+   Return 1 to keep this target even if the frame is skipped. All requests in the frame get the same answer. */
 static int port_late_target_asked(struct port_target const *target, unsigned long drawn)
 {
 	struct port_late_target *late = port_late_target_of(target);
@@ -366,7 +360,7 @@ static int port_late_target_asked(struct port_target const *target, unsigned lon
 	if (late->asked != now)
 	{
 		late->row = late->asked && now - late->asked <= 2 ? late->row + 1 : 0;
-		late->made = late->swizzled ? late->row < PORT_LATE_ROW :
+		late->made = late->swizzled ? late->row < PORT_LATE_SWIZZLED_LIMIT :
 			(!late->drawn || drawn - late->drawn > 1) && !late->row;
 		late->asked = now;
 	}
@@ -472,7 +466,7 @@ static void port_depth_clear(DWORD flags, float z, DWORD stencil)
 		return;
 	if (!port_depth_describe((struct D3DPixelContainer const *)port_graphics.depth_target, &target))
 	{
-		/* no depth target, the floating-point depth (0x2b), or memory that is not the device's */
+		/* The depth target is missing or has an unsupported format, pitch or memory range. */
 		if (port_graphics.depth_target &&
 			((((struct D3DPixelContainer const *)port_graphics.depth_target)->Format >> 8) & 0xff) == 0x2b)
 			port_graphics_note("graphics: the floating-point depth buffer (0x2b) is not cleared: counted");
@@ -523,9 +517,9 @@ static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3D
 	return 1;
 }
 
-/* The colour part by the backend on its image: whole words by its clear, some channels by a draw that writes them alone.
-   1 when nothing is left to do in the memory; 0 where the memory is cleared too: for the check, or as the backend is off
-   or did not take it. AT: the rectangle's left, top, right and bottom */
+/* Clear all colour channels with a Vulkan clear, or selected channels with a masked draw.
+   at holds the left, top, right and bottom edges. Return 1 if the clear is complete, or 0 if the caller
+   must clear memory for the check or because Vulkan did not handle the clear. */
 static int port_backend_clear(struct port_target const *target, DWORD const at[4], DWORD mask, D3DCOLOR color)
 {
 	DWORD const width = at[2] - at[0], height = at[3] - at[1];

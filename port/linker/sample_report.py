@@ -1,4 +1,4 @@
-"""The files --sample leaves: samples.tsv, scripts.tsv, script-bodies.txt."""
+"""Write the --sample reports in samples.tsv, scripts.tsv, watch.tsv, script-bodies.txt and run.txt."""
 
 import collections
 
@@ -13,8 +13,8 @@ from .watches import watch_text
 
 
 def watch_additions(sampler):
-    """The watches a sampler was given while its run went: [(the seconds of the first sample that read them, or None, how
-    many)] in the order they came."""
+    """Return (first sample time in seconds, number of new watches) for each addition after the first sample.
+    A time of None marks watches that no sample reads."""
     first = sampler.samples[0][0] if sampler.samples else None
     counts, known = [], 0
     for seconds, vals in sampler.watched:
@@ -48,7 +48,8 @@ def write_script_bodies(out, bodies, name_of, addrs):
                 "the runtime walks them, each under its index and its name as its record holds it (none for an "
                 "empty one; a byte outside printable ASCII as \\xNN). A body is written when first read, again "
                 "whenever it or its name reads otherwise, and "
-                "every body again when the script block does (another map). One node a line, a call's arguments one step in below it: a call by its "
+                "every body again when the script block does (another map). One node a line, a call's arguments "
+                "one step in below it: a call by its "
                 "evaluator's name and function index, a script call by its index, a global by its index, a "
                 "constant by its type (include/hs.h) and value; '...' where a limit (%d levels of calls, %d "
                 "arguments a call, %d nodes a body) or an unreadable node cut it.\n" % (
@@ -69,9 +70,10 @@ def write_script_bodies(out, bodies, name_of, addrs):
 
 
 class SampleReport:
-    """What --sample leaves: samples.tsv, scripts.tsv, watch.tsv and script-bodies.txt, and in notes and rows the words of
-    run.txt. where names an address in words, and game_code says of a function (as the sampler's code gives it) whether it is
-    the game's. A Windows run's sampler (WindowsSampler) has the threads' places only where its start-up answered requests."""
+    """Write the sample files and collect notes and rows for run.txt.
+    where(address) describes an address that sampler.code cannot name.
+    game_code(function) tests whether a function returned by sampler.code.function belongs to the game.
+    On Windows, only samples with an answer from the start-up code have thread locations."""
 
     def __init__(self, out, sampler, where, game_code):
         self.out, self.sampler, self.code, self.where, self.game_code = out, sampler, sampler.code, where, game_code
@@ -107,7 +109,8 @@ class SampleReport:
             elif not threads and self.requests is not None:
                 yield "%.2f" % seconds, "", "no thread's place (no request made, or none answered)", "", "", clock, shown
             for thread, is_main, call, _, place, callers in threads if self.threads else ():
-                yield ("%.2f" % seconds, ("0x%08x" if self.requests is not None else "%d") % thread + (" (main)" if is_main else ""),
+                yield ("%.2f" % seconds,
+                       ("0x%08x" if self.requests is not None else "%d") % thread + (" (main)" if is_main else ""),
                        self.doing(call), self.place(place) if place is not None else "",
                        " <- ".join(self.place(at - 1) + ("?" if how == "indirect" else "") for at, how in callers),
                        clock if is_main else "", shown if is_main else "")
@@ -152,7 +155,10 @@ class SampleReport:
                 continue
             taken += 1
             running += call in (None, -1, WINDOWS_IN_IMAGE)
-            chain = [self.code.function(at - 1) for at in [place + 1] + [at for at, how in callers if how != "indirect"]]
+            # Look up the current instruction as is and each caller just before its return address.
+            # Skip indirect calls because their return addresses may be stale.
+            chain = [self.code.function(at - 1)
+                     for at in [place + 1] + [at for at, how in callers if how != "indirect"]]
             chain = list(dict.fromkeys(f for f in chain if f))
             called.update(f[1] for f in chain)
             innermost.update([f[1] for f in chain if self.game_code(f)][:1])
@@ -206,11 +212,13 @@ class SampleReport:
             for thread, kind, script, sleep, _, frames in scripts[1]:
                 doing = self.expression(frames[0][3]) if frames and len(frames[0]) > 3 else ""
                 frames = " <- ".join(self.frame(x) for x in frames)
+                # Compare negative sleep states separately. A change of wake tick alone adds no row.
                 now[thread] = kind, script, sleep if sleep < 0 else "time", frames, doing
                 if last.get(thread) != now[thread]:
                     rows.append(("%.2f" % seconds, clock, "0x%08x" % thread, HS_THREAD_KINDS[kind] if kind < len(HS_THREAD_KINDS)
                                  else kind, script, sleep_words(sleep, clock), frames, doing))
-            rows += [("%.2f" % seconds, clock, "0x%08x" % thread, "", "", "gone", "", "") for thread in last if thread not in now]
+            rows += [("%.2f" % seconds, clock, "0x%08x" % thread, "", "", "gone", "", "")
+                     for thread in last if thread not in now]
             last = now
         write_table(self.out / "scripts.tsv", (
             "seconds", "game time", "thread", "kind", "script", "sleep", "evaluating (innermost first)",
@@ -220,11 +228,13 @@ class SampleReport:
 
     def say_script_bodies(self):
         if self.sampler.bodies is not None:
-            self.tell("script bodies", write_script_bodies(self.out, self.sampler.bodies, self.short_name, self.sampler.script_addrs),
+            self.tell("script bodies",
+                      write_script_bodies(self.out, self.sampler.bodies, self.short_name, self.sampler.script_addrs),
                       "script-bodies.txt")
 
     def say_watches(self):
-        """watch.tsv: a row each time a watched value changes; one added while the run went has none before."""
+        """Write the first set of watched values and each change to watch.tsv.
+        Leave cells blank before a watch starts. Its first reading counts as no change."""
         sampler = self.sampler
         if not sampler.watches and not sampler.watch_bad:
             return

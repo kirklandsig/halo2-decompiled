@@ -10,8 +10,8 @@ RATE = 30                                               # the game's ticks a sec
 
 
 def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
-    """A start whose window was closed at PLACE, SECONDS before the program was gone with STATUS (none: it had to be ended; USUAL:
-    how the system says that a program ended as at Ctrl+C)."""
+    """Check the exit status, log and elapsed SECONDS after closing the window at PLACE.
+    STATUS is None if the program failed to exit. USUAL is the platform's expected Ctrl+C status."""
     faults = []
     waits = place in LEVEL
     if status is None:
@@ -29,7 +29,8 @@ def judge_close(place, seconds, status, lines, usual=-signal.SIGINT):
     return faults + crashes(lines)
 
 
-CRASH = re.compile(r"port runtime: .*(?:crash|signal (?:11|4|6|7|8)\b)|Segmentation|AddressSanitizer|terminate called", re.I)
+CRASH = re.compile(r"port runtime: .*(?:crash|signal (?:11|4|6|7|8)\b)|Segmentation|AddressSanitizer|terminate called",
+                   re.I)
 
 
 def crashes(lines):
@@ -37,8 +38,8 @@ def crashes(lines):
 
 
 def judge_sleep(place, before, after, seconds, state_before, state_after):
-    """BEFORE and AFTER: the game's ticks at the PC's waking and SECONDS later. The game must not have gone on in its sleep, nor
-    make up for it now, and be where it was."""
+    """Check that the game keeps its state and advances at a reasonable pace after waking.
+    BEFORE is the tick on waking and AFTER is the tick SECONDS later. Sleeps.sleep checks ticks during sleep."""
     faults = []
     if state_after != state_before:
         faults.append("the game is in another place after it (%s, was %s)" % (state_after, state_before))
@@ -52,8 +53,8 @@ def judge_sleep(place, before, after, seconds, state_before, state_after):
 
 
 def judge_card(ticks, heard_before, heard_after, lines):
-    """TICKS a second while the card was away; the sounds HEARD (buffers playing) before and after; the port's lines (which say
-    the first time it goes and comes; the others are counted, judge_cards)."""
+    """Check ticks per second without the card, audible buffer counts before and after, and the log.
+    The port reports the first loss and recovery individually. judge_cards checks the final count."""
     faults = []
     if ticks < 1:
         faults.append("the game stood still while there was no card")
@@ -68,7 +69,8 @@ def judge_card(ticks, heard_before, heard_after, lines):
 
 def judge_cards(times, lines):
     """What the port counted by the end of a run whose card was taken TIMES times."""
-    counted = [int(m.group(1)) for m in (re.match(r"sound: .* the host stopped (\d+) times", line) for line in lines) if m]
+    counted = [int(m.group(1)) for m in (
+        re.match(r"sound: .* the host stopped (\d+) times", line) for line in lines) if m]
     return [] if counted == [times] else ["the card went %d times, the port counted %s" % (times, counted or "none")]
 
 
@@ -78,10 +80,9 @@ def drives_said(lines):
 
 
 def judge_folder(kind, kept, found, lines):
-    """A level saved and left while the saves' folder could not take it, then with the folder as it was. KEPT: (map, tick) of
-    the last save that must have got there; FOUND: what the campaign goes on with. That save must not be lost, and the player be
-    told why a folder takes nothing. (Where only a second file has no place, on a full disk or in a folder that takes no new one,
-    a save that is there already is written over where it lies: nothing fails and there is nothing to tell.)"""
+    """Check the resumed campaign against the last known save after restoring the folder.
+    Only folder-closed requires a warning. A full disk or a ban on new files can still allow
+    the game to overwrite an existing save."""
     faults = judge_found(kept, found)
     if kind == "folder-closed" and not drives_said(lines):
         faults.append("nobody said that the folder is closed to writing")
@@ -89,7 +90,7 @@ def judge_folder(kind, kept, found, lines):
 
 
 def judge_found(kept, found):
-    """What the campaign goes on with, FOUND, against KEPT, the save that must be there (or a newer one): (map, tick) both."""
+    """Check the resumed (map, tick) in FOUND. If KEPT is known, require the same map and at least its tick."""
     faults = []
     if found is None:
         faults.append("the campaign does not go on")
@@ -101,9 +102,10 @@ def judge_found(kept, found):
 
 
 def judge_killed(status, killed, before, after, unfinished):
-    """A start whose program ended at once in a level's save, with STATUS (KILLED: the system's word for it). BEFORE and AFTER: the
-    saves' files and their sums; UNFINISHED: what lies beside them. Every file that was there must be there, and the save's either
-    as it was or the new one, whole (the next start says which goes on). Gives the faults, and whether the new one counts."""
+    """Check the expected kill status and whether any existing save file disappeared.
+    BEFORE and AFTER map paths to digests. UNFINISHED lists files awaiting their final names.
+    Return the faults and whether to expect the new save on restart. A .port-whole file or
+    a changed digest counts as evidence of the new save."""
     faults, new = [], any(name.endswith(WHOLE) for name in unfinished)
     if status != killed:
         faults.append("the program ended with %s, not at once in the save" % status)

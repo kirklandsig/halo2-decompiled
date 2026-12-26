@@ -46,9 +46,9 @@ static int port_compare_team(const void *a, const void *b)
 	return x > y ? 1 : x < y ? -1 : 0;
 }
 
-/* compares that never return 0: the AI's tracking candidates (the higher
-   priority first, -1 for an equal one) and its prop candidates (the
-   higher priority first, 1 for an equal one) */
+/* Both comparisons put higher priorities first. Tracking returns -1 on a tie.
+   The prop comparison below models ties between two existing props or two
+   new ones. The game also gives an existing prop precedence over a new one. */
 static int port_compare_equal_first(const void *a, const void *b)
 {
 	int x = ((const struct port_player *)a)->team;
@@ -100,8 +100,7 @@ static void port_print_order(const char *what, const struct port_player *v, int 
 	printf("\n");
 }
 
-/* in how many of so many random arrays, 2 to 39 elements with 4 keys, the
-   host's qsort keeps equal elements in their first order */
+/* Count random arrays in which the host's qsort preserves join order within each team. */
 static int port_orders_kept(int rounds, int (*compare)(const void *, const void *))
 {
 	struct port_player v[40];
@@ -143,14 +142,15 @@ static void port_sort_test(void)
 		printf("sort: with a compare that returns %d for equal elements (as the AI's %s "
 		       "candidates do), the host's qsort changed their first order in %d of %d "
 		       "arrays\n", i ? 1 : -1, i ? "prop" : "tracking",
-		       rounds - port_orders_kept(rounds, i ? port_compare_equal_second : port_compare_equal_first), rounds);
+		       rounds - port_orders_kept(rounds, i ? port_compare_equal_second : port_compare_equal_first),
+		       rounds);
 }
 
 /* ------------------------------------------------------------------------
-   2 and 3. The math functions. The reference for each double function is
-   the host's long double function (11 more bits) rounded to double; a
-   float result is compared after rounding both to float, which is what the
-   game keeps of nearly every call. */
+   Compare each double function with the long double function of that name, rounded
+   to double. Count differences that survive a further rounding to float.
+   For float functions, also compare with the double function rounded to
+   float. Repeat the host calls at the game's 53-bit x87 precision. */
 
 /* the distance in units in the last place between two doubles */
 static long long port_ulps(double a, double b)
@@ -253,14 +253,14 @@ static void port_double_test(const struct port_function *f, int cases)
 		volatile double x = port_uniform(f->low, f->high);
 		volatile double y = port_uniform(f->low2, f->high2);
 		volatile double full, game;
-		volatile long double exact;
+		volatile long double reference;
 		port_x87_precision(0x300);
 		full = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
-		exact = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
+		reference = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
 		port_x87_precision(0x200);
 		game = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
 		port_x87_precision(0x300);
-		port_compare_answers(&host, full, (double)exact);
+		port_compare_answers(&host, full, (double)reference);
 		port_compare_answers(&changed, game, full);
 	}
 	printf("math: %-6s last bits: %6d doubles differ (at most %lld units in the last "
@@ -276,15 +276,15 @@ static void port_float_test(const struct port_float_function *f, int cases)
 		volatile float x = (float)port_uniform(f->low, f->high);
 		volatile float y = (float)port_uniform(f->low2, f->high2);
 		volatile float host, in_double, game;
-		volatile long double exact;
+		volatile long double reference;
 		port_x87_precision(0x300);
 		host = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
 		in_double = (float)(f->arity == PORT_ONE ? f->d1(x) : f->d2(x, y));
-		exact = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
+		reference = f->arity == PORT_ONE ? f->l1(x) : f->l2(x, y);
 		port_x87_precision(0x200);
 		game = f->arity == PORT_ONE ? f->f1(x) : f->f2(x, y);
 		port_x87_precision(0x300);
-		wrong += host != (float)(double)exact;
+		wrong += host != (float)(double)reference;
 		other_form += host != in_double;
 		changed += game != host;
 	}

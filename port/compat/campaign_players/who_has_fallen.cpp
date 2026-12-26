@@ -1,5 +1,5 @@
-/* One who fell comes back by the game's own countdown and its checks. A unit that is kept back is tried again at once,
-   and that must not bring back the fallen with it. */
+/* A failed placement retries immediately. Check that a fallen teammate still waits for the
+   respawn countdown and the usual safety checks. */
 
 #include "game.h"
 #include "player_interaction.h"
@@ -34,7 +34,7 @@ static void the_fallen_wait_for_their_own_countdown()
 	check(born == 1 << 3, "and then returns");
 }
 
-/* On the hardest difficulty one death takes the level back to its last checkpoint. */
+/* While the game reverts to a checkpoint, a kept unit can return but a fallen player cannot respawn. */
 static void nobody_comes_back_on_legendary()
 {
 	one_kept_back_and_one_fallen();
@@ -45,8 +45,8 @@ static void nobody_comes_back_on_legendary()
 		"on legendary a retry brings no fallen player back, and the game goes back to its checkpoint");
 }
 
-/* In the original game nobody else can be missing when the second player is tried again. */
-static void two_players_come_back_as_ever()
+/* With only two players, a forced retry still lets a fallen player try to respawn immediately. */
+static void two_player_retry_skips_the_countdown()
 {
 	campaign_begin(2);
 	falls(1);
@@ -60,5 +60,5 @@ void campaign_test()
 {
 	the_fallen_wait_for_their_own_countdown();
 	nobody_comes_back_on_legendary();
-	two_players_come_back_as_ever();
+	two_player_retry_skips_the_countdown();
 }

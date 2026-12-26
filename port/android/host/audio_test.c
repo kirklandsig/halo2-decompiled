@@ -1,7 +1,7 @@
-/* No device. The first stream goes away during a short write, and the
-   first attempt to find the next device fails. That one is a wireless
-   headset: it takes its first frames after 300 ms, and is heard 250 ms after
-   the last frame it was given. */
+/* Simulate AAudio devices for the host tests. The first stream disconnects
+   after a short write. One reopen fails before the headset accepts audio.
+   It takes 300 ms to start and reports playback 250 ms behind writes.
+   Other devices test six-channel output and stereo fallback. */
 #include <aaudio/AAudio.h>
 #include <assert.h>
 #include <stdatomic.h>
@@ -16,7 +16,8 @@ atomic_int closed, played;
 #define BUILDER ((AAudioStreamBuilder *)&token)
 #define STREAM ((AAudioStream *)&token)
 
-/* The mixer stays on six channels through each change of device. */
+/* Advance to the next device for the six-channel test.
+   Return zero after the last device. The mixer keeps six channels throughout. */
 int next_device(void)
 {
 	return ++device <= surround;
@@ -88,6 +89,8 @@ aaudio_result_t AAudioStream_write(AAudioStream *stream, const void *data, int32
 	assert(data && stream == STREAM && frames > 0 && timeout > 0);
 	if (device != headset)
 	{
+		/* Accept one frame per write. The front samples identify the frame.
+		   In stereo the centre sample of 256 adds 181 to each side. */
 		const int16_t *samples = data;
 		if (device == surround)
 			assert(channels == 6 && samples[0] == played && samples[1] == -played && samples[2] == 256);

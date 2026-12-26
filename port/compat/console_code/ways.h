@@ -1,6 +1,6 @@
-/* port/compat/console_code/ways.h: how the console's function takes its arguments. The console's linker hands them over in
-   whatever registers suit a function's callers, so every way is tried, and the one that gives the port's results most often
-   is right. */
+/* Infer how a console function receives arguments and returns a float.
+   Try register and stack assignments against the port's results. Keep the
+   highest-scoring assignment and count ties. */
 
 enum { TRIES = 600, FIRST_TRIES = 50 };
 enum { SAME, NEAR, OTHERWISE, NO_ANSWER }; /* NO_ANSWER: one of the two does not come back */
@@ -11,7 +11,7 @@ static int both_nan(unsigned a, unsigned b)
 	return (a & 0x7fffffff) > 0x7f800000 && (b & 0x7fffffff) > 0x7f800000;
 }
 
-/* whether a word is a float of a size that the input can lead to; else it is a whole number, a bool or a pointer */
+/* Accept zero and plausible float exponents for the approximate comparison in near_word. */
 static int is_number(unsigned a)
 {
 	const unsigned size = a >> 23 & 0xff;
@@ -34,10 +34,12 @@ static void tell(int word, unsigned console, unsigned port)
 		printf("# result: ");
 	else
 		printf("# block %d, +0x%x: ", word / NUMBERS + 1, word % NUMBERS * 4);
-	printf("the console %08x (%.9g), the port %08x (%.9g)\n", console, *(float const *)&console, port, *(float const *)&port);
+	printf("the console %08x (%.9g), the port %08x (%.9g)\n",
+		console, *(float const *)&console, port, *(float const *)&port);
 }
 
-/* One input on both sides. *kinds: a number that is another one for another answer. */
+/* Compare the return word and every block word. Return the worst difference, or NO_ANSWER
+   if either call fails. On success, *kinds hashes the port's return word and changed words. */
 static int compare(struct function const *f, struct way const *console, struct trial const *input, unsigned *kinds)
 {
 	static struct trial ours;
@@ -55,8 +57,8 @@ static int compare(struct function const *f, struct way const *console, struct t
 		const unsigned x = i < 0 ? a : ours.words[i], y = i < 0 ? b : left->words[i];
 		if (i >= 0 && x != input->words[i])
 			*kinds = *kinds * 31 + x;
-		/* (a whole number that comes back, a packed colour for one, has to be the same in every bit, also where its bits
-		   would make a float that is no number) */
+		/* Two NaNs count as equal in memory or in a float result. An integer result
+		   can be a packed colour whose bits happen to look like a NaN. */
 		if (x == y || ((i >= 0 || f->result == 'f') && both_nan(x, y)))
 			continue;
 		worst = worst == OTHERWISE || !near_word(x, y) ? OTHERWISE : NEAR;
@@ -69,11 +71,12 @@ static int compare(struct function const *f, struct way const *console, struct t
 static struct
 {
 	struct way way;
-	int score, variety, far, ways; /* (so many ways are as good) */
+	int score, variety, far, ways; /* variety counts changes between successive hashes. ways counts ties. */
 } best;
 
-/* A way is given up at its fourth result that is not even near. Two arguments that changed places can give the right
-   answer most of the time, a miss for a miss: so the best way is the one with the most equal results of all. */
+/* Score two points for an exact match and subtract one for a large difference or failed call.
+   Stop at four such misses initially. Raise the cutoff by one every FIRST_TRIES inputs.
+   Only assignments that finish all TRIES can win. */
 static void score(struct function const *f, struct trial const *tests, struct way *console)
 {
 	int i;
@@ -104,7 +107,8 @@ static void score(struct function const *f, struct trial const *tests, struct wa
 	}
 }
 
-/* tries every way to hand over the arguments from number i on; taken has a bit for each register and vector that is used up */
+/* Assign arguments starting at i. In taken, bits 0 through 5 mark occupied integer
+   registers and bits 8 through 11 mark occupied vector registers. */
 static void try_ways(struct function const *f, struct trial const *tests, struct way *console, int i, unsigned taken,
 	int on_stack)
 {

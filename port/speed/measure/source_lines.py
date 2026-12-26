@@ -9,7 +9,8 @@ from measure.text_table import share, table
 
 
 def samples_of(run, span, thread):
-    """The samples of a run in SPAN (two seconds, or None) and of THREAD ("main", a thread's number, or None)."""
+    """Select samples in SPAN (start inclusive, end exclusive, in seconds) and for THREAD ("main" or a thread id).
+    None leaves the corresponding filter off."""
     out = run.samples
     if span:
         out = [s for s in out if span[0] <= s[0] / 1000.0 < span[1]]
@@ -20,7 +21,7 @@ def samples_of(run, span, thread):
 
 
 def places(program, addresses):
-    """{address: "file:line"}: the line the compiler gave that instruction, an inlined helper's own where it kept one."""
+    """Map each instruction address to "filename:line", using the inlined function's line when available."""
     out = {}
     for address, line in zip(addresses, symbols.source_lines(program, addresses) if addresses else ()):
         path, _, number = line.partition(" ")[0].rpartition(":")
@@ -34,7 +35,8 @@ def thread_lines(run, samples, top):
     owners = collections.Counter(owner_of(named[s[2]][0]) for s in samples)
     functions = collections.Counter((named[s[2]][1], named[s[2]][0]) for s in samples)
     return ["## The thread's samples by owner", ""] + table(
-        ["Owner", "Samples", "Share"], [(owner, "%d" % n, share(n, len(samples))) for owner, n in owners.most_common()]) + [
+        ["Owner", "Samples", "Share"],
+        [(owner, "%d" % n, share(n, len(samples))) for owner, n in owners.most_common()]) + [
         "", "## The thread's functions, all code (the %d largest)" % top, ""] + table(
         ["Function", "Stage", "Owner", "Samples", "Share"],
         [("`%s`" % readable[name][:symbols.NAME_MOST], stage, owner_of(stage), "%d" % n, share(n, len(samples)))
@@ -42,10 +44,9 @@ def thread_lines(run, samples, top):
 
 
 def write_lines(run, span=None, functions=(), top=40, thread=None):
-    """The samples in the program's own code by function and source line, of the FUNCTIONS named alone when any are.
-    The shares are of every sample in the span, so they add up with the main table's. Of one THREAD alone when given,
-    with that thread's samples by owner. Written to lines.md in the run's folder (lines-START-END.md, lines-main.md);
-    the text."""
+    """Write and return a Markdown report of the program's samples by function and source line.
+    Shares use all samples selected by SPAN and THREAD, including libraries, even when FUNCTIONS limits the rows.
+    A single thread also gets an overview of all its code. The lines.md filename includes any span and thread."""
     base = os.path.basename(run.program)
     ranges = [(start, end) for start, end, _, path in run.maps if os.path.basename(path) == base]
     program, samples = symbols.Symbols(run.program), samples_of(run, span, thread)
@@ -56,6 +57,8 @@ def write_lines(run, span=None, functions=(), top=40, thread=None):
         _, name = program.function(address)
         if name is not None and (not functions or name in functions):
             counts[(name, address)] += 1
+
+    # Resolve each address once, then combine instructions that belong to the same source line.
     place = places(run.program, sorted(set(address for _, address in counts)))
     by_line, by_function = collections.Counter(), collections.Counter()
     for (name, address), n in counts.items():
@@ -73,7 +76,9 @@ def write_lines(run, span=None, functions=(), top=40, thread=None):
         [("`%s`" % readable[name], "%d" % n, share(n, len(samples))) for name, n in by_function.most_common(top)]) + [
         "", "## Lines (the %d largest)" % top, ""] + table(
         ["Function", "Line", "Samples", "Share of all"],
-        [("`%s`" % readable[name], line, "%d" % n, share(n, len(samples))) for (name, line), n in by_line.most_common(top)])
+        [("`%s`" % readable[name], line, "%d" % n, share(n, len(samples)))
+         for (name, line), n in by_line.most_common(top)])
     text = "\n".join(lines) + "\n"
-    write(os.path.join(run.folder, "lines%s%s.md" % ("-%g-%g" % span if span else "", "-%s" % thread if thread else "")), text)
+    write(os.path.join(run.folder, "lines%s%s.md" % ("-%g-%g" % span if span else "",
+                                                     "-%s" % thread if thread else "")), text)
     return text

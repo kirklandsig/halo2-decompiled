@@ -5,9 +5,7 @@
 #include <string.h>
 #include "check.h"
 
-/* sixteen reals, and what the console's compiler makes of the five roots
-   below: every product and sum under a root unrounded, and a root's result
-   unrounded until it is stored */
+/* Each row holds 16 input floats followed by the five expected results in the order computed below. */
 static unsigned long const port_roots[][21] =
 {
 	{ 0xbf758dc8, 0xbf77870c, 0x3db0c420, 0x3e8a2448, 0x3f51ef62, 0xbf466b6e, 0xbc06b280, 0x3dc60970,
@@ -36,9 +34,9 @@ static unsigned long const port_roots[][21] =
 	  0x3f37e256, 0x3fdafadb, 0x3f865e29, 0x3f51473e, 0x3f7468d8 }
 };
 
-/* A sum that PORT_ROUNDED stores ahead of its root is rounded, and so is each
-   of its steps (sound_get_position_gain has the console's one such root of a length). It has
-   a function of its own: beside the roots above its products would be theirs. */
+/* sound_get_position_gain rounds each product and sum before taking the square root.
+   Return whether PORT_ROUNDED gives a different root from the explicit volatile stores.
+   Keep this function separate so the compiler cannot reuse products from the unrounded calculation. */
 static __declspec(noinline) bool port_stored_sum_differs(real const *in)
 {
 	real volatile first = in[0] * in[0], second = in[1] * in[1], third = in[2] * in[2];

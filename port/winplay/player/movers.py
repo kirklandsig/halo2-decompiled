@@ -1,8 +1,7 @@
 """port/winplay/player/movers.py: the vehicles that would run the unit over, and the edges it must not step off.
 
-Each vehicle's way and speed come from its last two places. One that will pass too near too soon is stepped aside from. On
-the stretches the way file calls "edges" there is nothing beside the floor, so there no step goes where the unit has not
-been."""
+Estimate each vehicle's velocity from its last two positions and dodge close passes.
+On stretches marked "edges", check proposed steps against the unit's track and the ways in the file."""
 
 import math
 
@@ -12,9 +11,10 @@ from winplay.player.common import (
 from winplay.player.pushes import reads_for
 
 BLIND_JUMP_UP = 0.15            # beside an edge a held push jumps only at a place this much higher than the unit
-MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0   # stepped aside from: it passes this near, in so many seconds; the age of a read
-# on a way it dashes over the unit is on the move itself, and steps aside cost it more than the vehicles do: only from one that
-# comes this near this soon; and on along the way, unless that goes this many degrees against the step
+# Clearance, seconds to closest approach and maximum age of a vehicle reading in seconds.
+MOVER_WIDE, MOVER_SOON, MOVER_OLD = 1.8, 2.0, 1.0
+# During a dash, dodge only closer, more imminent passes. Turn halfway toward the dodge direction
+# unless it differs from the way ahead by more than DASH_AGAINST degrees.
 DASH_WIDE, DASH_SOON, DASH_AGAINST = 1.1, 1.3, 150.0
 DODGE_STEP, DODGE_READS, DODGES_KEPT = 1.2, 10, 60
 
@@ -50,7 +50,8 @@ class Movers:
                    for m in self.movers.values())
 
     def own_speed(self):
-        """The unit's own way a second, from its last places; (0, 0) when they are too near or too far apart in time."""
+        """Estimate the unit's horizontal velocity [vx, vy] from positions 0.4 to 1.5 seconds apart.
+        Return [0.0, 0.0] without a suitable pair."""
         got = [q for q in self.vital_recent if q.get("centre") is not None]
         for q in reversed(got[:-1]):
             t = got[-1]["second"] - q["second"]
@@ -59,14 +60,16 @@ class Movers:
         return [0.0, 0.0]
 
     def coming(self, u, second, wide=MOVER_WIDE, soon=MOVER_SOON, own=(0.0, 0.0)):
-        """The first vehicle that will pass within WIDE of the unit at U in SOON seconds, OWN being the unit's own way a
-        second: (seconds until then, how far the unit is from its line, above 0 to its left, the vehicle); or None."""
+        """Find the earliest close pass within SOON seconds and WIDE of the unit at U.
+        OWN is the unit's horizontal velocity. Return (seconds to closest approach, signed clearance,
+        vehicle), or None. Clearance is positive to the left of the vehicle's relative path."""
         first = None
         for m in self.movers.values():
             if m["speed"] < MOVER_FAST or second - m["second"] > MOVER_OLD or abs(m["at"][2] - u[2]) > MOVER_HIGH:
                 continue
-            late = second - m["second"]
-            dx, dy = (u[k] - m["at"][k] - m["v"][k] * late for k in (0, 1))
+            # Project the vehicle to the present before comparing the two velocities.
+            age = second - m["second"]
+            dx, dy = (u[k] - m["at"][k] - m["v"][k] * age for k in (0, 1))
             vx, vy = (m["v"][k] - own[k] for k in (0, 1))
             fast = max(1e-3, math.hypot(vx, vy))
             when = (dx * vx + dy * vy) / fast ** 2
@@ -82,9 +85,9 @@ class Movers:
         return edges if now_for in edges or self.kept is not None and self.kept["volume"] in edges else ()
 
     def blind_jump(self, u, goal):
-        """Whether a push at GOAL that gained nothing may be made again with a jump: not on a stretch of an "edges" line,
-        unless GOAL is higher than the unit at U: a jump can set it on a sill, and the next push takes it over. The jumps
-        that the way file asks for are none of these."""
+        """May a blocked push toward GOAL be retried with a jump?
+        Near an edge, require a rise greater than BLIND_JUMP_UP to avoid jumping onto a sill.
+        Jumps specified in the way file have their own rules."""
         return not self.by_edges() or goal[2] - u[2] > BLIND_JUMP_UP
 
     def footing(self, u, degrees, far):
@@ -96,7 +99,8 @@ class Movers:
         p = [u[0] + far * math.cos(math.radians(degrees)), u[1] + far * math.sin(math.radians(degrees)), u[2]]
         lines = [[q["at"] for q in self.track]] + [
             [frame_to_world(self.frame, q) for q in self.ways["ways"].get(v, ())] for v in edges]
-        return any(abs(u[2] - a[2]) <= WAY_HIGH and off_leg(p, a, b) <= FOOTING for line in lines for a, b in zip(line, line[1:]))
+        return any(abs(u[2] - a[2]) <= WAY_HIGH and off_leg(p, a, b) <= FOOTING
+                   for line in lines for a, b in zip(line, line[1:]))
 
     def dodge_step(self, view, pad, now, second, r):
         """One push out of a coming vehicle's way; False when none is needed, or there is nowhere to step."""

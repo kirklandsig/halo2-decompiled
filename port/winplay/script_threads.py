@@ -1,8 +1,8 @@
 """port/winplay/script_threads.py: the threads of the level's scripts, read while a run goes (--scripts).
 
-The reading is port/link.py's own (its WindowsSampler): for each thread its script, its sleep, and what each frame of it
-evaluates, the innermost first, so that a script that waits says what it waits for. The Watcher's memory is read; the process
-is never stopped. A fault of the reader's own ends the reading, not the run."""
+WindowsSampler from port/link.py reads the running process through the Watcher without stopping it.
+Each sample shows the script, sleep state and stack frames of each thread, innermost first. The innermost
+expression shows what a waiting thread tests. After FAULTS_MOST reader faults, sampling stops and the run continues."""
 
 import os
 import time
@@ -12,7 +12,8 @@ from winplay.memory import Watcher, told_fault
 from winplay.paths import wine_path
 
 SCRIPTS_EVERY = 2.0             # --scripts' default: seconds between two reads
-TIME_BACK, TIMES_BACK_KEPT = 50, 40     # a game time so many ticks under the read before's was set back; how many are kept
+# Report the first 40 drops in game time that exceed 50 ticks between successive readings.
+TIME_BACK, TIMES_BACK_KEPT = 50, 40
 FAULTS_MOST = 20                # the reading stops after this many faults of its own
 LIVE_HEAD = "seconds\tgame time\tthread\tkind\tscript\tsleep\tevaluating (innermost first)\tthe innermost frame's expression\n"
 
@@ -37,9 +38,9 @@ def script_expression(code, t):
 
 
 class ScriptReader:
-    """The reads of a run. LINK: port/link.py as a module; BODIES: every script's body is read too; LIVE: a table written as
-    the run goes; PLACES: a request file by which the program's start-up is asked for each thread's place (--script-places).
-    """
+    """Sample one run using the port/link.py module passed as link.
+    bodies also reads every script body. live names the table of script thread changes.
+    places names the file used to request the Windows threads' locations from the program."""
 
     def __init__(self, link, map_file, every=SCRIPTS_EVERY, bodies=False, live=None, places=None):
         self.link, self.every, self.live = link, every, live
@@ -69,7 +70,7 @@ class ScriptReader:
     # ---- the reads
 
     def guarded(self, what):
-        """WHAT done; whether it worked."""
+        """Call what() and return True on success. On failure, record the exception and return False."""
         try:
             what()
             return True
@@ -79,7 +80,8 @@ class ScriptReader:
             return False
 
     def poll(self, watcher, now, second):
-        """A read, when one is due by the sampler's own clock."""
+        """Collect any pending thread locations, then sample if due.
+        The monotonic clock sets the interval. The run's elapsed time, second, dates the sample."""
         s = self.sampler
         if not s.script_addrs or watcher is None or watcher.mem is None or self.faults >= FAULTS_MOST:
             return
@@ -105,8 +107,8 @@ class ScriptReader:
             self.drop(self.requests.file)
 
     def note_live(self, sample):
-        """The live table's rows: a thread that first shows, changes what it evaluates or how it sleeps, or goes. A sleep
-        until another tick is no change."""
+        """Append a row when a thread appears, changes or disappears.
+        Ignore changes to the wake-up tick while the thread remains asleep until a tick."""
         at = ("%.1f" % sample[0], sample[2][0] if sample[2] else "")
         now, rows = dict((t[0], t) for t in self.threads(sample)), []
         for thread, t in now.items():
@@ -131,7 +133,8 @@ class ScriptReader:
             return []
         code, kinds, (game_time, threads), got = self.sampler.code, self.link.HS_THREAD_KINDS, sample[2], []
         for thread, kind, script, sleep, _, frames in threads:
-            words = [function_words(code, x[2], x[1]) if x[0] == "function" else "script %d" % x[1] if x[0] == "script" else
+            words = [function_words(code, x[2], x[1]) if x[0] == "function" else
+                     "script %d" % x[1] if x[0] == "script" else
                      "a value" for x in frames]
             got.append(("0x%08x" % thread, kinds[kind] if kind < len(kinds) else str(kind), script,
                         self.link.sleep_words(sleep, game_time), " <- ".join(words),
@@ -139,12 +142,13 @@ class ScriptReader:
         return got
 
     def last_read(self):
-        """The newest read that has threads, or None."""
+        """Return the newest sample with script data, or None. Its thread list may be empty."""
         return next((s for s in reversed(self.sampler.samples) if s[2]), None)
 
     def newest(self):
-        """The newest read's threads: ([(thread, script, the innermost function or None, the innermost frame's expression or
-        None, sleep, each frame's function or None)], its run second); ([], None) before any."""
+        """Return (threads, run second) for the latest script sample, or ([], None) before the first.
+        Each thread gives (ID, script index, innermost function index, innermost expression, sleep,
+        function indexes innermost first). Missing expressions and non-function frames give None."""
         sample, got = self.last_read(), []
         for thread, _, script, sleep, _, frames in sample[2][1] if sample else ():
             functions = [x[1] if x[0] == "function" else None for x in frames]
@@ -158,7 +162,8 @@ class ScriptReader:
         return sample[2][0] if sample else None
 
     def spans(self):
-        """When each thread ran: [[script, kind, first second, last second, reads]]. It is another one when its script is."""
+        """Group sightings by thread ID and script index.
+        Return [script, kind, first second, last second, sample count] for each pair."""
         seen = {}
         for sample in self.sampler.samples:
             for thread, kind, script, _, _, _ in self.threads(sample):

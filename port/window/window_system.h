@@ -8,9 +8,11 @@
    The system's structures and numbers are declared here in the port's own
    words, from Windows's public documentation.
 
-   A function here is for the window's thread alone, but for those of
-   window_system_draw.c: that is the thread that opened the window, one of its
-   own or, with HALO2_PORT_WINDOW_THREAD=0, the game's. */
+   The thread that opens the window handles its messages and changes its
+   state. This is a dedicated thread unless HALO2_PORT_WINDOW_THREAD=0 or
+   thread creation fails. The presenting thread can query the size and
+   draw a new frame. The window thread can redraw the last frame. Both
+   threads use port_system_now. */
 #ifndef PORT_WINDOW_SYSTEM_H
 #define PORT_WINDOW_SYSTEM_H
 
@@ -124,8 +126,9 @@ struct port_system_calls
 	int (PORT_SYSTEM_CALL *set_text)(void *window, const char *text);
 	int32_t (PORT_SYSTEM_CALL *set_long)(void *window, int index, int32_t value);
 	int (PORT_SYSTEM_CALL *iconic)(void *window);
-	/* its messages. wait_message, send, post and set_timer are for a window with a thread of its own: the wait for a
-	   message, one sent and waited for, one left there, and a timer. queue_status: the kinds of message that wait now */
+	/* With a dedicated window thread, wait_message blocks for a message
+	   and set_timer schedules periodic checks. send waits for a reply,
+	   post returns immediately. queue_status reports pending message kinds. */
 	int (PORT_SYSTEM_CALL *peek)(struct port_system_message *message, void *window, uint32_t first, uint32_t last,
 		uint32_t remove);
 	int (PORT_SYSTEM_CALL *wait_message)(struct port_system_message *message, void *window, uint32_t first,
@@ -179,15 +182,16 @@ struct port_system_calls
 	int (PORT_SYSTEM_CALL *to_front)(void *window);
 	void *(PORT_SYSTEM_CALL *text_window)(void);
 	void *(PORT_SYSTEM_CALL *owner)(void *window, uint32_t which);
-	/* the program: aware of the display's density; the display kept on; no pale picture of the system's over a window that
-	   is slow to answer; no input method editor for a thread; and the time in milliseconds */
+	/* Display density, keeping the display awake, disabling window ghosting
+	   and the input method editor, and the system clock in milliseconds. */
 	int (PORT_SYSTEM_CALL *density_aware)(void);
 	uint32_t (PORT_SYSTEM_CALL *execution_state)(uint32_t state);
 	void (PORT_SYSTEM_CALL *no_ghost)(void);
 	int (PORT_SYSTEM_CALL *no_editor)(uint32_t thread);
 	uint64_t (PORT_SYSTEM_CALL *ticks)(void);
-	/* the four that came with Windows 10, NULL on an older one, which the window does without: the program aware of each
-	   display's density, the density of a window and of the system, and a frame's size at one */
+	/* Optional density calls, NULL when unavailable. Enable per-display
+	   awareness, query window and system density, and adjust the window
+	   rectangle for a given density. */
 	int (PORT_SYSTEM_CALL *each_display)(void *context);
 	uint32_t (PORT_SYSTEM_CALL *window_density)(void *window);
 	uint32_t (PORT_SYSTEM_CALL *first_density)(void);
@@ -196,7 +200,8 @@ struct port_system_calls
 };
 extern struct port_system_calls port_system;
 
-/* the calls taken in, before the window is opened: 1, or 0 where the system's window library cannot be had */
+/* Initialise port_system before opening the window. Return 0 if user32.dll
+   cannot be loaded, otherwise 1. port_system_leave_calls releases the library. */
 int port_system_take_calls(void);
 void port_system_leave_calls(void);
 /* the time as a message is stamped with it, in milliseconds */
@@ -221,20 +226,23 @@ void port_system_focus_came(int gained);
 /* one of the system's own loops begins or ends: a move, a sizing, a menu; and whether one is under way */
 void port_system_loop(int on);
 int port_system_is_looping(void);
-/* the pointer held inside the window and hidden, or let go */
+/* Hide and confine the pointer when on, otherwise release it.
+   Return 1 even if confinement must wait for a window operation to finish. */
 int port_system_hold(int on);
 /* the window has another place or size: the pointer's room follows it */
 void port_system_hold_follows(void);
 /* a press on the title bar or the frame made the window active: the pointer is the player's until its release */
 void port_system_frame_pressed(void);
-/* the hold of the pointer waits for such a release */
+/* Is a frame press still active or pointer confinement deferred? */
 int port_system_hold_waits(void);
-/* after the messages: what the system tells of the shift keys and the pointer to nobody */
+/* After processing messages, check for missed Shift releases, finish
+   any frame press and restore pointer confinement if it was lost. */
 void port_system_input_turn(void);
 
 /* ---- its size and its place (window_system_place.c) ---- */
 
-/* the window made at its first size, in the middle of the main display's work area, and shown: 1, or 0 */
+/* Create and show the window, centred in the main display's work area
+   when it fits. Return 1 on success or 0 if creation fails. */
 int port_system_make_window(void);
 /* a new size of its inside, and the size it has now (0 x 0: none) */
 void port_system_resize_here(unsigned width, unsigned height);
@@ -251,10 +259,12 @@ void port_system_place_turn(void);
 
 /* ---- a frame in it (window_system_draw.c) ---- */
 
-/* a frame, on the thread that presents them: where it went, in *PICTURE */
+/* Draw a frame on the presenting thread. pitch is the row stride in bytes.
+   Return 1 if drawn, with the destination rectangle in *picture, otherwise 0. */
 int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
-/* the last frame again, on the window's own thread, while no new one comes: a level's loading can go seconds without one */
+/* Redraw the last frame on the dedicated window thread if no new frame
+   has arrived recently and the presenting thread is not drawing. */
 void port_system_draw_last(void);
 
 #endif

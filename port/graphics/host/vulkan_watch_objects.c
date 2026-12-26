@@ -1,7 +1,7 @@
-/* port/graphics/host/vulkan_watch_objects.c: the objects the program made, by kind and handle, and the order of the
-   reads and writes of each image and buffer. An image or a buffer has a list of its accesses that are not over yet;
-   a barrier marks what each of them is ordered before and visible to, and an access that meets one it has no order
-   with is reported. */
+/* port/graphics/host/vulkan_watch_objects.c: the watch tracks live objects by kind and handle.
+   Each image and buffer has a list of outstanding reads and writes. Barriers record which later
+   accesses must wait and which can see earlier writes. The watch reports conflicting accesses
+   without the required order or visibility. */
 
 #include "vulkan_watch.h"
 
@@ -24,9 +24,9 @@ static unsigned object_slot(int kind, uint64_t handle)
 	return (unsigned)((handle ^ handle >> 16 ^ (uint64_t)kind << 11) * 2654435761u >> 16) & 65535;
 }
 
-/* The table is read and changed by several threads at once: those that make a level's pipelines make and let go
-   of shader modules while the first one records commands. So these three take the lock themselves; whoever does
-   more than one thing with an object holds it as well (it may be taken twice by one thread) */
+/* Pipeline threads create and destroy shader modules while the drawing thread records commands.
+   object_find, object_make and object_drop take watch_lock themselves. Callers hold the same
+   recursive lock across a sequence of operations on an object. */
 struct object *object_find(int kind, uint64_t handle)
 {
 	struct object *o;
@@ -113,8 +113,7 @@ int check_there(int kind, uint64_t handle, char const *what)
 	return 0;
 }
 
-/* the same for one that an older object named: its own number must be the
-   one kept when it was named */
+/* Return the original object, or NULL if it is gone. The serial distinguishes a reused handle. */
 struct object *object_still(int kind, uint64_t handle, unsigned long serial)
 {
 	struct object *o = object_find(kind, handle);
@@ -220,7 +219,7 @@ static uint32_t stages_after(uint32_t s)
 	return m;
 }
 
-/* a barrier's stages, the two that stand for many as those they stand for */
+/* Expand ALL_COMMANDS and ALL_GRAPHICS without adding earlier or later stages. */
 static uint32_t stages_whole(uint32_t s)
 {
 	return s & STAGE_ALL_COMMANDS ? STAGES_ALL : s & STAGE_ALL_GRAPHICS ? s | STAGES_GRAPHICS : s;
@@ -230,7 +229,8 @@ int pass_number, in_pass;
 VkCommandBuffer frame_commands;
 int into_buffer_ahead, pass_of_frame;
 
-/* what the buffer that goes ahead does, runs before all the frame's commands recorded so far */
+/* The watch sees commands in recording order, but the second buffer runs first.
+   Report any image it touches that the frame buffer already uses in this submission. */
 static void check_ahead_of_frame(struct object *o)
 {
 	if (o->kind != IMAGE)
@@ -257,7 +257,7 @@ char const *image_name(struct object *o)
 		o->usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT ? "colour image" : "texture image";
 }
 
-/* an access put on its object's list; one like it that is there already is that of the submission now recorded */
+/* Record an access. Reuse an identical entry if no barrier has yet extended its chain. */
 static void access_add(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what)
 {
@@ -318,8 +318,8 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 				report("the card reads memory that is not coherent, and what the processor wrote there was not flushed");
 		}
 	}
-	/* it has its order with every access before it that it could meet: a write must be available and visible to it, a
-	   read before a write only over */
+	/* Check overlapping ranges where either access writes. An earlier write must be available
+	   and visible to the later stage. An earlier read need only finish before a write. */
 	for (i = 0; i < o->count; i++)
 	{
 		struct access *a = &o->list[i];
@@ -335,7 +335,7 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 		if (!safe)
 			report("no order: %s, %s (%s) after %s", image_name(o), what, stage_name(stage), a->what);
 	}
-	/* a write everything before it is ordered with takes their place */
+	/* A write replaces earlier accesses whose entire range it covers. Keep those in the current pass. */
 	if (write)
 	{
 		int kept = 0;
@@ -347,8 +347,8 @@ void access_check(struct object *o, uint32_t stage, uint32_t access, int write, 
 	access_add(o, stage, access, write, start, end, what);
 }
 
-/* a barrier's effect on what an object was used for; memory: its accesses made
-   available and visible too */
+/* Extend the execution order from source stages SRC to destination stages DST.
+   For a memory barrier, use access masks SA and DA to track which writes become available and visible. */
 void access_order(struct object *o, uint32_t src, uint32_t sa, uint32_t dst, uint32_t da, int memory)
 {
 	int i;
@@ -396,8 +396,7 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 	o->layout = to;
 }
 
-/* the submissions up to this one are finished (a fence says so): what they
-   did can meet nothing given from now on */
+/* Retire all submissions through this number and discard their outstanding accesses. */
 void submissions_end(unsigned long submission)
 {
 	struct object *o;

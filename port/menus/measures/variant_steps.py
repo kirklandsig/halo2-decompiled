@@ -1,5 +1,4 @@
-"""The steps on a game's variant: as the menus have it, as it was kept, as a game plays by it, and whether these
-agree."""
+"""Measure variant settings during editing and play, and check which changes the game keeps."""
 from measures.level_things import level_census
 from measures.places import judge_map_places, watch_map_places
 from measures.variant import FIELDS, SHARED, VARIANT_AT, VARIANT_SIZE, values_of
@@ -9,7 +8,8 @@ from runner.screens import MANAGER
 
 
 def judge_variant(got, results):
-    """The verdicts of a variant's reading among a run's RESULTS."""
+    """Check a saved variant against its starting settings, or a running variant against the saved or written values.
+    RESULTS supplies the other readings for the same variant."""
     if got["what"] == "places":
         return judge_map_places(got)
     if got["what"] == "puts":
@@ -19,9 +19,9 @@ def judge_variant(got, results):
     now = values_of(got["bytes"])
     if got["what"] == "begins":
         return []
-    first = [r for r in results if r.get("variant") == got["variant"] and
-             r.get("what") in {"kept": ("begins",), "plays": ("kept", "puts")}[got["what"]]]
-    before = values_of(first[-1]["bytes"]) if first else None if got["what"] == "kept" else got.get("before")
+    matches = [r for r in results if r.get("variant") == got["variant"] and
+               r.get("what") in {"kept": ("begins",), "plays": ("kept", "puts")}[got["what"]]]
+    before = values_of(matches[-1]["bytes"]) if matches else None if got["what"] == "kept" else got.get("before")
     if before is None:
         return [("game variant", "a reading before", "none", False)]
     before = dict((int(k), v) for k, v in before.items())
@@ -39,7 +39,8 @@ def judge_variant(got, results):
 
 
 def variant_measurement(probe):
-    """The variant under edit, or the running game's; no hand on the pad."""
+    """Record the edited or running variant without pressing buttons. A puts step writes and reads back
+    each hexadecimal setting-value pair. A places step watches the map instead."""
     _, what, name = probe.name.split()[:3]
     yield lambda: True
     if what == "places":
@@ -54,10 +55,10 @@ def variant_measurement(probe):
     puts = []
     for pair in probe.name.split()[2:] if what == "puts" else []:
         setting, value = (int(x, 16) for x in pair.split("-"))
-        size, field = FIELDS[setting][:2]
-        field, size = at and at + field, {"byte": 1, "word": 2, "long": 4, "bit": 4}[size]
+        kind, offset = FIELDS[setting][:2]
+        field, size = at and at + offset, {"byte": 1, "word": 2, "long": 4, "bit": 4}[kind]
         before = after = int.from_bytes(read_block(probe.mem, field, size) or b"", "little")
-        if len(FIELDS[setting]) > 2:            # (one bit of a word of them)
+        if len(FIELDS[setting]) > 2:            # A third field gives the bit number in a shared 32-bit value.
             bit = 1 << FIELDS[setting][2]
             probe.put(field, (before | bit if value else before & ~bit).to_bytes(size, "little"))
             after = int.from_bytes(read_block(probe.mem, field, size) or b"", "little")

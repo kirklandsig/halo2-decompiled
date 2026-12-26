@@ -1,8 +1,6 @@
-/* port/compat/console_code/learn.h: how it is learnt what a function's records hold. They can point to others and hold counts,
-   and nothing says where. So the port's function is called, and where it faults the address tells: a word of the input a
-   little below it is a pointer, and gets a block of its own. When no word is, or when the call goes round for ever, some
-   word is a count or an index, and the words are searched by halves for the ones that must be small. When that is not it
-   either, a record is longer than a block. */
+/* Infer the layout of input records by retrying failed calls to the port.
+   First try a pointer near the fault address. Then look for counts or indices
+   that must stay small. Finally try extending the last block. */
 
 enum { MOST_LEARNT = 60, FAR = 0x1000 };
 
@@ -15,7 +13,8 @@ static int port_runs(struct function const *f, unsigned number)
 	return run(f, NULL, &learning, &result);
 }
 
-/* the next word of the last input, from *at on, that the address of the fault can come from; 0 when there is none */
+/* Starting at *at, find a word that could be a pointer with an offset below FAR.
+   Leave its index in *at and return 1, or return 0 if none qualifies. */
 static int next_pointer(int *at)
 {
 	for (; *at < shape.blocks * NUMBERS; ++*at)
@@ -24,7 +23,8 @@ static int next_pointer(int *at)
 	return 0;
 }
 
-/* finds the word that the port's function took for a pointer, and gives it a block */
+/* Give each candidate a block in turn. Keep the first change that lets the call
+   finish or moves the fault to another address. */
 static int learn_pointer(struct function const *f, unsigned number)
 {
 	const unsigned was = fault_at;
@@ -43,14 +43,14 @@ static int learn_pointer(struct function const *f, unsigned number)
 	return 0;
 }
 
-/* whether the port's function comes back, or at least as far as a pointer that is not known yet */
+/* Count a successful call, a fault below FAR or a fault with a possible pointer as progress. */
 static int gets_on(struct function const *f, unsigned number)
 {
 	int at = 0;
 	return port_runs(f, number) || fault_at < FAR || (fault_at != GOES_ROUND && next_pointer(&at));
 }
 
-/* changes the kinds of these words, but for pointers, for the ones that are held, and holds what they were */
+/* Swap the kinds in [from, to) with their saved values in held. Leave pointers alone. */
 static void change(int from, int to, unsigned char *held)
 {
 	for (; from < to; from++)
@@ -63,7 +63,8 @@ static void change(int from, int to, unsigned char *held)
 	}
 }
 
-/* finds the words that have to be small for the function to get on: all of them, and then by halves those it can do without */
+/* Try small integers in every non-pointer word. Restore the original kinds in successively
+   smaller groups wherever the call still makes progress. Return the number of new WHOLE words. */
 static int learn_whole_numbers(struct function const *f, unsigned number)
 {
 	static unsigned char held[BLOCKS * NUMBERS];
@@ -91,7 +92,8 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 	return found;
 }
 
-/* whether the function read past the last block, whose record is longer than others: it gets the room */
+/* If the fault lies just beyond the trial, add enough blocks to cover that address.
+   Return 0 if the address falls outside the space available for growth. */
 static int learn_length(void)
 {
 	const unsigned past = fault_at - (unsigned)room_end;
@@ -101,13 +103,15 @@ static int learn_length(void)
 	return 1;
 }
 
-/* learns one thing more from an input that the port's function did not come back from */
+/* Try one layout change for this failed input. Rerun the original case before testing
+   its length because the count search can change fault_at. */
 static int learn_one(struct function const *f, unsigned number)
 {
 	return learn_pointer(f, number) || learn_whole_numbers(f, number) || (!port_runs(f, number) && learn_length());
 }
 
-/* learns what the function's records hold, until the port's function comes back from the first inputs */
+/* Start with one block per pointer argument and global. Retry each failing input
+   until it runs or the search fails. Return 1 after all INPUTS have run. */
 static int learn(struct function const *f)
 {
 	enum { INPUTS = 100 };

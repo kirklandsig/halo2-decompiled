@@ -1,5 +1,6 @@
-/* port/graphics/host/watch_bridge.c: what a test program asks the stand-in for the Vulkan loader
-   (vulkan_watch.c) and tells it while it runs. */
+/* port/graphics/host/watch_bridge.c: let tests query the Vulkan watch and make
+   the next count calls to a named function fail with result. Look up the watch
+   in the loaded Vulkan library. Without it, test_ask returns -1 and test_fail does nothing. */
 #define _POSIX_C_SOURCE 200809L
 #include <dlfcn.h>
 #include <stddef.h>

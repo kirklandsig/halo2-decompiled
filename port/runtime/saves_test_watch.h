@@ -8,21 +8,21 @@
 static bool g_watch;
 static int g_calls, g_last_call;          /* counted, and the one the program ends at (0: none) */
 static int g_renames, g_flushes, g_writes_not_flushed, g_renamed_not_flushed;
-static int g_refuse_name, g_refuse_whole; /* renames to refuse: so many, or -1 for all */
-static bool g_refused, g_refuse_open;     /* no open of the save there for writing */
-static double g_scanned_until;            /* till then no second file can be read or renamed */
-static bool g_fail_flush, g_server;       /* no flush works; the folder is a server's */
+static int g_refuse_name, g_refuse_whole; /* refusals left for the final name and .port-whole, or -1 for all */
+static bool g_refused, g_refuse_open;     /* a rename has been refused, and whether to block writes to the old file */
+static double g_scanned_until;            /* block read-only opens and renames of .port-new files until this time */
+static bool g_fail_flush, g_server;       /* report a disk error or an unsupported flush, respectively */
 static long g_room;                       /* bytes the disk still has for second files, -1 for enough */
 static int g_fill_at;                     /* the call from which on the disk is full (0: none) */
 static bool g_filled;
-static long g_filled_room;                /* what was given back since then */
-static long g_has[4096];                  /* the bytes an open file has its room for */
-static int g_reserved;                    /* lengths set that took their room */
+static long g_filled_room;                /* bytes freed since the disk filled, less any reused */
+static long g_has[4096];                  /* bytes already allocated to each open file, by descriptor */
+static int g_reserved;                    /* fallocate64 calls that pass the space check */
 static bool g_empty_write;                /* one write makes no progress */
 static int g_fail_write;                  /* the write to a second file that fails (0: none) */
 static bool g_saves_file[4096], g_second_file[4096];
-static bool g_disk_named;                 /* how much room the disk has: so many bytes */
-static unsigned long g_disk_room;
+static bool g_disk_named;                 /* override the free space reported by statvfs */
+static unsigned long g_disk_room;         /* free bytes to report */
 
 #include "saves_test_power.h"
 
@@ -60,8 +60,8 @@ static bool is_scanned(const char *path)
 	return strstr(path, ".port-new") != NULL && seconds_now() < g_scanned_until;
 }
 
-/* a watched call, by its name; true at the one the program ends at (it ends
-   here, but for a write, which gets half way) */
+/* Count a watched call and fill the disk at g_fill_at.
+   At g_last_call, end here unless this is a write. Return true to let the caller write half first. */
 static bool counted(const char *call)
 {
 	if (!g_watch)
@@ -102,8 +102,9 @@ static bool takes_room(int file, long end)
 /* a file that goes gives its room back */
 static void gives_room(const char *path);
 
-/* what the disk is told, one line each: the call, the file's number, two
-   numbers, and one or two paths below u:. The bytes of a write follow its line */
+/* Record format for power_cut.py, one line per event:
+   call|file descriptor|first number|second number|path|destination
+   Paths are relative to u: and unused fields may be empty. A write's bytes follow its line. */
 static int g_record = -1;
 static char g_record_root[1100];
 static bool g_recorded[4096];
@@ -230,7 +231,7 @@ int __cdecl HOST_RENAME(__wrap_)(const char *from, const char *to)
 	{
 		int *refuse = ends_so(to, ".port-whole") ? &g_refuse_whole : &g_refuse_name;
 		if (!*refuse || !g_refused)
-			counted("rename"); /* (one that is tried again counts once) */
+			counted("rename"); /* Count the first refusal and every attempt passed to the host. */
 		if (*refuse)
 		{
 			g_refused = true;
@@ -346,7 +347,9 @@ int __cdecl HOST_OPEN(__wrap_)(const char *path, int flags, int mode)
 			name_changes("", path);
 	}
 	file = HOST_OPEN(__real_)(path, flags, mode);
-	if (g_power && file >= 0 && in_save(path) && (flags & 3) == HOST_READ_ONLY && !strstr(strstr(path, "/0000000") + 1, "/"))
+	/* A flush of the save folder makes its name changes permanent. Track its descriptor separately. */
+	if (g_power && file >= 0 && in_save(path) && (flags & 3) == HOST_READ_ONLY &&
+		!strstr(strstr(path, "/0000000") + 1, "/"))
 		g_folder_file = file + 1;
 	else if (g_power && file >= 0 && save && (flags & 3) != HOST_READ_ONLY)
 		for (int i = 0; i < MOST_PATHS; i++)
@@ -452,7 +455,7 @@ static void gives_room(const char *path)
 
 /* ---- the power goes (saves_test_power.h) ---- */
 
-/* the whole of a file to another place */
+/* Copy the file through the real host calls so the test does not count or interrupt the copy. */
 static void file_goes_to(const char *from, const char *to)
 {
 	static char bytes[0x10000];
@@ -492,10 +495,14 @@ static void power_goes()
 		const int file = g_behind[i][0] ? HOST_OPEN(__real_)(g_behind[i], HOST_WRITE_ONLY, 0) : -1;
 		if (file < 0)
 			continue;
-		for (long left = (long)HOST_PLACE(file, 0, 2), at = (long)HOST_PLACE(file, 0, 0); at < left; at += sizeof(nothing))
-			HOST_WRITE(__real_)(file, nothing, left - at < (long)sizeof(nothing) ? (unsigned int)(left - at) : sizeof(nothing));
+		for (long length = (long)HOST_PLACE(file, 0, 2), at = (long)HOST_PLACE(file, 0, 0);
+			at < length; at += sizeof(nothing))
+			HOST_WRITE(__real_)(file, nothing,
+				length - at < (long)sizeof(nothing) ? (unsigned int)(length - at) : sizeof(nothing));
 		HOST_CLOSE(__real_)(file);
 	}
+
+	/* Undo unflushed name changes in reverse order, restoring any files they displaced. */
 	while (g_name_count)
 	{
 		const s_name_change *change = &g_names[--g_name_count];

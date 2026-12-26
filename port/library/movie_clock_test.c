@@ -1,15 +1,11 @@
-/* A clock for the film checks (movie_film_test.c) that does not depend on the
-   machine: a film gives the same times and counts on an idle PC and a busy one.
+/* Give movie_film_test.c repeatable timing regardless of host load.
+   The linker wraps clock_gettime, nanosleep, pthread_create and pthread_join
+   so the tests can use the same player object as the game.
 
-   The linker puts the four __wrap_ calls below in the place of the host's
-   (--wrap, test.py): the look at the clock, the sleep, and a thread's start and
-   end. So the player's object is the one the port links.
-
-   Time is a number here, and one thread runs at a time. When it sleeps, waits
-   for another's end or ends itself, the thread that wakes first runs next, and
-   the clock moves on to the moment that thread asked for. A look at the clock
-   takes look_ns, so a caller that looks again and again without a sleep gets on
-   too. */
+   One thread runs at a time. When it sleeps, joins another thread or exits,
+   run the thread with the earliest wake time. Advance the clock to that time
+   if necessary. Each read of CLOCK_MONOTONIC also advances it by look_ns
+   so a loop that polls without sleeping can finish. */
 #define _GNU_SOURCE
 #include <pthread.h>
 #include <stdint.h>
@@ -32,8 +28,8 @@ enum { most_threads = 8, look_ns = 10000 };
 enum place { unused, running, asleep, joining, ended };
 static struct {
 	enum place place;
-	uint64_t wakes;       /* asleep: until when */
-	uint64_t turn;        /* asleep: since which turn; of two that wake together the first asleep goes first */
+	uint64_t wakes;       /* wake time in nanoseconds */
+	uint64_t turn;        /* for equal wake times, the first thread queued runs first */
 	int joined;           /* joining: the thread it waits for */
 	pthread_t thread;
 	void *(*start)(void *);
@@ -63,7 +59,8 @@ void film_host_sleep(unsigned ms)
 	__real_nanosleep(&time, NULL);
 }
 
-/* The next thread's turn. Under the lock, by a thread that is no longer running. */
+/* Choose the next thread and wake the waiters. The caller holds the lock
+   and has already changed its own state from running. */
 static void hand_on(void)
 {
 	int i, next = -1;
@@ -82,7 +79,8 @@ static void hand_on(void)
 	pthread_cond_broadcast(&handed);
 }
 
-/* Under the lock: thread I sleeps until then. */
+/* With the lock held, queue thread i to run at or after until.
+   A wake time of now_ns makes it eligible for the next turn. */
 static void sleeps(int i, uint64_t until)
 {
 	threads[i].place = asleep;
@@ -122,7 +120,8 @@ int __wrap_nanosleep(const struct timespec *time, struct timespec *left)
 	return 0;
 }
 
-/* Where a new thread begins: its turn, its work, and the turn of whoever waits for its end. */
+/* Wait for the new thread's first turn, run its start routine, then
+   put any thread waiting to join it back in the queue. */
 static void *started(void *given)
 {
 	void *result;
@@ -142,7 +141,8 @@ static void *started(void *given)
 	return result;
 }
 
-/* The new thread's turn comes when its maker first sleeps. */
+/* Queue the new thread with the current wake time. Its creator keeps
+   running until it sleeps, waits for a thread or exits. */
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*start)(void *), void *given)
 {
 	int i, failed;
@@ -182,6 +182,7 @@ int __wrap_pthread_join(pthread_t thread, void **result)
 		wait_for_turn();
 	}
 	pthread_mutex_unlock(&lock);
+	/* The simulated wait is over. Join the host thread before reusing its slot. */
 	failed = __real_pthread_join(thread, result);
 	pthread_mutex_lock(&lock);
 	if (i < most_threads)

@@ -1,5 +1,5 @@
-// Fire at a target beside the crosshair. Only an assisted gamepad shot bends towards it, but all three shots
-// must record the target and time.
+// Fire at a target beside the crosshair with a mouse, an assisted gamepad and a tracking-only gamepad.
+// All three shots record the target and time. Only the assisted gamepad shot bends towards the target.
 
 #include "../../../src/aim_assist_and_behavior_choice.cpp"
 #include "check.h"
@@ -30,6 +30,8 @@ real vector3f_normalize_get_length(vector3f *v)
 		scale_vector_by_double(v, 1.0 / length, v);
 	return length;
 }
+
+/* The camera looks along x. The target lies two units to the side, and the view ray hits nothing. */
 short camera_compute_pose(long, point3f *p, vector3f *forward)
 {
 	*p = {};
@@ -58,6 +60,7 @@ static void port_test(void)
 	static byte definition[0x500];
 	static s_current_game game;
 	static s_game_time_globals time;
+
 	g_current_game = &game;
 	g_game_time_globals = &time;
 	time.game_time = 17;
@@ -70,6 +73,8 @@ static void port_test(void)
 		headers[i].object = &units[i];
 		((s_unit_view *)&units[i])->parent_index = NONE;
 	}
+
+	/* Object 0 is the shooter, object 1 its weapon and object 2 the target. */
 	g_tag_instances = &tag;
 	tag.bytes = definition;
 	s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)units;
@@ -79,6 +84,8 @@ static void port_test(void)
 	aim.object_index = 2;
 	aim.marker_index = NONE;
 	aim.primary_score = 1.0f;
+
+	/* Try mouse aim, gamepad assistance and gamepad tracking without assistance, in that order. */
 	for (int i = 0; i < 3; ++i)
 	{
 		mouse = i == 0;
@@ -87,8 +94,9 @@ static void port_test(void)
 		player.last_shot_target_time = 0;
 		point3f origin = {};
 		vector3f direction = { 1, 0, 0 };
-		bool hit = player_adjust_shot_direction(0, (s_weapon_target_reference *)&aim, true, &origin, &direction);
-		port_check(hit && player.last_shot_target_index == 2 && player.last_shot_target_time == 17,
+		bool target_accepted = player_adjust_shot_direction(0, (s_weapon_target_reference *)&aim,
+			true, &origin, &direction);
+		port_check(target_accepted && player.last_shot_target_index == 2 && player.last_shot_target_time == 17,
 			"a full score records the target and time");
 		port_check(i == 1 ? direction.j > 0 : direction.j == 0, "only the gamepad shot bends");
 	}

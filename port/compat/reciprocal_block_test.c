@@ -34,8 +34,9 @@ struct registers
 	unsigned char unit[112]; /* 176: the float unit as fnsave writes it, 108 bytes */
 };
 
-/* loads every register from IN, calls ROUTINE (with IN's argument pushed when
-   PUSH is set), and writes every register to OUT */
+/* Load the general registers, flags and SSE state from in. Set up the
+   same x87 stack for every call. If push is set, push in->pushed.
+   Call routine and save the resulting processor state in out. */
 void harness(const struct registers *in, struct registers *out, void (*routine)(void), int push) NAMED(harness);
 unsigned int harness_out NAMED(harness_out), harness_routine NAMED(harness_routine), harness_stack NAMED(harness_stack);
 unsigned int harness_eax NAMED(harness_eax), harness_control NAMED(harness_control);
@@ -122,7 +123,7 @@ __asm__(
 	"\tpopl %ebp\n"
 	"\tret\n");
 
-static unsigned int processor_root(unsigned int word)
+static unsigned int processor_rsqrt(unsigned int word)
 {
 	float x = port_reciprocal_real(word), r;
 
@@ -152,8 +153,8 @@ static const unsigned int special[] =
 	0xbf800000, 0x3f800000, 0x7f7fffff, 0x00800000, 0x7e800000, 0x40800000, 0x3eaaaaab, 0x42c80000
 };
 
-/* the float unit's control, status and tag words and its eight registers;
-   between them lies the place of its last instruction, which is no state */
+/* Compare the x87 control, status and tag words and all eight registers.
+   Skip bytes 12 through 27, which include the last instruction's address. */
 static int same_unit(const unsigned char *a, const unsigned char *b)
 {
 	return !memcmp(a, b, 12) && !memcmp(a + 28, b + 28, 80);
@@ -172,21 +173,21 @@ static const struct routine { const char *name; void (*code)(void); int from, re
 };
 #define ROUTINES ((int)(sizeof(routines) / sizeof(routines[0])))
 
-/* over all calls: those that changed the result's register, and those whose
-   word from the table is not this processor's */
+/* changed counts calls expected to change the destination register.
+   table_words counts table calls where lane 0 differs from the CPU result. */
 static unsigned long long changed, table_words;
 
 /* what a routine gives for one real */
 static unsigned int word_for(const struct routine *routine, int table, unsigned int argument)
 {
 	if (!table)
-		return routine->reciprocal ? processor_reciprocal(argument) : processor_root(argument);
+		return routine->reciprocal ? processor_reciprocal(argument) : processor_rsqrt(argument);
 	return port_reciprocal_bits(routine->reciprocal ? port_reciprocal(port_reciprocal_real(argument)) :
 		port_reciprocal_root(port_reciprocal_real(argument)));
 }
 
-/* chance registers for one call, with its four reals in the first vector
-   register, or the first of them in memory */
+/* Randomize the registers and put the four inputs in xmm0.
+   For a memory operand, push the first input and randomize lane 0 instead. */
 static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
 {
 	static const unsigned int controls[4] = { 0x1f80, 0x9fc0, 0x3f80, 0x7f80 };
@@ -196,7 +197,8 @@ static void fill(struct registers *in, unsigned int arguments[4], const struct r
 	in->control = controls[call & 3];
 	for (int lane = 0; lane < 4; lane++)
 	{
-		arguments[lane] = call < 64 ? special[(call + lane * 5) & 15] : call & 1 ? 0x3c000000 + next() % 0x08000000 : next();
+		arguments[lane] = call < 64 ? special[(call + lane * 5) & 15] :
+			call & 1 ? 0x3c000000 + next() % 0x08000000 : next();
 		in->xmm[0][lane] = arguments[lane];
 	}
 	if (routine->from)
@@ -206,8 +208,8 @@ static void fill(struct registers *in, unsigned int arguments[4], const struct r
 	}
 }
 
-/* whether a call left every register, flag and the stack as a call of an
-   empty routine does */
+/* Compare the general registers, stack pointer, flags, SSE control word
+   and x87 state with the empty call. test_routine checks xmm and the mark. */
 static int leaves_the_rest(const struct registers *in, const struct registers *none, const struct registers *real)
 {
 	return none->mark == UNUSED_STACK && none->flags == in->flags && none->control == in->control &&
@@ -238,11 +240,14 @@ static int test_routine(const struct routine *routine, int table)
 		table_words += table && word_for(routine, 1, arguments[0]) != word_for(routine, 0, arguments[0]);
 		wrong_result += memcmp(expected, real.xmm, sizeof(expected)) != 0;
 		wrong += !leaves_the_rest(&in, &none, &real);
-		below += real.mark != UNUSED_STACK; /* only the way through the table uses stack */
+		/* Only the table path saves registers deep enough to overwrite the mark. */
+		below += real.mark != UNUSED_STACK;
 	}
 	good = !wrong && !wrong_result && below == table * CALLS;
 	printf("%s: %s, %s: of %d calls %d give another result, %d leave another register, flag or stack, and %d went through the table\n",
-		good ? "ok" : "FAIL", routine->name, table ? "the table's word" : "the processor's instruction", CALLS, wrong_result, wrong, below);
+		good ? "ok" : "FAIL", routine->name,
+		table ? "the table's word" : "the processor's instruction",
+		CALLS, wrong_result, wrong, below);
 	return good;
 }
 

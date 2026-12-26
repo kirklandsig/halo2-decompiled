@@ -43,9 +43,9 @@ static enum port_save_entry port_save_entry_of(const char *name)
 	return port_name_begins(name, PORT_SAVE_CAMPAIGN_FILE) ? PORT_SAVE_ENTRY_CAMPAIGN : PORT_SAVE_ENTRY_OWN;
 }
 
-/* whether a file has a byte that is not 0 (yes too where it cannot be read).
-   A new name for a save begins with a file of zeros as long as the save */
-static int port_file_has_bytes(const char *path)
+/* A rename starts with a full-length file of zeros. Return 0 only if the
+   file is empty or every byte is zero. Treat an unreadable file as data. */
+static int port_file_may_have_nonzero_bytes(const char *path)
 {
 	char bytes[0x1000];
 	ssize_t got, i;
@@ -107,15 +107,17 @@ static int port_save_campaign_is_a_copy(const char *folder)
 		if (!port_save_folder_named(entry->d_name) || strcmp(entry->d_name, own) == 0)
 			continue;
 		snprintf(other, sizeof(other), "%.*s%.8s", (int)(own - folder), folder, entry->d_name);
-		found = port_save_campaign_mark(other, &other_size, other_mark) && other_size == size && memcmp(mark, other_mark, 20) == 0;
+		found = port_save_campaign_mark(other, &other_size, other_mark) &&
+			other_size == size && memcmp(mark, other_mark, 20) == 0;
 	}
 	if (directory)
 		closedir(directory);
 	return found;
 }
 
-/* (a campaign beside an own file with nothing in it counts, unless another
-   save has it as well) */
+/* A nonempty campaign alone counts as player data. Beside an empty or
+   zero-filled main file, it may be a copy from an unfinished rename.
+   In that case, check whether another save has the same campaign. */
 int port_save_has_files(const char *folder)
 {
 	char path[PORT_PATH_SIZE + 256];
@@ -144,7 +146,7 @@ int port_save_has_files(const char *folder)
 		else
 		{
 			own = 1;
-			found = status.st_size > 0 && port_file_has_bytes(path);
+			found = status.st_size > 0 && port_file_may_have_nonzero_bytes(path);
 		}
 	}
 	closedir(directory);
@@ -165,7 +167,8 @@ int port_save_state(const char *folder)
 		snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
 		if (port_save_file_whole(path))
 			state = 2;
-		else if (stat(path, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 && !port_file_has_bytes(path))
+		else if (stat(path, &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 &&
+			!port_file_may_have_nonzero_bytes(path))
 			state = 1;
 	}
 	if (directory)
@@ -173,8 +176,9 @@ int port_save_state(const char *folder)
 	return state;
 }
 
-/* whether one entry of a save's folder is nothing that keeps the folder: a
-   folder and a file nobody lists do */
+/* Return 0 if this entry alone rules out cleanup. Keep the folder for
+   hidden entries, nonregular files and entries we cannot inspect.
+   port_save_has_files checks the main files separately. */
 static int port_save_entry_is_bare(const char *folder, const char *name)
 {
 	char path[PORT_PATH_SIZE + 256];
@@ -182,9 +186,10 @@ static int port_save_entry_is_bare(const char *folder, const char *name)
 	snprintf(path, sizeof(path), "%s/%s", folder, name);
 	if (name[0] == '.' || lstat(path, &status) != 0 || !S_ISREG(status.st_mode))
 		return 0;
-	/* (a scanner may still deny the read that would show a side file whole:
-	   only one with nothing in it counts as nothing) */
-	return port_save_entry_of(name) != PORT_SAVE_ENTRY_OWN || !strstr(name, PORT_SAVE_SIDE) || !port_file_has_bytes(path);
+	/* A scanner may prevent a signature check. Discard a main file's side
+	   file only if we can establish that it is empty or all zeros. */
+	return port_save_entry_of(name) != PORT_SAVE_ENTRY_OWN || !strstr(name, PORT_SAVE_SIDE) ||
+		!port_file_may_have_nonzero_bytes(path);
 }
 
 /* a save with nothing in its files is left alone for this long. Another
@@ -246,17 +251,16 @@ void port_save_made_forget(const char *folder_name)
 int64_t port_save_change_apart(const struct stat *status)
 {
 	const struct timespec now = port_wall_time();
-	const int64_t apart = ((int64_t)now.tv_sec - status->st_mtim.tv_sec) * 1000 + (now.tv_nsec - status->st_mtim.tv_nsec) / 1000000;
+	const int64_t apart = ((int64_t)now.tv_sec - status->st_mtim.tv_sec) * 1000 +
+		(now.tv_nsec - status->st_mtim.tv_nsec) / 1000000;
 	return apart < 0 ? -apart : apart;
 }
 
-/* whether the save was being made when a program ended. The game makes a
-   file that is empty, or all zeros, closes it, and writes it after that;
-   listed, such a save would only be one the game calls damaged. One that
-   this program is making, or that another one may be making just now, is
-   none of these: the game takes 20 ms at most from one step to the other.
-   (Not longer: it asks for its saves as soon as it starts, and a player may
-   start it again at once.) */
+/* The game creates an empty or zero-filled file before writing the save.
+   Hide an unfinished save once the folder's timestamp is at least 200 ms
+   from the current time. Until then another program may still be writing it.
+   Always allow folders this process remembers creating. Cleanup has a
+   separate, much longer delay (PORT_SAVE_BARE_SECONDS). */
 #define PORT_SAVE_MAKING_MS 200
 
 static int port_save_half_made(const char *folder)
@@ -269,7 +273,8 @@ static int port_save_half_made(const char *folder)
 	for (i = 0; i < PORT_SAVES_MADE; i++)
 		if (strcmp(port_save_made[i], own) == 0)
 			return 0;
-	return stat(folder, &status) == 0 && port_save_change_apart(&status) >= PORT_SAVE_MAKING_MS && !port_save_has_files(folder);
+	return stat(folder, &status) == 0 && port_save_change_apart(&status) >= PORT_SAVE_MAKING_MS &&
+		!port_save_has_files(folder);
 }
 
 /* ---- the name ---- */

@@ -1,13 +1,11 @@
-/* port/graphics/division_test.cpp: what hangs on a quotient of the pixel
-   stage. A graphics card may round a division a step or two of the last
-   place off. Where the quotient is a texel's place, the number of a level or
-   the depth a shadow is compared with, that step can read another texel
-   (graphics_shader_spirv.c's port_inverse). Each frame here is one kind of
-   read (enum kind), made so that such a step shows all over the picture.
+/* port/graphics/division_test.cpp: test whether rounding in the pixel stage
+   changes the picture. A small error in a quotient can select another texel
+   or mip level, or change the result of a shadow comparison.
 
-   test.py runs it on both paths, and on the backend as a card without a
-   divider would draw it (HALO2_PORT_VULKAN_DIVISION): the pictures have to
-   be the same. */
+   Draw one frame per test case and print its checksum. picture_tests.py
+   compares each Vulkan run with the software path, including runs that
+   simulate a card's inexact reciprocals (HALO2_PORT_VULKAN_DIVISION,
+   port_inverse in graphics_shader_spirv.c). */
 
 #include "test_drawing.h"
 
@@ -40,9 +38,8 @@ static void quad(corner_of const corners[4])
 	D3DDevice_End();
 }
 
-/* the reads, a frame each. Up to PUSHED the nearest texel is read at a place that lies on the line between two at every
-   pixel, on rectangles whose corners have a w and a fourth coordinate of their own; neighbouring texels have nothing
-   in common */
+/* FLAT through PUSHED use nearest-texel sampling. Aim at texel boundaries
+   so a rounding error can pick a neighbour with a different colour or depth. */
 enum kind
 {
 	FLAT, VOLUME, CUBE,
@@ -110,8 +107,8 @@ static void fill_textures(void)
 	for (DWORD i = 0; i < 4; i++)
 		((DWORD *)locked.pBits)[i] = 0xff8080ffu;
 	D3DTexture_UnlockRect(up, 0);
-	/* a target, cleared in squares of any colour, and a shadow map whose
-	   neighbours hold two depths: the memory of a linear texture each */
+	/* Give the colour target and shadow map a linear texture each for storage.
+	   draw_target fills the colour squares. fill_shadow_map writes the depths. */
 	target_memory = D3DDevice_CreateTexture2(SIDE, SIDE, 1, 1, 0, (D3DFORMAT)0x12, D3DRTYPE_TEXTURE);
 	target_surface.Common = 0x50001;
 	target_surface.Data = target_memory->Data;
@@ -159,9 +156,12 @@ static void sampler_states(DWORD stage, DWORD mip, DWORD address)
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* the pixel is the texel of stage `shown`. A stage's mode is five bits: 1 reads a flat texture, 2 a volume or a shadow
-   map, 3 a cube map, 6 a flat one at a place moved by the texel before; 17 is a dot product and no read, 9 the second
-   of two whose products are a place on a flat texture, 12 the third of three that turn the eye about a vector */
+/* Output the texel from stage `shown`. Each stage takes five bits of `modes`.
+   1 reads a flat texture, 2 a volume or shadow map, 3 a cube map.
+   6 offsets a flat texture's coordinates by the previous texel.
+   17 saves a dot product without reading a texture. 9 uses two dot products
+   as flat texture coordinates. 12 uses three to reflect the eye vector
+   and read a cube map. `mappings` says how to turn texels into vectors. */
 static void use_pixel_program(DWORD modes, DWORD mappings, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
@@ -194,9 +194,10 @@ static DWORD four_inputs(DWORD mappings)
 	return word;
 }
 
-/* three stages and a final combiner of any inputs, over two texels and the
-   vertex's colour: the first product goes to one temporary, the sum (or one
-   of the two products, or a sum of three) to the other */
+/* Build three random combiner stages and a final combiner. In each stage
+   0xcd0 sends the first product to R1 and the sum to R0. For RGB, 0x2000
+   makes the first product a dot product and 0x4000 selects one product
+   instead of adding the two. */
 static void use_any_combiners(void)
 {
 	static D3DPIXELSHADERDEF program;
@@ -293,7 +294,7 @@ static void use_kind(DWORD kind, DWORD mapping)
 	}
 	for (DWORD stage = 0; stage < 4; stage++)
 		D3DDevice_SetTexture(stage, read[stage]);
-	/* (0x200: no compare) */
+	/* 0x200 means the shadow comparison never passes. */
 	D3DDevice_SetRenderState(D3DRS_SHADOWFUNC, kind == SHADOW ? D3DCMP_GREATER : 0x200);
 }
 
@@ -318,7 +319,8 @@ static float log2_of(double x)
 	return (float)sum;
 }
 
-/* one over so many texels, any line of them: exact in a float */
+/* Pick an interior texel boundary as a fraction of the side length.
+   Both side lengths are powers of two, so the fraction is exact in a float. */
 static float line_of(DWORD side)
 {
 	return (float)(1 + next() % (side - 1)) / (float)side;
@@ -328,11 +330,12 @@ static float line_of(DWORD side)
 struct draw_numbers
 {
 	DWORD kind;
-	DWORD mapping;                       /* how a dot product takes its texel's bytes */
-	DWORD turned, flip;                  /* 0 or 1: which coordinate stays on its line; the other one on a line too */
-	float wide, high, x0, y0;            /* the rectangle */
-	float lines[3];                      /* lines between texels */
-	float w, depth, rate;                /* rate: texels a pixel */
+	DWORD mapping;                       /* dot-product mapping, or blend operation by its low bit */
+	DWORD turned, flip;                  /* FLAT chooses the fixed axis and whether to fix both */
+	                                     /* CUBE chooses the face axis and its sign */
+	float wide, high, x0, y0;            /* rectangle size and top left */
+	float lines[3];                      /* texel boundaries as fractions of the side length */
+	float w, depth, rate;                /* base w, shadow reference and texture coordinate scale */
 };
 
 /* a corner's coordinates in the four kinds whose level of detail counts, LEVEL to MIRROR_LEVEL */
@@ -340,11 +343,12 @@ static void level_corner(draw_numbers const &d, int i, corner_of &c)
 {
 	bool const right = i == 1 || i == 2, low = i >= 2;
 	float *s = c.sets[0];
-	/* the ws differ, so that the level is worked out at each pixel, but
-	   hardly: the texture grows by `rate` texels a pixel both ways as x (or
-	   y) does, and random_draw's bias puts that level half-way between two.
-	   FAR_LEVEL: the level changes over the rectangle, and the change is the
-	   small difference of two large numbers */
+	/* Vary w slightly to force a mip level calculation at each pixel.
+	   Along one screen axis, u and v each change by `rate` texels per pixel.
+	   Their combined change is sqrt(2) times `rate`, so subtracting log2(rate)
+	   in random_draw puts the level near a half-integer.
+	   FAR_LEVEL varies w more and adds 8000 to both coordinates to test
+	   the small difference between two large values. */
 	float const x = (d.turned ? c.y - d.y0 : c.x - d.x0) * d.rate, y = (d.turned ? c.x - d.x0 : c.y - d.y0) * 0.125f;
 	float const u = (x + y) / SIDE, v = (x - y) / SIDE;
 	c.w = d.kind == FAR_LEVEL ? d.w * (right ? 2.0f : 1.0f) * (low ? 1.5f : 1.0f) : i == 1 ? d.w * 1.0000005f : d.w;
@@ -381,8 +385,8 @@ static void level_corner(draw_numbers const &d, int i, corner_of &c)
    the other one stays on its line */
 static void corner_sets(draw_numbers const &d, int i, float q, float along, corner_of &c)
 {
-	/* what a byte, or a pair of them, is over, by the mapping */
-	static float const overs[6] = { 1.0f, 127.0f, 127.5f, 127.0f, 65535.0f, 32767.0f };
+	/* Divisors used by port_dot_vector for each byte or byte pair. */
+	static float const mapping_divisors[6] = { 1.0f, 127.0f, 127.5f, 127.0f, 65535.0f, 32767.0f };
 	bool const right = i == 1 || i == 2, low = i >= 2;
 	float *s = c.sets[0];
 	switch (d.kind)
@@ -414,15 +418,16 @@ static void corner_sets(draw_numbers const &d, int i, float q, float along, corn
 		break;
 	case PRODUCTS:
 	{
-		/* a byte k is k / 127 and so on: times 127 / 64 it is a line of
-		   the texture stage 2 reads. A pair of bytes has 1024 to a line
-		   (65535 / 1024: every sixteenth lies on one) */
-		float const over = overs[d.mapping] / (d.mapping > 3 ? 1024.0f : d.mapping == 2 ? SIDE / 2.0f : (float)SIDE);
+		/* Cancel the mapping divisor to put byte values on texel boundaries.
+		   Mapping 2 adds half a unit, so double its scale. For byte pairs,
+		   every sixteenth value lands on a boundary of the 64-texel texture. */
+		float const coordinate_scale = mapping_divisors[d.mapping] /
+			(d.mapping > 3 ? 1024.0f : d.mapping == 2 ? SIDE / 2.0f : (float)SIDE);
 		s[0] = right ? 1.0f : 0.0f;
 		s[1] = low ? 1.0f : 0.0f;
-		c.sets[1][0] = c.sets[2][1] = over;
-		/* (two pairs: the third part is a square root, and thousands of
-		   times it make a step of it a good part of a texel) */
+		c.sets[1][0] = c.sets[2][1] = coordinate_scale;
+		/* Mapping 5 computes the third component with a square root.
+		   Multiply it by 4000 to magnify rounding errors in the first dot product. */
 		if (d.mapping == 5)
 			c.sets[1][2] = 4000.0f;
 		break;
@@ -490,8 +495,8 @@ static void random_draw(DWORD kind)
 	d.mapping = 1 + next() % 5;
 	d.turned = next() % 2;
 	d.flip = next() % 2;
-	/* (a cube map's face is 64 texels and is drawn a texel to a pixel, so its
-	   rectangles are small; with one w the area is no whole number) */
+	/* Start the cube mip tests and COMBINED at 60 by 60 pixels.
+	   ONE_W adds a random fraction to each dimension. */
 	d.wide = kind >= CUBE_LEVEL ? 60.0f : (float)(30 + next() % 200) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
 	d.high = kind >= CUBE_LEVEL ? 60.0f : (float)(20 + next() % 160) + (kind == ONE_W ? between(0.0f, 1.0f) : 0.0f);
 	d.x0 = (float)(next() % 520);

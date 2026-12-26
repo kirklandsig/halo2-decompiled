@@ -24,27 +24,24 @@ int __cdecl strcmp(const char *a, const char *b);
 int __cdecl strncmp(const char *a, const char *b, size_t count);
 size_t __cdecl strspn(const char *text, const char *accept);
 
-/* Searches. One function each, returning a plain pointer into a const
-   string, as in C; the game stores the result as char *. */
+/* Use the C search signatures. The game stores the result in a char *
+   even when the input is const. */
 char *__cdecl strchr(const char *text, int character);
 char *__cdecl strrchr(const char *text, int character);
 char *__cdecl strstr(const char *text, const char *pattern);
 char *__cdecl strpbrk(const char *text, const char *accept);
 
-/* Microsoft's case-blind compare of at most count characters (0 for equal
-   text); the port's runtime defines it. */
+/* Compare up to count characters, ignoring case for ASCII letters only. */
 int __cdecl _strnicmp(const char *a, const char *b, size_t count);
 
 PORT_EXTERN_C_END
 
-/* With /Oi the console compiler copies a constant size forward, first
-   in four-byte words and then in bytes. visible_geometry_reset spreads
-   the cleared first entry across the array by copying it one entry up.
+/* With /Oi the console copies constant sizes forward, in four-byte words
+   then bytes. visible_geometry_reset relies on this to spread one cleared
+   entry through the array. Files without /Oi have no such upward overlap.
 
-   For a variable size the library handles overlap like memmove. The
-   virtual keyboard needs that order to insert a character at the cursor.
-   Files built without /Oi have no constant-size copies that overlap
-   upwards, so the same rule works there too. */
+   Variable sizes use memmove order so the virtual keyboard can shift
+   text to the right before inserting a character. */
 static __inline void *port_memcpy_forward(void *destination, const void *source, size_t count)
 {
 	unsigned char *to = (unsigned char *)destination;

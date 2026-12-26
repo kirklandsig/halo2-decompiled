@@ -18,7 +18,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import name_report  # noqa: E402
 
-# the program: every function begins at a multiple of 16 from the code's start, in this order, and ends its call at +5 or +6
+# The functions start 16 bytes apart in this order. A direct call returns
+# at offset 5, a call through %eax at offset 2. The nop and jmp make no call.
 CALLS = (("made_crashes", "nop"), ("made_middle", "call {made_crashes}"), ("made_outer", "call {made_middle}"),
          ("made_over_long_ago", "call {made_outer}"), ("made_by_pointer", "call *%eax"), ("made_jumps_on", "jmp {made_crashes}"),
          ("made_calls_the_jump", "call {made_jumps_on}"), ("made_start", "call {made_calls_the_jump}"),
@@ -42,18 +43,22 @@ def run(*command):
 def programs(folder):
     """(the Linux program, the Windows one with its map beside it)"""
     made = []
-    for target, sign, last in (("i686-linux-gnu", "~", (
-            "ld.lld", "-m", "elf_i386", "-Ttext=0x%x" % LINUX_CODE, "-e", "_made_entry", "-o", folder / "image-run.elf")), (
-            "i686-pc-windows-msvc", "@", ("lld-link", "/subsystem:console", "/nodefaultlib", "/safeseh:no", "/entry:made_entry",
-                                          "/map:%s" % (folder / "image.map"), "/out:%s" % (folder / "image.exe")))):
+    # name_report.Program translates the Linux symbols' ~ back to @.
+    for target, sign, link_command in (
+            ("i686-linux-gnu", "~",
+             ("ld.lld", "-m", "elf_i386", "-Ttext=0x%x" % LINUX_CODE,
+              "-e", "_made_entry", "-o", folder / "image-run.elf")),
+            ("i686-pc-windows-msvc", "@",
+             ("lld-link", "/subsystem:console", "/nodefaultlib", "/safeseh:no", "/entry:made_entry",
+              "/map:%s" % (folder / "image.map"), "/out:%s" % (folder / "image.exe")))):
         names = {name: '"?%s%s%sYGXXZ"' % (name, sign, sign) for name, _ in CALLS}
         source, made_object = folder / (target + ".s"), folder / (target + ".o")
         source.write_text("".join(".balign 16\n.globl {0}\n{0}:\n{1}\nret\n".format(names[name], call.format(**names))
                                   for name, call in CALLS) + ".globl _made_entry\n_made_entry:\nret\n"
                           ".globl _made_by_nobody\n_made_by_nobody = 0\n")        # as a game's program has names that nobody defines
         run("clang", "--target=" + target, "-c", "-o", made_object, source)
-        run(*last, made_object)
-        made.append(Path(last[-1]) if sign == "~" else folder / "image.exe")
+        run(*link_command, made_object)
+        made.append(Path(link_command[-1]) if sign == "~" else folder / "image.exe")
     return made
 
 
@@ -102,10 +107,12 @@ def check_windows(folder, program):
         check("Windows: nor of older calls that fit each other, %s the callers" % what, functions(got[1][-3:]) == [
             "in made_crashes", "called from made_middle", "called from made_outer"], got)
     check("Windows: the build stands first", ask(folder, program, BUILD + crash_line(INSIDE, []))[1][:2] == BUILD.splitlines())
-    by_pointer = place("made_by_pointer", 2, WINDOWS_CODE)          # (where the linker put the program, so 0 is no moved address)
+    # This report uses the linker's image base, with no relocation.
+    by_pointer = place("made_by_pointer", 2, WINDOWS_CODE)
     got = ask(folder, program, crash_line("0x00000000", [by_pointer], "running 0x00000000", 0x400000))
     check("Windows: a call to no code", got[0] == 0 and "in 0x00000000, outside the program" in got[1] and
           "perhaps from made_by_pointer+0x2" in got[1][-1], got)
+    # made_jumps_on jumps to made_crashes without leaving a return address.
     got = ask(folder, program, crash_line(INSIDE, [OLD] + [place(name, 5) for name in (
         "made_calls_the_jump", "made_start", "made_earlier", "made_first")]))
     check("Windows: a function that was jumped to", functions(got[1][-4:]) == [
@@ -149,15 +156,18 @@ def check_linux(folder, program):
 
 
 def check_links_lines(folder, program):
-    """The report of the handler that every link has: with the runtime's line it is one crash and goes further out, and it is
-    enough alone."""
-    inside, middle, outer = (place(name, past, LINUX_CODE) for name, past in (("made_crashes", 1), ("made_middle", 5), ("made_outer", 5)))
+    """Check that the signal handler's frames work alone and extend the runtime's
+    caller list without counting the same crash twice."""
+    inside, middle, outer = (place(name, offset, LINUX_CODE)
+                             for name, offset in (("made_crashes", 1), ("made_middle", 5), ("made_outer", 5)))
     link = "port link: signal 0x0000000b at %s, address 0x00000010, error 0x00000004, trap 0x0000000e\n" \
         "port link: registers eax 0x0000000c\nport link: stack 0x00000000\n" % inside + \
         "".join("port link: frame %s\n" % at for at in (middle, outer, "0xee906cb9"))
     words = "port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at %s; callers %s\n" % (inside, middle)
     second = link.replace(inside, place("made_start", 1, LINUX_CODE))
-    for what, text, crashes in (("alone", link, 1), ("behind the runtime's line", words + link, 1), ("of two games", words + link + second, 2)):
+    for what, text, crashes in (("alone", link, 1),
+                                ("behind the runtime's line", words + link, 1),
+                                ("of two games", words + link + second, 2)):
         got = ask(folder, program, text)
         check("Linux: the link's own lines, %s" % what, got[0] == 0 and len(got[1]) == 5 * crashes and functions(got[1][2:5]) == [
             "in made_crashes", "called from made_middle", "called from made_outer"] and
@@ -165,7 +175,8 @@ def check_links_lines(folder, program):
 
 
 def check_refused(folder, linux, windows):
-    """A report of another program is told by its addresses, and nothing is named by guess."""
+    """Check the exit status and explanation for each unusable input and for a report without a crash."""
+    # None of these offsets follows the direct call at the start of its function.
     line = crash_line(INSIDE, [place("made_middle", 6), place("made_outer", 9), place("made_start", 1)])
     got = ask(folder, windows, BUILD + line)
     check("another program", got[0] == 2 and "of another program than" in got[1][0] and "0123456789" in got[1][0] and len(got[1]) == 1, got)

@@ -1,7 +1,7 @@
-/* port/compat/console_code/test.c: calls functions of the console's program and the port's of the same name on the same
-   made-up input and counts the results that differ. console_code_test.py writes the table of functions (functions.h), makes
-   this a library, and has the port's own program load it: it runs ahead of the program's start-up code and ends the
-   program. */
+/* Compare console and port functions on identical generated inputs. Count differences
+   in their return values and the memory they change.
+   console_code_test.py generates functions.h and loads this library into the port.
+   Its constructor runs the comparisons and exits before the game starts. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -53,7 +53,7 @@ static void tell_shape(struct function const *f)
 		}
 }
 
-/* names the words of an input that a difference comes from: with another number there it goes */
+/* Report each input word whose replacement makes the two results agree. */
 static void tell_causes(struct function const *f, struct trial *input)
 {
 	int i;
@@ -65,12 +65,14 @@ static void tell_causes(struct function const *f, struct trial *input)
 			continue;
 		input->words[i] = shape.kind[i] == WHOLE ? !word : word ^ 0x80400040;
 		if (apart_with(f, input) == SAME)
-			printf("#     by block %d, +0x%x: %08x (%.9g)\n", i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);
+			printf("#     by block %d, +0x%x: %08x (%.9g)\n",
+				i / NUMBERS + 1, i % NUMBERS * 4, word, *(float const *)&word);
 		input->words[i] = word;
 	}
 }
 
-/* the difference of the input with this number, once every truth is known that it could come from */
+/* Retry this input as we identify bool bytes. Return 1 for a remaining difference.
+   The function shares a budget of MOST_LOOKS searches across all its inputs. */
 static int difference_of(struct function const *f, unsigned number, struct trial *input)
 {
 	static int looked;
@@ -83,7 +85,8 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 	return apart == NEAR || apart == OTHERWISE;
 }
 
-/* how many of so many inputs give another result than the console's, or why that cannot be said */
+/* Compare many fresh inputs after learning the layout and calling convention.
+   Return the difference count or a negative reason code. Set told to print details. */
 static int differences(struct function const *f, unsigned many, int told)
 {
 	static struct trial input;
@@ -92,6 +95,8 @@ static int differences(struct function const *f, unsigned many, int told)
 	find_port_way(f);
 	if (!learn(f))
 		return NOT_LEARNT;
+
+	/* If no calling convention scores above zero, try again with possible bool bytes limited to 0 and 1. */
 	for (only_truths = 0; best.score <= 0 && only_truths < 2; only_truths++)
 		find_way(f);
 	only_truths = 0;
@@ -131,8 +136,8 @@ static void __attribute__((noreturn)) test_one(struct function const *f, unsigne
 	_exit(0);
 }
 
-/* waits for one of them. A function that ended its process, or wrote over the test, says nothing and is told as untested
-   (console_code_test.py); 0 when the test itself could not go on */
+/* Reap one child. A signal or WRITTEN_OVER leaves the function untested.
+   Return 0 for any other nonzero exit status so the parent stops launching tests. */
 static int wait_for_one(void)
 {
 	int status;
@@ -142,7 +147,8 @@ static int wait_for_one(void)
 	return !WIFEXITED(status) || WEXITSTATUS(status) == 0 || WEXITSTATUS(status) == WRITTEN_OVER;
 }
 
-/* 0 when one could not be tested for a reason of the test's own: none begins after that, and the others are waited for */
+/* Run up to AT_ONCE children. On a test harness failure, stop starting children,
+   wait for the rest and return 0. */
 static int test_all(unsigned many, int told)
 {
 	const unsigned count = sizeof(functions) / sizeof(functions[0]);
@@ -170,7 +176,7 @@ static int test_all(unsigned many, int told)
 	return good;
 }
 
-/* the console's program where it was linked to run: its code, its constants, and its variables as they are before its start */
+/* Load the console image at its link address without running its startup code. */
 static void load_console(char const *path)
 {
 	const int file = open(path, O_RDONLY);
@@ -193,7 +199,8 @@ static void load_console(char const *path)
 	close(file);
 }
 
-/* the port's constants can be written: the console keeps some of them among its variables, and made-up ones go there */
+/* Some console globals are constants in the port. Make the port's data writable
+   so copy_globals can supply the same input to both programs. */
 static int open_constants(struct dl_phdr_info *program, size_t size, void *state)
 {
 	int i;

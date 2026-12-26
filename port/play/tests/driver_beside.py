@@ -39,7 +39,7 @@ def driver_dry_run():
 
 @check
 def driver_dry_run_for_more_players():
-    """A campaign for three or four has the game's own setting for them, and one for two none of it."""
+    """Set HALO2_PORT_CAMPAIGN_PLAYERS for three or four players. Two players need no setting."""
     for players in ("2", "3", "4"):
         _, text = capture(["--script", "split-campaign", "--name", "drv", "--out", os.path.join(scratch(), "drive-dry"),
                            "--drive", "--drive-opt", "players=" + players, "--dry-run"])
@@ -49,7 +49,7 @@ def driver_dry_run_for_more_players():
 
 @check
 def driver_refused():
-    """No script, options with no driver, an option there is none of, and a second sample module."""
+    """Reject a missing script, driver options without --drive, an unknown option and a second sample module."""
     out = os.path.join(scratch(), "drive-refused")
     for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
                 ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"],
@@ -84,8 +84,7 @@ def beside_words():
 
 
 class BesideRun:
-    """A copy of the driver's files beside a made-up run, called as link.py calls its sample module. It is link.py's
-    view of the run as well."""
+    """Simulate link.py's calls to a private copy of the driver. Pass this object as link.py's view of the run."""
 
     def __init__(self, name):
         self.folder = os.path.join(scratch(), name)
@@ -111,7 +110,7 @@ class BesideRun:
         return os.path.join(self.folder, name)
 
     def watch(self, *specs):
-        """link.py's: more places to read; the first one it cannot."""
+        """Record the requested watches and report the first as unreadable."""
         self.grown.append(specs)
         return [specs[0]]
 
@@ -120,12 +119,13 @@ class BesideRun:
         return self.beside.driver
 
     def change_driver(self, text, stamp):
-        """More text at the end of the driver's file, which shows as a newer time."""
+        """Append text to drive.py and set its modification time to stamp to trigger a reload."""
         with open(self.driver_file, "a") as f:
             f.write(text)
         os.utime(self.driver_file, (stamp, stamp))
 
     def log(self):
+        """End the simulated run, close the driver's log and return its contents."""
         self.module.end(self)
         with open(self.file("log")) as f:
             return f.read()
@@ -156,8 +156,8 @@ def beside_tells_what_was_left_out():
 
 @check
 def beside_loaded_again():
-    """A driver whose file changes is loaded again, keeps what it knows, of the second player too, and adds its
-    watches once."""
+    """Reloading preserves both players' state, gives the second player the new driver's log and requests
+    the watches just once."""
     r = BesideRun("beside-again")
     r.errors = ["port runtime: gamepad script: 8.00 s (line 3): start-button down"]
     first = r.sample()
@@ -181,8 +181,8 @@ def beside_loaded_again():
 
 @check
 def beside_keeps_failures_out():
-    """A driver's file that does not load leaves the old driver in its place, and one that fails does not end the run:
-    it is told five times and counted."""
+    """A failed reload leaves the old driver running. Of seven failed samples, all seven count and the first
+    five go to the log."""
     r = BesideRun("beside-fails")
     good = r.sample()
     r.change_driver("this does not load\n", 2)

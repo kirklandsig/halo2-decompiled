@@ -10,17 +10,18 @@ from runner.session import guard_words
 
 
 def path_faults(table):
-    """Everything in a path's table that says its run did not go as its script is written, in words; none: the path is
-    good."""
+    """Return a list of explanations for failed checks, empty if the run matches its script."""
     faults = end_faults(table) + press_faults(table)
-    # (what the steps measured in a game: measures/)
+
+    # {program stops} ends the run without producing a measurement.
     measured = table.get("settings in the level") or []
     asked = [name for name in map(probe_name, table.get("measurements") or []) if name != PROGRAM_STOPS]
     missing = len(asked) - sum(map(is_finished, measured))
     if missing > 0:
         faults.append("%d of %d measurements of the settings were not finished" % (missing, len(asked)))
     faults += measurement_faults(measured)
-    # the screen the run ended on: the last press's own result
+
+    # Check the last screen the watch saw unless the script explicitly stopped the program.
     ends = table["settings"].get("ends")
     if isinstance(ends, int) and not (table.get("ended") or {}).get("stopped"):
         last = table["screens"][-1] if table["screens"] else {"top": None, "screens": "no screen read"}

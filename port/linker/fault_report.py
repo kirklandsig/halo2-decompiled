@@ -14,7 +14,7 @@ PROTECTION_TRAP = 13               # a general protection fault: the processor g
 INVALID_OPCODE_TRAP = 6            # an instruction the processor does not run (ud2 among them)
 LOW_ADDRESSES = 0x10000            # never mapped on the host: an address below is a null pointer's
 
-# SSE moves that need a memory operand on a 16-byte boundary; so does any other SSE instruction with one
+# Look for alignment faults in these SSE moves and in the packed instructions matched below.
 ALIGNED_SSE = ("movaps", "movapd", "movdqa", "movntps", "movntpd", "movntdq")
 SSE_MEMORY_OPERAND = re.compile(r"\b(?:add|sub|mul|div|min|max|and|andn|or|xor|cmp|sqrt|rsqrt|rcp|unpck[hl]|"
                                 r"shuf)p[sd]\b|\bp[a-z]+\b.*%xmm")
@@ -40,9 +40,9 @@ RUNTIME_OVERFLOW_RE = re.compile(
 
 
 def runtime_overflows(errs):
-    """The runtime's stack overflow lines, a dict each: thread, main (whether it is the main one), ip, address, esp, low and
-    high (the stack's ends, or None), kb, below (how many bytes under the stack the address lies) and callers, innermost
-    first."""
+    """Parse one dict per runtime stack overflow, with thread, main, ip, address, esp and callers innermost first.
+    low and high bound the stack, kb gives its size, and below is the signed distance from its bottom
+    (positive below, negative above). All four are None when the runtime lacks the stack bounds."""
     got = []
     for m in RUNTIME_OVERFLOW_RE.finditer(errs):
         low = int(m.group(6), 16) if m.group(6) else None
@@ -103,8 +103,8 @@ def has_memory_operand(insn):
 
 
 def stack_overflow_at(sig, addr, err, trap, esp):
-    """Whether a page fault is a stack overflow's: a page that is not there, in the page of the word below the stack pointer,
-    which a push or a call writes before the pointer moves, or up to FRAME_SPAN above it."""
+    """Does the missing page fit the handler's rule for a stack overflow?
+    A push or call writes at esp - 4 before esp moves. Accept that page and pages up to FRAME_SPAN bytes above it."""
     if sig not in (7, 11) or trap != PAGE_FAULT_TRAP or err is None or err & 1 or addr is None or esp is None:
         return False
     page, sp = addr & ~0xfff, (esp - 4) & ~0xfff
@@ -116,10 +116,10 @@ TOUCHED = {"read": "a read of", "write": "a write to", "call": "a call or jump t
 
 def fault_note(sig, ip, addr, err=None, trap=None, at_zero=0, insn=None, operand=None, said=None, overflow=None,
                runtime=None):
-    """What a fault touched, in words. at_zero: how many missing globals lie at address 0; insn: the instruction, where the
-    processor gives no address; operand: its memory operand in words; said: what a run that stopped itself said before;
-    overflow: the stack pointer of a stack overflow (stack_overflow_at); runtime: the runtime's own line on the fault
-    (runtime_overflows)."""
+    """Describe the fault. at_zero counts missing globals at address 0.
+    insn and operand describe the instruction and its memory operand. said gives the reason for an abort.
+    overflow is the stack pointer if stack_overflow_at recognises the fault.
+    runtime is the matching dict from runtime_overflows, if any."""
     if sig == ABORT_SIGNAL:
         return "the run stopped itself (abort, signal 6)%s" % (": " + said if said else "")
     if trap == PROTECTION_TRAP and sig in (7, 11):
@@ -179,19 +179,23 @@ def null_words(access, ip, addr):
 
 
 def fault_description(names, errs, f, at_zero=0):
-    """(signal, instruction pointer, what the fault touched in words) of the handler's report f, a match of FAULT_RE. names: a
-    RunNames. A run that stopped itself touched nothing: its words are the runtime's refusal, or the last thing it said."""
+    """Return (signal, instruction pointer, description) for the FAULT_RE match f in errs.
+    Use RunNames to identify addresses. For an abort, report the runtime's refusal or the last message
+    before the signal."""
     sig, ip, addr, ferr, ftrap = (int(x, 16) if x else None for x in f.groups())
     rm = REGISTERS_RE.search(errs, f.end())
     regs = dict((r, int(v, 16)) for (r, _), v in zip(FAULT_REGISTERS, rm.groups())) if rm else {}
     insn = instruction_at(names.image, ip) if sig not in (TIME_SIGNAL, ABORT_SIGNAL) and (
         ftrap in (PROTECTION_TRAP, INVALID_OPCODE_TRAP) or sig == 4) else None
+
+    # A protection fault gives no address. Recover it from the instruction and saved registers.
     operand = None
     if insn and regs and ftrap == PROTECTION_TRAP and has_memory_operand(insn):
         ea = memory_operand_address(insn, regs)
         if ea is not None:
             operand = "the operand's address is %s%s" % (names.data_where(ea), (
                 ", %d bytes past a 16-byte boundary" % (ea % 16)) if ea % 16 else ", a multiple of 16")
+
     said = None
     if sig == ABORT_SIGNAL:
         before = [l for l in errs[:f.start()].splitlines() if l.strip() and not l.startswith("port link: ")]
@@ -203,6 +207,8 @@ def fault_description(names, errs, f, at_zero=0):
                                           names.where(int(r.group(3), 16) - 1))
         elif before:
             said = "its last words before the signal: %r" % before[-1][:200]
+
+    # The runtime can recognise a large stack frame's probe even when it falls outside the handler's range.
     overflow = regs.get("esp") if stack_overflow_at(sig, addr, ferr, ftrap, regs.get("esp")) else None
     runtime = None
     if sig in (7, 11) and addr is not None:
@@ -215,9 +221,9 @@ FRAME_RE = re.compile(r"port link: frame 0x([0-9a-f]{8})")
 
 
 def frame_chain(names, errs):
-    """The callers by the frame pointer chain the handler follows, innermost first. The game's code keeps a frame pointer in
-    every function, so the chain reaches the callers that a large frame hides from the stack's top words. It ends at the
-    first address outside the program's code."""
+    """Name callers from the handler's frame chain, innermost first.
+    Look up the byte before each return address to stay inside the calling function.
+    Stop at an unknown address, a port_link_ function or an address outside the executable segments."""
     chain = []
     for w in FRAME_RE.findall(errs):
         a = int(w, 16)
@@ -247,6 +253,7 @@ def memory_operand_address(insn, regs):
         o = o.strip()
         if not o or o.startswith(("%", "$")) and ":" not in o.split("(")[0]:
             continue
+        # AT&T addressing. The four groups are displacement, base register, index register and scale.
         m = re.match(r"^(?:%[a-z]s:)?(-?0x[0-9a-f]+|-?\d+)?(?:\((%e[a-z]{2})?(?:,(%e[a-z]{2})(?:,([1248]))?)?\))?$", o)
         if not m or not (m.group(1) or m.group(2) or m.group(3)):
             continue

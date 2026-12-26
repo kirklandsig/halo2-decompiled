@@ -1,5 +1,5 @@
-"""Parts of a run found by what they draw or cost and not by the clock: a run beside others reaches a scene later than
-one alone, so a span of seconds does not name the same frames in both."""
+"""Find matching scenes by draw calls per frame and rank slow sections by processor time per frame.
+Different runs can reach the same scene at different times."""
 import argparse
 import bisect
 import collections
@@ -10,9 +10,9 @@ from measure.stages import owner_of
 from measure.symbols import NAME_MOST
 from measure.text_table import table
 
-SCENE_NEAR = 0.02               # draws a frame that differ by this share are of one scene
-SCENE_SECONDS = 2.0             # the windows a run is cut into to find a scene
-SLOWEST_FRAMES = 3              # a window with fewer frames is a load or a film
+SCENE_NEAR = 0.02               # Allowed difference as a fraction of the requested draw count.
+SCENE_SECONDS = 2.0             # Window length for matching scenes.
+SLOWEST_FRAMES = 3              # Skip windows with too few frames to rank, such as loads or films.
 SLOWEST_FUNCTIONS, SLOWEST_NAME = 5, 60         # the functions of a slow place, and the characters of a name
 
 Window = collections.namedtuple("Window", "name start end draws")
@@ -35,9 +35,8 @@ def in_scene(draws, wanted):
 
 
 def find_scene(run, draws):
-    """The frames of a run (run_files.KeptRun) with about DRAWS draws each, found in windows of SCENE_SECONDS: how many
-    they are, and what the threads spent on them, the main one's milliseconds by owner and by function. That does not
-    move with the host's load as frames a second do. None for a run with no such window."""
+    """Combine full windows whose average draw calls per frame match DRAWS. Return None if none match.
+    Report frame totals and processor time per frame, with the main thread's time split by owner and function."""
     windows, frames, seconds, triangles = [], 0.0, 0.0, 0.0
     for _, a, b in run_files.slices(run.last_frame, SCENE_SECONDS):
         new_frames, new_draws, new_triangles = run.added(a, b)
@@ -49,6 +48,8 @@ def find_scene(run, draws):
         triangles += new_triangles
     if not windows:
         return None
+
+    # Matching windows can be far apart. Find the last one that starts at or before each sample.
     starts = [a for a, _ in windows]
     main, others = [], 0
     for sample in run.samples:
@@ -88,9 +89,8 @@ def scene_lines(name, scene, top=30):
 
 
 def slowest(run, count=10, every=10.0):
-    """The COUNT slowest places of a run: of its windows of EVERY seconds, those whose frames took the most processor
-    time of all sampled threads (which does not go by how many processors the host had free), the dearest first, each
-    with the functions it went to."""
+    """Return up to COUNT full windows of EVERY seconds, highest processor time per frame first.
+    Include all sampled threads and list the functions that cost the most in each window."""
     rows = []
     for _, a, b in run_files.slices(run.last_frame, every):
         frames, draws, triangles = run.added(a, b)
@@ -113,5 +113,6 @@ def slowest_lines(name, rows):
     return ["# port/speed: %s, its slowest places" % name, ""] + table(
         ["Seconds", "Work a frame, ms", "Main thread, ms", "Frames a second", "Draws a frame", "Triangles a frame",
          "Its largest functions, ms a frame"],
-        [("%g-%g" % (r["from"], r["to"]), "%.1f" % r["work"], "%.1f" % r["main"], "%.1f" % r["fps"], "%.0f" % r["draws"],
-          "%.0f" % r["triangles"], ", ".join("%s %.1f" % f for f in r["functions"])) for r in rows]) + [""]
+        [("%g-%g" % (r["from"], r["to"]), "%.1f" % r["work"], "%.1f" % r["main"], "%.1f" % r["fps"],
+          "%.0f" % r["draws"], "%.0f" % r["triangles"], ", ".join("%s %.1f" % f for f in r["functions"]))
+         for r in rows]) + [""]

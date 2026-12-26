@@ -99,6 +99,8 @@ static int row_is(int stage, DWORD state, unsigned long done, unsigned long same
 /* whether the whole list has these counts: the draws, the clears, the draws
    with no pixel program (BARE) and those of them with a texture on the first
    stage, the draws with a compare word, the clears with a bit not known */
+/* bare counts draws without a pixel program. bare_textured counts those with a texture on stage 0.
+   compare counts draws with a compare word and bits counts clears with unknown flags. */
 static int totals_are(unsigned long draws, unsigned long clears, unsigned long bare, unsigned long bare_textured,
 	unsigned long compare, unsigned long bits)
 {
@@ -196,10 +198,8 @@ static void four_kinds(void)
 /* a state read before the game set it */
 static void states_never_set(void)
 {
-	/* two draws so far. The depth clip control is read by every draw and
-	   was never set; the cull mode was set; the depth function is read
-	   under the depth test, which is off; the line width by lines alone;
-	   the second stage has no texture */
+	/* Both draws in four_kinds read the unset depth clip control and the
+	   cull mode set by set_scene. Neither uses the depth test, lines or stage 1. */
 	TEST_CHECK("passed", "a read state never set: each draw is counted for it",
 		port_passed_unset_of(-1, D3DRS_DEPTHCLIPCONTROL) == 2);
 	TEST_CHECK("passed", "a state that was set: none", port_passed_unset_of(-1, D3DRS_CULLMODE) == 0 &&
@@ -231,8 +231,8 @@ static void states_never_set(void)
 /* a reader's value, and the reader's switch */
 static void values_and_switches(void)
 {
-	/* 0x309 is no blend factor (the last one before the constant's four is
-	   0x308): the blend's reader takes it as one */
+	/* 0x309 is just past the recognised range 0x300 to 0x308.
+	   The blend uses its default factor of 1. */
 	D3DDevice_SetRenderState(D3DRS_SRCBLEND, 0x309);
 	TEST_CHECK("passed", "a read state with a value its reader does not know: value",
 		row_is(-1, D3DRS_SRCBLEND, 0, 0, 1, 0, 0));
@@ -339,7 +339,7 @@ static void fog_factor(void)
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
 }
 
-/* the picture, and the totals of the draws and the clears */
+/* Recreate the three sample pixels from nothing_counted while checking the draw and clear totals. */
 static void picture_and_totals(void)
 {
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);
@@ -395,8 +395,9 @@ static void calls_counted_apart(void)
 		others[0] == 1 && others[1] == 1 && others[2] == 1);
 }
 
-/* registered before the list's own exit-time function, so it runs after it: the list as that function left it, put
-   aside, and time for the drawing thread to write another */
+/* Register put_aside first so it runs after the report's exit handler.
+   Rename the final report, then give the drawing thread time to expose
+   any further write at the original path. */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 extern "C" int __cdecl rename(const char *from, const char *to);
 static void __cdecl put_aside(void)
@@ -408,8 +409,10 @@ static void __cdecl put_aside(void)
 	usleep(200000);
 }
 
-/* the program's end on a thread of its own, once the other has drawn for a moment */
-extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes, void *(__cdecl *start)(void *), void *argument);
+extern "C" int __cdecl pthread_create(unsigned long *thread, void const *attributes,
+	void *(__cdecl *start)(void *), void *argument);
+
+/* In "beside" mode, exit from this thread while the main thread draws. */
 static void *__cdecl ends(void *)
 {
 	usleep(100000);

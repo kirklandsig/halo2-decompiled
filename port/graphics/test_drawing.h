@@ -66,12 +66,12 @@ static inline void own_program_tail(DWORD *words)
 	own_program_end(words + 4);
 }
 
-/* A vertex register and the output it goes to: 9 to 12 are the four texture
-   coordinates, 7 the back's colour, 5 the fog's factor, 6 a point's size */
+/* `from` is a vertex input register. `to` is an output register.
+   Outputs 9 to 12 hold texture coordinates, 7 the back colour, 5 fog and 6 point size. */
 struct own_move { DWORD from, to; };
 
-/* takes up a program that makes these moves (8 at most), then the tail. A
-   program begins with a word that has its number of instructions from bit 16 on */
+/* Load and select a vertex program with up to eight moves followed by the four
+   colour and position instructions. The header holds the instruction count in bits 16 and up. */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {
 	static DWORD own[1 + 4 * (8 + 4)];
@@ -84,9 +84,9 @@ static inline void load_own_program(own_move const *moves, DWORD count)
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 }
 
-/* the program's two constants, 10 (the scale) and 11 (the centre), as the game
-   sets them, from its register -96 on: a place from -1 to 1 becomes one in a
-   window of this size, a depth from 0 to 1 so many steps */
+/* Register -96 is constant 0. Clear constants 0 to 9 and set 10 (scale)
+   and 11 (centre) to map x and y from [-1, 1] into the window, with y
+   increasing downwards, and z from [0, 1] into [0, depth_steps]. */
 static inline void set_window_constants(float width, float height, float depth_steps)
 {
 	float constants[48];
@@ -125,8 +125,8 @@ static inline float between(float low, float high)
 
 /* ---- textures and pixels ---- */
 
-/* a texel's place in the swizzled order of a level: the bits of its column, row and slice in
-   turns, as far as each side goes */
+/* Return the texel index in a swizzled level. Interleave the low bits of x, y and z first.
+   Skip each coordinate once its dimension runs out of bits. */
 static inline DWORD swizzled(DWORD x, DWORD y, DWORD z, DWORD width, DWORD height, DWORD depth)
 {
 	DWORD offset = 0;
@@ -156,7 +156,8 @@ static inline DWORD checksum(unsigned char const *bytes, DWORD size)
 	return sum;
 }
 
-/* the same sum over a surface's pixels, a word at a time */
+/* Apply the checksum step once per 32-bit pixel, skipping row padding.
+   The byte overload applies it four times to the same pixel. */
 static inline DWORD checksum(D3DSurface *surface, int width, int height)
 {
 	D3DLOCKED_RECT locked;
@@ -169,7 +170,7 @@ static inline DWORD checksum(D3DSurface *surface, int width, int height)
 	return sum;
 }
 
-/* a surface's words, row after row */
+/* Copy width * height words into `to`, omitting the surface's row padding. */
 static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 {
 	D3DLOCKED_RECT locked;
@@ -201,8 +202,8 @@ static inline void stage_states(DWORD filter, DWORD address)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 }
 
-/* a pixel program of one combiner that shows a register as it is: 8 to 11
-   the stages' textures, 4 the corner's colour */
+/* Set the texture modes and use only the final combiner to show register `reg`.
+   Registers 8 to 11 hold texture samples and 4 holds the vertex colour. */
 static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg)
 {
 	memset(program, 0, sizeof(*program));

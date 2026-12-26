@@ -1,5 +1,5 @@
-"""port/compat/console_code/console_program.py: the console's program as tools/check.py links it, and what its functions work
-on, read from its code and its map."""
+"""Read the console executable and its link map. Find the functions that can run in isolation
+and the global variables each test must supply."""
 
 import bisect
 import collections
@@ -26,7 +26,9 @@ class Console:
         count, = struct.unpack_from("<H", data, head + 6)
         size, = struct.unpack_from("<H", data, head + 20)
         self.base, self.size = (struct.unpack_from("<I", data, head + 24 + at)[0] for at in (28, 56))
-        self.parts, self.variables = [], []              # (address, place in the file, size, written to); where variables are
+        # Each part gives its load address, file offset, byte count and writable flag.
+        # Variables can also occupy the space beyond the file data in a writable part.
+        self.parts, self.variables = [], []
         for i in range(count):
             room, at, length, place = struct.unpack_from("<4I", data, head + 24 + size + 40 * i + 8)
             flags, = struct.unpack_from("<I", data, head + 24 + size + 40 * i + 36)
@@ -56,13 +58,16 @@ class Console:
         return self.starts[max(bisect.bisect_right(self.starts, address) - 1, 0)]
 
     def variable_at(self, address):
-        """(start, distance from it) of an address in the variable that has the last name before it"""
+        """Return the nearest symbol address at or below this address and the byte offset from it."""
         start = self.named[bisect.bisect_right(self.named, address) - 1]
         return start, address - start
 
     def read_function(self, start):
-        """(functions it calls, variables it names, float steps, arguments it takes off the stack), None instead of the first
-        where it does what a call alone cannot show: a call through a pointer, the clock"""
+        """Return call targets, global references, float instruction count and stack words popped on return.
+
+        The targets are None if the function cannot run in isolation. The stack count is None
+        if the return instructions give no single answer.
+        """
         calls, variables, steps, ends = set(), set(), 0, set()
         for word, operands in self.code[start]:
             steps += bool(STEP.fullmatch(word))
@@ -72,7 +77,8 @@ class Console:
             if NOT_ALONE.fullmatch(word) or word == "call" and not target or "fs:" in operands or \
                     word == "jmp" and not target and "*4" not in operands:
                 calls = None
-            elif target and calls is not None and (word == "call" or self.function_at(int(target.group(1), 16)) != start):
+            elif target and calls is not None and (word == "call" or
+                                                   self.function_at(int(target.group(1), 16)) != start):
                 calls.add(int(target.group(1), 16))
             if calls is None:
                 break
@@ -81,8 +87,9 @@ class Console:
         return calls, variables, steps, ends.pop() if len(ends) == 1 else None
 
     def works_on(self, start):
-        """{variable: how far from its start} that a function and all that it calls use; None where it calls what a test cannot
-        run"""
+        """Map each global address to the largest byte offset used by this function or its callees.
+        Return None if any function in the search cannot run in isolation.
+        """
         seen, todo, variables = set(), [start], {}
         while todo:
             function = todo.pop()

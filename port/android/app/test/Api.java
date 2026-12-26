@@ -31,6 +31,8 @@ public class Api extends TreePathScanner<Void, Integer> {
         };
     }
 
+    // Print the enclosing API guard, declaring class, member and source location
+    // for api.py. Zero means there is no enclosing guard.
     private void check(int minimum) {
         Element element = trees.getElement(getCurrentPath());
         if (element == null || !(element.getEnclosingElement() instanceof TypeElement owner))
@@ -44,7 +46,8 @@ public class Api extends TreePathScanner<Void, Integer> {
             for (VariableElement arg : method.getParameters())
                 args.append(descriptor(arg.asType()));
             member += "(" + args + ")" + descriptor(method.getReturnType());
-        } else if (!element.getKind().isField() || member.equals("class") || member.equals("this") || member.equals("super"))
+        } else if (!element.getKind().isField() || member.equals("class")
+                || member.equals("this") || member.equals("super"))
             return;
         CompilationUnitTree file = getCurrentPath().getCompilationUnit();
         long pos = trees.getSourcePositions().getStartPosition(file, getCurrentPath().getLeaf());
@@ -52,6 +55,8 @@ public class Api extends TreePathScanner<Void, Integer> {
                 file.getSourceFile().getName() + ":" + file.getLineMap().getLineNumber(pos));
     }
 
+    // A test of the form SDK_INT >= N raises the minimum API level
+    // only inside the true branch. Keep any stronger outer guard.
     public Void visitIf(IfTree tree, Integer minimum) {
         scan(tree.getCondition(), minimum);
         String test = tree.getCondition().toString();

@@ -65,7 +65,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         super.onDetachedFromWindow();
     }
 
-    // Turning between the two landscapes can leave the size unchanged.
+    // A half-turn can move the cutout without changing the view's size.
     public void onDisplayChanged(int id) {
         if (getDisplay() != null && rotation != getDisplay().getRotation()) {
             rotation = getDisplay().getRotation();
@@ -98,9 +98,9 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         setSystemGestureExclusionRects(Collections.singletonList(new Rect(0, 0, getWidth(), getHeight())));
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         float dpi = metrics.xdpi > 0 ? metrics.xdpi : metrics.densityDpi;
-        float mm = dpi / 25.4f;
+        float pixelsPerMm = dpi / 25.4f;
         Insets edges = Insets.NONE;
-        float corner = 3 * mm;
+        float corner = 3 * pixelsPerMm;
         if (insets != null) {
             edges = insets.getInsetsIgnoringVisibility(WindowInsets.Type.systemGestures()
                     | WindowInsets.Type.displayCutout() | WindowInsets.Type.systemBars());
@@ -118,7 +118,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         float top = Math.max(edges.top, corner);
         float right = getWidth() - Math.max(edges.right, corner);
         float bottom = getHeight() - Math.max(edges.bottom, corner);
-        unit = left < right && top < bottom ? touch.layout(left, top, right, bottom, mm) : 0;
+        unit = left < right && top < bottom ? touch.layout(left, top, right, bottom, pixelsPerMm) : 0;
     }
 
     public boolean onTouchEvent(MotionEvent event) {
@@ -132,6 +132,9 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
             reset();
             return true;
         }
+
+        // A missing finger means we lost its release. A new gesture must
+        // also clear any fingers left over from the previous one.
         int present = 0;
         for (int i = 0; i < event.getPointerCount(); i++)
             present |= 1 << event.getPointerId(i);
@@ -161,8 +164,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         return true;
     }
 
-    // Bridge holds the latest state. Give a drag about one game frame
-    // per sample, independent of the display and touch report rates.
+    // Send buttons immediately. Keep each drag sample for about one game frame.
+    // A nonzero previous marks the start of a pending sample.
     private void send(long now) {
         Bridge.pad(0, touch.snapshot(now));
         if (previous == 0 && touch.needsSample(now)) {

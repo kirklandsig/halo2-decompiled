@@ -1,9 +1,9 @@
-/* port/graphics/vulkan/corner_pieces.h: how much of a frame's corners goes to the card at once. A frame that does not
-   fit in a part of the corners' ring goes in even pieces, judged by the frame before.
+/* port/graphics/vulkan/corner_pieces.h: use the previous drawn frame's corner bytes to size
+   the next frame's submissions. With a separate ring part for each command buffer, aim for
+   equal pieces when a frame exceeds one part.
 
-   With one full piece and a small rest the card would get nearly the whole frame in the piece that the game has to
-   wait for before it can begin the next one. The two would work by turns, and the frame could take up to twice as
-   long. */
+   A full first piece and a small second one leave the game waiting for the first buffer
+   before it can start the next frame. Even pieces let the game and card work together. */
 
 /* the bytes of a part that draws may use (port_vk_vertex_room) */
 static size_t port_vk_vertex_part(void)
@@ -33,10 +33,9 @@ static void port_vk_corners_given(void)
 	port_vk_vertex_used = 0;
 }
 
-/* a drawn frame has ended: the next one's pieces are even shares of its bytes
-   and a sixteenth more, as the next one may be larger. (What a frame left out
-   gives counts with the next that is drawn: by itself it would say that the
-   next one fits.) */
+/* Allow 1/16 for growth and divide that estimate among the fewest pieces that fit.
+   Only a drawn frame ends the count. Work from skipped frames counts towards the
+   next drawn frame, so a skipped frame cannot lower the estimate on its own. */
 static void port_vk_corners_frame(void)
 {
 	size_t const part = port_vk_vertex_part(), bytes = port_vk_pieces_now.bytes, room = bytes + bytes / 16;
@@ -45,6 +44,7 @@ static void port_vk_corners_frame(void)
 	memset(&port_vk_pieces_now, 0, sizeof(port_vk_pieces_now));
 }
 
+/* Return the last drawn frame's total corner bytes and the bytes in its largest piece, in that order. */
 void port_vulkan_corner_pieces(unsigned long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);

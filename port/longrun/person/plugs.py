@@ -1,4 +1,4 @@
-"""Gamepads taken out and put back: in the menus, in a level, in a split screen game, and new ones that arrive in the middle."""
+"""Test gamepads that disconnect, reconnect or first appear in menus, campaign levels and split screen games."""
 
 from person import screens
 from person.hands import GaveUp
@@ -13,7 +13,8 @@ class Plugs:
         self.note("END %d presses, %d lost" % (self.presses, self.lost))
 
     def pull(self, pad, place, asks, held=6, pauses=False):
-        """Takes PAD out for HELD seconds, puts it back and presses A when the game asks for it."""
+        """Unplug PAD and check whether a dialog appears as ASKS predicts.
+        Wait another HELD seconds, check for a pause if requested, then reconnect and answer the dialog."""
         word = "pad %d " % pad if pad > 1 else ""
         tick = self.game.tick
         self.say("+0 %sunplug" % word)
@@ -50,7 +51,7 @@ class Plugs:
         yield from self.wait(2)
 
     def quick(self, pad, place):
-        """Out and in again between two of the game's looks."""
+        """Reconnect after four milliseconds to try to fit both events between gamepad reads."""
         word = "pad %d " % pad if pad > 1 else ""
         self.say("+0 %sunplug" % word, "+0.004 %splug" % word)
         yield from self.wait(4)
@@ -129,7 +130,7 @@ class Plugs:
         self.tap("a-button")
         yield from self.campaign_begins()
         yield from self.wait(15)
-        yield from self.pull(1, "opening scene", False)     # (the game's own rule: nothing is asked while a scene plays)
+        yield from self.pull(1, "opening scene", False)     # Scenes suppress the reconnect dialog.
         yield from self.skip_scene()
         yield from self.wait(10)
         yield from self.walk(12, [1])

@@ -1,7 +1,7 @@
-"""port/winplay/files_opened.py: the files the game opened (--trace-files), from the lines of Wine's file channel.
+"""port/winplay/files_opened.py: summarise file open attempts from Wine's file channel (--trace-files).
 
-The channel writes a line for each file the program asks the system to open and one for the answer; another thread's lines
-may come between, so the two are paired by their thread. Nothing a file holds is in it."""
+Requests and replies can interleave. Match them by thread ID and call name, including any failure status.
+The trace contains file names and access requests without file contents."""
 
 import os
 import re
@@ -23,8 +23,9 @@ def is_wine_line(line):
 
 
 def host_path(name, prefix):
-    """A file name of the channel, a Windows path with each backslash written twice, as the host's path; None for a name that
-    is no drive path. Drive Z: is the host's root folder, any other drive the folder the prefix links it to."""
+    """Convert a Wine trace name to a host path, undoing doubled backslashes.
+    Unix paths and drive Z: start at the host root. Resolve other drives through PREFIX's dosdevices links.
+    Return None for other kinds of names."""
     name = name.replace("\\\\", "\\")
     if name.startswith("\\??\\"):
         name = name[4:]
@@ -54,7 +55,8 @@ def any_case(folder, rel):
 
 
 def answered_opens(lines):
-    """Each open with its answer: (name, access, creation, failure's status or "", whether it failed)."""
+    """Yield (name, access, creation, status or "", failed) for each request with a reply.
+    A handle with all bits set means failure, even if no warning supplies a status."""
     pending = {}
     for line in lines:
         asked, failed, answer = OPEN_RE.match(line), OPEN_FAILED_RE.match(line), OPEN_RESULT_RE.match(line)
@@ -68,8 +70,9 @@ def answered_opens(lines):
 
 
 def traced_files(lines, drives, prefix):
-    """(the files opened in a drive's folder, in the order they were first opened, how many opens were of other paths).
-    DRIVES: {letter: the host's folder}."""
+    """Return (rows by path in order of first answered open, number of opens outside the drives).
+    DRIVES maps letters to host folders. The longest matching folder wins. Group paths regardless of case
+    and count failed attempts as well as successful ones."""
     folders = sorted(((d, os.path.realpath(f)) for d, f in drives.items()), key=lambda kv: -len(kv[1]))
     rows, other = {}, 0
     for name, access, creation, status, failed in answered_opens(lines):

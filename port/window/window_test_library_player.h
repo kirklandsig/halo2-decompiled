@@ -1,11 +1,11 @@
-/* port/window/window_test_library_player.h: a part of window_test_library.c,
-   the player's hands: taps against the game's updates, the mouse and its hold,
-   the focus, the gamepads beside the keyboard, and the script of keys. */
+/* port/window/window_test_library_player.h: window_test_library.c checks
+   how taps reach game updates, mouse capture, focus changes, gamepads
+   sharing a port with the keyboard, and scripted input. */
 
 /* ---- taps, as the game takes them in a level ---- */
 
-/* The game's time: a level is there, it stands still, and at +8 its updates.
-   The game's name for it, as window_room.c looks for it */
+/* Fake the game clock that window_room.c reads through the game's symbol.
+   Byte 0 marks an active map, byte 1 a pause, and offset 8 holds the update count. */
 static unsigned char time_record[16];
 unsigned char *volatile level_time __asm__("?g_game_time_globals@@3PAUs_game_time_globals@@A") = NULL;
 
@@ -17,11 +17,10 @@ static void updates_pass(int count)
 	memcpy(time_record + 8, &ticks, sizeof(ticks));
 }
 
-/* a picture of the game's: the gamepad read, and then the updates that are
-   due, 30 a second. An update takes an analog button's press at the read
-   after the one that brought it, and a button of two states at once. What
-   the updates saw of an analog button (0) and of the other (1): the
-   presses, and the updates they were down in */
+/* Read the gamepad once per frame and run 30 updates per second.
+   Updates use the previous read for the analog button (index 0) and the
+   current read for the digital button (index 1). Count presses and updates
+   held down for each. The fractional part of an update carries over in owed. */
 static struct
 {
 	double owed;
@@ -79,8 +78,8 @@ static void part_tap(void)
 		memset(&hands, 0, sizeof(hands));
 		for (i = 0; i < 100; i++)
 		{
-			/* down and up within one picture, at another moment between two
-			   updates each time */
+			/* Press and release both keys within one frame. Vary the number
+			   of frames before the next pair of taps. */
 			tap(KEY_SPACE);
 			tap(KEY_LCTRL);
 			for (k = 0; k < (int)(rate / 4) + i % 7; k++)
@@ -115,7 +114,8 @@ static void part_tap(void)
 		for (k = 0; k < 80 + (int)r % 5; k++)
 			updated_picture(1.0 / 144, 3, LEFT_STICK_IN);
 	}
-	check("tap", "the wheel's notches (two that count of four, there and back again) are a press each", hands.presses[0] == 40);
+	check("tap", "the wheel's notches (two that count of four, there and back again) are a press each",
+		hands.presses[0] == 40);
 	memset(&hands, 0, sizeof(hands));
 	{
 		int k;
@@ -137,7 +137,9 @@ static void part_tap(void)
 			read_picture(1.0 / 144);
 			shown += pad.analog[0] != 0;
 		}
-		check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second", shown >= 13 && shown <= 16);
+		check("tap", "in a game whose time goes on without an update a tap lasts a tenth of a second",
+			shown >= 13 && shown <= 16);
+
 		time_record[1] = 1;
 		shown = 0;
 		tap(KEY_SPACE);
@@ -179,8 +181,8 @@ static void part_late_mouse(void)
 	check("late-mouse", "a motion without the focus takes nothing", library.taken == taken);
 }
 
-/* the mouse taken again fails once (the third use of the call:
-   the opening's capture, then this one's letting go and taking) */
+/* Fail the third call to SDL_SetRelativeMouseMode. The first captures the
+   mouse at startup, the second releases it and the third tries to recapture it. */
 static void part_capture_fails_once(void)
 {
 	library.fails = "SDL_SetRelativeMouseMode";
@@ -203,7 +205,9 @@ static void part_capture_fails_once(void)
 		library.captured);
 }
 
-/* the click that brings the player back to the window */
+/* Event word 1 is the timestamp in milliseconds. A focus loss and gain in
+   the same opening batch leave the first click alone. After a separate
+   loss of focus, the window ignores clicks within 50 ms of regaining it. */
 static void part_return_click(void)
 {
 	present();
@@ -215,7 +219,10 @@ static void part_return_click(void)
 	library.events[(library.last - 1) % 64][1] = 60002;
 	present();
 	read_pad();
-	check("return-click", "a press with the window's first focus is the player's own, though the library made the window twice", pad.analog[7] == 255);
+	check("return-click",
+		"a press with the window's first focus is the player's own, though the library made the window twice",
+		pad.analog[7] == 255);
+
 	push_button(1, 0);
 	present();
 	push_focus(0);
@@ -285,8 +292,8 @@ static void part_focus(void)
 	check("focus", "and the mouse counts again", pad.right_x < 0 && pad.analog[7] == 255);
 }
 
-/* a file for a part, gone once it is read (the window reads it at its
-   opening) */
+/* Write a temporary script and return its path in a static buffer.
+   The caller removes the file when the test finishes. */
 static const char *file_of(const char *text)
 {
 	static char name[64];
@@ -299,8 +306,8 @@ static const char *file_of(const char *text)
 	return name;
 }
 
-/* the gamepads, which no window takes for itself: the runtime is told when
-   the player is away */
+/* Each bit in pads_away marks a port the runtime should ignore.
+   The keyboard owns port 0 here, so 14 excludes it and 15 covers all four ports. */
 static void part_pads(void)
 {
 	present();
@@ -347,7 +354,8 @@ static void part_pads_no_focus(void)
 	present();
 	push_focus(0);
 	present();
-	check("pads", "where no window ever got the focus, as on a desktop with no keyboard, the gamepads play", pads_away == 0);
+	check("pads", "where no window ever got the focus, as on a desktop with no keyboard, the gamepads play",
+		pads_away == 0);
 	push_focus(1);
 	present();
 	push_focus(0);

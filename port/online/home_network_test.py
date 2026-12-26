@@ -6,26 +6,26 @@ each other on the networks people have at home.
     python3 port/online/home_network_test.py --reuse --only vpn,two-copies
     python3 port/online/home_network_test.py --reuse --windows client   # that copy as a Windows program, under Wine
 
-The program is the system link test's (system_link_test.cpp, with "join"):
-the host hosts a session, the client searches with the game's own
-broadcast, has to have that one session on its list and keep it there, and
-joins it with the game's own join; both then stay in it for a while. No map
-is loaded and nothing is drawn. Each copy runs as on a PC of its own: a
-private network (unshare) with the layout's cards in it, joined by switches,
-no address given by a setting, and the ports the copy takes by itself.
-Nothing leaves the machine. The addresses are those set aside for documents.
+Run system_link_test.cpp in "join" mode. The host creates a session.
+The client must find just that session, keep it on the list and join it.
+Both copies then stay in the session for a while. No map loads and nothing
+is drawn.
 
-LAYOUTS below has the layouts and what each is about. Most of them have to
-end with both copies in one session. In "no-broadcasts", "firewall-client"
-and "firewall-host" the copies cannot meet, as the README says, and the test
-checks that they do not, so that what keeps the datagrams away is known to.
+Each simulated PC has its own network namespace (unshare). The two-copies
+layouts put both programs on one PC. Each program chooses its own ports.
+Some layouts set PORT_ONLINE_BROADCAST to name the other PC. All traffic
+stays on this machine.
 
-Needs Linux with user namespaces and the ip, nft and nsenter commands. A
-Windows copy runs in a copy of the Wine prefix (WINEPREFIX, or ~/.wine)
-made for this test, which has to be up to date: all programs of one prefix
-are in the network its first one started in. Output:
-build/port/TAG/home-network/ (--name for another folder there), a folder
-for each layout with the copies' output.txt."""
+LAYOUTS describes each network. Four layouts expect the client's search
+to find nothing ("tunnel-unnamed", "no-broadcasts", "firewall-client"
+and "firewall-host"). The rest expect a successful join.
+
+Needs Linux with user namespaces and the ip, nft and nsenter commands.
+Windows programs use a copy of an up-to-date Wine prefix (WINEPREFIX or
+~/.wine). Programs sharing a prefix share the first program's network.
+
+Each layout has a folder under build/port/TAG/home-network/ (--name to
+change home-network), with an output.txt for each copy."""
 import argparse
 import fcntl
 import json
@@ -51,15 +51,14 @@ ANOTHER = "203.0.113.%d/26"                       # .128 to .191: another home's
 ITS_OWN = "169.254.%d.%d/16"                      # what a card gives itself where nobody gives it one
 VIRTUAL = "198.51.100.%d/25"                      # .0 to .127: a virtual machine's, inside one PC
 PRIVATE = "198.51.100.%d/25"                      # .128 to .255: a VPN's
-# a card: the switch it is on (None: nothing is at its other end), its
-# address, and whether the system sends what is for far hosts through it
+# Each card is (switch or None, address with prefix length, supplies the default route).
 HOST_LAN, CLIENT_LAN = ("lan", LAN % 11, False), ("lan", LAN % 12, False)
 HOST_OUT, CLIENT_OUT = ("lan", LAN % 11, True), ("lan", LAN % 12, True)
 SAME = (None, VIRTUAL % 1, False)
 # two homes, and the VPN that joins their PCs one by one (tunnel): each has an
 # address alone in a network of its own there, and a way to the other's
 HOST_HOME, CLIENT_HOME = ("lan", LAN % 11, True), ("air", ANOTHER % 140, True)
-TUNNEL, TUNNEL_MOST = {"host": "198.51.100.211", "client": "198.51.100.212"}, 1280
+TUNNEL, TUNNEL_MTU = {"host": "198.51.100.211", "client": "198.51.100.212"}, 1280
 # what a PC's own filter does, and a router that keeps broadcasts back
 NO_BROADCAST = """table netdev home { chain in { type filter hook ingress device "card0" priority 0;
  ether daddr ff:ff:ff:ff:ff:ff ether type ip drop; }
@@ -118,7 +117,8 @@ LAYOUTS = {
 
 
 def make_network(layout):
-    """The layout's switches and a network for each PC; the holder of each."""
+    """Create the switches and PC networks. Return each copy's process
+    that keeps its network namespace alive. Copies on one PC share a holder."""
     private_network.sh("ip link set lo up")
     for switch in ("lan", "air"):
         private_network.sh("ip link add %s type bridge; ip link set %s up" % (switch, switch))
@@ -142,8 +142,8 @@ def make_network(layout):
 
 
 def tunnel(holders):
-    """A VPN's card in each PC's network and a program that carries what is sent
-    into one to the other; the program's process, which ends when it is told to."""
+    """Return the PID of a child that creates a VPN interface in each
+    network and forwards packets between them until play() stops it."""
     pid = os.fork()
     if pid:
         return pid
@@ -154,7 +154,7 @@ def tunnel(holders):
         end = os.open("/dev/net/tun", os.O_RDWR)
         fcntl.ioctl(end, 0x400454ca, struct.pack("16sH22x", b"vpn0", 0x1001))      # TUNSETIFF: IFF_TUN and IFF_NO_PI
         private_network.sh("ip addr add %s/32 dev vpn0; ip link set vpn0 mtu %d up; ip route add %s/32 dev vpn0" % (
-            TUNNEL[name], TUNNEL_MOST, TUNNEL[other]))
+            TUNNEL[name], TUNNEL_MTU, TUNNEL[other]))
         ends.append(end)
     while True:
         for end in select.select(ends, [], [])[0]:
@@ -162,6 +162,8 @@ def tunnel(holders):
 
 
 def play(args, programs, name, work):
+    """Run both copies in the named layout. Return whether they meet
+    the layout's expectation for discovery and joining."""
     layout = LAYOUTS[name]
     exchange = os.path.join(work, "exchange")
     os.makedirs(exchange)
@@ -200,10 +202,11 @@ def play(args, programs, name, work):
                     if line.startswith("FAIL"):
                         print("    " + line)
     finally:
-        # Wine's server opens a Windows copy's sockets and outlives it by some seconds: the next layout's
-        # copies would be on this one's network. This waits for its own end and stops nothing.
+        # Wine's server opens the sockets and can outlive the game. Wait for it
+        # to exit so the next layout gets its own network.
         for name in {"host" if layout.one_pc else copy for copy in args.on_windows}:
-            subprocess.run(["wineserver", "-w"], env=dict(os.environ, WINEPREFIX=os.path.join(args.wine_folder, name)), timeout=60)
+            subprocess.run(["wineserver", "-w"],
+                           env=dict(os.environ, WINEPREFIX=os.path.join(args.wine_folder, name)), timeout=60)
         if carrier:
             os.kill(carrier, signal.SIGTERM)
             os.waitpid(carrier, 0)
@@ -216,14 +219,15 @@ def play(args, programs, name, work):
         for line in text.splitlines():
             if line.startswith("port online: ") and not re.match(r"port online: +(call|\+?\d)", line):
                 print("  %s says: %s" % (copy, line[13:]))
-    # apart: the client looked and had nobody on its list
+    # When discovery should fail, require evidence that the client reached
+    # the ten-second search check and never reported finding the session.
     return whole if layout.meets else not found and "is in the list within 10 s" in texts["client"]
 
 
 def wine_leaves_out(where, inside):
-    """What a copy of a Wine prefix does without: what programs that run in
-    it now have in their folders for a moment, and everything that somebody
-    has installed there, which is none of a test's business."""
+    """Return the names copytree should skip in this directory.
+    Skip Temp contents and keep only the listed entries under drive_c
+    and the two Program Files directories."""
     where, own = os.path.basename(where).lower(), None
     if where == "temp":
         return inside

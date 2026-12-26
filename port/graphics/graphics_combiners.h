@@ -1,15 +1,14 @@
-/* port/graphics/graphics_combiners.h: what the two writers of a draw's colour program
-   as machine code share (graphics_combiners.c for four pixels,
-   graphics_combiners_eight.c for eight): the memory for the code, and its bytes
-   written one after another. */
+/* port/graphics/graphics_combiners.h: shared storage and byte writers for
+   compiling a draw's colour program into machine code for four pixels
+   (graphics_combiners.c) or eight (graphics_combiners_eight.c). */
 
 #ifndef PORT_GRAPHICS_COMBINERS_H
 #define PORT_GRAPHICS_COMBINERS_H
 
 #include "graphics_plan.h"
 
-/* the memory is the runtime's (port_host_code_memory), which gives it on
-   both hosts, so the Windows image runs the draws' code too */
+/* On 32-bit x86, port_host_code_memory supplies writable, executable
+   memory on both Linux and Windows. */
 #if defined(__i386__)
 #include "../runtime/host_memory.h"
 #define PORT_CODE_HOST 1
@@ -17,8 +16,8 @@
 #define PORT_CODE_HOST 0
 #endif
 
-/* (a region's first part is the code for four pixels', the rest the one
-   for eight's) */
+/* Each plan has one code region. The first PORT_CODE_FOUR_BYTES hold
+   the four-pixel code and the rest hold the eight-pixel code. */
 #define PORT_CODE_REGION_BYTES 49152
 #define PORT_CODE_FOUR_BYTES 24576
 
@@ -45,8 +44,10 @@ static inline void port_code_word(struct port_code *c, uint32_t value)
 	port_code_byte(c, (value >> 24) & 0xff);
 }
 
-/* a plan's place among the regions of its code: its own in the pool, or the one after them */
+/* Return the plan's pool index, or PORT_PLAN_POOL for the separate
+   plan used by a draw outside the queue. */
 size_t port_plan_place(struct port_pixel_plan const *plan);
+/* Return the start of the plan's code region, or NULL if allocation fails. */
 unsigned char *port_code_region(struct port_pixel_plan const *plan);
 
 #endif

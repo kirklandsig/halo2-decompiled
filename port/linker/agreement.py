@@ -1,4 +1,5 @@
-"""Do the files agree: inline functions, class tables and signatures two objects hold differently."""
+"""Report conflicting definitions, function signatures and global sizes across files.
+Compare the findings with port/link/names_known.tsv."""
 
 import collections
 import hashlib
@@ -13,10 +14,9 @@ from .objects import STRONG_TYPES, WEAK_TYPES
 
 
 class ObjectBodies:
-    """What a 32-bit little-endian ELF object holds for the names it defines, in a form that two objects can be compared by: a
-    definition's bytes with each reference taken out, and what each refers to (a name; a text or a constant by its bytes; the
-    file's own function or read-only table by what it holds; the file's own variable as that file's, since each file has one
-    of its own)."""
+    """Read definitions from a 32-bit little-endian ELF object for comparison across files.
+    Compare references by target name, strings and constants by value, and local functions and read-only
+    tables by their contents. A writable local variable belongs to one object, identified by own."""
 
     def __init__(self, data, own):
         self.data, self.own = data, own
@@ -67,6 +67,8 @@ class ObjectBodies:
         return None
 
     def holds(self, shndx, at, size, way):
+        """Return the bytes at the given section offset with reference fields cleared, and a list of
+        (offset, kind, target) entries. way records the local definitions already followed on this path."""
         raw, refs = bytearray(self.bytes_at(shndx, at, size)), []
         for place, kind, symbol in self.relocs.get(shndx, ()):
             i = place - at
@@ -75,8 +77,8 @@ class ObjectBodies:
                 raw[i:i + 4] = b"\0\0\0\0"
                 refs.append((i, kind, self.refers(symbol, addend, kind, shndx, at, size, way)))
         if self.heads[shndx][2] & 4:
-            # a call within the file's own code: the assembler wrote its distance, which says where the two functions lie, not
-            # what is called
+            # The assembler can resolve a local call without a relocation. Compare the target's contents
+            # so that moving the two functions apart does not count as a change.
             starts = dict((start, length) for start, length, _ in self.placed[shndx])
             i = raw.find(b"\xe8")
             while 0 <= i <= len(raw) - 5:
@@ -95,6 +97,9 @@ class ObjectBodies:
         return off, self.holds(shndx, start, length, way + ((shndx, start),))
 
     def refers(self, symbol, addend, how, shndx, at, size, way):
+        """Describe a relocation target for comparison. symbol is its symbol index and how is the relocation type.
+        shndx, at and size describe the definition containing the reference, so a target inside it can be
+        expressed as an offset from its start."""
         name, value, _, bind, kind, target = self.symbols[symbol]
         if how == 10:                       # R_386_GOTPC: how far the offset table lies from this very place
             return "the offset table"
@@ -124,10 +129,12 @@ class ObjectBodies:
 
 
 def body_rows(objects, tables, port_objects=()):
-    """([(name, code or data, [(size, [objects])...], the object whose definition stays)], how many names have two or more
-    definitions) of the names that two objects define for the linker to keep one, and that do not hold the same. objects:
-    [(key, path)] in the link's order. Not a port file's own fallback beside a strong definition, nor data of two sizes,
-    which duplicates.tsv has."""
+    """Compare shared definitions using (key, path) pairs in link order and their symbol tables.
+    Return the differing definitions and the number of names considered, including those that agree.
+    Each row gives the name, kind, forms grouped by contents (size and object keys), and the object kept.
+
+    Skip the comparison with a strong definition if all weak copies are port fallbacks.
+    Leave data definitions of different sizes to duplicates.tsv."""
     homes, strong = collections.defaultdict(list), {}
     for key, path in objects:
         for name, t, size in tables[key]:
@@ -175,9 +182,9 @@ def read_names_known(kinds, path=None):
 
 
 def names_against_known(found, known, whole=True):
-    """{(kind, name): how many forms} held to the known list: ({(kind, name): the row's word}, [the new names], [the listed
-    names no longer found]). One with more forms than listed is new. whole: every file of the program was read (else a listed
-    name may only be out of sight)."""
+    """Compare form counts in found with the known list, both keyed by (kind, name).
+    Return the text for each row, new keys and missing keys. A key is new if unlisted or above its listed count.
+    Report missing keys only when whole is true. Without a known list all three results are empty."""
     if known is None:
         return {}, [], []
     words, new = {}, []
@@ -204,8 +211,8 @@ def names_known_note(known, new, gone, dem):
 
 
 def list_bodies(link):
-    """bodies.tsv: the inline functions and class tables two objects hold differently, of which the linker keeps the first
-    without a word. Returns the names the known list lacks."""
+    """Write differing definitions to bodies.tsv. The link keeps the first strong definition if present,
+    otherwise the first weak one. Return unlisted names and names with more forms than listed."""
     columns = ("symbol", "mangled", "kind", "forms", "each form's size and files", "the link keeps", "in the known list")
     why = "a Linux-named object reaches its own copy of a class table another way than another file's" if not link.microsoft else \
         "an optimised file's copy depends on what else the file holds; the unoptimised link lists them" if link.args.game_opt \
@@ -229,9 +236,9 @@ def list_bodies(link):
 
 
 def list_signatures(link):
-    """signatures.tsv: the functions a caller passes, or is answered, another way than the definition says (a structure two files
-    define differently under one name), and the globals a file declares larger than they are defined. From what
-    port/link/reach.py left; returns the names the known list lacks."""
+    """Write reach.py's findings to signatures.tsv. These cover disagreements about how functions receive
+    arguments or return results, and globals declared larger than their definitions.
+    Return unlisted names and names with more forms than listed."""
     listed = link.out / NAMES_FOUND_FILE
     if not listed.exists():
         return []
@@ -239,6 +246,7 @@ def list_signatures(link):
     listed.unlink()
     rows = [line.split("\t") for line in lines]
     found, known = collections.Counter((r[0], r[1]) for r in rows), read_names_known(("signature", "global"))
+    # reach.py writes one row per differing form. Add the reference form against which it compares them.
     words, new, gone = names_against_known(dict((key, n + 1) for key, n in found.items()), known, link.whole_game)
     plain = demangle_all(sorted(set(r[1] for r in rows) | set(n for _, n in gone)))
     link.list("signatures.tsv", ("kind", "symbol", "mangled", "held to", "it says", "others say", "those files",

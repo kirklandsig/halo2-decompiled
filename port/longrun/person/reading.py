@@ -1,7 +1,8 @@
-"""What the running game shows and does now, read from its memory from outside. Only Memory.poke writes there.
+"""Read screens, game state, input, player settings and sound from the running game's memory.
+Only Memory.poke writes to it.
 
-The places are the console's layout; evening_test.py holds them against the game's own headers with the compiler, and the
-sound device's against port/sound/state.h for each host."""
+Game records use the console's layout. Sound records use the host's layout.
+evening_test.py checks offsets against the game headers and port/sound/state.h."""
 
 import hashlib
 import os
@@ -10,7 +11,8 @@ import subprocess
 
 from person import screens
 
-MANAGER = "g_window_manager"            # the window manager; each window's current screen
+MANAGER = "g_window_manager"
+# (window, offset of its current screen pointer), from front to back. top() relies on this order.
 WINDOWS = [("0", 0x40c), ("1.4", 0x3d4), ("1.0", 0x2f4), ("2", 0x618), ("3.4", 0x2bc), ("3.0", 0x1dc), ("4", 0x450),
            ("5.4", 0x19c), ("5.3", 0x15c), ("5.2", 0x11c), ("5.1", 0xdc), ("5.0", 0x9c), ("other", 0x34)]
 FOCUS = 0x2c                    # from a window's current screen to the widget that has its focus
@@ -21,15 +23,16 @@ OPTIONS, OPTIONS_STATE, OPTIONS_MAP = "g_current_game", 0x8, 0x24
 TIME, TIME_PAUSED, TIME_TICK = "g_game_time_globals", 0x1, 0x8
 SCENE, SCENE_PLAYS = "g_cutscene_globals", 0x5
 INPUT, INPUT_HANDLES, INPUT_STATES, INPUT_STATE_SIZE = "g_input_globals", 0x14, 0x24, 0x48
-INPUT_FRAMES = 0x10             # in a gamepad's state: for how many of the game's reads each button has been down, a byte each
-BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button", "left-trigger", "right-trigger",
-           "dpad-up", "dpad-down", "dpad-left", "dpad-right", "start-button", "back-button", "left-thumb", "right-thumb")
+INPUT_FRAMES = 0x10             # One byte per button counts consecutive reads with the button down.
+BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
+           "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
+           "start-button", "back-button", "left-thumb", "right-thumb")
 SLOTS, SLOT_SIZE, SLOT_SETTINGS = "g_player_slots", 0xc70, 0x18
-ASKED_BACK = 0x3200             # in the same record, past the slots: a byte a gamepad, its player is to be asked to put it back
+ASKED_BACK = 0x3200             # One byte per gamepad after the slots indicates a request to reconnect.
 SIGNED_IN = 0x10
 SETTING_FLAGS, SETTING_LOOK = 0xfc, 0x102
-SOUND = "sound_device"          # port/sound/state.h, laid out by each host's compiler: the device's buffers and streams, a
-                                # buffer's gain and playing (then paused, looping), a stream's packets (then paused)
+SOUND = "sound_device"          # Offsets in port/sound/state.h depend on the host compiler.
+# In a buffer, playing is followed by paused and looping. In a stream, the packet count is followed by paused.
 SOUND_LINUX = {"buffers": 0x104, "streams": 0x108, "gain": 0x18 + 0xa8, "playing": 0x2764, "packets": 0x3e0}
 SOUND_WINDOWS = {"buffers": 0x108, "streams": 0x10c, "gain": 0x18 + 0xa8, "playing": 0x2770, "packets": 0x3e4}
 BUFFER_NEXT, STREAM_NEXT = 0x0, 0x4
@@ -49,7 +52,8 @@ def symbols(image, names=NAMES):
                 got.setdefault(name, int(part[0], 16))
     lacking = [name for name in names if name not in got]
     if lacking:
-        raise SystemExit("port/longrun: the image does not have %s: the game's record has another name now" % ", ".join(lacking))
+        raise SystemExit("port/longrun: the image does not have %s: the game's record has another name now" %
+                         ", ".join(lacking))
     return got
 
 
@@ -61,8 +65,8 @@ class Memory:
         self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
 
     def again(self):
-        """The file opened once more: a program that starts itself anew, as the port does where a place it needs is taken, leaves the
-        file of its first memory behind, in which nothing can be read."""
+        """Reopen /proc/PID/mem after the game restarts itself to obtain a required address.
+        The old file still refers to the discarded address space."""
         try:
             file = open("/proc/%d/mem" % self.pid, "rb", buffering=0)
         except OSError:
@@ -126,7 +130,8 @@ class Game:
                 continue
             self.screens[window] = number
             if number in screens.DIALOGS:
-                self.dialogs[window] = m.word(screen + DIALOG_ID) or told.get(window)     # (0 at times, as the game writes it)
+                # The dialog ID can briefly read as zero while the game writes it.
+                self.dialogs[window] = m.word(screen + DIALOG_ID) or told.get(window)
             self.rows[window] = self.row_of(m.word(manager + offset + FOCUS))
 
     def look_at_play(self):
@@ -145,7 +150,7 @@ class Game:
         self.map = self.letters.setdefault(self.map_key, chr(65 + len(self.letters))) if name else None
 
     def row_of(self, widget):
-        """The row of a list the focus is on: the focused widget or the one over it that is a list's item."""
+        """Walk up from the focused widget to the first list item. Return its row, or None."""
         for _ in range(8):
             if not widget:
                 return None
@@ -156,7 +161,7 @@ class Game:
         return None
 
     def slot(self, index):
-        """A signed-in player's settings that evening.py changes: (look speed, look inverted, vibration bit), or None."""
+        """Return (look speed, inversion bit, vibration bit) for slot INDEX, or None if signed out."""
         m = self.memory
         base = m.at(SLOTS) + SLOT_SIZE * index
         flags = m.word(base)
@@ -171,12 +176,13 @@ class Game:
         return bool(self.memory.word(frames + BUTTONS.index(button), "<B"))
 
     def sticks(self, pad):
-        """What the game last read of a gamepad's two sticks."""
+        """Return the last four stick coordinates, or None. PAD is a slot index from 0 to 3."""
         raw = self.memory.bytes(self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * pad + INPUT_STATE_SIZE - 8, 8)
         return struct.unpack("<4h", raw) if raw else None
 
     def sounds(self):
-        """(buffers playing and heard, of them looping, streams with sound waiting, of them paused, all buffers, all streams)"""
+        """Return six counts in stops.tsv order. First come audible buffers and how many of them loop.
+        Next come unpaused and paused streams with queued packets. Last come all buffers and all streams."""
         m, device, place = self.memory, self.memory.at(SOUND), self.memory.sound
         heard = looping = waiting = held = buffers = streams = 0
         voice = m.word(device + place["buffers"])
@@ -209,6 +215,8 @@ class Game:
         return None, None
 
     def seen(self):
-        return " ".join("0x%x%s@%s%s" % (number, "/0x%x" % self.dialogs[w] if self.dialogs.get(w) is not None else "", w,
-                                         ":%d" % self.rows[w] if self.rows.get(w) is not None else "")
+        """Format each screen as screen[/dialog]@window[:row]. Return "-" if none are visible."""
+        return " ".join("0x%x%s@%s%s" % (
+            number, "/0x%x" % self.dialogs[w] if self.dialogs.get(w) is not None else "", w,
+            ":%d" % self.rows[w] if self.rows.get(w) is not None else "")
                         for w, number in self.screens.items()) or "-"

@@ -1,6 +1,5 @@
-/* The films' decoders, for movie.c alone. FFmpeg's libavcodec and libavutil are
-   loaded by name while the game runs, once; each film then has a decoder for its
-   pictures and one for its sound. */
+/* Load FFmpeg's libavcodec and libavutil once at run time for movie.c.
+   Each film has its own picture decoder and, if sound is enabled, a sound decoder. */
 #ifndef PORT_LIBRARY_MOVIE_DECODER_H
 #define PORT_LIBRARY_MOVIE_DECODER_H
 
@@ -10,12 +9,13 @@ struct library_codec { const char *name, *full_name; int type, id; };
 struct library_parameters { int type, id; uint32_t tag; uint8_t *settings; int settings_bytes; };
 struct library_packet { void *owner; int64_t shown, decoded; uint8_t *data; int size; };
 struct library_frame { uint8_t *data[8]; int line[8]; uint8_t **planes; int width, height, samples, kind; };
-/* FFmpeg's numbers for the forms the decoders give. Pictures have their colour
-   at half size, some an alpha plane too. Sound is in shorts or floats, both
-   channels in one row or, as planar, each in its own. */
+/* FFmpeg's output format numbers. Each chroma plane has half the picture's
+   width and height. Some pictures also have an alpha plane.
+   Sound samples are 16-bit integers or floats, interleaved or in separate
+   planes for each channel. */
 enum { kind_yuv420 = 0, kind_yuva420 = 33 };
 enum { kind_s16 = 1, kind_float = 3, kind_s16_planar = 6, kind_float_planar = 8 };
-/* The decoder may read this many bytes behind what it is given. */
+/* The decoder may read this many bytes past the end of its input. */
 enum { library_padding = 64 };
 
 static struct {
@@ -68,8 +68,8 @@ static const struct { void *call; const char *name; } film_calls[] = {
 static const char film_picture_name[] = "binkvideo";
 static const char *const film_sound_names[2] = {"binkaudio_rdft", "binkaudio_dct"};
 
-/* The versions of the two libraries that belong together, the newest first. The
-   Mac's build turns the Linux names into its own (port/macos/host/compat.c). */
+/* Matching library versions, newest first. On the Mac, port_mac_dlopen
+   translates Linux library names at run time (port/macos/host/compat.c). */
 static const struct film_pair { const char *codec, *utility; } film_pairs[] = {
 #ifdef _WIN32
 	{"avcodec-63.dll", "avutil-61.dll"}, {"avcodec-62.dll", "avutil-60.dll"}, {"avcodec-61.dll", "avutil-59.dll"},
@@ -114,8 +114,10 @@ static int film_load_pair(const char *folder, const struct film_pair *pair)
 #else
 	const char *separator = "/";
 #endif
-	if (snprintf(utility_path, sizeof(utility_path), "%s%s%s", folder, separator, pair->utility) >= (int)sizeof(utility_path) ||
-		snprintf(codec_path, sizeof(codec_path), "%s%s%s", folder, separator, pair->codec) >= (int)sizeof(codec_path))
+	if (snprintf(utility_path, sizeof(utility_path), "%s%s%s", folder, separator, pair->utility)
+			>= (int)sizeof(utility_path) ||
+		snprintf(codec_path, sizeof(codec_path), "%s%s%s", folder, separator, pair->codec)
+			>= (int)sizeof(codec_path))
 		return 0;
 	utility = dlopen(utility_path, RTLD_NOW | RTLD_LOCAL);
 	codec = utility ? dlopen(codec_path, RTLD_NOW | RTLD_LOCAL) : NULL;
@@ -128,7 +130,8 @@ static int film_load_pair(const char *folder, const struct film_pair *pair)
 	return codec ? -1 : 0;
 }
 
-/* Whether a pair in FOLDER works. FOUND becomes 1 where one only loads. */
+/* Return 1 if a pair in folder works. Set *found to 1 if a pair loads
+   but lacks a required function or decoder. Leave earlier failures recorded. */
 static int film_search_folder(const char *folder, int *found)
 {
 	for (unsigned i = 0; i < sizeof(film_pairs) / sizeof(film_pairs[0]); ++i) {
@@ -161,9 +164,10 @@ static int film_program_folder(char *folder, size_t size)
 #endif
 }
 
-/* NULL when a pair is loaded, or what to tell the player. The program's folder
-   comes first. Then Windows looks in its system folder and nowhere else, Linux
-   and the Mac where their loader looks, and Android in the app. */
+/* Return NULL on success or a message for the player on failure.
+   Try the program's folder if available. Windows then checks only its
+   system folder. Other platforms ask the loader for libavcodec by name.
+   Android skips the folder search. */
 static const char *film_library_load(void)
 {
 	char folder[1024];
@@ -240,9 +244,9 @@ static void film_decoder_close(struct film_decoder *decoder)
 		film_library.free_frame(&decoder->frame);
 }
 
-/* A decoder that is not open yet: the caller sets the options of a picture or a
-   sound and opens it. SETTINGS are the four bytes, the low one first, that each
-   of these decoders is given beside its packets. */
+/* Allocate the decoder and set its common parameters. The four settings
+   bytes go to the codec in low-byte-first order. On success, return 1
+   and leave the caller to set the picture or sound options and open *codec. */
 static int film_decoder_init(struct film_decoder *decoder, const char *name, uint32_t tag, uint32_t settings,
 	const struct library_codec **codec)
 {
@@ -270,7 +274,8 @@ static int film_decoder_init(struct film_decoder *decoder, const char *name, uin
 	return good;
 }
 
-static int film_picture_open(struct film_decoder *decoder, uint32_t tag, uint32_t flags, unsigned width, unsigned height)
+static int film_picture_open(struct film_decoder *decoder, uint32_t tag, uint32_t flags,
+	unsigned width, unsigned height)
 {
 	const struct library_codec *codec;
 	char size[32];
@@ -290,9 +295,9 @@ struct film_picture {
 	int row[3];
 };
 
-/* packet_unavailable: no memory for it, which ends the pictures or the sound.
-   packet_rejected: the decoder refuses it, which ends the pictures; the sound
-   goes on with silence in its place. */
+/* An oversized packet or a failed allocation gives packet_unavailable
+   and ends decoding for that stream. If the decoder rejects a packet,
+   pictures stop, but the sound feeder substitutes silence and continues. */
 enum film_packet_result { packet_unavailable, packet_rejected, packet_sent };
 
 static enum film_packet_result film_send_packet(struct film_decoder *decoder, const uint8_t *data, unsigned bytes)
@@ -361,10 +366,11 @@ static int16_t film_sound_sample(const struct library_frame *sound, unsigned cha
 	return 0;
 }
 
-/* What takes the sound: 16-bit samples, a frame's channels side by side. 0: no more. */
+/* The callback receives interleaved 16-bit samples. Return 0 to stop decoding. */
 typedef int (*film_sound_taker)(void *context, const int16_t *samples, unsigned frames);
 
-/* Hands a packet's sound to TAKE, REMAINING frames at most. 0 ends the film's sound. */
+/* Pass at most remaining frames to take. Return 0 to end the sound.
+   A rejected packet returns 1 with no samples so the caller can supply silence. */
 static int film_sound_decode(struct film_decoder *decoder, const uint8_t *packet, unsigned bytes, unsigned channels,
 	unsigned remaining, film_sound_taker take, void *context)
 {

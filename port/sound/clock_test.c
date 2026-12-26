@@ -1,37 +1,25 @@
-/* The device's own clock (mixer.c), for test.py: the game's sound brought
-   by a game that calls the device only once a slow frame, as the game's
-   main loop updates its sound once a frame. "play PAUSES" (milliseconds,
-   at least four, comma separated) creates the device on the real clock
-   with the output the environment names, plays a 2 s buffer at once,
-   queues a stream of four 0.5 s packets after the second pause, plays a
-   1 s buffer after the third, and makes the device's work call after each
-   pause and no other call in between. Every sample of the three sounds is
-   known (test.py computes them the same way), so the stream an output
-   takes can be checked sample for sample. Prints, for test.py: LIVE (a
-   host output is open), MOVED (the pauses over which the device rendered
-   with no call of the game's), CALLBACKS (completions delivered before
-   and after the work call that follows the stream's pause, and their
-   order), WORK_US (the longest of the work calls after the pauses, in
-   microseconds: without the clock each renders its whole pause),
-   CLOCK_THREAD (on Linux, the device's clock thread's processor
-   time in microseconds and its wakes, or "none"), CPU_US and WALL_US (the
-   process's processor time, on Linux, and the run's length), then DONE.
-   "rooms HIGHS RATIO" (Linux) gives the device's two rooms (reverb.c),
-   programmed as the game programs its two listener environments, with that
-   level of the highs and that ratio of their decay, 2 s of sound and then
-   30 s of none, block by block as the mixer does, and prints ROOMS: the
-   processor time a frame (ns) while sound goes in and over the last 10 s,
-   the frames of the last 10 s that are not exactly zero, and the length
-   of the exactly silent end in frames. A tail left to decay by itself goes on
-   into the subnormal range and stays there, at many times the cost.
-   "clock_test jump" plays a buffer round and round 23 times over and a 2 s
-   sound once on the test clock, with the output the environment names, and
-   has that clock jump eight hours between two work calls, as when the
-   program was stopped or the machine slept: it prints JUMP, the frames the
-   device rendered in the call after the jump, in the next one 10 ms later,
-   the two sounds' status then (1: playing), and how long the call after
-   the jump took in microseconds.
-   It builds for Linux and, with the port's Windows command, for Windows. */
+/* Test the device clock between game calls and after a long pause.
+   test_clock.py checks the samples and the figures printed here.
+
+   play PAUSES (Linux and Windows) simulates slow game frames on the real
+   clock. Give at least four comma-separated pauses in milliseconds.
+   LIVE reports a host output. MOVED counts pauses during which the device
+   renders on its own. CALLBACKS gives the completion counts before and
+   after the third work call following a pause, then the packet order.
+   WORK_US is the longest such call. CPU_US and WALL_US give process CPU
+   time and elapsed time. Linux also reports the clock thread's CPU time
+   and voluntary context switches. CPU figures are unavailable on Windows.
+
+   jump (Linux) advances the test clock eight hours with one 2 s sound
+   playing once and 23 buffers looping. JUMP gives the frames rendered
+   across the jump and over the next 10 ms, the playing flags for the
+   first two buffers and the time spent on the jump in microseconds.
+
+   rooms HIGHS RATIO (Linux) sets the high-frequency level and decay
+   ratio of two rooms. Feed them 2 s of noise and 30 s of silence.
+   ROOMS gives CPU nanoseconds per frame during the noise and the final
+   10 s, nonzero frames in those 10 s and consecutive silent frames at
+   the end. Subnormal samples can make a fading echo expensive to mix. */
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -83,8 +71,8 @@ static uint64_t device_frame(void)
     return *(volatile uint64_t *)&sound_device.frame;
 }
 
-/* The clock thread's processor time and wakes, from the host's figures
-   for the thread the device named. */
+/* Find the thread named by mixer.c and print its CPU time in microseconds
+   and its voluntary context switches. */
 static void clock_thread(void)
 {
 #ifdef __linux__
@@ -100,7 +88,7 @@ static void clock_thread(void)
         fclose(file);
         if (!named)
             continue;
-        unsigned long long ns = 0, wakes = 0;
+        unsigned long long ns = 0, voluntary_switches = 0;
         snprintf(path, sizeof(path), "/proc/self/task/%s/schedstat", entry->d_name);
         if ((file = fopen(path, "r"))) {
             if (fscanf(file, "%llu", &ns) != 1)
@@ -110,11 +98,11 @@ static void clock_thread(void)
         snprintf(path, sizeof(path), "/proc/self/task/%s/status", entry->d_name);
         if ((file = fopen(path, "r"))) {
             while (fgets(text, sizeof(text), file))
-                if (sscanf(text, "voluntary_ctxt_switches: %llu", &wakes) == 1)
+                if (sscanf(text, "voluntary_ctxt_switches: %llu", &voluntary_switches) == 1)
                     break;
             fclose(file);
         }
-        printf("CLOCK_THREAD %llu %llu\n", ns / 1000, wakes);
+        printf("CLOCK_THREAD %llu %llu\n", ns / 1000, voluntary_switches);
         closedir(tasks);
         return;
     }
@@ -135,7 +123,7 @@ static LPDIRECTSOUNDBUFFER buffer(int16_t *samples, unsigned frames)
     return b;
 }
 
-/* The game's three sounds: one from the start, two packets of a stream, and one more. */
+/* A 2 s buffer, a stream of four half-second packets and a 1 s buffer. */
 struct sounds {
     LPDIRECTSOUND device;
     LPDIRECTSOUNDBUFFER first, last;
@@ -155,7 +143,8 @@ static const char *make_sounds(struct sounds *s)
         return "no device";
     s->first = buffer(first_sound, first_frames);
     s->last = buffer(last_sound, last_frames);
-    if (!s->first || !s->last || IDirectSound_CreateSoundStream(s->device, &desc, &s->stream, NULL) != S_OK || !s->stream)
+    if (!s->first || !s->last ||
+        IDirectSound_CreateSoundStream(s->device, &desc, &s->stream, NULL) != S_OK || !s->stream)
         return "no buffers or stream";
     s->calls = test_stream_calls(s->stream);
     return NULL;
@@ -172,11 +161,13 @@ static void submit_packets(const struct sounds *s)
     }
 }
 
-/* Like a film, look at the packets before taking the device's lock: one that is over has its size. */
+/* A film checks completion without taking the device lock. As soon as
+   it sees success, the completed byte count must be visible too. */
 static void check_packets(void)
 {
     for (unsigned k = 0; k < packets; ++k)
-        if (__atomic_load_n(&status[k], __ATOMIC_ACQUIRE) == XMEDIAPACKET_STATUS_SUCCESS && done_bytes[k] != packet_frames * 4)
+        if (__atomic_load_n(&status[k], __ATOMIC_ACQUIRE) == XMEDIAPACKET_STATUS_SUCCESS &&
+            done_bytes[k] != packet_frames * 4)
             printf("FAIL packet %u completed without its size\n", k + 1);
 }
 
@@ -194,7 +185,9 @@ static void print_times(uint64_t start)
     printf("WALL_US %llu\n", (unsigned long long)(port_monotonic_us() - start));
 }
 
-/* A pause of the game's, then its work call: the packets go out at the second one, the last sound starts at the third. */
+/* Start the first buffer immediately and call DirectSoundDoWork after
+   each pause. Submit the stream after pause two and start the last
+   buffer after pause three. */
 static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned count)
 {
     unsigned moved = 0, before = 0, after = 0;

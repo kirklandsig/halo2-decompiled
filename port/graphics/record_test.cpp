@@ -1,9 +1,6 @@
-/* port/graphics/record_test.cpp: tests of the device's push recorder (graphics_record.c, on when
-   HALO2_PORT_PUSH_RECORD names a file). It writes into the push buffer the way the game's five
-   writers do (immediate_primitive_end, immediate_draw_line_strip, the visibility tests in
-   render_filters_and_visibility.cpp, push_buffer_draw_vertices, and effect_sprite_draw_quad through
-   push_buffer_reserve), each with its own space check, over three frames, and reads the recorder's
-   table back. */
+/* port/graphics/record_test.cpp tests the push recorder in graphics_record.c.
+   Check that recording is off by default, then set HALO2_PORT_PUSH_RECORD to the table's file name.
+   Imitate the game's five push buffer writers over three frames and check the recorded counts for each. */
 
 #include "test_drawing.h"
 
@@ -14,7 +11,7 @@
    Each is a function of its own (noinline), as the recorder tells writers apart by their return addresses.
    The device's first word is the push pointer, its second the limit. */
 
-/* immediate_primitive_end's shape: the end of a primitive, two words */
+/* immediate_primitive_end writes a begin/end header and one data word, zero, to end the primitive. */
 __declspec(noinline) static void emit_primitive_close(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -38,7 +35,8 @@ __declspec(noinline) static void write_colour(DWORD colour)
 	device[0] = (DWORD)(push + 2);
 }
 
-/* the visibility tests' shape (render_filters_and_visibility.cpp): two words at 0x17c8 */
+/* visibility_slots_draw writes one header for two data words. The first clears the pixel count at 0x17c8,
+   the second enables counting at 0x17cc. */
 __declspec(noinline) static void write_visibility(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -54,7 +52,8 @@ __declspec(noinline) static void write_visibility(void)
 	device[0] = (DWORD)(push + 3);
 }
 
-/* push_buffer_draw_vertices's shape: a primitive with its vertices inline */
+/* Imitate push_buffer_draw_vertices. words counts the inline vertex data. The other five words are the
+   begin and end pairs and the inline array header. */
 __declspec(noinline) static void write_primitive(DWORD primitive, DWORD words)
 {
 	DWORD *push = D3DDevice_BeginPush(words + 5);
@@ -87,7 +86,7 @@ __declspec(noinline) static void write_vertex_data(long slot)
 	D3DDevice_EndPush(push + 5);
 }
 
-/* a word the game never writes (bit 0 set): counted as not read */
+/* Bit 0 makes the header invalid. The recorder counts the whole remaining block as unread, including the zero. */
 __declspec(noinline) static void write_odd(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -101,7 +100,8 @@ __declspec(noinline) static void write_odd(void)
 
 /* ---- the recorder's table ---- */
 
-/* a line of it (graphics_record.c's struct port_record_row) */
+/* One row per writer, method, subchannel and same_method flag. most is the largest number of occurrences
+   in one frame. For one-word methods, bit n of small_values records a value n below 32. */
 struct row
 {
 	unsigned long writer, method, subchannel, count_min, count_max, frames, most, small_values;
@@ -111,9 +111,11 @@ struct row
 
 static struct row rows[64];
 static int row_count;
-/* from the line above the rows: the presents, the times the game asked for space, the words not read */
+/* Totals from the "# frames" line, before the column headings. */
 static unsigned long frames, requests, unread;
 
+/* Read the totals and up to 64 rows. Return false only if the file cannot be opened.
+   The checks in main establish which entries must be present. */
 static bool read_table(void)
 {
 	char line[512];
@@ -141,8 +143,8 @@ static bool read_table(void)
 	return true;
 }
 
-/* the row of a method written by the function at that address (the
-   writer is a return address inside it, so within its first bytes) */
+/* Find a row by method and same_method flag, or return 0. Treat a return address within the first 0x400 bytes
+   after the function's entry as belonging to that writer. */
 static struct row *find(void *function, unsigned long method, int same_method)
 {
 	for (int i = 0; i < row_count; i++)

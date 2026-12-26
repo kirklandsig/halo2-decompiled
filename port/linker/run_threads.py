@@ -25,9 +25,10 @@ WAIT_WORDS = {240: "waiting (a futex)", 422: "waiting (a futex)", 267: "sleeping
 
 
 def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
-    """[(thread id, whether it is the main one, system call or None while it runs, stack pointer, place, the stack's bytes
-    from the stack pointer up)] of a running child process, from /proc. nbytes: how many bytes, a number or a function of
-    (is the main thread, stack pointer)."""
+    """Read the child's threads from /proc. Each row holds
+    (thread id, is main, system call number, stack pointer, instruction pointer, stack bytes).
+    For a running thread the three numbers after is main are None and the stack is empty.
+    nbytes is a byte count or a function of (is main, stack pointer) that returns one."""
     snaps = []
     try:
         tids = sorted((int(t) for t in os.listdir("/proc/%d/task" % pid)))
@@ -62,8 +63,8 @@ def thread_snapshot(pid, nbytes=THREAD_STACK_BYTES):
     return snaps
 
 
-# The run's memory map names what holds an address outside the program. A run that ends by itself is gone before it can be
-# read, so it is read while the run goes, and the last one counts.
+# The memory map identifies addresses outside the program. Keep the last successful read
+# because /proc loses the map when the process exits.
 MAPS_INTERVAL = 0.5
 MAPS_RE = re.compile(r"^([0-9a-f]+)-([0-9a-f]+) (\S{4}) ([0-9a-f]+) \S+ \d+\s*(.*)$")
 
@@ -83,10 +84,9 @@ def read_maps(pid):
     return got
 
 
-# Every thread gets an alternate signal stack, on which a stack overflow can still be reported. With port/link/thread_start.c
-# in the link, the port's own thread starts are wrapped (--wrap), and the C library's name for them is defined and exported
-# too, so that a library's thread start comes the same way: the dynamic loader takes the program's definition first. The file
-# counts the threads and those given a stack (progress.tsv).
+# port/link/thread_start.c tries to give each thread an alternate signal stack to report stack overflows.
+# --wrap catches the port's calls to pthread_create. Exporting pthread_create catches calls from libraries.
+# progress.tsv counts threads started and stacks supplied separately for each group.
 THREAD_WRAP = "pthread_create"
 THREAD_ENTRY, THREAD_REAL = "__wrap_" + THREAD_WRAP, "__real_" + THREAD_WRAP
 THREAD_COUNTERS = ("port_link_threads_started", "port_link_threads_given")
@@ -113,9 +113,9 @@ def image_exports(image, name):
     return any(l.split()[-1].split("@")[0] == name for l in p.stdout.splitlines() if l.split())
 
 
-# The threads' table: port/link/thread_start.c writes a row for each thread it starts, and port/link/start.cpp one for the
-# main thread: the kernel's id, then the bits below. THREAD_TABLE_TAKEN counts the rows, those past the table's end too. A
-# thread without a row was started inside the C library, by its inner name.
+# port/link/thread_start.c records the kernel thread id and the flags below. port/link/start.cpp
+# calls it for the main thread. THREAD_TABLE_TAKEN counts attempts even after the table fills.
+# Threads started internally by the C library can bypass this table.
 THREAD_TABLE, THREAD_TABLE_TAKEN = "port_link_thread_rows", "port_link_thread_rows_taken"
 THREAD_ROW = struct.Struct("<iI")
 THREAD_PORT, THREAD_LIBRARY, THREAD_MAIN, THREAD_GIVEN, THREAD_OPENED = 1, 2, 4, 8, 16
@@ -123,9 +123,8 @@ THREAD_PORT, THREAD_LIBRARY, THREAD_MAIN, THREAD_GIVEN, THREAD_OPENED = 1, 2, 4,
 # then a bit each, THREAD_BLOCKED << i, for the CENSUS_FAULT_SIGNALS a thread was started with blocked
 THREAD_BLOCKED = 32
 
-# A thread that blocks a fault signal is ended by the system with no handler run. Inside a handler of that signal it is
-# blocked for a moment too, so a mask that shows one is read this often, so many seconds apart, and counts when every read
-# shows it.
+# A blocked fault signal can end the process without a handler. A handler can also block its
+# signal briefly. Read the mask again to distinguish a lasting block from a temporary one.
 CENSUS_MASK_READS, CENSUS_MASK_GAP = 5, 0.01
 CENSUS_FAULT_SIGNALS = ((int(signal.SIGSEGV), "a bad address"), (int(signal.SIGBUS), "a bus error"),
                  (int(signal.SIGILL), "an illegal instruction"), (int(signal.SIGFPE), "an arithmetic fault"))
@@ -148,10 +147,11 @@ def thread_table(image):
 
 
 def thread_census(pid, table=None):
-    """Whose each thread of a running program is, and what it blocks: {pid, threads, taken, read}. threads is {thread id:
-    {name, blocked, passing, what}}: the fault signals it blocks in every read of its mask, those in some reads only, and
-    its row's bits (None without a row). taken is the rows the program wrote, None where the table cannot be read; read,
-    the rows read."""
+    """Return {pid, threads, taken, read}. Use thread_table's result for table if available.
+    threads maps each live thread id to its name, blocked, passing and what.
+    blocked lists fault signals blocked in every successful read, passing those blocked in only some.
+    what holds the row's flags or None. taken is the table counter or None if unavailable.
+    read counts distinct positive thread ids recovered from the table."""
     rows, taken = {}, None
     if table:
         try:
@@ -283,8 +283,8 @@ def census_summary(census):
 
 
 def stand_still(pid, seconds=1.0):
-    """Waits until every thread of a process that was sent SIGSTOP has stopped, seconds at most. The system tells a process's
-    parent; of another's process each thread's state is read."""
+    """Wait up to seconds for SIGSTOP to take effect. Try waitid for a child process.
+    If waitid fails, check each thread's state in /proc."""
     until = time.monotonic() + seconds
     try:
         while os.waitid(os.P_PID, pid, os.WSTOPPED | os.WNOWAIT | os.WNOHANG) is None:
@@ -309,8 +309,8 @@ def stand_still(pid, seconds=1.0):
 
 
 def stop_and_snapshot(pid, snap):
-    """thread_snapshot's rows with those of running threads read again while the process is stopped, which gives their place
-    and stack pointer (with -1 for the system call)."""
+    """Stop the process briefly to fill gaps in snap, then resume it.
+    Replace only rows where the first snapshot missed the registers and the second found them."""
     try:
         os.kill(pid, signal.SIGSTOP)
     except OSError:

@@ -1,9 +1,8 @@
-/* A Linux PIE with link_arm.py's own AArch64 link inside it. The system
-   starts the PIE and its libraries wherever it likes. Only this second
-   link, whose addresses go into four-byte words, needs a low place.
+/* Load the embedded AArch64 game executable below 4 GB so its addresses
+   fit in four bytes. The host executable or app library can load anywhere.
 
-   This reads the ELF made in the same build, including its section
-   headers and lld's --emit-relocs. It accepts no file from the player. */
+   The build supplies the ELF image, its section headers and the
+   relocations retained by lld's --emit-relocs. No player file is read. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
@@ -47,7 +46,7 @@ static unsigned imports, words, pointers;
 #define PAGE 0x4000ul
 #define FLOOR(a) ((a) & -PAGE)
 #define CEILING(a) FLOOR((a) + PAGE - 1)
-#define FIRST_ALLOC 0x10000000ul /* runtime/memory.c */
+#define FIRST_ALLOC 0x10000000ul /* Standalone PORT_VIRTUAL_START in runtime/memory_linux.h */
 
 static _Noreturn void fail(const char *why)
 {
@@ -75,6 +74,7 @@ static const char *text_at(const Elf64_Shdr *strings, size_t offset)
 	return names + offset;
 }
 
+/* Check the range at its linked address, then return its address in the loaded image. */
 static void *low(uintptr_t address, size_t size)
 {
 	if (address < base || address >= limit || size > limit - address)
@@ -153,9 +153,8 @@ static void bind_name(const Elf64_Shdr *table, const Elf64_Rela *rel)
 	imports++;
 }
 
-/* An address that the link has put into the image. The linked value
-   already includes its addend. A game's table can begin between two
-   aligned words. */
+/* Adjust a nonzero 4-byte or 8-byte address in place. The linker has
+   included the addend. Use memcpy because the slot may be unaligned. */
 static void move_address(uintptr_t at, size_t size)
 {
 	void *slot = low(at, size);
@@ -214,7 +213,8 @@ static void relocate(const Elf64_Shdr *section)
 		case R_AARCH64_LDST128_ABS_LO12_NC:
 			break;
 		default:
-			fprintf(stderr, "port loader: unknown relocation %u at %#lx\n", kind, (unsigned long)rel->r_offset);
+			fprintf(stderr, "port loader: unknown relocation %u at %#lx\n",
+				kind, (unsigned long)rel->r_offset);
 			fail("unknown relocation");
 		}
 	}
@@ -312,6 +312,8 @@ static void map_image(void)
 	}
 }
 
+/* Relocate the image, set final page permissions and return the section
+   that lists the constructors. The caller decides when to run them. */
 static const Elf64_Shdr *prepare_image(void)
 {
 	const Elf64_Shdr *names = &sections[header->e_shstrndx], *starts = NULL;
@@ -337,6 +339,9 @@ static const Elf64_Shdr *prepare_image(void)
 			relocate(&sections[i]);
 	if (!starts || !words || !pointers || !imports || starts->sh_size % sizeof(void *))
 		fail("missing constructors or relocations");
+
+	/* Flush the instruction cache before making code executable.
+	   Apply the read-only RELRO ranges after the segment permissions. */
 	for (i = 0; i < header->e_phnum; i++)
 	{
 		const Elf64_Phdr *part = &parts[i];
@@ -347,7 +352,8 @@ static const Elf64_Shdr *prepare_image(void)
 				char *code = low(part->p_vaddr, part->p_memsz);
 				__builtin___clear_cache(code, code + part->p_memsz);
 			}
-			protect(part, PROT_READ | (part->p_flags & PF_X ? PROT_EXEC : part->p_flags & PF_W ? PROT_WRITE : 0));
+			protect(part, PROT_READ | (part->p_flags & PF_X ? PROT_EXEC :
+				part->p_flags & PF_W ? PROT_WRITE : 0));
 		}
 	}
 	for (i = 0; i < header->e_phnum; i++)
@@ -366,7 +372,8 @@ port_entry port_load(port_init **starts, size_t *count)
 	*starts = low(list->sh_addr, list->sh_size);
 	*count = list->sh_size / sizeof(port_init);
 #ifdef __ANDROID__
-	__android_log_print(ANDROID_LOG_INFO, "halo2-port", "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
+	__android_log_print(ANDROID_LOG_INFO, "halo2-port",
+		"port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
 #else
 	fprintf(stderr, "port loader: app %p, low %#lx..%#lx, slide %#lx, %u imports\n",
 #endif
@@ -390,8 +397,10 @@ int main(int count, char **args)
 	   environment. low_memory.c runs game_starts on a low stack. */
 	void (**init)(int, char **, char **) = low(starts->sh_addr, starts->sh_size);
 	int (*start)(int, char **) = low(header->e_entry, 1);
-	fprintf(stderr, "port loader: PIE %p, low %#lx..%#lx, slide %#lx, %u words, %u pointers, %u imports, %lu starts\n",
-		port_image, base + slide, limit + slide, slide, words, pointers, imports, starts->sh_size / sizeof(*init));
+	fprintf(stderr,
+		"port loader: PIE %p, low %#lx..%#lx, slide %#lx, %u words, %u pointers, %u imports, %lu starts\n",
+		port_image, base + slide, limit + slide, slide, words, pointers, imports,
+		starts->sh_size / sizeof(*init));
 	for (i = 0; i < starts->sh_size / sizeof(*init); i++)
 		init[i](count, args, environ);
 	return start(count, args);

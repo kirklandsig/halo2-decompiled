@@ -1,4 +1,4 @@
-"""The numbers of the screens that the player goes through, as the game's source gives them (port/menus/README.md)."""
+"""Screen and dialog IDs used by the scripted player to navigate the game."""
 
 TITLE, PROFILES, KEYBOARD, MAIN = 0x9, 0xa, 0xa7, 0x6
 SETTINGS, PROFILE_LIST, PROFILE_ACTIONS, EDIT, CONTROLLER = 0x13, 0xc1, 0xc2, 0x26, 0x27
@@ -8,10 +8,10 @@ CAMPAIGN_MENU, LEVELS, DIFFICULTY, CAMPAIGN_WAIT = 0xda, 0xb, 0xc, 0xd1
 PAUSE, SHARED_PAUSE, CHOICE, OK = 0x12, 0xc3, 7, 8
 PAUSE_LAST = {PAUSE: 4, SHARED_PAUSE: 3}    # the row that leaves: the last one of each list
 DIALOGS = (CHOICE, OK, 0xf0)
-ASKS_FOR_PAD = 0x1b                         # the dialogs that ask for a gamepad: this and the gamepad's number, 1 to 4
+PAD_DIALOG_BASE = 0x1b                      # Add the gamepad number (1 to 4) to get its reconnect dialog ID.
 
 
 def pad_asked_for(dialog):
     """The gamepad that a dialog asks a player to put back, or None."""
-    pad = (dialog or 0) - ASKS_FOR_PAD
+    pad = (dialog or 0) - PAD_DIALOG_BASE
     return pad if 1 <= pad <= 4 else None

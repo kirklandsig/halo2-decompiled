@@ -1,6 +1,7 @@
-/* port/window/window_test_windows_input.h: a part of window_test_windows.c, the
-   keys, the mouse and the wheel as the game reads them, a map of the player's,
-   the walk key, and the scripts of keys and of a gamepad. */
+/* port/window/window_test_windows_input.h: tests for window_test_windows.c
+   that check how Windows keyboard and mouse input reaches the game's
+   gamepad. They cover the default and custom bindings, the walk key,
+   scripted input and sharing the gamepad ports with a gamepad script. */
 
 static void input_keys(void)
 {
@@ -73,9 +74,8 @@ static void input_taps(void)
 		analog_is(255, 0, 0, 0, 0, 0, 0, 255));
 	read_pad();
 	test_check("keyboard", "and as let go at the read after it", nothing_held());
-	/* the whole game on Windows reads through the window's call about once
-	   a frame; with frames more than half a second apart a frame's events
-	   hand the state over too, and the tap must outlast that */
+	/* After half a second without a gamepad read, a frame also supplies
+	   the gamepad state. The next read must still see the tap. */
 	test_sleep(600);
 	post_key(SCAN_Q, 1, 0);
 	post_key(SCAN_Q, 0, 0);
@@ -91,8 +91,8 @@ static void input_presses(void)
 {
 	char found[5];
 	int i;
-	/* two presses between two reads. A window with a
-	   thread of its own knows how long a key was let go */
+	/* Separate the taps by 80 ms so their message timestamps show two
+	   distinct presses even if the window handles them together. */
 	for (i = 0; i < 2; i++)
 	{
 		post_key(SCAN_W, 1, 0);
@@ -106,14 +106,15 @@ static void input_presses(void)
 	for (i = 0; i < 5; i++)
 	{
 		read_pad();
-		found[i] = nothing_held() ? '.' : test_pad.left_y == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
+		found[i] = nothing_held() ? '.' :
+			test_pad.left_y == 32767 && analog_is(0, 255, 0, 0, 0, 0, 0, 255) ? 'D' : '?';
 	}
 	test_check("keyboard", "a key of a stick, a key of a button and a mouse button tapped twice between two reads: two "
 		"presses, with a read between them that has all three let go",
 		found[0] == 'D' && found[1] == '.' && found[2] == 'D' && found[3] == '.' && found[4] == '.');
-	/* a held key let go and pressed again: by a hand, and by a worn
-	   contact, which takes no time (tried again when this program was
-	   held up between the two messages) */
+	/* Simulate contact bounce by releasing and pressing Q immediately.
+	   Retry if posting the two messages takes 10 ms or more. Then try
+	   an 80 ms release, which must appear in one gamepad read. */
 	post_key(SCAN_Q, 1, 0);
 	read_pad();
 	for (i = 0; i < 20; i++)
@@ -244,10 +245,9 @@ static void mode_input(void)
 	input_focus();
 }
 
-/* a gamepad script beside the window (test.py sets HALO2_PORT_GAMEPAD_SCRIPT
-   to a file by its Windows path, as port/link.py's Windows runs do): the
-   window leaves the first port to the script and takes the next, and no
-   state of the window's ever goes to the script's port */
+/* wine_test.py sets HALO2_PORT_GAMEPAD_SCRIPT to a Windows path.
+   Check that the script gets port 0 and the window sends its gamepad
+   state only to port 1. */
 static void mode_script(void)
 {
 	struct port_window_status status;
@@ -266,13 +266,11 @@ static void mode_script(void)
 		"script's", test_pad.given >= 10 && test_pad.given_elsewhere == 0);
 }
 
-/* The scripted keyboard and mouse (HALO2_PORT_WINDOW_KEY_SCRIPT,
-   README.md "A scripted keyboard and mouse") through the system's own
-   calls: test.py gives the script it gives the Linux test, by its Windows
-   path. A frame and then a read, as the game makes them, until the script
-   has made its last step; each read's state is written as a line, which
-   test.py compares with the Linux program's reads of the same script (there
-   equal, read for read, to the runtime's scripted gamepad). */
+/* Run the same keyboard and mouse script as the Linux test. Write one
+   STATE line per gamepad read. Stop once all steps have run and 40
+   consecutive reads show nothing held, or after 1400 reads.
+   wine_test.py compares the steps timed by read count with the Linux
+   run and checks the final press, timed in seconds, separately. */
 static void mode_keys(void)
 {
 	struct port_window_status status;
@@ -311,12 +309,10 @@ static void mode_keys(void)
 	test_check("keys", "every read went through the window's call before it", status.reads == (unsigned long)reads);
 }
 
-/* The walk key (README.md "Your own keys") through the system's own
-   calls: the default map's left shift, by its scan code in the key
-   messages (the right shift has another and is no walk key). While it is
-   down the left stick's keys push the stick part of the way: the value
-   test.py gives (9000 + HALO2_PORT_WINDOW_WALK x 23767, cut to a whole
-   number; half by default), the same value the Linux program checks. */
+/* Check that only left Shift activates walking and that it affects only
+   the left stick. value_text is the expected positive axis value in
+   decimal. wine_test.py uses walk_value in test_tools.py to calculate
+   it from the fraction of travel beyond the dead zone (half by default). */
 static void mode_walk(const char *value_text)
 {
 	struct port_window_status status;
@@ -431,8 +427,9 @@ static void mode_walk(const char *value_text)
 	test_check("walk", "all up again", nothing_held());
 }
 
-/* a line of changes to the port's own map (CHANGES in test.py): F is the left
-   trigger, V white and the right mouse button the right stick pressed */
+/* CHANGES in test_tools.py binds F to the left trigger, V to White and
+   the right mouse button to the right stick press. Check that Space
+   and W retain their default bindings. */
 static void mode_changes(void)
 {
 	if (!present_test_frame() || !(test_window = find_test_window()))

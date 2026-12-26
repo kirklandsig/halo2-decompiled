@@ -6,13 +6,17 @@
     python3 port/compat/msvc_runtime_test.py --compiler gcc
     python3 port/compat/msvc_runtime_test.py --target msvc --wine  # as Windows programs, one for each C library
 
-msvc_runtime_test.cpp is compiled as a game file and linked with the runtime. It is started once for all its checks and
-then once more for each thing that ends a program (RUNS). A second build of it has clang's own checks in it, whose
-reports the runtime writes. Then random floats and integers are printed through the runtime (print_test.c): the floats
-have to come out as print_model.py says, the integers as the PC's C library prints them.
+Compile msvc_runtime_test.cpp with the game's flags and link it with the runtime.
+Run the ordinary checks and each applicable stop test separately. A second build
+with clang's type and stack checks tests the runtime's diagnostic messages.
 
-The Windows programs need lld-link and a folder of 32-bit Windows DLLs, Wine's by itself. Under Wine they run only in a
-prefix that is there and up to date. Output: build/port/msvc-runtime/. The exit status is 0 when everything passes."""
+Compare random numbers printed by print_test.c with print_model.py for floats
+and the Linux C library for integers.
+
+Windows builds need lld-link and 32-bit Windows DLLs. The default DLLs are Wine's.
+Running under Wine requires an existing, up-to-date prefix. Without one the driver
+only links the Windows programs. Build files and logs go in build/port/msvc-runtime/.
+The exit status is 0 if no check or build step fails."""
 
 import argparse
 import os
@@ -33,8 +37,8 @@ PRINTS = "port/compat/print_test.c"
 HOST_CLANG = ["clang", "--target=i686-linux-gnu"]
 
 
-# What one run of the test has to do. Each check gets the exit status, the output and the errors, and returns what is
-# wrong, or "" and a line on what was seen.
+# Each check takes (exit status, stdout, stderr) and returns (failure, summary).
+# An empty failure string means the check passed. The driver prints the summary on success.
 
 REFUSAL_RE = re.compile(r"port runtime: operator delete of 0x([0-9A-F]{8}), called from 0x([0-9A-F]{8}): operator new did "
                         r"not return this address")
@@ -70,8 +74,8 @@ def refuses_delete(status, output, errors):
 
 
 def reports_types(status, output, errors):
-    """Four bools that are neither 0 nor 1, two functions called through another type and two floats too large for
-    their integers, each reported once, while the program's own results stay the same."""
+    """Expect four invalid bool reports, two different targets at one call site and two float conversion reports.
+    Check that the bool reads and the sum of the calls still give the expected results."""
     bools = sorted((m.group(3), bool(m.group(4))) for m in type_reports.BOOL.finditer(errors))
     calls = [m.groups()[:3] for m in type_reports.CALL.finditer(errors)]
     floats = sorted(m.group(3, 4, 5, 6) for m in type_reports.FLOAT.finditer(errors))
@@ -96,7 +100,8 @@ def reports_stack(status, output, errors):
 # what it shows, the build ("test", or "checks" with clang's own checks), the settings, the check
 RUNS = (
     ("the test", "test", {}, everything_passes),
-    ("a stop at __assume(0)", "test", {"PORT_RUNTIME_TEST": "assume-stop", "HALO2_PORT_ASSUME_STOP": "1"}, stops_at_assume),
+    ("a stop at __assume(0)", "test",
+     {"PORT_RUNTIME_TEST": "assume-stop", "HALO2_PORT_ASSUME_STOP": "1"}, stops_at_assume),
     ("delete of an object in a pool", "test", {"PORT_RUNTIME_TEST": "delete-pool-object"}, refuses_delete),
     ("the type checks", "checks", {"PORT_RUNTIME_TEST": "type-checks"}, reports_types),
     ("the stack check", "checks", {"PORT_RUNTIME_TEST": "stack-check"}, reports_stack),
@@ -117,8 +122,10 @@ class Build:
         self.out.mkdir(parents=True, exist_ok=True)
 
     def run(self, command, **more):
-        """for the probe's helpers too, which take a function like this one"""
-        done = subprocess.run([str(word) for word in command], cwd=ROOT, capture_output=True, text=True, errors="replace",
+        """Run a command from the repository root, log its output and return the CompletedProcess.
+        The probe helpers also use this callback. Pass environment overrides in settings."""
+        done = subprocess.run([str(word) for word in command], cwd=ROOT, capture_output=True,
+                              text=True, errors="replace",
                               env=dict(os.environ, LC_ALL="C", LANG="C", **more.pop("settings", {})), **more)
         self.log.append("$ %s\n%s%s" % (" ".join(map(str, command)), done.stdout[-20000:], done.stderr[-20000:]))
         return done
@@ -129,7 +136,8 @@ class Build:
             raise BuildError("%s failed (exit %d)\n%s" % (what, done.returncode, (done.stdout + done.stderr).strip()[-3000:]))
 
     def test_object(self, kind):
-        """the test, compiled as the probe compiles a game file; "checks": with every check of clang's"""
+        """Compile the test with the game's flags and return the object path.
+        Only the "checks" build enables clang's bool, call, float and stack checks."""
         before = os.environ.pop("HALO2_PORT_TYPE_CHECKS", None)
         if kind == "checks":
             os.environ["HALO2_PORT_TYPE_CHECKS"] = "1,float,stack"
@@ -137,7 +145,9 @@ class Build:
         os.environ.pop("HALO2_PORT_TYPE_CHECKS", None)
         if before is not None:
             os.environ["HALO2_PORT_TYPE_CHECKS"] = before
-        command = [word for word in command[:-1] if word != "-fsyntax-only" and "-errors" not in word and "-error-limit" not in word]
+        # Remove the probe's final source argument, syntax-only flag and diagnostic limits.
+        command = [word for word in command[:-1]
+                   if word != "-fsyntax-only" and "-errors" not in word and "-error-limit" not in word]
         obj = self.out / (kind + ".o")
         self.must("compiling the test", command + ["-O" + self.args.opt, "-c", TEST, "-o", obj])
         return obj
@@ -217,8 +227,8 @@ class WindowsBuild(Build):
 
 
 def runs_of(args):
-    """The runs a build can make: GCC has none of clang's checks, and only with Microsoft's names for new and delete
-    are the test's own the runtime's."""
+    """Yield the runs supported by this build. GCC skips clang's checks.
+    The pool deletion test needs a target that calls the runtime's new and delete."""
     for shows, kind, settings, check in RUNS:
         if (kind == "checks" and args.compiler == "gcc") or \
                 (check is refuses_delete and (args.compiler == "gcc" or not args.target.startswith("msvc"))):
@@ -245,14 +255,18 @@ def try_prints(build, host, count, say):
     def printed(on, program):
         return on.start(program, input=lines)[1].split("\n")
 
+    # Each Linux integer line gives the runtime's answer, a tab and the host library's answer.
+    # Keep the float lines too so the indices still match cases.
     hosts = [line.partition("\t")[2] for line in printed(host, host.print_programs()[0][1])]
-    expected = [print_model.printed(form, bits) if kind == "f" else hosts[i] for i, (kind, form, bits) in enumerate(cases)]
+    expected = [print_model.printed(form, bits) if kind == "f" else hosts[i]
+                for i, (kind, form, bits) in enumerate(cases)]
     for library, program in build.print_programs():
         got = [line.partition("\t")[0] for line in printed(build, program)] + [""] * len(cases)
         for kind, shows in (("f", "floats"), ("i", "integers")):
             wrong = ["%s of %x: %r, not %r" % (*case[1:], have, want)
                      for case, have, want in zip(cases, got, expected) if case[0] == kind and have != want]
-            say(library, "%d random %s" % (count, shows), "%d differ: %s" % (len(wrong), "; ".join(wrong[:10])) if wrong else "",
+            say(library, "%d random %s" % (count, shows),
+                "%d differ: %s" % (len(wrong), "; ".join(wrong[:10])) if wrong else "",
                 "printed as they have to be")
 
 

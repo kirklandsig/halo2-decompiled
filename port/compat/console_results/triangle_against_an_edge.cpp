@@ -55,7 +55,10 @@ static void port_test(void)
 			memcpy(&segment.ends[j], &facets[i].given[9 + 3 * j], 12);
 		memcpy(&search->edge_dots, facets[i].kept, 12);
 		before = triangle;
-		search->havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners, s_havok_triangle_plane_priority(false), 1);
+		search->havok_convex_reduce_segment_triangle(&segment, &triangle, &ends, &corners,
+			s_havok_triangle_plane_priority(false), 1);
+
+		/* If neither remaining slot holds the old last corner, that corner itself was dropped. */
 		for (int j = 1; j >= 0; j--)
 			if (memcmp(&triangle.corners[j], &before.corners[2], 12) == 0)
 				dropped = j;

@@ -1,9 +1,8 @@
-/* port/graphics/graphics_plan_reads.c: a pixel's texture reads from its draw's
-   plan: a texel of any format, the four that a place is weighed from, a level or
-   the two beside a level of detail, a cube map's face, and then every stage of a
-   pixel (port_plan_textures). A level's reader is chosen once a draw
-   (port_plan_readers_of). graphics_wide.c reads for several pixels at once; what
-   it does not cover is read here. */
+/* port/graphics/graphics_plan_reads.c: sample textures for one pixel using
+   the draw's plan. port_plan_readers_of chooses the point and bilinear
+   readers for each texture level once per draw. port_plan_textures runs
+   the stages and puts their colours in the pixel's registers.
+   graphics_wide.c handles several pixels at once where it can. */
 
 #include <math.h>
 #include <stdlib.h>
@@ -112,11 +111,10 @@ static inline __attribute__((always_inline)) port_vec port_plan_texel_bytes(stru
 	}
 }
 
-/* a block's palette from its two end colours (port_block_texel's
-   arithmetic for each of the four indices), each index's colour in its own
-   lines: the third and fourth colours two thirds and one third of the way,
-   or with DXT1's first end not above its second, halfway and black with
-   alpha 0. Out of line, so the block readers stay short. */
+/* Build the block's four colours as port_block_texel does. Colours 2 and 3
+   are one third and two thirds of the way from c0 to c1. For DXT1 with
+   c0 <= c1 they are the midpoint and transparent black.
+   Keep this out of line so the block readers stay short. */
 static __attribute__((noinline)) void port_plan_palette_of(struct port_plan_palette *p, int kind, unsigned c0,
 	unsigned c1)
 {
@@ -397,22 +395,13 @@ static inline __attribute__((always_inline)) void port_plan_block_pair(struct po
 	}
 }
 
-/* port_texel's values for a level of the plan's, its way of reading and
-   its format given (constants in each reader below: a format of -1 is
-   read by port_texel_bytes' own switch) */
 /* ---- the 8888 texels' four parts at once ----
 
-   port_plan_texel_bytes reads an 8888 texel's four bytes through
-   port_over_255 a part at a time (red, green, blue and alpha: the word's
-   bytes 2, 1, 0 and 3). Here the bytes become four whole numbers in one
-   vector in the word's order (blue, green, red, alpha), and one four-lane
-   division by 255 gives each part the table's value (port_bytes_four_exact:
-   the same single-precision division of the same two numbers, with the
-   SSE unit rounding to the nearest, which a level's bytes_four asks of the
-   draw). A bilinear read weighs its texels a part a lane, so they are
-   weighed in the word's order and the result is turned to the parts' order
-   once (moves only). An XRGB texel's alpha is 1, as the table's reader
-   gives it. */
+   Divide all four bytes by 255 in one vector. The level's bytes_four
+   flag requires rounding to nearest and an exact match with port_over_255
+   for every byte (port_bytes_four_exact).
+   Keep the bytes in memory order (blue, green, red, alpha) through
+   bilinear filtering, then swap red and blue once. XRGB has alpha 1. */
 /* one texel's word as its four parts' values, in the word's order */
 static inline __attribute__((always_inline)) port_vec port_plan_bytes_four(BYTE const *p, int kind)
 {
@@ -478,7 +467,9 @@ static inline __attribute__((always_inline)) port_vec port_plan_fetch(struct por
 	}
 }
 
-/* port_texel_at's */
+/* Apply the address modes to whole texel coordinates. Return the border
+   colour if either coordinate lands on the border. port_plan_fetch below
+   the address modes takes coordinates already inside the level. */
 static inline __attribute__((always_inline)) port_vec port_plan_texel_at(struct port_plan_level const *l, int read,
 	int kind, long i, long j, struct port_plan_band *b, DWORD stage)
 {
@@ -534,14 +525,10 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 	}
 	a = fu - iu;
 	b = fv - iv;
-	/* a coordinate the wrap mode brings back into a level whose size is a
-	   power of two (port_address: its low bits) with its neighbour after it
-	   (not the level's last texel), for weights that are numbers: the four
-	   texels are side by side there, and are read as inside the level
-	   (below), not each through the address modes as at the edge. They are
-	   the same four texels, weighed with the same steps: the edge's sums
-	   and the lines below' are one, the texel values finite and never -0,
-	   and with the weights numbers every step has numbers */
+	/* For a power-of-two size, wrapping keeps the low bits (port_address).
+	   Wrap the first texel here so an adjacent pair can use the inside
+	   path. A pair that crosses the edge still needs both addresses.
+	   Leave NaN weights to the original path to preserve its arithmetic. */
 	if (a == a && b == b)
 	{
 		if (l->s.address_u == 1 && !(l->s.width & (l->s.width - 1)))
@@ -572,10 +559,8 @@ static inline __attribute__((always_inline)) port_vec port_plan_bilinear_of(stru
 			bottom = quad[2] + (quad[3] - quad[2]) * port_vsplat(a);
 			return top + (bottom - top) * port_vsplat(b);
 		}
-		/* four texels across two blocks (x or y, not both, the last of its
-		   four) read as two pairs, each pair in one block; the texels the
-		   weights leave out are not read, and the sums are the lines below'
-		   own (the same values, the same steps) */
+		/* The four texels cross one block boundary. Read a pair from
+		   each block, skipping the second pair if its weight is zero. */
 		if (read == PORT_PLAN_READ_BLOCKS && kind >= 0 && ((x & 3) != 3 || (y & 3) != 3))
 		{
 			port_vec pair[2];
@@ -810,9 +795,10 @@ PORT_PLAN_READERS(blocks_dxt3, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT3)
 PORT_PLAN_READERS(blocks_dxt5, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT5)
 PORT_PLAN_READERS(texel, PORT_PLAN_READ_TEXEL, -1)
 
-/* the level's two readers (port_texel_kind's kinds below the blocks, in
-   their order; the palette and depth kinds through port_texel_bytes'
-   switch) */
+/* Choose the level's point and bilinear readers. For rows and swizzled
+   levels, kinds below PORT_TEXEL_P8 index the tables directly. The rest
+   use entry 0, whose kind of -1 tells port_plan_fetch to use the
+   sampler's kind. Compressed blocks have their own readers. */
 void port_plan_readers_of(struct port_plan_level *l)
 {
 	static port_plan_reader const rows[2][PORT_TEXEL_DXT1] = {
@@ -876,8 +862,10 @@ static inline __attribute__((always_inline)) port_vec port_plan_sample(struct po
 	return linear ? l->bilinear(l, u, v, bb, stage) : l->point(l, u, v, bb, stage);
 }
 
-/* port_sample_lod's for a flat texture (no cube map: the first face, no
-   face offset) */
+/* Sample a flat texture or one face of a cube map. The caller supplies
+   that face's levels. u and v are in texels for a linear texture and
+   fractions of the size otherwise. A linear mip filter blends adjacent
+   levels by the fractional part of lod. */
 static inline __attribute__((always_inline)) port_vec port_plan_sample_levels(struct port_pixel_state const *state,
 	struct port_plan_level const *levels, float u, float v, float lod, struct port_plan_band *bb, DWORD stage)
 {
@@ -969,10 +957,9 @@ static inline __attribute__((always_inline)) void port_plan_cube_place(float con
 	*valid = face.valid;
 }
 
-/* port_lodc_cube_rho's (point: the stage's coordinates at the pixel and
-   their changes in x and in y, as port_lodc_lookup_rho's mode 3 reads
-   them): the place's two products in one, the four changes in texels
-   (x's across and down, then y's) in one more */
+/* Return the larger squared change in face coordinates, in texels per
+   pixel squared. point holds the direction, then its changes in x and y.
+   The four lanes hold du/dx, dv/dx, du/dy and dv/dy, as in port_lodc_cube_rho. */
 float port_plan_cube_rho(float const point[3][4], float width, float height)
 {
 	struct port_lodc_face face;
@@ -1069,7 +1056,7 @@ void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_pla
    Each function below gives a stage's register what its mode reads for the pixel;
    NOW is what the register holds, which stays where a stage reads nothing. */
 
-/* a stage's coordinates over their fourth */
+/* Return 1/q for the stage's fourth coordinate q. A zero q counts as 1. */
 static inline float port_plan_over(float const place[4])
 {
 	return place[3] != 0.0f ? 1.0f / place[3] : 1.0f;

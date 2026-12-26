@@ -7,19 +7,17 @@
      the game keeps differences (main_menu_music.cpp, online_session_search.cpp)
      and next-due times (animation_cache.cpp, unicode_strings.cpp), and seeds
      random numbers with it (transport_random.cpp).
-   - QueryPerformanceCounter and QueryPerformanceFrequency (declared by the
-     game in havok_processor_clock.cpp): havok_clock_get_ticks_per_second measures the time stamp
-     counter's rate as clock ticks per counter tick times the frequency, so
-     only the counter's rate has to be right.
-   - the time stamp counter itself: timing_ticks_to_seconds takes it to count
-     733,333,333 a second (port_time_stamp).
-   - async.cpp: one worker thread (CreateThread with a 0x4000-byte stack,
-     priority 1), two mutexes taken and released around list changes, and a
-     semaphore counting queued tasks (at most 150), all waited on with
-     INFINITE; no result of these calls is read.
-   - SwitchToThread and Sleep(0) (dialog_callbacks.cpp) give up the processor
-     while the game polls for a task to finish. The first counts the time
-     (game_waits.c).
+   - havok_processor_clock.cpp uses QueryPerformanceCounter and
+     QueryPerformanceFrequency to measure processor ticks per second.
+     The performance counter's starting value cancels out.
+   - timing_ticks_to_seconds assumes 733,333,333 processor ticks per second
+     (port_time_stamp).
+   - async.cpp requests one worker with a 0x4000-byte stack and priority 1.
+     Two mutexes protect the task lists. A semaphore counts queued tasks
+     (at most 150). The game passes INFINITE to WaitForSingleObject.
+   - SwitchToThread yields while the game polls for a task to finish.
+     game_waits.c measures these waits. Sleep(0) yields before the game
+     leaves its sessions in dialog_callbacks.cpp.
    - GetCurrentThreadId: saved_game_locations.cpp and saved_game_file_lock.cpp compare
      it with a thread recorded earlier. */
 
@@ -53,9 +51,8 @@ static void port_tick_start(void)
 	port_tick_base = port_monotonic_ns();
 }
 
-/* milliseconds since the runtime first read the clock (the port's choice:
-   a console counts from its start, so the count wraps only after 49.7 days
-   of running, as there) */
+/* Milliseconds since the first GetTickCount call. The 32-bit count wraps
+   after 49.7 days. */
 PORT_EXPORT(GetTickCount, "_GetTickCount@0");
 DWORD WINAPI port_GetTickCount(void)
 {
@@ -67,14 +64,16 @@ DWORD WINAPI port_GetTickCount(void)
    choice of rate, given by the frequency) */
 #define PORT_COUNTER_FREQUENCY 1000000000LL
 
-int __stdcall port_QueryPerformanceCounter(long long *count) PORT_SYMBOL(QueryPerformanceCounter, "_QueryPerformanceCounter@4");
+int __stdcall port_QueryPerformanceCounter(long long *count)
+	PORT_SYMBOL(QueryPerformanceCounter, "_QueryPerformanceCounter@4");
 int __stdcall port_QueryPerformanceCounter(long long *count)
 {
 	*count = (long long)port_monotonic_ns();
 	return TRUE;
 }
 
-int __stdcall port_QueryPerformanceFrequency(long long *frequency) PORT_SYMBOL(QueryPerformanceFrequency, "_QueryPerformanceFrequency@4");
+int __stdcall port_QueryPerformanceFrequency(long long *frequency)
+	PORT_SYMBOL(QueryPerformanceFrequency, "_QueryPerformanceFrequency@4");
 int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 {
 	*frequency = PORT_COUNTER_FREQUENCY;
@@ -83,29 +82,23 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 
 /* ---- the processor's time stamp counter ----
 
-   The game reads it with the instruction itself (rdtsc) and takes it to run at
-   the console's rate, 733,333,333 a second (timing_ticks_to_seconds): the waits
-   for memory from the texture cache (include/texture_cache_allocation_retry.h)
-   give up after a tenth of a second or a whole one of it. A PC's counter runs at
-   a rate of its own, two to five billion a second, by which those waits would
-   end several times too soon. On many PCs it also begins again at 0 after a
-   sleep: a wait that was going on would then last for as long as the PC had
-   been on before.
+   The game reads rdtsc and converts ticks to seconds at the console's rate.
+   A faster host counter would cut short the texture cache's memory waits
+   (include/texture_cache_allocation_retry.h). A counter that resets after
+   sleep could extend a wait until it catches up with the starting count.
 
-   So the steady clock gives the count: 11 for every 15 of its nanoseconds. That
-   takes a little longer than the instruction, and the game reads the counter
-   only a few times a minute. */
+   Use the monotonic clock at 11 ticks per 15 nanoseconds. Split the whole
+   groups of 15 from the remainder so multiplying by 11 cannot overflow. */
 unsigned long long port_time_stamp(void)
 {
 	const uint64_t ns = port_monotonic_ns();
 	return ns / 15 * 11 + ns % 15 * 11 / 15;
 }
 
-/* port_time_stamp_in_place: the count in EDX:EAX, where the instruction has
-   just left the processor's (port/compat/msvc.h). It is called from inside an
-   assembly block, so it changes no other register. That needs assembly: a C
-   function does not keep ECX, and the clock may use the float and the vector
-   registers. */
+/* port/compat/msvc.h calls port_time_stamp_in_place immediately after rdtsc.
+   Replace the host count in EDX:EAX with the console count. The surrounding
+   assembly expects all other registers and flags to survive the C call,
+   including ECX and the floating-point and vector registers. */
 #if defined(__i386__)
 #define PORT_TEXT_OF(x) #x
 #define PORT_TEXT(x) PORT_TEXT_OF(x)
@@ -193,7 +186,8 @@ DWORD WINAPI port_GetCurrentThreadId(void)
 
 /* ---- waiting with a timeout ---- */
 
-/* A thread or semaphore needs both before it can accept a wait. */
+/* Initialize the mutex and condition variable for a thread or semaphore.
+   On failure, undo partial initialization, set the last error and return 0. */
 static int port_wait_init(pthread_mutex_t *lock, pthread_cond_t *changed)
 {
 	int error = pthread_mutex_init(lock, NULL);
@@ -293,7 +287,8 @@ HANDLE WINAPI port_CreateThread(void *security, DWORD stack_size, port_thread_ro
 	error = pthread_attr_init(&attributes);
 	if (!error)
 	{
-		error = pthread_attr_setstacksize(&attributes, stack_size > PORT_THREAD_MINIMUM_STACK ? stack_size : PORT_THREAD_MINIMUM_STACK);
+		error = pthread_attr_setstacksize(&attributes,
+			stack_size > PORT_THREAD_MINIMUM_STACK ? stack_size : PORT_THREAD_MINIMUM_STACK);
 		if (!error)
 			error = pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
 		if (!error)
@@ -431,8 +426,8 @@ HANDLE WINAPI port_CreateSemaphoreA(void *security, LONG initial_count, LONG max
 	return handle;
 }
 
-/* adds to the count; a release past the maximum changes nothing (the
-   game's count never exceeds its 150 tasks) */
+/* Report the previous count if requested. A release past the maximum
+   sets an error and leaves the semaphore count unchanged. */
 PORT_EXPORT(ReleaseSemaphore, "_ReleaseSemaphore@12");
 void WINAPI port_ReleaseSemaphore(HANDLE handle, LONG release_count, LONG *previous_count)
 {
@@ -467,8 +462,9 @@ static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const 
 	return 0;
 }
 
-/* One loading screen, one worker. Check the flag under the lock so that
-   the end of a piece cannot pass between the check and the wait. */
+/* The loading screen waits for a map copy task or the next frame deadline.
+   Check the flag under the same lock the worker takes to signal completion,
+   so the signal cannot slip between the check and the wait. */
 static pthread_mutex_t port_copy_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_copy_changed = PTHREAD_COND_INITIALIZER;
 

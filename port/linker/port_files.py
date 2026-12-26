@@ -15,7 +15,7 @@ from .objects import STRONG_TYPES
 from .reuse import headers_state, made_of, reusable, reuse_record, tools_state, write_record
 
 
-# Every C and C++ file directly in a folder of port/ is part of the program, so a new folder joins without a change here.
+# Look for C and C++ files one folder below port/. Both links exclude tests by name.
 PORT_SOURCE_GLOBS = ("port/*/*.c", "port/*/*.cpp")
 
 
@@ -26,8 +26,8 @@ def is_port_test(rel):
 
 
 def port_link_files(root=None):
-    """The port's own files the Linux link takes, in the order it builds them: every PORT_SOURCE_GLOBS file that is no test.
-    root: the tree (default the repository's)."""
+    """Return the Linux link's port sources relative to root, which defaults to the repository root.
+    The C files come first, then the C++ files, each group sorted by path."""
     root = Path(root) if root is not None else ROOT
     files = []
     for pat in PORT_SOURCE_GLOBS:
@@ -70,8 +70,8 @@ SOURCE_FLAG = "--source"
 
 
 def scratch_sources(pairs, root=None, cwd=None):
-    """--source's values checked: ({port file: the file built in its place}, None), or (None, what is wrong). The port file is
-    named from the tree's root, the other from where link.py was started."""
+    """Check each --source PORTFILE=FILE pair. Resolve PORTFILE from root and FILE from cwd.
+    Return ({port file: replacement file}, None) on success or (None, error message) on failure."""
     root = Path(root) if root is not None else ROOT
     taken = port_link_files(root)
     found = {}
@@ -99,9 +99,9 @@ def scratch_sources(pairs, root=None, cwd=None):
 
 
 def source_built(port_file, scratch):
-    """The end of a port file's command: the file to build, its --source form where it has one. Such a form reads the port
-    file's own folder by its quoted includes only (-iquote): on the plain path the compiler layer's headers would hide the
-    C library's."""
+    """Return (extra include flags, source file) for the compile command.
+    A --source replacement needs the original folder for quoted includes. Using -iquote keeps the compiler
+    layer's headers from hiding the C library's headers."""
     other = scratch.get(port_file)
     if other is None:
         return [], port_file
@@ -125,17 +125,18 @@ def port_command(args, compile_cmd, src):
 
 
 def build_port_sources(args, compile_cmd, objdir, compiles=None):
-    """The port's own code (port_link_files) compiled into objects that join the link, the largest files first: [{"file",
-    "status": built or failed, "object" and "command", or "error", "where" and "log"}]. A file with a --source form
-    (args.scratch_sources) is built from that, under its own command and object name ("built_from"). With --reuse an object is
-    kept by the record beside it ("reused"). compiles: the Compiles of the link, shared with the game's files."""
+    """Compile the port sources, starting the largest first. Return one result per file in port_link_files order.
+    Each result has file and status, plus object and command on success or error, where and log on failure.
+    A --source replacement keeps the original command and object name. built_from names the replacement.
+    reused marks an object kept under --reuse. compiles shares the job limit with the game's compiles."""
     scratch, reuse = getattr(args, "scratch_sources", None) or {}, bool(getattr(args, "reuse", False))
     folder, plan = objdir / "port", []
     folder.mkdir(parents=True, exist_ok=True)
     for src in port_link_files():
         obj = folder / (port_object_stem(src) + ".o")
-        reach, source = source_built(src, scratch)
-        plan.append((src, obj, port_command(args, compile_cmd, src) + reach + ["-c", "-o", from_root(obj), source], source))
+        include_flags, source = source_built(src, scratch)
+        plan.append((src, obj, port_command(args, compile_cmd, src) + include_flags +
+                     ["-c", "-o", from_root(obj), source], source))
     tools_state(), headers_state()                # read before the first compile, on one thread
 
     def result(job):
@@ -184,8 +185,8 @@ LEFT_OUT_LINKS = {"linux": "Linux", "windows": "Windows"}     # a row's link, as
 
 
 def port_files_by_rule(used=(), root=None):
-    """[(file, why)] of the port's files a link leaves out by rule: tests, and files outside a folder of port/. used: taken
-    anyway."""
+    """Return (file, reason) pairs for tests and sources outside port/<folder>/.
+    Skip files in used, which this link includes explicitly."""
     root = Path(root) if root is not None else ROOT
     inside = set()
     for pat in PORT_SOURCE_GLOBS:
@@ -204,8 +205,8 @@ def port_files_by_rule(used=(), root=None):
 
 
 def left_out_unbuilt(result, compiler):
-    """The row of a port file that did not compile for Linux. It fails the link, but not where GCC refuses the inline assembly
-    of a game header: GCC leaves out the game's own files for that too."""
+    """Return the Linux report row for a failed compile.
+    The failure counts against the link unless GCC reports its first error under include/."""
     where = result.get("where", "")
     theirs = compiler == "gcc" and where.startswith("include/")
     return ("linux", result["file"], LEFT_OUT_HEADER if theirs else LEFT_OUT_COMPILE, "no" if theirs else "yes", where,

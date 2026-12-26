@@ -1,6 +1,6 @@
-/* port/window/window_test_library_display.h: a part of window_test_library.c,
-   the window on its display: its place after full screen, a display that is
-   unplugged, a window put away, Wayland, and a window that nobody can see. */
+/* port/window/window_test_library_display.h: window_test_library.c checks
+   window placement after full screen, display removal, minimising the
+   window, driver selection and what happens when no window is visible. */
 
 /* a desktop on which the way back puts the window lower by its title bar */
 static void part_place(void)
@@ -40,8 +40,9 @@ static void part_place_without(void)
 		library.placed == 0 && library.y == 36);
 }
 
-/* full screen, a display unplugged or not, and back: how often the window
-   was shown anew */
+/* Enter and leave full screen with the given display counts before and after.
+   Return the number of times the window is shown, or -1 if the counts of
+   hides and shows differ. */
 static int back_from_full(const char *driver, int before, int after)
 {
 	const int hidden = library.hidden, shown = library.shown;
@@ -73,8 +74,9 @@ static void part_unplugged_without(void)
 		back_from_full("wayland", 2, 1) == 0 && library.hidden == 0);
 }
 
-/* what version 2.30.0 of the library does with a display that goes away and
-   was not the last of its list */
+/* Simulate SDL 2.30.0 removing a display other than the last in its list.
+   It frees each block, reads it and frees it again. Return 1 if both ends
+   of every block still hold their original values at the read. */
 static int display_goes(int pieces)
 {
 	uint32_t event[14] = {0x150u, 0, 0, 3};
@@ -114,6 +116,8 @@ static void part_display_gone(void)
 	present();
 	give_back(malloc(8));
 	check("display-gone", "from the next frame on all memory is", library.given_back == before + 2);
+	/* The five blocks from the first removal still count towards the limit.
+	   Of 305 blocks, 256 stay and 49 are freed. */
 	whole = display_goes(300);
 	check("display-gone", "of many pieces the last 256 are kept", whole && library.given_back == before + 2 + 49);
 	present();
@@ -154,8 +158,8 @@ static void part_minimised_rest_asked(void)
 	check("rest", "a player who lets the screen saver come keeps it", library.saver);
 }
 
-/* the game's frames of another size from while the window has
-   no inside on (Windows gives a minimised one none) */
+/* A minimised window on Windows can report a size of zero. Check that it
+   follows a change in frame size once it has its old size back. */
 static void part_size_while_minimised(void)
 {
 	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
@@ -177,16 +181,19 @@ static void part_size_while_minimised(void)
 		"them", library.width == width / 2 && library.height == height / 2);
 }
 
-/* the desktop's own window system, asked for first */
-static void wayland(const char *name, const char *value, const char *none, const char *want, const char *what)
+/* Check the driver attempts on a Wayland desktop, optionally with an
+   environment setting. Each pair of brackets holds the driver hint for
+   one attempt. Empty brackets leave the choice to the library. */
+static void wayland(const char *name, const char *value, const char *failed_driver,
+	const char *expected_attempts, const char *what)
 {
 	setenv("WAYLAND_DISPLAY", "wayland-0", 1);
 	unsetenv("SDL_VIDEODRIVER");
 	unsetenv("HALO2_PORT_WINDOW_DRIVER");
 	if (name)
 		setenv(name, value, 1);
-	library.no_driver = none;
-	check("wayland", what, present() && strcmp(library.drivers, want) == 0);
+	library.no_driver = failed_driver;
+	check("wayland", what, present() && strcmp(library.drivers, expected_attempts) == 0);
 }
 static void part_wayland(void)
 {
@@ -211,8 +218,8 @@ static void part_no_wayland(void)
 	check("wayland", "on another desktop nothing is asked for", present() && strcmp(library.drivers, "[]") == 0);
 }
 
-/* a window nobody can see, and none at all: the runtime's call for the
-   player is told (in the runtime it ends a player's program) */
+/* Record how often the window tells the runtime that no window is visible,
+   and keep the last reason. The real runtime may end the game here. */
 static char told[300];
 static int times_told;
 void PORT_HOST_CALL port_host_player_no_window(const char *why)
@@ -221,7 +228,8 @@ void PORT_HOST_CALL port_host_player_no_window(const char *why)
 	times_told++;
 }
 
-static void unseen(const char *driver, const char *setting, int want, const char *what)
+/* If setting is present, the player explicitly requests this driver. */
+static void unseen(const char *driver, const char *setting, int expected_reports, const char *what)
 {
 	unsetenv("WAYLAND_DISPLAY");
 	unsetenv("SDL_VIDEODRIVER");
@@ -241,8 +249,9 @@ static void unseen(const char *driver, const char *setting, int want, const char
 		close(file);
 		unlink(name);
 		unsetenv("HALO2_PORT_WINDOW_STATE_FILE");
-		check("unseen", what, shown && times_told == want && (!want || (strstr(told, "no display: ") == told &&
-			strstr(told, driver))) && got > 0 && strstr(state, want ? "none: no display: " : "open: ") == state);
+		check("unseen", what, shown && times_told == expected_reports &&
+			(!expected_reports || (strstr(told, "no display: ") == told && strstr(told, driver))) &&
+			got > 0 && strstr(state, expected_reports ? "none: no display: " : "open: ") == state);
 	}
 }
 static void part_unseen(void)

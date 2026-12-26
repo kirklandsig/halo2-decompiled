@@ -1,6 +1,6 @@
-/* port/compat/campaign_players/game.h: the made-up game that these tests share (game.cpp). It has up to four players,
-   the unit of each at x = the player's number, and one machine that belongs to nobody. What the game's own functions do
-   to them is noted in the variables below, where bit N means the player with the number N. */
+/* The campaign tests share a game with up to four players and one vehicle (game.cpp).
+   Player N starts at x = N. Player numbers start at zero and double as unit numbers.
+   In a player mask, bit N represents player N. */
 
 #include "base_definitions.h"
 #include "campaign_players.h"
@@ -18,7 +18,7 @@
 
 #define MOST_PLAYERS 4
 #define TEST_TICKS_PER_SECOND 30
-#define MACHINE MOST_PLAYERS          /* the machine's number: it stands behind the units */
+#define MACHINE MOST_PLAYERS          /* the vehicle occupies the slot after the four bipeds */
 #define HANDLE(number) (0x10000 | (number))
 #define PLAYER(number) PLAYER_DATUM_AT(HANDLE(number))
 
@@ -33,16 +33,16 @@ extern bool scene;                    /* a scene plays */
 extern bool enemy_near;               /* an enemy is too near for somebody to come back */
 extern bool legendary;                /* nobody who fell comes back */
 
-extern long moved, turned;            /* whose unit moved, and whom a script turned to a flag */
-extern real moved_to;                 /* where the last one went */
-extern long attempts;                 /* how many places were tried */
-extern long deleted;                  /* the last unit that was given up */
-extern long born;                     /* who asked for a new unit */
+extern long moved, turned;            /* masks of units moved and units turned to face a flag */
+extern real moved_to;                 /* x coordinate of the last successful move */
+extern long attempts;                 /* number of calls to object_move_to_clear_spot */
+extern long deleted;                  /* handle of the last unit requested for deletion, or NONE */
+extern long born;                     /* mask of players who try to spawn a new unit, even if the attempt fails */
 
 /* the four arguments that the next script call gets */
 extern long arguments[4];
 
-/* what each test says; the program fails when one check does */
+/* Each test defines campaign_test(). A failed check makes the program fail. */
 void campaign_test();
 void check(bool right, char const *what, long asked = 4, long players = 4);
 
@@ -52,9 +52,9 @@ void multiplayer_begin(long players);
 s_players_globals *players_state();
 bool everybody_has_fallen();
 bool somebody_has_fallen();
-/* This player's unit dies. */
+/* Simulate a death by removing the player's unit and updating the team's death flags. */
 void falls(long number);
-/* who has no unit, and whose unit is hidden */
+/* Return masks of players without units and units hidden from view. */
 long players_without_unit();
 long hidden_units();
 
@@ -63,10 +63,10 @@ void script_calls(s_hs_builtin_signature const &function);
 void script_places(long number, short flag);
 /* where a unit is */
 real place_of(long number);
-/* the player that a script finds at a place of its list, or -1 */
+/* Return the player number at this zero-based position in a fresh script list, or -1 past the end. */
 long script_player(long place);
 /* This player takes a seat in the machine, or gets out. */
 void ride(long number, bool on);
-/* The game's own tick for the players, without anybody's hand on a gamepad: who has no unit begins or comes back. */
+/* Run one player update with no controller input, including spawn and respawn checks. */
 void tick();
 void wait_seconds(long seconds);

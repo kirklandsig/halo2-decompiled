@@ -25,10 +25,9 @@ ROOM_256 = {"HALO2_PORT_VULKAN_TEXTURE_ROOM": "256"}
 # the host's software Vulkan device, by a part of its name
 SOFTWARE_VULKAN_DEVICE = "llvmpipe"
 
-# the runtime's files the device calls: the block of memory seen at two addresses (port/runtime/host_memory.h;
-# graphics_memory.c maps the video memory with it) and the error word that file sets. They are built with the runtime's
-# own command (port/runtime/test.py's RUNTIME_CC, read as port/link.py reads a folder's) and linked into every test
-# program, as the whole game's link has them; they are no part of the name screens
+# Link these runtime objects directly into each test for video memory at two addresses, generated code,
+# fixed address ranges and error handling. Compile them with the runtime's own flags. The export checks
+# in test.py examine only the device objects.
 RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/code_memory.c", "port/runtime/places_linux.c",
                  "port/runtime/errors.c"]
 
@@ -37,8 +36,8 @@ RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/code_memory.c", "port/ru
 # folder's), and the runtime's other files (the gamepad the window plugs in, and what that calls), built with the
 # runtime's, go into one archive linked after the device, so each test program takes only the files its calls need
 WINDOW = ROOT / "port" / "window"
-# the window's runs (run_frame_tests): the library's video driver that shows nothing, and no display anywhere in the
-# environment, so no window can reach a screen; every other run has no window switch at all
+# Tests that open a window use the dummy video driver. Clear the host's display and driver settings
+# before selecting it so the tests cannot open a window on the user's screen.
 WINDOW_DRIVER = "dummy"
 WINDOW_CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER")
 
@@ -65,13 +64,10 @@ def run(cmd, log, **kw):
 
 
 def game_cxx():
-    """The probe's command for a game object without its file: port/probe.py
-    loaded and its command() asked, with the settings port/link.py gives it
-    for the port's compiler, -fsyntax-only replaced by -O1. When the
-    compiler layer has no string.h yet (a seed copy named by --compat), an
-    empty stand-in under build/ comes last on the include path, as
-    build/port/shim does for headers no lane has written: <xtl.h> includes
-    it, and the tests use nothing from it."""
+    """Return a copy of the compiler command for a game object, without the source file.
+    Use the probe's settings from port/link.py and replace -fsyntax-only with -O1.
+    If the --compat folder lacks string.h, put an empty header last on the include
+    path. <xtl.h> includes it, but the tests use nothing from it."""
     if not _GAME_CXX:
         sys.dont_write_bytecode = True
         spec = importlib.util.spec_from_file_location("port_probe", ROOT / "port" / "probe.py")
@@ -112,6 +108,8 @@ def symbols(obj, defined):
 
 
 def build_device(log):
+    """Compile every C file directly under graphics. Return (ok, object paths).
+    A compiler error or any diagnostic on stderr makes ok false."""
     objdir = OUT / "obj"
     objdir.mkdir(parents=True, exist_ok=True)
     objs, ok = [], True
@@ -145,7 +143,8 @@ RUNTIME_CC = folder_cc(GRAPHICS / "test.py", [])
 
 def runtime_cc():
     """the command the runtime's own files are built with; without that, the device's own without its float options"""
-    return folder_cc(ROOT / "port" / "runtime" / "test.py", [c for c in RUNTIME_CC if c not in ("-msse2", "-mfpmath=sse")])
+    return folder_cc(ROOT / "port" / "runtime" / "test.py",
+                     [c for c in RUNTIME_CC if c not in ("-msse2", "-mfpmath=sse")])
 
 
 def build_runtime_files(log):
@@ -244,15 +243,16 @@ def build_test(test, objs, log):
     return exe
 
 
-# every run on the Vulkan backend that asks nothing else of the stand-in for the host's loader goes through it all the
-# same (run_built), so that the rules of the specification it holds are held in the whole suite: the folder main()
-# built it in, the runs so far and what it reported in them
+# main() builds the Vulkan loader stand-in here. run_built uses it for Vulkan runs without their own
+# WATCH_LOG. Parallel runs share the run count and the list of reported rule violations.
 WATCHED = {"folder": None, "runs": 0, "faults": [], "lock": threading.Lock()}
 
 
 def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
-    """runs a test program build_test made, with these words after its name. shapes: the file of the shapes kept from
-    run to run, by default none, so that a test reads and writes no list of the user's"""
+    """Run the executable with words as arguments and save its output under the optional tag.
+    shapes selects the shape file. The default disables it to protect the user's list.
+    Return checks grouped by name, exit status or 'timeout', whether the test printed
+    its done line, and the captured output."""
     env = dict(os.environ if env is None else env, HALO2_PORT_SHAPES=str(shapes))
     kept = None
     if WATCHED["folder"] and env.get("HALO2_PORT_GRAPHICS") == "vulkan" and "WATCH_LOG" not in env:
@@ -261,7 +261,8 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
             kept = WATCHED["folder"] / ("%s-%d.log" % (exe.name, WATCHED["runs"]))
         kept.unlink(missing_ok=True)
         env["WATCH_LOG"] = str(kept)
-        env["LD_LIBRARY_PATH"] = str(WATCHED["folder"]) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+        env["LD_LIBRARY_PATH"] = str(WATCHED["folder"]) + (
+            ":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
     try:
         p = run([str(exe)] + [str(word) for word in words], log, timeout=300, env=env)
         output, status = p.stdout, p.returncode
@@ -356,11 +357,9 @@ def drawn_lines(output):
 
 
 def frame_file_known(frame_file, picture, frames, drawn):
-    """whether a frame file
-    holds, byte for byte, the frame its notes name (the notes beside it
-    and the picture are written together, one frame's): by that frame's
-    line (size and checksum), or by its drawn line (checksum) with the
-    notes' size. Returns (held, number, how)"""
+    """Check the picture against the frame number and size in its notes.
+    Match the size and checksum against the frame line, or the checksum alone
+    against the drawn line. Return (matched, frame number, explanation)."""
     notes = pathlib.Path(str(frame_file) + ".txt")
     lines = notes.read_text().splitlines() if notes.exists() else []
     number = next((int(line.split("\t")[1]) for line in lines if line.startswith("frame\t")), 0)
@@ -381,8 +380,8 @@ def frame_file_known(frame_file, picture, frames, drawn):
 
 
 def build_watch(name, log, report, lacks=None):
-    """the stand-in for the host's Vulkan loader, in a folder of its own; None when it does not build. LACKS: a call that
-    it has under another name, so that a program does not find it"""
+    """Build the Vulkan loader stand-in and return its folder, or None on failure.
+    If lacks names a function, rename it so the program cannot find the usual symbol."""
     folder = OUT / name
     folder.mkdir(parents=True, exist_ok=True)
     files = [str(src.relative_to(ROOT)) for src in sorted((GRAPHICS / "host").glob("vulkan_watch*.c"))]

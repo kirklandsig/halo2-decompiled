@@ -1,22 +1,18 @@
-/* port/runtime/save_renames.c: a save that takes another's place, and one that
-   goes.
+/* port/runtime/save_renames.c: delete saves and recover interrupted renames.
 
-   A save gets another name in this order: the game makes a new one, with a
-   file of zeros and a copy of the campaign, deletes the old one, and only
-   then writes the new one's file (saved_game_file_copy_update,
-   saved_game_file_tasks.cpp). A program that ended after the delete left neither.
-   So a delete that comes while a save made just before has nothing in its
-   file but zeros only takes the old save's name away: its name file becomes
-   PORT_SAVE_OLD and the new save's folder. The old save goes when the new
-   one's file is whole and on the disk (port_save_file_done).
+   To rename a save, the game creates a zero-filled main file, copies any
+   campaign, deletes the old save and finally writes the new main file
+   (saved_game_file_copy_update in saved_game_file_tasks.cpp). An interruption
+   after the delete could lose the save.
 
-   Any other delete does the same with PORT_SAVE_NO_NEXT in the new one's
-   place, and the name file goes last: the name is free at once, and a
-   program that ended in between leaves no nameless files for good.
+   Keep the old save until the replacement is complete. Rename its display
+   name file to savename.old- followed by the new folder's number. This hides
+   the old save and records which replacement to check after an interruption.
+   An ordinary delete uses 00000000 in place of a replacement number.
 
-   What an ended program left of either is put right at the next one's first
-   save call: with the new save whole the old one goes, else the old one has
-   its name back and the new one, which holds nothing, goes. */
+   Recovery finishes a delete or removes the old save if its replacement
+   is complete. Otherwise it restores the old name and removes the unfinished
+   replacement, provided the old save still has player data. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -65,8 +61,8 @@ void port_save_folder_flush(const char *folder)
 
 /* ---- a folder away ---- */
 
-/* a folder and everything in it, away; the file LAST after all others, and
-   only when they are gone */
+/* Remove the tree recursively. If an unlink here fails for a reason other
+   than a missing file, keep last so a later scan can find the deletion marker. */
 static void port_remove_tree(const char *folder, const char *last)
 {
 	char path[PORT_PATH_SIZE + 256];
@@ -123,7 +119,7 @@ void port_save_pair_begin(const char *folder)
 		;
 	if (i == PORT_SAVE_PAIRS)
 	{
-		/* (its new one was never written: the game was told) */
+		/* All slots are in use. Restore any old name before reusing a slot. */
 		i = (int)(oldest++ % PORT_SAVE_PAIRS);
 		port_save_give_back(&port_save_pairs[i]);
 	}
@@ -131,8 +127,9 @@ void port_save_pair_begin(const char *folder)
 	*port_save_pairs[i].old = 0;
 }
 
-/* the save in FOLDER is to go. The pair whose new save it waits for, or NULL.
-   Where it is a new save itself, the old one of its pair stays the player's */
+/* Find an unpaired replacement in the same root with a zero-filled main
+   file. Return its pair or NULL. If folder is itself a replacement, cancel
+   that pairing and restore the old save's name. */
 static struct port_save_pair *port_save_pair_for(const char *folder)
 {
 	const size_t root = (size_t)(strrchr(folder, '/') + 1 - folder);
@@ -165,11 +162,13 @@ int port_save_put_away(const char *folder)
 		port_save_folder_flush(folder);
 	if (pair)
 	{
-		/* (one whose name another program holds is listed until it goes) */
+		/* Defer deletion even if the rename failed. In that case the old
+		   save remains visible until its replacement is complete. */
 		snprintf(pair->old, sizeof(pair->old), "%s", folder);
 		return 0;
 	}
-	/* (a disk with no room for the longer name has room for none) */
+	/* If the marker rename failed, try removing the name directly.
+	   A full disk may have no room for the longer marker name. */
 	if (!put_away && unlink(from) != 0 && errno != ENOENT)
 		return errno;
 	port_save_remove(folder, put_away ? mark : NULL);
@@ -187,8 +186,9 @@ void port_save_file_done(const char *host_path)
 	for (i = 0; i < PORT_SAVE_PAIRS; i++)
 	{
 		struct port_save_pair *pair = &port_save_pairs[i];
-		if (!*pair->next || strncmp(pair->next, host_path, (size_t)(end - host_path)) != 0 || pair->next[end - host_path] ||
-			port_save_state(pair->next) != 2)
+		/* Closing a campaign file alone does not complete a rename. */
+		if (!*pair->next || strncmp(pair->next, host_path, (size_t)(end - host_path)) != 0 ||
+			pair->next[end - host_path] || port_save_state(pair->next) != 2)
 			continue;
 		if (*pair->old)
 		{
@@ -228,8 +228,8 @@ static int port_save_find_mark(const char *folder, char mark[32])
 	return found;
 }
 
-/* one save an ended program left without its name: MARK is its name file. 0
-   where another program is in the way */
+/* Recover the delete or rename recorded in mark. Return 0 if restoring
+   the old name fails and the caller should try again, 1 otherwise. */
 static int port_save_put_right_one(const char *host_root, const char *folder, const char *mark)
 {
 	const char *next_name = mark + sizeof(PORT_SAVE_OLD) - 1;
@@ -238,7 +238,8 @@ static int port_save_put_right_one(const char *host_root, const char *folder, co
 	snprintf(next, sizeof(next), "%s/%.8s", host_root, next_name);
 	if (!deleted)
 		port_save_settle(next); /* (its file may still have the name it was written under) */
-	/* (one with nothing in it was on its way out, and both are gone) */
+	/* Remove only the old folder here. There is nothing to restore if
+	   it has no player data, even when the replacement is incomplete. */
 	if (deleted || port_save_state(next) == 2 || !port_save_has_files(folder))
 	{
 		port_save_remove(folder, mark);

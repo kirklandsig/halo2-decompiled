@@ -1,19 +1,16 @@
-/* port/window/window_test_counts.h: a part of window_test.cpp, what the window
-   says of itself: the wait for the display's refresh, its cost, the events'
-   parts, the frame rate, the table of frames and the title. */
+/* port/window/window_test_counts.h: part of window_test.cpp. Check the
+   window's refresh wait, timing counters, frame rates, per-frame summaries
+   and title against the test's own measurements and the library's reports. */
 
 /* ---- the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC,
    README.md "Waiting for the display's refresh") ----
 
-   test.py names the renderer the run must have (WINDOW_TEST_RENDERER, as
-   in the renderer mode) and whether its hand-overs must wait
-   (WINDOW_TEST_REFRESH: waits, or none) and, where they wait, whether the
-   wait can be timed on this driver (WINDOW_TEST_REFRESH_TIMED: 1 for the
-   library's software renderer, which waits by its own clock at the
-   display's rate; the off-screen driver's accelerated renderer takes the
-   wait, but its drawing buffer is never shown, so nothing waits there).
-   The display's refresh rate the window told is printed for test.py,
-   which finds it in the opening line. */
+   test.py sets WINDOW_TEST_RENDERER to the expected renderer and
+   WINDOW_TEST_REFRESH to "waits" or "none". It sets WINDOW_TEST_REFRESH_TIMED
+   to 1 only for the software renderer, which waits by its own clock.
+   The off-screen accelerated renderer accepts the request but never
+   displays its buffer, so there is no delay to measure.
+   test.py compares the rate printed here with the window's opening line. */
 static void mode_vsync()
 {
 	enum { FRAMES = 30 };
@@ -94,11 +91,9 @@ static void mode_vsync()
 		TEST_CHECK("vsync", "the library's calls to hide and show a window are there", false);
 }
 
-/* the window's own cost: frames of the game's size presented one after
-   another and the port read many times, each timed from outside the call
-   and by the window's own account (port_window_read_status), which a frame
-   rate measurement takes off. The numbers go out as NOTE lines; the checks
-   are of the account, not of the speed (the host may be busy). */
+/* Time frame presentation and gamepad reads from outside the calls.
+   Check the window's timing counters against those measurements.
+   The NOTE lines report speed, which depends on how busy the host is. */
 static void mode_cost()
 {
 	enum { FRAMES = 240, READS = 2000 };
@@ -175,19 +170,9 @@ static void mode_cost()
 		(unsigned long)(reads_inside / READS * 1e9), (int)READS);
 }
 
-/* where the events' time goes (README.md "Where the events'
-   time goes"). The game's rhythm, a frame and then a read of the window's
-   port, nothing waiting; then events of each kind pushed into the
-   library's own queue and taken at a read, and again at a frame; with
-   HALO2_PORT_WINDOW_TITLE_RATE=1 the frames run over a second, so the
-   title is set. The window's account by where the events were taken and
-   by part must lie inside its own times for them, count every taking and
-   each message by its kind, and leave the answers as they were: the state
-   each read gives is the input mode's. The parts are read in
-   nanoseconds (window.h, event_part_nanoseconds): the whole microseconds
-   are cut from running sums, so one read's handling of a few events, under
-   a microsecond, could leave them unchanged (a check below failed so in
-   about one run of twenty) */
+/* For one event source, put the time spent on each part between status
+   snapshots a and b into parts, in seconds. Use the nanosecond counters
+   because handling a few events can leave the whole microseconds unchanged. */
 static void events_parts(const struct port_window_status &a, const struct port_window_status &b, int source,
 	double *parts)
 {
@@ -232,6 +217,9 @@ static unsigned long events_kind(const struct port_window_status &a, const struc
 	return b.messages[source][kind] - a.messages[source][kind];
 }
 
+/* Check event counts and times at frames and gamepad reads, first with
+   an empty queue and then with known events. Check the resulting gamepad
+   state and the title during play and a pause in frame presentation. */
 static void mode_events()
 {
 	enum { FRAMES = 80 };
@@ -348,10 +336,9 @@ static void mode_events()
 		kept && test_same(kept, b.title));
 }
 
-/* the frame rate in the line of counts (HALO2_PORT_WINDOW_COUNTS=30):
-   frames presented a known pause apart, so no more than 100 a second can
-   be shown. The time each 30 frames took by the test's own clock goes out
-   as a NOTE line; test.py holds the window's lines against them. */
+/* With HALO2_PORT_WINDOW_COUNTS=30, test.py compares each reported rate
+   with the time printed here for the same 30 frames. The first interval
+   includes 29 pauses of 10 ms. Each later interval includes 30. */
 static void mode_rate()
 {
 	enum { FRAMES = 90, EVERY = 30, PAUSE_US = 10000 };
@@ -411,14 +398,11 @@ static bool title_rate(const char *title, double *rate)
 	return true;
 }
 
-/* the game's frame rate in the title (HALO2_PORT_WINDOW_TITLE_RATE=1): 260
-   frames a pause of 10 ms apart, the last 110 with the window hidden (not
-   drawn, still the game's frames). Each time the status says the title
-   was given a new rate, the title is held against its form, the library's
-   own reading of it, the frames the test handed over since the last one
-   (the first: since the window opened, the first frame too) and the
-   test's own clock for them. Without the setting (or with 0, or another
-   word) the title stays the window's own. A NOTE line gives each title. */
+/* With HALO2_PORT_WINDOW_TITLE_RATE=1, check each title's format and
+   compare it with the library's copy. Check the rate against the test's
+   frame count and clock. The first interval starts when the window opens
+   and includes the first frame. Frames still count while the window is
+   hidden. With any other setting or none, the title stays unchanged. */
 static void mode_title()
 {
 	enum { FRAMES = 260, HIDE_AT = 150, PAUSE_US = 10000 };
@@ -523,18 +507,15 @@ static void mode_title()
 		"of the test's own count over its clock", bounded && agree);
 }
 
-/* the frame's line in the counts (HALO2_PORT_WINDOW_COUNTS=1: when the
-   frame came, its pixels that are not black, a checksum of its colours).
-   Each frame here follows a rule test.py knows, and test.py works the
-   numbers out itself: rule 0 is black, rule 1 one pixel with one colour
-   byte at 1, rule 2 a pattern of the pixel's place, rule 3 three pixels
-   lit in one colour byte each. The fourth bytes and
-   the room after the rows differ from frame to frame and must not count;
-   a NOTE line says what each frame was. */
+/* Fill g_frame by the same rules test.py uses to check each frame's
+   lit pixel count and checksum with HALO2_PORT_WINDOW_COUNTS=1.
+   Rule 0 is black, 1 lights one pixel, 2 derives colours from x and y,
+   and 3 lights three pixels in different colour channels.
+   Neither the fourth byte of each pixel nor the row padding counts. */
 static void summary_frame(unsigned int width, unsigned int height, unsigned int pitch, int rule, unsigned char fourth,
-	unsigned char room)
+	unsigned char filler)
 {
-	memset(g_frame, room, (size_t)pitch * height);
+	memset(g_frame, filler, (size_t)pitch * height);
 	for (unsigned int y = 0; y < height; y++)
 		for (unsigned int x = 0; x < width; x++)
 		{

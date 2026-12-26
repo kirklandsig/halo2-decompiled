@@ -26,6 +26,7 @@ static void no_room_at_the_start()
 {
 	campaign_begin(4);
 	PLAYER(3)->is_initial_spawn = true;
+	/* Attempts accumulate across the three placements, which try two, three and three teammates. */
 	blocked = 1 << 0;
 	check(campaign_start_beside_teammate(HANDLE(3)) && attempts == 2 && moved_to == 1 && !hidden_units(),
 		"a second teammate has room");
@@ -37,7 +38,7 @@ static void no_room_at_the_start()
 		"retry the initial placement with the same unit");
 }
 
-/* The opening scene hides the players it knows, and one who had no room before it must not step into the picture. */
+/* A player waiting for room at the start stays hidden until the opening scene ends. */
 static void nobody_begins_in_a_scene()
 {
 	campaign_begin(4);

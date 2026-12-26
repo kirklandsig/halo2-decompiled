@@ -1,54 +1,40 @@
-/* port/graphics/graphics_wide.c: a span's pixels side by side from end to end, the
-   way nearly every draw goes. graphics_raster.c hands over the span's inputs a part
-   a vector, a pixel a lane, and every step until the colour keeps that shape: four
-   pixels at once or, on a processor with AVX2 and FMA, eight (port_form). Whether a
-   draw may go so, and how each stage's texels are read, is worked out here once a
-   draw. The pixels' steps are written once, in graphics_pixel_lanes.h, and built at
-   the end of this file in each form that graphics_lanes.h lists:
+/* port/graphics/graphics_wide.c: shade four or eight pixels of a span at once.
+   Each vector holds one input or colour component, one pixel per lane.
+   port_form chooses four lanes, eight in two groups of four, or eight
+   with AVX2 and FMA. The end of this file builds graphics_pixel_lanes.h
+   for each available form.
 
-   - each stage's level, place and weights for the span's pixels at once,
-     the clamp, the border and the wrap on a power of two among them (the
-     other address modes: port_wide_edges);
-   - each texel as one 32-bit word (alpha, red, green, blue from the top
-     byte), whatever the format: every format read here has parts of whole
-     255ths (four-bit parts are n * 17 255ths, the same fraction as n
-     15ths; a compressed block's colours and alphas are made as bytes by
-     the public rules), so a compressed block is sixteen words, kept in a
-     small tile of blocks a stage (struct port_wide_tile);
-   - the parts of the pixels' texels side by side: a part's byte to its
-     value (port_wide_part), then the same two weighings along the row and
-     one between the rows as port_plan_bilinear_of's (two slices of them
-     for a volume), for the parts the combiners read;
-   - the combiners for eight pixels from their values, not register by
-     register (graphics_combiners_eight.c).
+   Once per draw, port_plan_wide_of decides which stages can run this way
+   and how they read their textures. The lanes work out the level, texel
+   coordinates and weights. port_wide_edges handles address modes the
+   lanes cannot handle directly.
 
-   Each lane takes its pixel's own steps on its own numbers in the same
-   order, so each part is the same bits. Three steps are written another
-   way:
+   Each colour texel fits in one 32-bit ARGB word. Its components are
+   multiples of 1/255 (a four-bit value n gives 17*n/255). A compressed
+   block expands to sixteen words in a stage's tile. The lanes filter the
+   components the combiners need, along each row and then between rows,
+   as in port_plan_bilinear_of. A volume needs two such slices.
+   graphics_combiners_eight.c supplies the eight-pixel colour programs.
 
-   - a byte's value, the division by 255: n times (1/256 + 1/65536), which
-     a float holds whole, plus n times the rest of 1/255, whose own
-     rounding is far below the sum's; port_wide_exact checks all 256
-     against port_over_255 at the start, in the rounding the draws need
-     (plan->nearest), and without it nothing here is used. Eight at a time
-     the first product and the sum are one fused step: the product has at
-     most 16 bits, so it had no rounding of its own to lose. No other step
-     is fused;
-   - a weight of 0 is weighed like any other (port_plan_bilinear_of leaves
-     the other texels unread): t + (other - t) * 0 is t, for finite texels
-     never -0;
-   - a level of detail is not worked out where every level gives the same
-     texels (any_level).
+   Three shortcuts preserve the single-pixel results bit for bit.
 
-   A stage the words do not cover (the water's, texture mode 6; a depth map the
-   lanes cannot compare; 5-5-5 and 5-6-5 texels) or a level of detail that is not a number sends the
-   span pixel by pixel through graphics_plan_levels.c, graphics_plan_reads.c and
-   graphics_plan_colour.c, from the same inputs (port_wide_alone). The checks of
-   those files' steps turn this way off.
-   HALO2_PORT_PIXEL_WIDE: unset or 1 this; 0, never; 4, four pixels at
-   once on any processor; halves, eight as two fours; check: graphics_raster.c
-   draws every band both ways, pixel by pixel and side by side, and compares the
-   bytes and the counts; check4 and checkhalves, the same with those two. */
+   - For n/255, multiply n by 1/256 + 1/65536 and by the remainder
+     of 1/255, then add. The first product is exact, so fusing it with
+     the addition gives the same result. At startup port_wide_begin
+     checks all 256 bytes against division, both directly and scaled
+     by 2^24. The wide path requires these checks and rounding to nearest.
+   - A texel with zero weight may still be read. For these finite values,
+     t + (other - t) * 0 gives t.
+   - Skip the level of detail when it cannot affect the read (any_level).
+
+   For unsupported reads or a level of detail that is NaN, port_wide_alone
+   uses the same inputs to read textures one pixel at a time. The combiners
+   still run on groups of four. The plan and code checks disable this path.
+
+   HALO2_PORT_PIXEL_WIDE selects the mode returned by port_pixel_wide_mode.
+   Unset or 1 enables it (1), 0 disables it (0), and check (2) compares
+   the bytes and counts of bands drawn both ways in graphics_raster.c.
+   Use 4 or halves to select a form, or check4 or checkhalves to check it. */
 
 #include <math.h>
 #include <stdlib.h>
@@ -110,8 +96,9 @@ static enum port_form port_form_best(int without_avx2)
 #endif
 }
 
-/* the form in use. HALO2_PORT_PIXEL_WIDE=4 holds it at four pixels and halves
-   at the halves; check4 and checkhalves are the checks of those */
+/* 4 selects four pixels. halves rules out AVX2, so the processor uses
+   two groups of four if available, otherwise four pixels. The check
+   prefix leaves this choice unchanged. */
 enum port_form port_form(void)
 {
 	static int kept = -1;
@@ -171,20 +158,20 @@ __attribute__((constructor)) static void port_wide_begin(void)
 	port_wide_exact = ok;
 }
 
-/* a band's compressed blocks as words, for a stage's even levels or its
-   odd ones: 32 blocks across and four down, each in its place by the low
-   bits of its column and row, the texels in rows as the level has them, so
-   two side by side are side by side here too: the first column again after
-   the last. With each block its own bytes (eight for DXT1, the rest 0;
-   sixteen for the others) and its kind (0: a place never filled): what a
-   place holds depends on those alone, and a read compares them all, so it
-   needs no clearing between draws, and a block the game writes over is
-   worked out again. The eight-pixel reads compare a block's bytes once a
-   draw and band. The tile's window says which: the level it is on (none at
-   a band's start), the 32 columns and four rows of the level's blocks from
-   LEFT and TOP, and a bit (a word a row of places) for each place that
-   holds its block of the window, compared or worked out since. A place
-   given another block loses its bit. */
+/* Each band keeps two tiles per stage, one for even levels and one for
+   odd levels. The low bits of a block's column and row select its slot
+   in a 32 by 4 tile. The first column is repeated after the last so a
+   pair of adjacent texels can be read across the edge.
+
+   A slot holds the decoded texels, the format and the original bytes
+   (DXT1 uses eight bytes padded with zeros). Matching the format and
+   bytes lets us reuse a slot across draws, even if the game rewrites
+   the texture. A format of 0 marks an empty slot.
+
+   Eight-pixel reads keep a window on one level, starting at left, top.
+   Each bit of valid marks a block already checked in that window.
+   Replacing a block clears its bit. Moving the window keeps only the
+   bits in the overlap. Each band starts a draw with no level selected. */
 #define PORT_WIDE_TILE_COLUMNS 32
 #define PORT_WIDE_TILE_ROWS 4
 #define PORT_WIDE_TILE_ROW (4 * PORT_WIDE_TILE_COLUMNS + 4)
@@ -257,8 +244,11 @@ __attribute__((noinline, target("avx2"))) static void port_wide_block_fill_eight
 	port_wide_colors_of(&parts, bytes[kind == PORT_TEXEL_DXT1 ? 0 : 2], kind == PORT_TEXEL_DXT1 ? 1 : 2);
 	bits = bytes[kind == PORT_TEXEL_DXT1 ? 1 : 3];
 	colors = _mm256_broadcast_ps((__m128 const *)(void const *)parts.colors);
-	first = _mm256_castps_si256(_mm256_permutevar_ps(colors, _mm256_srlv_epi32(_mm256_set1_epi32((int)bits), two)));
-	second = _mm256_castps_si256(_mm256_permutevar_ps(colors, _mm256_srlv_epi32(_mm256_set1_epi32((int)(bits >> 16)), two)));
+	/* Each half of bits holds eight two-bit indices into the four colours. */
+	first = _mm256_castps_si256(_mm256_permutevar_ps(colors,
+		_mm256_srlv_epi32(_mm256_set1_epi32((int)bits), two)));
+	second = _mm256_castps_si256(_mm256_permutevar_ps(colors,
+		_mm256_srlv_epi32(_mm256_set1_epi32((int)(bits >> 16)), two)));
 	if (kind == PORT_TEXEL_DXT5)
 	{
 		__m256i three = _mm256_setr_epi32(0, 3, 6, 9, 12, 15, 18, 21), alphas;
@@ -494,17 +484,14 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
 	}
 }
 
-/* the stages whose texture is one colour (the game binds a texture of a
-   few white, black or grey texels where a program asks for one more than
-   the material has): every level the stage can read is kept and each of
-   its texels is the same word. Whatever the place, the filter and the
-   level of detail, a read then weighs that word with itself, which gives
-   its parts back exactly, as long as the place is a number
-   (graphics_raster.c asks that of each triangle:
-   port_raster_alike_holds). So the stage is a constant of the draw: its
-   coordinates are not weighed, no level of detail is worked out for it
-   and no texel is read, and the program's code is written with its value.
-   HALO2_PORT_PIXEL_ALIKE=0: every stage is read */
+/* A stage is constant for the draw if every level is cached and every
+   texel in every level has the same colour. Filtering that colour with
+   itself gives it back exactly. port_raster_alike_holds checks each
+   triangle's coordinates before the rasteriser relies on this.
+
+   Mark these stages in plan->alike and save their colours for the
+   combiners. They need no coordinates, level of detail or texture reads.
+   HALO2_PORT_PIXEL_ALIKE=0 disables this shortcut. */
 static int port_pixel_alike_value = -1;
 
 void port_plan_alike_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
@@ -678,12 +665,14 @@ static port_wide_fetch port_wide_fetch_of(int read, int kind)
 	}
 }
 
-/* a volume's levels, its tables of places and its reader (t->fetch_volume;
-   none: it goes pixel by pixel): port_swizzle3 deals the bits of x, y and
-   z in turn from the lowest, each dropping out when its bits run out, so
-   a texel's place is three parts or'ed together, each coordinate's bits
-   moved to its own places; the next whole number moved so is the last
-   one plus 1 with every other place set, so that the carry crosses them */
+/* Build a swizzled volume's levels and three offset tables per level.
+   Leave t->fetch_volume NULL if the volume needs per-pixel reads.
+
+   port_swizzle3 interleaves the low bits of x, y and z, skipping each
+   coordinate when its bits run out. places[k] marks the bits belonging
+   to coordinate k. Set the other bits before adding 1 so the carry
+   skips them, then mask them off. OR the three table entries to get
+   the texel offset. */
 static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler const *s, DWORD levels)
 {
 	unsigned used[3] = { 0, 0, 0 };
@@ -759,10 +748,10 @@ static int port_wide_grey_of(int grey, int borders, DWORD word)
 	return borders && (word & 0xffffff) != red * 0x010101u ? 0 : grey;
 }
 
-/* the largest squared change a pixel at which port_stage_lod's test of a
-   stage's NUMBERS surely finds it not minified (with a bias B, half the
-   logarithm of the square plus B above 0), with room for the logarithm's
-   own error; 0 when no change is sure */
+/* Return a safe upper bound on rho, the squared change in texels per
+   pixel, for skipping the minification test. With bias B, minification
+   starts when 0.5 * log2(rho) + B > 0. Leave room for rounding in the
+   logarithm. Return 0 when there is no safe bound. */
 static float port_plan_near_most(float const numbers[8])
 {
 	if (numbers[6] > 0.5f || !(numbers[2] > -16.0f && numbers[2] < 16.0f))
@@ -924,12 +913,13 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 	}
 }
 
-/* whether a draw's spans may go this way, and what they read, once a draw
-   (port_plan_begin_in's last step): plan->wide 1 when its texture stages
-   all go through the words, 3 when they do and some are dot products
-   (their levels of detail come after the texels they read), 2 when the
-   stages go pixel by pixel and the rest side by side, 0 never;
-   plan->wide_reads the inputs they need */
+/* Choose how to shade this draw's spans. plan->wide selects the path.
+   0  Draw one pixel at a time.
+   1  Run the texture stages and combiners in parallel across pixels.
+   2  Read textures per pixel, then run the combiners in parallel.
+   3  As for 1, with dot products whose levels of detail depend on
+      earlier texture reads.
+   plan->wide_reads records which inputs the rasteriser must supply. */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;
@@ -1055,6 +1045,9 @@ static __attribute__((noinline)) void port_wide_alone(struct port_pixel_plan *pl
 			port_pixel_plan_span_pixel(plan, band, lane, state, w->diffuse[lane], w->specular[lane],
 				(float const (*)[4])w->texture[lane], w->fog[lane]);
 	port_pixel_plan_span_shade(plan, band, lanes, state, shaded);
+
+	/* Mark pixels killed by a texture's alpha. Several stages may kill
+	   the same pixel, so subtract it from the shaded count only once. */
 	for (stage = 0; plan->kill >> stage; stage++)
 		for (lane = 0; lane < lanes && (plan->kill >> stage & 1); lane++)
 			if (port_plan_bands[band].span_in[3 + stage][lane][3] < PORT_ALPHA_KILLED &&
@@ -1120,11 +1113,11 @@ static struct __attribute__((aligned(64))) port_wide_even
 	} between[PORT_TEXTURE_STAGES];
 } port_wide_evens[PORT_PLAN_BANDS];
 
-/* a stage's rows: the pass's columns and what they read (all of it equal:
-   the columns are still right), where the rows come from (that too: the
-   rows are), the texels of each column and the weight between them, and
-   two of the texture's rows, a part after another, 2^24 times as large as
-   the parts are (PORT_W(weigh_large)) */
+/* Each stage caches the texel columns and horizontal weights for a pass,
+   plus two rows of horizontally filtered values scaled by 2^24.
+   Matching across lets the next triangle reuse the columns and weights.
+   Matching both across and down lets it reuse the rows too
+   (PORT_W(even_stage_of)). */
 #define PORT_EVEN_UNITS (PORT_EVEN_COLUMNS / 8 + 1)
 struct port_even_rows
 {

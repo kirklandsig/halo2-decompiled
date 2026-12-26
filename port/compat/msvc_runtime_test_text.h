@@ -20,8 +20,8 @@ static int __cdecl wide_print(wchar_t *buffer, size_t count, const wchar_t *form
 	return result;
 }
 
-/* a double from its bits: infinity and the NaNs, passed as the game would
-   pass them */
+/* Build a double from its exact bits, including the smallest positive
+   subnormal, infinity and the different NaNs. */
 static double from_bits(unsigned __int64 bits)
 {
 	double value;
@@ -29,8 +29,9 @@ static double from_bits(unsigned __int64 bits)
 	return value;
 }
 
-/* 16-bit text from ASCII, so the checks do not depend on how a compiler
-   types L"" */
+/* Convert ASCII to 16-bit text without relying on the type of L"".
+   Rotate through eight buffers so one call can use several strings.
+   The eighth subsequent conversion reuses the returned buffer. */
 static const wchar_t *w(const char *text)
 {
 	static wchar_t pool[8][128];
@@ -51,7 +52,8 @@ static int same_wide(const wchar_t *a, const char *b)
 	return *a == 0;
 }
 
-/* _vsnprintf: how much it writes, and what it returns */
+/* _vsnprintf terminates a short result, leaves an exact fit unterminated
+   and returns -1 on truncation. The # bytes mark untouched space. */
 static void test_print_count(void)
 {
 	char text[64];
@@ -115,8 +117,8 @@ static void test_print_floats(void)
 	}
 }
 
-/* a number wider than any the game prints keeps its digits, and a width
-   or a precision no int holds is only a large one */
+/* Check that padding preserves the digits and that excessive widths
+   and precisions are capped. Include the most negative int as a width. */
 static void test_print_widths(void)
 {
 	static char wide_text[700];
@@ -146,7 +148,8 @@ static void test_print_no_numbers(void)
 	double quiet = from_bits(0x7ff8000000000000ULL);
 	narrow_print(text, sizeof(text), "%f|%f|%e|%g|%G", infinity, -infinity, infinity, infinity, -infinity);
 	CHECK(!strcmp(text, "1.#INF00|-1.#INF00|1.#INF00e+000|1.#INF|-1.#INF"));
-	narrow_print(text, sizeof(text), "%.2f|%5.3f|%.1f|%.0f|%9.3f|%-7.1f|", infinity, infinity, infinity, infinity, -infinity, infinity);
+	narrow_print(text, sizeof(text), "%.2f|%5.3f|%.1f|%.0f|%9.3f|%-7.1f|",
+	             infinity, infinity, infinity, infinity, -infinity, infinity);
 	CHECK(!strcmp(text, "1.#J|1.#IO|1.$|1|   -1.#IO|1.$    |"));
 	narrow_print(text, sizeof(text), "%f|%f|%g|%5.3f|%.2f", quiet, indefinite, indefinite, quiet, indefinite);
 	CHECK(!strcmp(text, "1.#QNAN0|-1.#IND00|-1.#IND|1.#QO|-1.#J"));
@@ -207,8 +210,8 @@ static void test_letters(void)
 	CHECK(towlower('Q') == 'q' && towlower('q') == 'q' && towlower(0x263a) == 0x263a);
 	CHECK(iswspace(' ') && iswspace('\t') && !iswspace('x'));
 	CHECK(iswalnum('a') && iswalnum('Z') && iswalnum('5') && !iswalnum('-'));
-	/* the accented letters of the game's virtual keyboard are letters; the
-	   signs that lie among them are not */
+	/* iswalnum accepts the keyboard's accented letters and excludes
+	   the multiplication and division signs. towlower folds only ASCII. */
 	CHECK(iswalnum(0xe9) && iswalnum(0xc9) && iswalnum(0xdf) && iswalnum(0xff) && iswalnum(0x153));
 	CHECK(!iswalnum(0xd7) && !iswalnum(0xf7) && !iswalnum(0xbf) && !iswalnum(0xa1));
 	CHECK(towlower(0xc9) == 0xc9 && towlower(0x5b) == 0x5b);

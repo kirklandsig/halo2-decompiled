@@ -1,13 +1,14 @@
-/* port/compat/console_code/input.h: the made-up input of a call, and the call of either side with it. A function gets a block
-   of numbers for each pointer that it takes and for each of the game's variables that it uses, and one for each pointer in
-   these (learn.h). */
+/* Generate the same input for the port and console functions and run either one.
+   Each pointer argument and global variable gets a block of words. Pointers found
+   inside those blocks get blocks of their own (learn.h). */
 
 enum { BLOCKS = 40, NUMBERS = 256 };
 enum { NUMBER, WHOLE, POINTER }; /* what a word of a block is; WHOLE: a small whole number */
 
-/* P a pointer, f a float, b a bool or a byte, s a short, i another whole number; and what comes back: one of them, or v for
-   nothing */
 struct global { unsigned console, port, size; };
+
+/* Argument and result codes are P for pointer, f for float, b for bool or byte,
+   s for short and i for other integers. A void result has code v. */
 struct function
 {
 	char const *name;
@@ -28,17 +29,20 @@ static struct
 	unsigned truths[BLOCKS * NUMBERS]; /* 1 in each byte that is a bool */
 	int blocks;
 } shape;
-static int only_truths; /* every byte of a number is 0 or 1: any of them may be a bool then */
+static int only_truths; /* restrict every byte of NUMBER words to 0 or 1 while trying calling conventions */
 
 struct trial
 {
 	unsigned arguments[ARGUMENTS];
 	unsigned words[BLOCKS * NUMBERS];
 };
-static size_t trial_size(void) { return offsetof(struct trial, words) + sizeof(unsigned) * NUMBERS * (size_t)shape.blocks; }
+static size_t trial_size(void)
+{
+	return offsetof(struct trial, words) + sizeof(unsigned) * NUMBERS * (size_t)shape.blocks;
+}
 
-/* What a call works on. It ends where memory begins that nobody may touch, so that a count that is made up too large leads to
-   a fault, by which it is learnt. */
+/* Each call works on a copy of the input ending at room_end. The memory beyond it
+   is inaccessible, so an oversized count can cause a fault that learn.h can use. */
 static struct trial *left;
 static char *room_end;
 static unsigned *block_at(int number) { return &left->words[number * NUMBERS]; }
@@ -61,7 +65,7 @@ static unsigned next(void)
 	return (unsigned)(state >> 16);
 }
 
-/* numbers of a length near one, or as they are in a level; three in a row are a direction every other time */
+/* Fill the block with floats in [-scale, scale). If directions is set, normalize each complete triple. */
 static void make_numbers(unsigned *block, float scale, int directions)
 {
 	float number[NUMBERS];
@@ -113,7 +117,8 @@ static void make_input(struct function const *f, unsigned number, struct trial *
 
 /* ---- one side's run ---- */
 
-/* the function's variables have the blocks behind its arguments' */
+/* Global blocks follow the pointer arguments' blocks. Copy them into the selected program
+   before the call and back into the trial afterwards. */
 static void copy_globals(struct function const *f, int console, int back)
 {
 	const int first = (int)strlen(f->arguments);
@@ -137,16 +142,17 @@ static unsigned result_of(struct function const *f, struct call const *call, int
 		f->result == 'i' ? call->whole : 0; /* (nothing, or a pointer, which says no more than what it points to) */
 }
 
-/* How a function takes its arguments, and where its result is. where has a place for each argument: 'S' the stack, 'X' and up
-   a vector register, or one of the registers of call.h. */
+/* A calling convention assigns each argument a location in where[].
+   'S' means the stack, 'X' through 'X' + 3 mean xmm0 through xmm3, and the other
+   values are the integer register numbers from call.h. */
 struct way
 {
 	unsigned char where[ARGUMENTS + 1];
 	int from_unit; /* a float comes back on the float unit, and not in xmm0 */
 };
 
-/* the port's function, by its convention: the first two arguments that are no floats in ecx and edx, or a method's record in
-   ecx */
+/* On the port, fastcall puts the first two non-float arguments in ecx and edx.
+   Thiscall puts the object pointer in ecx. All remaining arguments go on the stack. */
 static struct way port_way;
 static void find_port_way(struct function const *f)
 {
@@ -157,8 +163,9 @@ static void find_port_way(struct function const *f)
 	port_way.from_unit = 1;
 }
 
-/* Calls the port's function, or the console's in this way. What it left is in left, its result in *result. 0 when it did not
-   come back. */
+/* Pass NULL for console to call the port, or a proposed calling convention to call the console.
+   On success, left holds the updated input and *result holds the return word.
+   Return 0 on a fault or timeout. */
 static int run(struct function const *f, struct way const *console, struct trial const *input, unsigned *result)
 {
 	struct way const *way = console ? console : &port_way;
@@ -168,7 +175,7 @@ static int run(struct function const *f, struct way const *console, struct trial
 	call.at = console ? (void *)f->console : f->port;
 	call.count = 0;
 	for (i = 0; i < REGISTERS; i++)
-		call.registers[i] = (unsigned)room_end; /* what nobody set may not be used */
+		call.registers[i] = (unsigned)room_end; /* dereferencing an unused register should fault */
 	for (i = 0; f->arguments[i]; i++)
 	{
 		if (way->where[i] == 'S')

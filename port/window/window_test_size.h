@@ -2,10 +2,10 @@
    window: the player's resizing, the scale that fits the display, and full
    screen. */
 
-/* the player's resizing (made through the library's own size call, as the
-   window system's would be) and the window's following of the frames'
-   size; run with the default fit, HALO2_PORT_WINDOW_FIT=whole and
-   HALO2_PORT_WIDESCREEN=1 (test.py), the checks the same */
+/* Use the library's size call to simulate a player resizing the window.
+   The window follows changes in frame size while it has the previous
+   frame's natural size. test.py runs these checks with the default fit,
+   HALO2_PORT_WINDOW_FIT=whole and HALO2_PORT_WIDESCREEN=1 separately. */
 static void mode_resize()
 {
 	struct port_window_status status;
@@ -37,16 +37,15 @@ static void mode_resize()
 	present(640, 400, 4);
 	TEST_CHECK("resize", "a frame of another shape (640 x 400) in the player's window: the window keeps its size, the "
 		"picture is fitted again", window_is(1000, 500) && compare_fitted(640, 400, 640 * 4) == 0);
-	/* a frame of the window's own shape (not the size the window would
-	   have for it, which would make the window follow it) fills it; the
-	   next one leaves bars where that picture was: they must be made
-	   black, not left as they were */
+	/* The 400 x 200 picture extends farther to each side than the
+	   400 x 300 picture. The next frame must clear those pixels to black. */
 	present(400, 200, 13);
 	present(400, 300, 14);
 	TEST_CHECK("resize", "bars where the frame before had its picture are black again",
 		window_is(1000, 500) && compare_fitted(400, 300, 400 * 4) == 0);
-	/* the player's resize just before a frame of another size: the
-	   window's size now decides, not the last frame's */
+	/* Restore the natural size so the window follows frames again.
+	   Then resize it just before the frame size changes. The window
+	   must keep the player's 900 x 600. */
 	natural_size(640, 400, 2, &width, &height);
 	g_set_size(test_window(), (int)width, (int)height);
 	present(640, 400, 4);
@@ -180,7 +179,7 @@ static void mode_fullscreen()
 	push_window(LIBRARY_FOCUS_LOST);
 	push_window(LIBRARY_FOCUS_GAINED);
 	present(320, 200, 10);
-	/* (the game's last read had Enter down, further up) */
+	/* The last gamepad read saw Enter as A. Losing focus must clear it. */
 	TEST_CHECK("fullscreen", "with the focus lost nothing is held", read_pad(g_pad) && nothing_held());
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&
@@ -188,9 +187,10 @@ static void mode_fullscreen()
 	push_key(KEY_ENTER, false);
 }
 
-/* HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale up to 16 whose
-   window fits the first display's usable room less the allowance for the
-   window's frame (16 x 64; window_library.c), 1 when none does */
+/* With HALO2_PORT_WINDOW_SCALE=auto, allow 16 pixels in width and 64
+   in height for the window frame, as window_library.c does. Expect the
+   largest whole scale up to 16 that fits the remaining space, or 1 if
+   none fits or the usable size is unknown. Later frames keep that scale. */
 static void mode_scale_auto(const char *width_text, const char *height_text)
 {
 	struct port_window_status status;

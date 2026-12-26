@@ -385,10 +385,9 @@ static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct
 	return same;
 }
 
-/* a texture's levels into the staging ring from its byte AT on: each level
-   after the one before, here and in the image, its faces one after the other
-   (a volume's slices). REGIONS says what goes where. 0 where a channel of an
-   image of bytes is no whole number over its divisor */
+/* Decode the mip levels into the staging ring starting at byte offset at.
+   Store each level's faces or slices together and fill in its copy region.
+   Return 0 if encoding fails or the decoder runs out of scratch space. */
 static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture, struct port_sampler const *s,
 	DWORD faces, DWORD levels, size_t at, VkBufferImageCopy regions[PORT_SAMPLER_LEVELS])
 {
@@ -529,8 +528,10 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	return texture;
 }
 
-/* the texture a stage reads, its image holding what the memory holds now;
-   NULL when the backend cannot take it */
+/* Get the texture for this stage of draw. Try a target image or a copy
+   on the card first. Otherwise reuse or upload an image from memory.
+   drawing is the colour target's physical address. Return NULL if the
+   backend cannot supply the texture. */
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, uint64_t draw,
 	DWORD drawing)
 {
@@ -559,6 +560,9 @@ static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const 
 	if (texture)
 		return texture;
 	/* the bytes it needs in the staging, and those it spans in the memory */
+
+	/* need counts decoded bytes in the staging ring. span covers the
+	   original bytes in game memory, including gaps between levels. */
 	texel_bytes = port_vk_texture_divisors(s, divisors);
 	need = (size_t)s->width * s->height * port_vk_texel_size(texel_bytes) * faces;
 	span = s->size;

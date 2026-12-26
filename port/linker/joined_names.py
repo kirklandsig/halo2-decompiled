@@ -1,4 +1,5 @@
-"""Globals that lie inside another object's record, joined to it (port/link/inside.py has the rules)."""
+"""Join globals to the records that contain them in the console game, using port/link/inside.py.
+Also list references outside a variable's bounds with port/link/past.py."""
 
 import collections
 import concurrent.futures
@@ -26,12 +27,11 @@ FIELDS_KEPT_FILE = "places.json"             # in inside_fields' folder: its ans
 
 
 def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
-    """Where the records begin that the game's source names without an address but defines names with one as fields of
-    ("#define g_48574c (g_frame_storage.fog_mode.value)"): ({the record's name in the objects: its retail address}, a line for
-    each name defined at another place than its address says, the files that define such names, those of them the compiler
-    could not read). Each file is asked with a small one that includes it, in outdir; a header that does not stand by itself
-    is read through the first source file that names it. reuse: the last answers are taken while what they came from is the
-    same."""
+    """Infer a record's console address from its fields. For example, if g_48574c names a field of
+    g_frame_storage, subtract the field's offset from 0x48574c to find the record's base.
+    Return (base addresses by record symbol, conflicting address reports, files examined, unread files).
+    Compile small units in outdir to find the offsets. Retry a header through the first .cpp file that includes it.
+    With reuse, keep previous results while the inputs match."""
     kept = outdir / FIELDS_KEPT_FILE
     asks = [list(compile_cmd), hashlib.sha256(Path(inside.__file__).read_bytes()).hexdigest(), list(files),
             [made_of(f) for f in files]]
@@ -58,6 +58,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
             p = run(list(compile_cmd) + ["-c", "-o", from_root(obj), from_root(made)])
             if p.returncode == 0:
                 break
+            # field_text first tries &name, then name itself for a pointer, then omits the field.
             more = [n for n in inside.field_errors(p.stderr) if refused.count(n) < 2]
             if not more:
                 here = re.compile(r'^[ \t]*#[ \t]*include[ \t]+"(?:[^"\n]*/)?%s"' % re.escape(Path(f).name), re.M)
@@ -65,7 +66,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
                     if through == f and f.endswith(".h") else None
                 if through is None:
                     return f, None
-                refused = []                    # (refused for what the header lacked)
+                refused = []                    # Retry all fields with the including file's declarations available.
             refused += more
         try:
             got = inside.field_places(inside.Elf(obj.read_bytes()), names)
@@ -86,9 +87,9 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
 
 
 def inside_plan(tables, index, whole, known=True, bases=None):
-    """The names that lie inside another object: (port/link/inside.py's rows, the known list's rows no pair answers any more).
-    whole: every game file is in the link, so a listed pair it lacks is gone from the source; known: whether the known list is
-    asked, or another as read_known gives it; bases: inside_fields' addresses."""
+    """Return inside.plan's rows and the known pairs absent from them.
+    Report absent pairs only when whole is true, meaning the link requested every game file.
+    known selects the usual list (True), no list (False) or a supplied dict. bases comes from inside_fields."""
     objs = {}
 
     def load(key):
@@ -122,7 +123,7 @@ def inside_failing(rows):
 
 
 def write_inside(path, rows, obj_src):
-    """inside.tsv: the joined names first, the constants last."""
+    """Write inside.tsv with failed joins first, followed by joined names, separate names and constants."""
     order = ("cannot be joined", "joined", "apart", "constant")
     with open(path, "w") as f:
         f.write("\t".join(INSIDE_COLUMNS) + "\n")
@@ -169,7 +170,7 @@ def past_places(built, path, jobs):
     """(the lines for the places the objects name outside their variables, those places): port/link/past.py over the link's
     objects as they were compiled, and past.tsv when it finds one."""
     files = dict((str(ROOT / r["object"]), r["file"]) for r in built)
-    # the port's C files are always optimised (their folders' commands)
+    # Treat C objects as optimised. past.outside checks their initial values and skips references in their code.
     places, total, unread = past.outside(files, jobs, [o for o, f in files.items() if f.endswith(".c")])
     if path.exists():
         path.unlink()
@@ -190,8 +191,8 @@ def past_places(built, path, jobs):
 
 
 def inside_join(rows, keys, paths, outdir, spell, load=None):
-    """The joined rows' objects written anew in outdir: paths with the new ones in their places. keys: the objects' names in
-    rows, beside paths."""
+    """Write modified object copies to outdir and return the paths in their original order.
+    Each key identifies the corresponding path in the join plan. spell maps a symbol to its name in the copy."""
     if outdir.exists():
         shutil.rmtree(outdir)
     if not inside.to_join(rows):
@@ -219,8 +220,8 @@ def list_past(link):
 
 
 def join_names(link):
-    """Makes a place in its record of each global whose retail address lies inside another object that the game uses as one
-    record: one file writes the record, another reads a part of it under a name of its own."""
+    """Make a global share storage with the field it names in a larger record.
+    This lets one file write the record and another read the same bytes through the global."""
     path = link.out / "inside.tsv"
     if link.args.no_join:
         path.unlink(missing_ok=True)
@@ -252,8 +253,7 @@ def join_refused(link):
 
 
 def check_joined(link, image):
-    """Each joined name at its place in its record in the program; then the summary's lines, and the last one where a name is
-    not."""
+    """Check each joined symbol's offset in the linked image. Summarise the joins and record any failures."""
     if link.args.no_join:
         return
     link.tell("joined", *inside_lines(link.joined, link.gone))

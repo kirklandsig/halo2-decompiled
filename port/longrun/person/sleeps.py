@@ -36,7 +36,8 @@ class Sleeps:
         yield from self.close_the_window()
 
     def sleep(self, place, stands=False, loading=False):
-        """The PC sleeps at PLACE; the game must be there after it, at its own pace."""
+        """Compare ticks before sleep, on waking and eight seconds later.
+        STANDS expects a paused level. LOADING skips the checks on the game's pace and state after waking."""
         state = self.game.state
         heard = self.game.sounds()[0]
         before = self.game.tick
@@ -73,7 +74,8 @@ class Sleeps:
         return ((self.game.tick or 0) - tick) / (self.now - began)
 
     def card_gone(self, seconds, speakers):
-        """No card for SECONDS, then one with SPEAKERS, as the stand-in card has them (none: the same ones)."""
+        """Remove the card for SECONDS and restore it with the SPEAKERS layout.
+        An empty string keeps the same layout."""
         usual = yield from self.ticks_a_second(4)
         before = self.game.sounds()[0]
         self.run.ask("%d %s\n" % (seconds * 1000, speakers))
@@ -81,8 +83,9 @@ class Sleeps:
         yield from self.wait(8)
         after = self.game.sounds()[0]
         count = speakers.split(":")[0] if ":" in speakers else len(speakers.split(","))
-        words = "CARD gone for %d s, back with %s: %.1f ticks a second meanwhile, %.1f before; %d sounds before, %d after" % (
-            seconds, "%s speakers" % count if speakers else "the same speakers", ticks, usual, before, after)
+        words = \
+          "CARD gone for %d s, back with %s: %.1f ticks a second meanwhile, %.1f before; %d sounds before, %d after" % (
+              seconds, "%s speakers" % count if speakers else "the same speakers", ticks, usual, before, after)
         self.note(words)
         self.run.told.append(words)
         for fault in judge_card(ticks, before, after, self.run.lines()):

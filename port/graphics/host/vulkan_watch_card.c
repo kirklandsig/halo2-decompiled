@@ -1,6 +1,7 @@
-/* port/graphics/host/vulkan_watch_card.c: the cards the stand-in plays (README.md, WATCH_CARDS and WATCH_CARD):
-   their limits, features, formats, kinds of memory and queue families, and the calls that ask for them;
-   the instance and the device. */
+/* port/graphics/host/vulkan_watch_card.c: simulate Vulkan cards for tests.
+   WATCH_CARDS sets the list of devices the backend sees. WATCH_CARD sets
+   a card's limits, features, formats, memory kinds and queue families.
+   This file also handles instance and device creation and destruction. */
 
 #include "vulkan_watch.h"
 
@@ -312,6 +313,8 @@ EXPORT VkResult vkEnumeratePhysicalDevices(VkInstance i, uint32_t *n, VkPhysical
 			l->count = -1;
 		}
 	/* (read anew each time the count is asked for: cards come and go) */
+	/* Refresh the list on the first call or a count request. Keep it
+	   for the following call that fills the array of device handles. */
 	if (l && (l->count < 0 || !d))
 		cards_read(l);
 	pthread_mutex_unlock(&watch_lock);
@@ -695,6 +698,8 @@ EXPORT VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *i, 
 }
 
 /* nothing is left of the open device: another one's objects may have the same names, and all of its room is its own */
+/* Clear the watch's records for a destroyed or abandoned device.
+   The next device may reuse the same handles. */
 static void objects_forget(void)
 {
 	struct object *o;

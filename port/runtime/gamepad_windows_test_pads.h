@@ -1,7 +1,8 @@
-/* port/runtime/gamepad_windows_test_pads.h: the pads of the Windows gamepad
-   test (gamepad_windows_test.cpp) that the system's gamepad library does not
-   present, as records both sides of the test share: the test sets them, and
-   the stand-in library answers the backend's calls by them. */
+/* port/runtime/gamepad_windows_test_pads.h
+
+   The Windows gamepad test and its stand-in library share these records
+   for joysticks and pads read through device reports. The test supplies
+   the input. The library records what the backend asks for and sends. */
 
 /* the system's list of input devices is empty until the test asks for its
    parts, a bit each */
@@ -53,25 +54,29 @@ struct fake_joypad
 	volatile long state_calls;
 };
 
-/* a PlayStation pad of the stand-in's: set by the test, but for the counts */
+/* A PlayStation pad or its adapter. The test supplies the input report
+   and controls which calls succeed. The library records calls, motor
+   speeds and the progress of pending writes. */
 struct fake_report_pad
 {
 	volatile long here;             /* 0: a read of it fails */
-	volatile long kept;             /* another program has it for itself */
+	volatile long kept;             /* another program prevents opening the pad for reading */
 	volatile long silent;           /* it sends nothing */
 	volatile long shorter;          /* so many bytes of a report are not sent */
 	volatile unsigned char report[64];
 	volatile long opened, closed, reads;
-	volatile long wireless;         /* it has no cable: longer reports, a checksum */
-	volatile long own_form;         /* it sends the maker's own form (a wireless one from its first motor report on) */
-	volatile long sound_lookups;    /* the system was asked to read a sound report as buttons */
-	volatile long sound_only;       /* a PlayStation 4 pad's report that has no buttons in it */
+	volatile long wireless;         /* wireless motor reports carry a checksum */
+	volatile long own_form;         /* send long wireless reports, set by the first successful motor write */
+	volatile long sound_lookups;    /* attempts to read a control value from a sound-only report */
+	volatile long sound_only;       /* mark PlayStation 4 reports as sound only */
 	volatile long refuses;          /* it takes no motor report */
 	volatile long out_kept;         /* another program lets nobody write to it */
 	volatile long out_opened, out_closed, writes, wrong;
 	volatile unsigned char strong, weak; /* the motors, as last sent */
-	volatile long busy;             /* set by the test: a report stays on its way, 1 until it is taken back, 2 until this is 0 */
-	unsigned long *volatile on_its_way; /* that one's record of the system's */
+	/* Hold a motor write pending. With 1 the backend can cancel it.
+	   With 2 it stays pending until the test clears busy. */
+	volatile long busy;
+	unsigned long *volatile on_its_way; /* the pending write's status record, or null */
 	volatile long taken_back;
 };
 
@@ -88,22 +93,28 @@ struct fake_switch_pad
 	/* set by the test */
 	volatile long here;
 	volatile long wireless;        /* it has no cable: short reports at first, each for a change */
-	volatile long opening;         /* hold a read open in the system, then refuse it */
+	volatile long opening;         /* 1 requests a pause, 2 means open for reading waits until 0, then fails */
 	volatile long reject;          /* answer this order once without doing it */
-	volatile long mute;            /* it answers nothing */
-	volatile long out_kept;        /* another program lets nobody write to it */
-	volatile long quiet;           /* it is out of reach: nothing comes from it, and nobody has said that it is gone */
-	volatile long sits;            /* 1: it is a left half, 2: a right one, more: something else in the grip; 0: a whole pad */
+	volatile long mute;            /* ignore orders but keep sending input */
+	volatile long out_kept;        /* another program prevents opening the pad for writing */
+	volatile long quiet;           /* block all reports while the pad remains connected */
+	volatile long sits;            /* 0 whole pad, 1 left half, 2 right half, higher values for other grip contents */
 	volatile unsigned char keys[3]; /* the bytes of its full report */
 	volatile unsigned short place[4]; /* the sticks: 12 bits each, right and up positive */
-	volatile unsigned char makers[18], players[22]; /* what it was measured to be */
-	/* kept by the library, but the test may set the first */
-	volatile long full;            /* it sends full reports, by itself */
+	volatile unsigned char makers[18], players[22]; /* factory and player stick calibration data */
+
+	/* The library records these. The test can also start a pad in full mode. */
+	volatile long full;            /* send full reports continuously */
+	/* Counts of cable greetings, speed changes, stay commands and other
+	   orders except lamp commands, then the motor enable flag and the
+	   count of requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
 	volatile long left_step, right_step; /* the motors: 0 to 100 */
-	volatile long lamps, lamp_orders;    /* the lamps that are lit, a bit each, 0 while they blink; and how often they were set */
-	/* its own: the answer that waits, the next count, the short report last sent */
+	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */
+
+	/* The library keeps a pending reply, the next output sequence number
+	   and the last short report it compares against. */
 	volatile long answer;
 	volatile unsigned char answers[64];
 	volatile long turn;

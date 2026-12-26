@@ -1,5 +1,5 @@
-"""Ways over a level's floors, planned from the player's own map file. The file is only read; where its floors are is
-all that is kept of it."""
+"""Plan routes over a level's floors from the player's map file. Read the map without changing it.
+The saved grids record floor heights and solid layers."""
 import os
 import sys
 

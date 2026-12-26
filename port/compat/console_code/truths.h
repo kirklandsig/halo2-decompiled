@@ -1,5 +1,5 @@
-/* port/compat/console_code/truths.h: which bytes of the made-up records are bools. The console reads a bool as it lies there,
-   clang takes it for 0 or 1, and in the game it is; with another number there the two sides differ for no fault. */
+/* Find likely bool fields in generated inputs. Clang assumes a bool holds 0 or 1,
+   while the console reads the stored byte. Other values can cause spurious differences. */
 
 static int apart_with(struct function const *f, struct trial const *input)
 {
@@ -7,8 +7,8 @@ static int apart_with(struct function const *f, struct trial const *input)
 	return compare(f, &best.way, input, &kinds);
 }
 
-/* Whether the two sides agree when this byte of the input is a truth, false or true, and never when it is another number.
-   (With a byte of a float they agree now and then, so there are many others.) */
+/* Treat a byte as a bool only if both sides agree for 0 and 1 and fail to agree
+   for every other value tried. Several samples help rule out bytes of a float. */
 static int is_truth(struct function const *f, struct trial *input, unsigned char *byte)
 {
 	static unsigned char const values[] = {0, 1, 2, 0x36, 0x55, 0x81, 0x99, 0xc4, 0xee, 0xff};
@@ -24,7 +24,7 @@ static int is_truth(struct function const *f, struct trial *input, unsigned char
 	return good;
 }
 
-/* whether the two sides agree when every byte of these words is a truth */
+/* Test whether the results agree after limiting each byte of NUMBER words in [from, to) to 0 or 1. */
 static int agree_on_truths(struct function const *f, struct trial const *input, int from, int to)
 {
 	static struct trial changed;
@@ -36,7 +36,8 @@ static int agree_on_truths(struct function const *f, struct trial const *input, 
 	return apart_with(f, &changed) == SAME;
 }
 
-/* learns the byte that made this input's difference: the word by halves, then which of its four */
+/* Halve the search range until one word remains. Test its four bytes and mark
+   the first likely bool in shape.truths. Return 0 if the search fails. */
 static int learn_truth(struct function const *f, struct trial *input)
 {
 	int from = 0, to = shape.blocks * NUMBERS, byte;

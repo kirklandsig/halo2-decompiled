@@ -14,6 +14,7 @@ static unsigned long const port_vectors[][7] =
 	{ 0x3f1cb2b9, 0x3f25a1a1, 0xbf7c2857, 0x3fa9faa2, 0x3eebff81, 0x3ef973be, 0xbf3de21c },
 };
 
+/* normalize scales the vector in place and returns its original length. Check both results bit for bit. */
 static void port_normal(real (*normalize)(vector3f *), char const *what)
 {
 	int wrong = 0;

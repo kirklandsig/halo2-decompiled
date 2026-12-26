@@ -1,14 +1,11 @@
 #!/usr/bin/env python3
-"""port/compat/replaced_names_test.py: a game function that the port's
-library folder has whole must give way to it in a Linux link, where the
-game's objects come first.
+"""Check that the port's zlib_pack_buffer wins the Linux link even when
+the game's object comes first.
 
-The block writer (zlib_pack_buffer) has a body in the game source that calls two
-functions of the console's compression library; the port has no answer for
-those, and the game stopped at the first block it packed. msvc.h makes the
-game's definition a weak one. The test compiles the game's file as the port
-does, looks at the kind of the definition, and links it ahead of a stand-in
-for the library folder's function: the stand-in must be the one called.
+The game's writer calls two unavailable console compression functions.
+msvc.h marks it weak so the writer in port/library/encode.c takes precedence.
+Check the weak symbol with nm, then link the game's object ahead of a
+stand-in for the port's writer and check which function runs.
 
     python3 port/compat/replaced_names_test.py
 
@@ -22,15 +19,19 @@ import game_tests
 
 WRITER = "?zlib_pack_buffer@@YGJPAEPAJPBEJJP6GPAXPAXJJ@ZP6GX33@Z3@Z"
 STAND_IN = r"""
-/* the library folder's writer, and the two calls only the game's body makes */
+/* The replacement returns 42. The game's writer calls first to initialize
+   the stream and second to compress it. Both stubs return -77. */
 long __attribute__((stdcall)) writer(unsigned char *, long *, unsigned char const *, long, long, void *, void *, void *)
 	__asm__("%s");
-long __attribute__((stdcall)) writer(unsigned char *d, long *n, unsigned char const *s, long z, long l, void *a, void *r,
-	void *o) { return 42; }
+long __attribute__((stdcall)) writer(unsigned char *d, long *n, unsigned char const *s,
+	long z, long l, void *a, void *r, void *o) { return 42; }
 long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z)
 	__asm__("?zlib_deflate_stream_initialize@@YGJPAUs_deflate_stream@@JJJJJPBDJ@Z");
-long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z) { return -77; }
-long __attribute__((stdcall)) second(void *s, long f) __asm__("?zlib_deflate_stream_compress@@YGJPAUs_deflate_stream@@J@Z");
+long __attribute__((stdcall)) first(void *s, long a, long b, long c, long d, long e, char const *v, long z)
+	{ return -77; }
+
+long __attribute__((stdcall)) second(void *s, long f)
+	__asm__("?zlib_deflate_stream_compress@@YGJPAUs_deflate_stream@@J@Z");
 long __attribute__((stdcall)) second(void *s, long f) { return -77; }
 int main(void)
 {

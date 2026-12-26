@@ -1,9 +1,7 @@
-/* port/graphics/graphics_planes.c: a triangle's numbers before any of its
-   pixels: its corners' places in steps of a pixel, and the planes from which a
-   pixel takes its depth, its texture coordinates and their level of detail.
-   Both ways of drawing use them, so that they agree to the last bit: the
-   software drawing's threads (graphics_raster.c), and graphics_vulkan.c on the
-   game's own thread, for each draw the graphics card takes. */
+/* port/graphics/graphics_planes.c: prepare a triangle for drawing.
+   Round its corners to 1/256 of a pixel and calculate the planes for
+   depth, texture coordinates and level of detail. The software and
+   Vulkan paths use the same arithmetic so their results agree bit for bit. */
 
 #define _GNU_SOURCE
 
@@ -16,22 +14,19 @@
 
 /* ---- the two forms ----
 
-   Each kind of number is worked out in one of two forms with the same
-   answer. The plain one takes a number at a time and the library's
-   conversion to whole numbers. The quick one takes the processor's own
-   conversion, and four numbers at once, a coordinate a lane.
+   The plain form uses lrintf for corners and computes one texture
+   coordinate at a time. The quick form uses the processor's conversion
+   when rounding permits and computes four coordinates at once.
 
-   Each lane goes through the plain form's steps with the same operands, so
-   the bits are the same but in one case: where both operands of a step are
-   no number, the result is the first one's, and the compiler may have
-   swapped them. Whatever is no number reaches the planes it is part of. So
-   where the quick form gives one that is no number, the plain form works
-   the triangle again.
+   Each lane follows the same steps. If both operands are NaNs, exchanging
+   them can change which NaN survives. A NaN in the quick form's planes
+   sends the calculation back to the plain form.
 
-   HALO2_PORT_RASTER_SETUP: unset or 1, the quick form; 0, the plain one;
-   check, both, their bits compared and the plain one's kept (the counts on
-   the error output: "graphics: raster setup check: ..." every 2^20
-   triangles, at a difference and at the end). */
+   HALO2_PORT_RASTER_SETUP selects the quick form by default or with 1.
+   Set it to 0 for the plain form. With check, compare the two forms
+   bit for bit and keep the plain result. Report the first 20 differences
+   of each kind, every 2^20 level-of-detail checks and at exit if any
+   corner conversions were checked. */
 static int port_setup_mode_value = -1;   /* -1 not read yet, 0 plain, 1 quick, 2 both compared */
 
 static void port_setup_last_report(void);
@@ -124,7 +119,9 @@ int port_raster_snap(float value, long *out)
 	return port_snap_with(value, out, port_snap_fast());
 }
 
-/* (a place too far out leaves its step as the caller set it) */
+/* Return a bit for each coordinate successfully rounded. Bits 0 to 2
+   cover x and bits 3 to 5 cover y, in corner order. Leave the caller's
+   step unchanged for an out-of-range coordinate or NaN. */
 unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_x[3], long step_y[3])
 {
 	int fast = port_snap_fast();
@@ -141,11 +138,10 @@ unsigned port_raster_snap_corners(float const x[3], float const y[3], long step_
 
 /* ---- the planes ---- */
 
-/* what every plane through a triangle's corners is worked out from: the
-   corners' places, each less a half (a pixel's centre lies at the half),
-   taken from each other, and one over twice the triangle's area (0 for one
-   with none). In single precision and in this order everywhere, so that
-   both ways of drawing come to the same bits */
+/* Every plane uses the same two edge vectors and the reciprocal of
+   twice the signed area (zero for a degenerate triangle). Callers subtract
+   half a pixel from x and y so pixel centres have integer coordinates.
+   Keep the same order of operations in single precision on both paths. */
 struct port_plane_sides
 {
 	float dx01, dy01, dx20, dy20;   /* corner 0 less corner 1, corner 2 less corner 0 */
@@ -165,9 +161,10 @@ static inline __attribute__((always_inline)) struct port_plane_sides port_plane_
 	return s;
 }
 
-/* a number's change across one pixel, in x and in y, from its values taken
-   from each other as the corners' places are */
-static inline __attribute__((always_inline)) float port_plane_across(struct port_plane_sides const *s, float d01, float d20)
+/* The next two functions give the change per pixel in x and y respectively.
+   d01 is the value at corner 0 minus corner 1, d20 at corner 2 minus corner 0. */
+static inline __attribute__((always_inline)) float port_plane_across(struct port_plane_sides const *s,
+	float d01, float d20)
 {
 	return (d01 * s->dy20 - s->dy01 * d20) * s->inverse;
 }
@@ -177,9 +174,10 @@ static inline __attribute__((always_inline)) float port_plane_down(struct port_p
 	return (d20 * s->dx01 - s->dx20 * d01) * s->inverse;
 }
 
-/* the texture coordinates' planes in the plain form (out of line, as the
-   quick form seldom needs it) */
-static __attribute__((noinline)) void port_texture_planes_one(struct port_triangle const *triangle, float dtdx[4][4], float dtdy[4][4])
+/* Compute the change per pixel in x and y for each texture coordinate.
+   Both arrays are indexed by stage, then coordinate. */
+static __attribute__((noinline)) void port_texture_planes_one(struct port_triangle const *triangle,
+	float dtdx[4][4], float dtdy[4][4])
 {
 	struct port_plane_sides s;
 	float x[3], y[3];
@@ -264,8 +262,8 @@ void port_triangle_texture_planes(struct port_triangle const *triangle, float dt
 		port_texture_planes_one(triangle, dtdx, dtdy);
 }
 
-/* the five numbers of the plane through the depths D at the corners' places
-   X, Y (graphics_raster.h) */
+/* Store the value at corner 0, its changes per pixel in x and y, then
+   corner 0's x and y. The two callers supply 1/w and window z respectively. */
 static inline __attribute__((always_inline)) void port_depth_plane(float const x[3], float const y[3], float const d[3],
 	float plane[5])
 {
@@ -307,20 +305,18 @@ void port_triangle_z_plane(struct port_triangle const *triangle, struct port_pix
 		plane[0] += pixel->depth_offset_units + pixel->depth_offset_slope * fmaxf(fabsf(plane[1]), fabsf(plane[2]));
 }
 
-/* the planes a stage's level of detail at each pixel is worked out from
-   (struct port_lod_planes, graphics_pixel.h): each coordinate over w, and
-   one over w. A triangle has them when it is weighed through 1/w with a
-   stage on, and any triangle where a stage reads a cube map or through a
-   dot product, or takes several reads (SPREADS, a bit a stage). Where the
-   corners' w are not all above 0, one over w is taken as 1, and the planes
-   are the coordinates' own; but with the depth on w they are over w all the
-   same, as the depth has that plane too. The answer is 0 for a triangle
-   with none.
+/* Build the planes for per-pixel level of detail. Return 0 if none are
+   needed, otherwise 1. This is the plain form.
 
-   This is the plain form (out of line, as the quick form seldom needs
-   it). */
-static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle const *triangle, struct port_pixel_state const *state,
-	struct port_lod_planes *planes, unsigned spreads)
+   stages marks active stages with perspective interpolation, excluding
+   cube and dot-product lookups. needs marks the coordinates those lookups
+   require. Stages with several reads (spreads) belong to both masks.
+
+   q holds the plane of 1/w and p the planes of each coordinate divided
+   by w. Use 1 in place of 1/w if any corner has w <= 0 or NaN, except
+   when depth itself uses w. */
+static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle const *triangle,
+	struct port_pixel_state const *state, struct port_lod_planes *planes, unsigned spreads)
 {
 	struct port_plane_sides s;
 	float x[3], y[3], d[3];
@@ -371,14 +367,12 @@ static __attribute__((noinline)) int port_lod_planes_one(struct port_triangle co
 	return 1;
 }
 
-/* the same in the quick form, a stage at a time, its four coordinates a
-   lane each, and the three corners' one over w in one division. The answer
-   is -1 besides, where a number is none: the plain form's then.
+/* The quick form computes all three reciprocals in one division and
+   all four coordinates of a stage together. It writes only the stages
+   in stages | needs. Readers use the same masks.
 
-   Only the stages that the planes' STAGES or NEEDS name are made. Another
-   stage's place is left as it was, as nobody reads it: whoever takes the
-   planes goes by the two masks (port_pixel_lods_at, the plan's forms, the
-   drawing backend's record of a triangle). */
+   Return 1 for planes, 0 if none are needed, or -1 for a NaN that
+   requires the plain form. */
 static inline __attribute__((always_inline)) int port_lod_planes_four(struct port_triangle const *triangle,
 	struct port_pixel_state const *state, struct port_lod_planes *planes, unsigned spreads)
 {
@@ -441,8 +435,9 @@ static inline __attribute__((always_inline)) int port_lod_planes_four(struct por
 				da20 = p2 - p0;
 				across = (da01 * vdy20 - vdy01 * da20) * vinverse;
 				down = (da20 * vdx01 - vdx20 * da01) * vinverse;
-				/* the three planes' numbers coordinate by coordinate: at
-				   the first corner, across, down */
+				/* Pack four coordinate planes into three vectors.
+				   Each coordinate takes three consecutive floats in
+				   planes->p[stage]: value at corner 0, across, down. */
 				low = __builtin_shufflevector(p0, across, 0, 4, 1, 5);
 				high = __builtin_shufflevector(p0, across, 2, 6, 3, 7);
 				middle = __builtin_shufflevector(low, down, 3, 5, 3, 5);

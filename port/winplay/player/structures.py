@@ -1,8 +1,7 @@
-"""port/winplay/player/structures.py: the level's changes of structure, the part of it that is loaded.
+"""port/winplay/player/structures.py: find trigger volumes that change which part of a level is loaded.
 
-Some scripts wait until the index of the current structure is another. The game changes it by itself once the player stands
-in one of certain trigger volumes: the scenario holds a table of them, and each row says which structure it is for and which
-it leads to. So for such a wait the player goes for a row's volume as for any other."""
+Some scripts wait for a particular structure index. Each row of the scenario's table gives a trigger volume,
+the current structure and the structure the game loads when the player enters that volume."""
 
 from winplay.memory import watch_specs
 from winplay.player.common import LEVEL_GO_ON, LEVEL_SLEEP_UNTIL, TEAMS_AT_PEACE, TEAMS_AT_PEACE_AT, VOLUME_NONE
@@ -20,7 +19,7 @@ CHANGES_KEPT, ROWS_TOLD = 40, 24                # the changes the report keeps, 
 
 
 def structure_specs():
-    """What the level answer has watched for this; and the teams at peace with the player's, which the fight reads."""
+    """Watch the current structure index, the table's row count and the player's team alliances."""
     return [STRUCTURE_NOW, STRUCTURE_COUNT, TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2)]
 
 
@@ -31,15 +30,16 @@ class Structures:
         self.change = None              # the change gone for now: {"row", "volume", "from", "to", ...}
         self.changes = []               # each one gone for, for the report
         self.tables = []                # the level's table as read: [{run second, now, rows}]
-        self.structures_left = {}       # the structures the player's own changes left: the game time of each
+        self.structures_left = {}       # structure left -> last game time seen there before the change, or 0
         self.backs_noted = set()        # the rows back to one of those, told once
 
     def globals_read(self, tests):
-        """Whether the level's script globals read as TESTS [(number, "is" or "not", value)] ask, and what they read. The
-        level's flags are one byte, so each one's low byte counts."""
+        """Return (all tests pass, values read) for TESTS of the form (global number, "is" or "not", value).
+        Use each flag's low byte. An unreadable flag gives None and fails its test."""
         values = [self.watch_value(script_global_spec(number)) for number, _, _ in tests]
         values = [v & 0xff if isinstance(v, int) else None for v in values]
-        return all(v is not None and (v == wanted) == (how == "is") for v, (_, how, wanted) in zip(values, tests)), values
+        return all(v is not None and (v == wanted) == (how == "is")
+                   for v, (_, how, wanted) in zip(values, tests)), values
 
     def program(self):
         """What reads the going program's memory, or None while it cannot be read."""
@@ -70,7 +70,7 @@ class Structures:
         return rows
 
     def note_table(self, now_at, table, scripts, second):
-        """The table as it stands, a row of the report when it is another than before."""
+        """Report the table on the first read or when the structure index or row count changes."""
         if self.tables and self.tables[-1]["now"] == now_at and self.tables[-1]["rows"] == len(table):
             return
         if len(self.tables) < CHANGES_KEPT:
@@ -81,18 +81,19 @@ class Structures:
                                                                 for r in table[:ROWS_TOLD]) or "-"), None)
 
     def leads_back(self, row):
-        """Whether a row leads back to a structure the player's own change left, and that way is not open yet. A run from a
-        kept save has seen no change: there every row counts so, unless the unit stands by the way to its volume."""
+        """Whether to postpone a return to a structure the player has left.
+        After loading a save, also treat a row as a return if its volume has a known way far from the unit."""
         left = row["to"] in self.structures_left or self.resumed and self.unit_at is not None and self.ways and \
             not self.ways_off and row["volume"] in self.ways["ways"] and \
             self.way_near(row["volume"], None, self.unit_at) is None
         return left and not self.back_open(row["to"])
 
     def structure_waits(self, threads, second):
-        """The changes to go for while a thread waits on the structure's index: [(script, volume, row, first)], those that
-        lead toward the index it wants before the others. FIRST: a stand has ended for that script, so its change comes
-        before the other scripts' waits."""
-        waiting = [(script not in self.go_on, script, structure_wanted(expr)) for _, script, _, expr, _, chain in threads
+        """Choose one waiting script and return its possible changes as [(script, volume, row, first)].
+        Prefer scripts whose stand ended for a structure change. FIRST gives their changes priority over ordinary
+        volume waits. List rows that bring the index closer to the requested value first."""
+        waiting = [(script not in self.go_on, script, structure_wanted(expr))
+                   for _, script, _, expr, _, chain in threads
                    if LEVEL_SLEEP_UNTIL in chain and expr_calls(expr) & set(LEVEL_GO_ON)]
         now_at = self.structure_now() if waiting else None
         if now_at is None:
@@ -132,7 +133,8 @@ class Structures:
             self.changes.append(self.change)
 
     def change_over(self, second, r, fresh):
-        """Whether the change gone for is done, for the index reads another now, or is given up."""
+        """Return True when the index changes or the unit spends STRUCTURE_INSIDE seconds inside without a change.
+        Check the index only on a fresh read of the scripts."""
         change = self.change
         now_at = self.structure_now() if fresh else change["from"]
         if now_at is not None and now_at != change["from"]:
@@ -158,8 +160,8 @@ class Structures:
         return True
 
     def back_open(self, to):
-        """Whether the structure TO, which the player's own change left, may be gone back to: some script was first seen at a
-        volume's wait since that change, and every one seen at one since has ended or waits for the structure itself."""
+        """Allow a return to TO once a new script has waited for a volume after the change.
+        Every script seen waiting for a volume after the change must also have finished or be waiting for a structure."""
         since = self.structures_left.get(to, -1)
         return any(at > since for at in self.volume_scripts.values()) and all(
             self.waiting_now.get(s, "finished") in ("structure", "finished")

@@ -226,9 +226,9 @@ static VkBuffer buffer_of(VkDeviceSize size, VkFlags uses)
 	return buffer;
 }
 
-/* a buffer in a piece of memory of its own that the processor sees; one that
-   copies go into in memory the processor reads through its cache, where the
-   card has such a kind (a read of the other is slow, which the stand-in says) */
+/* Allocate and bind the buffer's own memory. For a copy destination,
+   prefer cached memory if it meets the other requirements. The stand-in
+   reports slow reads from uncached memory when cached memory is available. */
 static VkBuffer whole_buffer(VkFlags uses, VkFlags with, VkFlags without, VkDeviceMemory *memory)
 {
 	VkBuffer const buffer = buffer_of(BYTES, uses);
@@ -349,7 +349,8 @@ static void layout_first(VkImage image, VkFlags parts)
 		ACCESS_TRANSFER_WRITE, 1);
 }
 
-/* from the layout copies go into to the one they come out of */
+/* Prepare the image for copying out. Passing UNDEFINED as the old
+   layout discards its contents, as rule_content requires. */
 static void layout_out(VkImage image, VkFlags parts, uint32_t from)
 {
 	layout_parts(image, parts, from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, STAGE_TRANSFER, ACCESS_TRANSFER_WRITE,
@@ -687,7 +688,8 @@ static void ahead_of_frame(VkBuffer buffer, VkImage image, int frame_first, int 
 	commands = frame;
 	if (vkEndCommandBuffer(frame) != VK_SUCCESS || vkEndCommandBuffer(ahead) != VK_SUCCESS)
 		stop("the commands were not ended");
-	/* (what breaks a rule is not given to the driver) */
+	/* With frame_first the stand-in detects the fault while recording.
+	   The swapped case needs a submission for it to check the order. */
 	if (frame_first)
 		return;
 	given[swapped] = ahead;
@@ -894,7 +896,8 @@ static void rule_map_twice(int variant)
 	printf("result %d\n", (int)vkMapMemory(device, memory, 0, BYTES, 0, &at));
 }
 
-/* below: its size is 16 bytes less than nothing */
+/* Both mappings start 64 bytes in. With below set, the unsigned size
+   wraps to 2^64 - 16, so adding the offset would wrap again. */
 static void rule_map_past(int below)
 {
 	VkDeviceMemory memory = 0;
@@ -950,7 +953,8 @@ static void rule_put_askew(int variant)
 	vkBindBufferMemory(device, buffer, memory, 1);
 }
 
-/* below: its place is before the memory's start */
+/* The allocation fits the buffer exactly. With below set, subtracting
+   four alignment units from zero gives a huge unsigned offset. */
 static void rule_put_short(int below)
 {
 	VkDeviceMemory memory = 0;
@@ -1156,7 +1160,8 @@ static void rule_image_copy_past(int variant)
 	vkCmdCopyImage(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, into, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
 }
 
-/* a copy between buffers whose size is 16 bytes below nothing */
+/* The unsigned copy size is 2^64 - 16. Adding either offset to it
+   wraps to 48, which looks like an end inside the buffer. */
 static void rule_buffer_copy_below(int variant)
 {
 	VkDeviceMemory memory = 0, other = 0;
@@ -1400,7 +1405,8 @@ static void pass_back(void)
 	vkFreeMemory(device, drawn.memory, NULL);
 }
 
-/* a pass whose area is 4 pixels less than nothing across; a clear in a pass that is */
+/* Give the pass, or just its clear rectangle, an unsigned width of
+   2^32 - 4. Adding the starting column of 8 in 32 bits wraps to 4. */
 static void rule_area_below(int clear)
 {
 	pass_begun(clear ? SIDE - 8 : (uint32_t)-4);

@@ -81,9 +81,9 @@ def fresh_folder(folder):
 
 
 def run_program(link):
-    """Runs the program (--run) and writes run.log and run.txt. From its start until run.txt is there Ctrl+C is noted, never
-    raised: during the run it ends it, and at any other moment it changes nothing in the report. link.py then exits with
-    INTERRUPT_STATUS all the same."""
+    """Run the Linux program or follow an early start, then write run.log and run.txt.
+    Ctrl+C during the run stops it. An interrupt as the program exits gets a separate note in the report.
+    An interrupt while writing the report still makes link.py exit with INTERRUPT_STATUS."""
     args, early = link.args, link.early
     if args.run is None or not link.program_file.exists():
         return
@@ -99,7 +99,8 @@ def run_program(link):
     fields, unread = progress_fields(link.program_file, link.out)
     sources = sources_of_names(link)
     notes = early.notes if early is not None else InterruptNotes()
-    run = Run(link.program_file, folder, args.run, env=run_settings(args, drives[0], script, picture), trace=trace_file(link),
+    run = Run(link.program_file, folder, args.run,
+              env=run_settings(args, drives[0], script, picture), trace=trace_file(link),
               fields=fields, sampler=sampler_of(link, sources, picture),
               stack_limit=args.stack_limit * 1024 if args.stack_limit else None, table=thread_table(link.program_file),
               notes=notes, early=early)
@@ -117,10 +118,11 @@ def run_program(link):
         report.notes.append("the run's stack limit %d KB (--stack-limit)" % args.stack_limit)
     if "interrupted" in run.ended:
         link.interrupted.append("the run (%s)" % report.stopped_by)
-    cut = report.write_log()
+
+    log_note = report.write_log()
     report.name_addresses(sources)
     report.say_end()
-    report.notes += [cut] if cut else []
+    report.notes += [log_note] if log_note else []
     report.say_files()
     report.say_progress(unread)
     report.say_gamepad(script_name)

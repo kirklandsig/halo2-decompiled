@@ -1,21 +1,22 @@
 #!/usr/bin/env python3
 """port/winplay/run.py: play the whole game's Windows image under Wine.
 
-Builds the Windows image with port/link.py, or takes one that is there, and runs it under Wine with a scripted gamepad, no
-window and no sound. What the run reached goes to build/winplay/NAME/report.txt: the frames and seconds, the gamepad's steps,
-the files the game opened, and where it stopped. The harness can also play: it reads the going game's memory from outside and
-steers the gamepad by it, through the first level and the later ones.
+Build or reuse a Windows image and run it under Wine without a window or sound. The gamepad can follow a script
+or respond to values the harness reads from the running game's memory.
+
+By default, build/winplay/NAME/report.txt records the frames, elapsed time, gamepad steps, files opened and
+where the run stopped. port/link.py builds the image.
 
     python3 port/winplay/run.py --script campaign --seconds 420 --every 10 --name first
     python3 port/winplay/run.py --library both --script campaign --seconds 420 --every 10
     python3 port/winplay/run.py --no-data --seconds 20        # start-up and the frame loop only
     python3 port/winplay/run.py --script campaign --dry-run   # the commands and settings, no run
-    python3 port/winplay/run.py --compare first other         # two runs' kept frames side by side
-    python3 port/winplay/run.py --clean                       # delete every kept frame and scratch folder
+    python3 port/winplay/run.py --compare first other         # compare frame numbers and pictures in two reports
+    python3 port/winplay/run.py --clean                       # delete kept frames, scratch folders and kept saves
     python3 port/winplay/run.py --delete-prefix               # delete the harness's Wine prefix
 
-README.md says how it works and has every option. Everything a run writes goes under build/, which git ignores, and a report
-names no map file: each is map A, map B and so on. Python 3, standard library only, run from anywhere."""
+Use --out to choose the output directory. Reports identify maps by letter rather than file name.
+Run from any directory with Python 3 and its standard library."""
 
 import os
 import sys
@@ -43,7 +44,7 @@ def forget_prefix(prefix):
 
 
 def compare(runs, out):
-    """Two runs' kept frames side by side; a run is a name or its report.json."""
+    """Print a comparison of two runs. Each argument can name a run under OUT, a run directory or a report.json."""
     names = [os.path.basename(os.path.dirname(os.path.abspath(n))) if os.path.isfile(n) else n for n in runs]
     if names[0] == names[1]:
         names = ["%s (first)" % names[0], "%s (second)" % names[1]]

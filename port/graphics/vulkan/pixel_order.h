@@ -56,14 +56,14 @@ static int port_vk_order_ready(struct port_vulkan_image const *image)
 }
 
 /* the words at the buffer's start put in the other order, right behind them.
-   back: from the memory's order into rows */
-static void port_vk_order_run(struct port_vulkan_image const *image, int back)
+   to_rows: from the memory's order into rows */
+static void port_vk_order_run(struct port_vulkan_image const *image, int to_rows)
 {
 	uint32_t const pixels = image->width * image->height;
 	uint32_t const wide = (uint32_t)__builtin_ctz(image->width), high = (uint32_t)__builtin_ctz(image->height);
 	/* (where the result starts, where the input does, the sides and the way:
 	   port_shader_pixel_order) */
-	uint32_t const numbers[3] = { pixels, 0, wide | (wide < high ? wide : high) << 8 | (back ? 0x10000u : 0) };
+	uint32_t const numbers[3] = { pixels, 0, wide | (wide < high ? wide : high) << 8 | (to_rows ? 0x10000u : 0) };
 	port_vk_words_run(port_vk_order_pipeline, numbers, pixels / PORT_SHADER_WORDS_GROUP);
 }
 
@@ -102,8 +102,8 @@ static int port_vk_swizzled_fill(struct port_vulkan_image *image)
 	port_time_count(PORT_COUNT_COPIES);
 	vkCmdCopyBuffer(port_vk_commands, port_vk_carry, port_vk_words_buffer, 1, &copy);
 	port_vk_order_run(image, 1);
-	port_vk_memory_barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-		VK_ACCESS_TRANSFER_READ_BIT);
+	port_vk_memory_barrier(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+		VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_READ_BIT);
 	port_vk_layout(image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 	port_vk_copy_region(image, &region);
 	region.bufferOffset = bytes;

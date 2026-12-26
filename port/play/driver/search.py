@@ -1,16 +1,15 @@
-"""The last means to reach a volume: a search over a grid of cells, in which a step that does not arrive
-shuts the edge it went over.
+"""Find a route across a grid when the known route and a straight walk fail.
 
-It is kept in s["search"]: "anchor", the place the grid is laid round; by (cell, floor) "visited", the cells stood in,
-"fails", how often a step to one failed, and "tries", steps that ended short; "shut", by floor the edges found shut; and
-"avoid", cells never planned through."""
+In s["search"], "anchor" is the grid origin. "visited" and "fails" record visits and penalties by (cell, floor).
+"tries" counts short steps by (start, destination, floor). "shut" holds blocked edges on each floor.
+"avoid" excludes cells unless they are goals."""
 import heapq
 import math
 
 from driver.geometry import SPEED, centre, flat, local
 
 REACH = 40                  # cells the grid goes each way from its first
-SHUT_AFTER = 3              # failed steps to a cell after which it counts as solid
+SHUT_AFTER = 3              # penalty at which an unvisited cell counts as solid when planning to a goal
 
 
 class Search:
@@ -28,11 +27,12 @@ class Search:
 
     @staticmethod
     def floor_of(search, p):
+        """Round the height relative to the grid origin to the nearest whole unit."""
         return int(math.floor(p[2] - search["anchor"][2] + 0.5))
 
     def new_search(self, pos):
-        """A search from pos. The avoid option's places are kept out of, and the volumes that kill with 0.4
-        round them, on this floor."""
+        """Build a grid centred on pos. Mark the avoid circles and any lethal volumes at the starting
+        height, allowing a margin of 0.4 around each volume."""
         search = {"anchor": pos, "shut": {}, "fails": {}, "visited": {}, "notgoal": set(), "forgot": 0, "steps": 0,
                   "failed": 0, "tries": {}, "avoid": set()}
         if "origin" in self.s:
@@ -49,7 +49,7 @@ class Search:
         return search
 
     def cells_round(self, search, b):
-        """The cells of a square round a box that has all of it."""
+        """Yield the cells in a square large enough to cover the box's footprint."""
         (cx, cy), r = self.cell_of(search, centre(b)), int((b[4][0] + b[4][1]) / self.o["cell"]) + 2
         return ((ix, iy) for ix in range(cx - r, cx + r + 1) for iy in range(cy - r, cy + r + 1))
 
@@ -69,9 +69,9 @@ class Search:
         return (cell, floor) not in search["visited"] and search["fails"].get((cell, floor), 0) >= SHUT_AFTER
 
     def plan(self, search, floor, start, goals, explore_to=None):
-        """The first step of the cheapest way over the cells not found shut on this floor, nor avoided: toward
-        the nearest goal cell, or (with explore_to) toward the cell not stood in yet that is cheapest to reach
-        and nearest that point."""
+        """Return the first cell on the cheapest route to a goal, or None if no route exists.
+        With explore_to, stop each route at its first unvisited cell. Rank those cells by distance
+        to explore_to, route cost and previous failures."""
         shut, reach = search["shut"].setdefault(floor, set()), REACH
         cost, before, heap, best = {start: 0.0}, {}, [(0.0, start)], None
         while heap:
@@ -111,8 +111,8 @@ class Search:
     # ---- a sample of it
 
     def search_step(self, goal, b, pos, fw, tick, seconds):
-        """The next step: by the plan to a cell inside the volume, else toward the cell nearest it that the
-        unit has not stood in."""
+        """Retry a blocked step with a jump if scheduled. Otherwise head for the volume's footprint,
+        exploring unvisited cells if no route to it is known."""
         s = self.s
         search = s["search"] if "search" in s else self.begin_search(goal, b, pos, tick, seconds)
         floor, here = self.floor_of(search, pos), self.cell_of(search, pos)
@@ -149,8 +149,9 @@ class Search:
         return search
 
     def over_goal(self, search, goal, b, goals, here, floor, pos, fw, tick):
-        """In a cell of the volume's footprint and not inside it: a nudge at the middle, once; but where the volume is
-        above or below this floor, its cells here are no place to get to. True when the nudge is made."""
+        """The unit is over the footprint but outside the volume. At the wrong height, rule out all its
+        goal cells on this floor. Otherwise try one nudge toward the centre before ruling out this cell.
+        Return True for the nudge."""
         s, height = self.s, local(pos, b)[2]
         if not 0.0 <= height <= b[4][2]:
             search["notgoal"].update((g, floor) for g in goals)
@@ -178,9 +179,9 @@ class Search:
             self.log("%.1f s t%d: no way to volume %s; standing at %s" % (seconds, tick, goal, self.where(pos)))
 
     def settle_step(self, pend, pos, tick, moved, want):
-        """Judges a step of the search that has ended. One that fell short is made again, three times; one that
-        something stopped once more with a jump (past the goal that the jump option names), over a rail, a crate or a
-        ledge; then its edge is shut."""
+        """Compare the distance moved with the intended distance (want). Allow up to three short steps
+        that make progress within the starting cell. A blocked step there can get one jump retry from
+        the configured jump goal onward. Otherwise a failed step closes the edge in both directions."""
         search, floor, start, to = self.s["search"], pend["floor"], pend["cell"], pend["to"]
         now, now_floor, key = self.cell_of(search, pos), self.floor_of(search, pos), (start, to, floor)
         search["steps"] += 1

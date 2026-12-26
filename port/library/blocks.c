@@ -1,8 +1,8 @@
-/* Unpacks deflate blocks (RFC 1951) into the game's stream. The game calls
-   zlib_block_decoder_run again and again, each time with as much input and
-   room for output as it has. Its record keeps the bits read ahead and the
-   last 32 KB written (the window). The space it sets aside for the original's
-   tables holds struct reader: the step to go on with, and the Huffman trees. */
+/* Unpacks deflate blocks (RFC 1951) into the game's stream.
+   zlib_block_decoder_run resumes when the game supplies more input or output
+   space. Between calls, the block state keeps unread bits and a window of
+   up to 32 KB of output. The game's table space holds struct reader, which
+   records the next step and the Huffman trees. */
 #include "format.h"
 #include <string.h>
 
@@ -48,9 +48,9 @@ typedef char check_stream_size[sizeof(struct s_inflate_stream) == 0x38 ? 1 : -1]
    This one has none: everything lies in the tables' space. */
 enum { block_fresh = 0, block_started = 1 };
 
-/* A Huffman code, told by its widths alone: the codes of one width are numbers
-   in a row, in the order of their symbols. count: how many codes each width
-   has; symbol: all symbols by width; depth: the largest width. */
+/* Codes of equal width have consecutive values in symbol order.
+   count gives the number of codes of each width. symbol lists their symbols
+   from shortest code to longest. depth is the longest code's width. */
 struct tree {
 	unsigned short count[16];
 	unsigned short symbol[288];
@@ -97,8 +97,8 @@ static unsigned take_bits(struct s_block_state *block, unsigned width)
 	return value;
 }
 
-/* Whether the widths make a code in which every row of bits has a meaning.
-   allow_single: an alphabet of one symbol or none will do as well. */
+/* Builds the tree and returns 1 if the codes fill it exactly.
+   With allow_single, an empty tree or a single one-bit code also passes. */
 static int make_tree(struct tree *tree, const byte *width, unsigned count, int allow_single)
 {
 	unsigned next[16] = {0};
@@ -112,6 +112,7 @@ static int make_tree(struct tree *tree, const byte *width, unsigned count, int a
 				tree->depth = width[i];
 		}
 	for (unsigned bits = 1; bits <= tree->depth; ++bits) {
+		/* Each unused prefix has two possible extensions by one bit. */
 		unused = 2 * unused - tree->count[bits];
 		if (unused < 0)
 			return 0;
@@ -125,8 +126,9 @@ static int make_tree(struct tree *tree, const byte *width, unsigned count, int a
 
 enum { need_input = -1, invalid_code = -2 };
 
-/* A code that the input cuts off stays in the bit buffer, and the next call
-   reads it again from its first bit. */
+/* Returns a symbol, need_input for an incomplete code, or invalid_code.
+   Only a complete, valid code consumes bits. At each width, first is the
+   smallest code and index is its position in the symbol table. */
 static int read_symbol(struct s_block_state *block, struct s_inflate_stream *stream, const struct tree *tree)
 {
 	unsigned code = 0, first = 0, index = 0;
@@ -171,7 +173,8 @@ static void emit(struct s_block_state *block, struct s_inflate_stream *stream,
 		++reader->history;
 }
 
-/* The last block ends inside a byte, whose other bits mean nothing. */
+/* Discard any padding bits after the last block. Between blocks, keep
+   the remaining bits for the next header. */
 static void end_block(struct reader *reader, struct s_block_state *block)
 {
 	reader->step = block->last ? done : header;
@@ -236,10 +239,10 @@ static int read_stored(struct reader *reader, struct s_block_state *block, struc
 	return 1;
 }
 
-/* A block with codes of its own begins with the widths of its two alphabets.
-   They are packed with a third, smaller alphabet, whose widths come first, in
-   the order below. Its symbols 0 to 15 are a width. 16 repeats the one before,
-   17 and 18 stand for a run of zeros. */
+/* A dynamic block gives three counts, then the widths of the code used to
+   describe the literal and distance trees. Read those widths in order[] order.
+   Symbols 0 to 15 give a width directly. Symbol 16 repeats the previous
+   width, and 17 and 18 give runs of zeros. */
 static int read_trees(struct reader *reader, struct s_block_state *block, struct s_inflate_stream *stream)
 {
 	static const byte order[] = {16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15};
@@ -357,10 +360,10 @@ static int read_codes(struct reader *reader, struct s_block_state *block, struct
 			while (reader->length) {
 				if (!stream->output_size)
 					return 0;
-				unsigned behind = block->write - block->window;
+				unsigned write_offset = block->write - block->window;
 				const byte *source = block->write;
-				if (reader->distance > behind)
-					source = block->window_end - (reader->distance - behind);
+				if (reader->distance > write_offset)
+					source = block->window_end - (reader->distance - write_offset);
 				else
 					source -= reader->distance;
 				emit(block, stream, reader, *source);
@@ -430,7 +433,9 @@ static int read_blocks(struct reader *reader, struct s_block_state *block, struc
 	}
 }
 
-/* The game's call. RESULT is what it gets back when nothing could be done. */
+/* Decode until the last block, an error, or a pause for input or output space.
+   On a pause, return 0 if any bytes were read or written, otherwise result.
+   The caller supplies result to account for work it did before this call. */
 long __stdcall zlib_block_decoder_run(struct s_block_state *, struct s_inflate_stream *, long)
 	__asm__("?zlib_block_decoder_run@@Y" PORT_CC("G") "JPAUs_block_state@@PAUs_inflate_stream@@J@Z");
 long __stdcall zlib_block_decoder_run(struct s_block_state *block, struct s_inflate_stream *stream, long result)
@@ -448,7 +453,8 @@ long __stdcall zlib_block_decoder_run(struct s_block_state *block, struct s_infl
 	dword room = stream->output_size, available = stream->input_left;
 	int status = read_blocks(reader, block, stream);
 	if (room != stream->output_size && block->checksum_function)
-		stream->checksum = block->checksum = block->checksum_function(block->checksum, start, room - stream->output_size);
+		stream->checksum = block->checksum =
+			block->checksum_function(block->checksum, start, room - stream->output_size);
 	if (status == invalid_block) {
 		stream->message = "invalid compressed block";
 		reader->step = bad;

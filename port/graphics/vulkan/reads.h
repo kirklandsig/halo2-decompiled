@@ -1,6 +1,8 @@
 /* port/graphics/vulkan/reads.h: a target's image read back, compared with the memory, or dropped with it. Each call takes
    the backend's lock. graphics_vulkan.h says what the callers rely on. */
 
+/* Upload any changes from memory and wait for the device before a read.
+   Return 0 if the target has no active image or either step fails. */
 int port_vulkan_sync(struct port_target const *target)
 {
 	struct port_vulkan_image *image;
@@ -13,6 +15,9 @@ int port_vulkan_sync(struct port_target const *target)
 	return synced;
 }
 
+/* Copy the image as it stands into pixels, width * 4 bytes per row.
+   Call port_vulkan_sync first to include changes from memory.
+   Return 1 on success. */
 int port_vulkan_read(struct port_target const *target, unsigned char *pixels)
 {
 	struct port_vulkan_image *image;
@@ -70,6 +75,8 @@ void port_vulkan_check_swizzled(void)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* The resource is about to be freed. Drop every active or parked image
+   covering physical and discard the carried bytes for each image. */
 void port_vulkan_forget(DWORD physical)
 {
 	struct port_vulkan_image *image;

@@ -158,7 +158,8 @@ static VkPipeline port_vk_shapes_make(struct port_vk_shape_record const *record)
 	info.codeSize = count * sizeof(uint32_t);
 	info.pCode = words;
 #ifdef __APPLE__
-	/* (a module of its own: one keeps what it compiled without the object) */
+	/* Warm Metal's cache with a separate module before compiling with
+	   the shared Vulkan cache locked (driver_code.h). */
 	if (words && port_vk_mac_warm() && port_vk_code &&
 		vkCreateShaderModule(port_vk_device, &info, NULL, &module) == VK_SUCCESS)
 	{
@@ -193,8 +194,8 @@ static void *port_vk_shapes_main(void *number)
 		struct port_vk_shape_record record;
 		VkPipeline pipeline;
 		int i = -1;
-		/* (the threads beside the first end with the game's wait
-		   for a level: eight stacks are much in a program of 32 bits) */
+		/* Workers beyond port_vk_shapes_stay exit when the level wait
+		   ends. Their stacks take scarce address space in a 32-bit program. */
 		while (!port_vk_shapes_end && (i = port_vk_shapes_next(thread)) < 0 &&
 			!(thread >= port_vk_shapes_stay && !port_vk_shapes_hurry))
 			pthread_cond_wait(&port_vk_shapes_signal, &port_vk_shapes_lock);
@@ -439,7 +440,8 @@ static int port_vk_shapes_ask(struct port_vk_shape_record const *record, int ind
 		   took it, mostly: what is gone is as if it was never on the list) */
 		index = port_vk_shapes_count;
 		if (index - port_vk_shapes_listed >= PORT_VK_LEVEL_ROOM + PORT_VK_ASKED_ROOM)
-			for (index = port_vk_shapes_listed; index < port_vk_shapes_count && port_vk_shapes[index].state != PORT_VK_SHAPE_GONE;
+			for (index = port_vk_shapes_listed;
+				index < port_vk_shapes_count && port_vk_shapes[index].state != PORT_VK_SHAPE_GONE;
 				index++)
 			{
 			}
@@ -569,7 +571,8 @@ static VkPipeline port_vk_aside_take(struct port_vk_shape_record const *record, 
 	VkPipeline pipeline = VK_NULL_HANDLE;
 	int i;
 	for (i = 0; i < port_vk_aside_count && !pipeline; i++)
-		if (port_vk_aside[i].pipeline && port_vk_aside[i].hash == hash && !memcmp(&port_vk_aside[i].record, record, sizeof(*record)))
+		if (port_vk_aside[i].pipeline && port_vk_aside[i].hash == hash &&
+			!memcmp(&port_vk_aside[i].record, record, sizeof(*record)))
 		{
 			pipeline = port_vk_aside[i].pipeline;
 			port_vk_aside[i].pipeline = VK_NULL_HANDLE;

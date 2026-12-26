@@ -1,5 +1,5 @@
-"""Kept runs compared. Those made at the same time met the same load on the host, so their processor time a frame
-compares; frames a second move with the load."""
+"""Compare saved runs by screen, time interval or scene. Show both frame rate and processor time per frame,
+since host load can affect the frame rate."""
 import collections
 import json
 import os
@@ -19,8 +19,8 @@ def read_run(out, name):
 
 
 def part_of(run, span):
-    """A run's frames, seconds and processor-seconds over SPAN (two seconds), from its slices that lie wholly inside
-    it: those of all sampled threads, the host device's among them."""
+    """Sum frames, elapsed seconds and processor-seconds for slices wholly inside SPAN (start, end) in seconds.
+    Processor time includes all sampled threads."""
     frames = seconds = processor = 0.0
     for s in run.get("slices") or []:
         if s["from"] >= span[0] and s["to"] <= span[1] and s["to"] > s["from"]:
@@ -33,13 +33,15 @@ def part_of(run, span):
 
 
 def window_row(label, name, w):
-    """A window's row for one run: the processor-seconds are every sampled thread's, the host device's among them."""
+    """Show processor-seconds per frame for all sampled threads and the device threads' separate host count.
+    Device samples already contribute to the total."""
     a_frame = (w["to"] - w["from"]) / w["frames"] if w["frames"] else 0.0
     return (label, name, "%d" % w["frames"], "%.2f" % w["fps"], "%.2f" % ((w["main busy"] + w["others"]) * a_frame),
             "%.2f" % (w["device"] * a_frame))
 
 
 def shader_line(name, run):
+    """Estimate shader time per frame from the JIT samples in the function rows saved in speed.json."""
     frames = sum(w["frames"] for w in run["windows"])
     samples = sum(n for _, _, stage, n in run["functions"] if stage == JIT)
     seconds = samples * run["header"].get("interval_us", 2000) / 1e6
@@ -65,8 +67,8 @@ def compare_runs(names, out, span=None):
 
 
 def compare_scenes(named, top=30):
-    """The lines for runs' scenes, [(name, scenes.find_scene's answer)]: a column a run, the frames, then the main
-    thread's milliseconds a frame by owner and by function, the TOP that are largest in any run."""
+    """Return table lines with one column per (run name, find_scene result).
+    Rank the TOP functions by their highest main-thread milliseconds per frame across the runs."""
     names, found = [name for name, _ in named], [scene for _, scene in named]
     lines = table([""] + names, [[label] + [form % scene[key] for scene in found] for label, key, form in (
         ("Frames", "frames", "%d"), ("Frames a second", "fps", "%.2f"),
@@ -75,11 +77,12 @@ def compare_scenes(named, top=30):
     owners = list(dict.fromkeys(owner for scene in found for owner, _ in scene["owners"]))
     lines += [""] + table(["Main thread by owner, ms a frame"] + names, [
         [owner] + ["%.2f" % dict(scene["owners"]).get(owner, 0.0) for scene in found] for owner in owners])
-    each, most = [collections.Counter() for _ in found], collections.Counter()
+
+    each, peak_ms = [collections.Counter() for _ in found], collections.Counter()
     for functions, scene in zip(each, found):
         for name, stage, ms in scene["functions"]:
             functions[(name, stage)] += ms
-        most |= functions
+        peak_ms |= functions
     return lines + [""] + table(["Main thread's function, ms a frame", "Stage"] + names, [
         ["`%s`" % name, stage] + ["%.3f" % functions[(name, stage)] for functions in each]
-        for (name, stage), _ in most.most_common(top)]) + [""]
+        for (name, stage), _ in peak_ms.most_common(top)]) + [""]

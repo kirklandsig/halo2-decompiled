@@ -1,4 +1,5 @@
-"""The places in memory that the player reads, against the game's own headers, and the sound device's against port/sound/state.h."""
+"""Check the player's memory offsets and record sizes against the game and sound headers.
+Also check the names the player looks up in the running game."""
 
 import re
 import subprocess
@@ -49,11 +50,12 @@ SIZES = [("s_input_controller_sample", reading.INPUT_STATE_SIZE), ("s_player_slo
 
 
 def game_places(folder):
-    """Each place, by the compiler that makes the game."""
+    """Compile a layout check for each field and record size. A mismatch gives an array a negative length."""
     marks = {name: where for name, where, _ in SCENE_BEGINS}
     places = PLACES + [(record, field, marks[name]) for record, field, name in SCENE_FIELDS]
     lines = ["#include <xtl.h>"] + ['#include "%s"' % name for name in HEADERS] + ["#include <stddef.h>"]
-    lines += ["typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (i, *place) for i, place in enumerate(places)]
+    lines += ["typedef char place_%d[(int)offsetof(%s, %s) == %s ? 1 : -1];" % (i, *place)
+              for i, place in enumerate(places)]
     lines += ["typedef char size_%d[sizeof(%s) == %d ? 1 : -1];" % (i, *size) for i, size in enumerate(SIZES)]
     source = folder / "places.cpp"
     source.write_text("\n".join(lines) + "\n")
@@ -64,15 +66,21 @@ def game_places(folder):
 
 
 def game_names():
-    """The names of the game's records. (One that is joined with another loses its name: the run would then find nothing.)"""
-    text = "".join(f.read_text(errors="replace") for d, k in (("include", "*.h"), ("src", "*.cpp")) for f in sorted((ROOT / d).glob(k)))
+    """Check that the globals the scripts look up still have declarations under their own names."""
+    text = "".join(source.read_text(errors="replace")
+                   for folder, pattern in (("include", "*.h"), ("src", "*.cpp"))
+                   for source in sorted((ROOT / folder).glob(pattern)))
 
     def there(name):
+        # A macro can redirect a name into another record. In globals.h the g_player_slots macro
+        # selects a field of a global that still has the same name.
         return re.search(r"\b%s\b[^;(]{0,40};" % name, text) and (
             name == reading.SLOTS or not re.search(r"#define %s \(+[a-z(]" % name, text))
     names = sorted(set(trouble.NAMES + keys.NAMES) - {reading.SOUND})
     gone = [name for name in names if not there(name)]
     bad = check(not gone, "the game's records still have the names the scripts look for", ", ".join(gone))
+
+    # cutscene_begin also clears g_cutscene_object_shadows_enabled, which SCENE_BEGINS leaves alone.
     begins = re.search(r"\nvoid cutscene_begin\(void\)\n.*?\n}\n", text, re.S).group(0)
     sets = [what for _, _, what in SCENE_BEGINS]
     return bad + check((begins.count("= true;"), begins.count("= false;"), sets.count(0)) == (sets.count(1), 2, 1),
@@ -80,7 +88,8 @@ def game_names():
 
 
 def sound_places(folder):
-    """Each place in the sound device, by each host's compiler."""
+    """Check sound field offsets separately for Linux and Windows.
+    Each row gives the struct, field, key in the host's offset table and fixed offset if the key is None."""
     bad = 0
     names = [("IDirectSound", "buffers", "buffers", 0), ("IDirectSound", "streams", "streams", 0),
              ("IDirectSoundBuffer", "playing", "playing", 0), ("IDirectSoundStream", "count", "packets", 0),
@@ -91,8 +100,9 @@ def sound_places(folder):
     for host, compiler, places in (("Linux", linux, reading.SOUND_LINUX), ("Windows", windows, reading.SOUND_WINDOWS)):
         source = folder / "sound.c"
         source.write_text('#include "state.h"\n#include <stddef.h>\n' + "".join(
-            "typedef char place_%d[offsetof(struct %s, %s) == %d ? 1 : -1];\n" % (i, a, b, places[c] if c else d)
-            for i, (a, b, c, d) in enumerate(names)))
+            "typedef char place_%d[offsetof(struct %s, %s) == %d ? 1 : -1];\n" %
+            (i, record, field, places[key] if key else offset)
+            for i, (record, field, key, offset) in enumerate(names)))
         p = subprocess.run(compiler + ["-fsyntax-only", "-Iport/sound", str(source)], cwd=ROOT, capture_output=True, text=True)
         bad += check(p.returncode == 0, "%d places in the sound device, %s" % (len(names), host), p.stderr[:300])
     return bad

@@ -9,7 +9,8 @@ FLOORS = ("g_loaded_level_section", "g_structure_collision_bsp")        # what m
 
 
 def turn(off):
-    """The mouse's speed, in pixels a second to the right, for a turn of OFF degrees to the left in the next third of a second."""
+    """Return mouse speed in pixels per second to reduce an angular error of OFF degrees.
+    Positive OFF calls for a leftward or upward turn, hence a negative mouse speed."""
     return -math.copysign(min(2000, 60 + 15 * abs(off)), off)
 
 
@@ -20,11 +21,13 @@ def off_to(place, at):
 
 class Walking:
     def go_to(self, place, near=0.7, seconds=60, slowly=False, until=lambda: False):
-        """Walks to a place on the same floor with W and the mouse. Where something is in the way it jumps and steps aside, to one
-        side and the other, each time further. SECONDS are the game's: a slow machine gives few of them in one of its own. It ends
-        early once UNTIL is so."""
+        """Walk towards PLACE on the same floor for up to SECONDS of game time.
+        Jump and sidestep if stuck. Stop within NEAR or when UNTIL() is true.
+        Return whether the player has a body and finishes within NEAR + 0.5 horizontally."""
         def clock():
             return (self.game.tick or 0) / 30
+
+        # Limit both game time and real time so a stalled game cannot keep the walk going.
         end, last, best, since, walking, stuck = clock() + seconds, self.now + 6 * seconds, 1e9, clock(), False, 0
         if slowly:
             self.say("+0 down lshift")
@@ -53,7 +56,8 @@ class Walking:
         return at.there and math.dist(place[:2], at.place[:2]) < near + 0.5
 
     def face(self, place, seconds=6, level=True, near=10):
-        """Turns with the mouse until the player looks towards a place; not LEVEL, up or down to it as well."""
+        """Turn towards PLACE until the error is below NEAR degrees or SECONDS elapse.
+        With LEVEL false, aim vertically as well."""
         end = self.now + seconds
         while self.now < end:
             at = Reading(self.game)
@@ -70,11 +74,13 @@ class Walking:
         self.say("+0 mouse 0 0")
 
     def by_the_floors(self, place, until=lambda: False):
-        """Walks to a place anywhere on the map, by the way that menu_fight.py finds over its floors (read once, a case has one map).
-        It ends early once UNTIL is so. A player who has died sets out again from where the next body stands."""
+        """Find a route to PLACE over the map's floors. Cache the floors for this case's one map.
+        Retry from the player's current position, including after death.
+        Return True on completing the route or satisfying UNTIL()."""
         if self.ways is None:
             m = self.game.memory
-            self.ways = menu_fight.Ways(menu_fight.Mesh(menu_fight.Memory(m.pid, m.slide, {name: m.addresses[name] for name in FLOORS})))
+            self.ways = menu_fight.Ways(menu_fight.Mesh(menu_fight.Memory(
+                m.pid, m.slide, {name: m.addresses[name] for name in FLOORS})))
         for _ in range(4):
             if not (yield from self.until(lambda: Reading(self.game).there, 30)):
                 break
@@ -87,8 +93,8 @@ class Walking:
         return False
 
     def along(self, way, until):
-        """Walks a way of menu_fight.py's, straight over as many of its steps at a time as can be; whether it came to its end, or UNTIL
-        is so."""
+        """Follow WAY, combining consecutive walking steps where the floor allows a straight path.
+        Return True at the end of the route or when UNTIL() is true."""
         here = 0
         while here < len(way) - 1:
             there = here + 1

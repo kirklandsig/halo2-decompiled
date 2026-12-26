@@ -1,14 +1,13 @@
-/* port/graphics/vulkan/clears.h: clears of a target's colours, depths and stencils
+/* port/graphics/vulkan/clears.h: clear a target's colour, depth or stencil.
 
-   A pass for a clear alone would load and store the whole target once more, which costs a phone most
-   (state.h). So a clear on an image of the open pass is a command in that pass, and any other waits: the
-   next pass on the image starts with it (port_vk_pass_on). Whatever else is done with the image needs it
-   in another layout, and port_vk_layout gives the clear first. A clear of some channels alone is drawn
-   (channel_clear.h). */
+   A separate pass can cost a phone another load and store of the whole target (state.h).
+   Record the clear in the open pass when it fits. Otherwise save it for the start of the
+   next pass on the image (port_vk_pass_on). A change of layout applies any pending clear
+   first (port_vk_layout). Clears of selected colour channels use a draw (channel_clear.h). */
 
-/* the check: the caller does the same clear in the memory, so the copy of the
-   memory gets it too, and the two stay in step. mask: the bits of a word it
-   writes */
+/* The caller also clears video memory during the check. Update the same bits in
+   the shadow copy so port_vk_upload_changes sees only the game's writes.
+   mask selects the bits to take from word. */
 static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height,
 	DWORD mask, DWORD word)
 {
@@ -21,10 +20,10 @@ static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD
 	}
 }
 
-/* a target's image for a clear, its pixels up to date and the commands begun;
-   NULL where it cannot be cleared here. WHOLE: the clear writes every part of a
-   pixel. One that also covers all of an image not filled yet leaves nothing of
-   what the memory or the carry buffer holds for it, so the image is not filled */
+/* Prepare the image and start recording commands. Return NULL on failure.
+   whole means the clear writes every part of each pixel. If it also covers
+   the entire image, we can skip the upload from memory or the carry buffer
+   unless the check needs a shadow copy. */
 static struct port_vulkan_image *port_vk_clear_image(struct port_target const *target, DWORD x, DWORD y, DWORD width,
 	DWORD height, int whole)
 {
@@ -38,7 +37,7 @@ static struct port_vulkan_image *port_vk_clear_image(struct port_target const *t
 	return image && port_vk_bring_memory(image) && port_vk_begin() ? image : NULL;
 }
 
-/* whether a clear leaves nothing of the one that waits for the image */
+/* Does the new clear cover the pending clear's entire rectangle and all its aspects? */
 static int port_vk_clear_covers(struct port_vulkan_image const *image, VkClearAttachment const *clear,
 	VkRect2D const *rect)
 {
@@ -74,7 +73,7 @@ static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAtta
 		port_vk_close_pass();
 		open = 0;
 	}
-	/* one clear can wait. Another that leaves something of it has the pass begun, with the first */
+	/* Only one clear can wait. If the new clear cannot replace it, start a pass with the pending clear. */
 	if (!open && image->clear_waits && !port_vk_clear_covers(image, clear, &cleared.rect))
 	{
 		port_vk_pass_alone(image);
@@ -91,7 +90,8 @@ static void port_vk_clear_rectangle(struct port_vulkan_image *image, VkClearAtta
 	image->clear_waits = 1;
 }
 
-/* ---- what the target layer asks for (graphics_vulkan.h) ---- */
+/* Both calls return 0 if the caller must clear in software, 1 if the backend
+   handles the clear, or 2 if the caller must also clear memory for the check. */
 
 int port_vulkan_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, D3DCOLOR color)
 {
@@ -134,10 +134,9 @@ int port_vulkan_clear_depth(struct port_target const *target, DWORD x, DWORD y, 
 	{
 		if (width && height && (aspects & 3))
 		{
-			/* the word's 24-bit depth as the fraction the depth buffer
-			   holds for it (port_vulkan_depth_fraction: the shaders' own
-			   for the word), and its stencil byte; each part alone keeps
-			   the other */
+			/* Bit 0 of aspects selects depth and bit 1 selects stencil.
+			   Convert the upper 24 bits of word to the image's depth format
+			   (a fraction or reciprocal). The low byte holds the stencil. */
 			VkClearAttachment attachment;
 			memset(&attachment, 0, sizeof(attachment));
 			attachment.aspectMask = ((aspects & 1) ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |

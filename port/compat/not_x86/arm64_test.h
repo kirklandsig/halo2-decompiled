@@ -19,7 +19,8 @@ struct test_record
 	ADDRESS(const char) text;
 };
 
-/* one value of each kind, more than the processor has registers for */
+/* Both sides collect the 13 TEST_VALUES arguments here for comparison.
+   The call passes some arguments in registers and others on the stack. */
 struct test_values
 {
 	double real8;
@@ -38,8 +39,8 @@ struct test_values
 #else
 #define TEST_BOOL _Bool
 #endif
-#define TEST_VALUES TEST_BOOL a, signed char b, float c, unsigned char d, short e, long long f, unsigned short g, double h, \
-	int i, unsigned int j, const void *k, int l, int m
+#define TEST_VALUES TEST_BOOL a, signed char b, float c, unsigned char d, short e, long long f, \
+	unsigned short g, double h, int i, unsigned int j, const void *k, int l, int m
 
 struct test_three { float x, y, z; };
 struct test_two { int a, b; };

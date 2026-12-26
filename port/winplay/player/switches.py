@@ -1,7 +1,7 @@
-"""port/winplay/player/switches.py: the switches the way file names: those a wait is for ("use"), and those beside a way that
-have to be used before it leads on ("press").
+"""port/winplay/player/switches.py: operate switches named in the way file.
 
-The unit steps up to one, turns to it, holds the action button and stands for what comes of it."""
+A "use" line names a switch for the current volume wait. A "press" line names one to operate along the way.
+The unit faces the switch, steps closer if necessary, holds the action button and waits for a response."""
 
 import math
 import struct
@@ -11,10 +11,10 @@ from winplay.player.common import (
     LEVEL_SEARCH_READS, MACHINE_AT, OBJECT_MACHINE, USE_AT, USE_HOLD, USE_PITCH, USE_WAIT)
 from winplay.player.pushes import held, reads_for
 
-USE_NEAR, USE_RISE = 1.6, 1.0   # a switch is used from no further, flat and in height
-USE_TRIES, USE_REST = 4, 60.0   # so many presses for each one in reach, then the wait's other steps for so long
-# a "press" line's switch was used when something it may set going, a switch or a machine that is no door, so near it has
-# moved by so much of its whole way; after so many presses without that the way goes on all the same
+USE_NEAR, USE_RISE = 1.6, 1.0   # horizontal and vertical reach of a switch
+USE_TRIES, USE_REST = 4, 60.0   # presses per switch in reach, then seconds from the last press before retrying
+# For a "press" line, look within PRESS_ROUND for a switch or a machine other than a door.
+# A change greater than PRESS_MOVED in its position counts as a response. PRESS_MOST ends the attempts anyway.
 OBJECT_SWITCH = 8
 PRESS_ROUND, PRESS_MOVED, PRESS_MOST = 14.0, 0.01, 6
 PRESS_BACK = 1.0                # a unit this far from the way's place beside the switch goes back to it
@@ -42,8 +42,8 @@ class Switches:
             "uses", {"presses": 0, "nearer": 0, "last": None}))
 
     def work_switch(self, view, pad, now, second, r, near, note):
-        """One step at the switches NEAR (their places), counted in NOTE. False once each has had its presses, for USE_REST
-        seconds."""
+        """Try the switch positions in NEAR in order, recording attempts in NOTE.
+        Return True while acting or waiting for a response. Return False during the rest before another round."""
         if note["last"] is not None and second - note["last"] < USE_WAIT:
             return True
         if note["presses"] >= USE_TRIES * len(near):
@@ -71,8 +71,7 @@ class Switches:
         return True
 
     def moved_by(self, at):
-        """The level's switches and machines, but for its doors, near the place AT: {object index: how far it is on its way,
-        0 to 1}."""
+        """Return each nearby switch or machine's current travel fraction by object index. Exclude known doors."""
         w, got = self.program(), {}
         if w is None:
             return got
@@ -80,13 +79,15 @@ class Switches:
             raw = w.read_at(obj, MACHINE_AT["open"] + 4)
             if raw is None or index in self.door_places and kind == OBJECT_MACHINE:
                 continue
-            centre, (on,) = struct.unpack_from("<3f", raw, MACHINE_AT["centre"]), struct.unpack_from("<f", raw, MACHINE_AT["open"])
+            centre, (on,) = struct.unpack_from("<3f", raw, MACHINE_AT["centre"]), struct.unpack_from(
+                "<f", raw, MACHINE_AT["open"])
             if math.dist(centre, at) <= PRESS_ROUND and on == on and abs(on) < 1e3:
                 got[index] = on
         return got
 
     def press_step(self, view, pad, now, second, r):
-        """One step at a switch beside the way walked; False when there is nothing to do at one."""
+        """Check unpressed switches beside places the unit has passed.
+        Return True while working a switch. Return False to resume walking, possibly back to a missed switch."""
         k, u = self.kept, r["unit centre"]
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:
@@ -113,6 +114,7 @@ class Switches:
                 continue
             if self.work_switch(view, pad, now, second, r, [at], note):
                 return True
+            # A roadside switch gets one round of attempts. Mark it for completion on the next check.
             note["presses"] = PRESS_MOST
         return False
 
@@ -126,7 +128,7 @@ class Switches:
         return note
 
     def other_way(self, vol, shut, second, r):
-        """At the door SHUT, which stays so, the next of the file's "or" ways to volume VOL is begun; False with none."""
+        """Try the next "or" way to VOL when door SHUT stays closed. Return True if the unit joins that way."""
         others = self.rules("ors").get(vol)
         if not others or self.other_ways.get(vol, 0) >= OTHER_WAYS:
             return False

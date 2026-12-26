@@ -1,28 +1,23 @@
-"""port/test_settings.py: the one rule of the port's test scripts for the
-settings of whoever runs them.
+"""port/test_settings.py: keep tests out of the player's folders.
 
-A program of the port finds its drives, its data and its saves by settings
-(HALO2_PORT_ROOT, HALO2_PORT_DRIVE_D and the others), and with no root it
-takes the player's own folder. So a test script that hands its environment
-on gives the caller's folders to what it starts, and one that hands on none
-lets the program write among the player's saves. A script calls
+The port reads its drive and save locations from the environment. With
+no HALO2_PORT_ROOT it uses the player's own folder. Each test script
+starts its main function with
 
     test_settings.own(OUT / "root")
 
-first in its main. From then on
+This clears the caller's port, folder and gamepad settings except those
+listed in keep. It sets HALO2_PORT_ROOT to the test's folder. Child
+processes inherit that root unless given another environment. Use
+fresh() for a copy with only the root among the port's settings.
 
-- none of the caller's settings of the port is in the script's environment,
-  and none of the variables the port reads its folders and its gamepad maps
-  from; what keep names stays;
-- HALO2_PORT_ROOT names the folder given, the script's own, and so does it
-  for every program that gets a copy of the environment;
-- a program of the build folder that is started with no root, or with one
-  outside the build folder and the system's temporary folder, is an error
-  (NoRoot), whichever call starts it, under Wine too. A test that wants an
-  environment with no other setting takes fresh()'s.
+An audit hook checks programs from the build folder that this script
+starts through subprocess, including under Wine. It raises NoRoot if
+the root lies outside both the build and temporary folders, or if the
+root is missing and the program is not listed in rootless.
 
-It sees what the script itself starts, not what a script it starts goes on
-to start; that one gets the root with its environment.
+The hook checks only this script's launches. A child script needs its
+own hook to check what it starts.
 
 It needs nothing else of the port, so each folder's tests load it alone:
 
@@ -58,27 +53,27 @@ def is_setting(name):
 
 
 def without(environment=None, keep=()):
-    """a copy of an environment (this script's) with no setting of the
-    port's but those keep names; it has no root either"""
+    """Copy environment (default os.environ), removing all settings
+    recognised by is_setting except those listed in keep. This removes
+    HALO2_PORT_ROOT too unless keep includes it."""
     return {name: value for name, value in (os.environ if environment is None else environment).items()
             if name in keep or not is_setting(name)}
 
 
 def fresh(windows=False, **settings):
-    """an environment for one program: this script's with no setting of the
-    port's but the root own() was given, then the settings given here. With
-    windows the root is named as a Windows program under Wine finds it"""
+    """Start with without(), restore the test's root, then apply settings.
+    With windows=True, prefix the root with Wine's Z: drive."""
     root = ("Z:" if windows else "") + os.environ[ROOT_SETTING]
     return dict(dict(without(), **{ROOT_SETTING: root}), **settings)
 
 
 def own(root, keep=(), rootless=()):
-    """takes the caller's settings out of this script's environment, all but
-    those keep names, makes root and names it, and has every start of a
-    program checked from here on. rootless: the file names of programs whose
-    start with no root is what the test is about, and which then use another
-    folder than the player's (the drives beside check-pc.exe; the test's own
-    HOME). The folder, as a path"""
+    """Clear inherited settings except those in keep, create root and set
+    HALO2_PORT_ROOT. Install the launch check and return the absolute Path.
+
+    rootless lists program file names allowed to run without a root.
+    These tests arrange another location for saves, such as a private HOME
+    or the drives beside check-pc.exe."""
     root = pathlib.Path(root).resolve()
     for name in set(os.environ) - set(without(keep=keep)):
         del os.environ[name]
@@ -96,6 +91,8 @@ _rootless = set()
 
 
 def _is_program(path):
+    """Recognise Windows and Linux programs by their file headers.
+    The ELF type byte distinguishes programs from object files."""
     try:
         with open(path, "rb") as file:
             head = file.read(18)
@@ -109,8 +106,10 @@ def _inside(path, folder):
 
 
 def program(words, folder=None):
-    """the program of the build folder a command starts, or None: its first
-    word, or the word after a program that starts another"""
+    """Return the first program found under BUILD, or None.
+    Resolve paths relative to folder or the current directory. Check only
+    the first word unless it names a launcher in STARTERS, whose options
+    may precede the program."""
     words = [words] if isinstance(words, (str, bytes, os.PathLike)) else list(words)
     words = [os.fsdecode(word) for word in words]
     if not words:

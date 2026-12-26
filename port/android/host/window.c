@@ -24,6 +24,7 @@ static int start(char *why, size_t room)
 	unsigned width, height;
 	(void)why;
 	(void)room;
+	/* Initialise the common window scale. Android chooses the actual size. */
 	port_window_first_size(0, 0, &width, &height);
 	return 1;
 }
@@ -36,12 +37,12 @@ static void resize(unsigned w, unsigned h)
 }
 static void size(unsigned *w, unsigned *h) { *w = *h = 0; }
 static void pump(void) {}
-static int ignore(int on)
+static int unsupported(int on)
 {
 	(void)on;
 	return 0;
 }
-static int focus(void) { return 1; }
+static int always_true(void) { return 1; }
 static int title(const char *text)
 {
 	(void)text;
@@ -51,5 +52,7 @@ static unsigned id(void) { return 0; }
 const char *port_window_library_unseen(void) { return NULL; }
 
 const struct port_window_backend port_window_library_backend = {
-	"Android", start, resize, size, show, pump, ignore, focus, ignore, describe, id, title, focus, NULL
+	"Android", start, resize, size, show, pump,
+	unsupported, always_true, unsupported, /* capture, query_focus, fullscreen */
+	describe, id, title, always_true, NULL /* hide succeeds, waiting is unavailable */
 };

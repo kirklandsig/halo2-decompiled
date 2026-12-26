@@ -29,14 +29,15 @@ int __cdecl fscanf(FILE *file, const char *format, ...);
 int __cdecl printf(const char *format, ...);
 int __cdecl sprintf(char *buffer, const char *format, ...);
 #ifdef PORT_ARM64_32
-/* A game va_list is already the argument of the converted sprintf. */
+/* On ARM64, sprintf takes the address of the game's argument list.
+   A game va_list already holds that address, so vsprintf uses the same entry. */
 int __cdecl vsprintf(char *buffer, const char *format, va_list arguments) __asm__("port_values_sprintf");
 #else
 int __cdecl vsprintf(char *buffer, const char *format, va_list arguments);
 #endif
 
-/* Microsoft's names: at most count characters, and no zero at the end when
-   the text fills the buffer (-1 when it does not fit) */
+/* Return the character count, or -1 if the text exceeds count.
+   An exact fit leaves no room for a terminator. */
 int __cdecl _vsnprintf(char *buffer, size_t count, const char *format, va_list arguments);
 int __cdecl _vsnwprintf(wchar_t *buffer, size_t count, const wchar_t *format, va_list arguments);
 

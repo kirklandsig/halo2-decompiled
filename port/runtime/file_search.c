@@ -1,6 +1,5 @@
-/* port/runtime/file_search.c: the game's searches of a folder for the names
-   that fit a pattern (file_search.cpp), shared with the searches for saved
-   games and downloaded content (save_folders.c, console.c). */
+/* port/runtime/file_search.c: find files and folders that match a name pattern.
+   The game's file_search.cpp and the runtime's save_search.c use this search. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -40,12 +39,12 @@ static int port_find_lower(char c)
 	return c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : (unsigned char)c;
 }
 
-/* a name against a pattern, without regard to case: * is any letters, ? is
-   one, and every other letter is itself, on both hosts (POSIX's fnmatch
-   takes brackets for a set of letters) */
+/* Match the whole name, ignoring ASCII case. * matches zero or more bytes
+   and ? matches one byte. All other characters, including brackets, are literal. */
 static int port_find_matches(const char *pattern, const char *name)
 {
-	/* the last star's place, to go back to when the rest fails */
+	/* On a mismatch, let the last star consume one more byte and retry
+	   the pattern after it. resume marks the end of the star's match. */
 	const char *star = NULL, *resume = NULL;
 	while (*name)
 	{
@@ -90,7 +89,8 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 		if (stat(path, &status) == 0)
 		{
 			data->dwFileAttributes = port_attributes_of(S_ISDIR(status.st_mode));
-			port_file_time_store(&data->ftLastWriteTime, port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));
+			port_file_time_store(&data->ftLastWriteTime,
+				port_file_time_from_unix(status.st_mtim.tv_sec, status.st_mtim.tv_nsec));
 		}
 		else if (errno == ENOENT)
 		{
@@ -120,9 +120,9 @@ static const char *port_find_name(const char *console_pattern)
 	return name;
 }
 
-/* a search of a folder for a pattern, with its first name; NULL (last
-   error set) when the folder is missing or nothing matches. Shared with the
-   saved-game search (save_folders.c). */
+/* Open a search and put the first match in data. On failure, set the
+   last error and return NULL. The caller owns the search until port_find_free
+   or until it hands the search to a handle. */
 void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 {
 	char console_folder[PORT_PATH_SIZE];
@@ -161,7 +161,8 @@ void *port_find_open(const char *console_pattern, WIN32_FIND_DATA *data)
 	find->directory = opendir(find->folder);
 	if (!find->directory)
 	{
-		port_set_error(errno == ENOENT || errno == ENOTDIR ? ERROR_PATH_NOT_FOUND : port_error_from_errno(errno, 1));
+		port_set_error(errno == ENOENT || errno == ENOTDIR ?
+			ERROR_PATH_NOT_FOUND : port_error_from_errno(errno, 1));
 		free(find);
 		return NULL;
 	}

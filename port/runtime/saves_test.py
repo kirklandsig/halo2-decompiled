@@ -1,7 +1,10 @@
-"""port/runtime/saves_test.py: starts saves_test.cpp, the test of a save on the disk (saves.c), again and again: a
-program that ends at a host call of a save, or at any moment, and the next one that looks at what it left; and a program that starts
-on each disk a power cut can leave (power_cut.py). test.py builds the program for each host and calls checks(); `test.py --kills N`
-says how many ends at any moment there are, and `--every-cut` has the Windows program start on every such disk too.
+"""port/runtime/saves_test.py: checks what survives an interrupted save.
+
+Run saves_test.cpp until a chosen host call or a random moment. Start it again to check what it finds.
+Also start it on the disks that power_cut.py works out for a power cut.
+
+test.py builds the program and calls checks(). Use `--kills N` for N random interruptions and
+`--every-cut` to try every simulated disk under Wine too.
 """
 
 import concurrent.futures
@@ -16,13 +19,14 @@ import power_cut
 # the linker's --wrap for the runtime's calls of the host (saves_test.cpp puts its own in their place)
 LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
                "statvfs64")
-WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close", "port_host_ftruncate",
-                 "port_host_mkdir", "port_host_rmdir", "port_host_statvfs")
-KILLS = 12              # ends at any moment where nobody says how many
-SERIES = 3              # those in rows beside each other
-MOST_CALLS = 60         # a save makes about twenty calls of the host; more is a loop
-MOST_RENAME_CALLS = 120 # and a new name for one about sixty
-ROWS = 3                # the ends in a new name are tried in rows beside each other
+WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close",
+                 "port_host_ftruncate", "port_host_mkdir", "port_host_rmdir", "port_host_statvfs")
+
+KILLS = 12              # default number of random interruptions
+SERIES = 3              # divide the seeds among this many parallel runs
+MOST_CALLS = 60         # limit for a save, which normally takes about 20 host calls
+MOST_RENAME_CALLS = 120 # limit for a rename, which normally takes about 60
+ROWS = 3                # divide the rename call numbers among this many parallel runs
 HOSTS = {"plain": "at each host call of a save",
          "first": "at each host call of a campaign's first save",
          "power": "with the PC's power at each host call of a save, what was not flushed lost",
@@ -40,9 +44,14 @@ LOOK = re.compile(r"^LOOK (\w+) (\d+), begun (\d+), done (\d+): (\w+)$", re.M)
 
 
 def said(tally, kinds=("campaign", "profile")):
-    return ", ".join("%s: %d whole%s" % (what, tally.get(what, []).count("whole"), "".join(
-        ", %d %s" % (tally[what].count(state), words) for state, words in
-        (("NONE", "not there"), ("LOST", "lost"), ("OLDER", "older than the last one done"), ("STRANGE", "never begun")) if state in tally.get(what, [])))
+    return ", ".join(
+        "%s: %d whole%s" % (
+            what, tally.get(what, []).count("whole"),
+            "".join(
+                ", %d %s" % (tally[what].count(state), words)
+                for state, words in (("NONE", "not there"), ("LOST", "lost"),
+                                     ("OLDER", "older than the last one done"), ("STRANGE", "never begun"))
+                if state in tally.get(what, [])))
         for what in kinds)
 
 
@@ -107,9 +116,10 @@ def cut(host):
         calls, tally = int(last.group(1)) if last else 0, part.tally
         good = calls >= 8 and tries > calls    # (a slow machine's run may take a call twice that the next one does not)
         if host == "no room":
-            # written in place, in one go at the close: an end in that write costs the save, and the next one that is written works.
-            # So a save may be lost after such an end, or where it was lost before and the run ended before its own write. (The first
-            # start has no save to look at: what is found at place N is what run N left)
+            # With no spare room, close writes the save in place in one go. Only a cut during that write
+            # can spoil a whole save. A spoiled save stays spoiled until a write finishes.
+            # The first run has nothing to report. Each entry in found describes what the matching run
+            # in ends leaves for the next run to read.
             found = tally.get("campaign", [])
             in_place = sum("CUT in the save itself" in end for end in ends)
             wrong = [end.strip().split("\n")[-1] for end, before, after in zip(ends, ["whole"] + found, found)
@@ -129,9 +139,11 @@ def cut(host):
 
 
 def new_name(host, row):
-    """A save gets another name again and again: the program ended at a host call of it, each in its turn (HOST "plain"), the PC's
-    power gone there ("power"), or the disk full from that call on ("filled"). Every start must find one save in the list, and that
-    one whole."""
+    """Try every ROWS-th host call of a rename, starting at row + 1.
+
+    At that call, end the program ("plain"), cut the power ("power") or fill the disk ("filled").
+    Each restart must list exactly one whole save.
+    """
     def run(part):
         part.start("rename", "end")         # the save itself
         step, part.calls, part.listed, part.answers = row + 1, None, [], []
@@ -142,7 +154,7 @@ def new_name(host, row):
             part.answers += [last.group(2)] if last else []
             part.calls = int(last.group(1)) if last and int(last.group(1)) < step else None
             step += ROWS
-        # what is left of a new save that never was one stays for a day, not listed
+        # Age the folders past the one-day wait before startup removes unfinished saves.
         for folder in (part.root / "u").iterdir():
             if folder.is_dir():
                 os.utime(folder, (time.time() - 2 * 86400,) * 2)
@@ -160,8 +172,10 @@ def new_name_checks(made):
             for what, states in part.tally.items():
                 tally.setdefault(what, []).extend(states)
         good = bool(rows) and whole(tally) and all(part.calls for part in rows)
-        good = good and all(listed == "1" for part in rows for listed, _ in part.listed) and all(part.listed[-1] == ("1", "1") for part in rows)
-        yield ("PASS" if good else "FAIL", "XDeleteSaveGame", "%s (%s): one save is there, the old or the new, and nothing else is left "
+        good = good and all(listed == "1" for part in rows for listed, _ in part.listed) and all(
+            part.listed[-1] == ("1", "1") for part in rows)
+        yield ("PASS" if good else "FAIL", "XDeleteSaveGame",
+               "%s (%s): one save is there, the old or the new, and nothing else is left "
                "(%s%s)" % (words, max([part.calls or 0 for part in rows] or [0]), said(tally),
                            "" if good else "; listed, of folders: %s" % [part.listed for part in rows]))
 
@@ -188,7 +202,9 @@ def pair(part):
 
 
 def power(host, kind, one_in=1, first=0):
-    """the power cut after each call of a save: a start on every disk that can leave, or on one in so many"""
+    """Record a save on host and simulate power cuts on disk kind.
+    Start the program on every one_in-th resulting disk, starting at index first.
+    """
     def run(part):
         record = part.root / "record.bin"
         part.end(part.begin({"HALO2_PORT_TEST_MODE": "record", "HALO2_PORT_TEST_HOST": host,
@@ -203,9 +219,12 @@ def power(host, kind, one_in=1, first=0):
                                              "HALO2_PORT_ROOT": part.prefix + str(root)}))
             faults += ["%s (cut after call %s)" % (fault, after) for fault in power_cut.faults(output, told)]
             shutil.rmtree(root, ignore_errors=True)
-        part.note(len(disks) > 50 and not faults, "WriteFile", "%s, the power cut after each call, on a %s disk: of %d disks %s has the "
+        part.note(len(disks) > 50 and not faults, "WriteFile",
+                  "%s, the power cut after each call, on a %s disk: of %d disks %s has the "
                   "save before or the new one, and none that was done is missing%s" % (
-                      CUTS[host], kind, len(disks), "each" if one_in == 1 else "each of %d" % len(tried), "; WRONG: " + ", ".join(sorted(set(faults))[:6]) if faults else ""))
+                      CUTS[host], kind, len(disks),
+                      "each" if one_in == 1 else "each of %d" % len(tried),
+                      "; WRONG: " + ", ".join(sorted(set(faults))[:6]) if faults else ""))
     return run
 
 
@@ -218,8 +237,9 @@ def checks(command, env, folder, mark, prefix="", kills=None, every_cut=False):
     # (Windows has no flush of a folder's names)
     parts += [(host, cut(host)) for host in HOSTS if host != "power names" or not prefix]
     parts += [("%s%d" % (host, row), new_name(host, row)) for host in ("plain", "power", "filled") for row in range(ROWS)]
-    # Windows has no flush of a folder, so the strict disk is Linux's alone. A start under Wine takes a second or two: there one
-    # disk in four is tried, another four for each host
+    # Only Linux can flush a folder, as the strict disk requires.
+    # Starts under Wine are slow. Unless --every-cut is set, try every fourth disk there.
+    # Each host starts at a different offset.
     parts += [("power %s %s" % (host, kind), power(host, kind, *((4, i) if prefix and not every_cut else ())))
               for i, host in enumerate(CUTS) for kind in power_cut.KINDS if kind == "journal" or not prefix]
     parts += [("kill%d" % i, kill(range(i + 1, kills + 1, SERIES))) for i in range(min(kills, SERIES))]

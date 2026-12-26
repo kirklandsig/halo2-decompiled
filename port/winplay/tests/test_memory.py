@@ -11,7 +11,7 @@ from winplay.tests.worlds import ScriptMemory
 
 
 def watcher_of(mem, **addresses):
-    """A memory.Watcher that reads MEM, with the image at 0x10000000: it, and how far the image lies from its own base."""
+    """Return a Watcher for mem and the offset to add to map addresses when the image loads at 0x10000000."""
     w = memory.Watcher.__new__(memory.Watcher)
     w.mem, w.base, w.addresses = mem, 0x10000000, addresses
     return w, w.base - image.IMAGE_BASE
@@ -19,8 +19,8 @@ def watcher_of(mem, **addresses):
 
 @check
 def watch_spec_forms():
-    """--watch's specs: the camera's name stands for two, the sound work count's and the first player's unit's for one, and a
-    bad kind or form is refused; a global's address is found in the map by its C++ or C name, never by a longer name's."""
+    """Check that camera expands to two watches and player and sound-work to one each.
+    Reject malformed specs and unknown types. Match complete C and C++ symbol names in the map."""
     got, bad = memory.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
     assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
                                    "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
@@ -56,8 +56,8 @@ def watch_unit_centre():
 
 @check
 def watch_record_steps():
-    """A spec's record steps: an object's data and header, a device group and a tag's data, each from a handle or index read at
-    the address; -1 or an unread record reads nothing."""
+    """Follow a handle or index to object data (@), an object header (#), a device group (%) or tag data (!).
+    A missing handle, record or table gives None."""
     got, bad = memory.watch_specs(["g_n->0x74c@0x140:f32", "g_n->0x74c@0x13c%4:f32", "g_n->0x74c#2:u8",
                                 "g_n->0x74c@0!0xc8:f32", "g_n->0x74c@0x13c%2:u16", "g_n->0x74c$4", "g_n@:f32"])
     assert bad == ["g_n->0x74c$4", "g_n@:f32"] and len(got) == 5, (got, bad)
@@ -135,8 +135,8 @@ def spans_of_two_rounds(copy):
 
 @check
 def watch_script_steps():
-    """The second script's steps are found in a run's script copy, numbered in each round, and each has the span up to the next
-    one; of steps at the same second only the last has one."""
+    """Find the second script's steps in the run's copy and restart their numbering each round.
+    Each span ends at the next step. Steps at the same time give zero-length spans until the last one."""
     with scratch_folder() as d:
         copy = copy_of_two_rounds(d)
         own, spans = watched.then_steps(copy), spans_of_two_rounds(copy)
@@ -151,9 +151,9 @@ def watch_script_steps():
 
 
 def two_rounds_of_samples():
-    """A point, a direction and a number read once a second for 30 s: idle to 10 s; the point moves 0.5 a second while the left
-    stick is forward, with one jump of 50 in the second round; the direction turns up 5 degrees a second while the right stick
-    is up."""
+    """Return 30 one-second samples of a point, a direction and a constant.
+    After 10 idle seconds, each round moves the point 0.5 per second, then tilts the view up 5 degrees
+    per second. The second round adds a jump of 50."""
     samples, x, up = [], 1.0, 0.0
     for t in range(0, 30):
         second, phase = t + 0.5, (t + 0.5) % 10
@@ -199,10 +199,9 @@ def watch_values_by_step():
 
 @check
 def watched_run():
-    """A whole run with --watch camera: the stand-in Wine maps the image's file as a program would and writes the camera's
-    values at the map's address as the second script's sticks play; the harness finds the process by the image's header,
-    reads the values from outside while the run goes, writes watch.tsv, and the report gives the forward step a path and the
-    view-up step a turn up; --report-only gives the same; a bad spec stops the harness before anything runs."""
+    """Reject invalid watch options before launch. Then run --watch camera against the stand-in Wine.
+    The harness finds the process by its image header and records the camera in watch.tsv.
+    Check forward movement, upward tilt and missing globals, then compare the --report-only summary."""
     with Stage() as stage:
         status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch", "g_x:f64"),
                                  stage.env())
@@ -231,7 +230,7 @@ def watched_run():
         fwd, look = by[1]["per spec"], by[3]["per spec"]
         assert fwd["g_render_view_storage:f32x3"]["moved"] == 1 and \
             0.5 < fwd["g_render_view_storage:f32x3"]["median"] < 2.0, fwd
-        # (on a busy machine a read taken as the forward step ends can fall into this one: 0.05 of ground)
+        # A late sample can put the last bit of forward movement in the step that tilts the view.
         still = look["g_render_view_storage:f32x3"]
         assert (still["moved"] == 0 or still["most"] < 0.1 * fwd["g_render_view_storage:f32x3"]["median"]) and \
             look["g_render_view_storage+0xc:f32x3"]["up"] == 1, look
@@ -258,9 +257,9 @@ def watched_run():
 
 @check
 def address_room():
-    """The addresses a run's process holds and its largest free piece, by its own list of them (this process's: one whose
-    first 4 GB are free but for what lies there), a row each ROOM_EVERY seconds, the lowest in the report's summary; a
-    process that is gone adds none."""
+    """Read this process's mapped space and largest free block below 4 GB.
+    Check that RoomLog samples at ROOM_EVERY intervals, skips failed reads and reports the sample
+    with the smallest free block."""
     held, free = room.read_room(os.getpid())
     assert held >= 0 and 0 < free <= 4096 and room.read_room(2 ** 30) is None, (held, free)
     with scratch_folder() as folder:

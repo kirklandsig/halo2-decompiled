@@ -1,8 +1,8 @@
-/* port/graphics/graphics_pixel_colour.c: a pixel's colour program one pixel at a
-   time: the console's register combiners, whose words are decoded again at every
-   pixel (port_combine): the plain way, *the interpreter*. graphics_plan_colour.c,
-   graphics_combiners.c and graphics_combiners_eight.c do the same from a plan made
-   once a draw, and are held against it.
+/* port/graphics/graphics_pixel_colour.c: the register combiner interpreter.
+   port_combine decodes the game's colour program for each pixel.
+   graphics_plan_colour.c, graphics_combiners.c and graphics_combiners_eight.c
+   use a plan made once per draw. The interpreter supplies the reference
+   results for checking them.
 
    What the game's code shows:
    - interface_quad_set_material's words for the text (two stages:
@@ -58,10 +58,8 @@ static inline __attribute__((always_inline)) void port_input(float const registe
 		out[i] = port_map(registers[reg][use_alpha ? 3 : i], mapping);
 }
 
-/* an output's scale and bias (the output word's bits 15 to 17): 1 bias,
-   2 shift left 1, 3 bias and shift left 1, 4 shift left 2, 6 shift right
-   1, the others none. As a bias taken off and a factor, with no branch
-   (taking off 0 and multiplying by 1 leave a value as it is) */
+/* Bits 15 to 17 of the output word select a column in both tables.
+   Subtract the bias first, then multiply by the scale factor. */
 float const port_scale_bias[8] = { 0.0f, 0.5f, 0.0f, 0.5f, 0.0f, 0.0f, 0.0f, 0.0f };
 float const port_scale_factor[8] = { 1.0f, 1.0f, 2.0f, 2.0f, 4.0f, 1.0f, 0.5f, 1.0f };
 
@@ -70,10 +68,9 @@ static inline __attribute__((always_inline)) float port_scale(float value, unsig
 	return (value - port_scale_bias[mapping & 7]) * port_scale_factor[mapping & 7];
 }
 
-/* one general combiner stage's half (colour or alpha): the inputs word,
-   the outputs word; the results kept in OUT for port_combiner_write (the
-   stage reads every register as it was before the stage: both halves are
-   worked out first, then written in the order the stage writes them) */
+/* Pending results and destination registers for half a combiner stage.
+   Both halves read the same registers, so finish both calculations
+   before writing colour and then alpha. */
 struct port_half_out
 {
 	float ab[3], cd[3], sum[3];
@@ -96,9 +93,8 @@ static void port_combiner_half(float const registers[16][4], DWORD inputs, DWORD
 	out->sum_out = (outputs >> 8) & 15;
 	out->outputs = outputs;
 	out->alpha_portion = alpha_portion;
-	/* only what an output keeps is worked out: a product no output and no
-	   sum takes, a sum no output takes and a half with every output
-	   discarded are left out */
+	/* A product is needed if it has a destination or feeds the sum
+	   or multiplexer. Destination register 0 discards the result. */
 	int need_ab = out->ab_out || out->sum_out, need_cd = out->cd_out || out->sum_out;
 	if (need_ab)
 	{
@@ -225,9 +221,9 @@ static void port_combiner_rgb(float const registers[16][4], DWORD inputs, DWORD 
 		out->cd = port_vclamp((out->cd - bias) * factor, -1.0f, 1.0f);
 }
 
-/* the colour half's results into the registers: each output's three
-   parts (for each part the same write is the last as in
-   port_combiner_write's order), then a dot product's blue into the alpha */
+/* Write RGB in AB, CD, sum order. If destinations coincide, the last
+   write wins. Bits 19 and 18 also copy AB's and CD's blue into alpha,
+   respectively, whether or not the products are dot products. */
 static inline __attribute__((always_inline)) void port_combiner_write_rgb(float next[16][4],
 	struct port_rgb_out const *out)
 {
@@ -271,7 +267,7 @@ static void port_combiner_write(float next[16][4], struct port_half_out const *o
 		if (out->sum_out)
 			next[out->sum_out][i] = out->sum[i];
 	}
-	/* the blue of a dot product into the alpha as well (bits 18 and 19) */
+	/* Bit 19 copies AB's blue into alpha. Bit 18 does the same for CD. */
 	if ((out->outputs & 0x80000) && out->ab_out)
 		next[out->ab_out][3] = out->ab[2];
 	if ((out->outputs & 0x40000) && out->cd_out)
@@ -305,8 +301,8 @@ static inline __attribute__((always_inline)) void port_final_input(float const r
 	}
 }
 
-/* port_final_input's colour part on a vector: the same value in each of
-   the three parts */
+/* Read a final combiner input as RGB. Bit 4 selects the register's
+   alpha for all three components. The two special inputs have zero alpha. */
 static inline __attribute__((always_inline)) port_vec port_vfinal_input(float const registers[16][4],
 	unsigned byte, port_vec sum, port_vec ef)
 {
@@ -329,6 +325,9 @@ static inline __attribute__((always_inline)) int port_inputs_name(DWORD inputs, 
 		((inputs >> 24) & 15) == reg;
 }
 
+/* Run up to eight general stages and the final combiner for one pixel.
+   The caller supplies the initial registers. Stages update them in place.
+   OUT receives the final red, green, blue and alpha. */
 void port_combine(struct port_pixel_state const *state, float registers[16][4], float out[4])
 {
 	D3DPIXELSHADERDEF const *def = &state->definition;
@@ -344,9 +343,8 @@ void port_combine(struct port_pixel_state const *state, float registers[16][4], 
 	{
 		struct port_rgb_out rgb;
 		struct port_half_out alpha;
-		/* a stage's two constants only where one of its eight inputs names
-		   them (only a stage's inputs read them, and each stage and the final
-		   combiner set their own first) */
+		/* Load only the constants this stage reads. Each uses either
+		   the stage's own entry or the entry for stage 0. */
 		DWORD rgb_in = def->PSRGBInputs[i], alpha_in = def->PSAlphaInputs[i];
 		if (port_inputs_name(rgb_in, PORT_REG_C0) || port_inputs_name(alpha_in, PORT_REG_C0))
 			port_word_color(def->PSConstant0[unique_c0 ? i : 0], registers[PORT_REG_C0]);
@@ -360,9 +358,9 @@ void port_combine(struct port_pixel_state const *state, float registers[16][4], 
 	/* the final combiner: its own two constants */
 	port_word_color(state->final_constants[0], registers[PORT_REG_C0]);
 	port_word_color(state->final_constants[1], registers[PORT_REG_C1]);
-	/* the colour's three parts on vectors, each part through one float's
-	   steps (E and F read V1 + R0 and E times F as zero: they are worked
-	   out after) */
+
+	/* E and F read zero from the two special registers. Compute V1 + R0
+	   and E times F afterwards so A through D can use them. */
 	e = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsEFG >> 24) & 0xff, sum, ef);
 	f = port_vfinal_input((float const (*)[4])registers, (def->PSFinalCombinerInputsEFG >> 16) & 0xff, sum, ef);
 	v1 = port_vclamp(port_vload(registers[PORT_REG_V1]), 0.0f, 1.0f);

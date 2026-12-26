@@ -1,8 +1,7 @@
-/* port/window/window_test_picture.h: a part of window_test.cpp, the pixels of a
-   frame in the window: as large as it is, fitted with bars, by the renderer,
-   and blended by each filter (README.md, "Sharp or smooth pixels"); a renderer
-   that fails; and frames whose checksums two builds of the window can be held
-   against each other by. */
+/* port/window/window_test_picture.h, part of window_test.cpp.
+   Check the pixels the window draws at different sizes and with each
+   filter. Test recovery from renderer failures and print picture checksums
+   for comparing two builds. */
 
 /* ---- the picture in a window of another size (README.md, "The
    picture"), worked out here again from its rule ---- */
@@ -68,16 +67,13 @@ static void natural_size(unsigned int frame_width, unsigned int frame_height, un
 	*width = nearest((double)*height * across / down);
 }
 
-/* an area of pixels (rows area_pitch bytes apart) against the frame
-   fitted into it: the status's picture must be the rule's, each picture
-   pixel the frame's pixel nearest its centre, each other pixel black. The
-   pixels that differ (a wrong place counts as all of them). With near
-   given, a picture pixel whose centre lies on the edge between two frame
-   pixels (within a sixteenth of a frame pixel of it, across or down) and
-   that is the frame's pixel on the edge's other side is counted there and
-   not as wrong: another scaler (the renderer's) rounds such a tie its own
-   way. Any other pixel is wrong, so a picture one pixel out of place
-   still fails */
+/* Compare the area (rows area_pitch bytes apart) with g_frame fitted
+   into it by nearest neighbour, with black bars. Return the number of
+   wrong pixels. If the reported size or position is wrong, count them all.
+
+   A renderer may round a pixel centre to the other side of a frame pixel
+   boundary. If near is supplied, count such matches in *near and accept
+   them within 1/16 of a frame pixel of the boundary on either axis. */
 static long compare_fitted_area(const unsigned char *area, unsigned int area_width, unsigned int area_height,
 	unsigned int area_pitch, unsigned int width, unsigned int height, unsigned int pitch, long *near)
 {
@@ -244,10 +240,9 @@ static long compare_drawn(unsigned int width, unsigned int height, unsigned int 
 	return compare_fitted_area(drawn, area_width, area_height, area_width * 4, width, height, pitch, near);
 }
 
-/* the picture as the window shows it, by the way it draws: the renderer's
-   read-back, or the window's surface. A renderer's ties on the edges of
-   frame pixels rounded the other way are allowed (none can come at a
-   whole scale up to 8) and added to g_near */
+/* Check the surface or the renderer's last drawing against g_frame.
+   Count the renderer's rounding differences in g_near. If whole is true,
+   require an exact match even from the renderer. */
 static long g_near;
 static bool shown_right(unsigned int width, unsigned int height, unsigned int pitch, bool whole)
 {
@@ -281,16 +276,13 @@ static bool text_has(const char *text, const char *part)
 	return false;
 }
 
-/* the frames drawn by the library's 2-D renderer or the window's surface,
-   as HALO2_PORT_WINDOW_RENDERER and the driver give (test.py runs it with
-   each setting on both drivers and names what it expects in
-   WINDOW_TEST_RENDERER: a renderer's name, "none" for the window's
-   surface, "accelerated" for any but the software one), at scale 4. Each picture is read back as the window draws
-   it: the renderer's frames before their hand-over to the display, the
-   surface's from the surface. Every later size is within the first
-   window's 1280 x 960: the off-screen driver's drawing buffer for the
-   accelerated renderer keeps the size the window had when the renderer
-   was made (a window on a display has one that follows the window) */
+/* Check which renderer the driver and HALO2_PORT_WINDOW_RENDERER select,
+   then check its pixels. test.py sets WINDOW_TEST_RENDERER to a name,
+   "none" for the surface or "accelerated" for any hardware renderer.
+
+   Start at scale 4 and keep later sizes within 1280 x 960. The off-screen
+   driver's accelerated drawing buffer keeps its initial size. Read the
+   renderer's pixels before display, or read the window's surface directly. */
 static void mode_renderer()
 {
 	struct port_window_status status;
@@ -495,12 +487,10 @@ static double filter_place(unsigned int at, unsigned int magnified, unsigned int
 	return place - 0.5;
 }
 
-/* the rule's colour byte c of the picture pixel (x, y) of a picture of
-   across x down from the frame, by the filter: the pixel's centre placed
-   in the frame magnified by the sharp filter's whole factors (1 for
-   linear), whose pixels' centres are at whole numbers plus a half; the
-   four magnified pixels round it blended by its distance from each. With
-   rounded, the place rounded to a 256th first (filter_place) */
+/* Return the expected value of colour byte c at (x, y) in the picture
+   of size across x down. Sharp first magnifies the frame by whole factors
+   on each axis. Linear uses 1 on both. Blend the four pixels around the
+   mapped centre, rounding its coordinates to 1/256 pixel if requested. */
 static double filtered_byte(unsigned int width, unsigned int height, unsigned int pitch, unsigned int across,
 	unsigned int down, int filter, unsigned int x, unsigned int y, int c, bool rounded)
 {
@@ -565,17 +555,14 @@ static long compare_filtered_area(const unsigned char *area, unsigned int area_w
 	return wrong;
 }
 
-/* the picture as the window shows it (the renderer's read-back, or the
-   window's surface) against the filter's rule: the window's own drawing
-   within half a step of the blend at the place rounded to a 256th (its
-   rule: only its last rounding to a byte is left), an accelerated
-   renderer's within 4 of the exact blend (its own fixed-point place and
-   weights; 1.6 with Mesa's llvmpipe here), the library's software
-   renderer's within 10 (its weights in 128ths and its sums of a
-   fixed-point step drift: up to 8 here, in about one pixel of a hundred).
-   A blend of the wrong pixels or at a place half a pixel out is tens of
-   steps off on these frames of noise. The largest difference seen is kept
-   in g_filter_most, by way */
+/* Check each colour byte against the expected blend. For the surface,
+   round the coordinates to 1/256 pixel and allow half a step for rounding
+   to a byte. Renderers use their own fixed-point coordinates and weights.
+   Allow 4 steps from the exact blend for an accelerated renderer and 10
+   for the software renderer, whose coordinate errors accumulate.
+
+   g_filter_most keeps the largest error for the surface and for renderers
+   separately. */
 static double g_filter_most[2];
 static bool filtered_right(unsigned int width, unsigned int height, unsigned int pitch)
 {
@@ -616,22 +603,17 @@ static bool filtered_right(unsigned int width, unsigned int height, unsigned int
 	return wrong == 0;
 }
 
-/* the picture's filter (HALO2_PORT_WINDOW_FILTER, as test.py sets it with
-   each way to draw): frames of noise shown at whole and other scales, in
-   the player's sizes, after the renderer's lost device and in full screen,
-   each read back as the window draws it and checked against the filter's
-   rule, worked out above (for nearest: the renderer mode's rule). Every
-   size within the first window's 1280 x 960, as in the renderer mode */
+/* Present a frame of noise with no padding between rows. */
 static void present_noise(unsigned int width, unsigned int height, unsigned int seed)
 {
 	make_noise_frame(width, height, width * 4, seed);
 	port_window_present(g_frame, width, height, width * 4, PORT_WINDOW_FORMAT_LINEAR_A);
 }
 
-/* the renderer's device lost for a while
-   (the library behind window_test_lost.c, which makes it fail): the frames
-   it fails are left out, and it draws again; only one that fails for
-   seconds while the window has the focus is given up */
+/* window_test_lost.c makes texture updates fail for *lost frames, or
+   indefinitely for -1. It adds *with to the window flags and clears
+   *without. Check that the renderer recovers after a brief failure and
+   that only failures while focused count towards the fallback to the surface. */
 extern "C" int __cdecl host_usleep(unsigned int microseconds) __asm__("usleep");
 static void mode_lost()
 {
@@ -690,6 +672,10 @@ static void mode_lost()
 		shown_right(320, 240, 320 * 4, false));
 }
 
+/* Check the selected filter on frames of noise at different scales,
+   after renderer resets and in full screen. The sizes in the check
+   descriptions assume the frame's usual shape. The pixel checks also
+   cover HALO2_PORT_WIDESCREEN=1. */
 static void mode_filter()
 {
 	struct port_window_status status;
@@ -826,21 +812,14 @@ static void mode_frame_file(const char *path)
 	printf("NOTE frame file: %u x %u, checksum %08lx, colour bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
 }
 
-/* every presented picture byte for byte (README.md "The
-   window's own cost"). Frames of noise, their fourth bytes noise too,
-   rows with room after them or none, both formats, presented at the
-   window's first size (HALO2_PORT_WINDOW_SCALE, test.py runs 1, 2 and 3),
-   at two of the player's sizes with bars, at the first size again, and a
-   frame of another size the window follows. After each one the whole
-   picture as the window drew it is read: the window's surface (every
-   byte: the picture's pixels the frame's nearest with the fourth byte
-   opaque, the bars black and opaque) or the renderer's read-back
-   (HALO2_PORT_WINDOW_RENDERER; its colours, a tie on an edge between two
-   frame pixels allowed off whole scales, as the renderer mode does). A
-   checksum of all of its bytes goes out as a NOTE line, so two builds of
-   the window can be held against each other on the same frames: the
-   conversion a word at a time, and the clear left out under a picture that
-   covers the inside, must change no byte */
+/* Compare builds on the same seven pictures. Fill every input byte with
+   noise, including the fourth byte of each pixel and any row padding.
+   Exercise both formats, resize the window to add and remove bars, then
+   change the frame size. test.py lists the scales in IDENTICAL_RUNS.
+
+   Check the colours and black bars as in mode_renderer. On the surface
+   also check that every fourth byte is opaque. Print a checksum of all
+   four bytes of every output pixel, including the bars, for each picture. */
 static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)

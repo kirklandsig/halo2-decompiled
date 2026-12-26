@@ -92,8 +92,9 @@ static int port_vk_queries_full(void)
    read yet */
 static void port_vk_queries_reset(void)
 {
-	uint64_t const free = port_vk_query_done + PORT_VULKAN_QUERIES, wanted = port_vk_query_used + PORT_VULKAN_QUERIES_AHEAD;
-	uint64_t const end = wanted < free ? wanted : free;
+	uint64_t const reset_limit = port_vk_query_done + PORT_VULKAN_QUERIES;
+	uint64_t const wanted = port_vk_query_used + PORT_VULKAN_QUERIES_AHEAD;
+	uint64_t const end = wanted < reset_limit ? wanted : reset_limit;
 	while (port_vk_query_state > 0 && port_vk_query_reset < end)
 	{
 		uint32_t const first = (uint32_t)(port_vk_query_reset % PORT_VULKAN_QUERIES);
@@ -259,6 +260,8 @@ void port_vulkan_waits_of(struct port_vulkan_waits *out)
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
+/* Whether the active device supports exact pixel counts.
+   The query pool is created separately on first use. */
 int port_vulkan_queries_precise(void)
 {
 	return port_vulkan_state > 0 && port_vk_query_precise;

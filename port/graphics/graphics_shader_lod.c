@@ -1,5 +1,5 @@
-/* port/graphics/graphics_shader_lod.c: a fragment shader's levels of detail: each stage's at the pixel, and those of the
-   reads whose place is worked out there (a cube map's, a dot product's). */
+/* port/graphics/graphics_shader_lod.c generates the fragment shader instructions that choose
+   each texture stage's mip level from the change in texture coordinates across a pixel. */
 
 #define _GNU_SOURCE
 
@@ -21,15 +21,18 @@ static uint32_t port_shader_log2(struct port_spirv *s, uint32_t x)
 	uint32_t mantissa_bits = port_binary(s, OP_BITWISE_OR, s->t_int, port_binary(s, OP_BITWISE_AND, s->t_int, bits,
 		port_const_i(s, 0x7fffff)), port_const_i(s, 0x3f800000));
 	uint32_t x1 = port_sub(s, port_unary(s, OP_BITCAST, s->t_float, mantissa_bits), port_const_f(s, 1.0f));
-	static float const less[6] = { PORT_LOG2_P5, PORT_LOG2_P4, PORT_LOG2_P3, PORT_LOG2_P2, PORT_LOG2_P1, PORT_LOG2_P0 };
+	static float const coefficients[6] = {
+		PORT_LOG2_P5, PORT_LOG2_P4, PORT_LOG2_P3, PORT_LOG2_P2, PORT_LOG2_P1, PORT_LOG2_P0 };
 	uint32_t p = port_const_f(s, PORT_LOG2_P6);
 	int k;
 	for (k = 0; k < 6; k++)
-		p = port_add(s, port_mul(s, p, x1), port_const_f(s, less[k]));
+		p = port_add(s, port_mul(s, p, x1), port_const_f(s, coefficients[k]));
 	return port_add(s, exponent, port_mul(s, x1, p));
 }
 
-/* port_stage_lod, with the stage's eight numbers from the uniform buffer */
+/* Apply the stage's bias, level limits and filters as port_stage_lod does.
+   port_stage_lod_numbers defines n[0..7]. At level 0, a result of 0 selects the magnifying filter
+   and 0.25 selects the minifying filter. */
 static uint32_t port_shader_stage_lod(struct port_fragment *f, DWORD stage, uint32_t rho, uint32_t half_log)
 {
 	struct port_spirv *s = &f->s;
@@ -56,6 +59,7 @@ static uint32_t port_shader_stage_lod(struct port_fragment *f, DWORD stage, uint
 	return port_select(s, minified, mip, port_const_f(s, 0.0f));
 }
 
+/* rho is the squared change in texels per pixel. Halve its logarithm to get the level before bias. */
 uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho)
 {
 	struct port_spirv *s = &f->s;
@@ -63,10 +67,9 @@ uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho)
 	return port_shader_stage_lod(f, stage, rho, port_mul(s, half, port_shader_log2(s, rho)));
 }
 
-/* the stage's level of detail at the pixel from the triangle's planes
-   (inputs 7 and 8: the plane of 1/w; inputs 10 to 21: the planes of each
-   coordinate over w, of which a flat read takes the first two), where
-   the triangle's own number is -1; else that number */
+/* Use the triangle's level in input 6 unless it is -1.
+   Then derive the changes in u and v from the planes of 1/w (inputs 7 and 8)
+   and the coordinates divided by w (inputs 10 to 21). The larger change in texels sets the level. */
 static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage, uint32_t loaded[PORT_FRAGMENT_INPUTS][4],
 	uint32_t across, uint32_t down, uint32_t w)
 {
@@ -96,10 +99,9 @@ static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage, uint
 	return port_select(s, port_relation(s, OP_FLESS, loaded[6][stage], port_const_f(s, 0.0f)), lod, loaded[6][stage]);
 }
 
-/* ---- a cube map's faces, and the level of detail of the reads whose
-   place is worked out at the pixel: graphics_lod.h's steps as SPIR-V
-   instructions, each marked NoContraction (the software path compiles the
-   same steps as C arithmetic) ---- */
+/* ---- Compile graphics_lod.h's cube mapping and level calculations into SPIR-V.
+   The software path uses the same formulas in C. NoContraction keeps the floating-point
+   multiplies and adds separate in the exact shader. ---- */
 
 #define LOD_T uint32_t
 #define LOD_B uint32_t
@@ -119,12 +121,12 @@ static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage, uint
 #define LOD_SEL(condition, a, b) port_select(s, (condition), (a), (b))
 #include "graphics_lod.h"
 
-/* each stage's level of detail. A flat texture read at the stage's own coordinates:
-   the triangle's number, or where that is -1 (the corners' w differ) the one at the
-   pixel (its column and row: the place less a half), worked out behind a branch that
-   a triangle with one w never takes. A cube map or a dot-product read: at the pixel
-   always, where the stage reads (below); here the coordinates it needs there and
-   their changes, from the planes. ENTRY: the block the code is in. */
+/* Initialise f->lods from the triangle. The flat mask covers stages that can use those levels
+   directly unless a -1 calls for a per-pixel calculation. Skip that branch if none has a -1.
+   entry is the label of the block that skips the calculation, for the final OP_PHI.
+
+   The needs mask covers coordinates and their changes that later reads need in f->point.
+   Cube maps, dot products and reads along a slant choose their levels at the read itself. */
 void port_fragment_lods(struct port_fragment *f, uint32_t entry)
 {
 	struct port_shader_key const *key = f->key;
@@ -194,8 +196,7 @@ void port_fragment_lods(struct port_fragment *f, uint32_t entry)
 	}
 }
 
-/* the face of a cube map a direction meets and the place on it (graphics_lod.h);
-   *valid: false for a direction with no size */
+/* Write u, v and the cube face index to place[0..2]. *valid is the id of the test for a nonzero direction. */
 void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid)
 {
 	port_lods_cube_place(s, direction, &place[2], &place[0], &place[1], valid);
@@ -211,7 +212,7 @@ uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode
 	uint32_t height = port_uniform(f, PORT_U_LOD + 2 * (int)stage, 1);
 	uint32_t rho;
 	if (f->key->light)
-		return f->lods[stage];   /* (the card's own) */
+		return f->lods[stage];   /* Level 0 for manual reads. The card chooses its own level for filtered reads. */
 	rho = port_lods_lookup_rho(s, stage, mode, (uint32_t const (*)[3][4])f->point, vectors, width, height);
 	return port_shader_lod_of(f, stage, rho);
 }

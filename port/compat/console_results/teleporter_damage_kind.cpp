@@ -1,5 +1,5 @@
-// port/compat/console_results/teleporter_damage_kind.cpp: the kind of a teleporter's damage, 0x29, stands in a byte
-// that the console's build calls a bool (src/player_lifecycle.cpp). This compiler may keep the lowest bit alone.
+// Check that reading a teleporter's damage category preserves the whole byte, 0x29.
+// The console declares the field as bool, which can make clang retain only the low bit.
 
 #include "../../../src/player_lifecycle.cpp"
 #include "check.h"

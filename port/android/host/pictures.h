@@ -1,5 +1,6 @@
-/* Included by graphics_time.c in the Android image. The drawing thread
-   owns the frame numbers. Only totals cross into the app's status. */
+/* Track the first visible menu or level picture and accumulate frame times
+   for the Android app. The drawing thread keeps the frame numbers private.
+   The app reads elapsed times and counts from the session. */
 #include "../../compat/not_x86/app_internal.h"
 
 /* main_map_activate_caches sets the state to 2. The old map can still
@@ -10,7 +11,7 @@ extern volatile uint32_t port_map_request __asm__("?g_loading_awaited_map_name@@
 
 enum picture_kind { LOADING, MENU, LEVEL };
 static enum picture_kind current_picture;
-static unsigned long first_frame;
+static unsigned long first_frame; /* Earliest frame that can end the wait, or zero when idle. */
 
 static int playing_film(void)
 {
@@ -20,8 +21,8 @@ static int playing_film(void)
 	return film;
 }
 
-/* Called before the first clear can wait for the driver. Use the game's
-   clock here and below. It already excludes pauses. */
+/* Check for a change of picture at clear and swap. Start timing before
+   the first clear can wait for the driver. The game's clock excludes pauses. */
 void port_android_begin_picture(void)
 {
 	enum picture_kind kind = port_map_state != 2 || port_map_request || playing_film() ? LOADING :
@@ -65,6 +66,7 @@ void port_android_shown(unsigned long frame, const void *pixels, unsigned width,
 	pthread_mutex_unlock(&session->lock);
 }
 
+/* The driver cache writer saves sooner while a picture or a pause is pending. */
 int port_android_preparing(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -73,7 +75,8 @@ int port_android_preparing(void)
 	return preparing;
 }
 
-/* Workers make programs too, even when the driver offers no cache. */
+/* Count pipelines made before the first visible picture, including
+   those made by workers or without a driver cache. */
 void port_android_program_made(void)
 {
 	pthread_mutex_lock(&session->lock);
@@ -82,8 +85,10 @@ void port_android_program_made(void)
 	pthread_mutex_unlock(&session->lock);
 }
 
-_Static_assert(PORT_WORKS == sizeof(((struct port_pictures *)0)->files) / sizeof(uint64_t), "one time for each kind of file work");
+_Static_assert(PORT_WORKS == sizeof(((struct port_pictures *)0)->files) / sizeof(uint64_t),
+	"one time for each kind of file work");
 
+/* Loading frames contribute to the totals but neither of the two frame averages. */
 static void measure_picture(const struct port_slow_frame *picture)
 {
 	const uint64_t *ns = picture->ns;

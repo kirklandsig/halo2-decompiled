@@ -1,33 +1,29 @@
 #!/usr/bin/env python3
 """port/link/start_test.py: checks of the start and the end of the port's image on Linux.
 
-Links the image's own start (port/link/start.cpp, compiled as a game file) with the files that end a run
-and start its threads (time_limit.c, thread_start.c) and a small stand-in for the game, once, and runs that
-program once for each case of the run's end below. No game file, no game data and no display is used.
+Build one Linux program from start.cpp, time_limit.c, thread_start.c and a small stand-in for the game.
+Compile start.cpp with the game's flags. Run the program once per case, without game data or a display.
 
-The cases of the end (each names what the program must print, in order, and how it must end):
+Each exit case checks the order of the messages and the final status or signal.
 
-- one end alone: the game calls exit, returns from its main, is ended by the time limit, by Ctrl+C;
-- two ends at once: each of the time limit and Ctrl+C while an exit-time function of the game's own exit
-  runs, the game's exit and its return while the time limit's exit-time function runs, and eight threads
-  that all call exit: every exit-time function runs once, to its end, one after the other, and the status
-  is the first caller's (or the signal);
-- an exit-time function that calls exit itself: the ones left still run;
-- an exit-time function that never comes back: a second Ctrl+C ends the program at once.
+- The game calls exit, returns, reaches the time limit or receives Ctrl+C.
+- Two requests to end the run overlap, or eight threads call exit. The exit handlers must run once
+  each, in sequence. The first caller determines the status unless a signal ends the process.
+- An exit handler calls exit. The remaining handlers must still run.
+- An exit handler stalls. A second Ctrl+C must end the process promptly.
 
-And one of the threads' stacks: a thread that names no size gets 2 MB of the program's addresses, not the
-limit's 8 MB, and one that names a size gets that.
+The tests also check when the program reports abandoned map copies and whether it flushes buffered output.
+A thread with default attributes gets a 2 MB stack. A thread that requests 512 KB gets that size.
 
-And both C files compile as the Windows link compiles them, over the runtime's stand-in headers for a
-Windows host (port/runtime/windows), which declare only the C library calls the port's own code makes: a
-call of another one leaves the file out of that link, which then makes no program.
+Compile both C files separately with the Windows compiler flags and the stand-in headers in
+port/runtime/windows. This catches calls that those headers do not declare.
 
     python3 port/link/start_test.py                 # every case, a few seconds
     python3 port/link/start_test.py --port FOLDER   # the three files from another copy of port/ (an older
                                                     # one: shows which cases it fails)
 
-Products go under build/port/start-test/. Exit status 0 when every case passes, 1 when one fails, 2 when a
-file does not compile or link.
+Products go under build/port/start-test/ by default. Exit status is 0 if every case passes,
+1 if a case fails (including a Windows compile check) and 2 if the Linux test program cannot be built.
 """
 import argparse
 import concurrent.futures
@@ -203,9 +199,9 @@ void port_test_game(void)
 }
 """
 
-# (the maps the game gave up are named once every other function of the end has run, or while the program runs)
+# The "given up" case reports abandoned maps during the run. The other cases report them after the exit handlers.
 SLOW, LAST = ["slow begins", "slow done"], ["last function", "given up one", "given up three"]
-# case: the lines expected, the status expected (below nothing: the signal)
+# Each case gives its name, expected messages in order and exit status. A negative status names a signal.
 ENDS = (
     ("exit", SLOW + LAST, 7),
     ("return", SLOW + LAST, 0),
@@ -280,7 +276,8 @@ def windows_case(port, out, name):
 
 
 def start(image, env):
-    """Runs a program with no display, none of the caller's settings of the port's and the default signal actions."""
+    """Run image without a display, with the test settings, env overrides and the default SIGINT action.
+    Return (status, stdout, stderr, elapsed seconds). A timeout gives status None."""
     keep = dict((k, v) for k, v in test_settings.fresh().items() if k not in ("DISPLAY", "WAYLAND_DISPLAY"))
     began = time.monotonic()
     try:
@@ -293,6 +290,7 @@ def start(image, env):
 
 
 def end_case(image, case):
+    """Check one ENDS case. Only messages in END_LINES count towards the order on stderr."""
     name, lines, status = case
     got, out, err, took = start(image, {"PORT_TEST_CASE": name})
     said = [line for line in err.splitlines() if line in END_LINES]
@@ -309,7 +307,7 @@ def end_case(image, case):
 
 
 def stacks_case(image):
-    """The sizes, with the terminal's limit as most systems set it (8 MB)."""
+    """Check the default and requested stack sizes, allowing up to STACK_SLACK extra KB for the guard."""
     got, _, err, _ = start(image, {"PORT_TEST_CASE": "stacks"})
     said = dict((name, int(size)) for name, size in re.findall(r"^stack (\S+) (\d+) KB$", err, re.M))
     faults = [] if got == 7 else ["ended with %s, expected 7" % got]

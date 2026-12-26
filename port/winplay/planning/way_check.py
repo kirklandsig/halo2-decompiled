@@ -1,8 +1,7 @@
-"""port/winplay/planning/way_check.py: a way file against the player's own copy of its level, with no game running.
+"""Check saved routes against the player's level file without running the game.
 
-The level's file is read in place, by port/play's reader, and numbers alone are printed: the legs of a way that a unit cannot
-walk on the level's own floors, its places that have no floor under them or stand at a floor's edge, and the weapons the
-level lays out beside it, with how near it passes."""
+Report legs the planner cannot follow closely, points near or beyond floor edges and the nearest
+approach to each nearby weapon. Identify level objects by number."""
 
 import math
 import os
@@ -13,12 +12,12 @@ from winplay.planning.search import Planner
 from winplay.planning.surfaces import crosses
 from winplay.player.way_files import read_ways
 
-LEG_LONGER, LEG_ROOM = 1.35, 3.0    # a leg whose planned way is so much longer cannot be walked; looked for so far round it
-# a leg that cuts a corner is short enough to pass for one that can be walked, so the floor is looked for this far to each side of a
-# place too, from so far over the unit's centre to so far under it
+LEG_LONGER, LEG_ROOM = 1.35, 3.0    # route length multiplier and horizontal search margin
+# A short detour can hide a corner cut. Probe the floor at the centre and on four sides.
+# FOOT_ROOM is the sideways offset. FOOT_OVER and FOOT_UNDER set the vertical range from the unit's centre.
 FOOT_ROOM, FOOT_OVER, FOOT_UNDER = 0.25, 0.2, 1.2
-# the game gives a unit the rounds of a lying weapon of a kind it holds within the unit's radius and 0.3 (src/player_interaction.cpp);
-# weapons farther than the first are not named
+# NEAR_WAY limits which weapons appear in the report. TAKEN_WITHIN estimates the reach for taking rounds
+# from a matching weapon (unit radius plus 0.3 in src/player_interaction.cpp).
 NEAR_WAY, TAKEN_WITHIN = 3.0, 0.66
 WEAPONS_AT, WEAPON_BYTES, WEAPON_ROUNDS_AT = 0x90, 0x54, 0x4c       # the level's list of weapons, a record's size, its rounds
 
@@ -31,7 +30,8 @@ def world_ways(ways):
 
 
 def legs_held(answer, places):
-    """The numbers of the legs of a way that ANSWER (a planner's) finds no way for, or one LEG_LONGER as long."""
+    """Return one-based leg numbers where the planner fails to reach the end or the planned length
+    exceeds LEG_LONGER times the direct 3D distance plus 0.5."""
     got = []
     for k, (a, b) in enumerate(zip(places, places[1:]), 1):
         r = answer({"id": k, "from": a, "to": b, "margins": [LEG_ROOM]})
@@ -41,11 +41,11 @@ def legs_held(answer, places):
 
 
 def off_floor(surfaces, places):
-    """The numbers of PLACES (each a unit's centre) with no floor among SURFACES under them or under one of the four places
-    FOOT_ROOM beside them: [(number, whether there is one right under it)]."""
+    """Report points where any of five floor probes misses. Each result is (one-based point number,
+    floor under the centre). True indicates an edge nearby, False a missing floor under the centre."""
     got = []
     for k, (x, y, z) in enumerate(places, 1):
-        # (a hair off round numbers: a line through an edge two surfaces share crosses neither)
+        # Offset the probes slightly to avoid testing exactly on shared edges.
         x, y = x + 0.0013, y + 0.0017
         near = [s for s in surfaces if s[0][0] - FOOT_ROOM <= x <= s[1][0] + FOOT_ROOM and s[0][1] - FOOT_ROOM <= y <=
                 s[1][1] + FOOT_ROOM and s[0][2] <= z + FOOT_OVER and s[1][2] >= z - FOOT_UNDER]
@@ -57,8 +57,8 @@ def off_floor(surfaces, places):
 
 
 def passed_by(ways, lying):
-    """[(volume, number of the leg, how near it passes, the weapon)] for each of LYING ((kind, rounds, place), ...) within
-    NEAR_WAY of a way: its nearest leg."""
+    """Find the nearest leg across all routes for each weapon within NEAR_WAY.
+    Return (volume, one-based leg number, distance, weapon) tuples. A weapon is (kind, rounds, position)."""
     got = []
     for one in lying:
         near = []
@@ -74,8 +74,8 @@ def passed_by(ways, lying):
 
 
 def ways_held(level, maps, points):
-    """{volume: (the structure its way belongs to, the legs that cannot be walked, off_floor() of its places)}. Of a level's
-    several structures a way belongs to the one that holds most of its legs."""
+    """Choose the structure with the fewest failed legs for each route. Keep the first in a tie.
+    Map each volume to (structure index, failed legs, floor probe results)."""
     held = {}
     for index in range(level.list(level.scenario + maps.STRUCTURES)[0]):
         level.structure(index)
@@ -100,7 +100,7 @@ def weapons(level):
 
 
 def numbered(numbers):
-    """" 4" or "s 2, 4", after a word."""
+    """Append numbers to a singular noun, adding a plural s for more than one number."""
     return ("" if len(numbers) == 1 else "s") + " " + ", ".join(map(str, numbers))
 
 

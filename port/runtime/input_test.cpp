@@ -1,17 +1,10 @@
-/* port/runtime/input_test.cpp: tests of the input device calls through the
-   game's declarations, following input_update_device_changes,
-   input_read_gamepads and input_send_rumble (input_gamepads.cpp): with no backend
-   there are no gamepads; a gamepad a backend plugs in shows as an
-   insertion, opens, reports its sub-type and state, takes rumble, and
-   shows as a removal when taken out. A backend that reads its devices
-   when asked is called just before the game reads a port, and is told to
-   send the motor speeds when every motor is stopped; a call kept for one
-   port (port_gamepad_port_calls) is made before the backend's, only for
-   its port, until the port's gamepad is taken out; and when the program
-   ends through exit, every motor is stopped before the exit-time functions
-   registered ahead of XInitDevices run, and stays stopped whatever the
-   game asks for after that (the test's last checks, made by one of those
-   functions, which writes the last line). */
+/* port/runtime/input_test.cpp: tests the runtime's gamepad calls through
+   the game's declarations. The test supplies the input and reads it as
+   input_gamepads.cpp does. It checks connections, button timing, backend
+   callbacks, keyboard sharing, loss of focus and rumble.
+
+   The last checks run after main returns. check_at_exit verifies that the
+   motors stop and stay stopped, then writes the test's final line. */
 
 #include "test.h"
 #include "test_root.h"
@@ -52,14 +45,13 @@ static void PORT_HOST_CALL backend_send_rumble(void)
 	port_gamepad_rumble(1, &g_sent_left, &g_sent_right);
 }
 
-/* six gamepads that come and go in any order beside a keyboard with a port of
-   its own, 20,000 steps: a backend's way of asking for ports (the one a
-   gamepad had, or any), window_player.c's way of giving the keyboard's state, and
-   the game's way of opening and closing its gamepads. No gamepad may find
-   itself without a port while fewer than four have one. Whenever the game
-   looks, it must have open just the ports that somebody plays in, each
-   gamepad's stick must reach its own port and no other, and the key only
-   the keyboard's */
+/* walk simulates 20,000 changes to six gamepads and a keyboard. Each step
+   toggles a key or connects or disconnects a pad. A returning pad tries
+   its previous port first. Every pad must get a port if fewer than four
+   pads have one.
+
+   At each game update, check which ports are open and which stick and key
+   each reads. Return a description of the failure, or NULL on success. */
 #define WALK_PADS 6
 
 extern "C" int __cdecl port_gamepad_claim_port(int port); /* runtime.h, which only the runtime's own files read */
@@ -68,7 +60,11 @@ static const char *walk(void)
 {
 	static const BYTE none[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 	HANDLE open[4] = {NULL, NULL, NULL, NULL};
-	int port[WALK_PADS], last[WALK_PADS], own, beside = 0, there = 1, key = 0, step, i, k, round;
+	int port[WALK_PADS], last[WALK_PADS]; /* each pad's current and last successful claim */
+	int own; /* keyboard's port */
+	int beside = 0; /* keyboard has switched to sharing its port */
+	int there = 1; /* keyboard is present, even if no pad shares its port */
+	int key = 0, step, i, k, round;
 	unsigned long seed = 5;
 	const char *wrong = NULL;
 	XINPUT_STATE state;
@@ -149,7 +145,8 @@ static const char *walk(void)
 			if (!open[i] != !(plays[i] || (i == own && there)))
 				wrong = i == own ? "the keyboard's port is not open, or open with nobody there" :
 					"a gamepad's port is not open, or open with nobody there";
-			/* (a press of before may have to be given first) */
+			/* Allow two queued taps and the releases between and after them
+			   to reach the game before checking the current state. */
 			for (round = 0; round < 4 && open[i]; round++)
 				if (!SUCCEEDED(XInputGetState(open[i], &state)))
 					wrong = "an open port cannot be read";
@@ -209,9 +206,9 @@ static void __cdecl check_at_exit(void)
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 }
 
-/* the next reads of a pad's button 0x10 and of its first analog button and
-   its left trigger, a letter each: D down, . up, ? told apart (one of them
-   down and another up) */
+/* Record count reads in found, followed by a null byte. For Start, A and
+   the left trigger, 'D' means all three down, '.' all up and '?' a mix.
+   g_trigger_highest records the largest trigger value in these reads. */
 static BYTE g_trigger_highest;
 
 static void reads(HANDLE pad, char *found, int count)
@@ -232,9 +229,8 @@ static void reads(HANDLE pad, char *found, int count)
 	found[count] = 0;
 }
 
-/* the button, the analog button and the trigger down or up together, MS
-   milliseconds after the change before; the trigger is let up no further
-   than REST */
+/* Wait ms milliseconds, then press or release Start, A and the left
+   trigger together on port 2. On release the trigger reads rest. */
 static void change(int down, unsigned long ms, BYTE rest)
 {
 	BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -344,7 +340,8 @@ static void check_trigger_rest(HANDLE pad)
 	reads(pad, found, 2);
 }
 
-/* a film, which ends at any button that is down */
+/* Starting a film clears completed taps. A held button and a new tap
+   during playback both reach the game. */
 static void check_film(HANDLE pad)
 {
 	char found[16];
@@ -366,7 +363,8 @@ static void check_film(HANDLE pad)
 	TEST_CHECK("port_gamepad_film", "a button that is still held as the film begins is down", !strcmp(found, "DD"));
 }
 
-/* what the last read had down, in words; the button of check_film is held yet */
+/* check_film leaves Start, A and the left trigger down. The report uses
+   the last read for digital buttons and the last two for analog buttons. */
 static void check_words(HANDLE pad)
 {
 	char found[16], words[100];
@@ -427,14 +425,14 @@ static unsigned __int64 nanoseconds(void)
 	return (unsigned __int64)now;
 }
 
-/* one long picture of a real gamepad's: a read, then the button, the analog
-   button and the trigger down and up by turns at the milliseconds AT gives
-   (up to a -1), then the next reads, the first of them UNTIL milliseconds
-   after the one before the changes. The changes are told with their times,
-   as a backend tells them; a busy PC makes the picture longer, never
-   shorter. UNTIL 0: no wait. The read must then come within one of the
-   console's pictures, and is tried again when the PC was too busy for that */
-static BYTE g_first_trigger; /* the trigger at the first of those reads */
+/* Simulate one frame on a real gamepad. After an initial read, timestamp
+   alternating presses and releases at the millisecond offsets in at,
+   ending at -1. Wait until at least until milliseconds have elapsed,
+   then record count reads in found.
+   
+   With until set to zero, read immediately. Retry if the initial read
+   takes 2 ms or more, or the immediate read misses the 30 ms limit. */
+static BYTE g_first_trigger; /* left trigger at the first recorded read */
 
 static void picture(HANDLE pad, const int *at, int until, char *found, int count)
 {
@@ -553,6 +551,7 @@ static void check_console_looks(HANDLE pad)
 	}
 	setenv("HALO2_PORT_VIDEO_STANDARD", "1", 1);
 	setenv("HALO2_PORT_VIDEO_FLAGS", "0", 1);
+	/* XInputOpen sets the runtime's sampling interval from the video settings. */
 	XInputClose(XInputOpen(XDEVICE_TYPE_GAMEPAD, 2, XDEVICE_NO_SLOT, NULL));
 }
 

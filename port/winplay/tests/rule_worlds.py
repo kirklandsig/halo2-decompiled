@@ -1,12 +1,11 @@
-"""port/winplay/tests/rule_worlds.py: a stand-in for port/play's driver at one of the later levels, as far as the rules for
-boarding and for the hard stretches go by it."""
+"""port/winplay/tests/rule_worlds.py: a stand-in driver for testing the boarding and hard stretch rules."""
 
 from types import SimpleNamespace
 
 from winplay.driver_rules import boarding, with_rules
 
 HERE = (0.0, 0.0, 0.0)
-CAR, HALL, OTHER_CAR, PLAIN, YARD = 1, 0, 2, 3, 4       # the goals of the stand-in below, by their numbers
+CAR, HALL, OTHER_CAR, PLAIN, YARD = 1, 0, 2, 3, 4       # indexes into Driver.goals
 
 
 class Driver:
@@ -38,7 +37,8 @@ class Driver:
         return reads.get(a[0], a[3])
 
     def later_level(self):
-        return {"waits": {boarding.GOAL: (("board", (137,), ("global", 26)),), "board15": (("board", (60,), ("runs", 1)),)}}
+        return {"waits": {boarding.GOAL: (("board", (137,), ("global", 26)),),
+                          "board15": (("board", (60,), ("runs", 1)),)}}
 
     def later_sample(self, seconds, tick, reads, scripts, pos, fw):
         self.calls.append("sample")
@@ -84,13 +84,15 @@ class Driver:
 
 
 def parts():
-    """The driver's modules, as far as the rules go by them: its lists of the later levels."""
-    later = SimpleNamespace(LEVELS={112: {"goals": (6073, 6080, 6081, 6082, 6089), "waits": {}}, 79: {"goals": (8000,)}}, ALL_GOALS=())
+    """Return fresh level lists so each test can let the rules change them."""
+    later = SimpleNamespace(LEVELS={112: {"goals": (6073, 6080, 6081, 6082, 6089), "waits": {}},
+                                    79: {"goals": (8000,)}},
+                            ALL_GOALS=())
     return SimpleNamespace(levels=SimpleNamespace(later=later))
 
 
 def unit(*rules, **state):
-    """A driver with these RULES, STATE in what it knows."""
+    """Return a driver with the given rules and override its initial state with the keyword arguments."""
     d = with_rules(Driver, parts(), rules)()
     d.s.update(state)
     return d

@@ -1,12 +1,11 @@
-"""How the Windows program's files are compiled and linked: the commands of port/probe.py and port/runtime/test.py, which own
-them."""
+"""Build the Windows C compiler commands from those in port/probe.py and port/runtime/test.py."""
 
 from .commands import probe_settings, with_host_fp
 
 
 class NotMade(Exception):
-    """Why a Windows program cannot be made: the summary's words, and more lines. how: what the summary's line begins with
-    (port/winplay/run.py knows a file that does not compile by it)."""
+    """Explain why the Windows build stopped. The summary starts with "windows link: " followed by how.
+    port/winplay/image.py uses this prefix to recognise a failed build."""
 
     def __init__(self, why, *lines, how="not made"):
         super().__init__(why)
@@ -18,9 +17,9 @@ WINDOWS_C_LIBRARY_FLAGS = ["-fno-builtin-pow"]
 
 
 def windows_port_c_commands(args, probe, runtime, layer_object):
-    """The commands for the port's own C files, each with the port's floating point (with_host_fp): {"layer": the compiler
-    layer's, whole, with its source and layer_object; "runtime": the runtime's Windows files' and the start-up's; "port":
-    every other's}. runtime: port/runtime/test.py."""
+    """Return three C compiler commands with the requested floating-point options.
+    "layer" includes the source and layer_object. "runtime" supplies the flags for the Windows runtime
+    and start-up. "port" supplies the flags for the other C files. runtime is the port/runtime/test.py module."""
     layer = list(probe.windows_runtime_command(probe_settings(args, probe), layer_object))
     own = [flag for flag in runtime.WINDOWS_CC if not flag.startswith("-W")] + ["-w"]
     return {"layer": with_host_fp(layer, args.host_fp),

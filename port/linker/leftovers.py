@@ -1,9 +1,7 @@
-"""What an earlier link left in a tag's folder, and must not stay:
+"""Remove files from an earlier link that could be mistaken for part of this one.
 
-- what it made of a file that is not in the tree any more, one that was renamed, deleted or cut into several. The Windows link
-  and the programs that make another system's game (port/compat/not_x86/link_arm.py) read such a folder as it lies, and would
-  take it for a part of today's game;
-- its lists, which tell of the earlier program."""
+Other builds read the tag's folders directly. They can pick up objects and generated source files
+whose original sources are gone. Reports from the earlier link can also survive if this link skips them."""
 
 import re
 from pathlib import Path
@@ -16,7 +14,7 @@ OWN_OBJECTS = {"work-call"}                     # those the link itself makes, o
 
 
 def game_names(files=()):
-    """The names of the game files' objects, without an ending: of the tree's, and of these."""
+    """Object stems for every src/*.cpp file and any additional files supplied by the caller."""
     return set(stem_of(file) for file in expand_files(["src/*.cpp"]) + list(files))
 
 
@@ -25,8 +23,8 @@ def port_names():
 
 
 def delete_leftovers(folder, names):
-    """Deletes the files of a folder that belong to none of these names. An object, its record, its log and its unit are called
-    as their source file is, up to the first dot."""
+    """Delete files directly in folder whose names match none of the supplied stems.
+    Compare only the part before the first dot, so a.o, a.cmd and a.try0.o all belong to a."""
     ours = set(name.split(".")[0] for name in names)
     for path in folder.iterdir() if folder.is_dir() else ():
         if path.is_file() and path.name.split(".")[0] not in ours:
@@ -34,17 +32,18 @@ def delete_leftovers(folder, names):
 
 
 def delete_lists(out):
-    """Deletes an earlier link's lists and the report of its run. This link writes only the lists it is asked for; another one
-    would stay, and be read as telling of the new program."""
+    """Delete old lists and run reports. This link may write only some of them."""
     delete(*out.glob("*.tsv"), out / "compare.txt", out / "run.txt", out / "run.log")
 
 
 def other_files(out):
-    """How a finished link's list of objects differs from the files of the tree, in words; "" where each stands for the other."""
-    listed = set(LISTED_RE.fullmatch(Path(path).name).group(1) for path in (out / "objects.rsp").read_text().split()) - OWN_OBJECTS
+    """Describe object stems missing from either objects.rsp or the current source tree. Return "" if they match."""
+    listed = set(LISTED_RE.fullmatch(Path(path).name).group(1)
+                 for path in (out / "objects.rsp").read_text().split()) - OWN_OBJECTS
     today = game_names() | port_names()
 
     def named(what, names):
         names = [name.replace("__", "/") for name in sorted(names)]
-        return ["%s: %s%s" % (what, ", ".join(names[:4]), " and %d more" % (len(names) - 4) if len(names) > 4 else "")] if names else []
+        return ["%s: %s%s" % (what, ", ".join(names[:4]),
+                              " and %d more" % (len(names) - 4) if len(names) > 4 else "")] if names else []
     return "; ".join(named("not in the tree any more", listed - today) + named("not in that link", today - listed))

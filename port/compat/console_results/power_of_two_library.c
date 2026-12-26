@@ -1,6 +1,5 @@
-/* port/compat/console_results/power_of_two_library.c: the two library functions that a power of two could ask, each
-   counting its calls, for power_of_two.cpp. They lie in a file of their own, so that the compiler sees only their names
-   where the game's file calls them. */
+/* Count calls to pow and exp2 for power_of_two.cpp. Compile these definitions separately so the compiler
+   cannot see their bodies when it compiles the game's gain calculation. */
 
 double exp(double x);
 double log(double x);

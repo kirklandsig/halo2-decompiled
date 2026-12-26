@@ -28,7 +28,8 @@ static struct
 	__typeof__(&port_last) last;
 } game;
 
-/* what the test's own words ask for: the game's settings, and a pause after so many frames (0: at the menu's map) */
+/* Settings from the command line. With TEST_FRAMES zero or absent,
+   wait for both frame 150 and a mention of mainmenu.map in the log. */
 static struct
 {
 	struct port_setting_pair *settings;
@@ -90,10 +91,8 @@ static int descriptors(void)
 	return n;
 }
 
-/* A range like the one that Android's Java runtime keeps for its large
-   objects, from start to the end of the game's place and beyond it, around
-   the page that this test holds there. A file's name stands in for the
-   name that Android gives the memory. */
+/* Simulate Android's Java heap with a named memory file. Map it on
+   both sides of the 16 KB page the host holds at PLACE_END. */
 #define PLACE_END 0x84000000ul
 #define RANGE_TAIL (PLACE_END + 16384)
 #define JAVA_HEAP_NAME "dalvik-free list large object space"
@@ -110,8 +109,9 @@ static unsigned char *java_range(uintptr_t start, const char *name)
 	return range;
 }
 
-/* The game starts inside such a range, twice, and leaves it whole and
-   empty. It keeps away from pages in use and from the range's beginning. */
+/* A case with zero runs expects one failed start. The last case expects
+   two successful starts. Each stop must preserve the host's values
+   and leave the borrowed pages zeroed and writable. */
 static void check_java_range(void)
 {
 	static const struct { uintptr_t start, used; int runs; const char *name; } cases[] = {
@@ -128,7 +128,8 @@ static void check_java_range(void)
 			*used = 43;
 		for (int run = 0; run < (cases[i].runs ? cases[i].runs : 1); run++)
 		{
-			/* QEMU cannot restore anonymous mapping names with prctl. */
+			/* Recreate the named test mappings for the second run.
+			   Returning borrowed pages replaces them with anonymous memory. */
 			if (run)
 			{
 				CHECK(!munmap(range, PLACE_END - cases[i].start) && !munmap((void *)RANGE_TAIL, 16384));
@@ -278,7 +279,8 @@ static void open_library(const char *path)
 	CHECK(game.status().state == PORT_IDLE);
 }
 
-/* Leave one extra setting for the run that ends by itself. */
+/* Split each NAME=value argument in place. Reserve one extra setting
+   for check_end_by_itself. */
 static void read_words(int count, char **words)
 {
 	wanted.settings = calloc(count + 1, sizeof(*wanted.settings));
@@ -350,7 +352,8 @@ static void check_pause(void)
 		puts("PASS sound output stands still");
 	}
 	CHECK(p.frames == game.status().frames && p.nanoseconds == game.status().nanoseconds);
-	printf("PASS pause at frame %lu, %lu ns, %u stacks, %u mappings\n", p.frames, p.nanoseconds, p.stacks, p.mappings);
+	printf("PASS pause at frame %lu, %lu ns, %u stacks, %u mappings\n",
+		p.frames, p.nanoseconds, p.stacks, p.mappings);
 	CHECK(!game.resume());
 	while (game.status().frames < p.frames + 3)
 	{
@@ -383,7 +386,8 @@ static void check_stop(void)
 	CHECK(low_maps() == host.maps && *host.low == 0x12345678);
 	CHECK(descriptors() == host.files);
 	puts("PASS ended, low mappings, stacks and files released");
-	/* Keep the first run's picture and notes. */
+
+	/* Disable output to the first run's picture and sound files. */
 	for (size_t i = 0; i < wanted.count; i++)
 		if (wanted.settings[i].value == wanted.frame || wanted.settings[i].value == wanted.sound)
 			wanted.settings[i].value = "";
@@ -415,7 +419,9 @@ static void check_end_by_itself(void)
 	puts("PASS game ended itself, host alive");
 }
 
-/* a page of the host's where the graphics memory has to be */
+/* Occupy the first page of the graphics mapping. Startup must fail
+   without changing the page. Only the diagnostic may name the file,
+   while the low map must omit its name and permissions. */
 static void check_taken_page(void)
 {
 	char log[4096];

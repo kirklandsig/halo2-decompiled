@@ -1,4 +1,4 @@
-"""What the software drawing says of itself in a run: its checks, the queue's notes, and the census of draws by shape."""
+"""Read and tabulate the software renderer's checks, queue statistics and drawing costs by shape."""
 import os
 import re
 
@@ -43,12 +43,14 @@ def check_lines(checks):
 # a line for each subject, each count behind its name
 NOTE_LINE = re.compile(r"raster notes, ([^:]+): (.*)")
 NOTE_COUNT = re.compile(r"([^,]+?) (\d+)(?:, |$)")
-WAITS, CLOCK = "waits of the device's thread", "ms since the queue began"       # the subject and the count that tell the time
+# The queue's elapsed time is one of the counters under WAITS.
+WAITS, CLOCK = "waits of the device's thread", "ms since the queue began"
 WAITED = "ms waited for "
 
 
 def read_notes(folder):
-    """The notes in a run's log, printed now and then: a {subject: {count: number}} for each time."""
+    """Return queue snapshots in log order, each mapping subjects to their counters.
+    A repeated subject starts a new snapshot."""
     times = []
     for line in log_lines(os.path.join(folder, LOG)):
         found = NOTE_LINE.search(line)
@@ -74,8 +76,8 @@ def note_shares(notes):
 
 
 def note_lines(times, span=None):
-    """The last time's counts, or with SPAN (seconds) what was added to each between the first and the last time in it.
-    The clock is the queue's, which begins with the run's first draws."""
+    """Format the last snapshot's counters. With SPAN, subtract the first snapshot in the interval
+    from the last and return no lines if fewer than two qualify. Times are seconds since the queue began."""
     if not times:
         return []
     said, notes = "at the run's last notes", times[-1]
@@ -96,8 +98,8 @@ def note_lines(times, span=None):
 
 
 def keep_lines(source, folder):
-    """Keeps the checks' and the notes' lines of a log as a run's own, and none of the rest: link.py's lines of a stop can
-    hold words out of the player's executable."""
+    """Copy only drawing checks and queue notes into the run's log.
+    Other lines can contain memory contents from the player's executable after a crash."""
     write(os.path.join(folder, LOG), "".join(
         line for line in log_lines(source) if CHECK_LINE.search(line) or NOTE_LINE.search(line)))
 
@@ -105,15 +107,16 @@ def keep_lines(source, folder):
 # ---- the census (HALO2_PORT_RASTER_CENSUS; graphics_census.c)
 
 CENSUS_FILE = "census.tsv"
-CENSUS_FIELDS = (("processor ms", float), ("share", lambda text: float(text.rstrip("%"))), ("draws", int), ("triangles", int),
-                 ("rectangle", int), ("shaded", int), ("written", int), ("depth out", int), ("stencil out", int),
-                 ("alpha out", int), ("through 1/w", int), ("level of detail a pixel", int), ("ns a shaded pixel", float),
-                 ("shape", str))
+CENSUS_FIELDS = (("processor ms", float), ("share", lambda text: float(text.rstrip("%"))),
+                 ("draws", int), ("triangles", int), ("rectangle", int), ("shaded", int), ("written", int),
+                 ("depth out", int), ("stencil out", int), ("alpha out", int), ("through 1/w", int),
+                 ("level of detail a pixel", int), ("ns a shaded pixel", float), ("shape", str))
 CENSUS_SHAPES = 12              # the shapes in the table, the costliest first
 
 
 def read_census(folder):
-    """One dict for each shape of draw, the costliest first; None when the run has no census."""
+    """Read one dictionary per draw shape in the file's order, highest CPU time first.
+    Skip incomplete or malformed rows. Return None if the file is absent."""
     path = os.path.join(folder, CENSUS_FILE)
     if not os.path.exists(path):
         return None
@@ -131,8 +134,8 @@ def read_census(folder):
 
 
 def census_groups(rows):
-    """The census by the pixel program's combiner stages and by whether the triangles were weighed through 1/w:
-    [((stages, weighed), {count: sum})], the costliest first."""
+    """Group shapes by combiner stage count and whether any triangle uses 1/w weighting.
+    Return each group key with its summed counters, in descending order of CPU time."""
     groups = {}
     for r in rows:
         stages = re.search(r"\bstages (\d+)", r["shape"])
@@ -143,7 +146,7 @@ def census_groups(rows):
     return sorted(groups.items(), key=lambda item: -item[1]["processor ms"])
 
 
-def nanoseconds(ms, pixels):
+def nanoseconds_per_pixel(ms, pixels):
     return "%.0f" % (ms * 1e6 / pixels if pixels else 0.0)
 
 
@@ -156,7 +159,7 @@ def census_lines(rows):
              "pixel program's stages, each texture stage's mode, texel kind, filters and layout, the blend, the "
              "tests); processor time of all its drawing threads: %d shapes, %.1f processor-seconds, %d draws, "
              "%d pixels shaded (%s ns a shaded pixel)." % (
-                 len(rows), ms / 1000.0, sum(r["draws"] for r in rows), shaded, nanoseconds(ms, shaded)), ""]
+                 len(rows), ms / 1000.0, sum(r["draws"] for r in rows), shaded, nanoseconds_per_pixel(ms, shaded)), ""]
     lines += table(["Processor-seconds", "Share", "Draws", "Triangles", "Pixels shaded", "Written",
                     "Kept out by depth, stencil, alpha", "ns a shaded pixel", "Shape"],
                    [("%.2f" % (r["processor ms"] / 1000.0), share(r["processor ms"], ms), "%d" % r["draws"],
@@ -168,5 +171,6 @@ def census_lines(rows):
                     "ns a shaded pixel"],
                    [(stages, weighed, "%.2f" % (sums["processor ms"] / 1000.0), share(sums["processor ms"], ms),
                      "%d" % sums["draws"], "%d" % sums["triangles"], "%d" % sums["shaded"],
-                     nanoseconds(sums["processor ms"], sums["shaded"])) for (stages, weighed), sums in census_groups(rows)])
+                     nanoseconds_per_pixel(sums["processor ms"], sums["shaded"]))
+                    for (stages, weighed), sums in census_groups(rows)])
     return lines + [""]

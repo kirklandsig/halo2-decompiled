@@ -1,10 +1,6 @@
-/* port/window/window_test_library_made_up.h: a part of window_test_library.c,
-   the made-up library itself: one window, its events a list, one renderer, and
-   the loader's calls that hand it to the window. Any of its calls can be
-   missing or fail. */
-
-/* ---- the made-up library: one window, its events a list, one renderer
-   that says what it was last told ---- */
+/* port/window/window_test_library_made_up.h: a fake SDL library for
+   window_test_library.c. It simulates one window, an event queue and a
+   renderer. The loader lets a test make any SDL call missing or fail. */
 
 #define FLAG_SHOWN 0x4u
 #define FLAG_FOCUS 0x200u
@@ -41,8 +37,8 @@ struct renderer_info
 static struct
 {
 	/* what a check sets */
-	const char *lacks, *fails; /* a call the library has not; one that fails */
-	long fails_after, fails_for; /* the uses before the first failure, and how many fail (-1: all) */
+	const char *lacks, *fails; /* names of the missing call and the failing call */
+	long fails_after, fails_for; /* calls to pass through before failing, then failures (-1 for all remaining calls) */
 	const char *loader_says; /* the library cannot be loaded: the loader's words */
 	int no_focus, no_renderer;
 	double show_takes; /* the seconds the display takes for a frame */
@@ -54,20 +50,19 @@ static struct
 	unsigned target;    /* the texture drawn into, 0: the window */
 	struct place drawn; /* the last copy into the window */
 	unsigned long handed; /* frames the display got */
-	/* the window's place; where the library puts the window on the way back
-	   from full screen (from its old place), in how long its size is the
-	   old one again; how often it was then placed */
-	int x, y, back_x, back_y, old_width, old_height, placed;
-	double back_takes;
-	long long back_at;
-	unsigned long let_go, taken; /* how often the mouse was */
-	int captured;       /* the mouse is the window's now */
-	int displays, hidden, shown; /* the displays; how often the window was hidden and shown */
-	unsigned long given_back;    /* the pieces of memory that are free again */
-	int saver;          /* the display may go to its rest now */
-	char driver[32], drivers[64]; /* the driver asked for, and all that were started */
-	char title[128];              /* the window's title as it was last set */
-	unsigned long titles;         /* how often it was */
+	/* On leaving full screen, the library restores the old size after a
+	   delay and adds back_x and back_y to the old position. */
+	int x, y, back_x, back_y, old_width, old_height, placed; /* placed counts calls to my_set_place */
+	double back_takes; /* delay in seconds */
+	long long back_at; /* time to restore the size, in nanoseconds on the test clock */
+	unsigned long let_go, taken; /* mouse releases and captures */
+	int captured;       /* whether the window holds the mouse */
+	int displays, hidden, shown; /* display count, window hides and window shows */
+	unsigned long given_back;    /* calls to my_give_back */
+	int saver;          /* whether the screen saver is enabled */
+	char driver[32], drivers[64]; /* current driver hint and the hints tried, including failed attempts */
+	char title[128];              /* last title set */
+	unsigned long titles;         /* calls to my_title */
 	const char *no_driver; /* one that does not start */
 	long uses;
 	void *real;
@@ -98,8 +93,8 @@ static int my_set(const char *name, const char *value)
 		snprintf(library.driver, sizeof(library.driver), "%s", value);
 	return 1;
 }
-/* set: the library takes a while to open its window, so that the other
-   threads are sure to ask something meanwhile */
+/* Delay window creation to give the other threads time to read the gamepad
+   and query the window while it opens. */
 static int slow_window;
 static void *my_window(const char *title, int x, int y, int width, int height, uint32_t flags)
 {
@@ -264,8 +259,8 @@ static int my_displays(void)
 {
 	return library.displays;
 }
-/* the library's pieces of memory: a program may put its own calls in the
-   place of these, and the library then asks those */
+/* The display removal tests count actual frees in my_give_back.
+   Of the four memory functions, my_memory_set replaces only give_back. */
 static void my_give_back(void *piece)
 {
 	__atomic_add_fetch(&library.given_back, 1, __ATOMIC_RELAXED);
@@ -305,7 +300,7 @@ static int my_renderer_info(void *renderer, struct renderer_info *info)
 	info->flags = 0x2u | 0x8u; /* accelerated, and draws into textures */
 	return 0;
 }
-/* as the library documents it: the size of what is drawn into now */
+/* Report the size of the current render target, either a texture or the window. */
 static int my_output_size(void *renderer, int *width, int *height)
 {
 	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width;
@@ -372,8 +367,8 @@ static int my_mode(void *window, void *mode)
 	return -1;
 }
 
-/* the calls by name, and what each gives when it fails (void: it only did
-   nothing) */
+/* Map each SDL name to its fake implementation and failure result.
+   A failed void call does nothing. */
 static const struct
 {
 	const char *name;
@@ -409,8 +404,9 @@ static const struct
 	{"SDL_AddEventWatch", (void *)my_watch, 0, 0}};
 #define CALLS (sizeof(calls) / sizeof(calls[0]))
 
-/* the call that fails: through to the made-up one but for its failures
-   (none takes more words than eight) */
+/* The loader substitutes failing_call for the selected SDL call. Outside
+   the requested range of failures it forwards the arguments to the fake
+   implementation. Eight words cover every call in the table. */
 typedef intptr_t (*any_call)(intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t, intptr_t);
 static intptr_t failing_call(intptr_t a, intptr_t b, intptr_t c, intptr_t d, intptr_t e, intptr_t f, intptr_t g,
 	intptr_t h)

@@ -17,8 +17,8 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 SOURCE = os.path.join("port", "platform", "layout_test.c")
 
 
-def game_flags():
-    """The probe's clang flags, each of its targets' and its GCC command."""
+def load_probe():
+    """Load port/probe.py so the layout checks use the game's compiler flags."""
     sys.dont_write_bytecode = True
     spec = importlib.util.spec_from_file_location("platform_probe", os.path.join(ROOT, "port", "probe.py"))
     probe = importlib.util.module_from_spec(spec)
@@ -28,7 +28,7 @@ def game_flags():
 
 def forms():
     """(name, command) for each way the headers are read."""
-    probe = game_flags()
+    probe = load_probe()
     includes = ["-iquote", "port/platform"] + probe.INCLUDES
     out = []
     for target in ("msvc-elf", "msvc", "linux"):

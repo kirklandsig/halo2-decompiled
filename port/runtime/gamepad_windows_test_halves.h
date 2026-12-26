@@ -3,7 +3,8 @@
    are each a device of its own (gamepad_reports.c, "a gamepad in two halves").
    To the stand-in a half is a Switch pad with one side alone. */
 
-/* a half comes: SITS is 1 for a left one, 2 for a right one */
+/* Connect a half. SITS is 1 for left and 2 for right. The grip test
+   also uses 0 with mute set for an empty side and 13 for an unknown device. */
 static void half_in(int half, int sits)
 {
 	fake_switch_pad &one = g_switch_pads[half];
@@ -57,6 +58,9 @@ static bool halves_sticks(HANDLE pad, int left, int right)
 	return good && read_state(pad) && sticks_are(0, 0, 0, 0);
 }
 
+/* Check the start-up orders. Four read the maker's and player's stick
+   measures, enable the motors and request full reports. A grip adds
+   a question about which half it holds. Retries count too. */
 static bool half_was_asked(int half, long orders)
 {
 	const fake_switch_pad &one = g_switch_pads[half];
@@ -80,7 +84,9 @@ static HANDLE check_halves_start()
 	switch_pad_out(FAKE_HALF_LEFT_2);
 	half_in(FAKE_HALF_RIGHT, 2);
 	TEST_CHECK("XGetDeviceChanges", "with a right half it is one gamepad, in one port", changes_are(1, 0) && nothing_changes(1500));
-	TEST_CHECK("WriteFile", "both light the lamp of that port", switch_lamps_reach(FAKE_HALF_LEFT, 1) && switch_lamps_reach(FAKE_HALF_RIGHT, 1));
+	/* Each successive port lights one more lamp. The first three masks are 1, 3 and 7. */
+	TEST_CHECK("WriteFile", "both light the lamp of that port",
+		switch_lamps_reach(FAKE_HALF_LEFT, 1) && switch_lamps_reach(FAKE_HALF_RIGHT, 1));
 	return XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
 }
 
@@ -127,7 +133,10 @@ static void check_halves_change(HANDLE pad)
 static void check_more_pairs()
 {
 	static XINPUT_FEEDBACK feedback;
-	HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL), second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
+	/* After the spare takes over, the first pair is LEFT with RIGHT_2
+	   and the second is LEFT_2 with RIGHT. */
+	HANDLE first = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL),
+		second = XInputOpen(XDEVICE_TYPE_GAMEPAD, 1, XDEVICE_NO_SLOT, NULL);
 	if (!first || !second)
 	{
 		TEST_CHECK("XInputOpen", "both gamepads open", false);
@@ -135,10 +144,13 @@ static void check_more_pairs()
 	}
 	switch_keys(FAKE_HALF_RIGHT, 0x000008);
 	switch_keys(FAKE_HALF_LEFT, 0x040000);
-	TEST_CHECK("XInputGetState", "each pair plays for its own player", read_state(first) && buttons_are(8, -1, 0) && read_state(second) &&
-		buttons_are(0, 1, 0xff));
+	TEST_CHECK("XInputGetState", "each pair plays for its own player",
+		read_state(first) && buttons_are(8, -1, 0) &&
+		read_state(second) && buttons_are(0, 1, 0xff));
+
 	rumble(second, 0x2000, 0x1000, &feedback);
-	TEST_CHECK("XInputSetState", "with its own motors", switch_motors_reach(FAKE_HALF_LEFT_2, 18, 12) && switch_motors_reach(FAKE_HALF_RIGHT, 18, 12) &&
+	TEST_CHECK("XInputSetState", "with its own motors",
+		switch_motors_reach(FAKE_HALF_LEFT_2, 18, 12) && switch_motors_reach(FAKE_HALF_RIGHT, 18, 12) &&
 		switch_motors_reach(FAKE_HALF_LEFT, 0, 0) && switch_motors_reach(FAKE_HALF_RIGHT_2, 0, 0));
 	port_gamepad_stop_rumble();
 	bool right = true;
@@ -185,6 +197,9 @@ static void check_silent_halves()
 	far.quiet = 0;
 	TEST_CHECK("XGetDeviceChanges", "a half back in its short form gets full reports, motors and lamps again",
 		asleep && changes_are(1, 0) && switch_lamps_reach(FAKE_HALF_RIGHT_2, 1) && far.full && far.motors_on && far.wrong == 0);
+
+	/* Leave the grip connected. Replace its right half with one whose
+	   stick has a different centre. */
 	grip.mute = 1;
 	grip.full = 0;
 	const bool gone = changes_are(0, 4);
@@ -201,8 +216,9 @@ static void check_silent_halves()
 		XInputClose(pad);
 }
 
-/* Both pairs go. The right half of the second comes back first, then
-   the left of the first. They wait for their own halves. */
+/* Disconnect both wireless pairs and leave the grip connected.
+   Halves from different pairs wait for their partners unless the
+   player holds L and R together to make a new pair. */
 static void check_returning_pairs()
 {
 	for (int i = FAKE_HALF_LEFT; i < FAKE_GRIP_SIDE; i++)
@@ -225,8 +241,9 @@ static void check_returning_pairs()
 	TEST_CHECK("XGetDeviceChanges", "L and R together join two that played with others", apart && waits && changes_are(2, 0));
 }
 
-/* "halves": halves without a cable: one alone, two as one gamepad, one that
-   goes, a third and a fourth one, and those that fall silent */
+/* "halves" tests two wireless pairs and a pair in the charging grip.
+   Check their controls, replacement halves, lost reports and pairing
+   when the halves return in a different order. */
 static int run_halves(const char *, void *library)
 {
 	if (!switch_pads_there(library))
@@ -286,8 +303,9 @@ static int run_halves_grip(const char *, void *library)
 	return test_done();
 }
 
-/* the right half's A for 60 ms, with the left half's stick at a place; COPY as
-   in press_report */
+/* Set the left stick's X position and press B on the right half
+   (the game's A). Library pad COPY repeats the stick position and
+   button changes 20 ms later. A negative COPY means no second pad. */
 static void press_halves(int copy, int place)
 {
 	g_switch_pads[FAKE_HALF_LEFT].place[0] = (unsigned short)place;
@@ -309,8 +327,9 @@ static void press_halves(int copy, int place)
 	Sleep(400);
 }
 
-/* "halves-beside": a program shows the two halves to Windows as one Xbox pad,
-   as many players have it: from the start, and later */
+/* "halves-beside" tests an Xbox copy of a Joy-Con pair. When both
+   appear at start-up, the pair needs a press of its own to get a port.
+   A copy that arrives later takes the pair's port after matching presses. */
 static int run_halves_beside(const char *, void *library)
 {
 	if (!switch_pads_there(library))

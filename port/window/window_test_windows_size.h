@@ -10,10 +10,9 @@ static int over_display(void)
 	return display_rect(&display) && system_window_rect(test_window, &at) && same_rect(&display, &at);
 }
 
-/* frames (every 40 ms) until the window lies over the display, at most
-   for the time given: the milliseconds it took, or -1. The first frame
-   is the switch's own; the rest give the window the settle time when a
-   switch fell in a moment the display read as another's (README.md) */
+/* Present a frame, then another every 40 ms until the window matches
+   the display. Under Wine the display can briefly report another
+   program's size. Return the sum of the waits in ms, or -1 on timeout. */
 static int present_until_over(unsigned width, unsigned height, unsigned seed, unsigned most)
 {
 	unsigned waited = 0;
@@ -29,14 +28,11 @@ static int present_until_over(unsigned width, unsigned height, unsigned seed, un
 	return (int)waited;
 }
 
-/* after full screen went off (its frame already presented): frames every
-   40 ms until the window is back as before (its frame, size and place),
-   at most for the time given. A way back that the system cut while the
-   display read as another's (under Wine, a moment while another program
-   of the prefix starts) is asked for again at a later frame's events
-   (window_system_place.c), as the switch on waits for the display's own size
-   (present_until_over); a wait past the first frame is said in a note,
-   so a way back that needed it shows */
+/* The caller has presented the frame that leaves full screen. If Wine
+   cuts the window short while another program starts, window_system_place.c
+   retries the resize on a later frame. Present frames every 40 ms until
+   the window matches its old rectangle or the wait reaches most ms.
+   Log the result if we had to wait. */
 static void wait_back(unsigned width, unsigned height, unsigned seed, const struct test_rect *before,
 	unsigned most, const char *what)
 {
@@ -218,7 +214,8 @@ static void mode_wide(void)
 		test_check("wide", "the window opens", 0);
 		return;
 	}
-	test_check("wide", "a frame of 100 x 90 at scale 3: 400 x 270", client_is(400, 270) && compare_fitted(100, 90, 100 * 4) == 0);
+	test_check("wide", "a frame of 100 x 90 at scale 3: 400 x 270",
+		client_is(400, 270) && compare_fitted(100, 90, 100 * 4) == 0);
 	system_adjust(&outer, (uint32_t)system_get_long(test_window, TEST_STYLE_INDEX), 0, 0);
 	system_place(test_window, NULL, 0, 0, outer.right - outer.left, outer.bottom - outer.top, 0x0002u | 0x0004u);
 	present_sized(100, 90, 2);
@@ -235,11 +232,10 @@ static void mode_wide(void)
 		over_display() && compare_fitted(full_width, full_height, full_width * 4) == 0);
 }
 
-/* HALO2_PORT_WINDOW_SCALE=auto: the largest whole scale whose window, its
-   frame included, fits the main display's work area (the system parameter
-   0x30; the display's size when it gives none), the window centred in it.
-   The frame is 320 x 248: in a work area 768 high, scale 3 (744) fits
-   only when the window's frame is left out, so the frame's part shows */
+/* HALO2_PORT_WINDOW_SCALE=auto centres the window at the largest whole
+   scale that fits the work area, or the main display if that is unknown.
+   The 320 x 248 picture makes the window border matter. At scale 3 the
+   picture alone takes 744 of a 768-pixel work area's 768 pixels in height. */
 static void mode_scale_auto(void)
 {
 	struct port_window_status status;
@@ -287,17 +283,14 @@ static void mode_scale_auto(void)
 		side_gap >= -1 && side_gap <= 1 && top_gap >= -1 && top_gap <= 1);
 }
 
-/* full screen kept over the display (README.md, "Full screen and the
-   display's size"): six switches, each ending over the display; the
-   window left off the display (as a switch leaves it when it falls in a
-   moment the display reads as another program's) is put back once that
-   has held for the settle time, and not at once; a change of the display's settings the system tells of
-   puts it back at once; a minimised window is left alone; full screen
-   off gives the window back as it was. Then a hold: full screen for
-   HOLD_MS with frames every 40 ms, the display read at each, while test.py
-   starts another program of Wine's on another desktop (the moment it
-   starts is when the display can read as another's), and the window over
-   the display at the end. */
+/* Check three trips into full screen and back. An oversized window
+   should fit the display again after TEST_SETTLE_MS of stable readings,
+   or immediately on a display settings change. Leave it alone while
+   minimised.
+   Then hold full screen for TEST_HOLD_MS while wine_test.py starts
+   another program on a different desktop. Wine can briefly report that
+   desktop's size. Check the window again at the end of the hold and
+   after leaving full screen. */
 #define TEST_HOLD_MS 6000
 #define TEST_SETTLE_MS 250
 
@@ -341,7 +334,8 @@ static void full_six_switches(void)
 		waited = present_until_over(full.width, full.height, 2, 1000);
 		port_window_read_status(&status);
 		display_rect(&full.display);
-		if (waited >= 0 && status.fullscreen == 1 && client_is(full.display.right - full.display.left, full.display.bottom - full.display.top))
+		if (waited >= 0 && status.fullscreen == 1 &&
+			client_is(full.display.right - full.display.left, full.display.bottom - full.display.top))
 			on_ok++;
 		if (waited > most_waited)
 			most_waited = waited;
@@ -560,16 +554,15 @@ static void mode_display(void)
 	test_check("display", "the second program reads a display", got);
 }
 
-/* ---- one display reading made to fail (window_system_calls.c's stand-ins) ----
+/* ---- stand-ins for the five display calls in window_system_calls.c ----
 
-   The backend's five calls for the display's place and the free room are
-   handed to the stand-ins below (port_window_system_stand_in). Each one
-   answers as the system does, fails, or (the display named for the
-   window, the screen's metrics) gives a place of the test's. The rule
-   (README.md, "Full screen and the display's size"): the display named
-   for the window, else the desktop window's rectangle, else the metrics,
-   else the last reading that gave a size; the free room: the work area,
-   else the same main display less the window's frame. */
+   Each stand-in can call the system or simulate failure. The monitor
+   and screen metrics can also supply sizes chosen by the test.
+
+   Full screen tries the window's monitor, the desktop rectangle, the
+   screen metrics and the last known size, in that order.
+   Auto scale uses the work area or, failing that, the main display.
+   In either case it subtracts the window frame. */
 enum
 {
 	READ_SYSTEM = 0, READ_FAIL = 1, READ_GIVE = 2
@@ -733,16 +726,11 @@ static void note_place(const char *what)
 	test_line("NOTE", "display", text);
 }
 
-/* the readings failing one at a time (test.py sets HALO2_PORT_WINDOW_SCALE=
-   auto). At the opening the work area and the desktop window's rectangle
-   fail and the metrics give 900 x 700: the free room comes from the
-   metrics. Then full screen: over the display named for the window
-   (800 x 600 at 40, 20); with that call failing, or its place, over the
-   desktop window's rectangle (the metrics still giving 900 x 700, which
-   must not be taken); with that failing too, over the metrics' 900 x 700;
-   with every reading failing, over the last reading that gave a size, and
-   kept there; with the readings back, over the display's own size after
-   the settle time */
+/* With HALO2_PORT_WINDOW_SCALE=auto, fail both the work area and the
+   desktop rectangle at opening. The scale must come from the metrics.
+   Then disable successive sources of the full-screen rectangle. Give
+   the monitor and the metrics different sizes so we can tell which won.
+   Finally restore the system calls and time the return to the real size. */
 static void mode_display_fail(void)
 {
 	struct port_window_status status;
@@ -872,10 +860,9 @@ static void mode_display_fail(void)
 		same_rect(&at, &before));
 }
 
-/* no reading ever gives a size (test.py sets HALO2_PORT_WINDOW_SCALE=auto):
-   the window opens at scale 1 as the free room is not known; full screen
-   is refused and the window stays as it is; once the metrics give
-   900 x 700, full screen goes over it */
+/* With no display size at opening, auto scale chooses 1 and the first
+   full-screen request fails. Once the metrics give 900 x 700, the next
+   request succeeds. */
 static void mode_display_none(void)
 {
 	struct port_window_status status;
@@ -926,14 +913,11 @@ static void mode_display_none(void)
 	}
 }
 
-/* the system's cut while the display reads no size (under Wine, for a
-   moment while another program of the prefix starts, a window being
-   placed is cut to the smallest a window can be: no inside, so nothing is
-   shown; README.md, "Full screen and the display's size"). Here
-   the display's readings fail through the stand-ins and the test makes
-   the cut itself with the system's own size call: the window must leave
-   it while the display reads nothing, ask for its size again once the
-   display reads one, and keep the player's own size */
+/* Wine can shrink a window to an empty client area while another
+   program starts. Simulate this by failing the desktop and metrics
+   calls and requesting a 1 x 1 window.
+   The backend should wait for a display size before restoring the
+   window. Repeat after a player resize to check which size it restores. */
 static void cut_window(void)
 {
 	fake.desktop = fake.metrics = READ_FAIL;

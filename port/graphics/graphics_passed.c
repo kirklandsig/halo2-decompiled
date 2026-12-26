@@ -1,40 +1,33 @@
-/* port/graphics/graphics_passed.c: the list of what the game asks of the
-   device and the device does not carry out. A state the game sets is kept in
-   its table whatever it is (graphics_state.c), and the drawing code reads the
-   states it knows: one that nothing reads, or a value its reader does not
-   know, changes no pixel and says nothing. With HALO2_PORT_PASSED_OVER set,
-   this file looks at every state as it is set and at every draw and clear, and
-   writes what it met on the standard error (`1`) or into the file the setting
-   names. Unset, nothing here runs but the test of one number at each of them.
+/* port/graphics/graphics_passed.c: report what the game asks the device
+   to do that the drawing code ignores or handles with a fallback.
+   HALO2_PORT_PASSED_OVER selects standard error (`1`) or a file by name.
+   Unset, empty or `0` turns the report off.
 
-   Each state has a rule below (port_passed_render_rules,
-   port_passed_stage_rules): how the drawing code reads it, and with that
-   which values it carries out. A set is then one of four things:
+   graphics_state.c stores the game's settings. The rules below classify
+   each render or texture stage setting by how the drawing code uses it.
 
-     done    the state is read and the value is one its reader knows
-     same    the state is not read, and the value asks for what the device
-             does anyway (lighting off under a vertex program, a filled
-             triangle, no logic operation): nothing is lost
-     value   the state is read, but this value is not one its reader knows
-             (it falls to the reader's "any other")
-     over    the state is not read, and the value asks for something else
+     done    the device handles this value, including a constant copied
+             into the pixel program
+     same    the device ignores the state but does what the value asks
+             (for example, it fills triangles)
+     value   the device reads the state but uses a fallback for this value
+     over    the device ignores the state and the value asks for something
+             else, or the state has no rule
 
-   The last two are what a picture can be wrong for. They are counted by set
-   and, as the picture is what matters, by draw: each draw made while a state
-   holds such a value. A draw that cannot show it is left out: one with the
-   state's switch off (a blend factor with the blend off), or for a stage's
-   state one whose pixel program reads no texel there.
+   For the last two kinds, count both the settings and the draws they
+   could affect. Skip a blend factor when blending is off, for example,
+   and skip a stage's settings when the program reads no texel there.
 
    A draw that reads a state the game has not set yet is counted apart. The
    tables start at 0 (but for the colour channels, all written), and the
    console's device starts with values of its own; whether 0 is the same there
    is for the reader of the list to say, state by state.
 
-   The list also has the clears by their flag word, draws with no pixel
-   program, programs with a compare word, and calls with another argument than
-   the game's source passes. It ends with what the notes of a frame file count
-   too (formats, texture modes, push words and vertex operations not known), so
-   that it is whole by itself.
+   The report groups clears by the low byte of their flags and counts
+   clears with unknown bits separately. It also counts draws without a
+   pixel program, draws with a compare word and calls with unexpected
+   arguments. It ends with the frame notes' counts of unsupported formats,
+   texture modes, push words and vertex operations.
 
    The rules are this file's own account of the other files, so
    port/graphics/test.py holds them against the source: a state a rule calls
@@ -150,16 +143,12 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	{ D3DRS_LIGHTING, HOW_FIXED, 0, "D3DRS_LIGHTING" },
 	{ D3DRS_SPECULARENABLE, HOW_FIXED, 1, "D3DRS_SPECULARENABLE" },
 	{ D3DRS_POINTSPRITEENABLE, HOW_SWITCH, 0, "D3DRS_POINTSPRITEENABLE" },
-	/* a point's size is the vertex program's point size output
-	   (graphics_triangles.c, port_point_triangles). Public tests on the
-	   console's hardware find that to be its way while the point scale
-	   switch is on: the size is then the program's alone, and the scale's
-	   factor, range and least size do not change it (the tests vary the
-	   first factor; the other two stand in the same sum). With the switch
-	   off the console draws a point at its fixed size word whatever the
-	   program writes, which the device does not: a draw of points made so
-	   is counted. The game turns the switch on before both of its draws of
-	   points (view_projection_and_weather.cpp) */
+	/* port_point_triangles always takes point size from the vertex
+	   program. Public console tests find the same with point scaling on.
+	   They vary factor A. We treat B and C alike because all three enter
+	   the same sum. With scaling off the console uses a fixed size, so
+	   count point draws with scaling off. The game enables scaling for
+	   both its point draws (view_projection_and_weather.cpp). */
 	{ D3DRS_POINTSCALEENABLE, HOW_FIXED, 1, "D3DRS_POINTSCALEENABLE" },
 	{ D3DRS_POINTSCALE_A, HOW_UNUSED, 0, "D3DRS_POINTSCALE_A" },
 	{ D3DRS_POINTSCALE_B, HOW_UNUSED, 0, "D3DRS_POINTSCALE_B" },
@@ -259,8 +248,8 @@ static struct
 	/* draws made while a stage held a colour sign, by the format of the
 	   texture the stage read (carried out for every one but a depth) */
 	unsigned long sign_draws[256];
-	/* draws with the depth offset on, its slope not 0 and the depth test on
-	   w, where the slope is not read (graphics_pixel.c) */
+	/* draws with a nonzero slope and depth offset enabled on w.
+	   Only the constant offset contributes to the pixel's w. */
 	unsigned long draws_slope_on_w;
 	unsigned long scissors, scales, constant_modes;
 	/* how many read states have not been set yet: a draw looks for them
@@ -378,7 +367,8 @@ int port_passed_read(void)
 	return 1;
 }
 
-/* a value's place among a row's kept ones, or -1 past them */
+/* Find the value's slot or give it the first empty slot.
+   Return -1 if all slots hold other values. */
 static int port_passed_value(struct port_passed_row *row, DWORD value)
 {
 	int i;
@@ -395,6 +385,9 @@ static int port_passed_value(struct port_passed_row *row, DWORD value)
 	return -1;
 }
 
+/* Count this setting and update the row's current value. WRONG counts
+   rows currently of kind VALUE or OVER. UNSET counts states the drawing
+   code reads that have never been set. */
 static void port_passed_set(struct port_passed_row *row, unsigned *wrong, unsigned *unset, DWORD stage, DWORD value)
 {
 	int kind = port_passed_kind(row->rule, stage, value), was = row->sets ? row->now_kind : PASSED_DONE;
@@ -466,11 +459,11 @@ static DWORD port_passed_switch(DWORD state)
 
 static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program);
 
-/* whether the draw reads the state. All do but for these: the line width is a
-   draw of lines', the point sprites' switch and the point scale's a draw of
-   points', the blend's constant colour one with a constant blend factor's, the
-   fog colour one whose program reads the fog register's, and the shadow
-   function one that reads a depth texture on a stage */
+/* After checking the state's switch, decide whether to count this draw.
+   Width applies to lines, point settings to points, blend colour to
+   constant factors and fog colour to programs that read the fog register.
+   Count the shadow function for a depth texture on any stage with a
+   nonzero texture mode. */
 static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
@@ -554,9 +547,9 @@ void port_passed_draw(D3DPRIMITIVETYPE primitive)
 			port_passed.draws_fog_unwritten++;
 	}
 	port_passed.fog_unwritten_seen = port_pixel_counts.fog_unwritten;
-	/* the depth offset's slope is read with the depth test on z alone: the
-	   game's one pass with the offset on w has the slope 0 (the bits of a
-	   float; either zero counts as none) */
+	/* The slope contributes to the offset on z only. The game's pass
+	   with an offset on w sets the slope to zero. Ignore the sign bit
+	   so both floating-point zeros count as zero. */
 	if (D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] && D3D__RenderState[D3DRS_ZENABLE] == 2 &&
 		(D3D__RenderState[D3DRS_POLYGONOFFSETZSLOPESCALE] & 0x7fffffffu))
 		port_passed.draws_slope_on_w++;
@@ -755,8 +748,10 @@ static void port_passed_unset_write(FILE *file, int stage, unsigned state, struc
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
 }
 
-/* the states: the rows with something lost first, then those that lost nothing but were not read, then the read states
-   drawn with before the game set them, then the count of all */
+/* Write states with unsupported settings first, then ignored states
+   whose settings match the device, then states read before the first set.
+   The summary adds the draw counts of the rows, so a draw can count
+   once for each affected state. */
 static void port_passed_states_write(FILE *file)
 {
 	unsigned done = 0, same = 0, over = 0, state, i, pass;
@@ -766,7 +761,8 @@ static void port_passed_states_write(FILE *file)
 		for (i = 0; i < PASSED_ROWS; i++)
 		{
 			struct port_passed_row const *row = port_passed_row_at(i, &stage, &state);
-			int const lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER], unread = row->sets_by[PASSED_SAME] != 0;
+			int const lost = row->sets_by[PASSED_VALUE] || row->sets_by[PASSED_OVER],
+				unread = row->sets_by[PASSED_SAME] != 0;
 			if (!pass)
 				wrong_draws += row->draws;
 			if (!row->sets)

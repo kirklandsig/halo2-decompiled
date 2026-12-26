@@ -1,8 +1,8 @@
 """The fourth level of the campaign, 132 trigger volumes: its goals, the ways to them, its road for a vehicle,
 and what its fights need.
 
-A goal's number is its volume's and THOUSAND. Places are counted from START, by the world's axes; the fifth level stands
-in the same world and keeps them. The ways were planned with ways.py over the level's collision mesh."""
+A numeric goal is THOUSAND plus the volume number. Levels 4 and 5 share START as their origin and use the world's
+axes. The routes follow the collision mesh from ways.py."""
 import math
 
 from driver.geometry import box_at, flat
@@ -155,7 +155,7 @@ def road_way(first, last):
     return list(ROAD[i:j + 1])
 
 
-# (these volumes are on it)
+# Use stretches of ROAD as walking routes for these goals, replacing the route to 1063 above.
 WAYS.update({1084: road_way((27.2, 553.2, -9.4), (13.6, 658.1, -9.4)),
              1063: road_way((13.6, 658.1, -9.4), (20.6, 678.1, -9.4)),
              1069: road_way((20.6, 678.1, -9.4), (-4.6, 761.7, -9.4)),
@@ -165,14 +165,14 @@ WAYS.update({1084: road_way((27.2, 553.2, -9.4), (13.6, 658.1, -9.4)),
 # past this y of the last tunnel the unit walks: a big vehicle, two crates and a pillar leave a free lane
 # along the other wall only
 LAST_GAP = 926.0
-# where the road goes over a lip that throws a vehicle up at full speed: the middle of the stretch before it and how
-# near that is. There the stick is pushed SLOW_STICK of the way only
+# Each (x, y, radius) marks an approach to a lip that can throw the vehicle into the air.
+# Within that radius, limit the forward stick to SLOW_STICK.
 SLOW = ((-3.5, 298.6, 4.5), (-36.2, 436.5, 6.0), (13.5, 661.5, 5.0), (-31.5, 799.3, 5.5), (-208.6, 886.0, 6.0))
 SLOW_STICK = 0.5
-# What the unit may drive, by the numbers of the level's vehicle types: 0 has four wheels, 2 is small with a gun of its
-# own. The game takes the unit in when its middle is within 1.25 of the seat's marker, on the side the marker points to,
-# and when it looks at the marker. For each: how far from the marker to stand, the marker's place in the vehicle's own
-# frame, and the degrees off the vehicle's own way to stand at
+# Vehicle type 0 has four wheels. Type 2 is small and carries a gun.
+# Each entry gives (distance to stand from the seat, seat offset (forward, left), approach angles in degrees).
+# Angles are relative to the vehicle's heading. To enter, face the seat marker from its approach side
+# with the unit's centre within 1.25 of it.
 RIDES = {0: (0.85, (0.07, 0.26), (80, 45, 115, 25, 135)), 2: (0.7, (0.18, 0.0), (180, 125, -125, 95, -95, 150, -150))}
 # every kind's radius: what one in the way is passed by
 RIDE_SIZE = {0: 1.1, 1: 5.6, 2: 0.8, 3: 2.4, 4: 5.2, 6: 4.6, 7: 0.9}
@@ -187,7 +187,7 @@ ARMS_31 = ((((81.45, 39.45, -1.57),), (81.2, 83.0, 37.6, 39.8)), (((79.65, 42.25
 ARMS_88 = ((((57.9, 240.7, -5.02),), (54.6, 58.6, 239.6, 244.4)),
            (((55.85, 241.45, -5.02),), (54.6, 58.6, 239.6, 244.4)))
 ARMS_52 = ((((23.45, 264.05, -7.87),), (20.0, 27.0, 261.0, 266.0)),)
-# (the yard's own: one on its floor and three up the ramp on its west side)
+# The yard has one weapon route on the floor and two up the west ramp.
 YARD_RAMP = ((9.05, 27.05, -1.57), (7.45, 28.45, -1.36), (7.65, 31.05, -0.06))
 ARMS_YARD = ((((8.45, 23.85, -1.57), (6.85, 24.05, -1.57)), (10.0, 17.0, 12.9, 27.0)),
               (YARD_RAMP + ((9.45, 32.25, 0.13), (9.45, 32.85, 0.13), (7.85, 33.85, 0.13)), (8.5, 11.5, 14.5, 28.0)),
@@ -197,8 +197,8 @@ ARMS = {"waves4": ARMS_YARD, "gate4": ARMS_YARD, 1016: ARMS_YARD,
         1089: ARMS_88, 1088: ARMS_88, 1052: ARMS_52, 1053: ARMS_52, 1020: ARMS_18, 1019: ARMS_18 + ARMS_19,
         1023: ARMS_19 + ((((63.85, 8.85, -1.57),), (62.6, 64.2, 7.2, 9.2)),),
         1021: ARMS_27, 1029: ARMS_27, 1034: ARMS_31, 1031: ARMS_31, 1037: ARMS_31}
-# the volumes run for with both weapons dry, over the stretches where the level keeps none: at volume 52's four, and
-# past those that hover over the way to 58
+# Run toward these volumes when both weapons are dry. The last goal, 1065, allows a run with rounds left too.
+# RUSH gives the horizontal distance from each volume's centre at which the run can begin.
 RUSH_DRY = (1052, 1053, 1002, 1055, 1056, 1057, 1096, 1058, 1097, 1054, 1061, 1060, 1098, 1084, 1063, 1069,
             1062, 1064, 1065)
 RUSH = dict.fromkeys(RUSH_DRY[1:], 60.0)
@@ -219,9 +219,9 @@ class Level4:
     """What only the fourth level asks for."""
 
     def opening4(self, seconds, tick, count, pos, last):
-        """Why the play is on after the third level (level_changes.py's after_level), or None while the opening
-        scene plays, some 2,200 ticks: its end takes the tick back. After a closing scene that was skipped
-        there is no opening scene."""
+        """Return a reason to start level 4, or None to keep waiting. last holds the previous volume count and tick.
+        Near START, a tick reset marks the end of the opening scene. If the ticks keep increasing, allow
+        an earlier start when the previous closing scene was skipped."""
         if count != VOLUMES or last is None or last[0] != count or None in (pos, tick, last[1]) or \
                 flat(pos, START) >= 3.0:
             return None
@@ -249,14 +249,14 @@ class Level4:
         return True
 
     def waves4(self, seconds, tick, pos, fw):
-        """The first waves, whose dead the scripts count: in the yard, between fights at one place; an enemy within 40
-        that has not come for 400 ticks is gone to. From the start's own floor down into the yard first, unless an
-        enemy is up there too."""
+        """Wait at YARD between fights. After 400 quiet ticks with the shield nearly full, hunt enemies within 40.
+        Leave the starting floor first unless a nearby enemy is on it too."""
         s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
         quiet = tick - max(s.get("hit_at", 0), (s.get("fight") or {}).get("ended", 0), s["passed"][-1][1])
-        above = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(
+        leave_start_first = not s.get("hunted") and self.frame(pos)[1] < 8.0 and not any(
             math.dist(a[3], pos) <= 40.0 and self.frame(a[3])[1] < 8.0 for a in foes)
-        if (s.get("hunted") or quiet >= 400 and not above) and (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.95 and \
+        if (s.get("hunted") or quiet >= 400 and not leave_start_first) and \
+                (s.get("vit_now") or (0, 0, 0, 0))[3] >= 0.95 and \
                 self.hunt(seconds, tick, pos, fw, 40.0):
             return
         yard = self.unframe(YARD) + (START[2] + YARD[2],)

@@ -1,8 +1,8 @@
 """The gamepads as the game has read them: how many of its reads each button has been down, and what that moves."""
 
-# The input globals (include/input_gamepads.h): a state for each of four gamepads, and in it the reads each button has
-# been down, a byte a button. input_read_gamepads adds one a read while the button is down and clears it when it is up;
-# the count of an analog button follows its state one read late. (tests/readings.py holds these offsets to the source.)
+# Each of four gamepads has a byte per button counting consecutive reads down, up to 255.
+# input_read_gamepads clears the count on release. Analog counts use the previous read's pressure.
+# tests/readings.py checks the offsets against include/input_gamepads.h.
 INPUT = "g_input_globals"
 INPUT_STATES, INPUT_STATE_SIZE, INPUT_PADS = 0x24, 0x48, 4
 # in a state: the counts of the analog and of the digital buttons
@@ -17,7 +17,8 @@ DPAD = BUTTONS[8:12]
 
 
 def read_counts(mem, base):
-    """{(gamepad, button): frames down} for the buttons the scripts press, or None when the memory cannot be read."""
+    """Return the count of reads down for every (gamepad index, button), or None on a failed read.
+    Gamepad indices start at 0. BASE is the address of g_input_globals."""
     try:
         mem.seek(base + INPUT_STATES)
         raw = mem.read(INPUT_PADS * INPUT_STATE_SIZE)
@@ -33,10 +34,9 @@ def read_counts(mem, base):
 
 
 def dpad_moves(most):
-    """The focus moves a d-pad press made, from the most frames the game
-    counted it down: one on the first read, none on the second, one on
-    each read from the third (controller_button_is_repeating, controller_send_direction_event at a frame
-    of 250 ms or more)."""
+    """Estimate focus moves from the highest observed count of reads down.
+    For slow frames (250 ms or more), count the first read and every read
+    from the third on (controller_button_is_repeating, controller_send_direction_event)."""
     if not most:
         return 0
     return 1 if most <= 2 else most - 1

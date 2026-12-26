@@ -30,7 +30,7 @@ def source(name):
 
 
 def fresh(folder):
-    """An empty folder."""
+    """Remove the folder and its contents if it exists, then create and return the empty folder."""
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir(parents=True)
@@ -49,15 +49,16 @@ def passed(words):
 
 
 def verdict(name, faults, words):
-    """One of the two: the faults a check found, or the words for what holds."""
+    """Print the check's faults and return 1, or print its success message and return 0."""
     return failed("%s: %s" % (name, "; ".join(faults))) if faults else passed("%s: %s" % (name, words))
 
 
 class Package:
-    """Every name of the package's modules, whichever has it: link.read_symbols is linker/objects.py's."""
+    """Let checks access all linker modules through one object. A lookup returns the first module's matching name."""
 
     def __init__(self):
-        self.modules = [importlib.import_module("linker." + m.name) for m in pkgutil.iter_modules(linker.__path__) if m.name != "tests"]
+        self.modules = [importlib.import_module("linker." + m.name)
+                        for m in pkgutil.iter_modules(linker.__path__) if m.name != "tests"]
 
     def __getattr__(self, name):
         for module in self.modules:
@@ -86,7 +87,7 @@ def options_with(link, **values):
 
 
 def built_files(link, folder, files):
-    """The results of files made up as (name, text, compile command), as a link has them of its own."""
+    """Write and compile each (name, text, compile command) in folder. Return the linker's build records."""
     results = []
     for name, text, command in files:
         file = folder / name
@@ -99,8 +100,9 @@ def built_files(link, folder, files):
 
 
 def linked_program(link, drv, image, objects, *more):
-    """(the exit status, what it printed) of a program of these objects; names nobody defines are allowed."""
-    q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] + ["-Wl,--unresolved-symbols=ignore-all", *more])
+    """Link the objects into image, allowing unresolved symbols. Run it and return (exit status, stripped stdout)."""
+    q = link.run(drv + ["-no-pie", "-o", rel(image)] + [rel(o) for o in objects] +
+                 ["-Wl,--unresolved-symbols=ignore-all", *more])
     if q.returncode or not image.exists():
         raise SystemExit("%s does not link: %s" % (image.name, q.stderr[-500:]))
     ran = subprocess.run([str(image)], capture_output=True, timeout=30, stdin=subprocess.DEVNULL)
@@ -114,8 +116,8 @@ def build_these(link, files, folder, compile_cmd=(), **values):
 
 
 def small_link(folder, built=(), port_built=(), args=None, **holds):
-    """A Link that works in this folder and holds no more than one step reads: the objects of built and port_built as (object,
-    source file), and whatever else is named."""
+    """Make a Link for testing one step in folder. built and port_built contain (object, source file) pairs.
+    The remaining keyword arguments set attributes on the Link."""
     link = linker.state.Link(args or linker.options.read_options([]))
     link.out = folder
     link.built, link.port_built = ([{"object": obj, "file": file} for obj, file in objects] for objects in (built, port_built))
@@ -126,8 +128,8 @@ def small_link(folder, built=(), port_built=(), args=None, **holds):
 
 
 def refusals_missed(tag, cases):
-    """What is wrong with port/link.py's answers to options it must refuse: one line, status 1 and no folder made. cases: (the
-    options, words of the line)."""
+    """Try each (options, expected error text) in cases. Return descriptions of any failures to exit with status 1,
+    include the expected text on stderr or leave the tag folder absent."""
     missed = []
     for words, line in cases:
         p = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--tag", tag] + words,
@@ -156,8 +158,8 @@ class Case:
         self.asm = self.cc = ["gcc", "-m32"] if args.compiler == "gcc" else ["clang", "--target=i686-linux-gnu"]
 
     def run(self, check):
-        """How many failures a check found, given what its parameters name. One that raises is one failure, and the others go
-        on."""
+        """Pass the Case attributes named by the check's parameters and return its failure count.
+        Count an exception or SystemExit as one failure so the remaining checks can run."""
         try:
             return check(*(getattr(self, name) for name in inspect.signature(check).parameters))
         except (Exception, SystemExit):
@@ -194,8 +196,8 @@ class Case:
         return self.for_linker(folder / "objects", [start, *objects])
 
     def for_linker(self, folder, objects):
-        """A program's objects with names that a linker takes ('@' is a version's mark in one). All together: the character that
-        stands for it is one that none of their names has."""
+        """Return objects ready to link. For Microsoft names, replace '@' because the linker reads it as a version marker.
+        Choose one replacement character unused across all the objects' symbol tables."""
         keys = [rel(obj) for obj in objects]
         tables = dict((key, self.link.read_symbols(ROOT / key)) for key in keys)
         names = self.link.link_name_map(tables)[0] if self.ms_names else {}

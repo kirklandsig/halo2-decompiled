@@ -1,35 +1,27 @@
-/* port/graphics/graphics_code.c: the finished code of the graphics driver,
-   kept from one start of the game to the next.
+/* port/graphics/graphics_code.c: keep the driver's pipeline cache between
+   runs. Compiling a pipeline can stall the game for tens of milliseconds.
 
-   A pipeline is asked of the driver, and the driver compiles it: tens of
-   milliseconds and more for each, and the first time on a computer the game
-   stands still for some of them, whatever was made ahead. There are two
-   places the finished code can be kept in, and a driver uses the one or the
-   other:
+   The port supports two ways to keep the cache in its own folder
+   (port/runtime/paths.c).
 
-   - a cache object of the interface, whose bytes the program reads out and
-     hands back at its next start. graphics_vulkan.c does that; this file
-     keeps the bytes in driver-code.bin;
-   - a folder of the driver's own. The drivers of the Mesa project (on Linux
-     nearly every one but Nvidia's, and the one that draws on the processor)
-     keep all their code there and give the object nothing. By default it is
-     one folder for every program of the player's, of 1 GB together, where
-     another program's code pushes the game's out. port_code_folder gives the
-     game a folder of its own, driver-code, before the driver is loaded.
+   - driver-code.bin holds the bytes of the Vulkan pipeline cache.
+     vulkan/driver_code.h gets them from the driver and returns them at
+     the next start. On a Mac this file is opt-in because MoltenVK's
+     cache holds Metal source.
 
-   Both lie in the port's own folder (port/runtime/paths.c), where that is
-   there already: this file makes no folder but the one in it.
-   HALO2_PORT_DRIVER_CODE=0 turns both off: nothing is read or written, and
-   the driver keeps its code where it always does.
+   - driver-code is a private cache folder for Mesa drivers. Other
+     programs can evict the game's code from Mesa's shared cache.
+     Before the driver loads, port_code_folder requests a separate folder
+     unless the player has already set a cache option.
 
-   The file's bytes are the driver's own, and a driver handed bytes that are
-   not may end the program. So they are given only to the card and the driver
-   that made them, whole and unchanged: the head has the card's and driver's
-   numbers, the bytes' count and a hash of all of it. A file that fails any
-   of it is deleted without a word, since all it could have saved is time. A
-   new one is written beside the old one and takes its name when it is
-   whole, so a run that is stopped, or a disk that is full, leaves the old
-   one. */
+   The port's own folder must already exist. HALO2_PORT_DRIVER_CODE=0
+   leaves the file untouched and the driver's cache settings alone.
+
+   Invalid cache data can end the program. The file header identifies
+   the card and driver version, records the byte count and holds a hash
+   covering the header fields and cache data. We discard files that fail
+   these checks. A new file replaces the old one only after a successful
+   write and close, so an interrupted write leaves the old cache intact. */
 
 #include <errno.h>
 #include <stdint.h>
@@ -71,8 +63,9 @@ static void port_code_hash(struct port_code_head const *head, void const *bytes,
 	out[1] = (uint32_t)(hash >> 32);
 }
 
-/* whether the bytes begin as the interface says every driver's do, with
-   this card's numbers, and hold more than that beginning */
+/* Check the driver's cache header inside the port's file. The vendor,
+   device and cache identifier must match CARD. The data must fit the
+   file limit and extend past the driver's header. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size)
 {
 	uint32_t head[4];
@@ -83,25 +76,27 @@ int port_code_whole(struct port_code_card const *card, void const *bytes, size_t
 		head[3] == card->device && !memcmp((unsigned char const *)bytes + sizeof(head), card->mark, sizeof(card->mark));
 }
 
-/* the bytes kept for this card and its driver, the caller's to free; NULL
-   with none, and a file that is not theirs or not whole is gone */
+/* Return the saved cache bytes and set *SIZE to their length. The caller
+   frees them. On failure return NULL with *SIZE zero. Discard invalid
+   files but keep the file if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size)
 {
 	char path[PORT_CODE_PATH];
 	struct port_code_head head;
 	uint32_t hash[2];
 	void *bytes = NULL;
-	int kept = 0, unread = 0;
+	int kept = 0, allocation_failed = 0;
 	FILE *file;
 	*size = 0;
 	if (!port_code_wanted() || !port_own_file(path, sizeof(path), PORT_CODE_FILE) || (file = fopen(path, "rb")) == NULL)
 		return NULL;
-	if (fread(&head, 1, sizeof(head), file) == sizeof(head) && !memcmp(head.name, PORT_CODE_NAME, sizeof(PORT_CODE_NAME)) &&
+	if (fread(&head, 1, sizeof(head), file) == sizeof(head) &&
+		!memcmp(head.name, PORT_CODE_NAME, sizeof(PORT_CODE_NAME)) &&
 		head.version == PORT_CODE_VERSION && !memcmp(&head.card, card, sizeof(*card)) && head.bytes <= PORT_CODE_BYTES)
 	{
 		/* (one more is asked for: a longer file is not whole either) */
 		bytes = malloc((size_t)head.bytes + 1);
-		unread = !bytes;
+		allocation_failed = !bytes;
 		if (bytes && fread(bytes, 1, (size_t)head.bytes + 1, file) == head.bytes)
 		{
 			port_code_hash(&head, bytes, hash);
@@ -115,8 +110,7 @@ void *port_code_read(struct port_code_card const *card, size_t *size)
 		return bytes;
 	}
 	free(bytes);
-	/* (no memory for it: it may be read next time) */
-	if (!unread)
+	if (!allocation_failed)
 		remove(path);
 	return NULL;
 }
@@ -166,10 +160,9 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
 #ifndef _WIN32
 extern char **environ;
 
-/* two settings more in the program's environment, in one step: other
-   threads read it meanwhile (each file the game opens looks up its folder),
-   and the C library's own call may let go of the list they are reading. This
-   one is never let go of */
+/* Append both settings to a copy of the environment and publish it in
+   one step. Other threads may still be reading the old list. Leave it
+   allocated and keep the new list for the life of the process. */
 static int port_code_settings(char *first, char *second)
 {
 	size_t count = 0;
@@ -196,10 +189,11 @@ void port_code_folder(void)
 		"MESA_SHADER_CACHE_DIR", "MESA_SHADER_CACHE_MAX_SIZE", "MESA_SHADER_CACHE_DISABLE",
 		"MESA_GLSL_CACHE_DIR", "MESA_GLSL_CACHE_MAX_SIZE", "MESA_GLSL_CACHE_DISABLE"
 	};
-	static char folder[PORT_CODE_PATH + 32] = "MESA_SHADER_CACHE_DIR=", most[] = "MESA_SHADER_CACHE_MAX_SIZE=" PORT_CODE_FOLDER_MOST;
+	static char folder[PORT_CODE_PATH + 32] = "MESA_SHADER_CACHE_DIR=",
+		most[] = "MESA_SHADER_CACHE_MAX_SIZE=" PORT_CODE_FOLDER_MOST;
 	static int asked;
 	size_t const name = sizeof("MESA_SHADER_CACHE_DIR=") - 1;
-	struct stat what;
+	struct stat folder_info;
 	unsigned i;
 	if (asked || !port_code_wanted())
 		return;
@@ -212,7 +206,8 @@ void port_code_folder(void)
 	   driver with no store at all) */
 	if (!port_own_file(folder + name, sizeof(folder) - name, PORT_CODE_FOLDER) || folder[name] != '/')
 		return;
-	if ((mkdir(folder + name, 0700) != 0 && errno != EEXIST) || stat(folder + name, &what) != 0 || !S_ISDIR(what.st_mode) ||
+	if ((mkdir(folder + name, 0700) != 0 && errno != EEXIST) ||
+		stat(folder + name, &folder_info) != 0 || !S_ISDIR(folder_info.st_mode) ||
 		access(folder + name, R_OK | W_OK | X_OK) != 0)
 		return;
 	port_code_settings(folder, most);

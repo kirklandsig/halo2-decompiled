@@ -1,8 +1,8 @@
-"""What the driver knows of each level of the campaign: a file for each from the second to the seventh, which it plays
-by ways written down there, and one for the eighth to the fifteenth, whose ways it plans while the game runs.
+"""Combine the route and combat tables for campaign levels 3 to 7.
+Level 2 follows a gamepad script with help from level2.py. Levels 8 to 15 use later.py and plan routes during play.
 
-A goal has one name in the whole campaign (a volume's number and its level's thousand, or a word), so the tables that a
-level has by its goals are joined here, and the driver looks a goal up without asking for the level."""
+Each goal has a unique name or number. Numeric goals add the level's offset to the trigger volume number,
+so the driver can look up a goal without knowing its level."""
 from driver.levels import later, level3, level4, level5, level6, level7
 
 WITH_WAYS = (level3, level4, level5, level6, level7)
@@ -10,7 +10,7 @@ BY_NUMBER = {3: level3, 4: level4, 5: level5, 6: level6, 7: level7}
 
 
 def thousand(number):
-    """What a level's goals that are volumes have before the volume's own number."""
+    """Return the offset added to volume numbers, starting at 0 for level 3 and 1000 for level 4."""
     return 1000 * (number - 3)
 
 

@@ -1,4 +1,4 @@
-/* Give the damage tests a pool with a single object. Each test sets only the fields its call reads. */
+/* Give the damage and aiming tests a pool with one object at index 0. Each test fills in the fields it needs. */
 
 s_record_pool *g_object_headers;
 static long port_object[0x400], port_header[3], port_pool[0x60 / sizeof(long)];

@@ -2,22 +2,23 @@
 """port/online/system_link_test.py: copies of the game find each other on the
 loopback network and join, through the game's own code (system_link_test.cpp).
 
-The program is the whole game with the test in place of its start-up
-(whole_game.py): link.py builds the game first, unless --reuse finds an
-earlier build of the same tag. Five copies run, three at a time at the most,
-every one on 127.0.0.1 with a port base of its own: a host and a client whose
-broadcasts reach each other (PORT_ONLINE_LINK_BASES names the other's base),
-and a client alone, whose broadcasts reach only itself; then a second host and
-client, and this client joins the session it found (with the stand-ins that
-system_link_test.cpp names for what the test leaves out). Broadcasts go to
-127.255.255.255, so nothing leaves this machine.
+whole_game.py replaces the game's start-up with the test. link.py builds
+the game unless --reuse finds an earlier build with the same tag.
 
-With --windows the copies are Windows programs, run under Wine, whose sockets
-are the host's. Each has the start-up's time limit (HALO2_PORT_WINDOWS_SECONDS)
-and so ends itself: nothing here stops a Wine process. With --mixed the host,
-the lone client and the joining client are Windows programs and the other two
-are not, so a Windows copy finds a POSIX copy's session and joins one, and the
-other way round.
+The first group tests discovery. One client must find the host. A second
+client can reach only itself and must find nothing. Unless --no-join is
+set, a new host and client then test joining the discovered session.
+
+Each copy uses 127.0.0.1 and a distinct port base. PORT_ONLINE_LINK_BASES
+lists the other bases its broadcasts reach. Broadcasts stay on loopback
+at 127.255.255.255.
+
+With --windows every copy runs under Wine. With --mixed a POSIX client
+discovers a Windows host, the lone client runs under Windows, and a
+Windows client discovers and joins a POSIX host.
+
+Each Windows copy enforces its own time limit (HALO2_PORT_WINDOWS_SECONDS).
+The runner never stops a Wine process.
 
 Usage, from any directory:
 
@@ -86,8 +87,8 @@ def build(args, work, step):
             args.windows_library, args.link_arg)
     if not args.windows and None not in programs.values():
         programs[False] = whole_game.build_program(
-            args.tag, args.jobs, args.reuse or args.mixed, SOURCE, os.path.join(work, "posix-build") if args.mixed else work, step,
-            args.link_arg)
+            args.tag, args.jobs, args.reuse or args.mixed, SOURCE,
+            os.path.join(work, "posix-build") if args.mixed else work, step, args.link_arg)
     return None if None in programs.values() else programs
 
 
@@ -109,14 +110,17 @@ class Copy:
             env["PORT_ONLINE_LINK_BASES"] = str(self.other)
         command = [programs[self.on_windows]] + self.words
         if self.on_windows:
-            # the folders as the Windows program names them; the start-up's time limit ends the copy
+            # Insert Wine before the program and convert the exchange folder
+            # after the role argument to a Windows path.
             command[:3] = [wine[0], command[0], command[1], whole_game.windows_path(command[2])]
             env.update(HALO2_PORT_ROOT=whole_game.windows_path(env["HALO2_PORT_ROOT"]), WINEDEBUG="-all",
                        HALO2_PORT_WINDOWS_SECONDS=str(RUN_SECONDS))
         self.process = whole_game.start_copy(command, self.folder, env, wine[1] if self.on_windows else None)
 
     def end(self, deadline, tell_kind):
-        """Waits for it and shows what it wrote: whether every check passed."""
+        """Wait until the group's deadline, allowing Windows its extra grace
+        period. Print the end of the output and return whether the exit
+        status is zero. tell_kind labels Windows copies in mixed runs."""
         if self.on_windows:
             code = whole_game.wait_windows(self.process, deadline + whole_game.WINDOWS_GRACE_SECONDS - time.time())
             code = whole_game.describe_windows_status(code) if code else code
@@ -168,7 +172,8 @@ def run(args, work, step):
 def main():
     args = options()
     test_settings.own(os.path.join(ROOT, "build", "port", "online-root"))
-    work = os.path.join(ROOT, "build", "port", args.tag, "system-link" + ("-mixed" if args.mixed else "-windows" if args.windows else ""))
+    work = os.path.join(ROOT, "build", "port", args.tag,
+                        "system-link" + ("-mixed" if args.mixed else "-windows" if args.windows else ""))
     step = whole_game.Steps()
     good = run(args, work, step)
     step.write(work)

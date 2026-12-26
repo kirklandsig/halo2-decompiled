@@ -1,19 +1,18 @@
-"""Runs of a sound program: what it said, what the stand-in of the host's library took, the pauses that a busy machine may
-put into both, and the checks of one part of the test."""
+"""Run sound tests, read the host stand-ins' recordings and collect the results of each check."""
 import array
 import os
 from pathlib import Path
 import re
 import subprocess
 
-# A write of the mixer's only copies its block into the queue. A busy machine holds the mixer's thread up now and then, so
-# one write in a hundred may take longer than LONGEST_WRITE_US, in a run of a minute one in a thousand. None may take
-# LONGEST_WRITE_EVER_US: a mixer that waited for a held host (test_queue.py) would.
+# The mixer only copies a block into the queue. Allow for scheduling delays on a busy machine:
+# one slow write per hundred, or per thousand in the minute-long test, with at least one allowed.
+# A write that reaches LONGEST_WRITE_EVER_US could mean the mixer waits for a stalled host (test_queue.py).
 LONGEST_WRITE_US = 20000
 LONGEST_WRITE_EVER_US = 500000
-# What each output keeps with its host ahead of what plays. The host runs dry only when the thread that feeds it, or the
-# stand-in's own under Wine, is held up for about that long, and on a busy machine that happens. So dry spells pass, each
-# under LONGEST_HOLD_UP_US and all of a run together under HOLD_UPS_TOTAL_US.
+# The host keeps OUTPUT_RESERVE_US of sound ready to play. A busy machine can delay a thread
+# long enough to exhaust that reserve. Allow dry spells shorter than LONGEST_HOLD_UP_US
+# if their total for the run is also below HOLD_UPS_TOTAL_US.
 OUTPUT_RESERVE_US = 100000
 LONGEST_HOLD_UP_US = 200000
 HOLD_UPS_TOTAL_US = 1000000
@@ -25,8 +24,8 @@ NO_CALLS = ("underrun", "dry", "recover", "pause", "restart", "late", "pace", "l
 
 
 def numbered(count):
-    """The first COUNT numbered frames, as the stand-ins record them: a number's low 15 bits on the left, the rest on the
-    right"""
+    """Return COUNT stereo frames as bytes. The left sample holds the low 15 bits of the frame
+    number and the right sample holds the rest. Numbering starts at zero."""
     samples = array.array("h", bytes(4 * count))
     samples[0::2] = array.array("h", (i & 0x7fff for i in range(count)))
     samples[1::2] = array.array("h", (i >> 15 for i in range(count)))
@@ -34,14 +33,15 @@ def numbered(count):
 
 
 def first_difference(data, wanted):
-    """The first frame of two bytes that differs in two streams of stereo frames"""
+    """Return the index of the first differing four-byte stereo frame.
+    If all shared frames match, return the shorter stream's frame count."""
     return next((i // 4 for i in range(0, min(len(data), len(wanted)), 4) if data[i:i + 4] != wanted[i:i + 4]),
                 min(len(data), len(wanted)) // 4)
 
 
 class OutputRun:
-    """A run that has ended: its lines, the processor time it took, and what the stand-in of the host's library wrote down:
-    the frames it took, the calls it got (and the music decoder's), and the steps of the question for the speakers"""
+    """A completed run's output and CPU time, plus the stand-ins' recorded frames,
+    sound and decoder calls, and speaker queries."""
 
     def __init__(self, stdout, stderr, record, cpu_us):
         self.stdout, self.cpu_us = stdout.splitlines(), cpu_us
@@ -56,7 +56,7 @@ class OutputRun:
 
     @staticmethod
     def taken(path):
-        """The bytes of a file, which goes; None without it"""
+        """Read and delete the file. Return its bytes, or None if it does not exist."""
         if not path.exists():
             return None
         data = path.read_bytes()
@@ -77,8 +77,8 @@ class OutputRun:
         return int((self.value(key) or ["0"])[0])
 
     def spells(self, kind):
-        """The host's dry spells: (how long, the frames taken before, the time since the write before, the most in hand
-        before), all but the frames in microseconds"""
+        """Return each dry spell as (duration, frames received, time since last write, peak reserve).
+        The reserve is the most sound queued after any of the last ten writes. Times are in microseconds."""
         return [tuple(map(int, line.split()[1:5])) for line in self.calls if line.startswith(DRY[kind] + " ")]
 
     def plain_calls(self):
@@ -148,17 +148,19 @@ class Started:
     """A program that goes on while others are checked, its output in files"""
 
     def __init__(self, command, folder, name, own, settings, log, drive):
-        """OWN: the run's own settings. SETTINGS makes all of them. DRIVE: the program's name for this system's files"""
+        """Start COMMAND in FOLDER. SETTINGS builds the environment from OWN and the recording paths.
+        DRIVE prefixes those paths with 'Z:' under Wine and is empty on Linux."""
         self.command, self.own, self.log = [str(word) for word in command], own, log
         self.record = folder / (name + ".pcm")
         self.paths = [folder / (name + end) for end in (".out", ".err")]
-        env = settings(SOUND_STAND_IN_RECORD=f"{drive}{self.record}", MUSIC_STAND_IN_RECORD=f"{drive}{self.record}.music", **own)
+        env = settings(SOUND_STAND_IN_RECORD=f"{drive}{self.record}",
+                       MUSIC_STAND_IN_RECORD=f"{drive}{self.record}.music", **own)
         with open(self.paths[0], "wb") as stdout, open(self.paths[1], "wb") as stderr:
             self.process = subprocess.Popen(self.command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=stdout,
                                             stderr=stderr)
 
     def finish(self):
-        """Its OutputRun, once it has ended. One that does not end is waited for: nothing of Wine's may be stopped"""
+        """Wait for the program and return its OutputRun. Wait without a timeout to avoid killing Wine processes."""
         _, status, usage = os.wait4(self.process.pid, 0)
         code = self.process.returncode = os.waitstatus_to_exitcode(status)
         stdout, stderr = (path.read_text(errors="replace").replace("\r", "") for path in self.paths)

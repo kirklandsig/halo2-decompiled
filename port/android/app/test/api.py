@@ -8,11 +8,13 @@ import xml.etree.ElementTree as xml
 
 
 def introduced(owner, name):
+    """Return the first API level that provides this member, or None if unknown."""
     cls = classes[owner]
     for item in cls:
         if item.get("name") == name:
             return int(item.get("since", cls.get("since")))
-    # The SDK omits overrides introduced with the inherited method.
+    # Look for inherited members too. Both the class and the member
+    # must exist at the API level we return.
     for base in cls:
         if base.tag in ("extends", "implements"):
             level = introduced(base.get("name"), name)
@@ -44,6 +46,8 @@ for file in ("Play.java", "Overlay.java"):
                for line in uses.splitlines()), file
 assert any(" setMargins(IIII)" in line and "Play.java" in line for line in uses.splitlines())
 print("PASS cutout insets for touch and game surface margins")
+
+# A reference can rely on the manifest minimum or a stronger SDK_INT guard.
 errors = 0
 for line in uses.splitlines():
     guard, owner, name, where = line.split(" ", 3)

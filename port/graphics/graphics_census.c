@@ -1,14 +1,14 @@
-/* port/graphics/graphics_census.c: the software drawing's draws counted by
-   their shape, for measuring: which kinds of draw a run spends its time on.
+/* port/graphics/graphics_census.c: measure which kinds of queued software
+   draws cost the most processor time.
 
-   HALO2_PORT_RASTER_CENSUS names a file. Each queued draw is counted under
-   its shape (the target's size, the write mask, the colour program's length,
-   the stages' texture modes, kinds, filters and layouts, the fog, the blend,
-   the tests) with its triangles, the pixels of its rectangle, those it shaded
-   and wrote and those the tests kept out, and the processor time all threads
-   spent on it. Every two seconds the shapes, the costliest first, go to the
-   file, so a run stopped at its time limit leaves the last of them. Nothing a
-   draw draws depends on it. */
+   A shape groups draws by target size, write mask, combiner count,
+   texture modes, kinds, filters and layouts, fog, blend and tests.
+   Each row totals triangles, pixels and the processor time spent on
+   setup and drawing across all threads.
+
+   HALO2_PORT_RASTER_CENSUS names the output file. When a draw retires
+   at least two seconds after the last report, write the cumulative
+   totals again, costliest first. A stopped run leaves its latest report. */
 
 #define _GNU_SOURCE
 
@@ -53,6 +53,8 @@ static void port_census_key_of(struct port_census_key *key, struct port_target c
 	struct port_pixel_state const *pixel)
 {
 	DWORD stage;
+	/* The hash and comparison cover every byte, including padding and
+	   fields unused by this draw. */
 	memset(key, 0, sizeof(*key));
 	key->width = target->width;
 	key->height = target->height;
@@ -89,6 +91,8 @@ static void port_census_key_of(struct port_census_key *key, struct port_target c
 		key->modes[stage] = pixel->texture_modes[stage];
 		if (!pixel->texture_modes[stage] || !s->on)
 			continue;
+		/* Reserve zero for a stage without an active sampler.
+		   port_census_write subtracts one when it prints the kind. */
 		key->kinds[stage] = s->kind + 1;
 		key->filters[stage] = (int)(s->mag_filter | (s->min_filter << 4) | ((s->mip_reads ? s->mip_filter : 0) << 8));
 		key->layouts[stage] = (s->swizzled ? 1 : 0) | (s->linear ? 2 : 0) | (s->cube ? 4 : 0) | (s->volume ? 8 : 0) |
@@ -96,6 +100,8 @@ static void port_census_key_of(struct port_census_key *key, struct port_target c
 	}
 }
 
+/* Find or create the row for this shape. Return NULL if allocation
+   fails or the table has no room for a new shape. */
 static struct port_census_row *port_census_row_of(struct port_census_key const *key)
 {
 	unsigned char const *bytes = (unsigned char const *)key;
@@ -156,7 +162,8 @@ static void port_census_write(void)
 	file = fopen(temporary, "w");
 	if (!file)
 		return;
-	wrong |= 0 > fprintf(file, "# draws' census: processor ms, share, draws, triangles, rectangle pixels, shaded, written, "
+	wrong |= 0 > fprintf(file,
+		"# draws' census: processor ms, share, draws, triangles, rectangle pixels, shaded, written, "
 		"depth out, stencil out, alpha out, triangles through 1/w, triangles with a level of detail a pixel, "
 		"processor ns a shaded pixel, shape\n");
 	for (i = 0; i < n; i++)
@@ -183,20 +190,22 @@ static void port_census_write(void)
 		if (k->fog)
 			wrong |= 0 > fprintf(file, " fog");
 		if (k->blend)
-			wrong |= 0 > fprintf(file, " blend %lx %lx %lx", (unsigned long)k->source_factor, (unsigned long)k->destination_factor,
+			wrong |= 0 > fprintf(file, " blend %lx %lx %lx",
+				(unsigned long)k->source_factor, (unsigned long)k->destination_factor,
 				(unsigned long)k->operation);
 		if (k->alpha_test)
 			wrong |= 0 > fprintf(file, " alpha test %lu", (unsigned long)k->alpha_function);
 		if (k->kill)
 			wrong |= 0 > fprintf(file, " alpha kill %x", (unsigned)k->kill);
 		if (k->depth)
-			wrong |= 0 > fprintf(file, " depth %d function %lu write %d", k->depth, (unsigned long)k->depth_function, k->writes_depth);
+			wrong |= 0 > fprintf(file, " depth %d function %lu write %d",
+				k->depth, (unsigned long)k->depth_function, k->writes_depth);
 		if (k->stencil)
 			wrong |= 0 > fprintf(file, " stencil");
 		wrong |= 0 > fprintf(file, "\n");
 	}
-	/* the table goes under its name only when all of it is on the disc (a
-	   full disc shows in a write, or at the close alone) */
+	/* Keep the previous report if a write fails. A full disk may show
+	   up only at close. */
 	if (fclose(file) != 0 || wrong)
 	{
 		remove(temporary);
@@ -205,6 +214,8 @@ static void port_census_write(void)
 	rename(temporary, path);
 }
 
+/* The caller holds the queue lock and has summed WRITTEN and COUNTS
+   across all bands. Add this draw to its shape's totals. */
 void port_census_draw(struct port_pipe_draw const *d, unsigned long written, struct port_pixel_counts const *counts)
 {
 	struct port_raster_queued const *q = d->q;

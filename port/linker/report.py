@@ -42,8 +42,8 @@ def say_port_files(link):
 
 
 def say_left_out(link):
-    """The files that do not compile and are left out; returns whether that fails the link. One that every Windows program
-    needs fails it whatever the option says."""
+    """Write port-left-out.tsv and return whether omitted files fail the link.
+    --allow-left-out cannot excuse a file required by every Windows program."""
     failing = left_out_failing(link.left_out)
     write_left_out(link.out / "port-left-out.tsv", link.left_out)
     fails = bool(failing) and (not link.args.allow_left_out or bool(link.needed_left_out))
@@ -62,7 +62,8 @@ def say_left_out(link):
 
 
 def end_status(link, left_out_fails):
-    """(whether a name is missing that fails the link, the status link.py exits with, but for Ctrl+C)"""
+    """Return (missing_fails, exit status) before finish handles Ctrl+C.
+    missing_fails covers missing names and cases where the program keeps the wrong definition of a name."""
     missing_fails = link.lack_refused or bool(link.doubled_wrong) or not link.args.allow_missing and (
         bool(link.windows_missing) or bool(link.windows_lacking) and link.must_be_whole)
     return missing_fails, LEFT_OUT_STATUS if left_out_fails else MISSING_STATUS if missing_fails else \
@@ -82,8 +83,8 @@ def say_ending(link):
 
 
 def finish(link):
-    """Writes summary.txt and results.json, prints the summary (after a player's run one line that names it) and returns
-    link.py's exit status."""
+    """Write summary.txt and results.json and return link.py's exit status.
+    With --short, a started run and a zero link status, print only the path to the summary and its line count."""
     left_out_fails = say_left_out(link)
     missing_fails, status = end_status(link, left_out_fails)
     say_ending(link)

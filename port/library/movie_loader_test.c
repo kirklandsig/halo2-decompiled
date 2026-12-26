@@ -1,7 +1,6 @@
-/* Stands in front of the system's dlopen in the film tests (movie_test.py loads
-   it before movie_film_test). It writes down each file of the films' decoder
-   that the player asks for. With PORT_TEST_FILM_NO_LIBRARY set none of them is
-   there, as on a PC without the decoder. */
+/* movie_test.py preloads this file to log each dlopen request for avcodec
+   or avutil. Set PORT_TEST_FILM_NO_LIBRARY to make those requests fail
+   and simulate a machine without the decoder. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <stdio.h>

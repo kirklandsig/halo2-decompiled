@@ -38,11 +38,10 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 	return 1;
 }
 
-/* a corner's place in the window on the software rasteriser's step (PORT_RASTER_STEP of a pixel, the
-   pixel's centre at the whole step: graphics_planes.c's port_raster_snap). A corner with its own w
-   goes to the host device times w and comes back from the host's division a last bit off; given on
-   the step, it lands on the same step there, so both rasterisers cut the triangle from the same
-   three places and cover the same pixels. */
+/* Snap a window coordinate to the software rasteriser's grid of PORT_RASTER_STEP
+   steps per pixel, with a pixel centre at step zero (port_raster_snap).
+   Multiplying by w and dividing again on the card can change the last bit.
+   Starting on the grid keeps that rounding from moving an edge to the next step. */
 static float port_vk_on_step(float value)
 {
 	if (!(fabsf(value) < 32768.0f))
@@ -69,61 +68,65 @@ static void port_vk_word_color(DWORD word, float out[4])
 	out[3] = (float)(word >> 24) / 255.0f;
 }
 
-/* whether a stage's image is one of bytes: a render target's own (or its
-   copy for a draw into it), or a texture's made so */
+/* Does the shader read four colour bytes per texel? This includes target images,
+   their snapshots and depth words read as colour. Raw depth textures hold floats. */
 static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 {
 	return texture && (texture->target || texture->snapshot || texture->texel_bytes == 4 ||
 		(texture->depth_colour && !texture->raw_depths));
 }
 
-/* the draw's uniform vectors (PORT_U_: graphics_shader.h). textures: the images the draw reads, whose
-   divisors go with them where they hold bytes */
+/* Fill one uniform slot for the draw. Each PORT_U_ offset in graphics_shader.h
+   counts vectors of four floats. The texture images supply their channel divisors. */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
-	float *u)
+	float *uniforms)
 {
 	static float const bytes[4] = { 255.0f, 255.0f, 255.0f, 255.0f };
 	int k;
-	memset(u, 0, PORT_VULKAN_UNIFORM_SLOT);
+	memset(uniforms, 0, PORT_VULKAN_UNIFORM_SLOT);
 	for (k = 0; k < 8; k++)
 	{
-		port_vk_word_color(pixel->definition.PSConstant0[k], u + 4 * (PORT_U_C0 + k));
-		port_vk_word_color(pixel->definition.PSConstant1[k], u + 4 * (PORT_U_C1 + k));
+		port_vk_word_color(pixel->definition.PSConstant0[k], uniforms + 4 * (PORT_U_C0 + k));
+		port_vk_word_color(pixel->definition.PSConstant1[k], uniforms + 4 * (PORT_U_C1 + k));
 	}
-	port_vk_word_color(pixel->final_constants[0], u + 4 * PORT_U_FINAL);
-	port_vk_word_color(pixel->final_constants[1], u + 4 * (PORT_U_FINAL + 1));
-	port_vk_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, u + 4 * PORT_U_FOG);
-	port_vk_word_color(pixel->blend_color, u + 4 * PORT_U_BLEND);
-	u[4 * PORT_U_TESTS] = (float)pixel->alpha_reference;
-	u[4 * PORT_U_TESTS + 1] = pixel->depth_near_test;
-	u[4 * PORT_U_TESTS + 2] = pixel->depth_far;
+	port_vk_word_color(pixel->final_constants[0], uniforms + 4 * PORT_U_FINAL);
+	port_vk_word_color(pixel->final_constants[1], uniforms + 4 * (PORT_U_FINAL + 1));
+	port_vk_word_color(D3D__RenderState[D3DRS_FOGCOLOR] | 0xff000000u, uniforms + 4 * PORT_U_FOG);
+	port_vk_word_color(pixel->blend_color, uniforms + 4 * PORT_U_BLEND);
+
+	uniforms[4 * PORT_U_TESTS] = (float)pixel->alpha_reference;
+	uniforms[4 * PORT_U_TESTS + 1] = pixel->depth_near_test;
+	uniforms[4 * PORT_U_TESTS + 2] = pixel->depth_far;
 	/* the depth offset on w (depth 2), which the shader adds to the pixel's w;
 	   on z it is in the triangle's plane already */
-	u[4 * PORT_U_TESTS + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
+	uniforms[4 * PORT_U_TESTS + 3] = pixel->depth == 2 && pixel->depth_offset ? pixel->depth_offset_units : 0.0f;
+
 	for (k = 0; k < PORT_TEXTURE_STAGES; k++)
 	{
-		struct port_sampler const *s = &pixel->samplers[k];
-		float *v = u + 4 * (PORT_U_TEXEL + 3 * k);
-		port_stage_lod_numbers(s, u + 4 * (PORT_U_LOD + 2 * k));
-		v[0] = (float)s->width;
-		v[1] = (float)s->height;
-		v[2] = (float)s->address_u;
-		v[3] = (float)s->address_v;
-		v[4] = s->mag_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
-		v[5] = s->min_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
-		v[6] = s->linear ? 1.0f : 0.0f;
-		v[7] = textures && port_vk_texture_of_bytes(textures[k]) ? 1.0f : 0.0f;
-		port_vk_word_color(s->border, v + 8);
-		/* (a render target's own image has 255 for all) */
+		struct port_sampler const *sampler = &pixel->samplers[k];
+		float *texel = uniforms + 4 * (PORT_U_TEXEL + 3 * k);
+		port_stage_lod_numbers(sampler, uniforms + 4 * (PORT_U_LOD + 2 * k));
+
+		texel[0] = (float)sampler->width;
+		texel[1] = (float)sampler->height;
+		texel[2] = (float)sampler->address_u;
+		texel[3] = (float)sampler->address_v;
+		texel[4] = sampler->mag_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+		texel[5] = sampler->min_filter == D3DTEXF_LINEAR ? 1.0f : 0.0f;
+		texel[6] = sampler->linear ? 1.0f : 0.0f;
+		texel[7] = textures && port_vk_texture_of_bytes(textures[k]) ? 1.0f : 0.0f;
+		port_vk_word_color(sampler->border, texel + 8);
+
+		/* A render target uses 255 as the divisor for every channel. */
 		port_shader_over_parts(k, textures && textures[k] && (textures[k]->texel_bytes == 4 ||
-			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, u);
-		u[4 * PORT_U_DEPTH + k] = s->volume ? (float)(s->depth ? s->depth : 1) : 1.0f;
-		u[4 * PORT_U_ADDRESS_W + k] = (float)s->address_w;
+			textures[k]->texel_bytes == PORT_VK_FOURS) ? textures[k]->divisors : bytes, uniforms);
+		uniforms[4 * PORT_U_DEPTH + k] = sampler->volume ? (float)(sampler->depth ? sampler->depth : 1) : 1.0f;
+		uniforms[4 * PORT_U_ADDRESS_W + k] = (float)sampler->address_w;
 		if (pixel->texture_modes[k] == 6)
 		{
 			DWORD words[PORT_TEXTURE_STAGES][4];
 			port_pixel_push_words(words);
-			memcpy(u + 4 * (PORT_U_PUSH + k), words[k], sizeof(words[k]));
+			memcpy(uniforms + 4 * (PORT_U_PUSH + k), words[k], sizeof(words[k]));
 		}
 	}
 }
@@ -217,10 +220,8 @@ static int port_vk_pixel_set(struct port_vulkan_texture *const textures[], VkSam
 	*set = *kept;
 	memcpy(port_vk_uniform_bytes + (size_t)slot * PORT_VULKAN_UNIFORM_SLOT, port_vk_uniforms[port_vk_uniforms_now],
 		PORT_VULKAN_UNIFORM_SLOT);
-	/* the target's colour image and the depth buffer's depth part as input
-	   attachments, in the layout the pass has them in, for the shaders that
-	   blend themselves and those with the early depth test (none in the depth
-	   buffer's pass alone: no shape there reads the colour) */
+	/* Shader blending reads colour and the early depth test reads depth.
+	   Both use the pass's general layout. A depth-only pass supplies neither input. */
 	memset(attachments, 0, sizeof(attachments));
 	attachments[0].imageLayout = attachments[1].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 	attachments[0].imageView = target;

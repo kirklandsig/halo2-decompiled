@@ -1,5 +1,5 @@
-/* The checks of the test programs that are built as game code: a line for each,
-   PASS or FAIL, and DONE at the end, which test.py waits for. */
+/* Report checks for tests built as game code. CHECK prints PASS or FAIL,
+   the label and the source line. finish prints DONE for the test runner. */
 #ifndef PORT_LIBRARY_CHECKS_H
 #define PORT_LIBRARY_CHECKS_H
 

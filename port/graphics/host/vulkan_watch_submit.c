@@ -1,6 +1,6 @@
-/* port/graphics/host/vulkan_watch_submit.c: what is given to the card: the queue, the fences, the command buffers,
-   and the end of what they held. Submissions have numbers: one is being recorded, those after submission_finished
-   are out. */
+/* port/graphics/host/vulkan_watch_submit.c: the Vulkan watch checks command buffers and fences
+   and tracks which submissions have finished. submission_recorded is the number being recorded.
+   Numbers above submission_finished and below submission_recorded are still in flight. */
 
 #include "vulkan_watch.h"
 
@@ -29,7 +29,8 @@ void enter_commands(char const *name)
 	pthread_mutex_lock(&watch_lock);
 }
 
-/* a command of the buffer that goes ahead is outside the frame's pass */
+/* The card runs the second buffer we record before the frame's buffer.
+   Hide the frame's open render pass until leave_commands restores it. */
 void enter_buffer(char const *name, VkCommandBuffer c)
 {
 	enter_commands(name);
@@ -52,10 +53,18 @@ void leave_commands(void)
 
 /* ---- submissions ---- */
 
-/* what WATCH_LAZY holds back until something waits for it, or asks for it often enough */
-static struct { VkQueue queue; VkCommandBuffer commands[2]; uint32_t count; VkFence fence; } held_back[HELD_BACK_MOST];
+/* WATCH_LAZY queues submissions here until a wait, a full queue or more than
+   ASKED_MOST fence status checks. The checks count across all fences. */
+static struct
+{
+	VkQueue queue;
+	VkCommandBuffer commands[2];
+	uint32_t count;
+	VkFence fence;
+} held_back[HELD_BACK_MOST];
 static int status_asked;
 
+/* Send all queued submissions to the real driver in order. Return the last error, or 0. */
 VkResult submissions_let_go(void)
 {
 	int i, n = held_back_count;
@@ -89,8 +98,8 @@ EXPORT VkResult vkDeviceWaitIdle(VkDevice d)
 	ENTER(vkDeviceWaitIdle);
 	if (device_is_lost)
 	{
-		/* what was held back is never drawn, what was given ends (the host's
-		   own device is not lost), and what was being recorded is over */
+		/* Only the simulated device is lost. Discard queued work, wait for the
+		   real device and retire the unfinished recording too. */
 		held_back_count = 0;
 		real_vkDeviceWaitIdle(d);
 		submissions_end(submission_recorded);
@@ -126,7 +135,9 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		device_hangs = 1;
 		device_hangs_from = milliseconds();
 	}
-	/* what it names is there, ended, and given in the order it was made for */
+
+	/* Check that the fence and command buffers still exist, recording has
+	   ended and the frame's buffer comes last. */
 	refused = !check_there(FENCE, fence, "a submission");
 	if (n > 1 || buffers > 2 || (n && !buffers))
 		report("a submission of no command buffer or of more than two (not followed)");
@@ -156,14 +167,16 @@ EXPORT VkResult vkQueueSubmit(VkQueue q, uint32_t n, const VkSubmitInfo *s, VkFe
 		LEAVE;
 		return REFUSED;
 	}
-	/* the fence and the command buffers are out with it, and the next one is recorded from here on */
+
+	/* Mark the fence and command buffers pending even if WATCH_LAZY delays submission. */
 	o = fence ? object_find(FENCE, fence) : NULL;
 	if (o)
 	{
 		if (o->pending)
 			report("a fence given twice");
 		o->pending = 1;
-		o->submission = n ? submission_recorded : submission_recorded - 1;       /* (none: all that was given) */
+		/* With no new work, the fence covers everything submitted so far. */
+		o->submission = n ? submission_recorded : submission_recorded - 1;
 	}
 	for (k = 0; k < buffers && k < 2; k++)
 	{
@@ -383,7 +396,8 @@ EXPORT VkResult vkBeginCommandBuffer(VkCommandBuffer c, const VkCommandBufferBeg
 	if (o->submission > submission_finished)
 		report("a command buffer begun while its commands are out");
 	o->flags = BEGUN;
-	/* it is the frame's, but where the frame's is being recorded already: then it is the one that goes ahead */
+	/* Unless another buffer is already recording the frame, this is the
+	   frame's buffer. A second buffer runs first and leaves the frame's state intact. */
 	o = frame_commands ? object_find(COMMANDS, (uintptr_t)frame_commands) : NULL;
 	if (!o || o->flags != BEGUN || frame_commands == c)
 	{
@@ -405,8 +419,8 @@ EXPORT VkResult vkEndCommandBuffer(VkCommandBuffer c)
 	FAIL_IF_ASKED(vkEndCommandBuffer);
 	ENTER(vkEndCommandBuffer);
 	check_outside_pass("the commands' end");
-	/* a buffer copies went into is the processor's to read once these are
-	   finished: only if a barrier gave the copy to it */
+	/* Check that a barrier makes each transfer write to a buffer visible
+	   to the host before it reads the buffer. */
 	for (o = objects_followed; o; o = o->next_followed)
 		for (i = 0; o->kind == BUFFER && i < o->count; i++)
 			if (o->list[i].write && (o->list[i].stage & VK_PIPELINE_STAGE_TRANSFER_BIT) &&

@@ -200,6 +200,8 @@ int devices_opened;
 long device_submits;
 
 /* the open device's number in a setting that has one for each device (WATCH_LOST, WATCH_HANG); 0: none */
+/* WATCH_LOST and WATCH_HANG give one submission number per device opened.
+   Return the current device's number, or zero if it has no entry. */
 long submission_asked(char const *setting)
 {
 	char const *v = getenv(setting);
@@ -322,6 +324,10 @@ __attribute__((constructor)) static void watch_start(void)
 	families_played = getenv("WATCH_FAMILIES") ? getenv("WATCH_FAMILIES") :
 		card_played ? made_cards[card_played].families : NULL;
 	/* call:first:count:result, one after another; without the last two, one call that finds no memory */
+
+	/* Each entry gives the call name and first call to fail, counting
+	   from one. The count defaults to one and the result to -2
+	   (VK_ERROR_OUT_OF_DEVICE_MEMORY). */
 	v = getenv("WATCH_FAIL");
 	while (v && *v && failure_count < FAILURES_MOST)
 	{
@@ -349,6 +355,8 @@ static void driver_data_goes(void)
 
 /* the driver's data, made at the first pipeline: what destroys it is registered then, as a layer or a driver does, and
    so it runs before every exit-time function registered earlier */
+/* The first graphics pipeline request registers the driver's cleanup.
+   Exit handlers registered earlier run after it and must leave the driver alone. */
 void driver_data_make(void)
 {
 	if (!__atomic_exchange_n(&driver_data_made, 1, __ATOMIC_SEQ_CST))
@@ -410,6 +418,8 @@ EXPORT long watch_ask(char const *what)
 }
 
 /* the next COUNT calls of this name fail with this result (0: none does any more) */
+/* Make the next count calls to name return result. A count of zero
+   cancels the requested failures for that call. */
 EXPORT void watch_fail(char const *name, long count, int result)
 {
 	int i;

@@ -1,6 +1,6 @@
-/* Count calls on the main loop thread for update_rate_test.py. Group
-   pictures by game type and number of updates so the test can tell
-   which functions run once per picture and which run once per update.
+/* Count calls on the main loop thread for update_rate_test.py.
+   Group pictures by game type and number of updates so the test can
+   tell how each function's call count varies with the number of updates.
    Load this library with LD_PRELOAD into a 32-bit Linux program built
    with -finstrument-functions. Build the hooks with integer registers
    only because they run inside game functions. */
@@ -24,14 +24,19 @@
 static unsigned long text_from, text_size, pass, tick, game, clock_place;
 static unsigned short *numbers; /* a function's number by its address, 0 while it has none */
 static unsigned long places[FUNCTIONS];
+/* For this picture, now holds call counts and touched lists the functions called. */
 static unsigned count, now[FUNCTIONS], touched[FUNCTIONS], touched_count, updates;
+
+/* Totals for completed pictures. Every picture contributes to every.
+   calls counts invocations. seen counts pictures with at least one invocation. */
 static unsigned long pictures[KINDS][UPDATES], every;
 static unsigned long calls[FUNCTIONS][KINDS][UPDATES], seen[FUNCTIONS][KINDS][UPDATES];
 /* Only the main loop's thread enters pass. Other threads never touch the counts. */
 static __thread int in_loop __attribute__((tls_model("initial-exec")));
 static char file[PATH_MAX], work[PATH_MAX];
 
-/* HALO2_RATE_TEXT has two numbers, the first code byte and the end. */
+/* Read the first number in an environment variable, or the second if part is nonzero.
+   HALO2_RATE_TEXT supplies the start and exclusive end of the code range. */
 static unsigned long number(char const *name, int part)
 {
 	char *text = getenv(name), *end;
@@ -62,7 +67,8 @@ __attribute__((constructor)) static void begin(void)
 	}
 	strcpy(file, name);
 	strcat(strcpy(work, name), ".new");
-	numbers = mmap(NULL, text_size * sizeof(*numbers), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
+	numbers = mmap(NULL, text_size * sizeof(*numbers), PROT_READ | PROT_WRITE,
+		MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
 	if (numbers == MAP_FAILED)
 	{
 		perror("Cannot allocate the update rate counters");
@@ -126,6 +132,8 @@ __attribute__((visibility("hidden"))) void rate_enter(unsigned long function)
 	unsigned long at = function - text_from;
 	if (!numbers || at >= text_size)
 		return;
+	/* Entry into the next picture closes the previous one.
+	   The first entry also identifies the thread whose calls we count. */
 	if (function == pass)
 	{
 		if (in_loop)
@@ -150,7 +158,8 @@ __attribute__((visibility("hidden"))) void rate_enter(unsigned long function)
 		touched[touched_count++] = f;
 }
 
-/* the entry keeps every register: a function of the game may be given arguments in any of them */
+/* Save the general-purpose registers and flags around rate_enter.
+   The game can pass arguments in registers. The exit hook has nothing to count. */
 __asm__(".text\n.globl __cyg_profile_func_enter\n.type __cyg_profile_func_enter, @function\n__cyg_profile_func_enter:\n"
 	"pushal\npushfl\ncld\npushl 40(%esp)\ncall rate_enter\naddl $4, %esp\npopfl\npopal\nret\n"
 	".globl __cyg_profile_func_exit\n.type __cyg_profile_func_exit, @function\n__cyg_profile_func_exit:\nret\n");

@@ -1,4 +1,5 @@
-"""port/winplay/geometry.py: places, angles and frames: a place is [x, y, z], an angle is in degrees and turns to the left."""
+"""Distances, angles and conversions between coordinate frames. Points are [x, y, z], with z up.
+Positive turns go left. Angles are in degrees except for the yaw stored in a start frame."""
 
 import math
 
@@ -30,6 +31,7 @@ def turn(a, b):
 
 
 def flat(a, b):
+    """Horizontal distance between two points, ignoring height."""
     return ((a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2) ** 0.5
 
 
@@ -55,8 +57,7 @@ def volume_local(point, position, forward, up):
 
 
 def volume_inside(point, position, forward, up, extents):
-    """Whether the point is inside the volume, as trigger_volume_contains_point tests it, and its place in the volume's
-    frame."""
+    """Return (strictly inside, local coordinates). Points on the faces count as outside."""
     local = volume_local(point, position, forward, up)
     return all(0.0 < l < e for l, e in zip(local, extents)), local
 
@@ -79,13 +80,14 @@ def box_centre(box):
 
 
 def from_node(matrix, place):
-    """A place of the frame of a node with this MATRIX (13 numbers: a scale, forward, left, up and the place) as a point of the world."""
+    """Convert a point from node coordinates to world coordinates.
+    MATRIX holds a scale followed by four vectors, forward, left, up and position."""
     return [matrix[10 + i] + matrix[0] * (matrix[1 + i] * place[0] + matrix[4 + i] * place[1] + matrix[7 + i] * place[2])
             for i in range(3)]
 
 
 def to_node(matrix, point):
-    """A point of the world as a place of that node's frame."""
+    """Convert a world point to node coordinates using the matrix described in from_node()."""
     d = [point[i] - matrix[10 + i] for i in range(3)]
     return [sum(matrix[k + i] * d[i] for i in range(3)) / matrix[0] for k in (1, 4, 7)]
 
@@ -121,6 +123,6 @@ def off_line(point, places):
 
 
 def turned_to(direction, yaw):
-    """A direction with its height kept and its way round the YAW given (degrees)."""
+    """Turn the direction to YAW degrees while preserving its horizontal length and z component."""
     wide = math.hypot(direction[0], direction[1])
     return [wide * math.cos(math.radians(yaw)), wide * math.sin(math.radians(yaw)), direction[2]]

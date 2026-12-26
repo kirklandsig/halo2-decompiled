@@ -1,7 +1,8 @@
 /* Compare the portable vector operations in not_x86/emmintrin.h with
    x86 instructions on the same inputs. On other processors the driver
-   compares checksums with the x86 run. Arithmetic accepts any two NaNs
-   because processors can propagate different operands. */
+   compares checksums with the x86 run. Floating-point comparisons accept
+   any two NaNs because processors can propagate different operands.
+   The ordered operations also check which NaN the instruction returns. */
 
 #include <fenv.h>
 #include <stdint.h>
@@ -28,8 +29,8 @@ static uint32_t any(void)
 	state ^= state << 17;
 	return (uint32_t)(state >> 16);
 }
-/* a word that is any bits, a float of a usual size, one near an integer's half
-   or an integer's range, or one of the values where answers part */
+/* Mix arbitrary bit patterns with ordinary floats, multiples of 0.5,
+   converted integers and special cases near conversion and rounding limits. */
 static uint32_t word(void)
 {
 	static uint32_t const parts[] = {0, 0x80000000, 1, 0x80000001, 0x007fffff, 0x00800000, 0x7f7fffff, 0xff7fffff, 0x7f800000,
@@ -60,9 +61,12 @@ union block
 	__m64 half;
 };
 
-/* the input's two operands, and to each call the processor's answer and the one written in C */
+/* a and b are the inputs. x is the reference result and y is the C result.
+   Off x86 both come from the C implementation. */
 static union block a, b, x, y;
-/* what is known of each call, in the order in which every input meets them; at: the next one */
+
+/* every_call repeats the same sequence for each input. at indexes the current
+   call in that sequence. Keep its checksum, mismatch count and first mismatch. */
 static struct { char const *name; unsigned long wrong; uint32_t sum; union block a, b, x, y; } calls[160];
 static int call_count, at;
 
@@ -82,6 +86,8 @@ static void compare(char const *name, enum comparison kind)
 	else
 		for (i = 0; i < 4; i++)
 			same &= x.w[i] == y.w[i] || (kind == four_floats && not_number(x.w[i]) && not_number(y.w[i]));
+
+	/* Give equivalent NaNs the same checksum on every processor. */
 	for (i = 0; i < 4; i++)
 	{
 		uint32_t v = y.w[i];
@@ -108,7 +114,8 @@ static void compare(char const *name, enum comparison kind)
 #define PD(name, ...) (x.pd = REAL(name, __VA_ARGS__), y.pd = written_##name(__VA_ARGS__), TELL(name, two_doubles))
 #define DB(name, ...) (x.pd = REAL(name, __VA_ARGS__), y.pd = written_##name(__VA_ARGS__), TELL(name, exact_bits))
 #define SI(name, ...) (x.si = REAL(name, __VA_ARGS__), y.si = written_##name(__VA_ARGS__), TELL(name, exact_bits))
-#define ONE(name, ...) (x.si = REAL(set1_epi32, REAL(name, __VA_ARGS__)), y.si = REAL(set1_epi32, written_##name(__VA_ARGS__)), \
+#define ONE(name, ...) (x.si = REAL(set1_epi32, REAL(name, __VA_ARGS__)), \
+	y.si = REAL(set1_epi32, written_##name(__VA_ARGS__)), \
 	TELL(name, exact_bits))
 /* a store: into a filled block, so that a byte too many shows */
 #define TO(name, type, value) (memset(&x, 0x5a, 16), memset(&y, 0x5a, 16), REAL(name, (type)(void *)&x, value), \
@@ -166,7 +173,7 @@ static void storing(void)
 	written_pause();
 }
 
-static void taking(void)
+static void casts_and_moves(void)
 {
 	float g;
 	SI(castps_si128, a.ps);
@@ -249,7 +256,7 @@ static void comparing(void)
 	PB(max_ss, a.ps, b.ps);
 }
 
-static void places(void)
+static void packing_and_shuffling(void)
 {
 	PB(movelh_ps, a.ps, b.ps);
 	PB(movehl_ps, a.ps, b.ps);
@@ -282,7 +289,8 @@ static void from_numbers(void)
 	PS(cvtsd_ss, a.ps, b.pd);
 }
 
-/* the steps written as instructions: these answers bit for bit, the operand that comes through too */
+/* Use explicit x86 instructions to fix the operand order.
+   Compare every bit, including the sign and payload of a propagated NaN. */
 static void ordered_steps(void)
 {
 	__m128 product = a.ps, sum = a.ps;
@@ -321,11 +329,11 @@ static void every_call(int count)
 	setting();
 	loading(count);
 	storing();
-	taking();
+	casts_and_moves();
 	arithmetic();
 	single_bits(count);
 	comparing();
-	places();
+	packing_and_shuffling();
 	from_numbers();
 	ordered_steps();
 	to_numbers();

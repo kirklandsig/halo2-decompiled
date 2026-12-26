@@ -8,9 +8,10 @@ from person.troubled import Troubled
 
 
 class Screens:
-    """One list of five rows, whose A opens the settings after LOST presses went unread."""
+    """A five-row main menu. Ignore the first LOST taps. A on the last row opens settings."""
 
     def __init__(self, lost=0):
+        # The keys are window identifiers from person.reading.WINDOWS. Rows start at zero.
         self.screens, self.rows, self.dialogs = {"5.4": screens.MAIN}, {"5.4": 0}, {}
         self.lost, self.stick = lost, (0, 32767, 0, 0)
         self.state, self.tick, self.map, self.map_key, self.paused, self.scene = MENU, 0, "A", "m", 0, 0
@@ -49,10 +50,11 @@ class Screens:
 
 
 class SignIn(Screens):
-    """The sign-in screen: a second gamepad's list of players, then its keyboard, each a few looks after the A."""
+    """A second player signs in. The profile list and keyboard each appear four calls to look() after A."""
 
     def __init__(self):
         super().__init__()
+        # Each pending screen in comes holds [looks remaining, window, screen].
         self.screens, self.rows, self.comes = {"5.4": screens.SIGN_IN}, {"5.4": 0, "3.4": 0}, []
 
     def look(self):
@@ -73,12 +75,13 @@ class SignIn(Screens):
 
 
 class Lobby(Screens):
-    """The lobby's settings; the list of maps goes a few looks after the A that takes one. The game stands still for a few looks after
-    a step to the side, and an A in that time undoes the step."""
+    """The map list stays open for 12 calls to look() after selection.
+    Moving sideways freezes the game clock for five calls. Pressing A too soon cancels the move."""
 
     def __init__(self):
         super().__init__()
-        self.screens, self.rows, self.side, self.leaves, self.stands = {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}, 0, 0, 0
+        self.screens, self.rows, self.side, self.leaves, self.stands = (
+            {"5.4": screens.LOBBY}, {"5.4": 0, "3.4": 0}, 0, 0, 0)
 
     def top(self):
         return ("3.4", self.screens["3.4"]) if "3.4" in self.screens else ("5.4", self.screens["5.4"])
@@ -139,7 +142,7 @@ class Opening(Screens):
 
 
 class Asked:
-    """What trouble.py's player asks of its run."""
+    """A test run that records faults, script lines and requests to close the window."""
 
     def __init__(self, folder):
         self.folder, self.faults, self.told, self.closed = folder / "out", [], [], 0
@@ -157,7 +160,8 @@ def heard(player, game):
 
 
 def play(folder, game, steps, looks=80):
-    """An evening's player on GAME: the player, why it gave up, and its events."""
+    """Advance STEPS once per simulated second for at most LOOKS seconds.
+    Return the player, the GaveUp message or None, and the text of events.tsv."""
     player = heard(Evening(game, str(folder / "pad.txt"), str(folder / "out"), 1), game)
     running = steps(player)
     fault = None
@@ -174,7 +178,8 @@ def play(folder, game, steps, looks=80):
 
 
 def troubled(folder, game, steps, looks=120):
-    """trouble.py's player on GAME: its run."""
+    """Run STEPS with trouble.py's player until they finish, the window closes or LOOKS seconds pass.
+    Return the run so the caller can check its faults and close count."""
     run = Asked(folder)
     player = heard(Troubled(game, run), game)
     running = steps(player)

@@ -1,17 +1,12 @@
-/* port/window/window_test_windows_counts.h: a part of window_test_windows.c, an
-   answer within a long frame, what the title says, and the counts of the events
-   against the test's own clock. */
+/* port/window/window_test_windows_counts.h: Windows tests for window_test_windows.c.
+   Check that the window responds during long frames, displays the frame
+   rate and accounts for the messages it handles and the time they take. */
 
-/* the window answered within a long frame (port_window_answer, README.md
-   "Answered within a long frame") on the system's own calls: with no
-   frame and no read, an answer 50 ms after the last events takes the
-   window's waiting messages (a key and a button) and the next read has
-   them; called again at once it takes nothing; on another thread
-   nothing; a frame of 2.5 s with the answer called every 20 ms keeps
-   taking them at most every 50 ms, and
-   the title's rate (HALO2_PORT_WINDOW_TITLE_RATE=1, test.py) is given
-   again within it, and says at last that the game loads, as the system
-   reads the title */
+/* port_window_answer handles waiting messages on the presenting thread
+   at most once every 50 ms. The next gamepad read must see the input.
+   During a 2.5 s frame, check that calls every 20 ms keep the window
+   responsive and that the title changes from the frame rate to the
+   loading message. */
 static int test_answered_elsewhere = -1;
 
 static void *answer_elsewhere(void *unused)
@@ -66,8 +61,7 @@ static void mode_answer(void)
 	if (pthread_create(&thread, NULL, answer_elsewhere, NULL) == 0)
 		pthread_join(thread, NULL);
 	test_check("answer", "on a thread other than the presenting one: nothing (0)", test_answered_elsewhere == 0);
-	/* the 50 ms run from the last taking of the messages, the frames' and
-	   the reads' own as well as the answers' */
+	/* A frame or a gamepad read also starts the 50 ms wait. */
 	test_sleep(60);
 	present_test_frame();
 	after_frame = port_window_answer();
@@ -102,9 +96,9 @@ static void mode_answer(void)
 		strcmp(title, "Halo 2 (native port): loading, please wait") == 0);
 	read_pad();
 	test_check("answer", "the keys let go within it read as let go", nothing_held());
-	/* what is pressed and let go early in a frame of
-	   1.2 s, whose answers take the messages some twenty times and hand the
-	   state over at each once the reads have been quiet for half a second */
+	/* After half a second without a read, each answer supplies the gamepad
+	   state again. Taps and wheel notches must survive until the game reads
+	   them, even when they come early in this 1.2 s frame. */
 	post_key(SCAN_W, 1, 0);
 	post_key(SCAN_W, 0, 0);
 	post_key(SCAN_Q, 1, 0);
@@ -167,14 +161,12 @@ static int title_rate(const char *title, double *rate)
 	return 1;
 }
 
-/* the game's frame rate in the title (HALO2_PORT_WINDOW_TITLE_RATE=1, which
-   test.py sets for this mode): 160 frames 10 ms apart, the last 50 with the
-   window minimised (not drawn, still the game's frames). Each time the
-   status says the title was given a new rate, the system's own reading of
-   the window's text is held against it, its form ("Halo 2 (native port),
-   R frames a second", R with one decimal the window's frames over its
-   seconds) and the frames handed over since the one before (the first:
-   since the window opened, its first frame too). A NOTE line gives each */
+/* wine_test.py enables HALO2_PORT_WINDOW_TITLE_RATE for this mode.
+   Present 160 frames 10 ms apart and minimise the window for the last 50.
+   At each update, compare the system's title with the reported title and
+   check the rate against the frame count and elapsed time. Count every
+   frame since the previous update, including undrawn frames. The first
+   interval starts when the window opens. */
 static void mode_title(void)
 {
 	enum { FRAMES = 160, MINIMISE_AT = 110 };
@@ -234,18 +226,13 @@ static void mode_title(void)
 		FRAMES - MINIMISE_AT < 100));
 }
 
-/* where the events' time goes (README.md "Where the events'
-   time goes"), as window_test.cpp's events mode: the game's rhythm (a
-   frame, then a read) with nothing waiting and the title's rate on; then
-   messages of each kind in the window's queue (keys and a mouse button
-   posted, a part of the window marked for repainting, a message of the
-   program's own), taken at a read and at a frame. The window's account by
-   where they were taken and by part lies inside its own times, counts
-   every taking and each message by kind, and the reads' answers are the
-   input mode's. The parts are read in nanoseconds (window.h,
-   event_part_nanoseconds), as window_test.cpp reads them: the whole
-   microseconds are cut from running sums, so one read's handling, under a
-   microsecond, could leave them unchanged */
+/* The events mode checks message counts and timings, first with an empty
+   queue, then with input, a repaint and an application message waiting.
+   It also checks that the gamepad reads match those in the input mode. */
+
+/* Fill parts with the seconds spent on each part of event handling at
+   source between snapshots a and b. Use the nanosecond counters because
+   a single read may leave the whole microsecond counters unchanged. */
 static void events_parts(const struct port_window_status *a, const struct port_window_status *b, int source,
 	double *parts)
 {
@@ -287,20 +274,18 @@ static unsigned long events_kind(const struct port_window_status *a, const struc
 	return b->messages[source][kind] - a->messages[source][kind];
 }
 
-/* the same, where the window's own thread takes the messages, at a frame or a read or between them */
+/* Count messages of this kind between snapshots. In +own modes the
+   window thread handles them independently, so source does not apply. */
 static unsigned long events_taken(const struct port_window_status *a, const struct port_window_status *b, int source,
 	int kind)
 {
 	return settles ? b->thread_messages[kind] - a->thread_messages[kind] : events_kind(a, b, source, kind);
 }
 
-/* the title's cut (README.md "Where the events' time goes"): the
-   system's title call counted by a stand-in of the test's in front of the
-   system's own. In a pause with answers every 20 ms the rates of 0.0
-   frames a second after the first are the title's text already: given
-   without asking the system (its calls are the rates less those), which
-   reads the same title. Then frames again: each rate that differs asks the
-   system once */
+/* Count calls to SetWindowTextA while frames pause and resume. Each
+   rate update costs one call unless the text is unchanged. Each phase
+   also costs one call to change the title, first to show the loading
+   message and then to restore the game's name. */
 static unsigned long test_titles_asked;
 static int (TEST_SYSTEM_CALL *test_real_title)(void *window, const char *text);
 
@@ -322,9 +307,8 @@ static void events_title(void)
 		test_check("events", "the title's call handed to the test's counting stand-in", 0);
 		return;
 	}
-	/* after a rate or two the title says that the game loads, and is then
-	   left alone until frames come (window_test.cpp's events mode has the
-	   same) */
+	/* Record when the loading message first appears. Keep answering for
+	   another 1.5 s to check that no rate update replaces it. */
 	port_window_read_status(&a);
 	asked = test_titles_asked;
 	began = port_window_clock();
@@ -446,7 +430,7 @@ static void mode_events(void)
 	read_pad();
 	port_window_read_status(&b);
 	events_parts(&a, &b, PORT_WINDOW_AT_READ, read_parts);
-	/* (what the test waits by is a message of the program's own too) */
+	/* In +own modes settle() also posts a timer message, counted as other. */
 	other = events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_OTHER);
 	snprintf(text, sizeof(text), "at the read: %lu input, %lu of the window's own, %lu other",
 		events_taken(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT),
@@ -473,8 +457,8 @@ static void mode_events(void)
 		events_kind(&a, &b, PORT_WINDOW_AT_READ, PORT_WINDOW_MESSAGE_INPUT) == 0);
 	read_pad();
 	test_check("events", "the next read: nothing held", nothing_held());
-	/* a frame left to the read (nothing waiting, a read before it), then a
-	   key and a button tapped before the read: the read has them */
+	/* With the queue empty, the frame leaves events to the next read.
+	   Tap Q and hold the right mouse button between the frame and that read. */
 	port_window_read_status(&a);
 	present_test_frame();
 	post_key(SCAN_Q, 1, 0);

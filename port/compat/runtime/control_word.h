@@ -101,6 +101,8 @@ static unsigned int port_x87_get_status_and_clear(void)
 }
 #endif
 
+/* Replace the bits selected by mask and return the resulting Microsoft
+   control word. A zero mask reads it without changing it. */
 unsigned int _control87(unsigned int value, unsigned int mask)
 {
 	unsigned int old_word = port_x87_get_control();
@@ -111,6 +113,8 @@ unsigned int _control87(unsigned int value, unsigned int mask)
 	return port_x87_control_from_hardware(port_x87_get_control());
 }
 
+/* Clear the x87 exceptions and return their previous flags in Microsoft's
+   layout. The ARM implementation always returns zero. */
 unsigned int _clearfp(void)
 {
 	return port_x87_exceptions_from_hardware(port_x87_get_status_and_clear() & 0x3f);

@@ -1,17 +1,13 @@
-/* One piece of the game's compressed music: the container's header and
-   packets, read through the game's callback, and the sound the host's
-   decoder makes of its blocks.
+/* Read the game's ASF music through its callback, assemble WMA blocks
+   from the packets and pass them to the host decoder.
 
-   The container, as its public description gives it: a header of objects,
-   each a 16-byte name and a 64-bit size, of which two matter (the file's
-   properties, with the packets' size, and the stream's, with the wave
-   format), then the data object's 50 bytes and the packets. A packet has
-   a few bytes of error correction, two bytes that say how wide its other
-   fields are, its padding, a time, and one payload or several, each a
-   part of a block. The game's own music (every piece in the data: five
-   whole tracks of the menus and 480 shorter pieces) has one block a
-   packet; blocks in parts and several to a packet are read too. The data
-   is the player's, so every length is held against what is there. */
+   Each header object starts with a 16-byte name and a 64-bit size.
+   The file properties give the packet size. The stream properties give
+   the audio format. Packets follow the data object's 50-byte header.
+
+   The game's five menu tracks and 480 shorter pieces have one block per
+   packet. The reader also accepts several blocks in a packet or a block
+   split across packets. Check lengths against the available data. */
 #include "music.h"
 #include "bytes.h"
 #include <math.h>
@@ -77,8 +73,8 @@ int16_t sound_music_sample(double value)
     return (int16_t)(value >= 32767 ? 32767 : value <= -32768 ? -32768 : value == value ? lrint(value) : 0);
 }
 
-/* COUNT bytes at OFFSET copied out through the game's callback: how many
-   there were. */
+/* In the app, the game needs a 32-bit address for the callback's output
+   word. Put it on the stack supplied by port_app_callback. */
 #ifdef PORT_APP
 struct port_read
 {
@@ -106,6 +102,8 @@ static DWORD port_app_read(struct sound_music *m, DWORD offset, DWORD count, DWO
 }
 #endif
 
+/* Copy up to COUNT bytes from OFFSET into OUT and return the number
+   copied. The game's callback may supply only part of a packet per call. */
 static unsigned take(struct sound_music *m, DWORD offset, uint8_t *out, unsigned count)
 {
     unsigned done = 0;
@@ -149,7 +147,8 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
         length -= object_head;
         if (!memcmp(object, file_name, 16) && length >= 80) {
             m->packet = sound_le32(body + 68);
-            /* in ten-millionths of a second, with the milliseconds before its start counted in */
+            /* Subtract the lead-in (milliseconds) from the duration
+               (100 ns units), then convert seconds to stereo pairs. */
             m->lasts = ((sound_le32(body + 40) + sound_le32(body + 44) * 4294967296.0) * 1e-7 -
                         (sound_le32(body + 56) + sound_le32(body + 60) * 4294967296.0) * 1e-3) * music_rate;
             file = m->packet > 16 && m->packet <= packet_most && sound_le32(body + 72) == m->packet;
@@ -165,7 +164,8 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
             stream = wave_bytes >= 28 && wave_bytes <= length - 54 && sound_le16(wave) == music_kind &&
                      sound_le16(wave + 16) >= music_settings_bytes && m->form.rate == music_rate &&
                      (m->form.channels == 1 || m->form.channels == 2) && m->form.block && m->form.bytes_a_second &&
-                     /* blocks spread over packets (a span above 1) are not read */
+                     /* Reject a spread span above 1. Ordinary block fragments
+                        across packets are handled separately by block_part. */
                      (!spread || (spread <= length - 54 - wave_bytes && wave[wave_bytes] <= 1));
         }
         at += object_head + length;
@@ -173,7 +173,9 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
     return file && stream;
 }
 
-/* At the first read: the header, the packets' place and the decoder. */
+/* On the first read, identify the container and open the decoder.
+   Unrecognized input goes to read_plain. Once the ASF header is
+   recognized, a bad header ends the piece instead. */
 static void open_music(struct sound_music *m)
 {
     uint8_t head[header_least];
@@ -262,9 +264,13 @@ static void block_part(struct sound_music *m, unsigned number, unsigned long siz
     }
 }
 
-/* A field of a packet, as wide as two bits say (none, a byte, two, four);
-   *GOOD falls to 0 when the packet ends first. */
-struct cursor { const uint8_t *at, *end; int good; };
+struct cursor {
+    const uint8_t *at, *end;
+    int good;
+};
+
+/* The low two bits of WIDTH select 0, 1, 2 or 4 bytes. Read the field
+   and advance the cursor. Clear c->good if the field runs past the end. */
 static unsigned long field(struct cursor *c, unsigned width)
 {
     unsigned bytes = (width & 3) == 3 ? 4 : width & 3;
@@ -278,6 +284,10 @@ static unsigned long field(struct cursor *c, unsigned width)
     return value;
 }
 
+/* Read one payload and skip its data if it belongs to another stream.
+   COPIED counts the extra header bytes. A single byte signals a group
+   of small blocks. Only packets with several payloads give each length
+   explicitly, using LENGTH_WIDTH. */
 static void payload(struct sound_music *m, struct cursor *c, unsigned widths, int several, unsigned length_width)
 {
     unsigned stream = (unsigned)field(c, 1) & 127, number = (unsigned)field(c, widths >> 4);
@@ -308,10 +318,10 @@ static void payload(struct sound_music *m, struct cursor *c, unsigned widths, in
     c->at += bytes;
 }
 
-/* The next packet's sound; the end when there is none. A piece nothing
-   decodes is its length in silence, by its header: its blocks' own time by
-   their bytes comes to half as long again for the short pieces, whose last
-   blocks are mostly filling. */
+/* Read the next packet or drain the decoder at the end.
+   Without a decoder, use the header's duration for silence when available.
+   Counting padding in the last block can overestimate a short piece's
+   duration by half. */
 static void next_packet(struct sound_music *m)
 {
     if (m->quiet) {
@@ -345,6 +355,8 @@ static void next_packet(struct sound_music *m)
         return;
     c.end = m->bytes + size - padding;
     if (kinds & 1) {
+        /* The low six bits give the payload count. The high two select
+           the width of each payload's length field. */
         unsigned many = (unsigned)field(&c, 1);
         for (unsigned i = 0; i < (many & 63) && c.good; ++i)
             payload(m, &c, widths, 1, many >> 6);

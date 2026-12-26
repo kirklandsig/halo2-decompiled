@@ -1,6 +1,7 @@
-"""port/window/demo_log.py: what the log of a run tells, for demo.py: the lines of the window, a row for every 100
-frames, the stretches of black, still and moving pictures that these make, and how the run ended. port/link.py keeps
-the last part of a long stream in run.log and the whole of it in a file beside that, so it is read from there."""
+"""port/window/demo_log.py: read a run's logs and reports for demo.py.
+Summarise the window and sound messages, group the sampled frames into
+stretches of black, repeated or changing pictures, and explain how the run ended.
+HALO2_PORT_WINDOW_COUNTS sets the sampling interval in frames."""
 
 import pathlib
 import re
@@ -29,8 +30,8 @@ FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window o
 FRAME_ROWS_FIRST, FRAME_ROWS_LAST = 20, 40
 # port/link.py keeps the end of a long stream in run.log and names the file that has all of it
 WHOLE_STREAM_RE = re.compile(r"its last (\d+) characters; the whole of it in (run-std(?:out|err)\.txt)")
-# the Windows program's log does the same without a word. Of each stream: its heading there, what follows its part, and
-# the file with all of it in the run's folder
+# Windows stream headings omit the length. Each entry gives the heading,
+# the delimiter after the stream and the file containing the full stream.
 WINDOWS_RUN_FOLDER = "run"
 WINDOWS_STREAMS = (("--- standard output\n", "\n--- standard error\n", "stdout.txt"),
                    ("\n--- standard error\n", "\n\n--- Wine's own standard error\n", "stderr.txt"))
@@ -46,15 +47,12 @@ FRAMES_FILE = "frames.tsv"
 
 
 def log_text(log, began=0.0):
-    """a run's log for demo.py's reading: (its text, the files read
-    whole). The link's run.log, with each stream it cut put back whole from
-    the file its heading names (WHOLE_STREAM_RE), when that file was
-    written since the run began; a stream whose file is older, missing or
-    does not end with the part run.log kept stays cut. The Windows
-    program's log the same way, each stream from its file in the run's
-    folder beside the log (WINDOWS_STREAMS), when that is longer than the
-    part the log kept and ends with it. Read as single bytes, as the link
-    writes them"""
+    """Return (log text, files used to restore truncated streams).
+    Read each byte as one character. Ignore files older than began.
+
+    For the link's log, the full file's advertised tail must occur exactly
+    once in the log. For Windows, the full file must end with the text
+    between the stream's delimiters. In both cases it must be longer."""
     text = log.read_text(encoding="latin-1")
     read = []
     for keep, name in WHOLE_STREAM_RE.findall(text):
@@ -106,10 +104,10 @@ def run_lines(text):
 
 
 def frame_rows(text):
-    """the frames the window's lines of counts tell, in a run's log:
-    [(frame, seconds since the window opened, frames a second since the
-    line before or None, width, height, pixels not black, checksum)]; the
-    rate comes from the counts line of the same frame"""
+    """Return one row per frame line in log order.
+    Each row holds (frame number, seconds since opening, frames per second,
+    width, height, non-black pixel count, checksum). The rate is None if
+    no counts line for that frame precedes it."""
     rates, rows = {}, []
     for line in text.splitlines():
         counts = COUNTS_RE.match(line)
@@ -143,7 +141,8 @@ def frame_table(rows, whole=False):
             checksum, note))
         before = checksum
     if not whole and len(made) > FRAME_ROWS_FIRST + FRAME_ROWS_LAST:
-        made = made[:FRAME_ROWS_FIRST] + ["  ... (%d rows left out)" % (len(made) - FRAME_ROWS_FIRST - FRAME_ROWS_LAST)] + \
+        made = made[:FRAME_ROWS_FIRST] + ["  ... (%d rows left out)" % (
+            len(made) - FRAME_ROWS_FIRST - FRAME_ROWS_LAST)] + \
             made[-FRAME_ROWS_LAST:]
     return lines + made
 
@@ -164,15 +163,14 @@ def row_share(row):
 
 
 def frame_stretches(rows):
-    """a run's stretches by the rows of its frames' table: rows in a row of
-    one kind (row_kind), a stretch of changing pictures also ending where
-    the share of pixels not black moves by more than STRETCH_SHARE_STEP
-    points from the row before. [(kind, the first row, the last row, how
-    many rows, the frames a second over the stretch, the least and the
-    most share of its frames' pixels not black in percent)]; the rate runs
-    from the row before the stretch (for the first, from the window's
-    opening: frame 0 at 0 s) to the stretch's last row, None over no
-    time"""
+    """Group consecutive rows of the same kind. Split changing pictures
+    when the non-black share changes by more than STRETCH_SHARE_STEP
+    percentage points between samples.
+
+    Return (kind, first row, last row, row count, frames per second,
+    minimum non-black percentage, maximum non-black percentage) per group.
+    Measure the rate from the preceding row to the last row, starting at
+    frame 0 and time 0 for the first group. Use None for a nonpositive span."""
     runs = []
     for i, row in enumerate(rows):
         kind = row_kind(row, rows[i - 1] if i else None)
@@ -221,11 +219,9 @@ def stretch_table(rows):
 
 
 def frames_file_text(rows):
-    """the whole frames' table as tab-separated text, a heading and a row
-    for every line of counts: the frame, the seconds since the window
-    opened, the frames a second since the line before (empty when the
-    counts line is missing), the frame's width and height, its pixels not
-    black, its checksum and what it shows (row_kind)"""
+    """Write all frame_rows as tab-separated text with a heading and a
+    final column for row_kind. Leave the rate blank for a frame without
+    a matching counts line."""
     lines = ["frame\tseconds\ta second\twidth\theight\tnot black\tchecksum\twhat"]
     for i, row in enumerate(rows):
         number, seconds, rate, width, height, lit, checksum = row
@@ -259,13 +255,10 @@ def run_reports(out, began):
 
 
 def run_end(text):
-    """how the run ended, from the link's run.txt: its "ended" row's note
-    where it has one (the whole note: a refusal of the runtime's after a
-    signal, say), else the note of its first line that says it; a time
-    limit's or an interrupt's cut before where the game was at that
-    moment, with the "end" row's words on how the game then ended. From
-    the Windows program's run.txt, its status row. None when the file
-    does not say"""
+    """Return the reason the run ended, or None if run.txt gives none.
+    Prefer the "ended" row, then the first line's note, then the Windows
+    "status" row. For a time limit or Ctrl+C, keep the elapsed time and
+    append the "end" row's account of what happened next."""
     lines = text.splitlines()
     rows = [line.split("\t") for line in lines[1:]]
     notes = [fields[2] for fields in rows if fields[0] == ENDED_ROW and len(fields) >= 3 and fields[1] and
@@ -286,13 +279,10 @@ def run_end(text):
 
 
 def run_end_lines(end, log):
-    """what demo.py says of a run's end: the link's note (run_end), and
-    what the run's log adds to it. A memory fault after the loader's word
-    that the physics library's start-up values were not found: the first
-    level's first physics step ends a run so, and --xbe answers
-    it (said as a condition: the fault's place is the link's to name).
-    The interrupt signal after the window's word that it was closed: that
-    is the close's own end. The time limit: --seconds sets it"""
+    """Return the run_end note and any explanation the log supports.
+    Missing physics values can explain a memory fault at the first level,
+    but only the link can identify where the fault occurred. Also recognise
+    a window close followed by SIGINT and a run stopped by its time limit."""
     if not end:
         return []
     lines = [end]
@@ -309,9 +299,9 @@ def run_end_lines(end, log):
 
 
 def print_frames(logs):
-    """--frames: the frames' table, every row, and the stretches of each
-    earlier run's log named. 0 when each log could be read and had lines
-    of counts; 1 when one had none; 2 when one could not be read"""
+    """Print every frame row and the stretch summary for each named log.
+    Return 2 if any log is unreadable, otherwise 1 if any has no frame
+    rows, otherwise 0."""
     status = 0
     for name in logs:
         try:
