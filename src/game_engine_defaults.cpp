@@ -385,6 +385,7 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 {
 	s_multiplayer_match_state *match = g_multiplayer_match_state;
 
+	// Team changes travel with the full set of base assignments.
 	if (mask & k_match_update_teams)
 	{
 		if (settings->teams_in_play != match->teams_in_play || settings->assigned_bases != match->assigned_bases ||
@@ -401,6 +402,7 @@ void c_game_engine::build_shared_settings(byte mask, dword *changed, s_engine_se
 			*changed |= k_match_update_teams;
 		}
 	}
+	// Send round changes separately from the game-over signal.
 	if (mask & k_match_update_round_state)
 	{
 		if (settings->round_state != match->round_state)
@@ -804,6 +806,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 	s_color_bits color;
 	s_marker_list list;
 
+	// Modes 0 and 1 both mark loose balls.
 	for (long ball_index = 0; ball_index < ball_count; ball_index++)
 	{
 		s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
@@ -814,6 +817,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			switch (marker_mode)
 			{
 			case 0:
+				// Only mode 0 also marks enemy carriers.
 				if (entry->carrier_player_index != NONE &&
 					!game_engine_teams_are_hostile(PLAYER_DATUM_AT(entry->carrier_player_index)->team, player->team))
 				{
@@ -835,6 +839,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 			}
 		}
 	}
+	// Teammates keep their markers even when balls are hidden.
 	if (player_index != NONE && game_engine_is_team_variant() && player->unit_index != NONE)
 	{
 		s_player_iterator iterator;
@@ -854,6 +859,7 @@ void c_ball_possession_engine::draw_player_hud(long local_user_index)
 					{
 						long ball_object_index = player_find_unit_item_of_type(other_player_index, _weapon_objective_ball);
 
+						// Modes 0 through 2 add the ball to its carrier's marker.
 						if (ball_object_index != NONE && marker_mode != _ball_marker_hidden)
 						{
 							long ball_index = ((s_weapon_firing_view *)OBJECT_DATUM_AT(ball_object_index))->objective_index;

@@ -193,7 +193,7 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 		{
 			bool has_required_participant = true;
 			bool match;
-
+			// The event must name any required player or team.
 			switch (response->required)
 			{
 			case _condition_cause_player:
@@ -209,7 +209,7 @@ s_event_response *game_engine_event_find_response(s_event *event, long player_in
 				has_required_participant = event->effect_team != NONE;
 				break;
 			}
-
+			// A response can skip one listener or a whole team.
 			switch (response->excluded)
 			{
 			case _condition_cause_player:

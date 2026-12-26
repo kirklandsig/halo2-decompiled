@@ -453,6 +453,7 @@ void voice_update_talking_ticks(void)
 
 	state.users = 0;
 
+	// Players sharing a screen may hear different voices.
 	for (user_index = local_player_next_inline(NONE); user_index != NONE; user_index = local_player_next_inline(user_index))
 	{
 		if (user_index != NONE)
@@ -480,6 +481,7 @@ void voice_update_talking_ticks(void)
 						}
 					}
 				}
+				// One silent tick breaks a talker's run.
 				for (other_index = 0; other_index < k_variant_player_limit; other_index++)
 				{
 					if (!((word)state.talking & (1 << other_index)))
@@ -491,6 +493,7 @@ void voice_update_talking_ticks(void)
 			}
 		}
 	}
+	// Forget every voice for listeners who left.
 	short (*row)[k_variant_player_limit];
 
 	for (user_index = 0, row = g_game_engine_local_state.talking_ticks; user_index < k_player_slot_count; user_index++, row++)
@@ -638,6 +641,7 @@ void player_marker_set_activity(long player_index, char state)
 	{
 		long previous = info->waypoint_action;
 
+		// Clearing the marker also cancels the waiting activity.
 		if (state == k_no_marker_activity)
 		{
 			info->waypoint_action = k_no_marker_activity;
@@ -659,6 +663,7 @@ void player_marker_set_activity(long player_index, char state)
 				}
 				else
 				{
+					// A third activity advances the queue unless a hit is showing.
 					if (info->waypoint_action != k_marker_activity_damaged)
 					{
 						info->waypoint_action = info->next_state;
@@ -668,10 +673,12 @@ void player_marker_set_activity(long player_index, char state)
 				}
 			}
 		}
+		// Repeats extend the display unless a hit is waiting.
 		else if (state == k_marker_activity_damaged || info->next_state != k_marker_activity_damaged)
 		{
 			info->state_ticks = (byte)real_to_long(g_game_time_globals->ticks_per_second * k_marker_activity_seconds);
 		}
+		// Clients need an update only when the visible activity changes.
 		if (previous != info->waypoint_action && game_engine_get())
 		{
 			long slot = g_multiplayer_match_state->slots[(short)index];
@@ -1151,6 +1158,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		header_color.red = 1.0f;
 		header_color.green = 1.0f;
 		header_color.blue = 1.0f;
+		// The name heading takes the space left by hidden columns.
 		long name_width = k_team_name_space -
 			(panel->rounds_won || panel->player_rounds_won ? k_rounds_column_width : 0) -
 			(panel->score_value ? k_score_column_width : 0);

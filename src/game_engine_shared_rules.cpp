@@ -679,6 +679,7 @@ void game_engine_choose_teams_in_play(void)
 	long present;
 	long i;
 
+	// Count each chosen team once, regardless of its size.
 	for (i = 0; i < k_variant_player_limit; i++)
 	{
 		if (options->players[i].valid)
@@ -692,6 +693,7 @@ void game_engine_choose_teams_in_play(void)
 			}
 		}
 	}
+	// Both the variant and the available bases limit additional teams.
 	maximum = engine_options()->maximum_teams;
 	if (!maximum)
 	{
@@ -710,6 +712,7 @@ void game_engine_choose_teams_in_play(void)
 	{
 		maximum = present;
 	}
+	// Leave the list empty if nobody picked a team.
 	if (count > 0 && count < maximum)
 	{
 		for (i = 0; i < k_variant_team_limit; i++)
@@ -961,6 +964,7 @@ real game_engine_get_maximum_shield(long player_index, long limit_type)
 	switch (limit_type)
 	{
 	case k_player_shield_limit:
+		// The juggernaut needs a separate option for triple shields.
 		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
 		{
 			if (g_current_game->engine_flags & k_juggernaut_extra_shields)
@@ -998,6 +1002,7 @@ real game_engine_get_maximum_shield(long player_index, long limit_type)
 				break;
 			}
 		}
+		// The handicap applies even to triple shields.
 		switch (player->handicap)
 		{
 		case _handicap_full:
@@ -2263,6 +2268,7 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 	bool is_tied = false;
 	bool is_leading = true;
 
+	// A team's score still counts after its last player leaves.
 	if (game_engine_is_team_variant())
 	{
 		long score = statborg_get_team_score(player->team);
@@ -2287,6 +2293,7 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 	}
 	else
 	{
+		// In individual games, players who left no longer compete.
 		long score = game_engine_get_individual_score(player_index);
 		s_engine_player_iterator iterator;
 
@@ -2311,6 +2318,7 @@ void game_engine_get_player_standing(long player_index, bool *leading, bool *tie
 			}
 		}
 	}
+	// Equal scores below first place never count as a tie.
 	if (is_leading)
 	{
 		*leading = true;
@@ -2749,6 +2757,7 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 		score = old_score + delta;
 	else
 	{
+		// Find the lowest or highest score among teammates still playing.
 		s_engine_player_iterator iterator;
 		iterator.data = g_player_records;
 		iterator.absolute_index = NONE;
@@ -2776,9 +2785,11 @@ void __stdcall game_engine_add_team_score(long team, long delta)
 				}
 			}
 		}
+		// A drop in individual scores cannot cost the team points.
 		if (score <= old_score)
 			return;
 	}
+	// Flag, ball and bomb points also count in the results.
 	if (score != old_score)
 	{
 		game_engine_add_team_statistic(team, statistics, k_round_score_field, NONE, score - old_score);
@@ -3665,6 +3676,7 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 		short state = game_engine_multiplayer_state()->round_state;
 		if (state == _match_round_active)
 		{
+			// Team games have their own wording for each notice.
 			if (g_game_engine_local_state.players[user_index].notice_type != NONE && g_game_engine_local_state.players[user_index].notice_definition_index != NONE)
 			{
 				s_engine_notice_settings *settings = ((s_engine_notice_root *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->settings;
@@ -3693,6 +3705,7 @@ bool game_engine_get_status_text(long player_index, word *buffer, long size, lon
 				buffer[0] = 0;
 			}
 		}
+		// Game over takes precedence over the end of a round.
 		else if (g_current_game->finish_countdown_started)
 		{
 			word text[k_engine_text_capacity];
@@ -4634,6 +4647,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 			bonus_message = _bonus_chain_2;
 			kill_award = _kill_award_chain_2;
 		}
+		// Every fifth kill in one life can earn a bonus.
 		else if (streak == 5)
 		{
 			bonus_message = _bonus_streak_5;
@@ -4659,6 +4673,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 			bonus_message = _bonus_extended_streak;
 			kill_award = _kill_award_extended_streak;
 		}
+		// Ending the victim's streak earns an announcement but no extra award.
 		else if (victim_streak >= 5)
 			bonus_message = _bonus_end_streak;
 
@@ -4862,6 +4877,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 						}
 					}
 				}
+				// A tie leaves the local player without the lead.
 				if (best != NONE)
 				{
 					word text[k_engine_text_capacity];
@@ -4882,6 +4898,7 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 					display->rival = false;
 					display->leading = true;
 				}
+				// Show the local score in the player's primary color.
 				{
 					word text[k_engine_text_capacity];
 					text[0] = 0;
