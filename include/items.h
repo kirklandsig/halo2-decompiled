@@ -3,6 +3,14 @@
 #ifndef ITEMS_H
 #define ITEMS_H
 
+// Pickup and drop change the low byte. Campaign cleanup uses the next byte.
+enum
+{
+	k_item_carried = 1,
+	k_item_campaign_cleanup = 0x100,
+	k_item_allow_cleanup_high = k_item_campaign_cleanup >> 8
+};
+
 union point3f;
 union vector3f;
 struct s_item_type_definition;

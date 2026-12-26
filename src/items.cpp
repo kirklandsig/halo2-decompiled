@@ -82,13 +82,11 @@ enum
 
 enum
 {
-	k_item_carried_flag = 1,
 	k_item_stowed_flag = 2,
 	k_item_held_by_player_flag = 8,
 	_item_rests_on_structure_bit = 5,
 	_item_rests_on_object_bit = 6,
-	k_item_drop_mask = 0xff & ~(k_item_carried_flag | k_item_held_by_player_flag),
-	k_item_allow_cleanup_high = 1, // Bit 8 in the item flags.
+	k_item_drop_mask = 0xff & ~(k_item_carried | k_item_held_by_player_flag),
 	k_item_upright = 1,
 	_item_no_gravity_bit = 2,
 	_damage_kind_item_detonation = 4
@@ -256,6 +254,7 @@ struct s_item
 };
 CHECK_SIZE(s_item, 0x16c);
 CHECK_OFFSET(s_item, item.flags, 0x12c);
+CHECK_OFFSET(s_item, item.flags_low, 0x12c);
 CHECK_OFFSET(s_item, item.flags_high, 0x12d);
 CHECK_OFFSET(s_item, item.rest.support_node_index, 0x13b);
 CHECK_OFFSET(s_item, item.rest.support.object_index, 0x13c);
@@ -776,7 +775,7 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
 	s_item *item = ITEM_GET(item_index);
-	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flags_low & k_item_carried_flag))
+	if (TEST_FIELD_BIT(item->item.does_not_accelerate) || item->object.parent_index != NONE || (item->item.flags_low & k_item_carried))
 		return;
 
 	// Only a hit that can trigger effects may start a countdown.
@@ -1032,7 +1031,7 @@ void item_set_owner_unit(long object_index, long owner_index)
 void item_align_to_surface(long object_index, vector3f const *surface_normal, point3f const *origin, point3f *position)
 {
 	s_item *item = ITEM_GET(object_index);
-	if (item->object.parent_index == NONE && !(item->item.flags_low & k_item_carried_flag))
+	if (item->object.parent_index == NONE && !(item->item.flags_low & k_item_carried))
 	{
 		s_object_marker marker;
 		if (item_marker_get(object_index, _marker_item_ground, &marker))
@@ -1363,7 +1362,7 @@ struct s_damage_event
 	real damage_multiplier;
 	real distance;
 	real distance_scale;
-	bool in_unknown_radius;
+	bool in_shield_bypass_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;

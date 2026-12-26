@@ -11,7 +11,28 @@ union point3f;
 union vector3f;
 struct s_biped_type_definition_view;
 
-/* Places a biped from its scenario datum. The part that all units share starts at +0x4c. */
+// A centered shape starts one radius above the spawn point. Its capsule already starts at that height.
+enum
+{
+	k_biped_centered_shape = 1,
+	_biped_align_to_surface_bit = 3
+};
+
+enum
+{
+	_biped_sprinting_bit = 4,
+	_biped_force_hard_landing_bit = 6,
+	k_biped_force_hard_landing = 1 << _biped_force_hard_landing_bit
+};
+
+// Turns, skids, jumps and landings share the third contact point with two animation events.
+enum
+{
+	k_movement_contact_point = 2,
+	_effect_pivot = 3
+};
+
+// Apply the unit settings in the scenario placement.
 void __stdcall biped_place(long biped_object_index, byte const *placement);
 
 /* Gives a new biped the same clean state as one whose physics is detached. */
@@ -27,6 +48,7 @@ void __fastcall biped_set_melee_target(long biped_object_index, long target_inde
 /* Updates movement and animation each tick and returns whether the biped needs more updates. */
 bool __stdcall biped_tick_movement_and_animation(long biped_object_index);
 
+// After physics, test for takeoff and ground contact and start recovery on landing.
 void __stdcall biped_late_update(long biped_object_index);
 
 /* Tells the biped that a force from outside, such as a phantom volume, acts on it in this tick. */
@@ -81,9 +103,8 @@ bool __stdcall biped_apply_takeoff_velocity(long biped_object_index);
 /* Gives a dying biped the physics of a fallen body. */
 void __stdcall biped_on_death(long biped_object_index, long hit_node_index, point3f const *hit_direction, bool knocked);
 
-/* Plays a movement effect of a walking biped at a contact point's marker, or at its origin: type 2 slides,
-   3 turns, 4 jumps and 5 lands. */
-void __stdcall biped_play_footstep_effect(long biped_object_index, long type, real scale, long marker);
+// Play a movement effect using the material under the walker.
+void __stdcall biped_play_footstep_effect(long biped_object_index, long effect, real scale, long contact_point_index);
 
 /* Takes the biped object index. Dead bipeds return to mode 3, flyers to mode 2 and walkers to mode 1. */
 long __fastcall biped_get_default_physics_mode(long biped_index);

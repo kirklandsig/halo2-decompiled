@@ -29896,3 +29896,6 @@ field	s_cluster_fog_palette_view.sources	planar_fogs
 field	s_scenario_fog_palette_view.materials	planar_fogs
 field	s_player_control_view.flag	is_zoom_held
 field	s_planar_fog_entry.unknown0c	material_type
+field	s_damage_event.in_unknown_radius	in_shield_bypass_radius
+field	s_model_variant_child.name	parent_marker_name
+field	s_attachment_definition.unknown08	marker_name

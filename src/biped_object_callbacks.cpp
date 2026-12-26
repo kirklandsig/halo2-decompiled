@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "biped_object_callbacks.h"
+#include "bipeds.h"
 #include "render_light_setup.h"
 #include "unit_record.h"
 #include "object_placement_data.h"
@@ -16,8 +17,6 @@ enum
 {
 	_biped_function_stunned = 0x70000c9,
 	_biped_function_flight_speed_fraction = 0xc0005a4,
-	k_raise_spawn_by_radius = 1,
-	_biped_follows_surfaces_bit = 3,
 	_biped_flies_bit = 4
 };
 
@@ -43,7 +42,7 @@ void __stdcall biped_offset_spawn_by_radius(s_object_placement_data *placement)
 {
 	s_biped_definition *definition = (s_biped_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes;
 
-	if ((*(byte *)&definition->biped.physics.flags & k_raise_spawn_by_radius) &&
+	if ((*(byte *)&definition->biped.physics.flags & k_biped_centered_shape) &&
 		!TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_flies_bit) & 1))
 	{
 		real radius = definition->biped.physics.radius;
@@ -87,6 +86,7 @@ bool __stdcall biped_query_function_value(long biped_index, long function_name, 
 
 	switch (function_name)
 	{
+	// The flight mode doubles as the name of a zero-or-one object function.
 	case _animation_mode_flying:
 		if (biped->physics_mode == _biped_physics_flying)
 			raw_magnitude = 1.0f;
@@ -135,7 +135,7 @@ void __stdcall biped_stay_upright_on_move(long biped_index, long position_addres
 	{
 		s_biped_definition *definition = (s_biped_definition *)g_tag_instances[biped->definition_index & 0xffff].bytes;
 
-		if (!TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_follows_surfaces_bit) & 1) &&
+		if (!TEST_FIELD_BIT((definition->biped.physics.flags >> _biped_align_to_surface_bit) & 1) &&
 			biped->physics_mode != _biped_physics_ragdoll)
 		{
 			if (up)

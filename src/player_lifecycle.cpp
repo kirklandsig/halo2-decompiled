@@ -2574,7 +2574,7 @@ struct s_damage_event
 	real damage_multiplier;
 	real distance;
 	real distance_scale;
-	bool in_unknown_radius;
+	bool in_shield_bypass_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;

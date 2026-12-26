@@ -8,21 +8,16 @@
 #include "effects.h"
 #include "x87_round.h"
 
-enum
-{
-	k_motion_physics_disabled = 1
-};
-
 #define k_minimum_interpolation_range 0.0001f
 
-// A walker or ragdoll must stay off the ground long enough to count as airborne.
-// A jump or other forced launch can set the counter to the threshold immediately.
+// The movement tick counts consecutive ticks off the ground. Test the counter
+// as a signed byte, just as the movement tick does when it stops at 127.
 // @retail 0xe4050
 bool biped_is_airborne(long object_index)
 {
 	s_biped_record *biped = (s_biped_record *)OBJECT_DATUM_AT(object_index);
 
-	return !TEST_FIELD_BIT(biped->motion_state_flags & k_motion_physics_disabled) &&
+	return !TEST_FIELD_BIT(biped->motion_state_flags & k_biped_at_rest) &&
 		TEST_FIELD_BIT(biped->biped_flags_low & k_biped_airborne_flag) &&
 		*(char *)&biped->airborne_ticks >= real_to_long(g_game_time_globals->ticks_per_second * k_airborne_delay_seconds) &&
 		(biped->physics_mode == _biped_physics_walking || biped->physics_mode == _biped_physics_ragdoll) &&

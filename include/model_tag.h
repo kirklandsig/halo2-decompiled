@@ -32,13 +32,13 @@ CHECK_OFFSET(s_variant_region_choices, transparent_sort_level, 0x10);
 
 struct s_model_variant_child
 {
-	long name; // Marker on the parent.
+	long parent_marker_name;
 	long child_marker_name;
 	byte unknown08[4];
 	long child_tag_index;
 };
 CHECK_SIZE(s_model_variant_child, 0x10);
-CHECK_OFFSET(s_model_variant_child, name, 0x0);
+CHECK_OFFSET(s_model_variant_child, parent_marker_name, 0x0);
 CHECK_OFFSET(s_model_variant_child, child_marker_name, 4);
 CHECK_OFFSET(s_model_variant_child, child_tag_index, 0xc);
 

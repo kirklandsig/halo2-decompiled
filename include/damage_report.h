@@ -39,7 +39,7 @@ enum
 	k_damage_result_stage_selected = 1 << _damage_result_stage_selected_bit
 };
 
-// The host sends these flags with the report to clients.
+// The aftermath event sends bits 1 through 7 and bit 9 of the local report.
 enum
 {
 	k_damage_report_body_depleted = 0x1,
@@ -59,6 +59,21 @@ enum
 	k_damage_report_delete_object = 1 << _damage_report_delete_object_bit,
 	k_damage_report_unscored = 0x800
 };
+
+// The same indices select the hit animations in unit_animation_control.cpp.
+enum
+{
+	_unit_reaction_none = 0,
+	_unit_reaction_soft = 1,
+	_unit_reaction_hard = 2,
+	_unit_death_grounded = 3,
+	_unit_death_airborne = 5,
+	_unit_death_strong = 6,
+	_unit_death_over_threshold = 7
+};
+
+// This bit in s_unit_record::state_flags suppresses both the flinch and the impulse.
+enum { _unit_ignore_reaction_bit = 19 };
 
 struct s_damage_report
 {

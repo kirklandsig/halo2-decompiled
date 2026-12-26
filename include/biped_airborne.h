@@ -10,10 +10,14 @@ class c_particle_tag_interface;
 #define k_airborne_delay_seconds 0.18f
 enum
 {
-	k_biped_airborne_flag = 1
+	_biped_airborne_bit = 0,
+	k_biped_airborne_flag = 1 << _biped_airborne_bit,
+	// motion_state_flags is the high byte of the rigid body flags.
+	k_biped_at_rest = 1
 };
 
-// Only unattached walkers and ragdolls with physics enabled can count as airborne.
+// Contact sets the flag immediately. An unattached walker or ragdoll must also
+// be awake and meet the delay, which biped_mark_airborne can skip.
 bool __fastcall biped_is_airborne(long object_index);
 
 // Return the fraction along the interval, clamped to [0, 1].

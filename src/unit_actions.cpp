@@ -116,7 +116,6 @@ enum
 	_unit_variant_2 = 2,
 	_unit_variant_3 = 3,
 	_action_channel_default = 0,
-	_action_channel_secondary = 3,
 	_impulse_blend_short = 1,
 	_impulse_blend_long = 2,
 	k_animation_no_lookup_flags = 0,
@@ -156,8 +155,7 @@ enum
 	_seat_hide_by_region_bit = 19,
 	k_exit_hurried = 1,
 	_ejection_request_death_bit = 1,
-	k_ejection_request_death = 1 << _ejection_request_death_bit,
-	k_biped_force_hard_landing = 0x40
+	k_ejection_request_death = 1 << _ejection_request_death_bit
 };
 
 enum
@@ -181,8 +179,6 @@ enum
 // Each seat update reads the elapsed byte as char before applying another impulse.
 #define k_seat_impulse_seconds 0.2f
 #define k_fire_blend_seconds 0.3f
-#define k_action_blend_seconds 0.267f
-#define k_weapon_blend_seconds 0.06675f
 #define k_grenade_blend_seconds 0.1335f
 #define k_short_blend_seconds 0.1f
 #define k_long_blend_seconds 0.2f
@@ -3494,7 +3490,7 @@ struct s_damage_event
 	real damage_multiplier;
 	real distance;
 	real distance_scale;
-	bool in_unknown_radius;
+	bool in_shield_bypass_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;

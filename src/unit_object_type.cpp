@@ -155,11 +155,8 @@ enum
 // Unit and weapon definition flags.
 enum
 {
-	_unit_destroy_without_death_animation_bit = 1,
 	_unit_limit_flinch_bit = 7,
 	_unit_fixed_hit_facing_bit = 9,
-	_unit_skip_aim_update_bit = 10,
-	_unit_skip_control_update_bit = 11,
 	_unit_gun_for_parent_bit = 25,
 	_unit_parent_is_gunner_bit = 26,
 	_unit_share_weapons_bit = 27,
@@ -198,10 +195,7 @@ enum
 	_hit_override_soft_limit_bit = 2,
 	_hit_suppress_reaction_bit = 4,
 	k_hit_force_reaction = 0x4000,
-	_unit_death_pose_bit = 2,
-	_unit_hit_from_behind_bit = 3,
-	_aim_limits_bit = 5,
-	_look_limits_bit = 6
+	_unit_hit_from_behind_bit = 3
 };
 
 enum
@@ -216,7 +210,6 @@ enum
 	k_object_hidden_flag = 1,
 	k_object_exempt_from_cleanup = 0x8000,
 	_object_held_bit = 7,
-	_biped_sprinting_bit = 4,
 	_unit_uncapped_toss_bit = 1,
 	k_machine_open_on_melee = 0x20,
 	k_unit_body_depleted = 4,
@@ -235,18 +228,6 @@ enum
 #define k_enemy_kill_gap_seconds 4.0f
 #define k_weapon_raise_lower_seconds 0.5f
 
-// The same indices select the hit animations in unit_animation_control.cpp.
-enum
-{
-	_unit_reaction_none = 0,
-	_unit_reaction_soft = 1,
-	_unit_reaction_hard = 2,
-	_unit_death_grounded = 3,
-	_unit_death_airborne = 5,
-	_unit_death_strong = 6,
-	_unit_death_over_threshold = 7
-};
-
 // Bit positions in s_unit_record::state_flags.
 enum
 {
@@ -257,7 +238,6 @@ enum
 	_unit_block_player_entry_bit = 12,
 	_unit_delete_drops_bit = 16,
 	_unit_suppress_function_bit = 18,
-	_unit_ignore_reaction_bit = 19,
 	_unit_wander_bit = 21,
 	_unit_ignore_crew_controls_bit = 22,
 	_unit_excess_attach_acceleration_bit = 26,
@@ -367,8 +347,6 @@ enum
 	k_seat_entry_lookup_flags = 1,
 	k_unit_death_cleanup_seconds = 10,
 	k_dead_speaker_priority = 0xf,
-	k_item_campaign_cleanup = 0x100,
-	k_item_carried_flag = 1,
 	k_unit_drop_both_weapons = 8,
 	k_unit_hit_lethal_region = 0x8000000,
 	k_forced_primary_fire = 1 << _unit_input_main_primary_bit,
@@ -386,8 +364,6 @@ enum
 	k_unit_blocks_facing_test = 1,
 	k_unit_creation_object_flag = 0x1000,
 	k_lethal_hit_grenade_type = 1,
-	_unit_first_eye_node = 0x80001a2,
-	_unit_second_eye_node = 0x90001a3
 };
 
 // unit_animation_control.cpp fills these limits from the active aim overlays.
@@ -563,7 +539,7 @@ struct s_damage_event
 	real damage_multiplier;
 	real distance;
 	real distance_scale;
-	bool in_unknown_radius;
+	bool in_shield_bypass_radius;
 	byte unknown69[3];
 	vector3f cone_direction;
 	real remaining_vitality;
@@ -5423,7 +5399,7 @@ bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode)
 	{
 		goto done;
 	}
-	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried_flag);
+	bool already_carried = TEST_FIELD_BIT(((s_weapon_firing_view *)weapon)->item_flags & k_item_carried);
 	if (already_carried)
 	{
 		goto done;
