@@ -37,10 +37,11 @@ enum { k_impact_marker_count = 6 };
 void __fastcall effect_markers_from_impact(
 	point3f const *point, vector3f const *direction, s_effect_marker *markers, vector3f const *normal);
 
-/* Resets the data for a new effect, then sets its tag and markers. A mode of 1 sets forces_creation. */
+/* Resets the data for a new effect, then sets its tag and markers. A creation_mode of 1 forces
+   creation and skips the range test. */
 void __fastcall effect_parameters_set_markers(
 	s_effect_parameters *parameters, long tag_index, long marker_count, s_effect_marker *markers,
-	long mode);
+	long creation_mode);
 
 void __fastcall effect_pause_or_finish(long effect_index, bool finishes_on_resume);
 
@@ -87,7 +88,7 @@ void __fastcall effect_new_on_object_node(
 
 /* Starts an effect in the world at given markers for an owner. */
 void __fastcall effect_new_at_markers(
-	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long mode, long tag_index);
+	s_effect_owner const *owner, long marker_count, s_effect_marker *markers, long creation_mode, long tag_index);
 
 /* A checkpoint waits if a player's bounding sphere touches or overlaps a running effect's danger sphere.
    Only locations under the first marker name count, excluding first person weapon locations. */
@@ -106,12 +107,11 @@ void __fastcall effects_advance_frame(real dt);
    that user's first person weapon locations. */
 void __fastcall effects_set_first_person_weapon(long user_index, long object_index, bool attach);
 
-/* Keeps an effect going until its next update, with new velocity, scales and placement. values holds half
-   the width and half the height of the area that particles start in. Returns false if the effect is
-   gone. */
+/* Renew an effect for one update. spawn_extents gives half the width and height of the particle
+   spawn area. Returns false if the effect is gone. */
 bool __fastcall effect_sustain_with_motion(
 	long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix,
-	real const *values);
+	real const *spawn_extents);
 
 /* Rebuilds marker locations after a model change for the first effect slot only. An empty slot ends the
    search even if later slots have effects. */
@@ -128,9 +128,7 @@ void __stdcall effects_on_object_deleted(long object_index);
 /* Starts an effect again if it still exists and is of the given tag; returns whether it did. */
 bool __fastcall effect_restart_if_same_tag(long effect_index, long tag_index);
 
-/* While a menu screen that shows effects has the focus, queues visible active effects and every effect's particle
-   systems, even those of hidden effects. A focused screen without children counts only if it has no
-   parent. */
+/* When focus belongs to the title or top menu, draw visible parts and queue all particle systems. */
 void __fastcall effects_submit_for_menu(void);
 
 extern bool g_effect_dead_biped_parts_enabled;

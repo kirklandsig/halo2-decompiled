@@ -1,13 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* The way a firing position faces, and the corner of a pathfinding edge near it that an actor can use as
-   cover. */
+// Firing positions can move with an object. Test cover in the coordinates of the edge.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "globals.h"
-#include "path_point_positions.h"
+#include "firing_position_scoring.h"
 #include "firing_position_ownership.h"
 #include "pathfinding_surfaces.h"
+#include "layout_checks.h"
 #include <math.h>
 #include "firing_position_geometry.h"
 #include "render_light_setup.h"
@@ -21,27 +21,32 @@ enum
 };
 
 #define k_firing_position_faces_up_flag 0x80
+// Keep the byte address of the high flags. Direct indexing changes the corner test's code.
+enum
+{
+	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flags_and_surface_index) + 1
+};
+
 #define k_edge_corner_start_flag 0x10
 #define k_edge_corner_end_flag 0x20
 #define k_cover_corner_distance_limit 0.4f
 
 struct s_firing_position_orientation
 {
-	byte field_0[0xc];
-	short output_index;
-	byte flags;
-	byte field_f[9];
+	s_firing_position_source_record definition;
 	real yaw;
 	real pitch;
 };
 
-// Turns the stored yaw and pitch into a world direction. A position with flag 0x80 faces straight up. The
-// angles are relative to the object that the position is on, if any.
+CHECK_SIZE(s_firing_position_orientation, 0x20);
+CHECK_OFFSET(s_firing_position_orientation, yaw, 0x18);
+
+// The angles are relative to the supporting object. Straight up always means world up.
 // @retail 0x29d6c0
 bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 {
 	s_firing_position_orientation *orientation = (s_firing_position_orientation *)firing_position_resolve_reference(reference);
-	if (orientation->flags & k_firing_position_faces_up_flag)
+	if (orientation->definition.flags & k_firing_position_faces_up_flag)
 	{
 		*facing = *g_real_math_up3d;
 		return true;
@@ -51,7 +56,7 @@ bool firing_position_get_world_facing(vector3f *facing, s_reference reference)
 	local_direction.i = (real)cos(orientation->yaw) * pitch_cosine;
 	local_direction.j = (real)sin(orientation->yaw) * pitch_cosine;
 	local_direction.k = (real)sin(orientation->pitch);
-	return path_node_vector_to_world(orientation->output_index, &local_direction, facing);
+	return path_node_vector_to_world(orientation->definition.output_index, &local_direction, facing);
 }
 
 PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfinding_data const *pathfinding, long edge_index)
@@ -59,8 +64,7 @@ PRIVATE __forceinline s_pathfinding_edge const *pathfinding_get_edge(s_pathfindi
 	return &pathfinding->edges[edge_index];
 }
 
-// Gives the level normal of an edge, of length 1: its direction from the first vertex to the second, turned a
-// quarter turn clockwise as seen from above. False when the edge has no length on the ground plane.
+// Turn the edge clockwise a quarter turn as seen from above. A vertical edge has no horizontal normal.
 // @retail 0x29d740
 bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edge_index, vector3f *normal)
 {
@@ -78,21 +82,19 @@ bool pathfinding_get_edge_normal(s_pathfinding_data const *pathfinding, long edg
 	return result;
 }
 
-#include "firing_position_scoring.h"
-
-// Looks for a marked corner less than 0.4 units along the edge from the nearest point to the position.
-// An optional world direction must not oppose the edge normal. It selects the first end only when
-// directed toward that end, otherwise the second. The optional point and normal use the edge's coordinates.
+// Snap the nearest point on the edge to a marked corner within reach.
+// The optional direction is in world space. The point and normal stay in the edge's coordinates.
 // @retail 0x29d7b0
 bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *pathfinding, s_firing_position_source_record *definition,
 	vector3f const *direction, point3f *point, vector3f *normal, char *side)
 {
 	bool result = false;
-	if (edge_index >= 0 && edge_index < *(long *)((byte *)pathfinding + 8))
+	if (edge_index >= 0 && edge_index < *(long *)pathfinding->edge_count)
 	{
 		vector3f edge_normal;
 		if (pathfinding_get_edge_normal(pathfinding, edge_index, &edge_normal))
 		{
+			// Reject approaches facing away from the edge normal.
 			vector3f local_direction;
 			bool facing = true;
 			if (direction)
@@ -101,6 +103,7 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 				if (0.0f > dot3f(&edge_normal, &local_direction))
 					facing = false;
 			}
+
 			if (facing)
 			{
 				if (normal)
@@ -112,8 +115,9 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 				real length = vector3f_normalize_get_length(&delta);
 				if (length > 0.0f)
 				{
+					// Project the firing position onto the finite edge.
 					vector3f offset;
-					vector3d_from_points3d(first, (point3f const *)definition, &offset);
+					vector3d_from_points3d(first, &definition->position, &offset);
 					real position = dot3f(&offset, &delta);
 					if (0.0f > position)
 						position = 0.0f;
@@ -121,15 +125,17 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 						position = length;
 					if (side)
 						*side = _cover_side_none;
-					vector3f edge_direction;
-					edge_direction.i = edge_normal.j;
-					edge_direction.j = 0.0f - edge_normal.i;
-					edge_direction.k = edge_normal.k;
+
+					// The horizontal tangent points back toward the first vertex.
+					vector3f toward_start;
+					toward_start.i = edge_normal.j;
+					toward_start.j = 0.0f - edge_normal.i;
+					toward_start.k = edge_normal.k;
 					bool check_start;
 					bool check_end;
 					if (direction)
 					{
-						if (dot3f(&edge_direction, &local_direction) > 0.0f)
+						if (dot3f(&toward_start, &local_direction) > 0.0f)
 						{
 							check_start = true;
 							check_end = false;
@@ -145,9 +151,10 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 						check_start = true;
 						check_end = true;
 					}
-					// Edge flags 0x10 and 0x20 mark the first and second ends. With no match the point
-					// stays at the projection and the optional side stays zero.
-					if (check_start && k_cover_corner_distance_limit > position && (((byte *)edge)[5] & k_edge_corner_start_flag))
+
+					// With no direction, try both corners in order.
+					if (check_start && k_cover_corner_distance_limit > position &&
+						(((byte *)edge)[k_edge_corner_flags_offset] & k_edge_corner_start_flag))
 					{
 						result = true;
 						position = 0.0f;
@@ -156,7 +163,8 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 					}
 					if (check_end)
 					{
-						if (k_cover_corner_distance_limit > length - position && (((byte *)edge)[5] & k_edge_corner_end_flag))
+						if (k_cover_corner_distance_limit > length - position &&
+							(((byte *)edge)[k_edge_corner_flags_offset] & k_edge_corner_end_flag))
 						{
 							result = true;
 							position = length;
@@ -165,6 +173,8 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 						if (result && side)
 							*side = _cover_side_end;
 					}
+
+					// Even if neither corner qualifies, return the projection through point.
 					point3f projected;
 					projected.x = delta.i * position + first->x;
 					projected.y = delta.j * position + first->y;

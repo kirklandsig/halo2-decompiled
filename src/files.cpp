@@ -2,12 +2,9 @@
 /* File references name files and directories by path and track the position of an open file.
    Most failures clear the system error after reading it. Silent opens, seeks and reads skip that step. */
 
-#include "base_definitions.h"
-#include <xtl.h>
 #include "files.h"
 #include "file_search.h"
 
-#define MAXIMUM_PATH_SIZE 256
 #define k_invalid_file_attributes 0xFFFFFFFF
 
 /* Makes a reference to a file, or to a directory, by its path. The flags are clear when they are tested, so
@@ -37,7 +34,7 @@ s_file_location *file_ref_create(s_file_location *file, bool directory, const ch
 // @retail 0x1367d0
 bool file_ref_create_on_disk(s_file_location *file)
 {
-	char path[MAXIMUM_PATH_SIZE] = { 0 };
+	char path[k_file_path_capacity] = { 0 };
 	file_path_make_absolute(file->path, path);
 
 	if (file->flags & _file_reference_flag_is_file)
@@ -63,7 +60,7 @@ bool file_ref_create_on_disk(s_file_location *file)
 // @retail 0x136860
 bool file_ref_delete(s_file_location *file)
 {
-	char path[MAXIMUM_PATH_SIZE] = { 0 };
+	char path[k_file_path_capacity] = { 0 };
 	file_path_make_absolute(file->path, path);
 
 	if (file->flags & _file_reference_flag_is_file)
@@ -87,7 +84,7 @@ bool file_ref_delete(s_file_location *file)
 // @retail 0x1368f0
 bool file_ref_exists(s_file_location *file)
 {
-	char path[MAXIMUM_PATH_SIZE] = { 0 };
+	char path[k_file_path_capacity] = { 0 };
 	bool success = false;
 	file_path_make_absolute(file->path, path);
 
@@ -109,7 +106,7 @@ bool file_ref_exists(s_file_location *file)
 bool file_ref_open(s_file_location *file, dword flags, dword *error)
 {
 	bool success = false;
-	char path[MAXIMUM_PATH_SIZE] = { 0 };
+	char path[k_file_path_capacity] = { 0 };
 	dword access = 0;
 	dword share = 0;
 	dword attributes = FILE_ATTRIBUTE_NORMAL;
@@ -117,6 +114,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	*error = _file_open_error_none;
 	file_path_make_absolute(file->path, path);
 
+	// Readers share the file by default. Writers have to allow sharing explicitly.
 	if (flags & _file_open_flag_read)
 	{
 		access = GENERIC_READ;
@@ -129,6 +127,8 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	{
 		share = FILE_SHARE_READ;
 	}
+
+	// Only the last requested attribute in this list reaches CreateFileA.
 	if (flags & _file_open_flag_temporary)
 	{
 		attributes = FILE_ATTRIBUTE_TEMPORARY;
@@ -146,6 +146,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 		attributes = FILE_FLAG_SEQUENTIAL_SCAN;
 	}
 
+	// Translate the system error into the code the caller sees.
 	HANDLE handle = CreateFileA(path, access, share, NULL, OPEN_EXISTING, attributes, NULL);
 	if (handle == INVALID_HANDLE_VALUE)
 	{
@@ -176,6 +177,7 @@ bool file_ref_open(s_file_location *file, dword flags, dword *error)
 	}
 	else
 	{
+		// An append open succeeds only if the initial seek reaches the end.
 		file->handle = handle;
 		file->position = 0;
 		success = true;
@@ -237,7 +239,7 @@ bool file_ref_seek(s_file_location *file, dword position, bool silent)
 	return success;
 }
 
-/* Cuts an open file off, or extends it, at a position. */
+// Sets the file length to the requested byte offset.
 // @retail 0x136c40
 bool file_ref_truncate(s_file_location *file, dword position)
 {
@@ -267,8 +269,7 @@ bool file_ref_truncate(s_file_location *file, dword position)
 	return result;
 }
 
-/* Reads from the present position on. Fewer bytes than size count as a failure, but they are in the buffer
-   and the position moves past them. */
+// A short read returns false but keeps the bytes read and advances past them.
 // @retail 0x136ca0
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 {
@@ -346,7 +347,7 @@ bool file_ref_write_at(s_file_location *file, dword position, dword size, const 
 // @retail 0x136df0
 bool file_ref_modified_time(s_file_location *file, FILETIME *time)
 {
-	char path[MAXIMUM_PATH_SIZE] = { 0 };
+	char path[k_file_path_capacity] = { 0 };
 	WIN32_FILE_ATTRIBUTE_DATA attributes;
 
 	memset(time, 0, sizeof(FILETIME));
@@ -372,12 +373,12 @@ void file_ref_clock_time(FILETIME *time)
 	*time = now;
 }
 
-/* The size in bytes of the file that a reference names; only the low 32 bits. */
+// Reports only the low 32 bits of the file size in bytes.
 // @retail 0x136e90
 bool file_ref_size(s_file_location *file, dword *size)
 {
 	bool result = false;
-	char path[MAXIMUM_PATH_SIZE] = { 0 };
+	char path[k_file_path_capacity] = { 0 };
 	WIN32_FILE_ATTRIBUTE_DATA attributes;
 
 	file_path_make_absolute(file->path, path);

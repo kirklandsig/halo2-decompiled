@@ -34,7 +34,7 @@ struct s_effect_source
 	byte unknown00[8];
 	point3f position;
 	byte unknown14[0xc];
-	short index;
+	short cluster_index;
 };
 
 /* s_effect_parameters.flags */
@@ -339,9 +339,9 @@ struct s_effect_datum
 		vector3f direction;
 		struct
 		{
-			real unknown3c;
-			long unknown40;
-			long unknown44;
+			real direction_i;
+			long direction_j_bits;
+			long direction_k_bits;
 		};
 	};
 	long object_index;

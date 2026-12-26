@@ -11,7 +11,7 @@
 /* A firing position, which starts with its point. s_firing_position_definition_view explains the flags. */
 struct s_firing_position_source_record
 {
-	byte unknown00[0xc];
+	point3f position;
 	short output_index;
 	union
 	{
