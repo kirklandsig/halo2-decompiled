@@ -20,7 +20,8 @@
 #include "matchmaking_hopper.h"
 #include "matchmaking_hopper_list.h"
 
-/* The roster summary uses five bits for both counts and party indices.
+/* The highest level and rating in the roster summary. A hopper is a matchmaking playlist, and each player has a
+   level and a rating in it. The summary uses five bits for both counts and party indices.
    A separate presence bit leaves the full range of each level and rating available. */
 enum
 {
@@ -28,6 +29,7 @@ enum
 	k_summary_rating_maximum = (1 << k_hopper_rating_bits) - 1
 };
 
+// The network clock in milliseconds.
 static inline long network_clock_now(void)
 {
 	if (g_network_time_is_fixed)
@@ -35,18 +37,22 @@ static inline long network_clock_now(void)
 	return GetTickCount();
 }
 
+// Milliseconds on the network clock since the given time.
 static inline long network_clock_elapsed(long time)
 {
 	return network_clock_now() - time;
 }
 
+// Finds the active reservation for this XUID, if there is one.
 static inline bool session_find_reservation(c_network_game_session *session, const XUID *identity, s_network_session_reservation **reservation)
 {
 	return network_session_find_reservation(session, identity, reservation);
 }
 
-// The caller supplies both the session-wide player index and the slot on the player's machine.
-// Only the host marks a matching reservation as filled.
+// Adds a player to the session roster and to the player's machine. The caller supplies both the
+// session-wide player index and the slot on that machine. Only the host marks a matching reservation as filled.
+// The first two fields of s_network_session_player, user_id and user_flags, form the XUID. This file copies
+// and compares them together through a cast of the player.
 // @retail 0x600f0
 void network_session_add_player(c_network_game_session *session, long member_index, const XUID *xuid, long player_index, long slot)
 {
@@ -65,6 +71,7 @@ void network_session_add_player(c_network_game_session *session, long member_ind
 	long state = session->state;
 	if (!SESSION_STATE_IS_HOSTING(state))
 	{
+		// Never read. The original keeps this copy on its stack wherever a host test fails.
 		volatile long unused_state = state;
 		return;
 	}
@@ -76,15 +83,18 @@ void network_session_add_player(c_network_game_session *session, long member_ind
 	}
 }
 
+// Returns true if the link state is one of a host.
 PRIVATE __forceinline bool session_state_is_hosting(long session_state)
 {
 	if (SESSION_STATE_IS_HOSTING(session_state))
 		return true;
+	// Never read. The original keeps this copy on its stack wherever a host test fails.
 	volatile long unused_state = session_state;
 	return false;
 }
 
-// An active reservation holds the player's place again after the player leaves.
+// Frees the player's slot in the session roster and on the machine. On the host, an active reservation
+// holds the player's place again.
 // @retail 0x60200
 void network_session_remove_player(c_network_game_session *session, long player_index)
 {
@@ -103,8 +113,9 @@ void network_session_remove_player(c_network_game_session *session, long player_
 	session->player_count--;
 }
 
-// A change of host keeps the roster but discards reservations and pending acknowledgements.
-// Clearing the saved versions makes the next membership and settings updates complete copies.
+// Prepares the session for a new host. The roster stays, but reservations and pending acknowledgements are
+// discarded. Clearing the saved versions makes the next membership and settings updates complete copies.
+// With reset_limits the machine and player limits return to 16.
 // @retail 0x60fa0
 void network_session_reset_membership(c_network_game_session *session, bool reset_limits)
 {
@@ -137,12 +148,13 @@ void network_session_disconnect(c_network_game_session *session, long reason)
 	network_session_enter_state_with_data(session, _network_session_state_disconnected, &reason, sizeof(reason));
 }
 
-// Losing the selected successor cancels the proposal and restarts the search timer.
+// Takes a member out of the host's search for a successor. If it was the selected one, this cancels
+// the proposal and restarts the search timer.
 // @retail 0x61950
-void network_session_clear_peer(c_network_game_session *session, long peer_index)
+void network_session_remove_host_candidate(c_network_game_session *session, long member_index)
 {
-	session->handoff.candidate_mask &= ~(1 << peer_index);
-	if (session->handoff.selected_host_index == peer_index)
+	session->handoff.candidate_mask &= ~(1 << member_index);
+	if (session->handoff.selected_host_index == member_index)
 	{
 		session->handoff.is_committed = false;
 		session->handoff.is_proposed = false;
@@ -151,7 +163,8 @@ void network_session_clear_peer(c_network_game_session *session, long peer_index
 	}
 }
 
-// A change of connection clears local player refusals and lets the next clock request go out at once.
+// Forgets the host's refusals of local players and lets the next clock request go out at once.
+// A change of connection to the host calls for both.
 // @retail 0x62b40
 void network_session_reset_refusals_and_clock(c_network_game_session *session)
 {
@@ -161,18 +174,21 @@ void network_session_reset_refusals_and_clock(c_network_game_session *session)
 	session->last_sync_request_time = NONE;
 }
 
+// A member's record begins with the identity of its machine.
 static inline s_session_member_identity *session_get_member_header(c_network_game_session *session, long member_index)
 {
 	return &session->members[member_index].identity;
 }
 
+// Copies the six-byte machine address out of a machine's full identity.
 static __forceinline void session_machine_copy_from_member(s_machine_address *destination, const s_session_member_identity *member)
 {
 	memcpy(destination, &member->machine, sizeof(*destination));
 }
 
-// The first proposal names this machine as host and puts it in slot zero of its own map.
-// Return its session member index.
+// Fills the map with this machine's own proposal for an election and returns its session member index.
+// The proposal names this machine as host. The map (s_session_peer_map) lists the machines known to reach or to
+// support the proposed host, and this machine comes first.
 // @retail 0x62b70
 long network_session_build_peer_map(c_network_game_session *session, s_session_peer_map *map)
 {
@@ -189,7 +205,7 @@ long network_session_build_peer_map(c_network_game_session *session, s_session_p
 	return session->local_member_index;
 }
 
-// The timeout is in milliseconds. A reservation with a timeout of NONE never expires.
+// Ends each reservation that is older than its timeout in milliseconds. One with a timeout of NONE never expires.
 // @retail 0x62de0
 void network_session_expire_reservations(c_network_game_session *session)
 {
@@ -204,7 +220,8 @@ void network_session_expire_reservations(c_network_game_session *session)
 	}
 }
 
-// Joined players already count against the limit, so only unfilled reservations cost extra slots.
+// Returns how many more players can join. Joined players already count against the limit,
+// so only unfilled reservations cost extra slots.
 // @retail 0x62e30
 long network_session_get_open_slot_count(c_network_game_session *session)
 {
@@ -218,6 +235,7 @@ long network_session_get_open_slot_count(c_network_game_session *session)
 	return session->max_player_count - session->player_count - pending;
 }
 
+// The noinline declaration matches the original's code.
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
 
 // The host cancels all reservations under the same party session ID and returns the number released.
@@ -237,6 +255,7 @@ long network_session_cancel_reservations(c_network_game_session *session, const 
 	return count;
 }
 
+// Returns the place of this machine in the map, or NONE. The map lists machines by their six-byte addresses.
 // @retail 0x63ba0
 long session_peer_map_find_machine(s_session_peer_map *map, const s_session_member_identity *member)
 {
@@ -250,6 +269,7 @@ long session_peer_map_find_machine(s_session_peer_map *map, const s_session_memb
 	return result;
 }
 
+// Appends the machine to the map and returns its place, or NONE if the map is full.
 static inline long session_peer_map_add_machine(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	long index = NONE;
@@ -261,6 +281,8 @@ static inline long session_peer_map_add_machine(s_session_peer_map *map, const s
 	return index;
 }
 
+// Marks a machine as one that the proposed host can reach, adding it to the map if necessary.
+// Returns its place in the map, or NONE if the map is full.
 // @retail 0x63c00
 long session_peer_map_add_reachable(s_session_peer_map *map, const s_session_member_identity *member)
 {
@@ -272,6 +294,8 @@ long session_peer_map_add_reachable(s_session_peer_map *map, const s_session_mem
 	return index;
 }
 
+// Marks a machine as one that agrees on the proposed host, adding it to the map if necessary.
+// Returns its place in the map, or NONE if the map is full.
 // @retail 0x63c50
 long session_peer_map_add_agreement(s_session_peer_map *map, const s_session_member_identity *member)
 {
@@ -283,6 +307,7 @@ long session_peer_map_add_agreement(s_session_peer_map *map, const s_session_mem
 	return index;
 }
 
+// Counts the set bits. Each line adds neighboring sums, first of single bits, then of 2, 4, 8 and 16 bits.
 // @retail 0x63ca0
 inline long count_bits(dword value)
 {
@@ -293,7 +318,7 @@ inline long count_bits(dword value)
 	return (value >> 16) + (value & 0xffff);
 }
 
-// Returns the player's index in the summary, or NONE. The second argument is the address of a user ID.
+// Returns the player's index in the summary, or NONE. user_address is the address of an XUID.
 // @retail 0x63190
 long __stdcall session_summary_find_player(s_session_summary *summary, long user_address)
 {
@@ -321,6 +346,7 @@ long session_summary_get_party_highest_level(s_session_summary *summary, long pa
 	return result;
 }
 
+// Returns the index of the first party with this clan ID, or NONE.
 // @retail 0x63280
 long session_summary_find_party_by_clan(s_session_summary *summary, const XUID *group_id)
 {
@@ -365,7 +391,8 @@ bool session_summary_valid(const s_session_summary *summary)
 	return valid;
 }
 
-// A single player already in the summary rules out adding the whole group.
+// Returns true if any of these players is already in the summary. One is enough to rule out adding
+// the whole group.
 // @retail 0x63510
 bool session_summary_has_any_player(s_session_summary *summary, const XUID *users, long user_count)
 {
@@ -378,6 +405,7 @@ bool session_summary_has_any_player(s_session_summary *summary, const XUID *user
 	return found;
 }
 
+// Removes a player and advances the roster version, so that the peers hear of it.
 // @retail 0x601e0
 void network_session_remove_player_and_update(c_network_game_session *session, long player_index)
 {
@@ -386,7 +414,7 @@ void network_session_remove_player_and_update(c_network_game_session *session, l
 	session->membership_change_count++;
 }
 
-// A peer entering hosting directly starts with fresh limits
+// Makes this machine the host of the session. A peer entering hosting directly starts with fresh limits
 // and waits for every member with a channel to confirm the current mode.
 // A host finishing a transition skips both steps here.
 // @retail 0x61390
@@ -417,7 +445,8 @@ void network_session_enter_state_hosting(c_network_game_session *session)
 	session->state = _network_session_state_hosting;
 }
 
-// Start with a vote for this machine and count the former host as failed.
+// Starts the election of a new host after the old one is lost. It begins with a vote for this machine
+// and counts the former host as failed.
 // These masks use membership indices. The masks inside the proposal use its own machine order.
 // @retail 0x616e0
 void network_session_enter_state_election(c_network_game_session *session)
@@ -435,7 +464,8 @@ void network_session_enter_state_election(c_network_game_session *session)
 	session->state = _network_session_state_election;
 }
 
-// Removing a party drops all its players and shifts later party indices down by one.
+// Removes a party and all its players from the summary. Returns false if the party is not listed.
+// Later party indices shift down by one.
 // The rebuild preserves the remaining players' IDs, levels and ratings, but clears all clan IDs.
 // @retail 0x633c0
 bool s_session_summary::remove_party(s_session_id *id)
@@ -474,7 +504,8 @@ bool s_session_summary::remove_party(s_session_id *id)
 	return false;
 }
 
-// Adds a party and its players to the summary only if they all fit and none is already listed.
+// Adds a party and its players to the summary and returns true. If they do not all fit or any is
+// already listed, returns false and leaves the summary alone.
 // @retail 0x63550
 bool session_summary_add_party(s_session_summary *summary, s_session_id *id, const XUID *group_id, long player_count, XUID *players,
 	const long *hopper_ratings, const long *hopper_levels)
@@ -502,6 +533,7 @@ done:
 	return added;
 }
 
+// Returns true if the map says that the proposed host can reach this machine.
 static inline bool session_peer_map_is_reachable(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	bool result = false;
@@ -511,8 +543,8 @@ static inline bool session_peer_map_is_reachable(s_session_peer_map *map, const 
 	return result;
 }
 
-// An exchange between two peers adds evidence of reachability only if one is the proposed host.
-// The result is true when the other peer gains a bit in the map.
+// Records an exchange between two machines, which shows that each can reach the other. It matters only
+// if one of them is the proposed host. Returns true when the other one gains a bit in the map.
 // @retail 0x62c20
 bool session_peer_map_update_reachable(s_session_member_identity *first, s_session_peer_map *map, s_session_member_identity *second)
 {
@@ -539,6 +571,7 @@ done:
 	return result;
 }
 
+// Returns true if the map says that this machine agrees on the proposed host.
 static inline bool session_peer_map_agrees(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	bool result = false;
@@ -572,6 +605,7 @@ bool session_peer_map_set_agreement(s_session_peer_map *map, const s_session_mem
 	return false;
 }
 
+// Copies at most count characters and always ends the copy with a zero.
 static inline void wide_string_copy_bounded(wchar_t *dest, const wchar_t *source, long count)
 {
 	wcsncpy(dest, source, count - 1);
@@ -695,10 +729,10 @@ byte session_summary_decode(s_bitstream *stream, s_session_summary *summary)
 
 #define SUMMARY_MAX(a, b) ((a) > (b) ? (a) : (b))
 
-// Except in playlist zero, raise a known level to at least the lowest level that can match
-// the highest level in the player's party. An unknown level stays NONE.
+// Returns the level at which the player is matched, or NONE if the level is unknown. Except in playlist zero,
+// it is at least the lowest level that can match the highest level in the player's party.
 // @retail 0x63220
-long session_summary_get_player_value(s_session_summary *summary, long player_index, long hopper_index)
+long session_summary_get_adjusted_level(s_session_summary *summary, long player_index, long hopper_index)
 {
 	long value = summary->hopper_levels[player_index];
 	long result = value;
@@ -715,8 +749,9 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 	return result;
 }
 
-/* The membership snapshots and the outgoing update arrive as byte buffers. The records of a membership block and of
-   an update, reached from its start as the original reaches them. */
+/* These find a member or player in a roster (s_network_session_membership) and a change in the outgoing
+   update (s_membership_update). All of them arrive as byte buffers. The macros count from the start of the
+   buffer to match the original's code. */
 #define MEMBERSHIP_MEMBER(block, index) \
 	((block) + offsetof(s_network_session_membership, members) + (index) * (long)sizeof(s_session_member))
 #define MEMBERSHIP_PLAYER(block, index) ((const s_network_session_player *)((block) + \
@@ -728,8 +763,9 @@ long session_summary_get_player_value(s_session_summary *summary, long player_in
 #define MEMBER_HAS_PROPERTIES(member) ((member)[offsetof(s_session_member, properties_valid)])
 #define MEMBER_PROPERTIES(member) ((const s_session_parameters *)((member) + offsetof(s_session_member, properties)))
 
-// The host matches machines by identity so that moving a member preserves its players.
-// With no previous list, the update introduces every member and player and names the leader.
+// Builds the host's message about the roster: the changes that lead from the previous roster to the current one.
+// Machines are matched by identity, so that moving a member preserves its players.
+// With no previous roster, the update introduces every member and player and names the leader.
 // @retail 0x60400
 void __stdcall network_session_build_membership_update(c_network_game_session *session, const byte *current_data,
 	const byte *previous_data, byte *update_data)

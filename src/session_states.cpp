@@ -1001,7 +1001,7 @@ bool network_session_host_settle_hosting(c_network_game_session *session, byte *
 			goto host_ready;
 		}
 		*has_attempted_handoff = true;
-		return network_session_host_leave_to_peer(session, NONE) ? false : true;
+		return network_session_host_seek_successor(session, NONE) ? false : true;
 	}
 host_ready:
 	return true;

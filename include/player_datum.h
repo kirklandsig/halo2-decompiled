@@ -18,6 +18,9 @@ enum
 
 #define k_player_slot_mask 0xffff
 
+/* NONE as it reads in the team bytes of s_player_datum and s_session_player. */
+enum { k_no_team_byte = 0xff };
+
 /* The player keeps both the settings sent by the session and the copy checked by the game. */
 struct s_player_settings_block
 {

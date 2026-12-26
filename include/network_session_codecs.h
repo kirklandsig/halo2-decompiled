@@ -1,5 +1,6 @@
-/* Machines exchange player profiles, probe one another and advertise openings for parties and teams.
-   The connection tests and matchmaking rules help the party choose a host. */
+/* Machines exchange player profiles and advertise openings for parties and teams. The connection tests
+   and matchmaking rules help the party choose a host. The transport looks up addresses, starts secure
+   connections, makes up session IDs and manages the pool of network probes. */
 
 #ifndef NETWORK_SESSION_CODECS_H
 #define NETWORK_SESSION_CODECS_H
@@ -115,62 +116,69 @@ CHECK_OFFSET(s_session_description_payload, adjusted_minimum_level, 0x84);
 CHECK_OFFSET(s_session_description_payload, group_count, 0x88);
 CHECK_OFFSET(s_session_description_payload, identities, 0x8c);
 
-/* Each call retries a pending or unsuccessful lookup. Once the console has an address,
-   is_title_address_resolved keeps later calls from repeating the lookup. */
+/* Looks up this console's own network address and returns true once it has one. Each call retries a pending
+   or unsuccessful lookup. After a success is_title_address_resolved keeps later calls from repeating it. */
 bool __fastcall transport_title_address_update(void);
 
-/* Success means the connection attempt has started. The observer checks its status separately. */
+/* Asks for a secure connection to the address. True means that the attempt has started. The observer checks
+   its status separately. */
 bool __fastcall transport_security_connect(const s_network_address_and_port *address);
 
-/* Returns an e_transport_connect_status. */
+/* Returns the state of a secure connection as an e_transport_connect_status. */
 long __fastcall transport_security_get_connect_status(const s_network_address_and_port *address);
 
 /* Fill the eight bytes of a session ID, retrying until at least one byte is nonzero. */
 void __fastcall transport_get_random_identifier(byte *buffer);
 
-/* The transport keeps the console's six-byte Ethernet address separately from its network address. */
+/* Saves the console's six-byte Ethernet address, which the transport keeps separately from its network address. */
 void __fastcall transport_store_hardware_address(void);
 
-/* The pool holds 32 lookups. The transport makes it available when network startup succeeds. */
+/* Allocates the pool of 32 probe lookups. The transport makes it available when network startup succeeds. */
 void __fastcall qos_attempts_initialize(void);
 
-/* Shutdown releases every outstanding lookup before marking the pool unavailable. */
+/* Frees every lookup slot at shutdown and marks the pool unavailable. A slot is freed even if the transport
+   fails to release its probe. */
 void __fastcall qos_attempts_release_all(void);
 
-/* Start with current_host or NONE. A replacement must reach every machine, meet the connection limits
+/* Finds the member with the best connection for a host and how many players its upload rate supports.
+   Start with current_host or NONE. A replacement must reach every machine, meet the connection limits
    and improve upload bandwidth by the configured margin. Each output is optional. Rates are bits per second. */
 void __fastcall network_session_choose_best_host(
 	long current_host, const s_network_session_membership *membership, long *host_out, long *download_out,
 	long *upload_out, long *player_limit_out);
 
-/* Zero represents NONE for colors and model. The decoder returns whether the appearance is valid. */
+/* Write and read a player's colors, model and emblem. Zero represents NONE for colors and model.
+   The decoder returns whether the appearance is valid. */
 void __fastcall player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance);
 bool __fastcall player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance);
 
-/* The clan name travels only with a clan ID. The rated playlist has its own presence bit, and its adjusted
-   level, original level and rating can each be absent. */
+/* Writes the s_player_properties at source. The clan name travels only with a clan ID. The rated playlist has
+   its own presence bit, and its adjusted level, original level and rating can each be absent. */
 void __fastcall player_properties_encode(s_bitstream *stream, const void *source);
 
-/* An absent clan ID clears both the ID and the clan name. Missing playlist and rating values become NONE.
-   Check the name, appearance, team and access level. The enclosing message checks for stream overflow. */
+/* Reads s_player_properties and returns true if the length of the name, the appearance, the team and the access
+   level are valid. An absent clan ID clears both the ID and the clan name. Missing playlist and rating values
+   become NONE. The enclosing message checks for stream overflow. */
 byte __fastcall player_properties_decode(s_bitstream *stream, void *destination);
 
-/* A party shares a clan only if it has players and every player has the same nonzero clan ID. On success, copy
-   the ID to common if supplied. The optional flags report missing and conflicting IDs independently. */
+/* Returns true if the party has players and all have the same nonzero clan ID, and copies the ID to common
+   if supplied. The optional flags report missing and conflicting IDs independently. */
 bool __fastcall session_players_share_group(
 	const s_network_session_membership *membership, s_message_identity *common, bool *missing_out,
 	bool *different_out);
 
-/* The host advertises the party and team sizes it can accept. Bit zero in either mask represents one
-   player. The session age is in seconds. */
+/* Writes the host's reply to a matchmaking probe. It advertises the party and team sizes the host can accept.
+   Bit zero in either mask represents one player. The session age is in seconds. */
 void __fastcall matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message);
 
-/* A probe supplies the reply size in bytes. An empty or truncated reply fails the search check. */
+/* Reads the reply to a matchmaking probe from reply_size bytes. Returns false for an empty, truncated or
+   invalid reply. */
 bool __fastcall matchmaking_session_decode_buffer(
 	const byte *reply, long reply_size, s_session_description_payload *description);
 
-/* Matchmaking checks whether the roster fits the playlist and whether open slots can make up for uneven
-   teams. On success it reports player levels and the party sizes that can join. */
+/* Returns true if the roster fits the playlist and open slots can make up for uneven teams, and reports the
+   levels of the players and parties and the party sizes that can still join.
+   Each party must have at least one player who is not a guest, or its average divides by zero. */
 bool __fastcall matchmaking_session_rate_players(c_network_game_session *session, s_matchmaking_ratings *out);
 
 #endif
