@@ -930,6 +930,7 @@ screen, the camera straight before the television, each view twice.
 | Colour sign: at that creek's bank, a boulder standing in the water before you | the boulder's mirrored edge wavers about one place | it wavers beside that place |
 | Marks: a grenade on a flat floor, seen from above it, from the room's far end, and lying low with the eye near the floor | a whole soft mark, no stripe, that ends where the floor does | stripes or missing parts, first from far off or near the floor |
 | Marks: a burst at a wall right behind its corner, seen from round the corner | the mark ends at the wall's edge and nothing of it shines through | marks that shine through the corner |
+| Detail: two players, in the campaign level after the one with the lift. From the dark passage with the first two small hover vehicles, look out at the far wall of the canyon, then go closer | from afar a strip of that wall is flat and lighter than the rock beside it, with straight edges; closer it is rock again. With two views and more the game draws a wall in its cheap form until it is large in the window (`render_set_split_screen_detail`) | rock all over from both places |
 
 **Known gaps:**
 
