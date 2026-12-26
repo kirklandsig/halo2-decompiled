@@ -5,12 +5,12 @@
 
 struct s_vocalization_selection;
 
-/* record_index identifies the queued line being answered. listener_index is its subject or NONE.
-   Draw from the first line type with candidates, trying the spoken line before its parents.
-   A queued reply requests the parent's scheduled end, including its pause, plus 0.2 seconds and the
-   reply's own delay. An immediate reply ignores that time. Return false
-   without changing either optional output if submission fails or no reply is chosen. An immediate reply
-   succeeds with a record index of NONE. */
+/* Chooses a reply to the queued line record_index and submits it. listener_index is the subject of that
+   line or NONE. The search starts with the spoken line's type, goes on to its parent types (less specific
+   lines) and draws from the first type that has candidates.
+   A queued reply asks to start 0.2 seconds after the scheduled end of the spoken line, including its pause,
+   plus the reply's own delay. An immediate reply ignores that time and succeeds with a record index of NONE.
+   Returns false without changing either optional output if no reply is chosen or submission fails. */
 bool __stdcall vocalization_schedule_reply(
 	long speaker_index, long listener_index, long record_index, s_vocalization_selection *selection_out,
 	long *reply_record_index_out);

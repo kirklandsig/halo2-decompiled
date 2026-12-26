@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-// Handles the team radio for voice chat. Tracks local transmissions, finds their listeners and plays
-// the radio sounds. Also calculates speaker volumes for nearby voices according to the talker's
-// position relative to the listener.
+// Handles the team radio for voice chat: White or D-pad up opens it for a time, and players on the same side
+// hear it, or everyone in a game without sides. voice_observer_update_local_talkers runs the radio of each
+// local player and lists its listeners. voice_observer_play_death_cutoff plays the sound of a talker who dies.
+// voice_observer_compute_mix_bins belongs to nearby chat, which needs no button. It gives the speaker
+// volumes for a voice from the talker's position relative to the listener.
 
 #include "base_definitions.h"
 #include "player_datum.h"
@@ -62,7 +64,8 @@ static inline bool voice_available(void)
 }
 
 // Plays a radio sound through a local player's headset or the speakers if voice is allowed and output is on.
-// Uses the controller's headset label when the player's voice is enabled and output is not set to speakers.
+// The headset gets it when the player's voice is enabled and the output is not set to speakers. A label, the
+// string handle of a playback setting, then names the controller's headset.
 // @retail 0x57530
 void c_voice_observer::play_sound(long player_index, long tag_index)
 {
@@ -149,9 +152,11 @@ bool voice_observer_radio_is_open(c_voice_observer *observer, long player_index)
 	return false;
 }
 
-// Either button starts a transmission. Holding it or speaking resets the silence timer.
-// Silence, the time limit or a failed voice_player_is_alive check ends the transmission.
-// At the time limit the player must release both buttons before starting again.
+// Starts, continues or ends a local player's radio transmission. White or D-pad up starts it. Holding
+// either button or speaking resets the silence timer. Silence plays the end sound and clears both times.
+// At the time limit, or once voice_player_is_alive fails, the end sound plays once and only the talk time is
+// cleared. The start time stays set until both buttons are up, so nothing new can start before that.
+// Within the time limit voice_observer_radio_is_open still returns true for such a held button.
 // @retail 0x57620
 void voice_observer_update_talk_button(c_voice_observer *observer, long player, short controller)
 {
@@ -201,10 +206,10 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 	}
 }
 
-// When voice chat considers a remote player dead, play the cutoff sound for local players on the
-// same side if the last radio request was less than 0.3 seconds ago. A mute in either direction suppresses
-// the sound. Clear the timestamp even if nobody hears it. A cleared timestamp also passes
-// during the first 0.3 seconds of play.
+// Plays the cutoff sound for the local players on the same side as a remote player who has died on the radio:
+// voice_player_is_alive fails for that player and the last radio request is less than 0.3 seconds old. A mute
+// in either direction suppresses the sound. The timestamp is cleared even if nobody hears it. A cleared
+// timestamp also passes during the first 0.3 seconds of play.
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {
@@ -235,13 +240,15 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 	}
 }
 
-// Builds each local talker's mask of remote radio listeners on the same side. While the user interface
-// has focus, leave that mask empty and skip the buttons. Nearby chat has its own mask.
+// Runs the radio of each local talker and builds the mask of the remote players on the same side who hear it.
+// While the user interface has focus, the mask stays empty and the buttons are skipped. Nearby chat has
+// its own mask.
 // @retail 0x57360
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 {
 	dword local_mask = voice_get_local_player_mask();
-	// If the player array pointer is null, the recipient masks stay clear and the talk buttons are skipped.
+	// Without a membership, the recipient masks stay clear and the talk buttons are skipped.
+	// The array's address is only compared with null. Its byte form stands to match the original's code.
 	byte *players = 0;
 	if (voice_available())
 	{
@@ -299,8 +306,8 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 	}
 }
 
-// Voices fade much faster beyond the motion sensor range, which defaults to 8 world units.
-// voice_player_settings_update_proximity allows listeners another 1.5 units beyond that range.
+// Returns the motion sensor's range, or 8 world units before the HUD settings exist. Voices fade much faster
+// beyond it. voice_player_settings_update_proximity allows listeners another 1.5 units beyond that range.
 static __forceinline real voice_get_proximity_range(void)
 {
 	real result = k_default_voice_range;
@@ -320,8 +327,10 @@ static __forceinline real vector_length_from_components(real z, real y, real x)
 	return sqrtf(z * z + y * y + x * x);
 }
 
-// Keeps the four strongest speaker gains and clamps volumes to -10000 through 0 hundredths of a decibel.
-// Without an active camera only the center speaker plays at full volume.
+// Gives the volume of a nearby talker at each speaker for one listener. Writes a volume for four mix bins,
+// the output channels of the sound hardware, and their number to count. The quietest of the five speakers is
+// left out. Volumes are hundredths of a decibel from -10000 to 0. Without an active camera only the center
+// speaker plays, at full volume.
 // @retail 0x586f0
 void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *observer, long *count,
 	DSMIXBINVOLUMEPAIR *bins, const point3f *talker_position)

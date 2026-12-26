@@ -13,15 +13,7 @@
 #include "unit_object_type.h"
 #include "weapon_definition.h"
 #include "bitstream_vectors.h"
-
-enum
-{
-	_weapon_barrel_0 = 0,
-	_first_trigger = 0,
-	_second_trigger = 1,
-	k_weapon_in_inventory = 1,
-	k_barrel_dry_fired = 0x40
-};
+#include "items.h"
 
 // The timer counts ticks since the last shot attempt. This view of s_weapon_barrel reads state
 // as an unsigned byte. Whole units of shots_due pay for extra shots on a firing tick.
@@ -62,6 +54,7 @@ struct s_holder_weapon_slots
 };
 
 // This view of s_object_common_datum serves object_try_get, which returns either a weapon or the unit holding it.
+// The header of object_try_get names its result s_object, so the view takes that name below.
 #define s_weapon_or_holder_view s_object
 struct s_weapon_or_holder_view
 {
@@ -141,8 +134,8 @@ CHECK_OFFSET(s_weapon_or_holder_tag, battery_delay_scale, 0x258);
 CHECK_OFFSET(s_weapon_or_holder_tag, triggers, 0x2cc);
 CHECK_OFFSET(s_weapon_or_holder_tag, barrels, 0x2d4);
 
-#define OBJECT_HEADER(index) (&((s_weapon_or_holder_header *)g_object_headers->data)[(index) & 0xffff])
-#define OBJECT_TAG(object) ((s_weapon_or_holder_tag *)g_tag_instances[(object)->tag_index & 0xffff].bytes)
+#define OBJECT_HEADER(index) (&((s_weapon_or_holder_header *)g_object_headers->data)[(index) & k_object_pool_index_mask])
+#define OBJECT_TAG(object) ((s_weapon_or_holder_tag *)g_tag_instances[(object)->tag_index & k_tag_index_mask].bytes)
 
 // Tells whether the weapon is in the idle state with both triggers idle.
 // @retail 0x101e80
@@ -177,7 +170,7 @@ long weapon_get_visible_object(long object_index)
 	return object_index;
 }
 
-// Gets the unit that has the weapon in its inventory, or -1.
+// Gets the unit that has the weapon in its inventory, or NONE.
 // @retail 0x101f20
 long weapon_get_inventory_owner(long object_index)
 {
@@ -189,7 +182,7 @@ long weapon_get_inventory_owner(long object_index)
 	return result;
 }
 
-// Gets the slot of the weapon in the inventory of its holder, or -1.
+// Gets the slot of the weapon in the inventory of its holder, or NONE.
 // @retail 0x101f50
 long weapon_get_inventory_slot(long object_index)
 {
@@ -218,9 +211,9 @@ long weapon_get_inventory_slot(long object_index)
 	return result;
 }
 
-// Gets the unit that controls the weapon, or NONE without a unit parent. Uses the carrier or the unit
-// it inherits control from, preferring that unit's gunner if it has one.
-// Keep the volatile parent read and the separate reference to the ancestor.
+// Gets the unit that controls the weapon, or NONE without a unit parent. That is the carrier, or the carrier's
+// own parent unit if the carrier's tag passes weapon control on. If that unit has a gunner, the gunner counts.
+// The volatile parent read and the separate reference to the ancestor stand to match the original's code.
 // @retail 0x101fb0
 long weapon_find_operating_unit(long object_index)
 {
@@ -255,19 +248,21 @@ long weapon_find_operating_unit(long object_index)
 	return result;
 }
 
-// The object lookup also computes the unused header address to match the original's code.
+// Returns the object at this index.
+// The lookup also computes the unused header address to match the original's code.
 PRIVATE inline s_object *weapon_holder_get_object(long object_index)
 {
 	s_object *object = ((s_weapon_or_holder_header *)
-		((object_index & 0xffff) * sizeof(s_weapon_or_holder_header) + (byte *)g_object_headers->data))->object;
+		((object_index & k_object_pool_index_mask) * sizeof(s_weapon_or_holder_header) + (byte *)g_object_headers->data))->object;
 	s_weapon_or_holder_header *local_header = (s_weapon_or_holder_header *)
-		((object_index & 0xffff) * sizeof(s_weapon_or_holder_header) + (byte *)g_object_headers->data);
+		((object_index & k_object_pool_index_mask) * sizeof(s_weapon_or_holder_header) + (byte *)g_object_headers->data);
 
 	return object;
 }
 
-// Decide whether the next shot is due and accumulate extra shots above one per tick.
-// Report separately whether releasing the trigger may end the burst and whether it must end even with the trigger held.
+// Tells whether the barrel's next shot is due this tick and saves up the extra shots of a barrel that fires more
+// than one per tick. can_end_burst tells whether releasing the trigger may end the burst, must_end_burst whether
+// it has to end even with the trigger held.
 // @retail 0x102100
 bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst, bool *must_end_burst)
 {
@@ -339,7 +334,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	{
 		// Recheck the holder and both hands before firing a dual-wielded weapon.
 		s_object *weapon = OBJECT_HEADER(object_index)->object;
-		if ((weapon->item_flags & k_weapon_in_inventory) && weapon->holder_unit_index != NONE)
+		if ((weapon->item_flags & k_item_carried_flag) && weapon->holder_unit_index != NONE)
 		{
 			s_object *holding_unit = weapon_holder_get_object(weapon->holder_unit_index);
 			short primary_slot = holding_unit->inventory.current_weapon_index;
@@ -379,7 +374,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 	return shot_due;
 }
 
-// Gets the fraction of a full charge the trigger has built up.
+// Gets the fraction of a full charge the trigger has built up, or zero for a trigger that does not charge.
 // While charging, the timer counts down in ticks and charge_build_time is in seconds.
 // @retail 0x102070
 real weapon_trigger_get_charge_fraction(long object_index, short trigger_index)

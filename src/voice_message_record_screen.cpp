@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /arch:SSE /Gr
 /* The screen that records a voice message of up to 15 seconds to send to another player. Its five buttons
    record, stop the recording, play it, stop the playback and leave. xbox_live_message_send_record_voice opens
-   the screen and gives it the buffer to record into. */
+   the screen and gives it the buffer to record into. load connects the buttons to their handlers, which
+   stand at the end of the file and call record, play and the other methods. update_tree notices when a
+   recording or playback ends by itself. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -154,6 +156,7 @@ public:
 	bool recording[k_local_player_limit];
 };
 
+// Makes the button for one entry of the first pane in the screen's definition.
 // @retail 0x2c8f36
 c_voice_message_record_button::c_voice_message_record_button(short button_index, word user_flags) :
 	c_menu_push_button(button_index, user_flags)
@@ -194,12 +197,14 @@ void c_voice_message_record_button::focus_previous_sibling()
 	}
 }
 
+// Returns the load procedure that makes this screen again.
 // @retail 0x2c8f50
 screen_load_proc c_voice_message_record_screen::get_load_proc()
 {
 	return voice_message_record_screen_load;
 }
 
+// Makes the screen, queues it in the window of the parameters and returns it.
 // @retail 0x2c9012
 c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *parameters)
 {
@@ -211,7 +216,8 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 	return screen;
 }
 
-// Each handler remembers its screen method here. load registers the handlers with the buttons.
+// Makes the screen with no message and no buffer. Each handler remembers its screen method here.
+// load registers the handlers with the buttons.
 // @retail 0x2c9054
 c_voice_message_record_screen::c_voice_message_record_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_leave_voice_message, channel, window_slot, user_flags),
@@ -294,6 +300,7 @@ void c_voice_message_record_screen::load(void *parameters)
 	}
 }
 
+// Gives the controller's port its former voice mode back and disposes of the widgets.
 // @retail 0x2c93a7
 void c_voice_message_record_screen::dispose()
 {
@@ -358,8 +365,8 @@ void c_voice_message_record_screen::update_title()
 	}
 }
 
-/* The bar shows elapsed recording or playback time against the 15-second limit. When either stops,
-   the bar keeps its last elapsed time, even if playback stopped early. */
+/* Fills the progress bar with the elapsed recording or playback time against the 15-second limit. When
+   either stops, the bar keeps its last elapsed time, even if playback stopped early. */
 // @retail 0x2c9482
 void c_voice_message_record_screen::update_progress()
 {
@@ -393,7 +400,8 @@ void c_voice_message_record_screen::update_progress()
 	}
 }
 
-// B and Back discard the message, even after recording finishes.
+// Handles B and Back, which discard the message, even after recording finishes, and close the screen.
+// Other events go to the base screen.
 // @retail 0x2c9501
 bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 {
@@ -405,6 +413,7 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
+			// Both records begin with the event's type and its controller.
 			result = leave((s_controller_reference *)event);
 			break;
 		}
@@ -416,7 +425,8 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Only an empty message can start recording. Recording requires both output pointers. */
+/* Starts recording if there is no message yet. A finished one has to be reset first. The voice code needs
+   both output pointers to record. Always returns true. */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
@@ -442,7 +452,9 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 	return true;
 }
 
-/* Requests a stop with a headset present. The stop helper clears the busy flag before the loop. */
+/* Ends a recording in progress and moves on to the recorded state. With a headset plugged in, the voice
+   engine is asked to stop. The stop helper clears the busy flag in either case, before the loop that
+   waits for it. Nothing reads the time that the counter measures. */
 // @retail 0x2c95ac
 void c_voice_message_record_screen::stop_recording(long controller_index)
 {
@@ -464,6 +476,7 @@ void c_voice_message_record_screen::stop_recording(long controller_index)
 	}
 }
 
+// Stops the recording and brings the buttons up to date. Always returns true.
 // @retail 0x2c9609
 bool c_voice_message_record_screen::finish_recording(s_controller_reference *controller)
 {
@@ -472,8 +485,8 @@ bool c_voice_message_record_screen::finish_recording(s_controller_reference *con
 	return true;
 }
 
-// Play the recorded byte count, or the whole buffer if the caller supplied no count.
-// Keep the indirect read of the controller.
+// Plays a finished message: the recorded byte count, or the whole buffer if the caller supplied no count.
+// Always returns true. The controller is read through a pointer to match the original's code.
 // @retail 0x2c961d
 bool c_voice_message_record_screen::play(s_controller_reference *controller)
 {
@@ -491,6 +504,7 @@ bool c_voice_message_record_screen::play(s_controller_reference *controller)
 	return true;
 }
 
+// Stops the playback and goes back to the recorded state. Always returns true.
 // @retail 0x2c9677
 bool c_voice_message_record_screen::stop_playing(s_controller_reference *controller)
 {
@@ -535,6 +549,7 @@ bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 	return true;
 }
 
+// Discards the message and closes the screen. Always returns true.
 // @retail 0x2c9731
 bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 {
@@ -543,7 +558,8 @@ bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 	return true;
 }
 
-// Swap each start button with its stop button as the state changes.
+// Shows the start or the stop button of each pair, as the state asks, and moves the focus from a button
+// that gets hidden to its partner. Only during playback can it stay on the hidden stop button.
 // @retail 0x2c974c
 void c_voice_message_record_screen::update_buttons()
 {
@@ -596,7 +612,8 @@ void c_voice_message_record_screen::update_buttons()
 	}
 }
 
-/* Record replaces an existing message, stops a recording in progress and does nothing during playback. */
+/* Handles the record button. It starts a message, replaces an existing one, stops a recording in progress
+   and does nothing during playback. */
 // @retail 0x2c983f
 void c_voice_message_record_screen::handle_record(s_controller_reference **controller, long *item)
 {
@@ -615,6 +632,7 @@ void c_voice_message_record_screen::handle_record(s_controller_reference **contr
 	}
 }
 
+// Handles the stop button by ending the recording or the playback, whichever is active.
 // @retail 0x2c988f
 void c_voice_message_record_screen::handle_stop(s_controller_reference **controller, long *item)
 {
@@ -629,7 +647,7 @@ void c_voice_message_record_screen::handle_stop(s_controller_reference **control
 	}
 }
 
-// Either stop button ends whichever operation is active.
+// Handles the button that stops the playback. It does the same as handle_stop.
 // The buttons bind separate handlers with identical bodies to match the original's code.
 void c_voice_message_record_screen::handle_stop_playing(s_controller_reference **controller, long *item)
 {
@@ -644,6 +662,7 @@ void c_voice_message_record_screen::handle_stop_playing(s_controller_reference *
 	}
 }
 
+// Handles the play button. It plays a finished message or stops the playback.
 // @retail 0x2c98b7
 void c_voice_message_record_screen::handle_play(s_controller_reference **controller, long *item)
 {
@@ -658,7 +677,8 @@ void c_voice_message_record_screen::handle_play(s_controller_reference **control
 	}
 }
 
-/* Done stops recording or playback on the first press. When idle it exits and keeps any finished message. */
+/* Handles the done button. During a recording or playback it only stops that. Otherwise it closes the
+   screen and keeps a finished message. */
 // @retail 0x2c98e1
 void c_voice_message_record_screen::handle_done(s_controller_reference **controller, long *item)
 {

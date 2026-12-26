@@ -24,21 +24,10 @@ enum
 // Resolves the transmitted aim strengths and target entity on this machine.
 void simulation_aim_target_to_object(s_aim_target_result const *source, s_object_aim_target *result);
 
-// The shot sender tests this same barrel flag before it includes a lock.
-struct s_fire_event_barrel
-{
-	dword : 13;
-	dword uses_lock_on_target : 1;
-	dword : 18;
-	byte unknown04[0xec - 4];
-};
-CHECK_SIZE(s_fire_event_barrel, 0xec);
-CHECK_OFFSET(s_weapon_definition, barrel_count, 0x2d0);
-CHECK_OFFSET(s_weapon_definition, barrels, 0x2d4);
-
-/* Replays a shot if the weapon definition and barrel match. The first entity names the weapon directly
-   or a living unit whose slot selects it. Only the unit path applies the sender's aim and lock target.
-   The relative aim point stays valid while all pending barrels fire. Success means the shot was attempted. */
+/* Fires the weapon of the event on this machine as its sender did. Returns true if the shot was attempted.
+   The weapon must exist here with the same definition and have the event's barrel. The first entity is
+   the weapon itself or a living unit whose slot selects it. Only the unit path applies the sender's aim and
+   lock target. The relative aim point stays valid while all pending barrels fire. */
 // @retail 0xa2ba0
 bool c_weapon_fire_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)
@@ -48,7 +37,7 @@ bool c_weapon_fire_event::apply(
 
 	if (source_object != NONE)
 	{
-		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (source_object & 0xffff);
+		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (source_object & k_object_pool_index_mask);
 		long type = header->type;
 		s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)payload;
 		long aim_unit_index = NONE;
@@ -71,7 +60,7 @@ bool c_weapon_fire_event::apply(
 		{
 			s_weapon_firing_view *weapon = (s_weapon_firing_view *)OBJECT_DATUM_AT(weapon_index);
 			s_weapon_definition *definition =
-				(s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
+				(s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 
 			if (event->definition_index == weapon->definition_index && event->barrel >= 0 &&
 				event->barrel < definition->barrel_count)
@@ -93,7 +82,8 @@ bool c_weapon_fire_event::apply(
 						unit->aim_target = aim;
 
 					// The weapon's stored lock has its own entity and marker, independent of the unit's aim.
-					if ((bool)((s_fire_event_barrel *)definition->barrels)[event->barrel].uses_lock_on_target &&
+					// The sender includes one only for barrels with this flag.
+					if ((bool)definition->barrels[event->barrel].tracks_stored_target &&
 						event->has_lock_target)
 					{
 						long target_object_index = simulation_entity_get_object(event->target_entity_index);
@@ -135,9 +125,9 @@ bool c_weapon_fire_event::apply(
 				if (aim_unit_index != NONE && event->has_relative_aim_point)
 				{
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
-					s_unit_aim_target *relevance = &unit->aim_target;
+					s_unit_aim_target *aim_target = &unit->aim_target;
 
-					relevance->aim_flags &= ~k_aim_point_valid;
+					aim_target->aim_flags &= ~k_aim_point_valid;
 				}
 				result = true;
 			}

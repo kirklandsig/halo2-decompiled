@@ -1,5 +1,6 @@
-/* A weapon tag describes how the weapon handles, which barrels its triggers fire, how its magazines
-   refill and what happens as it heats up or runs out of charge. */
+/* A weapon tag describes how the weapon handles, fires, reloads, heats up and runs out of charge.
+   s_weapon_definition near the end of this file is the whole tag. Its arrays lead to the records before it:
+   a trigger selects a barrel, and the barrel selects the magazine that supplies its rounds. */
 
 #ifndef WEAPON_DEFINITION_H
 #define WEAPON_DEFINITION_H
@@ -8,12 +9,14 @@
 #include "layout_checks.h"
 #include "tag_links.h"
 
+/* Flags of a magazine. */
 enum
 {
 	k_magazine_discard_loaded = 1,
 	k_magazine_chamber_after_shot = 2
 };
 
+/* How a trigger reads the pull. */
 enum
 {
 	_trigger_behavior_automatic = 0,
@@ -24,7 +27,8 @@ enum
 	_trigger_behavior_lock_on = 5
 };
 
-/* Fire uses barrel_index for a press and primary_barrel for a hold. Reversed swaps the two. */
+/* What a press or a hold does on a _trigger_behavior_press_and_hold trigger. Fire uses barrel_index for a
+   press and primary_barrel for a hold. Reversed swaps the two. */
 enum
 {
 	_trigger_action_fire = 0,
@@ -33,6 +37,7 @@ enum
 	_trigger_action_fire_reversed = 3
 };
 
+/* What happens when a full charge has been held for too long, and the flag of a trigger. */
 enum
 {
 	_charge_expired_detonate = 1,
@@ -40,6 +45,7 @@ enum
 	k_trigger_press_blocks_hold = 1
 };
 
+/* The strikes in s_unit_melee_box. */
 enum
 {
 	_melee_entry_first = 0,
@@ -76,7 +82,9 @@ CHECK_OFFSET(s_weapon_player_animation, animation_graph_index, 0xc);
 
 enum { k_weapon_aim_offset_count = 3 };
 
-// The alternate spread and damage settings use the blend supplied by the unit.
+// A barrel controls the rate of fire, the rounds a shot costs and the projectiles it creates.
+// A shot blends the normal spread and damage settings with the alternate ones. The blend comes from the
+// unit's other hand, or from dual wielding if the weapon has uses_dual_wield_spread.
 struct s_weapon_barrel_definition
 {
 	union
@@ -134,7 +142,7 @@ struct s_weapon_barrel_definition
 	real minimum_angle;
 	real spread_minimum;
 	real spread_maximum;
-	real aim_offsets[k_weapon_aim_offset_count];
+	real aim_offsets[k_weapon_aim_offset_count];  // Move the shot's origin forward, left and up along the aim.
 	byte damage_reporting_type;
 	byte unknown89[0x90 - 0x89];
 	long projectile_definition_index;
@@ -204,7 +212,8 @@ CHECK_SIZE(s_weapon_barrel_definition, 0xec);
 /* The low bit of the barrel flags lets the projectile track an aim target. */
 enum { k_barrel_track_aim = 1 };
 
-/* The weapon fills each magazine from initial_rounds first and puts the remainder in reserve. */
+/* How much a magazine holds and how it refills. A new weapon loads initial_rounds and puts what does not
+   fit in reserve. */
 struct s_weapon_magazine_definition
 {
 	byte flags;
@@ -268,7 +277,7 @@ CHECK_OFFSET(s_weapon_trigger_definition, charge_expired_action, 0x24);
 CHECK_OFFSET(s_weapon_trigger_definition, charge_output_scale, 0x28);
 CHECK_SIZE(s_weapon_trigger_definition, 0x40);
 
-/* The weapon's melee box pairs damage to the target with a response for the striker. */
+/* One strike of the weapon: the damage to the target and the response for the striker. */
 struct s_unit_melee_entry
 {
 	s_tag_reference damage;
@@ -276,7 +285,7 @@ struct s_unit_melee_entry
 };
 CHECK_SIZE(s_unit_melee_entry, 0x10);
 
-/* The melee attack uses these dimensions and selects an entry by strike or lunge. */
+/* The volume a melee attack reaches and its strikes, one entry for each _melee_entry_*. */
 struct s_unit_melee_box
 {
 	real width;
@@ -301,24 +310,19 @@ struct s_weapon_definition
 		byte flag_bytes[sizeof(dword)];
 		struct
 		{
-			dword flag0 : 1;
-			dword flag1 : 1;
-			dword flag2 : 1;
+			dword : 3;
 			dword cannot_be_stowed : 1;
 			dword exempt_from_weapon_limit : 1;
-			dword flag5 : 1;
+			dword : 1;
 			dword prevents_grenade_throwing : 1;
-			dword flag7 : 1;
-			dword flag8 : 1;
+			dword : 2;
 			dword blocks_melee : 1;
 			dword detonates_when_loose : 1;
 			dword stops_when_depleted : 1;
-			dword flag12 : 1;
-			dword flag13 : 1;
-			dword flag14 : 1;
+			dword : 3;
 			dword override_melee_damage : 1;
 			dword blocks_unit_zoom : 1;
-			dword flag17 : 1;
+			dword : 1;
 			dword prevents_sprinting : 1;
 			dword blocks_fire_while_boosting : 1;
 			dword prevents_driver_seat : 1;
@@ -331,8 +335,7 @@ struct s_weapon_definition
 			dword uses_dual_wield_spread : 1;
 			dword has_alternate_melee_input : 1;
 			dword exclude_players : 1;
-			dword flag30 : 1;
-			dword flag31 : 1;
+			dword : 2;
 		};
 	};
 	byte unknown130[0x138 - 0x130];

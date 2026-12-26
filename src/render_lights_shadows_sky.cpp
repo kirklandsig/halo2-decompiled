@@ -229,26 +229,26 @@ bool weather_particles_initialize(byte *state);
 inline void weather_definition_initialize(s_weather_groups *state)
 {
 	long i = 0;
-	if (state->large_count > 0)
+	if (state->fog_bank_count > 0)
 	{
 		long offset = 0;
 		do
 		{
-			weather_fog_layers_initialize(state->large_entries + offset);
+			weather_fog_layers_initialize(state->fog_banks + offset);
 			++i;
 			offset += sizeof(s_weather_layers);
-		} while (i < state->large_count);
+		} while (i < state->fog_bank_count);
 	}
 	i = 0;
-	if (state->count > 0)
+	if (state->particle_volume_count > 0)
 	{
 		long offset = 0;
 		do
 		{
-			weather_particles_initialize(state->entries + offset);
+			weather_particles_initialize(state->particle_volumes + offset);
 			++i;
 			offset += sizeof(s_weather_particle_volume);
-		} while (i < state->count);
+		} while (i < state->particle_volume_count);
 	}
 }
 
@@ -3294,25 +3294,25 @@ void weather_update_and_render()
 							real distance = distances[i];
 							bool updated = true;
 							long j;
-							for (j = 0; j < definition->groups.large_count; ++j)
+							for (j = 0; j < definition->groups.fog_bank_count; ++j)
 							{
-								byte *layer = definition->groups.large_entries + j * sizeof(s_weather_layers);
+								byte *layer = definition->groups.fog_banks + j * sizeof(s_weather_layers);
 								updated = updated && weather_fog_layers_update(layer, g_weather_elapsed_seconds, (byte const *)definition);
 							}
-							for (j = 0; j < definition->groups.count; ++j)
+							for (j = 0; j < definition->groups.particle_volume_count; ++j)
 							{
-								byte *particles = definition->groups.entries + j * sizeof(s_weather_particle_volume);
+								byte *particles = definition->groups.particle_volumes + j * sizeof(s_weather_particle_volume);
 								updated = updated && weather_particles_update(particles, (byte const *)definition, distance);
 							}
 							bool rendered = true;
-							for (j = 0; j < definition->groups.large_count; ++j)
+							for (j = 0; j < definition->groups.fog_bank_count; ++j)
 							{
-								byte *layer = definition->groups.large_entries + j * sizeof(s_weather_layers);
+								byte *layer = definition->groups.fog_banks + j * sizeof(s_weather_layers);
 								rendered = rendered && weather_layer_draw(layer);
 							}
-							for (j = 0; j < definition->groups.count; ++j)
+							for (j = 0; j < definition->groups.particle_volume_count; ++j)
 							{
-								byte *particles = definition->groups.entries + j * sizeof(s_weather_particle_volume);
+								byte *particles = definition->groups.particle_volumes + j * sizeof(s_weather_particle_volume);
 								rendered = rendered && weather_particles_render(particles);
 							}
 						}

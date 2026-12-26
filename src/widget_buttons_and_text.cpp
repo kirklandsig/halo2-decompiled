@@ -1,6 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
-/* The push button of the menus: how it is drawn, takes the focus and reacts to a press. Also
-   the functions that set up text and button widgets from the definition of their screen. */
+/* The push buttons and text labels of the menus. widget_button_apply_definition and
+   widget_text_apply_definition set them up from the definition of their screen. The methods of
+   c_menu_push_button draw a button, move the focus and react to a press, which starts at handle_event.
+   The other functions change a label's text later. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -23,9 +25,14 @@
 #include "widget_event_delegates.h"
 #include "screen_widget_core.h"
 #include "ui_definition.h"
+#include "render_pass_states.h"
+
+// With this value ui_draw_sprite samples no farther than the right and bottom edges of the image.
+enum { k_button_sprite_clamped = 1 };
 
 color4f const *g_color_argb_blue = &g_color_opaque_blue;
 
+// Makes a button for entry button_index of the screen's first pane. widget_button_apply_definition fills it in.
 // @retail 0x253c8b
 c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 	c_ui_widget(_ui_widget_button, user_flags),
@@ -38,6 +45,7 @@ c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 // @retail 0x237623 deleting c_menu_push_button
 // @retail 0x19b8b1 destructor c_menu_push_button
 
+// Returns the button's own text.
 // @retail 0x237607
 c_ui_text_base *c_menu_push_button::widget_get_text_buffer()
 {
@@ -60,8 +68,9 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 	}
 }
 
-/* Sets a text up as its definition describes it. A text that is typed out starts at its first character, in font 1 and
-   with the scale typewriter_text_scale of the user interface globals. */
+/* Sets up a label's string, bounds, color, font and animation as its definition describes them. A text that is
+   typed out starts at its first character, in font 1 and with the scale typewriter_text_scale of the
+   user interface globals. */
 // @retail 0x253765
 void widget_text_apply_definition(c_label_widget_base *widget, short definition_index, s_text_block const *definition)
 {
@@ -115,7 +124,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short definition_
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* Sets the appearance and bounds of a text widget. Applying the style clears the text and copies
+/* Sets the font, color, flags, animation and bounds of a text widget. Applying the style clears the text and copies
    an uninitialized layer to the widget, as in the original. The title and subtitle builders restore
    their text and set the layer afterwards. */
 // @retail 0x2538a6
@@ -134,6 +143,8 @@ void widget_text_set_style(c_label_widget_base *widget, short animation_index, s
 	widget_text_apply_definition(widget, NONE, &definition);
 }
 
+// Shows the subtitle with this number from the user interface globals. Without the globals the text stays.
+// A number without a string clears it.
 // @retail 0x253bc9
 void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 {
@@ -147,7 +158,8 @@ void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 	}
 }
 
-/* Looks up the button in the first pane, even when another pane is active. */
+/* Returns the button's definition from the screen's first pane, even when another pane is active, or NULL if
+   the screen, the pane or the entry is missing. */
 // @retail 0x253cc8
 s_button_block *widget_button_get_definition(c_menu_push_button *button)
 {
@@ -166,7 +178,7 @@ s_button_block *widget_button_get_definition(c_menu_push_button *button)
 	return result;
 }
 
-/* Draws the button: the sprite of its definition, offset from its bounds, and then its text. While
+/* Draws the button: the bitmap of its definition, offset from its bounds, and then its text. While
    the display of widget numbers is on (e_debug_display), its index inside an outline takes the text's place. */
 // @retail 0x253ea8
 void c_menu_push_button::render(long screen_rect_address)
@@ -187,8 +199,8 @@ void c_menu_push_button::render(long screen_rect_address)
 	if (definition && definition->bitmap_tag_index != NONE)
 	{
 		short frame = (short)get_image_frame();
-		byte *tag = g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
-		s_sprite_element *element = (s_sprite_element *)&((s_bitmap_tag *)tag)->bitmaps[frame];
+		s_bitmap_tag *bitmaps = g_tag_instances[definition->bitmap_tag_index & k_tag_index_mask].bitmap;
+		s_sprite_element *element = (s_sprite_element *)&bitmaps->bitmaps[frame];
 		long opacity = real_to_long(alpha * 255.0f);
 		s_float_rect from, to;
 		real offset_x, offset_y;
@@ -209,7 +221,7 @@ void c_menu_push_button::render(long screen_rect_address)
 		to.x1 += offset_x;
 		to.y1 += offset_y;
 		ui_project_rectangle(&to, depth, screen);
-		ui_draw_sprite(element, &from, &to, ((dword)opacity << 24) | 0xffffff, 1, 0);
+		ui_draw_sprite(element, &from, &to, ((dword)opacity << 24) | 0xffffff, k_button_sprite_clamped, _blend_mode_alpha);
 	}
 	if (debug)
 	{
@@ -304,8 +316,8 @@ long c_menu_push_button::get_intro_delay()
 	return definition ? definition->intro_delay : 0;
 }
 
-// While the button or a child has focus, the text uses the title colour, defaulting to red.
-// Otherwise it uses the button's own colour, defaulting to white.
+// Colors the text by focus and updates the button's children. While the button or a child has focus, the
+// text uses the title color, defaulting to red. Otherwise it uses the button's own color, defaulting to white.
 // @retail 0x253e24
 void c_menu_push_button::update_tree()
 {
@@ -345,8 +357,9 @@ void c_menu_push_button::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// A or Start presses the button. Up and left move the focus to the previous sibling that can take it, down and right to
-// the next, round either end. Blocked directions and other events go to the parent.
+// Presses the button on A or Start and moves the focus on a direction: up and left to the previous sibling
+// that can take it, down and right to the next, round either end. Blocked directions and other events go to
+// the parent. Returns true if the event was handled.
 // @retail 0x2540e8
 bool c_menu_push_button::handle_event(s_widget_event *event)
 {
@@ -404,7 +417,8 @@ bool c_menu_push_button::handle_event(s_widget_event *event)
 	return true;
 }
 
-// Focus on the button or a child selects the second bitmap if available. The default is the first.
+// Returns the index of the bitmap to draw: the second, if there is one, while the button or a child has focus,
+// and otherwise the first.
 // @retail 0x254173
 long c_menu_push_button::get_image_frame()
 {
@@ -412,7 +426,7 @@ long c_menu_push_button::get_image_frame()
 
 	if (definition && definition->bitmap_tag_index != NONE)
 	{
-		s_bitmap_tag *bitmaps = (s_bitmap_tag *)g_tag_instances[definition->bitmap_tag_index & 0xffff].bytes;
+		s_bitmap_tag *bitmaps = g_tag_instances[definition->bitmap_tag_index & k_tag_index_mask].bitmap;
 		long count = bitmaps->bitmap_count;
 
 		if (has_focus_in_subtree() && count > 1)
@@ -434,7 +448,8 @@ void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 	}
 }
 
-/* Looks up the text in the current pane. Buttons always use the first pane. */
+/* Returns the text's definition from the current pane, or NULL if the pane or the entry is missing. Buttons
+   always use the first pane. */
 // @retail 0x253c06
 s_text_block *widget_text_get_definition(c_ui_widget *text)
 {

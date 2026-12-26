@@ -1,5 +1,7 @@
-/* Havok keeps one candidate per convex part tested for contact. Even a miss needs an entry to
-   refresh the part's old contacts. The first four candidates fit inside the array itself. */
+/* The array of contacts that Havok's convex welder works on. Welding compares the contacts of one body with
+   the convex parts of another and drops those that other parts hide. The array has one entry for each part
+   tested. Even a miss needs an entry to refresh the part's old contacts. The first four entries fit inside
+   the array itself. */
 
 #ifndef WELDED_CONTACT_ENTRIES_H
 #define WELDED_CONTACT_ENTRIES_H
@@ -14,7 +16,8 @@ enum { k_havok_weld_inline_count = 4 };
 struct s_havok_weld_candidate;
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_welds, s_havok_weld_entry_block);
 
-/* The welder appends blocks and reads them as candidates when comparing contacts. */
+/* Two views of the same entries: the welder appends each one as a block of plain words (blocks) and reads it
+   back as a candidate with typed fields (data) when it compares the contacts. */
 class c_havok_weld_entry_array
 {
 public:
@@ -29,12 +32,12 @@ public:
 		};
 	};
 
-	/* Return a new slot with both flags clear. Another append can move the array. */
+	/* Adds an entry with both flags clear and returns its address. Another append can move the array. */
 	s_havok_weld_entry_block *havok_weld_entry_append();
 };
 
-/* Each append constructs one entry. The high capacity bit keeps the destructor from freeing storage
-   inside the array. */
+/* The welder's array with its built-in room for four entries. The entries are constructed one by one as they
+   are appended. The high capacity bit keeps the destructor from freeing the built-in storage. */
 struct s_havok_inline_weld_array : c_havok_weld_entry_array
 {
 	__declspec(align(16)) float storage[

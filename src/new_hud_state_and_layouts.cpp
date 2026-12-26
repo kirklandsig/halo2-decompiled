@@ -919,13 +919,13 @@ void new_hud_status_set_weapon(long object_index, long *definition_out, s_hud_we
 	record->is_magazine_busy = status.magazines[(int)_first_magazine].active;
 	record->is_trigger_pressed = status.is_trigger_pressed;
 	record->is_charged = status.is_charged;
-	record->can_lock_on = status.target_available;
-	record->is_locking_on = status.target_charging;
+	record->can_lock_on = status.can_lock_on;
+	record->is_locking_on = status.is_locking_on;
 	record->heat = status.heat;
 	record->battery_used_fraction = status.battery_used_fraction;
 	record->barrel_cycle_fraction = status.barrel_cycle_fraction;
 	record->object_index = object_index;
-	record->has_target_lock = status.target_ready;
+	record->has_target_lock = status.has_target_lock;
 	record->valid = true;
 	record->target_fraction = status.target_fraction;
 	record->target_position = status.target_position;

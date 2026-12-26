@@ -1,4 +1,5 @@
-/* The HUD reads a snapshot of heat, battery use, ammunition, barrel motion and target lock from weapon_get_status. */
+/* What the HUD shows of one weapon: heat, battery use, ammunition, barrel motion and target lock.
+   weapon_get_status fills an s_weapon_status with it. */
 
 #ifndef WEAPON_STATUS_H
 #define WEAPON_STATUS_H
@@ -20,8 +21,8 @@ struct s_weapon_status_magazine
 };
 CHECK_SIZE(s_weapon_status_magazine, 0xa);
 
-/* The HUD gets lock information only if the first trigger supports lock-on and the first magazine
-   has at least one round loaded. */
+/* The snapshot of one weapon. The lock fields stay zero unless the first trigger supports lock-on and the
+   first magazine has at least one round loaded. */
 struct s_weapon_status
 {
 	real heat;
@@ -31,10 +32,10 @@ struct s_weapon_status
 	byte unknown0a[2];
 	real barrel_cycle_fraction;  /* wrapping barrel accumulator scaled to 0 through 1 */
 	bool is_charged;  /* the first trigger uses press-and-hold, charges on hold and is fully charged */
-	bool target_available;  /* recent target while the trigger is idle */
-	bool target_charging;
-	bool target_ready;  /* lock complete */
-	real target_fraction;  /* progress during target_charging, zero once locked */
+	bool can_lock_on;  /* recent target while the trigger is idle */
+	bool is_locking_on;
+	bool has_target_lock;  /* lock complete */
+	real target_fraction;  /* progress while is_locking_on is set, zero once locked */
 	point3f target_position;  /* marker's world position while locking on or locked, zero if missing or idle */
 	short magazine_count;
 	s_weapon_status_magazine magazines[k_weapon_magazine_slots];

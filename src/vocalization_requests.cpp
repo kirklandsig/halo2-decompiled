@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Chooses a line and a speaker for an AI event and submits the line to the unit or its side's queue.
-// Also chooses and submits replies to spoken lines.
+// Chooses who speaks which line of dialogue. vocalization_request answers an AI event,
+// vocalization_schedule_reply a line that is being spoken. Both hand their choice to
+// vocalization_submit_selection, which gives it to the unit or puts it in the queue of the speaker's side.
 
 #include "object_kinds.h"
 #include "vocalization_records.h"
@@ -37,7 +38,8 @@ enum e_reply_speaker
 	_reply_nearby_nonenemy_of_same_type = 4
 };
 
-// Sends immediate lines straight to the unit and queues other lines on the speaker's side.
+// Hands a chosen line to its speaker. Immediate lines go straight to the unit and others into the queue of
+// the speaker's side. Returns true if the unit or the queue took the line.
 // On success the side's cooldown for this line type starts at submission time, even for later playback.
 // record_index_out receives the queued record index or NONE for an immediate line or a failed submission.
 // @retail 0x20d0c0
@@ -90,10 +92,11 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 }
 
 // Chooses a line at random by weight from those that fit the event and submits it for its speaker.
+// Returns true if the unit or the queue took the line.
 // A squad or group may supply the speaker when no unit is given. Immediate lines can succeed without queuing.
 // The copy of event_type and the volatile result are written this way to match the original's code.
 // @retail 0x20ba60
-bool __stdcall vocalization_request(short event_type, long unit_index, long target_index, long ai_index,
+bool __stdcall vocalization_request(short event_type, long event_target_index, long event_source_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event)
 {
 	// Keep the result in its stack slot across the selection calls.
@@ -105,12 +108,11 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 		s_vocalization_table *table = vocalization_get_definitions();
 		if (table)
 		{
-			// The event type selects a rule group. In those rules unit_index is the target and
-			// target_index is the source. The compiler reloads the event type from the argument slot.
+			// The event type selects a group of dialogue rules. The compiler reloads it from the argument slot.
 			short const volatile *event_type_address = &event_type;
 			short group_index = *event_type_address;
-			vocalization_collect_event_candidates(group_index, table, unit_index, target_index, NONE, ai_index, event_detail,
-				selections, k_vocalization_candidate_limit, (short *)&candidate_count);
+			vocalization_collect_event_candidates(group_index, table, event_target_index, event_source_index, NONE, ai_index,
+				event_detail, selections, k_vocalization_candidate_limit, (short *)&candidate_count);
 			short selected_index = vocalization_choose_weighted_candidate(selections, (short)candidate_count);
 			if (selected_index != NONE)
 			{
@@ -127,6 +129,7 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 
 // Chooses and submits a reply to a spoken line. Searches the line's type and then its parent types,
 // drawing from the first type that yields candidates. A failed submission does not resume the search.
+// Returns true if the unit or the queue took the reply.
 // @retail 0x20cdc0
 bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index,
 	s_vocalization_selection *selection_out, long *reply_record_index_out)
