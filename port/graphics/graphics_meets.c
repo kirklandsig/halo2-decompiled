@@ -114,7 +114,7 @@ static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 	struct port_sampler const *s = &q->pixel.samplers[stage];
 	unsigned long long *sources = d->sources[stage];
 	/* a swizzled texture's coordinate is a fraction of its height
-	   (graphics_samplers.c's reads multiply it out at level 0, the only level
+	   (graphics_texel_reads.c's reads multiply it out at level 0, the only level
 	   here); a texture in rows has it in texels */
 	double scale = s->linear ? 1.0 : (double)s->height;
 	unsigned t, i;

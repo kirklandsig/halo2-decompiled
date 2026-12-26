@@ -1,7 +1,8 @@
 /* port/graphics/graphics_raster.h: triangles, from a draw's vertices to the software drawing. By the files that have them:
-   a triangle and the stipple pattern (here); triangles put together, cut and culled (graphics_triangles.c); a triangle's
-   numbers (graphics_planes.c); the software path's draws, clears and copies, which go through its queue
-   (graphics_queue.c); and what the backend's check asks of them (graphics_raster.c). */
+   a triangle and the stipple pattern (here); triangles put together, cut and culled (graphics_triangles.c,
+   graphics_triangles_cut.c, graphics_triangles_named.c); a triangle's numbers (graphics_planes.c); the software path's
+   draws, clears and copies, which go through its queue (graphics_queue.c); and what the backend's check asks of them
+   (graphics_raster_plain.c). */
 #ifndef PORT_GRAPHICS_RASTER_H
 #define PORT_GRAPHICS_RASTER_H
 
@@ -79,7 +80,7 @@ static inline int port_stipple_rows(DWORD rows[32])
 	return 1;
 }
 
-/* ---- triangles from vertices (graphics_triangles.c) ---- */
+/* ---- triangles from vertices (graphics_triangles.c, and by their corners' numbers graphics_triangles_named.c) ---- */
 
 /* the triangles of a primitive's vertices: of a list, a strip, a fan or a
    list of quads; of lines, each two triangles a stroke_width wide
@@ -95,28 +96,48 @@ unsigned port_assemble(D3DPRIMITIVETYPE primitive, struct port_vertex_out const 
 /* whether the cull mode applies to a primitive's kind: triangles and
    quads; lines and points are drawn whichever way they turn */
 int port_primitive_culled(D3DPRIMITIVETYPE primitive);
-/* the triangles that port_assemble would make of the list and the cull
-   leave, in their order, as their three vertices' numbers (12 bytes a
-   triangle, not 348); made: how many (0: the cull dropped them all). Those
-   dropped are counted as the cull counts them. The answer is 0, and nothing
-   counted, for a draw that a cut could touch or that is none of triangles:
-   port_assemble then makes it. places has room for room of them (a list of n
-   vertices makes at most n) */
-int port_assemble_places(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count,
-	unsigned (*places)[3], unsigned room, unsigned *made);
-/* the same with the cut triangles too, from the draw's different vertices
-   and the order it names them in (graphics_triangles.c says what is answered) */
+/* the triangles of a draw, each as its corners' numbers among the draw's vertices */
+struct port_named_triangles
+{
+	unsigned (*corners)[3];  /* in memory of its own, until the next draw's */
+	unsigned count;
+	unsigned before_guard;   /* how many the cull left, before the guard lines cut them */
+	unsigned past;           /* of the count, those wholly past one side of the rectangle */
+	int nowhere;             /* 1 where a coordinate the draw reads is no number at some vertex */
+};
+/* The same triangles port_assemble makes, after every cut, the cull and the
+   step, from the draw's different vertices and the order it names them in
+   (order NULL: each once, in a row): graphics_triangles_named.c. pixel is
+   the draw's pixel state, pixel_on whether it reads textures, rectangle its
+   left, top, right and bottom. room: how many the vertices' array holds; what the
+   cuts make goes behind the used ones.
+
+   1: out has them, the vertices' places are moved to the step, and what the
+   cuts and the cull dropped is counted. 0: nothing is changed or counted, and
+   port_assemble has to make the draw: lines and points, a list with no
+   triangle, a corner of no number where the depth is tested (but in a triangle
+   wholly before the near plane), one at or behind the eye with the depth on z
+   and no cut at its range, no room, no memory */
 int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count, struct port_pixel_state const *pixel, int pixel_on, DWORD const rectangle[4],
-	unsigned (**places)[3], unsigned made[5]);
-unsigned port_named_inside(unsigned made);
-int port_named_on(void);
-/* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 none, 0x901 drops
+	struct port_named_triangles *out);
+/* the last draw's list without those past a side; how many are left */
+unsigned port_named_inside(struct port_named_triangles const *named);
+/* what is counted while a draw's triangles are made (graphics_pixel.h says what
+   each is), read and put back: for a list that is given up, or made twice */
+struct port_triangle_counts
+{
+	unsigned long culled, near_cut, depth_range_cut, eye_cut, eye_placeless, guard_cut;
+};
+void port_triangle_counts_read(struct port_triangle_counts *to);
+void port_triangle_counts_set(struct port_triangle_counts const *from);
+/* the triangles the cull mode keeps (D3DRS_CULLMODE: 0 all, 0x901 drops
    those whose corners turn anticlockwise on the screen, 0x900 those that
-   turn clockwise), packed to the front; how many are left */
+   turn clockwise; those dropped are counted) but for those with two corners
+   at one place, packed to the front; how many are left */
 unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
 
-/* The cuts. Each puts what is left of the triangles into out and answers how
+/* The cuts (graphics_triangles_cut.c). Each puts what is left of the triangles into out and answers how
    many that is: those wholly outside go, those across the cut become several.
 
    At the near plane (w at least near): out has room for twice count */
@@ -186,14 +207,30 @@ int port_triangle_lod_planes(struct port_triangle const *triangle, struct port_p
    call that queues answers 1; with 0 nothing was queued, and the device waits
    and does that work itself. */
 
+/* a draw's triangles for the path that draws them: written out, or (triangles
+   NULL) by their corners' numbers among its vertices */
+struct port_triangle_list
+{
+	struct port_triangle const *triangles;
+	struct port_vertex_out const *vertices;
+	unsigned const (*corners)[3];
+	unsigned count;
+};
 /* the triangles into the target's memory, within the rectangle x0, y0 to
    x1, y1 (not included), of the colour word the bytes that mask covers alone.
    With a pixel stage (not NULL) each pixel goes through it: textures, the
    pixel program, the alpha test and the blend (graphics_pixel.c). The pixels
    written; 0 for a draw that is queued, whose pixels are counted at the next
    wait for every draw */
-unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+unsigned long port_raster_list(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
+/* the same with the triangles written out */
+static inline unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
+{
+	struct port_triangle_list const list = { triangles, NULL, NULL, count };
+	return port_raster_list(target, &list, x0, y0, x1, y1, mask, pixel);
+}
 /* the wait until every queued draw is drawn. The device calls it through
    port_raster_wait (graphics_target.c) before anything reads or writes memory
    a queued draw may still write, or reads what it counts: a software clear,
@@ -242,7 +279,7 @@ int port_raster_swizzled_close(struct port_target const *swizzled, struct port_t
 long port_raster_processors(void);
 void port_raster_thread_counts(unsigned long *shared, unsigned *threads);
 
-/* ---- a pixel's colour and the backend's check (graphics_raster.c) ---- */
+/* ---- a pixel's colour and the backend's check (graphics_raster_plain.c) ---- */
 
 /* a colour part exactly half-way between two bytes goes to the lower:
    each part less 1/1024 of a byte's step (1 / (255 * 1024)) before it is

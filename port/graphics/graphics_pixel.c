@@ -3,7 +3,7 @@
    (their modes, the dot products, the water), the level of detail, the alpha test,
    the depth and stencil tests' compares (the rasteriser weighs the depth,
    graphics_raster.c) and the blend with the target's pixel. A stage's texture is
-   read in graphics_samplers.c, the colour program runs in graphics_pixel_colour.c.
+   read in graphics_texel_reads.c, the colour program runs in graphics_pixel_colour.c.
    This is the plain way: graphics_plan.c and the files it names do the same for
    several pixels at once, and are held against it. A draw the drawing backend does
    not take comes here too (graphics_target_draw.c), and the backend's shaders do the
@@ -47,10 +47,8 @@
    (port_pixel_begin below: depth_range_apply_parameters sets them); 1 when they are a
    pair it takes (the far one past the near one, the near one not below 0),
    0 when it keeps its own (no near plane, the largest depth word as the
-   far one). A call of its own so that the cull at the assembly
-   (graphics_triangles.c, port_assemble) knows the near plane a draw on w will
-   be cut at from the same reads and the same test. */
-int port_pixel_clip_planes(float *near_plane, float *far_plane)
+   far one) */
+static int port_pixel_clip_planes(float *near_plane, float *far_plane)
 {
 	if (!port_graphics.device)
 		return 0;
@@ -240,8 +238,6 @@ static void port_pixel_begin_depth(struct port_pixel_state *state)
 	state->depth_near = 0.0f;
 	state->depth_near_test = 0.0f;
 	state->depth_far = 16777215.0f;
-	/* (the planes read by port_pixel_clip_planes, which the cull at the
-	   assembly asks too) */
 	if (port_pixel_clip_planes(&near_plane, &far_plane))
 	{
 		state->depth_near = near_plane;

@@ -95,13 +95,13 @@ DWORD port_depth_of(float z);
 int port_target_describe(struct D3DPixelContainer const *surface, struct port_target *out);
 /* the same for a depth and stencil buffer: that format, or the game's shadow map (PORT_SHADOW_FORMAT) */
 int port_depth_describe(struct D3DPixelContainer const *surface, struct port_target *out);
-/* the triangles of an immediate primitive (D3DDevice_End) into the render target, within the viewport: in the memory,
-   or by the drawing backend on its image */
-void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out const *vertices, unsigned count);
-/* the same from the draw's different vertices, USED of them in an array of
-   ROOM the call may write to, named in ORDER (NULL: in their own order) */
-void port_target_draw_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
+/* a draw into the render target, within the viewport: in the memory, or by the drawing backend on its image. It has
+   COUNT corners, named in ORDER by their numbers among its different vertices, USED of them (NULL: each once, in a row).
+   The vertices' array has ROOM for so many, and the call may write to all of it */
+void port_target_draw(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vertices, unsigned used, unsigned room,
 	unsigned const *order, unsigned count);
+/* whether a draw's triangles may be made from its different vertices (HALO2_PORT_PLACES) */
+int port_target_places_on(void);
 /* D3DDevice_Clear on the render target and the depth target, within the viewport: the colour part (flags 0xf0, or some
    of its bits), the depth (flag 1) and the stencil (flag 2) */
 void port_target_clear(DWORD flags, D3DCOLOR color, float z, DWORD stencil);

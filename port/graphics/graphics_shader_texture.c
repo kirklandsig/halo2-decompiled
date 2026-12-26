@@ -5,7 +5,7 @@
 
 #include "graphics_shader_internal.h"
 
-/* ---- the texel reads: graphics_samplers.c's port_sample_lod and
+/* ---- the texel reads: graphics_texel_reads.c's port_sample_lod and
    port_sample, and graphics_plan.h's port_address, step for step, each
    step kept apart (NoContraction).
    The texels are fetched whole from the image, which holds the values
@@ -108,7 +108,7 @@ static uint32_t port_shader_address(struct port_spirv *s, uint32_t mode, uint32_
 		port_select_int(s, port_relation(s, OP_FEQUAL, mode, port_const_f(s, 2.0f)), mirrored, held));
 }
 
-/* whether a depth passes the read's shadow function (graphics_samplers.c's
+/* whether a depth passes the read's shadow function (graphics_texel_reads.c's
    port_shadow_test): the depth on the left, the reference on the right.
    Not-equal is the unordered compare, as C's != (it holds with a NaN); the
    ordered ones fail with a NaN, as C's do. 0 where the function asks for no
@@ -215,7 +215,7 @@ static uint32_t port_shader_texel_of_fours(struct port_fragment *f, DWORD stage,
    quotients): times the divisor's inverse in two parts, as an image of
    fours' bytes are (above), since what one stage reads may place the next
    one's read. over: the two parts for the four channels (port_shader_divisor_parts).
-   signs: the parts under the stage's colour sign (graphics_samplers.c's
+   signs: the parts under the stage's colour sign (graphics_texel_reads.c's
    port_texel_signs), the alpha's bit the lowest, then the red's, the
    green's and the blue's: the byte as a signed number, twice it over 255.
    Twice a signed byte is an even whole number of 256 at most, whose product
@@ -714,7 +714,7 @@ void port_shader_sample_lod(struct port_fragment *f, DWORD stage, int cube, uint
 }
 
 /* the anisotropic filter (graphics_pixel.c's port_spread_of and
-   graphics_samplers.c's port_sample_flat, step for step): how many reads, their level and the
+   graphics_texel_reads.c's port_sample_flat, step for step): how many reads, their level and the
    step they lie along come from the coordinates' changes at the pixel
    (point, from the triangle's planes), and the mean is the first read plus
    the others' differences from it over the count. Each read after the first
@@ -820,7 +820,7 @@ void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, u
 		port_shader_sample_lod(f, stage, 0, u, v, 0, out);
 }
 
-/* a depth texture through the shadow compare (graphics_samplers.c's
+/* a depth texture through the shadow compare (graphics_texel_reads.c's
    port_sample_shadow): at the first two coordinates over q (in texels for
    a linear map) through the stage's filters and address modes, as a flat
    texture of one level, each texel compared with the third coordinate
@@ -835,7 +835,7 @@ void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t co
 	f->shadow_function = 0;
 }
 
-/* a cube map at a direction (graphics_samplers.c's port_sample_cube): the
+/* a cube map at a direction (graphics_texel_reads.c's port_sample_cube): the
    face and the place on it, that layer read with its edges clamped; zero
    for a direction with no size */
 void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4])

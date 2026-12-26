@@ -21,21 +21,21 @@ deliberately draws fewer pixels.
 
 ## From the game's call to a draw
 
-The device's thread puts a draw's triangles together from its vertices
-(`port_assemble`), cuts those that reach behind the eye or far outside the
-window, and drops those that face away (`port_cull`).
+The device's thread looks at each of a draw's vertices once and names its
+triangles by their corners' numbers (`port_assemble_named` in
+`graphics_triangles_named.c`): 12 bytes each, where a triangle written out has
+348. It leaves out those that face away, those with two corners at one place
+(the game joins its strips with them, and they cover no pixels) and those
+wholly before the near plane. Only a triangle that reaches behind the eye or
+far outside the window is written out and cut, by itself. The rest are written
+out once, into the queue.
 
-`port_assemble` can leave out three kinds of triangle before it writes them
-to the list. It uses the same tests as the later steps.
-
-- Where no cut could change the triangle, it can leave out one the cull
-  would drop, or one with two corners at the same place. The game uses
-  these last to join strips. They cover no pixels.
-- Where the device will cut at the near plane, it can leave out a triangle
-  wholly on the eye's side of that plane.
-
-If that would leave the list empty, it puts the first triangle back for the
-later step to drop ("the cull at the assembly" in `graphics_triangles.c`).
+The longer way writes the whole draw out first (`port_assemble`), then cuts it
+and drops what faces away (`port_cull`). It makes the draws the short way gives
+back: lines and points, a corner that is no number. It also makes those that
+are not offered to it, such as marks laid on a wall, whose depth bias depends on
+the triangle's own slope. With `HALO2_PORT_PLACES=check` a draw that the short
+way takes is made both ways, and the two lists are compared.
 
 The queue can hold back a small draw (32 triangles at most). If the next
 draw is small too and differs only in its triangles, the queue can append
@@ -131,7 +131,8 @@ above 16. `HALO2_PORT_RASTER_THREADS` asks for a fixed count instead.
 
 ## A triangle in a band
 
-Here is how `graphics_raster.c` walks through a band's triangles. The
+Here is how `graphics_raster.c` walks through a band's triangles
+(`graphics_raster_plain.c` for the draws that go one pixel at a time). The
 examples use the form that works on eight pixels at once.
 
 1. *Is anything of it here?* `graphics_raster_list.c` keeps one bit per

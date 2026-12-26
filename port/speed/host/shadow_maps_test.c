@@ -1,5 +1,5 @@
 /* port/speed/host/shadow_maps_test.c: the reads of the lights' depth maps in
-   the software path (port_sample_shadow in graphics_samplers.c, PORT_W(shadow)
+   the software path (port_sample_shadow in graphics_texel_reads.c, PORT_W(shadow)
    in graphics_pixel_lanes_levels.h), a host C test of port/speed/test.py's.
 
    Each draw is a rectangle whose first three stages each read a depth map of

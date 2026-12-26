@@ -52,7 +52,7 @@ one's size for both hosts as it is compiled.
 3. **The vertex stage** (`graphics_program.c`) runs the game's vertex program for each
    vertex, on the processor for both paths. The programs do the window transform too: out
    come a place in the window, the depth in 24-bit steps, colours and the like.
-4. **Triangles** (`graphics_triangles.c`, `graphics_target_draw.c`). Strips, fans,
+4. **Triangles** (`graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_target_draw.c`). Strips, fans,
    quads, strips of quads, lines and points become triangles (any other kind is
    named once on the error output); those that need it are cut at the
    near plane, the depth range, the eye's plane or the guard lines; those that

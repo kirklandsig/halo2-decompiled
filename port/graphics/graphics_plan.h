@@ -4,7 +4,8 @@
      graphics_pixel.c       a draw's state, and a pixel's texture stages, tests and
                             blend step by step, one pixel at a time: the plain
                             way, which every shorter one is held against; with
-     graphics_samplers.c    the stages' textures, read one place at a time, and
+     graphics_samplers.c    a stage's texture and its states made one record,
+     graphics_texel_reads.c   its texels and filtered reads, one place at a time, and
      graphics_pixel_colour.c  the colour program, one pixel at a time
      graphics_plan.c        what is worked out once a draw; its head names the
                             files that take a draw's pixels through it
@@ -20,7 +21,7 @@
 
 #include "graphics_stages.h"
 
-/* ---- a stage's texture and its texels (graphics_samplers.c) ---- */
+/* ---- a stage's texture and its texels (graphics_samplers.c, graphics_texel_reads.c) ---- */
 
 /* how a format's texel is read: the bytes it takes (or the block kind) and
    its channels */

@@ -1,5 +1,5 @@
-/* port/graphics/graphics_pixel.h: the pixel stage (graphics_pixel.c, graphics_samplers.c): the textures a draw reads, its state,
-   and the steps from a triangle's numbers to a pixel. */
+/* port/graphics/graphics_pixel.h: the pixel stage (graphics_pixel.c, graphics_samplers.c, graphics_texel_reads.c): the
+   textures a draw reads, its state, and the steps from a triangle's numbers to a pixel. */
 #ifndef PORT_GRAPHICS_PIXEL_H
 #define PORT_GRAPHICS_PIXEL_H
 
@@ -22,7 +22,7 @@ struct port_sampler_level
 struct port_sampler
 {
 	int on;
-	int kind;                    /* how a texel is read (graphics_samplers.c) */
+	int kind;                    /* how a texel is read (graphics_texel_reads.c) */
 	unsigned signs;              /* the parts of a texel that are signed numbers (port_sampler_signs; a pair's
 	                                are in its kind) */
 	BYTE const *bits;            /* level 0, at the cached view */
@@ -135,11 +135,6 @@ int port_pixel_begin(struct port_pixel_state *state);
 /* the same for a draw that is not made yet: nothing of it is
    counted or noted */
 int port_pixel_begin_ahead(struct port_pixel_state *state);
-/* (graphics_pixel.c) the device's near and far clip planes as the depth test
-   reads them; 1 when it takes them (the far one past the near one, the near one
-   not below 0), 0 when it keeps its own. The cull at the assembly
-   (graphics_triangles.c) reads them through it */
-int port_pixel_clip_planes(float *near_plane, float *far_plane);
 /* the depth clip control on z: a pixel outside the range is left out unless
    0x10 (the clamp) is set without bit 0 */
 #define port_depth_culled() ((D3D__RenderState[D3DRS_DEPTHCLIPCONTROL] & 0x11) != 0x10)

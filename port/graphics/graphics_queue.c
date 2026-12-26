@@ -538,7 +538,6 @@ static void port_raster_notes(void)
 		(unsigned)(port_raster_lists_room * sizeof(struct port_triangle) / 1000000u),
 		(unsigned)(port_raster_lists_longest * sizeof(struct port_triangle) / 1000000u), port_raster_lists_emptied);
 	port_pixel_kept_report(stderr);
-	port_triangles_note();
 	port_pipe_note();
 	port_threads_note();
 }
@@ -691,12 +690,15 @@ static int port_raster_reads_pushed(struct port_pixel_state const *pixel)
 	return pixel->texture_modes[1] == 6 || pixel->texture_modes[2] == 6 || pixel->texture_modes[3] == 6;
 }
 
+static void port_raster_list_fill(struct port_triangle *to, struct port_triangle_list const *list);
+
 /* a small draw put behind the one held, where all but its triangles is the
    same: 1 when it is */
-static int port_raster_join(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
-	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
+static int port_raster_join(struct port_target const *target, struct port_triangle_list const *list, DWORD x0, DWORD y0,
+	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel)
 {
 	struct port_raster_queued *q = &port_raster_queue[port_raster_queued_count % PORT_RASTER_QUEUE_DRAWS];
+	unsigned const count = list->count;
 	struct port_raster_holes holes;
 	DWORD push[PORT_TEXTURE_STAGES][4];
 	/* (past KEPT the queue's places give long lists back as small draws go
@@ -720,19 +722,19 @@ static int port_raster_join(struct port_target const *target, struct port_triang
 	{
 		/* (twice the room: a draw's list has 64 triangles' at first) */
 		unsigned room = q->room * 2;
-		struct port_triangle *list;
+		struct port_triangle *more;
 		if (port_raster_lists_room + q->room > PORT_RASTER_LISTS_MOST)
 			return 0;
-		list = realloc(q->triangles, (size_t)room * sizeof(*list));
-		if (!list)
+		more = realloc(q->triangles, (size_t)room * sizeof(*more));
+		if (!more)
 			return 0;
 		port_raster_lists_room += room - q->room;
 		if (port_raster_lists_longest < port_raster_lists_room)
 			port_raster_lists_longest = port_raster_lists_room;
-		q->triangles = list;
+		q->triangles = more;
 		q->room = room;
 	}
-	memcpy(q->triangles + q->count, triangles, count * sizeof(*triangles));
+	port_raster_list_fill(q->triangles + q->count, list);
 	q->count += count;
 	port_raster_joined++;
 	return 1;
@@ -740,19 +742,17 @@ static int port_raster_join(struct port_target const *target, struct port_triang
 
 /* ---- a draw put into the queue ---- */
 
-/* the draw's triangles copied into its place. The drawing threads read the
-   place's list and this thread never does again, so the words are stored past
-   the caches, in a third less time than the processor's own string move takes.
+/* triangles copied into a draw's place. The drawing threads read the place's
+   list and this thread never does again, so the words are stored past the
+   caches, in a third less time than the processor's own string move takes.
    Those up to the first 16-byte boundary go one at a time, then 16 bytes a
-   store, then the rest; the fence makes the stores seen before the place is
-   published (port_raster_place_filled). Out of line, so that a sampled run
-   shows the copy under this name.
+   store, then the rest.
 
    (Handing the caller's list over instead would save nothing: the device would
    then write its next triangles into a list that the drawing threads read last,
    and the lists would go round until each had grown to the longest draw) */
-static __attribute__((noinline)) void port_raster_list_copy(struct port_triangle *to, struct port_triangle const *from,
-	unsigned count)
+static inline __attribute__((always_inline)) void port_raster_list_copy(struct port_triangle *to,
+	struct port_triangle const *from, unsigned count)
 {
 	typedef char port_triangle_in_words[sizeof(struct port_triangle) % 4 == 0 ? 1 : -1];
 	size_t words = (size_t)count * (sizeof(*from) / 4);
@@ -776,7 +776,51 @@ static __attribute__((noinline)) void port_raster_list_copy(struct port_triangle
 		*t++ = *f++;
 		words--;
 	}
+}
+
+/* a draw's triangles into its place, whichever way the device has them; the
+   fence makes the stores seen before the place is published
+   (port_raster_place_filled). Those that come as their corners' numbers are put
+   together here for the first time, four at a time beside the thread's other
+   data: four are 87 stores of 16 bytes, so each four begin where the last ended
+   on such a boundary. Out of line, so that a sampled run shows the copy under
+   this name. */
+static __attribute__((noinline)) void port_raster_list_fill(struct port_triangle *to, struct port_triangle_list const *list)
+{
+	struct port_triangle four[4];
+	unsigned i, k, n;
+	if (list->triangles)
+		port_raster_list_copy(to, list->triangles, list->count);
+	else
+		for (i = 0; i < list->count; i += n)
+		{
+			n = list->count - i < 4 ? list->count - i : 4;
+			for (k = 0; k < n; k++)
+				port_triangle_of_places(&four[k], list->vertices, list->corners[i + k]);
+			port_raster_list_copy(to + i, four, n);
+		}
 	_mm_sfence();
+}
+
+/* the same list written out, for the few draws whose triangles the device's
+   thread reads itself; 0 with no memory for it */
+static int port_raster_list_written(struct port_triangle_list *list)
+{
+	static struct port_triangle *written;
+	static unsigned room;
+	if (list->triangles)
+		return 1;
+	if (room < list->count)
+	{
+		struct port_triangle *more = realloc(written, (size_t)list->count * sizeof(*more));
+		if (!more)
+			return 0;
+		written = more;
+		room = list->count;
+	}
+	port_raster_list_fill(written, list);
+	list->triangles = written;
+	return 1;
 }
 
 /* every other place's list given back, once the queue is drawn */
@@ -832,21 +876,22 @@ static void port_raster_visibility_ask(struct port_raster_queued *q)
 /* the draw into the queue; 0 when it cannot be (no thread, no memory for
    its triangles): then it is drawn at once. ANSWERED: the caller waits for it
    and takes its pixels */
-static int port_raster_enqueue(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
-	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel, int answered)
+static int port_raster_enqueue(struct port_target const *target, struct port_triangle_list const *list, DWORD x0, DWORD y0,
+	DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel, int answered)
 {
 	struct port_raster_queued *q;
+	unsigned const count = list->count;
 	/* a small draw joins the one before it, or waits for the next */
 	int joins = count <= PORT_RASTER_JOIN_COUNT && pixel && !port_raster_reads_own && !port_raster_queue_check &&
 		!answered && !port_visibility_serial() &&
 		(port_raster_join_value < 0 ? port_raster_join_read() : port_raster_join_value);
 	if (port_raster_held && joins && !port_raster_moved &&
-		port_raster_join(target, triangles, count, x0, y0, x1, y1, mask, pixel))
+		port_raster_join(target, list, x0, y0, x1, y1, mask, pixel))
 		return 1;
 	q = port_raster_place();
 	if (!q || !port_raster_list_room(q, count))
 		return 0;
-	port_raster_list_copy(q->triangles, triangles, count);
+	port_raster_list_fill(q->triangles, list);
 	q->kind = PORT_QUEUED_DRAW;
 	q->target = *target;
 	q->count = count;
@@ -1203,8 +1248,8 @@ static void port_raster_visibility_compare(struct port_target const *target, str
 static BYTE *port_raster_own_copy[PORT_TEXTURE_STAGES];
 static size_t port_raster_own_room[PORT_TEXTURE_STAGES];
 
-static struct port_pixel_state *port_raster_own_read(struct port_target const *target, struct port_triangle const *triangles,
-	unsigned count, DWORD mask, struct port_pixel_state *pixel, struct port_pixel_state *own)
+static struct port_pixel_state *port_raster_own_read(struct port_target const *target, struct port_triangle_list *list,
+	DWORD mask, struct port_pixel_state *pixel, struct port_pixel_state *own)
 {
 	struct port_pixel_state *with = pixel;
 	unsigned stage;
@@ -1221,7 +1266,7 @@ static struct port_pixel_state *port_raster_own_read(struct port_target const *t
 		port_raster_reads_own |= port_raster_overlap(s->bits, bytes, target->bits, (size_t)target->height * target->pitch) ||
 			port_raster_overlap(s->bits, bytes, pixel->depth_bits, (size_t)pixel->depth_height * pixel->depth_pitch);
 		if (!(mask && port_raster_overlap(s->bits, bytes, target->bits, (size_t)target->height * target->pitch) &&
-				!port_raster_own_texel(target, pixel, stage, triangles, count)) &&
+				!(port_raster_list_written(list) && port_raster_own_texel(target, pixel, stage, list->triangles, list->count))) &&
 			!(((pixel->depth && pixel->writes_depth) || pixel->stencil) &&
 				port_raster_overlap(s->bits, bytes, pixel->depth_bits, (size_t)pixel->depth_height * pixel->depth_pitch)))
 			continue;
@@ -1265,9 +1310,10 @@ static int port_raster_later(struct port_pixel_state const *pixel)
 		port_raster_visibility_asked - port_raster_visibility_given < PORT_RASTER_VISIBILITY_OUT);
 }
 
-unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
+unsigned long port_raster_list(struct port_target const *target, struct port_triangle_list const *given,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {
+	struct port_triangle_list list = *given;
 	static unsigned since;   /* the draws since the kept levels were last tidied here */
 	struct port_pixel_state own;
 	int later;
@@ -1282,15 +1328,16 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 	if ((!mask && !pixel && !port_visibility_serial()) || x0 >= x1 || y0 >= y1)
 		return 0;
 	if (pixel)
-		pixel = port_raster_own_read(target, triangles, count, mask, pixel, &own);
+		pixel = port_raster_own_read(target, &list, mask, pixel, &own);
 	port_pixel_kept_written(target->bits, (size_t)target->pitch * target->height);
 	if (pixel)
 		port_pixel_kept_written(pixel->depth_bits, (size_t)pixel->depth_pitch * pixel->depth_height);
 	later = port_raster_later(pixel);
-	if (!port_raster_queue_on() || !port_raster_enqueue(target, triangles, count, x0, y0, x1, y1, mask, pixel, !later))
+	if (!port_raster_queue_on() || !port_raster_enqueue(target, &list, x0, y0, x1, y1, mask, pixel, !later))
 	{
 		port_raster_drain();
-		return port_raster_alone(target, triangles, count, x0, y0, x1, y1, mask, pixel);
+		return port_raster_list_written(&list) ?
+			port_raster_alone(target, list.triangles, list.count, x0, y0, x1, y1, mask, pixel) : 0;
 	}
 	if (!later)
 	{
@@ -1298,8 +1345,9 @@ unsigned long port_raster(struct port_target const *target, struct port_triangle
 		port_raster_wait_drawn(number);
 		return port_raster_queue[(number - 1) % PORT_RASTER_QUEUE_DRAWS].pixels;
 	}
-	if (port_raster_visibility_last && port_raster_visibility_mode == 2 && !mask && !pixel->writes_depth && !pixel->stencil)
-		port_raster_visibility_compare(target, triangles, count, x0, y0, x1, y1, pixel);
+	if (port_raster_visibility_last && port_raster_visibility_mode == 2 && !mask && !pixel->writes_depth && !pixel->stencil &&
+		port_raster_list_written(&list))
+		port_raster_visibility_compare(target, list.triangles, list.count, x0, y0, x1, y1, pixel);
 	return 0;
 }
 

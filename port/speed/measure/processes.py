@@ -47,9 +47,9 @@ def thread_times(pid):
     return out
 
 
-def processor_seconds(pid):
-    """The processor time of all a process's threads so far."""
-    return sum(ran for _, ran, _ in thread_times(pid).values())
+def processor_seconds(pid, main=False):
+    """The processor time of all a process's threads so far, or of its main one alone."""
+    return sum(ran for thread, (_, ran, _) in thread_times(pid).items() if thread == pid or not main)
 
 
 def game_process(pid, program):

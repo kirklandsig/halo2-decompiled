@@ -2,7 +2,8 @@
    share with each other and with no one else (graphics_raster.h and
    graphics_pixel.h have what the rest of the device calls):
 
-     graphics_triangles.c   a draw's vertices become triangles
+     graphics_triangles.c   a draw's vertices become triangles;
+                            graphics_triangles_internal.h names its other files
      graphics_planes.c      a triangle's numbers before any of its pixels
      graphics_queue.c       draws wait here for the threads that draw them;
                             graphics_queue.h names the queue's other files
@@ -295,11 +296,5 @@ void port_pixel_kept_written(void const *bits, size_t bytes);  /* a queued draw 
 void port_pixel_kept_beat(void);                              /* one more draw, clear or copy */
 void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn);
 void port_pixel_kept_report(FILE *out);
-
-/* ---- what the queue's notes ask of graphics_triangles.c ---- */
-
-/* the line of the queue's notes about the triangles left out before they
-   were put together (graphics_triangles.c) */
-void port_triangles_note(void);
 
 #endif

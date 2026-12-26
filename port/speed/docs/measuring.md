@@ -122,9 +122,9 @@ matters which one's memory a run lands in), so **make every pair twice, with eac
 first**, and believe what both say.
 
 A setting's variable is its name in the code, such as `port_raster_half_value`
-or `port_raster_join_value`; `--cpus 4` holds the runs to four processors, and
-`--graphics quiet` compares the main thread's own work on the Vulkan path
-(as `run.py`'s). The game waits for its blank without sleeping, so on that path
+or `port_raster_join_value`; `--cpus 4` holds the runs to four processors,
+`--main` counts the main thread's work alone, and `--graphics quiet` takes the
+Vulkan path (as `run.py`'s). The game waits for its blank without sleeping, so on that path
 a frame that is ready early shows the wait as work: compare where the frames
 come at less than 30 a second, or read the main thread's functions.
 

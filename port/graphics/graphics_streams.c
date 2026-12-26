@@ -652,10 +652,10 @@ static int port_stream_all_within(UINT count, UINT start, WORD const *indices)
    bytes, and a look at each copy at every later step). The table has, for
    each index, the draw that named it last (its upper 16 bits) and the
    vertex's number (a draw has 65,536 different ones at most).
-   HALO2_PORT_VERTEX_NAMED: unset or 1, so; 0, the copies. Used
-   where the drawing backend draws, the block's attributes are read into the
-   rows, no check runs a vertex again and the draw's list can be made from
-   the different vertices (port_named_on) */
+   HALO2_PORT_VERTEX_NAMED: unset or 1, so; 0, the copies. Used where the
+   block's attributes are read into the rows, no check runs a vertex again
+   and the draw's triangles may be made from its different vertices
+   (port_target_places_on) */
 static DWORD port_stream_named[PORT_STREAM_INDICES];
 static DWORD port_stream_named_draw;
 static unsigned *port_stream_order;
@@ -668,7 +668,7 @@ static int port_stream_named_for(UINT count)
 		char const *v = getenv("HALO2_PORT_VERTEX_NAMED");
 		port_stream_named_mode = !(v && !strcmp(v, "0"));
 	}
-	if (!port_stream_named_mode || !port_named_on() || !port_vulkan_on())
+	if (!port_stream_named_mode || !port_target_places_on())
 		return 0;
 	if (port_stream_order_room < count)
 	{
@@ -920,12 +920,8 @@ static void port_stream_draw(D3DPRIMITIVETYPE primitive, UINT count, UINT start,
 	port_stream_draws++;
 	if (passed)
 		return;
-	if (used)
-		port_target_draw_named(primitive, port_draw_vertices, used, port_draw_room, port_stream_order, count);
-	else if (blocks)
-		port_target_draw_named(primitive, port_draw_vertices, count, port_draw_room, NULL, count);
-	else
-		port_target_draw(primitive, port_draw_vertices, count);
+	port_target_draw(primitive, port_draw_vertices, used ? used : count, port_draw_room, used ? port_stream_order : NULL,
+		count);
 }
 
 PORT_GFX_EXPORT(D3DDevice_DrawVertices, "_D3DDevice_DrawVertices@12");

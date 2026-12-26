@@ -25,7 +25,7 @@
    name here may be s: that is the leading parameter's name in the shader.
 
    What the game's code shows is in graphics_pixel.c (the texture modes its
-   programs use) and graphics_samplers.c (a cube map's faces); the rules here are the
+   programs use) and graphics_texel_reads.c (a cube map's faces); the rules here are the
    port's own choices where it shows no value (port/graphics/docs/picture_rules.md):
    the vector a dot-product mode reads from an earlier stage's texel is
    taken as the same at the pixel's neighbours, so a lookup's place changes

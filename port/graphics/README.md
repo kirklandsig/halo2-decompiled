@@ -28,7 +28,8 @@ To read the code, follow a frame through these files, in this order:
 3. `graphics_draw.c`, `graphics_streams.c`, `graphics_push.c`: the three ways a
    draw comes in;
 4. `graphics_program.c`: the draw's vertices go through the game's vertex program;
-5. `graphics_triangles.c`: they become triangles;
+5. `graphics_triangles_named.c`: they become triangles, each named by its corners' numbers;
+   `graphics_triangles.c` writes out the few draws that this one gives back;
 6. `graphics_target_draw.c`: the triangles go to one of the two paths, which are
    `graphics_raster.c` with `graphics_pixel.c`, and `graphics_vulkan.c` with `vulkan/`;
 7. `graphics_present.c`: the finished frame goes to the window.
@@ -66,14 +67,14 @@ The tests compare the two paths pixel for pixel.
 | `graphics_push.c` | the push buffer: its size, the space requests, fences, callbacks, and the reader of the words the game writes into it itself |
 | `graphics_program.c`, `graphics_program_rows.c`, `graphics_program_code.c` | the vertex stage: the game's vertex programs, run on the host's processor for both paths: one vertex; a block of 16; a block by machine code written for the program |
 | `vertex_code_x86.h`, `vertex_code_arm64.h` | the writers of that code: for 32-bit x86, and Scarlet-Noble's for ARM64, shared by Android, Linux and macOS |
-| `graphics_triangles.c`, `graphics_planes.c` | a draw's vertices become triangles (assembly, cuts, cull), and a triangle's numbers before any of its pixels |
+| `graphics_triangles_named.c`, `graphics_triangles.c`, `graphics_triangles_cut.c`, `graphics_planes.c` | a draw's vertices become triangles: in one pass, as their corners' numbers; the longer way, written out and culled; the cuts; and a triangle's numbers before any of its pixels |
 | `graphics_target.c`, `graphics_target_draw.c` | colour targets, depth buffers and their clear, keeping the backend's images and the memory in step; a draw's way to the path that draws it |
 | `graphics_present.c`, `graphics_frame_file.c`, `graphics_frame_notes.c` | the finished frame: to the window; to a file, for tests; the notes beside that |
 | `graphics_lod.h` | the level of detail of reads whose place is worked out at the pixel, written once and compiled for both paths |
 | **The software path** | |
 | `graphics_queue.c`, `graphics_bands.c`, `graphics_meets.c`, `graphics_threads.c`, `graphics_census.c`, `graphics_queue.h` | the queue of draws, the threads that draw it, and the draws counted by kind |
-| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes.h` | the rasteriser: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, several pixels at once |
-| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_pixel_colour.c` | the pixel stage, a pixel at a time: a draw's state, tests and blend; texture formats and filters; the pixel programs |
+| `graphics_raster.c`, `graphics_raster_*.c`, `graphics_raster_lanes.h` | the rasteriser: which pixels a triangle covers; what a draw's bands need to know of its triangles, and what lies hidden; its walk along a row, one pixel after another or several at once |
+| `graphics_pixel.c`, `graphics_samplers.c`, `graphics_texel_reads.c`, `graphics_pixel_colour.c` | the pixel stage, a pixel at a time: a draw's state, tests and blend; its textures; their formats and filters; the pixel programs |
 | `graphics_plan.c`, `graphics_plan_*.c`, `graphics_wide.c`, `graphics_pixel_lanes*.h`, `graphics_combiners*`, `graphics_kept.c`, `graphics_plan.h` | the same for several pixels at once: a draw's state worked out once, its pixels side by side, its pixel program as code, textures kept unpacked |
 | `graphics_stages.h`, `graphics_lanes.h`, `graphics_halves.h`, `graphics_neon.h` | what these files share, and the steps "several pixels at once" is written in: by the processor's own eight, by two fours, on 64-bit ARM |
 | **The Vulkan backend** | |

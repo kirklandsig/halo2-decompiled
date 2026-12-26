@@ -153,7 +153,7 @@ int port_vulkan_pixel_shader(struct port_pixel_state const *state);
 int port_vulkan_pixel_draw(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state const *pixel);
 /* the same draw from its vertices and its triangles' places in
-   them (port_assemble_places) */
+   them (port_assemble_named) */
 int port_vulkan_pixel_draw_places(struct port_target const *target, struct port_vertex_out const *vertices,
 	unsigned const (*places)[3], unsigned count, DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask,
 	struct port_pixel_state const *pixel);

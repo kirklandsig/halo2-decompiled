@@ -110,7 +110,7 @@ void port_draw_end(void)
 {
 	port_draw_held_run();
 	if (port_graphics.in_begin && !port_draw_passed)
-		port_target_draw_named(port_graphics.primitive, port_draw_vertices, port_draw_count, port_draw_room, NULL,
+		port_target_draw(port_graphics.primitive, port_draw_vertices, port_draw_count, port_draw_room, NULL,
 			port_draw_count);
 	port_draw_count = 0;
 	port_graphics.in_begin = 0;

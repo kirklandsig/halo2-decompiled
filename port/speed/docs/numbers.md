@@ -44,7 +44,9 @@ are the work.
 **The main thread** took 16 to 20 ms a frame in the levels and 30 ms in
 the busiest tenth of their frames. More drawing threads cannot share that
 work. About two thirds went on turning the game's calls into draws,
-putting triangles together and copying them into the queue.
+naming their triangles and writing them into the queue. Naming them by their
+corners took 7.6% off this thread in the first level's steady scene (22.3 to
+20.6 ms, error 1.8%, both ways by turns in one run).
 
 **The main thread on the Vulkan path.** [`--graphics quiet`](measuring.md#one-run) puts a
 [stand-in](../host/quiet_card.c) in place of the Vulkan driver. It

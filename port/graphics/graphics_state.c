@@ -311,7 +311,7 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
    without a reference (the game keeps its own; one it releases while it is set stays
    until the stage gets another, port_resource_unset of graphics_resources.c); the pixel
    stage reads the texture's level 0 at each pixel, and a palette texture through the
-   stage's palette (graphics_samplers.c). */
+   stage's palette (graphics_texel_reads.c). */
 PORT_GFX_EXPORT(D3DDevice_SetTexture, "_D3DDevice_SetTexture@8");
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
 {

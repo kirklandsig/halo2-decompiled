@@ -12,9 +12,9 @@ from tests.common import check, have, read, scratch
 GRAPHICS = os.path.join(ROOT, "port", "graphics")
 # the software drawing's files
 DRAWING_FILES = ["graphics_%s.c" % name for name in (
-    "triangles", "planes", "raster", "raster_list", "raster_hidden", "queue", "bands", "meets", "threads", "census", "pixel",
-    "samplers", "pixel_colour", "plan", "plan_reads", "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners",
-    "combiners_eight", "kept", "texels")]
+    "triangles", "triangles_cut", "triangles_named", "planes", "raster", "raster_plain", "raster_list", "raster_hidden",
+    "queue", "bands", "meets", "threads", "census", "pixel", "samplers", "texel_reads", "pixel_colour", "plan", "plan_reads",
+    "plan_colour", "plan_levels", "plan_unchanged", "wide", "combiners", "combiners_eight", "kept", "texels")]
 # its steps for several pixels at once, which two of those files take in
 DRAWING_LANES = ["graphics_raster_lanes.h", "graphics_pixel_lanes.h"] + [
     "graphics_pixel_lanes_%s.h" % name for name in ("reads", "flat", "levels", "dots", "passes")]

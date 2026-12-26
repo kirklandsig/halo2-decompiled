@@ -3,9 +3,10 @@
    and a mask of bands that need to visit it. A band can skip a triangle
    by its mask without reading the 348-byte triangle.
 
-   HALO2_PORT_RASTER_BAND controls the list and the pixel tests in
-   graphics_raster.c. The default (1) uses the list, inlines depth and
-   stencil tests and trims rows. With 0 each band computes its own corners,
+   HALO2_PORT_RASTER_BAND controls the list and two short forms of the
+   walk over a triangle's rows. The default (1) uses the list, inlines depth
+   and stencil tests (graphics_raster_plain.c) and trims rows
+   (port_raster_edges_keep). With 0 each band computes its own corners,
    calls the plain tests and checks each column.
 
    With check, compare the list, band masks, row tests, part planes and

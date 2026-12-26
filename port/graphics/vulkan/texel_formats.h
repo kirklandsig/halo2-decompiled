@@ -1,7 +1,7 @@
 /* port/graphics/vulkan/texel_formats.h: a texture's texels as an image holds them: bytes, fours or four floats */
 
 /* textures as images of bytes. The software path's texel reads
-   (graphics_samplers.c's port_texel_bytes and port_block_texel, which
+   (graphics_texel_reads.c's port_texel_bytes and port_block_texel, which
    port_sampler_decode runs over a level) give each channel of the formats
    below as a whole number k over that channel's divisor d, k from 0 to d:
    its tables port_over_255, port_over_63, port_over_31 and port_over_15 hold
