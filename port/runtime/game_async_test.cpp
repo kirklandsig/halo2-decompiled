@@ -9,6 +9,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "async.h"
+#include "map_copy_signal.h"
 
 /* what the queue needs from the rest of the game: the worker's scratch
    buffer (saved_game_file_tasks.cpp) and the idle call a waiting caller may make

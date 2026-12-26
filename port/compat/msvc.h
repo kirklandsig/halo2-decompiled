@@ -120,12 +120,6 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("dmb ish" : : 
 #define __builtin_ia32_pause() __asm__ __volatile__("yield")
 #endif
 
-/* The loading screen waits for a piece of the map or the next picture. */
-#ifdef __cplusplus
-extern "C" void __cdecl port_copy_wait(bool const volatile *done, unsigned int milliseconds) PORT_C_LABEL("port_copy_wait");
-extern "C" void __cdecl port_copy_finished(void) PORT_C_LABEL("port_copy_finished");
-#endif
-
 /* The loop polls plain memory written by another thread. Keep clang
    from moving the load out of the loop. plain_waits.py checks the list. */
 #if defined(__cplusplus) && defined(__clang__)
@@ -211,6 +205,8 @@ static inline float port_rounded(float x)
 /* The port answers what include/mouse_aim.h has the game's source ask
    (port/window/mouse_look.cpp). */
 #define PORT_MOUSE_LOOK
+/* the waits of include/map_copy_signal.h (port/runtime/clock_threads.c) */
+#define PORT_MAP_COPY_SIGNAL
 /* and what include/campaign_players.h, split_screen_detail.h and game_notes.h do (port/runtime/console.c) */
 #define PORT_CAMPAIGN_PLAYERS
 #define PORT_SPLIT_SCREEN_DETAIL
