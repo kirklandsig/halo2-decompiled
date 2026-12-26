@@ -36,9 +36,8 @@ echo Double-click check-pc.exe in this folder: it looks for the cause and says w
 goto done
 :heldback
 echo Windows or a virus scanner did not let the game's program run (status !STATUS!).
-echo Nothing is broken. Look at the list of what the scanner held back, allow
-echo halo2-port.exe there, and start this file again. Windows's own scanner has that list
-echo in Windows Security, Virus and threat protection, Protection history.
+echo Leave the scanner on. Look at 31 in by-hand.txt before you allow halo2-port.exe:
+echo it says what to compare first, and where Windows lists what it held back.
 goto done
 :otherbuild
 echo The game's program in this folder, halo2-port.exe, is not the one of this file's

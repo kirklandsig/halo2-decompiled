@@ -231,8 +231,8 @@ static void look_at_firewall(void)
 	else if (allowed)
 		result(PASSED, "Windows's firewall lets the game's program take part in network games.");
 	else if (rules)
-		result(TO_KNOW, "Windows's firewall has no rule for the game's program yet. It asks at the first system link game: allow "
-			"private networks there.");
+		result(TO_KNOW, "Windows's firewall has no rule for the game's program yet. It asks when you start the game for the first "
+			"time: allow private networks there.");
 }
 
 /* ---- packets from this PC to itself ---- */

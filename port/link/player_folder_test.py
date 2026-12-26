@@ -154,6 +154,10 @@ def check_what_is_in(check, made):
         text = listing["READ ME FIRST.txt"].decode("ascii")
         check("%s: the page" % system, "@" not in text and "default.xbe" in text and "HALO2_PORT_ROOT" in text and
               "LICENSE.txt" in text and all(len(x) < 120 for x in text.splitlines()), text[:300])
+        words = " ".join(text.split())
+        check("%s: the page on a closed window, and where the settings are listed" % system,
+              "a level of a campaign that you play alone, the game first saves it" in words and
+              "is port/docs/settings.md in the source" in words)
 
 
 def check_windows_folder(check, folder, packed, files):
