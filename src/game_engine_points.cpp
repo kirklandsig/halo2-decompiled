@@ -40,7 +40,7 @@ long game_engine_get_player_score(dword player_index)
 		}
 		else
 		{
-			score = scores->players[player_index & 0xffff].round_score;
+			score = scores->players[player_index & k_player_slot_mask].round_score;
 		}
 	}
 

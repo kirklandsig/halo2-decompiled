@@ -11,17 +11,13 @@
 
 enum
 {
-	k_results_row_width = 4,
-	k_results_slot_count = k_results_row_width * k_results_row_width,
 	k_results_start_time_offset = 0x20,
 	k_results_end_time_offset = 0x28,
-	k_results_player_stride = 0x1b5,
-	k_results_statistic_count = 45,
-	k_results_damage_categories = 45,
-	k_results_category_statistics = 7,
-	k_results_pair_statistics = 2,
 	k_results_range_count = 86
 };
+
+CHECK_LAYOUT(k_results_player_stride == k_results_statistic_count + k_game_medal_count
+	+ k_results_damage_categories * (1 + k_results_category_statistics));
 
 /* Each statistic has a range and a bit count for sending its value above the minimum.
    Table entries 0 through 44 cover player and team statistics, 45 through 51 cover damage
@@ -37,7 +33,8 @@ struct s_counter_bits
 
 /* At the start of a team game, the first player on each team supplies the party identity, hopper
    level and rating if the hopper uses team parties and the identity is present. Otherwise these
-   starting entries have a zero identity and NONE for both matchmaking values. */
+   starting entries have a zero identity and NONE for both matchmaking values. s_grs_entry_source
+   copies identity as one record. s_match_rating_entry reads standing as signed. */
 struct s_game_results_team_entry
 {
 	byte active;
@@ -50,7 +47,8 @@ struct s_game_results_team_entry
 };
 
 /* A machine has a six-byte address and five flags. Bytes 6 through 9 mark a used slot,
-   a connected machine, the current host and the host at the start of the game. */
+   a connected machine, the current host and the host at the start of the game.
+   s_grs_mac_source copies hardware_address as a single s_machine_address. */
 struct s_game_results_machine
 {
 	byte hardware_address[sizeof(s_machine_address)];

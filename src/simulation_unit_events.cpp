@@ -477,7 +477,7 @@ void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long dat
 // @retail 0x9afb0
 bool c_game_engine_player_entity_definition::v19(long data_size, short *creation, long state_size, long state)
 {
-	g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_player_state(*creation, state_size, state);
+	g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_player_state(*creation, state_size, (real *)state);
 	return true;
 }
 
@@ -498,7 +498,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long fla
 	}
 	if (index != k_variant_player_limit)
 	{
-		manager->build_player_update(index, flags, state_size, state);
+		manager->build_player_update(index, (dword *)flags, state_size, (s_replicated_player_state *)state);
 		result = true;
 	}
 	return result;
@@ -561,7 +561,7 @@ bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long fla
 	}
 	if (index >= 0 && index < k_variant_player_limit)
 	{
-		if (manager->apply_player_update(index, flags, state_size, state))
+		if (manager->apply_player_update(index, flags, state_size, (s_player_update *)state))
 			result = true;
 	}
 	return result;

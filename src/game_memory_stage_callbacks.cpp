@@ -17,6 +17,7 @@
 void voice_memory_dispose(void);
 void __stdcall voice_memory_initialize(long stage);
 
+// main_map_resources.cpp declares this pair locally to preserve the compiler's function order.
 struct s_callback_pair
 {
 	void (*dispose)(void);

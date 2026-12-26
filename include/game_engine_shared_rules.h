@@ -48,7 +48,7 @@ enum
 	k_marker_activity_damaged = 3,
 	_scores_changed_bit = 5,
 	k_scores_changed = 1 << _scores_changed_bit,
-	k_aim_fade_ticks = 256,
+	k_full_name_opacity = 256,
 	_match_event_group = 0,
 	k_appearance_colors = k_appearance_color_count
 };
@@ -57,6 +57,24 @@ enum
 
 struct s_player_score_display;
 
+/* The marker countdown uses signed ticks here. s_game_engine_player_state stores them as words.
+   The next activity takes over when the current one expires. */
+struct s_game_engine_player_info
+{
+	byte has_death_marker;
+	byte unknown01[3];
+	point3f death_position;
+	short death_marker_duration_ticks;
+	short death_marker_remaining_ticks;
+	char waypoint_action;
+	byte state_ticks;
+	char next_state;
+	byte unknown17;
+};
+
+CHECK_SIZE(s_game_engine_player_info, 0x18);
+CHECK_OFFSET(s_game_engine_player_info, waypoint_action, 0x14);
+
 /* The shared rules use this view of g_multiplayer_match_state. Each map designator identifies a base.
    The game type keeps its own state starting at stats. This view reads a signed clock and score rows
    after a four-byte header. The network view in globals.h reads an unsigned clock. */
@@ -64,7 +82,7 @@ struct s_game_engine_globals
 {
 	enum
 	{
-		k_team_designator_count = NUMBEROF(((s_team_designator_map *)0)->team_designators)
+		k_team_designator_count = NUMBEROF(((s_team_designator_map *)0)->team_indices)
 	};
 
 	dword flags;  /* starting player count thresholds and score changes */
@@ -91,16 +109,16 @@ struct s_game_engine_globals
 	byte unknowne2[2];
 	real timers[k_local_player_limit];  /* fade to black, 0 clear to 1 black */
 	byte timer_flags;  /* one bit per local view waiting for geometry */
-	byte geometry_wait_ticks[k_local_player_limit];  /* draws of each view while waiting for geometry */
+	byte geometry_wait_draws[k_local_player_limit];  /* draws of each view while waiting for geometry */
 	byte unknownf9;
 	short inactive_ticks;  /* consecutive ticks outside active play */
 	s_stats stats;
-	byte unknown120[0x304 - 0x120];
+	byte game_type_state_tail[0x304 - 0x120];  /* continues the game type state at stats */
 	s_statborg statborg;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* tick of the last connection update */
 	/* The scoreboard reads the second half of each player's connection samples. */
-	long connection_statistics[k_variant_player_limit][NUMBEROF(g_multiplayer_match_state->connection_statistics)];
+	long connection_statistics[k_variant_player_limit][k_connection_statistics_longs];
 	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 	s_teleporter teleporters[NUMBEROF(g_multiplayer_match_state->teleporters)];
 	long teleporter_count;
@@ -118,7 +136,7 @@ struct s_game_engine_globals
 CHECK_SIZE(s_game_engine_globals, 0xc9c);
 CHECK_OFFSET(s_game_engine_globals, round_start_time, 0x70);
 CHECK_OFFSET(s_game_engine_globals, previous_standings, 0x74);
-CHECK_OFFSET(s_game_engine_globals, geometry_wait_ticks, 0xf5);
+CHECK_OFFSET(s_game_engine_globals, geometry_wait_draws, 0xf5);
 CHECK_OFFSET(s_game_engine_globals, inactive_ticks, 0xfa);
 CHECK_OFFSET(s_game_engine_globals, statborg, 0x304);
 CHECK_OFFSET(s_game_engine_globals, players, 0x558);
@@ -258,7 +276,7 @@ bool __fastcall game_engine_player_has_shields(long player_index);
 void __fastcall game_engine_render_world_for_player(void);
 
 /* Draws the game type's HUD markers for a local user. NONE skips the draw. */
-void __fastcall game_engine_render_hud_for_player(long local_player_index);
+void __fastcall game_engine_render_hud_for_player(long user_index);
 
 /* Tells the engine a player is at an objective item, or restarts the cleanup time of a plain weapon. */
 void __fastcall game_engine_on_player_at_weapon(long object_index, long player_index);

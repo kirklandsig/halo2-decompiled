@@ -74,7 +74,7 @@ public:
 	virtual void on_player_joined(long player_index);
 	virtual void on_player_ready(long player_index);
 	virtual void on_player_left(long player_index);
-	virtual bool v4(long a);
+	virtual bool v4(long selector);
 	virtual void draw_player_hud(long local_index);
 	virtual void update_player(long player_index);
 	virtual void update();
@@ -233,11 +233,11 @@ void c_juggernaut_engine::on_player_left(long player_datum_index)
 }
 
 /* Slot 34 accepts only 1, just as c_kill_scoring_engine::v4 does. */
-bool c_juggernaut_engine::v4(long a)
+bool c_juggernaut_engine::v4(long selector)
 {
 	bool result = false;
 
-	switch (a)
+	switch (selector)
 	{
 	case 1:
 		result = true;
@@ -483,7 +483,7 @@ void c_juggernaut_engine::initialize_mode_state(long, s_engine_settings *shared_
 	s_juggernaut_update *update = (s_juggernaut_update *)shared_update;
 
 	memset(update, 0, sizeof(s_juggernaut_update));
-	((c_game_engine_interface *)this)->initialize_shared_settings(shared_update);
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)shared_update);
 }
 
 // Bits 0 through 4 select shared settings and bit 5 selects the player mask.
@@ -496,7 +496,7 @@ void c_juggernaut_engine::build_mode_update(dword *flags, long, long update_addr
 	dword mask = *flags & k_match_update_mask;
 
 	if (mask)
-		((c_game_engine_interface *)this)->build_shared_settings(mask, (long *)&changed, update_address);
+		((c_game_engine_interface *)this)->build_shared_settings(mask, &changed, (s_engine_settings *)update_address);
 
 	if (*flags & k_juggernaut_players_flag)
 	{
@@ -521,7 +521,7 @@ bool c_juggernaut_engine::apply_mode_update(dword flags, long, long update_addre
 	dword mask = flags & k_match_update_mask;
 
 	if (mask)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(mask, update_address) != false;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(mask, (s_engine_settings *)update_address) != false;
 
 	if (flags & k_juggernaut_players_flag)
 	{

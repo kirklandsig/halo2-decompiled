@@ -686,16 +686,6 @@ void texture_cache_dispose_from_old_map(void)
 	g_bitmap_pages_address = 0;
 }
 
-/* a walk over the tags of one group (map_tags_and_load_progress.cpp) */
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
-};
-
 /* whether the map has shared pixel data: textures that stay in memory and stand in for bitmaps whose levels
    are not loaded */
 bool g_texture_cache_shared_data_loaded;

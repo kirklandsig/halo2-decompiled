@@ -10,6 +10,7 @@
 #include "multiplayer_mode_classes.h"
 #include "game_engine_shared_rules.h"
 #include "simulation_object_state.h"
+#include "game_engine_globals_update.h"
 
 enum
 {
@@ -44,7 +45,7 @@ struct s_slot_table
 	byte unknown01;
 	/* Map marker indices by base. Missing markers are NONE. */
 	short spawn_markers[s_game_engine_globals::k_team_designator_count];
-	short b[s_game_engine_globals::k_team_designator_count];  /* first goal marker */
+	short first_goal_markers[s_game_engine_globals::k_team_designator_count];
 	short second_goal_markers[s_game_engine_globals::k_team_designator_count];
 	long neutral_spawn_marker_index;  /* NONE if the map has no neutral spawn */
 	/* For each goal and base, x is the radius and y and z are the distances below and above the marker. */
@@ -53,7 +54,8 @@ struct s_slot_table
 	short seconds_left[k_objective_slot_count];  /* until return or detonation, NONE while idle */
 	short ticks_left_in_second[k_objective_slot_count];
 	/* One short per slot counts time away from home without a carrier or an eligible player nearby. */
-	byte unattended_ticks[0x14c - 0x138];
+	short unattended_ticks[k_objective_slot_count];
+	byte unknown14a[2];
 	long top_scorers[k_objective_slot_count];  /* most kills on the team, or overall for a neutral item */
 	union
 	{
@@ -79,8 +81,37 @@ struct s_slot_table
 };
 CHECK_SIZE(s_slot_table, 0x208);
 CHECK_OFFSET(s_slot_table, seconds_left, 0x114);
+CHECK_OFFSET(s_slot_table, unattended_ticks, 0x138);
+CHECK_OFFSET(s_slot_table, top_scorers, 0x14c);
 CHECK_OFFSET(s_slot_table, flags, 0x170);
 CHECK_OFFSET(s_slot_table, charge_ticks, 0x1a0);
+
+/* Each game mode starts with the shared settings. Flags and bombs have one slot per team plus the
+   neutral slot. seconds_left counts down to a return or detonation, charge_ticks holds the bomb charge
+   and slot_flags uses the bits of s_slot_flags. NONE means no timer or no planter.
+   The host converts bomb planters to player slots in triples and uses a signed swap timer. The packet
+   carries all nine slots together, encoding NONE as zero for each missing planter. */
+struct s_ctf_globals_update
+{
+	s_game_engine_globals_update globals;
+	word unknown22;
+	long defensive_team;
+	dword flag_swap_timer;
+	short seconds_left[k_objective_slot_count];
+	short charge_ticks[k_objective_slot_count];
+	byte slot_flags[k_objective_slot_count];
+	byte unknown59[3];
+	union
+	{
+		s_long_triple triples[k_planter_triple_count];
+		long bomb_placers[k_objective_slot_count];
+	};
+	byte unknown80;
+	byte unknown81[3];
+};
+CHECK_OFFSET(s_ctf_globals_update, defensive_team, 0x24);
+CHECK_OFFSET(s_ctf_globals_update, bomb_placers, 0x5c);
+CHECK_SIZE(s_ctf_globals_update, 0x84);
 
 /* The two modes share the same engine and choose their rules from the current variant. */
 class c_game_engine_markers : public c_game_engine

@@ -363,7 +363,7 @@ def the_flag_and_bomb_table_is_where_the_source_keeps_it():
     seconds, the state and the charge; and the bits of the state."""
     text = read_file(os.path.join(ROOT, "include", "game_engine_markers.h"))
     hold_places(["game_engine_markers.h"], [
-        ("offsetof(s_slot_table, b)", GOALS_AT[0]),
+        ("offsetof(s_slot_table, first_goal_markers)", GOALS_AT[0]),
         ("offsetof(s_slot_table, second_goal_markers)", GOALS_AT[1]),
         ("offsetof(s_slot_table, bounds)", GOAL_BOUNDS),
         ("sizeof(*((s_slot_table *)0)->bounds)", BOUNDS_APART),
@@ -447,8 +447,8 @@ def a_marker_is_found_where_its_setting_wants_one():
     calls = [name for name in glob.glob(os.path.join(ROOT, "src", "*.cpp")) if "->draw_player_hud(" in read_file(name)]
     code = " ".join(read_file(calls[0]).split())
     assert len(calls) == 1 and (
-        "void %s(long local_player_index) { c_game_engine_interface *engine = game_engine_get(); "
-        "if (engine && local_player_index != NONE) { engine->draw_player_hud(local_player_index); } }" %
+        "void %s(long user_index) { c_game_engine_interface *engine = game_engine_get(); "
+        "if (engine && user_index != NONE) { engine->draw_player_hud(user_index); } }" %
         DRAWS_FOR) in code, calls
 
 

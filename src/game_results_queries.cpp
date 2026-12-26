@@ -174,7 +174,7 @@ void *game_results_get_player_name(long player)
 	void *name = (void *)L"";
 	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		name = game_results_get_player_view(player)->data;
+		name = game_results_get_player_view(player)->configuration;
 	}
 	return name;
 }
@@ -186,7 +186,7 @@ void *game_results_get_player_identifier(long player)
 	void *identifier = 0;
 	if (g_game_results.valid && g_game_results.final && player != NONE && game_results_get_player_view(player)->active)
 	{
-		identifier = game_results_get_player_view(player)->participant_identity;
+		identifier = game_results_get_player_view(player)->identity;
 	}
 	return identifier;
 }

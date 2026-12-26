@@ -47,7 +47,6 @@ enum
 	k_no_result_machine = 0xff,
 	k_no_result_standing = 0xff,
 	k_maximum_result_score = 0x7fff,
-	k_event_player_count = 2,
 	k_pair_copy_passes = 2,
 
 	// Each team spans three rows in the short array used to store its level.
@@ -952,7 +951,8 @@ long game_results_find_host_machine(byte *results)
 	return result;
 }
 
-// The identity starts with a 12-byte player key. The settings begin after two more bytes.
+// Match setup reads team and rating fields within the configuration of s_game_results_player_view.
+// Roster changes use s_result_player_identity for the signed address index.
 struct s_game_results_player
 {
 	bool active;
@@ -964,12 +964,14 @@ struct s_game_results_player
 		byte unknown00[0x70];
 		byte team_identity[sizeof(g_network_empty_identifier)];
 		char team_index;
-		byte unknown7d[0xd];
+		byte unknown7d[0xb];
+		short adjusted_skill_level;
 		short hopper_skill_level;
 		long rating_points;
 	} configuration;
 	char standing;
-	byte unknowna1[3];
+	byte unknowna1;
+	short score;
 };
 CHECK_SIZE(s_game_results_player, sizeof(s_game_results_player_view));
 CHECK_OFFSET(s_game_results_player, configuration, 0x10);
@@ -982,7 +984,7 @@ CHECK_LAYOUT(offsetof(s_game_results_player, configuration.rating_points) ==
 // This lookup must start at the whole results object even when the console names the player records separately.
 #define RESULT_PLAYER_AT(index) \
 	((s_game_results_player *)((s_game_results_player_view *)((byte *)g_game_results.player_records.entries + \
-		(long)offsetof(s_game_results_player_record, active)) + (index)))
+		(long)k_results_player_view_offset) + (index)))
 
 struct s_results_players_view
 {
@@ -1168,7 +1170,7 @@ void game_results_update(void)
 			}
 			for (rank = 0; rank < ranking.player_count; rank++)
 			{
-				RESULT_PLAYER_AT(ranking.players[rank] & 0xffff)->standing = ranking.player_ranks[rank] / 2;
+				RESULT_PLAYER_AT(ranking.players[rank] & k_player_slot_mask)->standing = ranking.player_ranks[rank] / 2;
 			}
 		}
 
@@ -1337,16 +1339,18 @@ void game_results_set_end_time(void)
 	}
 }
 
-// This view keeps the signed machine index used when a new player starts without a machine.
+// The roster copies the configuration of s_game_results_player as bytes and uses a signed
+// address_index to mark a new player without a machine as NONE.
 struct s_result_player_identity
 {
 	bool active;
 	char address_index;
-	byte identifier[sizeof(t_player_key)];
+	byte identity[sizeof(t_player_key)];
 	byte unknown0e[2];
-	byte settings[sizeof(s_player_settings_block)];
+	byte configuration[sizeof(s_player_settings_block)];
 	char standing;
-	byte unknowna1[3];
+	byte unknowna1;
+	short score;
 };
 
 CHECK_SIZE(s_result_player_identity, sizeof(s_game_results_player_view));
@@ -1358,21 +1362,6 @@ struct s_counter_pair
 };
 
 CHECK_SIZE(s_counter_pair, sizeof(dword));
-
-// Only the two player slots of an event change when the roster moves.
-struct s_record_sample
-{
-	byte type;
-	char players[k_event_player_count];
-	byte unknown03[0x24 - 3];
-};
-CHECK_SIZE(s_record_sample, 0x24);
-
-struct s_game_results_event_words
-{
-	dword data[sizeof(s_record_sample) / sizeof(dword)];
-};
-enum { k_results_event_count = sizeof(g_game_results.samples) / sizeof(s_record_sample) };
 
 // Use the global pool directly here to preserve the original lookup in the roster loop.
 static inline s_player_datum *record_player_try_get(long index)
@@ -1410,8 +1399,8 @@ void game_results_rearrange_players(void)
 		s_result_player_identity *current_players = (s_result_player_identity *)game_results_get_player_view(0);
 		s_counter_pair (*current_pairs)[k_results_slot_count] =
 			(s_counter_pair (*)[k_results_slot_count])g_game_results.counters.pairs;
-		s_record_sample *sample =
-			(s_record_sample *)(*(s_game_results_event_words (*)[k_results_event_count])g_game_results.samples);
+		s_result_event *sample =
+			(s_result_event *)(*(s_game_results_event_words (*)[k_results_event_capacity])g_game_results.samples);
 		s_result_player_identity *player_record;
 		long player_index;
 		long slot;
@@ -1433,7 +1422,7 @@ void game_results_rearrange_players(void)
 				for (slot = 0; slot < (long)k_results_slot_count; slot++)
 				{
 					if (game_results_get_player_view(slot)->active &&
-						record_identifier_equal(player->key, game_results_get_player_view(slot)->participant_identity))
+						record_identifier_equal(player->key, game_results_get_player_view(slot)->identity))
 					{
 						if (player_for_old_slot[slot] == NONE)
 						{
@@ -1460,8 +1449,8 @@ void game_results_rearrange_players(void)
 				if (old_slot_for_player[player_index] == NONE)
 				{
 					player_record->active = true;
-					memcpy(player_record->identifier, player->key, sizeof(player_record->identifier));
-					memcpy(player_record->settings, &player->settings, sizeof(player_record->settings));
+					memcpy(player_record->identity, player->key, sizeof(player_record->identity));
+					memcpy(player_record->configuration, &player->settings, sizeof(player_record->configuration));
 					player_record->standing = NONE;
 					player_record->address_index = NONE;
 				}
@@ -1503,7 +1492,7 @@ void game_results_rearrange_players(void)
 		}
 
 		// Remap player indices in recorded events and clear departed players.
-		for (i = 0; i < (long)k_results_event_count; i++, sample++)
+		for (i = 0; i < (long)k_results_event_capacity; i++, sample++)
 		{
 			char *player = sample->players;
 
@@ -1659,13 +1648,13 @@ void game_results_start(void)
 			record->active = player->active;
 			if (record->active)
 			{
-				memcpy(record->identity, player->identity, sizeof(player->identity));
+				memcpy(record->identity, player->id, sizeof(player->id));
 				memcpy(&record->configuration, player->configuration, sizeof(record->configuration));
 				record->address_index = (byte)game_results_find_machine(
-					(s_address_table *)&g_game_results.valid, player->address);
+					(s_address_table *)&g_game_results.valid, player->machine);
 				if (record->address_index == k_no_result_machine)
 					record->address_index = (byte)game_results_add_machine(
-						(s_address_table *)&g_game_results.valid, player->address);
+						(s_address_table *)&g_game_results.valid, player->machine);
 			}
 		}
 

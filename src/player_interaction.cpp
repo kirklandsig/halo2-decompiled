@@ -1397,15 +1397,6 @@ void players_reapply_configurations()
 	}
 }
 
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
-};
-
 // Uses the first weapon tag whose first barrel or melee damage matches the saved kind, then restores
 // rounds and charge. An empty slot (kind zero) returns NONE without setting failed. A missing tag or
 // failed creation sets failed and returns NONE.

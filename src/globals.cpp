@@ -5,6 +5,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_results_object.h"
+#include "checkpoint_sequence.h"
 
 #include "bipeds.h"
 #include "vehicles.h"
@@ -24,8 +25,7 @@
 enum
 {
 	k_real_math_zero_component_count = 6,
-	k_actor_behavior_allowed_type_word_count = 5,
-	_checkpoint_stage_idle = 0
+	k_actor_behavior_allowed_type_word_count = 5
 };
 
 /* The file name of the network configuration, and the paths of maps that the game keeps on the utility

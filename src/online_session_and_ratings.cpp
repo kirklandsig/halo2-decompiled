@@ -362,8 +362,8 @@ bool c_match_listing::should_advertise()
 	return result;
 }
 
-/* The results of a game (s_game_results from its field valid on) as the ratings read them: here only the
-   teams. */
+/* Ratings read s_game_results_team_entry from the block starting at s_game_results::valid.
+   A signed standing lets the comparison recognize NONE. */
 struct s_match_rating_entry
 {
 	bool active;
@@ -372,7 +372,7 @@ struct s_match_rating_entry
 	short matchmaking_level;             /* or NONE */
 	short unknown06;
 	long matchmaking_rating;             /* or NONE */
-	byte team_identity[12];              /* an XUID */
+	byte identity[12];              /* an XUID */
 };
 
 struct s_match_rating_collection
@@ -1506,8 +1506,8 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 			}
 			if (i >= count)
 				break;
-			if (collection->teams[i].active && memcmp(collection->teams[i].team_identity, g_network_empty_identifier,
-				sizeof(collection->teams[i].team_identity)) != 0)
+			if (collection->teams[i].active && memcmp(collection->teams[i].identity, g_network_empty_identifier,
+				sizeof(collection->teams[i].identity)) != 0)
 			{
 				const s_match_rating_entry *team = &collection->teams[i];
 				if (team->matchmaking_level != NONE)
@@ -1521,7 +1521,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 						level = matchmaking_rating_get_level(new_rating, previous_level);
 						first_level = new_rating >= 0 ? matchmaking_rating_get_level(new_rating, 0) : 0;
 						const s_rating_counters_team *counters = &collection->team_counters[i];
-						online_statistics_report_add_entry(first_level, report, (const XUID *)team->team_identity,
+						online_statistics_report_add_entry(first_level, report, (const XUID *)team->identity,
 							change,
 							counters->games_played, counters->games_completed, counters->games_won, level,
 							k_leaderboards_per_hopper, leaderboard_ids);

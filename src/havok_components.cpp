@@ -56,7 +56,6 @@
 
 enum
 {
-	k_havok_component_maximum_count = 0x200,
 	k_havok_component_alignment_bits = 4,
 
 	_havok_allocation_array = 0x12,

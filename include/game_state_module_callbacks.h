@@ -9,10 +9,7 @@
 #include "simulation_view_records.h"
 
 /* The level body holds the contact listener while the structure is in the physics world. */
-struct s_havok_body_observer_list
-{
-	void havok_body_add_contact_listener(long listener);
-};
+struct s_havok_body_observer_list;
 
 extern byte g_simulation_loading_game_state;
 extern byte g_camera_observer_was_reset;

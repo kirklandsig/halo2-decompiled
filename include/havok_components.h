@@ -13,6 +13,7 @@
 
 enum
 {
+	k_havok_component_maximum_count = 0x200,
 	k_havok_model_body_inline_count = 4,
 	k_havok_contact_key_bytes = 8
 };

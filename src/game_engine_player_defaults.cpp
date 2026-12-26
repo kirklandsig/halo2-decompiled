@@ -6,11 +6,7 @@
 #include "multiplayer_mode_classes.h"
 #include "game_variant_validation.h"
 #include "localized_string_tables.h"
-
-enum
-{
-	k_scoreboard_score_label = 0x8000102
-};
+#include "game_engine_scoreboard.h"
 
 // Game modes can override the normal player speed.
 // @retail 0x24dd50

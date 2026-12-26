@@ -44,8 +44,7 @@
 enum
 {
 	k_player_blocking_teleporter_flag = 1 << _teleporter_player_blocking_teleporter_bit,
-	k_player_vehicle_ban_flag = 0x800,
-	k_connection_statistics_longs = k_connection_statistics_words * sizeof(word) / sizeof(long)
+	k_player_vehicle_ban_flag = 0x800
 };
 
 enum
@@ -338,7 +337,7 @@ bool c_game_engine::teams_are_hostile(short team, short other_team)
 
 // Gives the event to announce for a kill; the default has none.
 // @retail 0x24dd90
-long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool betrayal)
+long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool kill_uncredited)
 {
 	return NONE;
 }
@@ -579,13 +578,13 @@ bool c_kill_scoring_engine::v4(long selector)
 // Skip the base kill, betrayal or suicide score for a victim who left. The death penalty still applies.
 // Bonus points for an award and for killing a leader can stack.
 // @retail 0x2bc000
-void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award)
+void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
 	if (options()->simulation_mode != _simulation_distributed_client)
 	{
 		if (killer != NONE && !(PLAYER_DATUM_AT(victim)->flags_word & k_player_has_left_flag))
 		{
-			if (!suicide_or_betrayal)
+			if (!kill_uncredited)
 				game_engine_add_player_score(1, killer);
 			else if (victim != killer || (options()->engine_flags & k_slayer_suicide_penalty_flag))
 				game_engine_add_player_score(k_slayer_point_penalty, killer);
@@ -597,7 +596,7 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool suicid
 			long bonus_points = 0;
 			if (award != NONE && award >= 0 && award <= k_last_bonus_award)
 				bonus_points = 1;
-			if (killer != NONE && killer != victim && !suicide_or_betrayal)
+			if (killer != NONE && killer != victim && !kill_uncredited)
 			{
 				long excluded_team;
 				if (game_engine_is_team_game())

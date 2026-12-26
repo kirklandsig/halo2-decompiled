@@ -30,7 +30,16 @@ enum
 
 struct s_cache_tag_group;
 struct s_cache_tag_instance;
-struct s_tag_iterator;
+
+/* A group of NONE accepts every occupied tag slot. */
+struct s_tag_iterator
+{
+	long unknown00;
+	long unknown04;
+	long datum_index;
+	long next_index;
+	long group_tag;
+};
 
 /* The map cache keeps timestamps and dependency flags here. s_copy_header_view reads the eight-byte
    timestamps as FILETIME. The texture cache reads the offset and size in bytes. */

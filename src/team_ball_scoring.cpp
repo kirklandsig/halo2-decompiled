@@ -79,14 +79,14 @@ bool oddball_get_home_position(point3f *position, long ball_index)
 // Counts kills of ball carriers and kills by ball carriers. The killer can earn both on one kill.
 // Betrayals and suicides do not count.
 // @retail 0x2bcc10
-void c_ball_possession_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award)
+void c_ball_possession_engine::on_player_kill(long killer, long victim, bool kill_uncredited, long award)
 {
 	if (player_find_unit_item_of_type(victim, _weapon_objective_ball) != NONE &&
-		!suicide_or_betrayal && killer != NONE && killer != victim)
+		!kill_uncredited && killer != NONE && killer != victim)
 	{
 		game_results_add_player_counter(killer, game_engine_is_team_game(), _game_statistic_ball_carriers_killed, 1);
 	}
-	if (killer != NONE && !suicide_or_betrayal && killer != victim &&
+	if (killer != NONE && !kill_uncredited && killer != victim &&
 		player_find_unit_item_of_type(killer, _weapon_objective_ball) != NONE)
 	{
 		game_results_add_player_counter(killer, game_engine_is_team_game(), _game_statistic_kills_as_ball_carrier, 1);

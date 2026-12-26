@@ -20,6 +20,7 @@ enum
 	k_havok_startup_buffer_bytes = 0x15000
 };
 
+#define k_pool_pages_start_offset 0x4010
 #define k_havok_fixed_size_mask 0x0ffffffc
 
 /* An allocator starts with one reference. The game keeps an extra one across physics shutdown. */

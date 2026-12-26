@@ -43,7 +43,6 @@ enum e_rank_criterion
 
 enum
 {
-	k_break_ties_bit = 4,
 	k_team_batch = 4,
 	k_rank_tie_flag = 1,
 	k_second_place_rank = 2,
@@ -275,7 +274,7 @@ PRIVATE inline const byte *score_criteria(long mode)
 		criteria = g_game_engine_round_ranking_criteria;
 		break;
 	case _rank_whole_game:
-		if ((bool)((g_current_game->rule_flags >> k_break_ties_bit) & 1))
+		if ((bool)((g_current_game->rule_flags >> _variant_tiebreaker_bit) & 1))
 			criteria = g_game_engine_tiebreaker_criteria_table;
 		else
 			criteria = g_game_engine_final_criteria_table;

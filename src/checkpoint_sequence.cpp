@@ -20,17 +20,6 @@
 #include "main_requests.h"
 #include "game_time_and_random.h"
 
-// Higher stages supersede lower ones. sequence_start_stage in hs_game_evaluators.cpp
-// resets the timer and safe check count only when it raises the stage.
-enum
-{
-	_checkpoint_stage_idle = 0,
-	_checkpoint_stage_timed,
-	_checkpoint_stage_wait_until_safe,
-	_checkpoint_stage_forced,
-	_checkpoint_stage_cutscene
-};
-
 enum
 {
 	k_checkpoint_required_safe_checks = 3

@@ -190,16 +190,6 @@ enum
 	_weather_fade_to_target = 3
 };
 
-// A higher stage can replace a pending checkpoint request.
-enum
-{
-	_checkpoint_stage_idle = 0,
-	_checkpoint_stage_timed,
-	_checkpoint_stage_wait_until_safe,
-	_checkpoint_stage_forced,
-	_checkpoint_stage_cutscene
-};
-
 // Object physics, combat and vitality each have their own flag word.
 enum
 {

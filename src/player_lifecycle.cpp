@@ -1765,8 +1765,8 @@ void players_set_machines(dword valid_mask, s_machine_address const *addresses)
 	}
 }
 
-void game_engine_kill_player_changing_team(long player_index, short old_team);
-void game_engine_on_player_team_changed(long player_index, short old_team);
+void game_engine_kill_player_changing_team(long player_index, short new_team);
+void game_engine_on_player_team_changed(long player_index, short new_team);
 void game_engine_on_player_handicap_changed(short old_value, short new_value, long player_index);
 
 // Keeps the original settings and checks the new team before replacing the active settings. The name comparison has

@@ -37,15 +37,6 @@ struct s_cache_tag_group
 	long parent_group_tags[k_cache_parent_group_count];
 };
 
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
-};
-
 long binary_search_elements(const void *key, const void *base, long count, long element_size,
 	long (__stdcall *compare)(const void *, const void *, const void *), const void *context);
 

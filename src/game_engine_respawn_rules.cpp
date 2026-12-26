@@ -5,12 +5,12 @@
 #include "game_engine_respawn_rules.h"
 #include "game_engine_shared_rules.h"
 #include "game_engine_team_lookup.h"
+#include "game_variant_validation.h"
 #include "player_queries.h"
 #include <string.h>
 
 enum
 {
-	_balance_teams_bit = 14,
 	k_minimum_team_places = 2
 };
 
@@ -104,7 +104,7 @@ bool player_respawn_is_balance_limited(long player_index)
 	long absolute_index = player_index & 0xffff;
 	s_player_datum *player = (s_player_datum *)(players->data + (player_index & 0xffff) * sizeof(s_player_datum));
 	bool result = false;
-	if ((bool)((g_current_game->rule_flags >> _balance_teams_bit) & 1))
+	if ((bool)((g_current_game->rule_flags >> _variant_respawn_balance_bit) & 1))
 	{
 		if (game_engine_is_team_variant())
 		{

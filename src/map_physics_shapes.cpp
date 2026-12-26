@@ -13,15 +13,6 @@
 #include "vehicle_sphere_shapes.h"
 #include "physics_model_shapes.h"
 
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	long group_tag;
-};
-
 struct s_physics_transformed_sphere;
 struct s_physics_capsule_element;
 

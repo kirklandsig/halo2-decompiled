@@ -3,6 +3,17 @@
 #ifndef CHECKPOINT_SEQUENCE_H
 #define CHECKPOINT_SEQUENCE_H
 
+// Higher stages supersede lower ones. sequence_start_stage in hs_game_evaluators.cpp
+// resets the timer and safe check count only when it raises the stage.
+enum
+{
+	_checkpoint_stage_idle = 0,
+	_checkpoint_stage_timed,
+	_checkpoint_stage_wait_until_safe,
+	_checkpoint_stage_forced,
+	_checkpoint_stage_cutscene
+};
+
 /* Reserves space in the game state for the tick of the last checkpoint. */
 void checkpoint_sequence_allocate(void);
 

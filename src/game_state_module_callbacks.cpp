@@ -12,6 +12,7 @@
 #include <string.h>
 #include <new>
 #include "game_state_memory.h"
+#include "checkpoint_sequence.h"
 #include "globals.h"
 #include "game_state_module_callbacks.h"
 #include "object_iterator.h"
@@ -41,6 +42,7 @@
 #include "sound_class_definitions.h"
 #include "sound_permutation_timing.h"
 #include "havok_entity_insertion.h"
+#include "havok_constraint_entities.h"
 #include "player_hints.h"
 #include "game_engine_defaults.h"
 #include "record_pool.h"
@@ -52,23 +54,22 @@
 enum
 {
 	_object_looping_sound_detached_in_cutscene_bit = 6,
-	_checkpoint_idle = 0,
 	k_no_sound_rate_limit = 0xff,
 	k_decal_vertex_page_count = 0x500,
 	k_decal_vertex_page_shift = 6,
 	k_decal_vertex_block_count = NUMBEROF(g_handles_storage.handles),
 	k_decal_vertex_cache_table_bytes = sizeof(s_page_cache_allocator) + sizeof(s_record_pool) +
-		k_decal_vertex_block_count * sizeof(s_physical_block) + ((k_decal_vertex_block_count + 31) >> 5) * sizeof(dword),
-	k_resource_type_mask = 0x70000,
-	k_resource_type_keeps_virtual_address = 0x20000
+		k_decal_vertex_block_count * sizeof(s_physical_block) + ((k_decal_vertex_block_count + 31) >> 5) * sizeof(dword)
 };
 
+// Save callbacks reset just the clock and ambiences of s_sound_system_view in sound_playback.cpp.
+// This view stores the last update tick as a signed long.
 struct s_sound_system_clock_view
 {
 	byte unknown00[0x78];
 	byte initialized;
 	byte unknown79[0x80 - 0x79];
-	long last_tick_time;
+	long last_update_ticks;
 	long clock_milliseconds;
 	byte unknown88[0x1f8 - 0x88];
 	long ambience_index;
@@ -76,18 +77,9 @@ struct s_sound_system_clock_view
 	long previous_ambience_index;
 };
 
-CHECK_OFFSET(s_sound_system_clock_view, last_tick_time, 0x80);
+CHECK_OFFSET(s_sound_system_clock_view, last_update_ticks, 0x80);
 CHECK_OFFSET(s_sound_system_clock_view, ambience_index, 0x1f8);
 CHECK_OFFSET(s_sound_system_clock_view, previous_ambience_index, 0x200);
-
-struct s_tag_iterator
-{
-	long unknown00;
-	long unknown04;
-	long datum_index;
-	long next_index;
-	dword group_tag;
-};
 
 byte g_simulation_halt_requested;
 byte g_simulation_halted;
@@ -113,7 +105,7 @@ long __stdcall decal_vertex_cache_block_is_busy(long index)
 {
 	long head_decal_index = g_handles_storage.handles[index & 0xffff];
 	s_decal_datum *decal = (s_decal_datum *)((byte *)g_decals->data +
-		(head_decal_index & 0xffff) * (long)sizeof(s_decal_datum));
+		(head_decal_index & k_record_pool_index_mask) * (long)sizeof(s_decal_datum));
 	word flags = decal->flags;
 	return (flags & k_decal_is_cache_protected_flag) || (flags & k_decal_is_permanent_flag);
 }
@@ -130,7 +122,7 @@ s_havok_body_observer_list *g_havok_bsp_rigid_body;
 void *g_havok_bsp_contact_listener;
 
 #define SIMULATION_MODE (g_current_game->simulation_mode)
-#define ELEMENT(array, type, datum) ((type *)((array)->data + sizeof(type) * ((datum) & 0xffff)))
+#define ELEMENT(array, type, datum) ((type *)((array)->data + sizeof(type) * ((datum) & k_record_pool_index_mask)))
 
 void __stdcall havok_before_save_or_load(dword flags);
 void __stdcall simulation_before_save(dword flags);
@@ -368,7 +360,7 @@ void __stdcall sounds_after_load(dword flags)
 				SOUND_PLAYBACK_GET(sound_index)->start_time = NONE;
 
 			sound_index = data_datum_index(g_sound_sources,
-				record_pool_get_next_used_index(g_sound_sources, sound_index == NONE ? 0 : (sound_index & 0xffff) + 1));
+				record_pool_get_next_used_index(g_sound_sources, sound_index == NONE ? 0 : (sound_index & k_record_pool_index_mask) + 1));
 		}
 
 		// Give surviving sounds a driver update while the game waits.
@@ -381,7 +373,7 @@ void __stdcall sounds_after_load(dword flags)
 	// Reset the sound clock and ambiences (outside the saved state) and the saved end times.
 	dword ticks = GetTickCount();
 	s_sound_system_clock_view *globals = g_sound_system_globals;
-	globals->last_tick_time = ticks;
+	globals->last_update_ticks = ticks;
 	globals->ambience_index = NONE;
 	globals->previous_ambience_index = NONE;
 	globals->clock_milliseconds = 0;
@@ -498,7 +490,7 @@ static __forceinline long record_pool_next_used_index(s_record_pool *array, long
 
 		do
 		{
-			if (bits[index >> 5] & (1 << (index & 0x1f)))
+			if (bits[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 				return index;
 			index++;
 		} while (index < count);
@@ -518,7 +510,7 @@ static __forceinline byte *record_pool_iterator_next_used(s_record_pool_iterator
 	byte *datum = array->data + array->size * index;
 
 	iterator->index = index;
-	iterator->datum_index = (*(short *)datum << 16) | index;
+	iterator->datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
 	return datum;
 }
 
@@ -566,7 +558,7 @@ void __stdcall object_looping_sounds_before_load(dword flags)
 			}
 		}
 
-		loop_index = data_datum_index(array, data_find_index(array, loop_index == NONE ? 0 : (loop_index & 0xffff) + 1));
+		loop_index = data_datum_index(array, data_find_index(array, loop_index == NONE ? 0 : (loop_index & k_record_pool_index_mask) + 1));
 	}
 }
 
@@ -606,7 +598,7 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 		}
 
 		loop_index = data_datum_index(g_object_looping_sounds,
-			data_find_index(g_object_looping_sounds, loop_index == NONE ? 0 : (loop_index & 0xffff) + 1));
+			data_find_index(g_object_looping_sounds, loop_index == NONE ? 0 : (loop_index & k_record_pool_index_mask) + 1));
 	}
 
 	// Clear only the rate limits referenced by loaded sound tags.
@@ -702,7 +694,7 @@ void __stdcall player_request_state_before_save(dword flags)
 void __stdcall checkpoint_sequence_after_load(dword flags)
 {
 	if (!(flags & k_load_keep_pending_checkpoint_flag))
-		g_checkpoint_sequence_globals.stage = _checkpoint_idle;
+		g_checkpoint_sequence_globals.stage = _checkpoint_stage_idle;
 }
 
 // Indexed by vertex block slot. Only entries for allocated blocks are rebuilt after a load.
@@ -730,8 +722,8 @@ void decal_vertex_cache_initialize()
 	*(byte **)(resource + (long)offsetof(D3DResource, Data)) = buffer;
 	*(long *)(resource + (long)offsetof(D3DResource, Lock)) = 0;
 
-	if ((*(long *)(resource + (long)offsetof(D3DResource, Common)) & k_resource_type_mask) !=
-		k_resource_type_keeps_virtual_address)
+	// As in the original, Common is 1 here, so the address is always masked.
+	if ((*(long *)(resource + (long)offsetof(D3DResource, Common)) & 0x70000) != 0x20000)
 		buffer = (byte *)((dword)buffer & k_vertex_buffer_physical_address_mask);
 	c_data_allocator *allocator = g_game_state_allocator;
 	*(byte **)(resource + (long)offsetof(D3DResource, Data)) = buffer;

@@ -12,6 +12,7 @@
 #include "game_subsystem_callbacks.h"
 #include "object_queries.h"
 #include "game_loop.h"
+#include "ai_clumps.h"
 #include <float.h>
 #include <stdio.h>
 #include <string.h>
@@ -509,7 +510,7 @@ void game_launch_file_wake_script(void)
 }
 
 // Each visibility row occupies a whole number of 32-bit dwords.
-#define CLUSTER_MASK_WORDS(count) (((count) + 31) >> 5)
+#define CLUSTER_MASK_WORDS(count) (((count) + (int)k_cluster_bit_mask) >> (int)k_cluster_word_shift)
 
 // The pragma disables inlining from here on to match the original's code.
 #pragma inline_depth(0)
@@ -532,7 +533,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	{
 		// Use the first occupied local slot for the menu camera. local_player_next_inline(NONE) finds the same one, but compiles differently here.
 		long local_index = NONE;
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < (int)k_local_player_limit; i++)
 		{
 			if (g_local_player_assignments->entries[i] != NONE)
 			{
@@ -545,6 +546,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 		{
 			camera = (s_game_local_player_location const *)&g_camera_observer_cameras[local_index].view;
 		}
+		// As in the original, this reads through a null camera if either requirement fails.
 		short cluster = camera->location.cluster_index;
 		if (cluster != NONE)
 		{

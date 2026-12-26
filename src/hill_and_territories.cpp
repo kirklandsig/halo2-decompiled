@@ -321,15 +321,15 @@ bool c_hill_game_engine::player_has_bonus(long player_index, long bonus_type)
 // Records kills of hill occupants and kills from inside the hill. A kill can count
 // toward both. Suicides and betrayals count toward neither.
 // @retail 0x2bda60
-void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool betrayal, long award)
+void c_hill_game_engine::on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award)
 {
 	if (((s_player_datum *)(g_player_records->data +
 		(victim_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0 &&
-		!betrayal && killer_index != NONE && killer_index != victim_index)
+		!kill_uncredited && killer_index != NONE && killer_index != victim_index)
 	{
 		game_results_add_player_counter(killer_index, game_engine_is_team_game(), _statistic_king_occupant_kills, 1);
 	}
-	if (killer_index != NONE && !betrayal && killer_index != victim_index &&
+	if (killer_index != NONE && !kill_uncredited && killer_index != victim_index &&
 		((s_player_datum *)(g_player_records->data +
 			(killer_index & 0xffff) * (long)sizeof(s_player_datum)))->ticks_in_hill > 0)
 	{
@@ -356,7 +356,7 @@ void c_hill_game_engine::build_mode_update(dword *flags, long state_size, long u
 	dword shared_mask = *flags & k_match_update_mask;
 
 	if (shared_mask)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, &result, (long)update);
+		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update);
 
 	s_hill_state *state = g_hill_game_state;
 	if (*flags & k_hill_index_update_flag)
@@ -387,7 +387,7 @@ bool c_hill_game_engine::apply_mode_update(dword flags, long state_size, long up
 	bool result = true;
 
 	if (shared_mask)
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_mask, (long)update) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(shared_mask, (s_engine_settings *)update) != 0;
 	s_hill_state *state = g_hill_game_state;
 	if (flags & k_hill_index_update_flag)
 	{
@@ -1354,7 +1354,7 @@ void c_territories_game_engine::initialize_mode_state(long, s_engine_settings *s
 
 	memset(update, 0, sizeof(s_territories_state_update));
 	memset(update->holder_slots, 0xff, sizeof(update->holder_slots));
-	((c_game_engine_interface *)this)->initialize_shared_settings(state_pointer);
+	((c_game_engine_interface *)this)->initialize_shared_settings((s_engine_settings *)state_pointer);
 }
 
 /* Copies requested changes into the update and returns their mask through flags. Bit 5 selects
@@ -1367,7 +1367,7 @@ void c_territories_game_engine::build_mode_update(dword *flags, long unused, lon
 	dword shared_mask = *flags & k_match_update_mask;
 
 	if (shared_mask)
-		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, &result, update_address);
+		((c_game_engine_interface *)this)->build_shared_settings(shared_mask, (dword *)&result, (s_engine_settings *)update_address);
 	s_territories_state *state = g_territories_game_state;
 
 	// Send holder slots without their local pool salts.
@@ -1871,7 +1871,7 @@ bool c_territories_game_engine::apply_mode_update(dword mask, long unused, long 
 
 	if (base_mask)
 	{
-		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, update_address) != 0;
+		result = ((c_game_engine_interface *)this)->apply_shared_settings(base_mask, (s_engine_settings *)update_address) != 0;
 	}
 	s_territories_state *state = g_territories_game_state;
 

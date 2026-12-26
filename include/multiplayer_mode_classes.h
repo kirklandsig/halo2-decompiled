@@ -55,10 +55,10 @@ public:
 	virtual bool teams_are_hostile(short team, short other_team);
 	virtual void format_score_column_label(long buffer);
 	virtual void on_player_hit(long attacker_index, long player_index, long nonhostile) {}
-	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award) {}
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award) {}
 
 	/* Return the event to announce, or NONE to use the usual kill announcement. */
-	virtual long get_kill_event(long attacker_index, long victim_index, bool betrayal);
+	virtual long get_kill_event(long attacker_index, long victim_index, bool kill_uncredited);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool meets_objective_conditions(long player_index, long query_address) { return true; }
 	virtual bool v4(long selector) { return false; }
@@ -125,7 +125,7 @@ public:
 	virtual void draw_player_hud(long local_user_index);
 
 	/* The kill award and the bonus for killing a leader can both score. */
-	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award);
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 
 	/* Return true only for selector 1. */
 	virtual bool v4(long selector);
@@ -155,7 +155,7 @@ public:
 	/* Pickup starts the scoring timer. Dropping the ball stops it. */
 	virtual void on_objective_picked_up(long item_index, long unit_index);
 	virtual void on_objective_dropped(long item_index, long unit_index);
-	virtual void on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award);
+	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 
 	/* Carriers use the ball traits. Other players use the shared variant rules. */
@@ -181,7 +181,7 @@ public:
 	/* The host scores control and moves the hill. Clients use the occupant mask from the host. */
 	virtual void update();
 	virtual void update_player(long player_index);
-	virtual void on_player_kill(long killer_index, long victim_index, bool betrayal, long award);
+	virtual void on_player_kill(long killer_index, long victim_index, bool kill_uncredited, long award);
 	virtual void add_spawn_influences(long player_index, long list_pointer);
 	virtual bool player_has_bonus(long player_index, long bonus_type);
 	virtual void initialize_mode_state(long state_size, s_engine_settings *state_pointer);

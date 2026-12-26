@@ -33,8 +33,7 @@ enum
 	k_player_update_vehicle_ban_flag = 1 << k_player_vehicle_ban_field,
 	k_player_update_active_flag = 1 << k_player_active_field,
 	k_player_update_sitting_out_flag = 1 << k_player_sitting_out_field,
-	k_all_player_updates = (1 << k_player_update_field_count) - 1,
-	k_connection_statistics_words = 8
+	k_all_player_updates = (1 << k_player_update_field_count) - 1
 };
 
 #endif

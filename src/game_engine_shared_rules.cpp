@@ -161,6 +161,7 @@
 #include "checkpoint_sequence.h"
 #include "tag_links.h"
 #include "game_variant_validation.h"
+#include "player_score_display.h"
 #include "player_slots.h"
 #include "simulation_types.h"
 #include "simulation_object_state.h"
@@ -182,7 +183,6 @@
 enum
 {
 	k_team_mask_bits = 16,
-	k_shot_log_capacity = 8,
 	k_shot_log_seconds = 60,
 	k_connection_update_seconds = 3,
 	k_player_vehicle_ban_flag = 0x800,
@@ -377,16 +377,6 @@ void game_engine_return_objective(point3f const *point, long object_index)
 	}
 }
 
-// A free shot log entry has identifier NONE.
-struct s_logged_shot
-{
-	short identifier;
-	byte damage_type;
-	byte unknown03;
-	long time;
-};
-CHECK_SIZE(s_logged_shot, 8);
-
 /* A player of g_player_records. In flags, bit 1 means that the player has left, bit 11 that the player may
    not enter a vehicle and bit 14 that a rule holds the respawn back. */
 struct s_engine_player
@@ -421,14 +411,14 @@ struct s_engine_player
 	byte unknown182[0x194 - 0x182];
 	long spawn_protection_ticks;
 	byte unknown198[0x1a7 - 0x198];
-	bool death_delay_ticks;
+	char dead_ticks;
 	char alive_ticks;
 	byte unknown1a9[0x1ac - 0x1a9];
 	short remaining_life_count;
 	byte unknown1ae[6];
 	long death_round_ticks;
 	byte unknown1b8[0x1d8 - 0x1b8];
-	s_logged_shot marks[k_shot_log_capacity];
+	s_player_shot marks[s_player_datum::k_shot_log_capacity];
 	byte unknown218[0x21c - 0x218];
 };
 
@@ -764,7 +754,7 @@ void game_engine_reset_player_life_timers(void)
 	iterator.index = NONE;
 	while (player_iterator_next((long *)&iterator))
 	{
-		iterator.player->death_delay_ticks = false;
+		iterator.player->dead_ticks = 0;
 		iterator.player->alive_ticks = NONE;
 	}
 }
@@ -1840,9 +1830,9 @@ short player_shot_log_add(long player_index, byte damage_type)
 		long oldest_age = 0;
 		long i;
 
-		for (i = 0; i < k_shot_log_capacity; i++)
+		for (i = 0; i < s_player_datum::k_shot_log_capacity; i++)
 		{
-			s_logged_shot *mark = &player->marks[i];
+			s_player_shot *mark = &player->marks[i];
 			long age = g_game_time_globals->game_time - mark->time;
 
 			if (mark->identifier == NONE || age > maximum_age)
@@ -1888,9 +1878,9 @@ void player_shot_log_credit_hit(long player_index, short identifier, long other_
 	{
 		if (game_engine_teams_are_hostile(engine_player_get(other_player_index)->team, player->team))
 		{
-			for (long i = 0; i < k_shot_log_capacity; i++)
+			for (long i = 0; i < s_player_datum::k_shot_log_capacity; i++)
 			{
-				s_logged_shot *mark = &player->marks[i];
+				s_player_shot *mark = &player->marks[i];
 
 				if (mark->identifier == identifier)
 				{
@@ -2099,13 +2089,13 @@ void game_engine_render_world_for_player(void)
 }
 
 // @retail 0x15ea50
-void game_engine_render_hud_for_player(long local_player_index)
+void game_engine_render_hud_for_player(long user_index)
 {
 	c_game_engine_interface *engine = game_engine_get();
 
-	if (engine && local_player_index != NONE)
+	if (engine && user_index != NONE)
 	{
-		engine->draw_player_hud(local_player_index);
+		engine->draw_player_hud(user_index);
 	}
 }
 
@@ -3058,12 +3048,12 @@ void game_engine_on_player_team_changed(long player_index, short new_team)
 		if (g_game_time_globals->game_time > k_silent_team_change_through_tick)
 		{
 			s_engine_player *player = engine_player_get(player_index);
-			long previous_team = *new_team_reference;
+			long effect_team = *new_team_reference;
 			s_event event;
 			game_engine_event_initialize_inline(&event, _match_event_group, _match_event_changed_team);
 			event.cause_player_index = player_index;
 			event.cause_team = player->team;
-			event.effect_team = previous_team;
+			event.effect_team = effect_team;
 			game_engine_event_send_inline(&event);
 		}
 	}
@@ -3536,7 +3526,7 @@ real player_name_get_opacity(long player_index, long target_index)
 		{
 			if (player->name_target_index == target_index)
 			{
-				long opacity = player->name_opacity < k_aim_fade_ticks ? player->name_opacity : k_aim_fade_ticks;
+				long opacity = player->name_opacity < k_full_name_opacity ? player->name_opacity : k_full_name_opacity;
 				result = powf(opacity * k_name_opacity_scale, k_label_fade_exponent);
 			}
 			char seat_ticks = player->seat_ticks;
@@ -3741,7 +3731,7 @@ long game_engine_choose_status_message(long player_index)
 		bool tied;
 	} status;
 	status.override_status = false;
-	long result = game_engine_get()->get_player_status_message(*player_reference, &status.override_status);
+	long result = game_engine_get()->get_player_status_message(*player_reference, (byte *)&status.override_status);
 	if (status.override_status || result == NONE)
 	{
 		bool leading;
@@ -4352,17 +4342,6 @@ long game_engine_apply_weapon_set(long tag_index)
 	return tag_index;
 }
 
-/* The marker at the place where a player died, and the ticks of the respawn that it counts down. */
-struct s_player_death_state
-{
-	byte active;
-	byte unknown01[3];
-	point3f position;
-	short duration_ticks;
-	short remaining_ticks;
-	byte unknown14[4];
-};
-
 static inline long engine_seconds_to_ticks(real seconds)
 {
 	return real_to_long((real)g_game_time_globals->ticks_per_second * seconds);
@@ -4463,7 +4442,7 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 
 	// The penalty sets the earliest respawn. The individual delay adds the variant's interval.
 	// Both waits have a one-second minimum. Wave spacing uses the interval unchanged.
-	s_player_death_state *marker_state = (s_player_death_state *)&game_engine_multiplayer_state()->players[(short)victim_index];
+	s_game_engine_player_info *marker_state = (s_game_engine_player_info *)&game_engine_multiplayer_state()->players[(short)victim_index];
 	long interval = engine_seconds_to_ticks((real)engine_options()->respawn_delay_time);
 	long minimum = engine_seconds_to_ticks(k_minimum_respawn_seconds);
 	long penalty = victim->respawn_penalty_ticks;
@@ -4497,17 +4476,17 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 	{
 		// Anchor the countdown at the head of the fallen unit.
 		s_object_marker marker;
-		marker_state->active = 1;
+		marker_state->has_death_marker = 1;
 		object_find_markers(victim->unit_index, _marker_head, &marker, 1, false);
-		marker_state->position = marker.matrix.position;
+		marker_state->death_position = marker.matrix.position;
 	}
 	else
 	{
-		marker_state->active = 0;
-		marker_state->position = g_game_engine_invalid_death_position;
+		marker_state->has_death_marker = 0;
+		marker_state->death_position = g_game_engine_invalid_death_position;
 	}
-	marker_state->duration_ticks = (short)victim->respawn_ticks;
-	marker_state->remaining_ticks = (short)victim->respawn_ticks;
+	marker_state->death_marker_duration_ticks = (short)victim->respawn_ticks;
+	marker_state->death_marker_remaining_ticks = (short)victim->respawn_ticks;
 	if (game_engine_get())
 	{
 		long player_entity = game_engine_multiplayer_state()->slots[(short)victim_index];
@@ -4695,7 +4674,6 @@ void game_engine_player_death(long attacker_index, long victim_index, bool kill_
 
 enum
 {
-	k_zone_capacity = 8,
 	k_lowest_display_score = -32768
 };
 
@@ -4707,38 +4685,6 @@ enum
 	_score_display_normal = 1,
 	_score_display_flag = 2,
 	_score_display_bomb = 3
-};
-
-/* The score or number of rounds needed to fill the HUD bar is its limit. */
-struct s_player_score_display
-{
-	long type;
-	bool teams;
-	byte unknown05[3];
-	long limit;
-	word name[k_variant_name_capacity];
-	bool timer;
-	byte unknown4d;
-	word timer_text[k_scoreboard_number_capacity];
-	byte unknown5e[2];
-	color3f color;
-	bool leading;
-	byte unknown6d[3];
-	long player_index;
-	long score;
-	word score_text[k_scoreboard_number_capacity];
-	bool rival;
-	byte unknown89[3];
-	long rival_index;
-	color3f rival_color;
-	long rival_score;
-	word rival_text[k_scoreboard_number_capacity];
-	bool charge;
-	byte unknownb1[3];
-	real charge_fraction;
-	long zone_count;
-	dword zone_colors[k_zone_capacity];
-	real zone_progress[k_zone_capacity];
 };
 
 /* The territory that a player stands in and how far the player has taken it, up to 63. */
@@ -5798,21 +5744,21 @@ void game_engine_render_overlay(void)
 		if (local_user != NONE)
 		{
 			player_index = g_local_player_assignments->entries[local_user];
-			byte *ticks = &globals->geometry_wait_ticks[local_user];
+			byte *draws = &globals->geometry_wait_draws[local_user];
 			if (globals->timer_flags & (1 << local_user))
 			{
 				if (g_geometry_cache_missing_structure_count > 0)
 				{
 					long limit = engine_seconds_to_ticks(k_geometry_wait_seconds);
-					++*ticks;
-					if (*ticks > limit)
+					++*draws;
+					if (*draws > limit)
 						globals->timer_flags &= ~(1 << local_user);
 				}
 				else
 					globals->timer_flags &= ~(1 << local_user);
 			}
 			else
-				*ticks = 0;
+				*draws = 0;
 
 			// Draw other players' names before the fade.
 			if (player_index != NONE)

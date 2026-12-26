@@ -15,6 +15,7 @@
 #include "bitstream.h"
 #include "flags_writer.h"
 #include "game_engine_globals_update.h"
+#include "game_engine_markers.h"
 #include "entity_relevance.h"
 #include <string.h>
 #include "game_engine_entity_definitions.h"
@@ -342,25 +343,6 @@ c_territories_globals_entity_definition g_simulation_entity_territories_globals;
 c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
 c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
-// Each game mode starts with the shared settings. Flags and bombs have one slot per team
-// plus the neutral slot. The reset timers count seconds until return or detonation.
-// The arming timers hold the bomb charge in ticks. NONE means no timer or no planter.
-// Weapon flags use the bits of s_slot_flags. The codec reads an unsigned swap timer and nine
-// planter slots without salts. s_marker_update in ctf_assault.cpp groups them in three triples.
-struct s_ctf_globals_update
-{
-	s_game_engine_globals_update globals;
-	word unknown22;
-	long defensive_team;
-	dword flag_swap_timer;
-	short flag_reset_timers[k_objective_slot_count];
-	short flag_arming_timers[k_objective_slot_count];
-	byte flag_weapon_flags[k_objective_slot_count];
-	byte unknown59[3];
-	long bomb_placers[k_objective_slot_count]; // s_marker_update in ctf_assault.cpp groups them in triples.
-	byte unknown80[4];
-};
-
 /* The codec reads the occupant mask as unsigned. The hill rules use a signed short
    in s_hill_state_update. */
 struct s_king_globals_update
@@ -383,9 +365,6 @@ struct s_territories_globals_update
 	byte hud_progress[k_variant_player_limit];
 };
 
-CHECK_OFFSET(s_ctf_globals_update, defensive_team, 0x24);
-CHECK_OFFSET(s_ctf_globals_update, bomb_placers, 0x5c);
-CHECK_SIZE(s_ctf_globals_update, 0x84);
 CHECK_SIZE(s_king_globals_update, 0x28);
 CHECK_SIZE(s_territories_globals_update, 0x64);
 
@@ -528,9 +507,9 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 			{
 				for (slot = 0; slot < k_objective_slot_count; slot++)
 				{
-					stream_write_bit(stream, update->flag_reset_timers[slot] != NONE);
-					if (update->flag_reset_timers[slot] != NONE)
-						stream_write_checked(stream, update->flag_reset_timers[slot], k_reset_timer_bits);
+					stream_write_bit(stream, update->seconds_left[slot] != NONE);
+					if (update->seconds_left[slot] != NONE)
+						stream_write_checked(stream, update->seconds_left[slot], k_reset_timer_bits);
 				}
 			}
 			flags_writer_end(&writer);
@@ -538,9 +517,9 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 			{
 				for (slot = 0; slot < k_objective_slot_count; slot++)
 				{
-					stream_write_bit(stream, update->flag_arming_timers[slot] != NONE);
-					if (update->flag_arming_timers[slot] != NONE)
-						stream_write_checked(stream, update->flag_arming_timers[slot], k_arming_timer_bits);
+					stream_write_bit(stream, update->charge_ticks[slot] != NONE);
+					if (update->charge_ticks[slot] != NONE)
+						stream_write_checked(stream, update->charge_ticks[slot], k_arming_timer_bits);
 				}
 			}
 			flags_writer_end(&writer);
@@ -548,9 +527,9 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 			{
 				for (slot = 0; slot < k_objective_slot_count; slot++)
 				{
-					stream_write_bit(stream, update->flag_weapon_flags[slot] != 0);
-					if (update->flag_weapon_flags[slot])
-						stream_write_checked(stream, update->flag_weapon_flags[slot], k_weapon_flags_bits);
+					stream_write_bit(stream, update->slot_flags[slot] != 0);
+					if (update->slot_flags[slot])
+						stream_write_checked(stream, update->slot_flags[slot], k_weapon_flags_bits);
 				}
 			}
 			flags_writer_end(&writer);
@@ -608,9 +587,9 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 		for (slot = 0; slot < k_objective_slot_count; slot++)
 		{
 			if (stream_read_bit(stream))
-				update->flag_reset_timers[slot] = (short)bitstream_read_number(stream, k_reset_timer_bits);
+				update->seconds_left[slot] = (short)bitstream_read_number(stream, k_reset_timer_bits);
 			else
-				update->flag_reset_timers[slot] = NONE;
+				update->seconds_left[slot] = NONE;
 		}
 		read |= k_ctf_update_timers_mask;
 	}
@@ -619,9 +598,9 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 		for (slot = 0; slot < k_objective_slot_count; slot++)
 		{
 			if (stream_read_bit(stream))
-				update->flag_arming_timers[slot] = (short)bitstream_read_number(stream, k_arming_timer_bits);
+				update->charge_ticks[slot] = (short)bitstream_read_number(stream, k_arming_timer_bits);
 			else
-				update->flag_arming_timers[slot] = NONE;
+				update->charge_ticks[slot] = NONE;
 		}
 		read |= k_ctf_update_charge_mask;
 	}
@@ -630,9 +609,9 @@ bool c_ctf_globals_entity_definition::read_update(long is_creation, dword *flags
 		for (slot = 0; slot < k_objective_slot_count; slot++)
 		{
 			if (stream_read_bit(stream))
-				update->flag_weapon_flags[slot] = (byte)bitstream_read_number(stream, k_weapon_flags_bits);
+				update->slot_flags[slot] = (byte)bitstream_read_number(stream, k_weapon_flags_bits);
 			else
-				update->flag_weapon_flags[slot] = 0;
+				update->slot_flags[slot] = 0;
 		}
 		read |= k_ctf_update_slot_flags_mask;
 	}
@@ -1240,7 +1219,7 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 		active_type = engine->get_simulation_entity_type();
 	if (get_entity_type() == active_type)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (long)state);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_stats *)state);
 		peer_dispatch_done = true;
 	}
 	return peer_dispatch_done;
@@ -1258,7 +1237,7 @@ bool c_game_engine_entity_definition::build_update(s_entity_slot *entity, long f
 		active_type = engine->get_simulation_entity_type();
 	if (get_entity_type() == active_type)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->build_mode_update(flags_address, state_size, (long)state);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->build_mode_update((dword *)flags_address, state_size, (long)state);
 		result = true;
 	}
 	return result;

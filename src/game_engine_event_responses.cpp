@@ -507,7 +507,7 @@ long game_engine_event_expand_token(s_event *event, long token_length, word cons
 	else
 	{
 		long mode_characters = g_game_engine_table[g_multiplayer_match_state->engine_index]->get_event_token_text(
-			token, token_length, event, destination, remaining);
+			(long)token, token_length, (long)event, (long)destination, remaining);
 		if (mode_characters)
 			count = mode_characters;
 		else

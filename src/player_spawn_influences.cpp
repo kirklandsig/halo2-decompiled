@@ -425,27 +425,6 @@ real spawn_point_score(point3f const *point, long player_index, bool determinist
 	return weight;
 }
 
-// The shared engine interface omits the arguments of these two spawn callbacks.
-class c_game_engine_spawn_rules
-{
-public:
-#define SPAWN_FILTER_SLOT(n) virtual void slot##n() = 0;
-	SPAWN_FILTER_SLOT(0) SPAWN_FILTER_SLOT(1) SPAWN_FILTER_SLOT(2)
-	SPAWN_FILTER_SLOT(3) SPAWN_FILTER_SLOT(4) SPAWN_FILTER_SLOT(5)
-	SPAWN_FILTER_SLOT(6) SPAWN_FILTER_SLOT(7) SPAWN_FILTER_SLOT(8)
-	SPAWN_FILTER_SLOT(9) SPAWN_FILTER_SLOT(10) SPAWN_FILTER_SLOT(11)
-	SPAWN_FILTER_SLOT(12) SPAWN_FILTER_SLOT(13) SPAWN_FILTER_SLOT(14)
-	SPAWN_FILTER_SLOT(15) SPAWN_FILTER_SLOT(16) SPAWN_FILTER_SLOT(17)
-	SPAWN_FILTER_SLOT(18) SPAWN_FILTER_SLOT(19) SPAWN_FILTER_SLOT(20)
-	SPAWN_FILTER_SLOT(21) SPAWN_FILTER_SLOT(22) SPAWN_FILTER_SLOT(23)
-	SPAWN_FILTER_SLOT(24) SPAWN_FILTER_SLOT(25) SPAWN_FILTER_SLOT(26)
-	SPAWN_FILTER_SLOT(27) SPAWN_FILTER_SLOT(28) SPAWN_FILTER_SLOT(29)
-	SPAWN_FILTER_SLOT(30) SPAWN_FILTER_SLOT(31)
-	virtual void collect(long player_index, s_spawn_influence_list *list) = 0;
-#undef SPAWN_FILTER_SLOT
-	virtual bool accepts(long player_index, s_spawn_zone const *zone) = 0;
-};
-
 // Adds zones that pass the team and game type filters and the game engine's own test.
 // A level can give the opening spawn a different set of zones from later spawns.
 // @retail 0x23b170
@@ -518,7 +497,7 @@ void spawn_influences_collect_zones(long player_index, s_spawn_influence_list *l
 			}
 
 			// Capture the flag and assault can also require the flag or bomb to be home or away.
-			if (((c_game_engine_spawn_rules *)game_engine_get())->accepts(player_index, zone))
+			if (game_engine_get()->meets_objective_conditions(player_index, (long)zone))
 			{
 				real upper_height, lower_height;
 				spawn_zone_get_height_limits((s_spawn_settings_view *)zone, &upper_height, &lower_height);
@@ -713,7 +692,7 @@ void spawn_influences_collect(long player_index, s_spawn_influence_list *list)
 		spawn_influences_collect_zones(player_index, list);
 		spawn_influences_collect_moving_objects(player_index, list);
 		spawn_influences_collect_players(player_index, list);
-		((c_game_engine_spawn_rules *)game_engine_get())->collect(player_index, list);
+		game_engine_get()->add_spawn_influences(player_index, (long)list);
 	}
 }
 

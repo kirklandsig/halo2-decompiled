@@ -102,19 +102,30 @@ struct s_game_time_globals
 	real speed_final;
 };
 
-/* One s_session_player in the starting roster. game_results_start copies the identity and configuration.
-   See game_option_records.h for the full player settings and campaign loadouts. */
+enum
+{
+	k_loadout_representation_count = 2,
+	k_map_path_length = 0x104  /* includes the terminator */
+};
+
+/* One s_session_player in the starting roster. game_results_start copies the machine address, key and
+   settings as bytes. See game_option_records.h for the full settings and the two campaign loadouts. */
 struct s_game_options_player
 {
 	bool active;
-	/* The departure flag, local player number and controller, in that order. */
-	byte local_player_assignment[sizeof(byte) + sizeof(short) + sizeof(long)];
-	byte address[sizeof(s_machine_address)];  /* Hardware address of the player's machine. */
-	byte identity[k_session_player_id_size];
+	byte has_left_game;
+	short index;  /* Local player number. */
+	long controller;
+	byte machine[sizeof(s_machine_address)];  /* Hardware address of the player's machine. */
+	byte id[k_session_player_id_size];
 	byte unknown1a[2];
 	byte configuration[k_game_options_player_configuration_size];  /* Name, appearance, team and skill. */
-	byte loadouts[0xe4 - 0xac];
+	byte loadouts[k_loadout_representation_count][0x1c];
 };
+CHECK_SIZE(s_game_options_player, 0xe4);
+CHECK_OFFSET(s_game_options_player, id, 0xe);
+CHECK_OFFSET(s_game_options_player, configuration, 0x1c);
+CHECK_OFFSET(s_game_options_player, loadouts, 0xac);
 
 /* The running game keeps a copy of s_game_options from game_type through the roster.
    The rules starting at variant_header are an s_game_variant (game_variant_validation.h). */
@@ -371,11 +382,13 @@ struct s_machine_portal_mask
 struct s_team_designator_map
 {
 	enum { k_team_designator_count = 9 };
-	word team_designators[k_team_designator_count];
+	word team_indices[k_team_designator_count];
 };
 
 /* The match starts the death marker with the player's respawn delay.
-   Each machine counts it down and clears the marker when time runs out. */
+   Each machine counts it down and clears the marker when time runs out. Replication uses unsigned
+   timers and actions. The HUD reads them through the signed fields of s_game_engine_player_info.
+   The next action starts when state_ticks reaches zero. */
 struct s_game_engine_player_state
 {
 	byte has_death_marker;
@@ -384,7 +397,9 @@ struct s_game_engine_player_state
 	word death_marker_duration_ticks;
 	word death_marker_remaining_ticks;
 	byte waypoint_action;
-	byte unknown15[3];  /* Starts with the ticks left on this action and the next action. */
+	byte state_ticks;  /* Ticks left on this action. */
+	char next_state;
+	byte unknown17;
 };
 
 /* Start of the game type's private state in the match. Each engine supplies its own layout. */
@@ -416,7 +431,9 @@ struct s_score_display
 };
 CHECK_SIZE(s_score_display, 0x6c);
 
-/* Player score lookup from the start of the statistics table. The score is four bytes into the stride. */
+/* Player score lookup from the start of the statistics table. It needs the header as its base to match
+   the original's code. Each round_score sits four bytes into a stride. In s_statborg the same four bytes
+   precede the rows. */
 struct s_player_score_view
 {
 	byte unknown00[4];
@@ -443,7 +460,8 @@ CHECK_SIZE(s_player_score_view, 0x1c);
 CHECK_SIZE(s_team_score_view, 0x12);
 CHECK_SIZE(s_statborg_score_view, 0x254);
 
-/* One player's match statistics. The team row shares the first nine counters. */
+/* One player's match statistics. The team row shares the first nine counters. See s_statborg_score_view
+   for lookups from the header. */
 struct s_statborg_player
 {
 	short round_score;
@@ -537,12 +555,26 @@ struct s_game_engine_object_entry
 
 enum
 {
-	k_match_teleporter_limit = 16,
-	k_match_connection_sample_count = 4
+	k_match_teleporter_limit = 16
+};
+
+/* The four values are round-trip delay in milliseconds, packet rate in tenths of a packet per second,
+   received rate in tenths of a kibibit per second (1024 bits per second), and packet loss in percent. */
+struct s_player_connection_statistics
+{
+	byte unknown00[8];  /* The player update codec reads a presence flag and three optional samples here. */
+	word values[4];
+};
+CHECK_SIZE(s_player_connection_statistics, 0x10);
+
+enum
+{
+	k_connection_statistics_words = sizeof(s_player_connection_statistics) / sizeof(word),
+	k_connection_statistics_longs = sizeof(s_player_connection_statistics) / sizeof(long)
 };
 
 /* The network view of the match. The rules use s_game_engine_globals (game_engine_shared_rules.h)
-   to read the round clock as signed and reach the full statistics, equipment and objective tables. */
+   to read the round clock and the teams of the bases as signed and reach the full statistics, equipment and objective tables. */
 struct s_multiplayer_match_state
 {
 	byte flags_and_present_teams[sizeof(dword) + sizeof(word)];
@@ -569,12 +601,16 @@ struct s_multiplayer_match_state
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
 
 	s_stats stats;
-	byte unknown120[0x304 - 0x120];
+	byte game_type_state_tail[0x304 - 0x120];  /* Continues the game type state at stats. */
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* Game tick of the last connection update. */
-	long connection_statistics[k_match_connection_sample_count];  /* First player's samples. */
-	byte remaining_connections_and_equipment[0xafc - 0x6ec];
+	union
+	{
+		long connection_statistics[k_variant_player_limit * k_connection_statistics_longs];
+		s_player_connection_statistics connections[k_variant_player_limit];
+	};
+	byte unknown7dc[0xafc - 0x7dc];
 
 	s_teleporter teleporters[k_match_teleporter_limit];
 	long teleporter_count;
@@ -607,6 +643,7 @@ CHECK_OFFSET(s_multiplayer_match_state, item_lifetime_mode, 0xc0c);
 CHECK_OFFSET(s_multiplayer_match_state, match_size_flags, 0xc10);
 CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x304);
 CHECK_OFFSET(s_multiplayer_match_state, players, 0x558);
+CHECK_OFFSET(s_multiplayer_match_state, connection_statistics, 0x6dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
@@ -660,22 +697,42 @@ struct s_game_results_player_record
 	byte unknown64[0x2c];
 	char team_index;  /* NONE for an unassigned player. */
 	byte unknown91[0xb];
-	short matchmaking_level;
-	byte unknown9e[6];
+	short adjusted_skill_level;
+	short hopper_skill_level;
+	long rating_points;
 };
+CHECK_SIZE(s_game_results_player_record, 0xa4);
+CHECK_OFFSET(s_game_results_player_record, adjusted_skill_level, 0x9c);
+CHECK_OFFSET(s_game_results_player_record, hopper_skill_level, 0x9e);
 
-/* The roster as game_results_get_player_view reads it, starting at s_game_results_player_record::active. */
+/* The roster as game_results_get_player_view reads it, starting at s_game_results_player_record::active.
+   The snapshot copies the whole view. s_game_results_player reads the settings within it, and
+   s_result_player_identity uses a signed address index for players without a machine. */
 struct s_game_results_player_view
 {
 	byte active;
 	byte address_index;  /* Machine slot, or 0xff for no machine. */
-	byte participant_identity[k_session_player_id_size + 2];  /* Player key followed by two spare bytes. */
-	byte data[0x8c - 0x10];  /* Player settings before the team index. */
+	byte identity[k_session_player_id_size];
+	byte unknown0e[2];
+	byte configuration[0x8c - 0x10];  /* Name through clan ID, followed by the rest of the settings. */
 	char team_index;
 	byte unknown8d[0x13];
 	char standing;  /* Zero for first place, NONE before the player has a standing. */
-	byte unknownA1;
+	byte unknowna1;
 	short score;  /* Low 16 bits of the score. */
+};
+CHECK_SIZE(s_game_results_player_view, 0xa4);
+CHECK_OFFSET(s_game_results_player_view, score, 0xa2);
+
+enum
+{
+	k_results_row_width = 4,
+	k_results_slot_count = k_results_row_width * k_results_row_width,
+	k_results_player_stride = 0x1b5,
+	k_results_statistic_count = 45,
+	k_results_damage_categories = 45,
+	k_results_category_statistics = 7,
+	k_results_pair_statistics = 2
 };
 
 /* One recorded statistic. In an update, flag tells the receiver to replace the previous value. */
@@ -692,12 +749,9 @@ struct s_game_results_counters
 {
 	enum
 	{
-		k_results_player_stride = 0x1b5,
-		k_results_statistic_count = 45,
-		k_results_pair_statistics = 2,
-		k_results_counter_count = k_variant_player_limit *
+		k_results_counter_count = k_results_slot_count *
 			(k_results_player_stride + k_results_statistic_count +
-			k_variant_player_limit * k_results_pair_statistics)
+			k_results_slot_count * k_results_pair_statistics)
 	};
 
 	union
@@ -705,10 +759,10 @@ struct s_game_results_counters
 		s_game_results_counter all[k_results_counter_count];
 		struct
 		{
-			s_game_results_counter groups[k_variant_player_limit][k_results_player_stride];
-			s_game_results_counter pairs[k_variant_player_limit][k_variant_player_limit]
+			s_game_results_counter groups[k_results_slot_count][k_results_player_stride];
+			s_game_results_counter pairs[k_results_slot_count][k_results_slot_count]
 				[k_results_pair_statistics];
-			s_game_results_counter counters[k_variant_player_limit][k_results_statistic_count];
+			s_game_results_counter counters[k_results_slot_count][k_results_statistic_count];
 		};
 	};
 };
@@ -719,7 +773,7 @@ struct s_game_results_player_records
 {
 	enum { k_result_match_header_bytes = 0x30 };
 	byte match_header[k_result_match_header_bytes];
-	s_game_results_player_record entries[k_variant_player_limit];
+	s_game_results_player_record entries[k_results_slot_count];
 	byte last_player_result[sizeof(dword)];
 };
 CHECK_SIZE(s_game_results_player_records, 0xa74);
