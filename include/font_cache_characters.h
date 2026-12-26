@@ -8,7 +8,8 @@
 #include "data_array.h"
 #include "font_render_cache.h"
 
-enum { k_font_character_index_mask = 0xffff };
+/* The slot number in a character's datum index (data_array.h). */
+enum { k_font_character_index_mask = k_record_pool_index_mask };
 
 /* The ready state covers the header only. A separate read loads the pixels. */
 enum
@@ -95,7 +96,8 @@ static inline long font_cache_character_render_index_get(long character_index)
 	return render_index;
 }
 
-/* Unlinks the ring entry and its character in both directions. Ignores NONE. */
+/* Unlinks a slot of the font bitmap (render_index) and its character in both directions.
+   Ignores NONE. */
 static inline void font_render_entry_clear(long render_index)
 {
 	if (render_index != NONE)

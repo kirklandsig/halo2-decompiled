@@ -116,7 +116,8 @@ class c_online_task_screen;
 
 extern s_online_player_data_globals g_online_player_data;
 
-/* Closes the screen's task and keeps the result it ended with for the error dialog. */
+/* Closes the screen's task. Before that it calls online_task_continue once more, even if the task has
+   ended, and keeps that result for the error dialog, or E_FAIL if the task no longer exists. */
 void __fastcall online_task_screen_dispose_task(c_online_task_screen *screen);
 
 /* Closes the task and takes the callback off, which makes the screen close at its next update. */
@@ -136,20 +137,22 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen);
 /* Returns true when the friends task has results, even if it is still running. */
 bool __fastcall friends_list_is_ready();
 
-/* The list counts as ready whenever there is no cached clan record. */
+/* Tells whether the clan members list has been filled, if only with invitation senders so far.
+   It counts as ready whenever there is no cached clan record. */
 bool __fastcall clan_members_list_is_ready();
 
 /* Copies the cached clan record if valid. Otherwise it clears the output and returns false. */
 bool __fastcall local_clan_get(s_local_clan_info *clan);
 
-/* Both membership tests reject a zero user ID and a missing list. */
+/* Tells whether a user is on the friends list. Both membership tests give false for a zero user ID
+   or a missing list. */
 bool __fastcall friends_list_contains(XUID const *xuid);
 
-/* This lookup includes clan invitation senders as well as members. */
+/* Tells whether a user is on the clan members list, which holds the senders of clan invitations too. */
 bool __fastcall clan_members_list_contains(XUID const *xuid);
 
-/* Requires a controller with leader rank and a clan list. Returns false if the list contains
-   another leader for clan_xuid. The local user is omitted from that list. */
+/* Tells whether the controller's user is the only leader of the clan clan_xuid. Requires leader rank and
+   a clan list. The list leaves out the user, so any leader of that clan on it is another one. */
 bool __fastcall clan_user_is_only_leader(long controller_index, XUID const *clan_xuid);
 
 /* Writes the localized title, an empty string for a zero ID or "?" on failure.

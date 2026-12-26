@@ -982,7 +982,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 								{
 									bool contained = false;
 									long frustum = ((signed char *)g_visibility_camera_query.indices)[cluster];
-									draw = frustum_set_test_sphere((s_frustum_set_view const *)g_visibility_camera_query.context,
+									draw = frustum_set_test_sphere(g_visibility_camera_query.context,
 										frustum,
 										&request.location->bounds_center, request.location->bounds_radius, &contained);
 								}

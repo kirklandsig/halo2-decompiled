@@ -11,7 +11,7 @@
 // lies strictly inside the sides and far plane of a passing frustum. It may cross the near plane.
 // @retail 0x165010
 bool frustum_set_test_sphere(
-	s_frustum_set_view const *set, long cluster_position, point3f const *center, real radius, bool *contained)
+	s_visible_cluster_collection const *set, long cluster_position, point3f const *center, real radius, bool *contained)
 {
 	bool result = false;
 	// Byte addressing keeps the original indexing of both arrays. The sphere test reads only the bounds and planes of
@@ -21,7 +21,7 @@ bool frustum_set_test_sphere(
 	long camera_index;
 
 	*contained = false;
-	for (camera_index = 0; camera_index < ((s_visible_cluster_collection const *)set)->camera_count; camera_index++)
+	for (camera_index = 0; camera_index < set->camera_count; camera_index++)
 	{
 		long volume_offset;
 

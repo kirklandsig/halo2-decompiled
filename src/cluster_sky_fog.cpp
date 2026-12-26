@@ -142,8 +142,8 @@ __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, 
 	weight = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
 	fog_color_add_scaled(&out->color, color, weight, &out->color);
 	out->intensity += intensity * weight;
-	out->distance += distance * weight;
-	out->end_distance_or_depth += end_distance * weight;
+	out->start_distance += distance * weight;
+	out->end_distance += end_distance * weight;
 	out->weight += weight;
 	out->remaining *= 1.0f - weight;
 }

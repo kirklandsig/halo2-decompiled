@@ -156,7 +156,7 @@ void __stdcall visible_entry_mark_parts_in_frustums(short entry_index, short clu
 				center.x = transform->up.i * z + transform->left.i * y + transform->forward.i * x + transform->position.x;
 				center.y = transform->up.j * z + transform->left.j * y + transform->forward.j * x + transform->position.y;
 				center.z = transform->up.k * z + transform->left.k * y + transform->forward.k * x + transform->position.z;
-				if (frustum_set_test_sphere((s_frustum_set_view *)visible, cluster_position, &center, bound->radius, &contained))
+				if (frustum_set_test_sphere(visible, cluster_position, &center, bound->radius, &contained))
 				{
 					entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
 					visible_bits[subpart >> k_subpart_word_shift] |= 1 << (subpart & k_subpart_bit_mask);

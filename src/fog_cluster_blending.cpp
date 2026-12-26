@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Blends the fogs of the clusters around a viewer into one, so that the fog changes smoothly from cluster to
-   cluster. A cluster has the fog of its fog entry in the scenario, or else that of its sky. */
+/* Blends the fogs of the clusters (regions of the level) around a viewer into one, so that the fog changes
+   smoothly from cluster to cluster. A cluster has the fog of its fog entry in the scenario, or else that of
+   its sky. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -18,6 +19,7 @@
 #include "scenario_skies.h"
 #include "structure_geometry.h"
 
+/* Weighted sums of the gamma and bloom settings that fogs and skies give the screen. */
 struct s_screen_gamma_accumulator
 {
 	real weighted_gamma_weight;
@@ -28,13 +30,12 @@ struct s_screen_gamma_accumulator
 	real remaining_weight;
 };
 
-// Only clusters with active ramps need a copy of their fog entry.
-enum { k_ramped_fog_entry_limit = 24 };
 #define k_fog_blend_distance_limit 10.0f
 
 // The distance over which a fog fades if it sets none of its own, in world units.
 real g_fog_default_blend_distance = g_math_real_one;
 
+// Limits a weight to 0 to 1. Where the same limit is written out below, the original compiler makes other code of it.
 static __forceinline real fog_weight_pin(real weight)
 {
 	if (weight < 0.0f)
@@ -44,14 +45,16 @@ static __forceinline real fog_weight_pin(real weight)
 	return weight;
 }
 
+// Adds one layer of a scenario fog to the layer's sum, with the weight limited to 0 to 1. For the plane blend,
+// the start is plane_blend_offset and the end is plane_blend_weight.
 static __forceinline void fog_accumulator_add_values(s_fog_accumulator *sum, real const *layer_color,
-	real layer_intensity, real layer_distance, real end_distance_or_depth, real blend_weight)
+	real layer_intensity, real start_distance, real end_distance, real blend_weight)
 {
 	blend_weight = blend_weight < 0.0f ? 0.0f : (blend_weight > 1.0f ? 1.0f : blend_weight);
 	vector3f_add_scaled((vector3f const *)&sum->color, (vector3f const *)layer_color, blend_weight, (vector3f *)&sum->color);
 	sum->intensity += layer_intensity * blend_weight;
-	sum->distance += layer_distance * blend_weight;
-	sum->end_distance_or_depth += end_distance_or_depth * blend_weight;
+	sum->start_distance += start_distance * blend_weight;
+	sum->end_distance += end_distance * blend_weight;
 	sum->weight += blend_weight;
 	sum->remaining *= 1.0f - blend_weight;
 }
@@ -68,14 +71,14 @@ static __forceinline void fog_accumulator_add_average(s_fog_accumulator *sum, s_
 		sum->color.green += source->color.green * scale;
 		sum->color.blue += source->color.blue * scale;
 		sum->intensity += source->intensity * scale;
-		sum->distance += source->distance * scale;
-		sum->end_distance_or_depth += source->end_distance_or_depth * scale;
+		sum->start_distance += source->start_distance * scale;
+		sum->end_distance += source->end_distance * scale;
 	}
 	sum->weight += blend_weight;
 	sum->remaining *= 1.0f - blend_weight;
 }
 
-// A gamma of 0 counts as 1.
+// Adds a fog's gamma and bloom settings to the weighted sums. A gamma of 0 counts as 1.
 static __forceinline void screen_gamma_accumulator_add(s_screen_gamma_accumulator *sum, real gamma_weight,
 	real brightness_threshold, real bloom_strength, real gamma, real blend_weight)
 {
@@ -105,10 +108,11 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	vector3f const *view_direction, s_fog_state *result)
 {
 	s_fog_cluster_distance clusters[k_fog_cluster_limit];
+	// Only clusters whose fog a ramp is changing into another one get a copy of their fog entry here.
 	s_fog_entry ramped_entries[k_ramped_fog_entry_limit];
-	// Evaluate scenario ramps before weighting the clusters by distance.
 	long chosen_sheets_tag = NONE;
 	real chosen_sheets_weight = 0.0f;
+	// Evaluate scenario ramps before weighting the clusters by distance.
 	long cluster_count = scenario_fog_clusters_find(view_cluster_index, view_position, clusters);
 	fog_clusters_apply_ramps(cluster_count, clusters, ramped_entries);
 	s_fog_accumulator first_sum;
@@ -129,7 +133,8 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 	third_sum.remaining = 1.0f;
 	sheets_sum.remainder = 1.0f;
 	gamma_sum.remaining_weight = 1.0f;
-	// Each layer has its own total weight. Sheet settings blend across tags, but only one tag is drawn.
+	// Each layer has its own total weight. The settings of the sheets (fog textures that drift over the view) blend
+	// across tags, but only one tag is drawn.
 	// The viewer's cluster takes precedence; otherwise a later cluster needs a greater weight to replace the tag.
 	for (long cluster_index = 0; cluster_index < cluster_count; cluster_index++)
 	{
@@ -204,7 +209,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 		else if (sky_tag_index != NONE)
 		{
 			// The sky supplies directional layers and dilutes the plane blend.
-			s_sky_tag *sky = (s_sky_tag *)g_tag_instances[sky_tag_index & 0xffff].bytes;
+			s_sky_tag *sky = (s_sky_tag *)g_tag_instances[sky_tag_index & k_tag_index_mask].bytes;
 			real sky_blend_distance = sky->fog_blend_distance > 0.0f ? (sky->fog_blend_distance < k_fog_blend_distance_limit ?
 				sky->fog_blend_distance : k_fog_blend_distance_limit) : g_fog_default_blend_distance;
 			real raw_weight = 1.0f - cluster->distance / sky_blend_distance;
@@ -275,8 +280,8 @@ no_fog:
 		result->first_layer_color.green = first_sum.color.green * inverse_weight;
 		result->first_layer_color.blue = first_sum.color.blue * inverse_weight;
 		result->first_layer_amount = first_sum.intensity * inverse_weight;
-		result->first_layer_start = first_sum.distance * inverse_weight;
-		result->first_layer_end = first_sum.end_distance_or_depth * inverse_weight;
+		result->first_layer_start = first_sum.start_distance * inverse_weight;
+		result->first_layer_end = first_sum.end_distance * inverse_weight;
 	}
 	if (second_sum.weight > 0.0f && second_sum.intensity > 0.0f)
 	{
@@ -285,8 +290,8 @@ no_fog:
 		result->second_layer_color.green = second_sum.color.green * inverse_weight;
 		result->second_layer_color.blue = second_sum.color.blue * inverse_weight;
 		result->second_layer_amount = second_sum.intensity * inverse_weight;
-		result->second_layer_start = second_sum.distance * inverse_weight;
-		result->second_layer_end = second_sum.end_distance_or_depth * inverse_weight;
+		result->second_layer_start = second_sum.start_distance * inverse_weight;
+		result->second_layer_end = second_sum.end_distance * inverse_weight;
 	}
 	if (plane_sum.weight > 0.0f && plane_sum.intensity > 0.0f)
 	{
@@ -295,8 +300,8 @@ no_fog:
 		result->plane_blend_color.green = plane_sum.color.green * inverse_weight;
 		result->plane_blend_color.blue = plane_sum.color.blue * inverse_weight;
 		result->plane_blend_amount = plane_sum.intensity * inverse_weight;
-		result->plane_blend_offset = plane_sum.distance * inverse_weight;
-		result->plane_blend_weight = plane_sum.end_distance_or_depth * inverse_weight;
+		result->plane_blend_offset = plane_sum.start_distance * inverse_weight;
+		result->plane_blend_weight = plane_sum.end_distance * inverse_weight;
 	}
 	if (third_sum.weight > 0.0f && third_sum.intensity > 0.0f)
 	{

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Loads the game's fonts and decodes character pixels for the font cache. Start at fonts_initialize in
    font_table_startup.cpp. A change in the font table's timestamp or the selected table's language calls for
-   a fresh copy from disc to the utility drive. Background reads load the font headers and their kerning pairs. */
+   a fresh copy from disc to the utility drive (z:, room on the hard disk for copies). Background reads load the
+   font headers and their kerning pairs (how far to move the second of two characters). */
 
 #include "font_loading_storage.h"
 #include "base_definitions.h"
@@ -259,6 +260,7 @@ long font_table_parse(char const *text, s_file_location const *directory, s_file
 	return count;
 }
 
+/* Gives the processor to other threads until a file task is done. */
 static inline void font_copy_wait(bool volatile *done)
 {
 	if (!*done)
@@ -266,7 +268,8 @@ static inline void font_copy_wait(bool volatile *done)
 			SwitchToThread();
 }
 
-// The first lookup checks which table the disc contains.
+// Returns the language of the font table in use: English if the disc has no table for the current language.
+// The first call checks the disc.
 static __forceinline long font_table_get_language(void)
 {
 	if (g_font_active_locale == NONE)
