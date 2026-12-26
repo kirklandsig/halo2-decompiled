@@ -215,7 +215,10 @@ FIRST_PACKS = [
         "version 8, this game's build, goes with the shared files here." + NO_MATCH)], "bad map"),
     ("d/content/wrong sum", FILES["alone"], 0, [
         "pack {n}, byte 0: 185340 bytes are no record: type 2, kind 1, sum wrong."], "bad list")]
-SAME_PACK = [("t/content/again", FILES["alone"], 1, [record_line(70001, FACTS + " Left out: pack 9 has the same map.")], None)]
+SAME_PACK = [
+    ("t/content/again", FILES["alone"], 1, [record_line(70001, FACTS + " Left out: pack 9 has the same map.")], None),
+    ("t/content/again, whole", FILES["alone"], 1, [
+        record_line(70011, FACTS + " It takes the place of pack 4, which has the same map without its file." + LISTED)], None)]
 LATER_PACKS = [
     ("d/content/z1 five maps", later(5 * RECORD), 5, [letters_line(letter, i * RECORD) for i, letter in enumerate("abcde")], None),
     ("d/content/z2 one bad record", later(3 * RECORD), 3, [
@@ -270,11 +273,11 @@ def all_pack_lines(first, packs):
 # too, and with more than the menu has places for: 38, and one of the 62 maps takes the place of one on the test's disc
 PACK_LINES = [
     NO_PACKS_LINES,
-    all_pack_lines("13 found with 8 maps, 2 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
+    all_pack_lines("14 found with 8 maps, 3 of them good." + HIDES_ONE + " Something is wrong with 4 of the packs, and the menu "
                    "says so.", FIRST_PACKS + SAME_PACK),
-    all_pack_lines("23 found with 22 maps, 16 of them good." + HIDES_ONE + " Something is wrong with 9 of the packs, and the menu "
+    all_pack_lines("24 found with 22 maps, 17 of them good." + HIDES_ONE + " Something is wrong with 9 of the packs, and the menu "
                    "says so.", FIRST_PACKS + LATER_PACKS + SAME_PACK)]
-MANY_FIRST = re.compile(r"63 found with 62 maps, 56 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
+MANY_FIRST = re.compile(r"64 found with 62 maps, 57 of them good\." + re.escape(HIDES_ONE) + r" The menu has 38 places for "
                         r"them, and none for 23\. Something is wrong with 9 of the packs, and the menu says so\. (\d+) lines "
                         r"on them are left out here\.")
 

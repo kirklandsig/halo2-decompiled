@@ -74,7 +74,7 @@ The search downloads nothing and leaves the packs untouched.
 - **A package's name for the game** is made of its map's number, as in `t:\content\0001117d`, whatever the folder is
   called. The game ends a map's path at the first dot, and in a system link match the host sends that path to the
   others, so the same map must have the same path on every machine. If two packs supply
-  the same map number, the runtime keeps the first.
+  the same map number, the runtime keeps the first that has the map's file.
 - **A faulty pack** gives the game one extra, empty package. The main menu reports the
   fault and goes on reading the other packages.
 - **The game's list** has 50 places. The disc's maps take 12, leaving 38 for new map

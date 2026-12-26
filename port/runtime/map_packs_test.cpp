@@ -206,6 +206,8 @@ static void make_packs()
 	make_patch("d:\\content\\wrong sum", patch);
 
 	make_pack("t:\\content\\again", FIRST_MAP, usual_map());
+	/* the map of the folder "no map", with its file */
+	make_pack("t:\\content\\again, whole", 70011, usual_map());
 }
 
 static bool plain_name(const char *directory)
@@ -260,6 +262,7 @@ static void test_packs()
 	TEST_CHECK("CreateFileA", "a pack's patch.lvl opens by its name for the game", opens("t:\\content\\00011171\\patch.lvl"));
 	TEST_CHECK("CreateFileA", "so does its map", opens("t:\\content\\00011171\\made_up.map"));
 	TEST_CHECK("CreateFileA", "and a map whose name has capitals on the disk", opens("t:\\content\\00011172\\bundle_map.map"));
+	TEST_CHECK("CreateFileA", "of two packs with one map the one that has its file counts", opens("t:\\content\\0001117b\\made_up.map"));
 	TEST_CHECK("CreateFileA", "a map of no pack here is missing", !opens("t:\\content\\0000beef\\made_up.map"));
 }
 

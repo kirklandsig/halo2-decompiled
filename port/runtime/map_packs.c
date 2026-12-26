@@ -123,6 +123,8 @@ struct port_package
 	char patch[PORT_PATH_SIZE];  /* the file there with its record; empty for a package that the game is to refuse */
 	long start;                  /* where the record begins in that file */
 	int pack;                    /* the number of its pack in the log */
+	int has_map;                 /* the map's file is there */
+	int hidden, placed, no_place; /* what it was counted as in port_packs */
 };
 
 /* whole lines for the log, and how many more there was no room for */
@@ -393,7 +395,7 @@ static struct port_package *port_package_add(struct port_packs *found, const cha
 	return package;
 }
 
-static const struct port_package *port_package_named(const struct port_packs *found, const char *name, size_t length)
+static struct port_package *port_package_named(const struct port_packs *found, const char *name, size_t length)
 {
 	int i;
 	for (i = 0; i < found->count; i++)
@@ -584,14 +586,26 @@ static void port_map_file_name(const unsigned char *record, char *name, size_t s
 	snprintf(name, size, "%.*s.map", (int)strcspn(last, "."), last);
 }
 
-/* the record at AT: a package for the game, unless another has its map or its file is not there. (A pack of a single
-   map without its file goes to the game all the same, as on the console) */
+/* a package without its map's file gives way to another pack's with the same map: it is out of the counts, and its place
+   in the list is the other's */
+static void port_package_give_way(struct port_packs *found, struct port_package *package, const char *folder)
+{
+	found->maps--;
+	found->hidden -= package->hidden;
+	found->placed -= package->placed;
+	found->no_place -= package->no_place;
+	snprintf(package->folder, sizeof(package->folder), "%s", folder);
+	package->pack = found->packs;
+}
+
+/* the record at AT: a package for the game, unless its file is not there or another pack has the same map. Of two such
+   packs the first one with the map's file counts. (A pack of a single map without its file goes to the game all the
+   same, as on the console) */
 static void port_pack_record(struct port_packs *found, struct port_pack *pack, long at)
 {
 	const unsigned char *record = pack->bytes + at;
 	const unsigned long map = port_word_at(record + PATCH_MAP_ID);
-	const struct port_package *same;
-	struct port_package *package;
+	struct port_package *same, *package;
 	struct port_line line = {"", 0};
 	char name[16], file_name[PATCH_MAP_PATH_BYTES + 8], path[PORT_PATH_SIZE];
 	enum port_pack_fault fault = PACK_LACKS_MAP;
@@ -608,26 +622,34 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	port_blame(&pack->fault, fault);
 	snprintf(name, sizeof(name), "%08lx", map);
 	same = port_package_named(found, name, strlen(name));
-	if (same)
+	if (same && (same->has_map || !there))
 		LINE_ADD(&line, " Left out: pack %d has the same map.", same->pack);
 	else if (!there && pack->several)
 	{
 		LINE_ADD(&line, " Left out.");
 		pack->refused = 1;
 	}
-	else if ((package = port_package_add(found, name, pack->folder)) != NULL)
+	else if ((package = same ? same : port_package_add(found, name, pack->folder)) != NULL)
 	{
 		const int hidden = (record[PATCH_FLAGS] & PATCH_HIDDEN) != 0;
 		/* one with the number of a map of the disc takes that one's place, and no free one */
 		const int needs_place = !found->asked || !port_map_on_disc((LONG)map);
-		const int no_place = needs_place && found->placed == PACK_PLACES;
+		if (same)
+		{
+			LINE_ADD(&line, " It takes the place of pack %d, which has the same map without its file.", same->pack);
+			port_package_give_way(found, same, pack->folder);
+		}
 		snprintf(package->patch, sizeof(package->patch), "%s", pack->patch);
 		package->start = at;
+		package->has_map = there;
+		package->no_place = needs_place && found->placed == PACK_PLACES;
+		package->placed = needs_place && !package->no_place;
+		package->hidden = hidden && !package->no_place;
 		found->maps++;
 		found->good += fault == PACK_IS_GOOD;
-		found->placed += needs_place && !no_place;
-		found->no_place += no_place;
-		if (no_place)
+		found->placed += package->placed;
+		found->no_place += package->no_place;
+		if (package->no_place)
 		{
 			LINE_ADD(&line, " The menu has no place left for it.");
 			port_blame(&pack->fault, PACK_HAS_NO_PLACE);
