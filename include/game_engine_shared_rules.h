@@ -38,7 +38,6 @@ enum e_match_round_state
 
 enum
 {
-	k_netgame_placement_count = 100,
 	k_objective_item_limit = 8,
 	k_scoreboard_number_capacity = 8,
 	k_engine_text_capacity = 256,
@@ -118,7 +117,7 @@ struct s_game_engine_globals
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* tick of the last connection update */
 	/* The scoreboard reads the second half of each player's connection samples. */
-	long connection_statistics[k_variant_player_limit][k_connection_statistics_longs];
+	s_player_connection_statistics connection_statistics[k_variant_player_limit];
 	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 	s_teleporter teleporters[NUMBEROF(g_multiplayer_match_state->teleporters)];
 	long teleporter_count;

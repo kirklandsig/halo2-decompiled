@@ -205,8 +205,8 @@ void __stdcall object_render_states_after_load(dword flags)
 // @retail 0x43970
 void __stdcall decal_vertex_cache_after_load(dword flags)
 {
-	g_decal_vertex_cache->on_block_evict = decal_vertex_cache_on_block_delete;
-	g_decal_vertex_cache->busy_proc = decal_vertex_cache_block_is_busy;
+	g_decal_vertex_cache->delete_proc = decal_vertex_cache_on_block_delete;
+	g_decal_vertex_cache->busy_proc = (physical_block_busy_proc)decal_vertex_cache_block_is_busy;
 }
 
 // Notes that a load has begun. Until it ends, players that change are not reported to the simulation world.

@@ -1392,7 +1392,7 @@ struct s_multiplayer_equipment
 
 static inline s_multiplayer_globals_data *multiplayer_globals_data()
 {
-	return ((s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;
+	return ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->data;
 }
 
 /* Draws an option from 1 to range. */
@@ -5821,7 +5821,7 @@ void __stdcall game_engine_update_map_items(s_netgame_entry_state *entries)
 {
 	if (g_current_game->simulation_mode == _simulation_distributed_client)
 		return;
-	s_multiplayer_globals_tag *globals_tag = (s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
+	s_multiplayer_globals *globals_tag = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes;
 	s_map_item_constants *constants = globals_tag->data->constants;
 	s_loaded_scenario *scenario = g_scenario;
 	long ticks_per_second = g_game_time_globals->ticks_per_second;

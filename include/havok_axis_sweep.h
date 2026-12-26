@@ -40,8 +40,6 @@ struct s_havok_sweep_box
 /* The sweep owns a packed list of boxes. Removing a box can change another box's index. */
 struct s_havok_sweep_box_array
 {
-	enum { _havok_memory_tag_array = 0x12 };
-
 	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_sweep_box)
 	s_havok_sweep_box_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_sweep_box_array()
@@ -49,15 +47,26 @@ struct s_havok_sweep_box_array
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_sweep_box),
-				_havok_memory_tag_array);
+				k_havok_array_block_tag);
 	}
 };
 
-/* Each endpoint identifies its box. The low bit of the quantized value marks the upper end. */
+/* The low bit of the quantized coordinate marks the upper end. Batch sorting uses the same
+   two words as s_havok_sweep_sort_entry with a slot in place of the coordinate. */
 struct s_havok_sweep_endpoint
 {
 	unsigned short value;
 	unsigned short id;
+};
+
+/* Removal moves the two words of each s_havok_sweep_endpoint together as one long. */
+class c_havok_endpoint_array_view
+{
+public:
+	long *data;
+	int size;
+
+	void remove_two(int first, int second);
 };
 
 /* One sorted list of lower and upper endpoints, including a sentinel at each end. */
@@ -77,7 +86,7 @@ struct s_havok_sweep_axis
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_sweep_endpoint),
-				s_havok_sweep_box_array::_havok_memory_tag_array);
+				k_havok_array_block_tag);
 	}
 
 	/* Returns the lower and upper slots. At a tie, insert a lower end last and an upper end first. */
@@ -85,12 +94,13 @@ struct s_havok_sweep_axis
 		unsigned short *first_slot, unsigned short *second_slot);
 };
 
-/* The search reads the coordinate of an endpoint as its sort key. */
+/* The key is the endpoint coordinate in a bounds search or the lower x slot in a batch sort. */
 struct s_havok_sweep_sort_entry
 {
 	unsigned short key;
-	unsigned short value;
+	unsigned short id;
 };
+CHECK_SIZE(s_havok_sweep_sort_entry, sizeof(s_havok_sweep_endpoint));
 
 /* Finds the first key at least as large as the target. The final scan can pass end and reach the sentinel. */
 class c_havok_sweep_endpoint_search
@@ -102,10 +112,12 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_indices, unsigned short);
 
-/* A grid cell keeps its own box index and the indices of boxes spanning its boundary. */
+/* Queries read the boundary box and the unsigned indices of boxes spanning it.
+   s_havok_sweep_grid_entry constructs and releases the same list. */
 struct s_havok_sweep_grid_cell
 {
 	unsigned short box;
+	unsigned short coordinate;
 	s_havok_indices boxes;
 };
 
@@ -151,7 +163,7 @@ struct s_havok_sweep_grid_indices
 			short *block = data;
 			c_havok_memory_allocator *allocator = g_havok_block_allocator;
 			allocator->release_block(block, count * sizeof(short),
-				s_havok_sweep_box_array::_havok_memory_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -159,12 +171,15 @@ struct s_havok_sweep_grid_indices
 inline s_havok_sweep_grid_indices::s_havok_sweep_grid_indices() : data(0), size(0),
 	capacity(k_havok_array_unowned_flag) {}
 
-/* The low 16 bits of boundary_endpoint hold the endpoint ID and the high 16 bits hold its value. */
+/* Construction packs the box index and coordinate of s_havok_sweep_grid_cell into one long.
+   This view owns the list and releases it through the signed index array. */
 struct s_havok_sweep_grid_entry
 {
 	long boundary_endpoint;
-	s_havok_sweep_grid_indices values;
+	s_havok_sweep_grid_indices boxes;
 };
+CHECK_SIZE(s_havok_sweep_grid_entry, sizeof(s_havok_sweep_grid_cell));
+CHECK_OFFSET(s_havok_sweep_grid_entry, boxes, offsetof(s_havok_sweep_grid_cell, boxes));
 
 struct s_havok_sweep_owner_array;
 struct s_havok_clamped_owner_array;
@@ -187,11 +202,7 @@ public:
 	__m128 scale;
 	s_havok_sweep_box_array elements;
 	s_havok_sweep_axis axes[k_havok_sweep_axis_count];
-	union
-	{
-		long cells_used;
-		long entry_count;
-	};
+	long boundary_count;  /* One fewer than the number of x intervals. */
 	/* Grid boundaries are spaced 2^(16 - cell_shift) quantized steps apart on x. */
 	long cell_shift;
 	union
@@ -250,7 +261,7 @@ public:
 		s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);
 
 	/* Maximum bytes for the three endpoint lists, including their headers and sentinels. */
-	virtual long entry_total() const;
+	virtual long entry_total() const;  /* c_havok_sweep_size_view reads just the two counts. */
 
 	/* Build sorted endpoint lists for casts through matching boxes, omitting grid cells.
 	   The caller supplies one block for the headers and endpoints. entry_total() gives its maximum size. */
@@ -262,20 +273,25 @@ public:
 		s_havok_sweep_box_cast const *box_cast, c_havok_sweep_cast_collector *collector);
 };
 
-/* The endpoint storage calculation needs only the sweep box count and the number of grid cells. */
+/* Only the box and boundary counts of c_havok_axis_sweep enter the endpoint storage calculation. */
 class c_havok_sweep_size_view
 {
 public:
-	char unknown0[0x44];
+	char header[0x10];
+	float lower_offset[k_havok_sweep_vector_size];
+	float upper_offset[k_havok_sweep_vector_size];
+	float scale[k_havok_sweep_vector_size];
+	s_havok_sweep_box *boxes;
 	long element_count;
-	char unknown48[0x28];
-	long cells_used;
+	long box_capacity_and_flags;
+	char axes[sizeof(s_havok_sweep_axis) * k_havok_sweep_axis_count];
+	long boundary_count;
 
 	long entry_total() const;
 };
 
 CHECK_LAYOUT(offsetof(c_havok_axis_sweep, elements.size) == offsetof(c_havok_sweep_size_view, element_count));
-CHECK_LAYOUT(offsetof(c_havok_axis_sweep, cells_used) == offsetof(c_havok_sweep_size_view, cells_used));
+CHECK_LAYOUT(offsetof(c_havok_axis_sweep, boundary_count) == offsetof(c_havok_sweep_size_view, boundary_count));
 
 typedef c_havok_axis_sweep c_havok_world_broadphase;
 CHECK_SIZE(c_havok_axis_sweep, 0x80);

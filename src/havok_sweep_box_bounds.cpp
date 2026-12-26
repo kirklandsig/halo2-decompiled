@@ -12,7 +12,7 @@
 // @retail 0x2e0000
 long c_havok_sweep_size_view::entry_total() const
 {
-	return (element_count - cells_used) * 24 + 0x24;
+	return (element_count - boundary_count) * 24 + 0x24;
 }
 
 // Both corners use the lower offset. The conversion does not subtract the extra step in the upper offset.

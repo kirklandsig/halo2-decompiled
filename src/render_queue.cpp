@@ -742,19 +742,11 @@ bool material_choose_detail_pass(long level, long tag, real screen_size, long *o
 	return result < count;
 }
 
-/* The parts of a geometry block that are read here: a part is a run of indices, and so is each of its
-   subparts. */
-struct s_draw_part
-{
-	byte unknown00[6];
-	word first, count;
-	short subpart, subpart_count;
-};
 // Draws a part whole or, when filtered, only the subparts that the mask marks as visible, and returns the
 // number of indices. In a triangle list, contiguous runs of visible indices are drawn in one call.
 // @retail 0x4daa0
 long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry const *geometry,
-	s_draw_part const *part, dword const *mask)
+	s_geometry_part_range const *part, dword const *mask)
 {
 	long result = 0;
 	if (!filtered)
@@ -767,7 +759,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	}
 	else if (strip)
 	{
-		for (long i = part->subpart; i < part->subpart + part->subpart_count; ++i)
+		for (long i = part->first_subpart; i < part->first_subpart + part->subpart_count; ++i)
 		{
 			if (mask[i >> 5] & (1 << (i & 31)))
 			{
@@ -784,7 +776,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	{
 		long first = NONE;
 		long last = NONE;
-		for (long i = part->subpart; i < part->subpart + part->subpart_count; ++i)
+		for (long i = part->first_subpart; i < part->first_subpart + part->subpart_count; ++i)
 		{
 			if (mask[i >> 5] & (1 << (i & 31)))
 			{
@@ -1687,7 +1679,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 		bool filtered = (entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)) &&
 			*(long *)(entry->draw_context + 4) && draw->subpart_count;
 		geometry_part_draw_triangles(filtered, strip, draw,
-			(s_draw_part *)part, VISIBLE_ENTRY_SUBPARTS(entry));
+			part, VISIBLE_ENTRY_SUBPARTS(entry));
 		visible_entry_end_draw(entry_index, mode, texture_applied);
 	}
 }

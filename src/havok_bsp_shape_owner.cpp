@@ -5,11 +5,6 @@
 #include <new>
 #include "havok_bsp_surface_shapes.h"
 
-enum e_havok_memory_tag
-{
-	_havok_memory_tag_shape = 0x22
-};
-
 // The allocator returns a block of size bytes. The tag identifies its use.
 class c_havok_block_allocator
 {
@@ -35,7 +30,7 @@ inline c_havok_level_tree_shape::c_havok_level_tree_shape(c_havok_reference_coun
 c_havok_level_tree_shape *havok_bsp_create_shape_owner(c_havok_reference_counted *collection)
 {
 	void *block = ((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
-		sizeof(c_havok_level_tree_shape), _havok_memory_tag_shape);
+		sizeof(c_havok_level_tree_shape), k_havok_shape_memory_tag);
 	((c_havok_tree_shape *)block)->size_and_flags = sizeof(c_havok_level_tree_shape);
 	c_havok_level_tree_shape *owner = new (block) c_havok_level_tree_shape(
 		collection, *(long *)((byte *)g_loaded_level_section + 0x1e4));

@@ -31,8 +31,6 @@ HAVOK_GROWABLE_ARRAY(s_havok_overlaps, s_havok_bounds_volume_body *);
 /* The volume keeps the bodies admitted by its listeners and releases owned list storage. */
 struct c_query_body_list : public s_havok_overlaps
 {
-	enum { _havok_memory_tag_array = 0x12 };
-
 	c_query_body_list()
 	{
 		data = 0;
@@ -46,7 +44,7 @@ struct c_query_body_list : public s_havok_overlaps
 			s_havok_bounds_volume_body **block = data;
 			g_havok_block_allocator->release_block(block,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(*block),
-				_havok_memory_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };

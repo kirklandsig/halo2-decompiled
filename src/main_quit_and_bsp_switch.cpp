@@ -51,7 +51,7 @@ void main_perform_change_bsp(void)
 		word text[k_hud_message_buffer_length];
 		text[0] = 0;
 		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
-			localized_text_copy(g_hud_tag_settings->string_list, _hud_string_bsp_switch_finished, text);
+			localized_text_copy(g_hud_tag_settings->string_list, _hud_string_bsp_switch_or_cache_recovery, text);
 		hud_message_queue_text(first_player, text);
 	}
 	if (!succeeded)

@@ -219,7 +219,7 @@ __forceinline void havok_sweep_find_endpoint_boxes(c_havok_axis_sweep *sweep, s_
 	// One bit per box records overlap with the query on x.
 	{
 		s_havok_sweep_endpoint *endpoint = sweep->axes[0].data + 1;
-		if (sweep->cells_used)
+		if (sweep->boundary_count)
 		{
 			// Reconstruct the overlaps at the preceding cell's lower endpoint.
 			// The scan will pick up boxes that start inside the cell when it reaches them.
@@ -433,7 +433,7 @@ void c_havok_axis_sweep::havok_sweep_reorder_boxes()
 			((s_havok_sweep_grid_cell *)((char *)cells + (owner & ~1)))->box = (unsigned short)i;
 		}
 	}
-	for (long i = 0; i < cells_used; i++)
+	for (long i = 0; i < boundary_count; i++)
 	{
 		s_havok_sweep_grid_cell &cell = cells[i];
 		for (long j = havok_sweep_list_count(cell.boxes) - 1; j >= 0; j--)

@@ -4,6 +4,7 @@
 #define CONVEX_SHAPE_QUERIES_H
 
 #include "havok_object_base.h"
+#include "havok_shape_vertex_layout.h"
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
@@ -34,21 +35,6 @@ class c_havok_ray_hit_collector;
 struct s_havok_convex_ray_result
 {
 	bool value;
-};
-
-/* A shape describes the array of vertices it supplies to a query. */
-struct s_havok_shape_vertex_layout
-{
-	long count;
-	bool valid; /* set for boxes and triangles, clear for sphere sets */
-	long stride; /* bytes per vertex */
-
-	s_havok_shape_vertex_layout(long count_, long stride_, bool valid_)
-	{
-		count = count_;
-		stride = stride_;
-		valid = valid_;
-	}
 };
 
 /* The first vector holds a triangle's first corner or a box's half extents. For a sphere set,

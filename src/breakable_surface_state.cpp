@@ -25,7 +25,7 @@ void breakable_surface_initialize()
 	game_state_globals.cpu_allocation_size += k_breakable_surface_state_allocation_size;
 	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	g_breakable_surface_state = base;
-	g_breakable_surface_slot_tables.active_slot_count = 0;
+	g_breakable_surface_slot_tables.active_group_count = 0;
 	for (long i = 0; i < (long)NUMBEROF(g_breakable_surface_slot_tables.slot_identifiers); i++)
 	{
 		g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;

@@ -19,11 +19,6 @@ inline void havok_body_set_identity_inertia(__m128 *rows)
 	rows[2].m128_f32[2] = 1.0f;
 }
 
-struct s_havok_body_description : s_havok_body_motion_description
-{
-	s_havok_body_description();
-};
-
 // Motion kind 1 lets the inertia matrix determine the motion model.
 // Deactivator type 2 gives the body its own motion deactivator.
 // @retail 0x311340
@@ -36,9 +31,9 @@ s_havok_body_description::s_havok_body_description()
 	havok_body_set_identity_inertia(local_inertia_matrix);
 	inertial_mass = 1.0f;
 	local_center_of_mass = _mm_setzero_ps();
-	linear_damping = 0;
+	linear_damping_bits = 0;
 	// These integer fields store the bit patterns of the floating-point defaults.
-	*(float *)&angular_damping = 0.05f;
+	*(float *)&angular_damping_bits = 0.05f;
 	*(float *)&friction = 0.5f;
 	*(float *)&restitution = 0.4f;
 	dynamics_kind = 1;

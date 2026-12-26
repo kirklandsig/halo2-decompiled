@@ -3,17 +3,13 @@
 // motion. Havok is a third-party physics library.
 #include <new>
 #include "havok_body_motion_entity.h"
+#include "havok_motion_description.h"
 #include "havok_body_description_and_destruction.h"
 
 enum
 {
 	_havok_motion_kind_keyframed = 6,
 	_havok_motion_kind_fixed = 7
-};
-
-struct s_havok_body_description
-{
-	s_havok_body_description();
 };
 
 // The caller supplies storage for the full description. Its constructor in havok_rigid_body_defaults.cpp

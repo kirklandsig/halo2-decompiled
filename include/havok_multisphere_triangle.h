@@ -18,7 +18,8 @@ struct s_havok_multisphere_triangle_corners
 	__m128 corners[k_havok_triangle_corner_count];
 };
 
-/* The agent keeps one contact per sphere as long as the gap stays below tolerance. */
+/* The agent keeps one contact per sphere as long as the gap stays below tolerance.
+   c_havok_multisphere_update_view accesses the same slots through a typed contact owner. */
 class c_havok_multisphere_triangle_agent : public c_shape_pair_queries
 {
 public:
@@ -103,7 +104,7 @@ public:
 };
 
 CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, terms) == offsetof(c_havok_multisphere_update_view, terms));
-CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, indices) == offsetof(c_havok_multisphere_update_view, ids));
+CHECK_LAYOUT(offsetof(c_havok_multisphere_triangle_agent, indices) == offsetof(c_havok_multisphere_update_view, indices));
 CHECK_SIZE(c_havok_multisphere_triangle_agent, sizeof(c_havok_multisphere_update_view));
 
 #endif

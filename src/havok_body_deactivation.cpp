@@ -16,8 +16,7 @@
 enum
 {
 	_havok_memory_tag_deactivator = 0x26,
-	_surface_velocity_mode_unsupported = 1,
-	_biped_ragdoll_active = 1
+	_surface_velocity_mode_unsupported = 1
 };
 
 struct s_havok_deactivator_allocation
@@ -96,7 +95,7 @@ struct s_havok_deactivation_object_header
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 {
 	long owner_object_index = deactivator->object_index;
-	s_havok_deactivation_object_header *object_header = &((s_havok_deactivation_object_header *)g_object_headers->data)[owner_object_index & 0xffff];
+	s_havok_deactivation_object_header *object_header = &((s_havok_deactivation_object_header *)g_object_headers->data)[owner_object_index & k_object_pool_index_mask];
 	s_object_common_datum *object = (s_object_common_datum *)object_header->owner_datum;
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	bool moving_surface_without_support = component->rigid_bodies.data[deactivator->rigid_body_index].surface_velocity_mode == _surface_velocity_mode_unsupported;
@@ -104,7 +103,7 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 	switch (object_header->object_kind)
 	{
 	case _object_kind_biped:
-		if (((s_biped_record *)object)->ragdoll_mode == _biped_ragdoll_active)
+		if (((s_biped_record *)object)->ragdoll_mode == _ragdoll_active)
 			break;
 		result = moving_surface_without_support || biped_walker_is_airborne(owner_object_index);
 		break;

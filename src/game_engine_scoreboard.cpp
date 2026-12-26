@@ -149,7 +149,7 @@ PRIVATE __forceinline s_multiplayer_globals *scoreboard_tag_lookup(long tag_inde
 
 PRIVATE __forceinline s_multiplayer_globals_element *score_header_strings_get(s_multiplayer_globals *tag, long index)
 {
-	return &tag->elements[index];
+	return &tag->universal[index];
 }
 
 // Copies a string of the multiplayer globals; the buffer stays as it is if they have no string list.
@@ -1018,7 +1018,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	{
 		quality = k_initial_connection_quality;
 		if (simulation_connection_get_quality(
-			&g_multiplayer_match_state->connections[player_index & 0xffff],
+			&g_multiplayer_match_state->connection_statistics[player_index & 0xffff],
 			&quality))
 		{
 			bounds.left = position[0] + (short)score_width + (short)name_width + (short)rounds_won_width + k_player_name_offset;

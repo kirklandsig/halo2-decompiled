@@ -18,7 +18,7 @@ static inline s_multiplayer_globals_data *mp_globals_block()
 {
 	long index = g_globals_tag->index;
 
-	return ((s_multiplayer_globals_tag *)g_tag_instances[index & 0xffff].bytes)->data;
+	return ((s_multiplayer_globals *)g_tag_instances[index & 0xffff].bytes)->data;
 }
 
 /* Returns the objective tag index, or NONE for an unknown choice or no active engine. */

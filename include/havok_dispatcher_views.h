@@ -9,33 +9,23 @@ enum
 {
 	k_dispatch_reference_bytes = 8,
 	k_dispatch_base_bytes = 0xc,
-	k_dispatch_pair_size = 2,
 	k_dispatch_handler_offset = 0x18c,
-	k_dispatch_shape_count = 32,
-	k_dispatch_response_count = 8
+	k_dispatch_shape_count = s_havok_collision_dispatcher::k_havok_shape_type_count,
+	k_dispatch_response_count = s_havok_collision_dispatcher::k_havok_response_type_count
 };
 
-typedef void (__cdecl *s_havok_dispatch_query_callback)(void);
-
-/* Reset sets weight to 100 and leaves the registered types alone. An exact match has weight zero.
-   Each substitution or wildcard adds one. A higher weight can trigger a warning but never blocks replacement. */
-struct s_havok_agent_priority_cell
-{
-	char registered_types[k_dispatch_pair_size]; /* First and second shape types from the registration. */
-	char weight;
-};
-
-/* The dispatcher keeps one creation function and three queries for each ordered pair of shape types. */
+/* Reset writes a creator address and three query functions into the four handler tables of
+   s_havok_collision_dispatcher. It sets each level to 100 without changing the registered types. */
 struct s_havok_agent_reset_view
 {
 	char reference_header[k_dispatch_reference_bytes];
 	void *default_entry; /* Creates the default agent. */
 	char factories_and_masks[k_dispatch_handler_offset - k_dispatch_base_bytes];
-	void *entry[k_dispatch_shape_count][k_dispatch_shape_count];
-	s_havok_dispatch_query_callback first[k_dispatch_shape_count][k_dispatch_shape_count]; /* Penetrations. */
-	s_havok_dispatch_query_callback second[k_dispatch_shape_count][k_dispatch_shape_count]; /* Closest points. */
-	s_havok_dispatch_query_callback third[k_dispatch_shape_count][k_dispatch_shape_count]; /* Linear casts. */
-	s_havok_agent_priority_cell cell[k_dispatch_shape_count][k_dispatch_shape_count];
+	void *create[k_dispatch_shape_count][k_dispatch_shape_count];
+	s_havok_agent_callback penetration[k_dispatch_shape_count][k_dispatch_shape_count];
+	s_havok_agent_callback closest[k_dispatch_shape_count][k_dispatch_shape_count];
+	s_havok_agent_callback linear_cast[k_dispatch_shape_count][k_dispatch_shape_count];
+	s_havok_agent_pair_record pair_records[k_dispatch_shape_count][k_dispatch_shape_count];
 
 	/* Restore the default creator, empty queries and lowest priority for every pair. */
 	void reset();

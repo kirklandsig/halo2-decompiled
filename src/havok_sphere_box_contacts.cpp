@@ -38,12 +38,12 @@ void c_havok_sphere_box_update::havok_sphere_box_agent_update(
 	s_havok_sphere_box_kept_contact *contact = &results->contacts->next_slot();
 	if (havok_sphere_box_compute_contact(sphere_body, box_body, input, contact->where))
 	{
-		if (id == 0xffff)
+		if (id == k_havok_contact_id_none)
 		{
 			id = owner->add_contact(sphere_body, box_body, input, contact);
 		}
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			contact->id = held;
 		}
@@ -56,10 +56,10 @@ void c_havok_sphere_box_update::havok_sphere_box_agent_update(
 	{
 		results->contacts->size--;
 		unsigned short held = id;
-		if (held != 0xffff)
+		if (held != k_havok_contact_id_none)
 		{
 			owner->release_id(held);
-			id = 0xffff;
+			id = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A physics step finds contacts and advances the bodies in active islands. The world defers
 // removals while it visits the islands and records timing marks for both passes and their callbacks.
+#include "havok_boolean.h"
 #include "havok_growable_array.h"
 #include "havok_timer_marks.h"
 #include "havok_reference.h"
@@ -9,14 +10,6 @@
 #include "havok_world_post_simulation.h"
 #include "game_subsystem_callbacks.h"
 #include "layout_checks.h"
-
-class hkBool
-{
-public:
-	hkBool() {}
-
-	char m_bool;
-};
 
 class c_havok_queued_entity_disposer
 {

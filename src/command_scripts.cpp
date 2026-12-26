@@ -1995,12 +1995,12 @@ short __stdcall command_script_start_order(long actor_index, long object_index, 
 		case _script_order_play_recording:
 			{
 				long recording_reference = command->reference;
-				if (recording_reference < 0 || recording_reference >= g_scenario->script_string_size)
+				if (recording_reference < 0 || recording_reference >= g_scenario->recording_name_count)
 				{
 					break;
 				}
 				short recording_index = recorded_animation_find_by_name((s_scenario_recordings_view *)g_scenario,
-					g_scenario->script_strings + recording_reference * k_recording_name_stride);
+					g_scenario->recording_names + recording_reference * k_recording_name_stride);
 				if (recording_index == NONE)
 				{
 					break;

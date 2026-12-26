@@ -108,8 +108,8 @@ struct s_pcn_source
 	byte playlist_access_level;
 	byte unknown82[2];
 	long rated_playlist_index;
-	short adjusted_level;
-	short matchmaking_level;
+	short adjusted_skill_level;
+	short hopper_skill_level;
 	long matchmaking_rating;
 };
 
@@ -209,8 +209,8 @@ struct s_packed_pcn
 	byte has_reached_betrayal_limit;
 	byte playlist_access_level;
 	long playlist_slot;
-	short adjusted_level;
-	short matchmaking_level;
+	short adjusted_skill_level;
+	short hopper_skill_level;
 	long matchmaking_rating;
 	dword end;
 };
@@ -278,7 +278,6 @@ static inline void packed_pap_clear(s_packed_pap *packed)
 }
 
 // The variant contains a separate uvr section for round limits, respawning and weapons.
-// Menu setting 0x0f comes from s_game_variant::unknown74 in game_variant_fields.cpp.
 // @retail 0x1c5e10
 void packed_vr_write(s_vr_source const *source, s_packed_vr *packed)
 {
@@ -353,8 +352,8 @@ void packed_pcn_write(s_pcn_source const *source, s_packed_pcn *packed)
 	packed->has_reached_betrayal_limit = source->has_reached_betrayal_limit;
 	packed->playlist_access_level = source->playlist_access_level;
 	packed->playlist_slot = source->rated_playlist_index;
-	packed->adjusted_level = source->adjusted_level;
-	packed->matchmaking_level = source->matchmaking_level;
+	packed->adjusted_skill_level = source->adjusted_skill_level;
+	packed->hopper_skill_level = source->hopper_skill_level;
 	packed->matchmaking_rating = source->matchmaking_rating;
 	packed->end = 'epcn';
 }

@@ -15,19 +15,17 @@
 #define k_havok_array_capacity_mask 0x7fffffff
 #endif
 
-/* The tree agent pairs this child key with the agent that tests the child. */
+/* The tree stores the agent address as a long. Queries call it through s_havok_part_agent_entry. */
 struct s_havok_child_agent_entry
 {
 	long key;
-	long value_4;  /* Copied along with the child key. */
+	long field_4;  /* Copied along with the child key. */
 	long agent;  /* Address of the child agent or the shared empty agent. */
 };
 
 /* The high bit of the capacity marks storage that the array does not own. */
 struct s_havok_child_agent_array
 {
-	enum { _havok_memory_tag_array = 0x12 };
-
 	s_havok_child_agent_entry *data;
 	long size;
 	unsigned long capacity_and_flags;
@@ -39,7 +37,7 @@ struct s_havok_child_agent_array
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_child_agent_entry),
-				_havok_memory_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -82,8 +80,7 @@ struct s_havok_tree_filter_context;
 class c_havok_bounded_pair_agent : public c_havok_tree_agent_base
 {
 public:
-	enum { _havok_memory_tag_pair_agent = 0x1a };
-	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_pair_agent, s_havok_pair_agent_block, havok_pair_agent_free_block)
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_memory_class, s_havok_pair_agent_block, havok_pair_agent_free_block)
 
 	s_havok_child_agent_array elements;
 	/* Both corners start at the largest float to force the first search. With reuse enabled, an overlap

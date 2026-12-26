@@ -23,7 +23,7 @@ struct s_stream_description
 {
 	byte format;  /* e_vertex_layout */
 	byte stride; /* Bytes per vertex. */
-	word vertex_count;
+	word vertex_count;  /* The loader writes a signed short through s_fixup_element. */
 	long data_offset; /* Bytes from data to the first vertex. */
 	long offset; /* Bytes to the first vertex in the graphics buffer. */
 	byte *data;

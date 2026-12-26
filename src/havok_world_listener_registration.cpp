@@ -1,18 +1,11 @@
 // @flags /O2 /GL-
 // The physics world registers listeners for island, contact and destruction events.
 // Its lock also determines when listeners hear about constraint removals.
+#include "havok_boolean.h"
 #include "contact_threshold_listener.h"
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
 #include "havok_world_membership_events.h"
-
-class hkBool
-{
-public:
-	hkBool() {}
-
-	char m_bool;
-};
 
 HAVOK_GROWABLE_ARRAY(s_havok_world_pointer_list, void *);
 

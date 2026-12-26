@@ -47,6 +47,7 @@ bool __stdcall garbage_create(long object_index, long placement, long failed)
 	return true;
 }
 
+// This view of s_object_type_definition groups the unused callbacks for the initializer.
 // Only the creation callback is specific to debris. Base and item callbacks run first.
 struct s_garbage_type_definition_view
 {

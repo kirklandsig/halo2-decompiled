@@ -14,7 +14,8 @@
 
 enum { k_object_type_hierarchy_size = 16 };
 
-/* An object type definition. There is one for each concrete type and one for each base type ("object",
+/* The garbage initializer groups unused slots in s_garbage_type_definition_view.
+   There is one for each concrete type and one for each base type ("object",
    "unit", "item", "device"). Per-object callbacks take the object index first. adjust_placement runs
    before allocation and takes the placement alone. Dispatch skips NULL callbacks
    and visits base types first. Creation stops on failure. Visibility and function queries stop at the first answer. */

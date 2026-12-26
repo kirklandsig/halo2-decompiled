@@ -16,6 +16,7 @@
 #include "saved_game_catalog.h"
 #include "saved_game_file_names.h"
 #include "game_variant_creation.h"
+#include "game_variant_presets.h"
 #include "ui_definition.h"
 #include "saved_game_storage_blocks.h"
 #include "screen_text_entry.h"
@@ -785,8 +786,6 @@ c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters 
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
-
-enum { k_last_preset_text_index = 100 };
 
 // Edit mode puts the new variant row first. Built-in variants use the string ID of a number
 // from 0 to 100 to look up their description in the screen's string list. Saved variants,

@@ -9,7 +9,7 @@
 #include "gamepad_rumble.h"
 #include "input_gamepads.h"
 #include "tag_function.h"
-#include "tag_function_data.h"
+#include "damage.h"
 #include "damage_screen_response.h"
 #include "layout_checks.h"
 #include "player_datum.h"
@@ -28,19 +28,6 @@ enum
 s_rumble_globals *g_rumble_state;
 
 #define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
-
-// This view of s_damage_definition types the responses for their motor curves.
-// camera_effects_on_damage passes the damage tag, the first response matching the player's shields
-// and the hit's priority as the rumble scale.
-struct s_rumble_definition
-{
-	byte unknown00[0x6c];
-	long response_count;
-	s_damage_screen_response *responses;
-};
-
-CHECK_OFFSET(s_rumble_definition, response_count, 0x6c);
-CHECK_OFFSET(s_rumble_definition, responses, 0x70);
 
 bool g_main_loop_suspended;
 
@@ -208,8 +195,9 @@ s_gamepad_rumble rumble_player_evaluate(s_player_rumble_state *player_state)
 
 		if (active_effect->definition_index != NONE && active_effect->effect_index != NONE)
 		{
-			s_rumble_definition *definition =
-				(s_rumble_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
+			// The camera passes the first response matching the player's shields.
+			s_damage_definition *definition =
+				(s_damage_definition *)g_tag_instances[active_effect->definition_index & 0xffff].bytes;
 			real elapsed_seconds = player_state->timers[slot_index];
 
 			if (active_effect->effect_index >= 0 && active_effect->effect_index < definition->response_count)

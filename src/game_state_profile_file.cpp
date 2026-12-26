@@ -27,7 +27,7 @@ bool game_state_profile_read_header(long profile_index, void *header, long heade
 	if (saved_game_auxiliary_read_begin(profile_index, *header_reference, header_size, NULL, total_size - header_size, &task))
 	{
 		async_wait_until_done(&task.done, true);
-		succeeded = task.success;
+		succeeded = task.succeeded;
 	}
 	return succeeded;
 }
@@ -55,7 +55,7 @@ bool game_state_profile_write(long profile_index, void const *state, long header
 		body, total_size - header_size, &task))
 	{
 		async_wait_until_done(&task.done, true);
-		succeeded = task.success;
+		succeeded = task.succeeded;
 	}
 	return succeeded;
 }

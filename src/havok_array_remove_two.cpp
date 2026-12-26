@@ -2,14 +2,7 @@
 // Havok (third-party physics library): taking the two endpoints of a box out of a sorted axis of the
 // three-axis sweep (havok_axis_sweep.h).
 
-class c_havok_endpoint_array_view
-{
-public:
-	long *data;
-	int size;
-
-	void remove_two(int first, int second);
-};
+#include "havok_axis_sweep.h"
 
 // Removes the entries at two indices and keeps the order of the rest. `first` must be the lower index.
 // @retail 0x2dffa0

@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // Building a rigid body with the motion that its description asks for, and changing the kind of motion
 // later. Havok is a third-party physics library.
+#include "havok_boolean.h"
 #include <math.h>
 #include "havok_body_mass.h"
 #include <xmmintrin.h>
@@ -104,24 +105,6 @@ struct s_havok_body_inertia_matrix
 	float rows[3][4];
 };
 
-struct s_havok_body_description
-{
-	char unknown0[0x20];
-	__m128 position;
-	__m128 rotation;
-	__m128 linear_velocity;
-	__m128 angular_velocity;
-	s_havok_body_inertia_matrix rotational_inertia_matrix;
-	__m128 local_center_of_mass;
-	float inertial_mass;
-	float linear_damping;
-	float angular_damping;
-	long friction;
-	long restitution;
-	char kind;
-	char deactivator_type;
-};
-
 // Keyframed motion ignores mass, inertia and centre of mass. Any-dynamic motion selects sphere motion if
 // the sum of absolute pairwise differences of the diagonal terms is below 10% of their sum. Otherwise it
 // selects diagonal inertia.
@@ -179,14 +162,6 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 	return motion;
 }
 
-class hkBool
-{
-public:
-	hkBool() {}
-
-	char m_bool;
-};
-
 class hkRigidBody
 {
 public:
@@ -220,26 +195,27 @@ inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 // @retail 0x311ba0
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *description) : c_havok_physics_entity(description)
 {
-	bool const never_moves = description->kind == _havok_motion_kind_fixed;
+	bool const never_moves = description->dynamics_kind == _havok_motion_kind_fixed;
 	if (never_moves)
 	{
 		is_immovable = true;
-		part = (c_havok_body_motion *)new c_havok_fixed_motion(&description->position, &description->rotation);
-		collision_motion = (char *)part + k_havok_collision_motion_offset;
+		motion = (c_havok_body_motion *)new c_havok_fixed_motion(&description->transform_translation, &description->orientation);
+		placement = (char *)motion + k_havok_collision_motion_offset;
 	}
 	else
 	{
-		part = havok_body_create_motion(description->kind, &description->position, &description->rotation,
-			description->inertial_mass, &description->rotational_inertia_matrix, &description->local_center_of_mass);
+		motion = havok_body_create_motion(description->dynamics_kind, &description->transform_translation, &description->orientation,
+			description->inertial_mass, (s_havok_body_inertia_matrix const *)&description->local_inertia_matrix,
+			&description->local_center_of_mass);
 		havok_body_activate_if_inactive();
-		part->slot_20(&description->linear_velocity);
+		motion->slot_20(&description->linear_velocity);
 		havok_body_activate_if_inactive();
-		part->slot_21(&description->angular_velocity);
-		part->linear_damping = description->linear_damping;
-		part->angular_damping = description->angular_damping;
-		collision_motion = (char *)part + k_havok_collision_motion_offset;
+		motion->slot_21(&description->angular_velocity);
+		motion->linear_damping = description->linear_damping;
+		motion->angular_damping = description->angular_damping;
+		placement = (char *)motion + k_havok_collision_motion_offset;
 		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
-		if (shape != 0)
+		if (collision_shape != 0)
 		{
 			((c_havok_motion_radius_calculator *)this)->havok_motion_compute_bounding_radius();
 		}
@@ -320,7 +296,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 {
 	// Skip when the motion kind already matches or cannot resume dynamic motion.
 	c_havok_rigid_body *body = (c_havok_rigid_body *)this;
-	int const current = body->part->slot_6();
+	int const current = body->motion->slot_6();
 	if (current == kind)
 	{
 		return;
@@ -328,7 +304,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 	bool const target_is_dynamic = havok_motion_is_dynamic(kind);
 	bool const current_is_dynamic = havok_motion_is_dynamic(current);
 	if (target_is_dynamic && !current_is_dynamic &&
-		((s_havok_saved_motion_slot *)body->part)->havok_get_saved_dynamic_motion() == 0)
+		((s_havok_saved_motion_slot *)body->motion)->havok_get_saved_dynamic_motion() == 0)
 	{
 		return;
 	}
@@ -356,7 +332,7 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		{
 			if (kind != _havok_motion_kind_any_dynamic)
 			{
-				c_havok_body_motion *old = body->part;
+				c_havok_body_motion *old = body->motion;
 				s_havok_saved_inertia inertia;
 				old->slot_9(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, old->position, old->rotation,
@@ -364,31 +340,31 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				old->slot_30(created);
 				created->linear_damping = old->linear_damping;
 				created->angular_damping = old->angular_damping;
-				body->part = created;
+				body->motion = created;
 				old->havok_body_motion_destroy();
 			}
 		}
 		else
 		{
-			c_havok_body_motion *old = body->part;
-			body->part = (c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion();
-			if (body->part->slot_6() != kind && kind != _havok_motion_kind_any_dynamic)
+			c_havok_body_motion *old = body->motion;
+			body->motion = (c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion();
+			if (body->motion->slot_6() != kind && kind != _havok_motion_kind_any_dynamic)
 			{
 				s_havok_saved_inertia inertia;
-				c_havok_body_motion *saved_motion = body->part;
+				c_havok_body_motion *saved_motion = body->motion;
 				saved_motion->slot_9(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, saved_motion->position, saved_motion->rotation,
 					((s_mass_holder const *)saved_motion)->get_body_mass(),
 					(s_havok_body_inertia_matrix const *)&inertia, saved_motion->local_center_of_mass);
 				created->linear_damping = saved_motion->linear_damping;
 				created->angular_damping = saved_motion->angular_damping;
-				body->part = created;
+				body->motion = created;
 				saved_motion->havok_body_motion_destroy();
 			}
 			// The saved motion supplies mass, inertia and damping. Take the current pose and velocities
 			// from the motion being replaced, then clear its saved pointer before destroying it.
 			// replacement, previous and placed are written this way to match the original's code.
-			c_havok_body_motion *const replacement = body->part;
+			c_havok_body_motion *const replacement = body->motion;
 			old->slot_30(replacement);
 			old->slot_31(0);
 			old->havok_body_motion_destroy();
@@ -400,33 +376,33 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 		c_havok_body_motion *created;
 		if (kind == _havok_motion_kind_fixed)
 		{
-			created = (c_havok_body_motion *)new c_havok_fixed_motion(body->part->position, body->part->rotation);
+			created = (c_havok_body_motion *)new c_havok_fixed_motion(body->motion->position, body->motion->rotation);
 		}
 		else
 		{
-			created = (c_havok_body_motion *)new c_havok_keyframed_motion(body->part->position, body->part->rotation);
+			created = (c_havok_body_motion *)new c_havok_keyframed_motion(body->motion->position, body->motion->rotation);
 		}
 		if (current_is_dynamic)
 		{
-			c_havok_body_motion *const previous = body->part;
+			c_havok_body_motion *const previous = body->motion;
 			created->slot_31(previous);
-			body->part = created;
+			body->motion = created;
 		}
 		else
 		{
-			c_havok_body_motion *old = body->part;
+			c_havok_body_motion *old = body->motion;
 			if (((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion())
 			{
 				old->slot_30((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
 				created->slot_31((c_havok_body_motion *)((s_havok_saved_motion_slot *)old)->havok_get_saved_dynamic_motion());
 			}
-			body->part = created;
+			body->motion = created;
 			delete old;
 		}
 	}
 	// Update the collision motion pointer and immovable flag, then reinsert into the world if fixed status changed.
-	char *const placed = (char *)body->part;
-	body->collision_motion = placed + k_havok_collision_motion_offset;
+	char *const placed = (char *)body->motion;
+	body->placement = placed + k_havok_collision_motion_offset;
 	body->is_immovable = kind == _havok_motion_kind_fixed;
 	if (world)
 	{

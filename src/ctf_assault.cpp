@@ -245,7 +245,7 @@ struct s_player_view
 /* The options of the engine in g_current_game. mode is 4 on a client. engine_type is 9 in Assault. In
    the objective flags bit 1 allows extra time, and bit 5 lets a dropped bomb keep its charge. reset_time is
    the time of a dropped item in seconds. team_mode is 0 when each team has an item, 1 when only one team
-   defends, 2 for one neutral item. scale_a is the arming time of a bomb and scale_b its fuse, in seconds. */
+   defends, 2 for one neutral item. Bomb arming and fuse times are in seconds. */
 struct s_ctf_options
 {
 	byte unknown00[0xc];
@@ -278,8 +278,8 @@ struct s_ctf_options
 	long carrier_damage_mode;
 	byte unknown23c[4];
 	long team_mode;
-	short scale_a;
-	short scale_b;
+	short bomb_arming_time;
+	short bomb_fuse_time;
 	byte unknown248[0x1128 - 0x248];
 	bool is_game_ending;
 };
@@ -714,7 +714,7 @@ bool ctf_marker_add_item_icon(s_marker_list *list, long object_index, point3f co
 	{
 		s_current_game *options = g_current_game;
 		long return_seconds = options->divisor == 0 ? 1 : options->divisor;
-		long fuse_seconds = options->scale_b == 0 ? k_marker_default_fuse_seconds : options->scale_b;
+		long fuse_seconds = options->bomb_fuse_time == 0 ? k_marker_default_fuse_seconds : options->bomb_fuse_time;
 		long remaining_seconds = NONE;
 
 		list->items[list->count].primary_color = *(s_color_bits *)color;
@@ -2585,7 +2585,7 @@ void assault_plant_bomb(long marker_index, long object_index, long player_index)
 			table->is_drop_event_suppressed &= ~k_drop_event_suppressed_flag;
 			table->bomb_planters[slot] = player_index;
 			ctf_globals_changed(k_ctf_update_planters_mask);
-			table->seconds_left[slot] = ctf_options()->scale_b;
+			table->seconds_left[slot] = ctf_options()->bomb_fuse_time;
 			if (!table->seconds_left[slot])
 				table->seconds_left[slot] = k_default_bomb_fuse_seconds;
 			table->ticks_left_in_second[slot] = g_game_time_globals->ticks_per_second;
@@ -2678,7 +2678,7 @@ void __stdcall assault_on_site_ring_draw(void *submission)
 // @retail 0x244630
 void assault_queue_site_ring(long base_index, point3f const *position)
 {
-	s_multiplayer_globals_tag *multiplayer_globals = (s_multiplayer_globals_tag *)g_tag_instances[g_globals_tag->index & 0xffff].data;
+	s_multiplayer_globals *multiplayer_globals = (s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].data;
 	s_multiplayer_globals_data *globals_block = multiplayer_globals->data;
 	s_map_item_constants *constants = globals_block->constants;
 	render_queue_add_surface(0, constants->ring_material_index, NONE, k_site_ring_screen_size,

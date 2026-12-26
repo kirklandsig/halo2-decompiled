@@ -39,11 +39,6 @@ public:
 	void havok_world_register_contact_factories();
 };
 
-struct s_havok_body_description : s_havok_body_motion_description
-{
-	s_havok_body_description();
-};
-
 // The temporary description releases its own property storage once the body has copied it.
 struct s_havok_fixed_body_description : s_havok_body_description
 {

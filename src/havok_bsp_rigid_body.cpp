@@ -55,22 +55,24 @@ struct c_transformed_point
 	__m128 value;
 	void transform(const void *matrix, const __m128 *point);
 };
+// This view of havok_motion_description.h uses game vectors and frees its own property list.
 struct s_havok_body_description
 {
 	long collision_filter;
 	s_havok_shape_wrapper *collision_shape;
-	long field_8;
+	long broadphase_type;
 	void *properties;
-	long field_10;
+	long property_count;
 	dword property_capacity_and_flags;
 	byte field_18[8];
-	hkVector4 field_20;
-	c_component_rotation field_30;
-	byte field_40[0x20];
-	hkRotation field_60;
-	hkVector4 field_90;
-	real field_a0, field_a4, field_a8, field_ac, field_b0;
-	byte dynamics_mode;
+	hkVector4 transform_translation;
+	c_component_rotation orientation;
+	hkVector4 linear_velocity;
+	hkVector4 angular_velocity;
+	hkRotation local_inertia_matrix;
+	hkVector4 local_center_of_mass;
+	real inertial_mass, linear_damping, angular_damping, friction, restitution;
+	byte dynamics_kind;
 	s_havok_body_description();
 	~s_havok_body_description()
 	{
@@ -127,7 +129,7 @@ void havok_bsp_create_fixed_body()
 	s_havok_body_description description;
 	description.collision_shape = (s_havok_shape_wrapper *)(g_havok_bsp_wrap_shape_enabled ? (void *)wrapper : (void *)shape_owner);
 	description.collision_filter = _havok_collision_layer_fixed;
-	description.dynamics_mode = _havok_dynamics_mode_fixed;
+	description.dynamics_kind = _havok_dynamics_mode_fixed;
 	c_havok_rigid_body *body = (c_havok_rigid_body *)
 		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
 			sizeof(c_havok_rigid_body), _havok_memory_tag_entity);

@@ -10,7 +10,7 @@
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x22)
+	HAVOK_REFERENCED_NEW(k_havok_shape_memory_tag)
 
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
 };

@@ -455,7 +455,7 @@ struct s_controller_reference
 	long controller_index;
 };
 
-/* The window sends input from one controller to the focused widget. */
+/* The window sends the first three fields of s_controller_event to the focused widget. */
 struct s_widget_event
 {
 	long type; /* e_widget_event_type */

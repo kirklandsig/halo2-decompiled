@@ -31,6 +31,7 @@ void s_havok_collision_dispatcher::havok_agent_table_register_pair(s_havok_agent
 	s_havok_agent_registration &registration = registrations.next_slot();
 	registration.first_type = first_type;
 	registration.second_type = second_type;
+	// As in the original, shifting the list can leave handlers pointing at another pair's callbacks.
 	registration.handlers = *handlers;
 	registration.checks_overrides = checks_overrides;
 	havok_agent_table_install_pair(handlers, first_type, second_type, first_type, second_type, k_havok_exact_match_level);

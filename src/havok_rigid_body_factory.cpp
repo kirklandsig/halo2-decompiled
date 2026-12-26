@@ -51,22 +51,24 @@ struct c_transformed_point
  __m128 value;
  void transform(const void *matrix, const __m128 *point);
 };
+// This view of havok_motion_description.h uses game vectors and frees its own property list.
 struct s_havok_body_description
 {
  long collision_filter;
  s_havok_shape_wrapper *collision_shape;
- long field_8;
+ long broadphase_type;
  void *properties;
- long field_10;
+ long property_count;
  dword property_capacity_and_flags;
  byte field_18[8];
- hkVector4 position;
- c_component_rotation rotation;
- byte field_40[0x20];
- hkRotation rotational_inertia_matrix;
+ hkVector4 transform_translation;
+ c_component_rotation orientation;
+ hkVector4 linear_velocity;
+ hkVector4 angular_velocity;
+ hkRotation local_inertia_matrix;
  hkVector4 local_center_of_mass;
  real inertial_mass, linear_damping, angular_damping, friction, restitution;
- byte dynamics_mode;
+ byte dynamics_kind;
  s_havok_body_description();
  ~s_havok_body_description()
  {
@@ -114,12 +116,12 @@ c_havok_rigid_body *havok_component_create_rigid_body(
  description.local_center_of_mass = *mass_center;
  description.friction = surface_friction;
  description.restitution = surface_restitution;
- description.rotational_inertia_matrix = **inertia_source;
+ description.local_inertia_matrix = **inertia_source;
  description.inertial_mass = mass;
- description.position = pose->m_translation;
+ description.transform_translation = pose->m_translation;
  description.collision_shape = shape;
- description.dynamics_mode = (byte)*motion_override;
- description.rotation = orientation;
+ description.dynamics_kind = (byte)*motion_override;
+ description.orientation = orientation;
  description.collision_filter = (filter_group << 16) | (override_layer ? 2 : collision_layer);
  description.linear_damping = linear_drag;
  description.angular_damping = angular_drag;
@@ -137,9 +139,9 @@ c_havok_rigid_body *havok_component_create_rigid_body(
   description.collision_shape = wrapper->wrapped_shape;
   s_extent_transform child_pose;
   child_pose.compose((const s_extent_transform *)pose, (const s_extent_transform *)&wrapper->local_transform);
-  description.position.m_quad = child_pose.columns[3];
-  description.rotation.set(*(hkRotation *)&child_pose);
-  ((s_havok_rotation_quaternion *)&description.rotation)->havok_quaternion_normalize();
+  description.transform_translation.m_quad = child_pose.columns[3];
+  description.orientation.set(*(hkRotation *)&child_pose);
+  ((s_havok_rotation_quaternion *)&description.orientation)->havok_quaternion_normalize();
   component->flags |= 0x40;
   component->transform.transform_set_to_inverse(wrapper->local_transform);
   c_transformed_point child_center;

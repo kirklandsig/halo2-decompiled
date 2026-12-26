@@ -23,7 +23,7 @@ void c_game_engine::format_score_column_label(long buffer)
 	if (globals && globals->index != NONE)
 	{
 		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[globals->index & 0xffff].data;
-		long string_list_index = tag->elements->string_list_tag_index;
+		long string_list_index = tag->universal->string_list_tag_index;
 		if (string_list_index != NONE)
 			localized_text_copy(string_list_index, k_scoreboard_score_label, (word *)buffer);
 	}

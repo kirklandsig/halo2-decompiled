@@ -511,7 +511,7 @@ bool c_game_engine::apply_player_update(short player_slot, dword mask, long stat
 				player->flags_word &= ~(long)k_player_blocking_teleporter_flag;
 		}
 		if (mask & k_player_update_statistics_flag)
-			memcpy(&g_multiplayer_match_state->connection_statistics[slot * (long)k_connection_statistics_longs],
+			memcpy(&g_multiplayer_match_state->connection_statistics[slot],
 				update->connection_statistics, sizeof(update->connection_statistics));
 		if (mask & k_player_update_lives_flag)
 			player->remaining_life_count = update->remaining_life_count;
@@ -779,7 +779,7 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 	if (view && view->index != NONE)
 	{
 		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->index & 0xffff].data;
-		long string_list = tag->elements->string_list_tag_index;
+		long string_list = tag->universal->string_list_tag_index;
 		if (string_list != NONE)
 			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer);
 	}

@@ -155,7 +155,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		bool wait = flags & k_geometry_block_wait_flag;
 		bool optional = (flags >> _geometry_block_optional_bit) & 1;
 		bool load = (flags >> _geometry_block_read_bit) & 1;
-		bool raised_priority = (flags >> _geometry_block_in_background_bit) & 1;
+		bool raised_priority = (flags >> _geometry_block_raised_priority_bit) & 1;
 		bool urgent = false;
 		bool structure = false;
 		dword group_tag = *(dword *)g_tag_instances[block->owner_tag_index].group_and_index;
@@ -615,7 +615,7 @@ void __stdcall geometry_cache_block_on_freed(long block_index)
 		}
 		if (cache_block->block->runtime_linked)
 		{
-			s_fixup_pointer *root = (s_fixup_pointer *)(cache_block->fixups.base + cache_block->fixups.group->pointer_offset);
+			s_fixup_pointer *root = (s_fixup_pointer *)(cache_block->fixups.base + cache_block->fixups.group->owner_tag_section_offset);
 
 			root->count = 0;
 			root->pointer = NULL;
@@ -653,7 +653,7 @@ void geometry_cache_recover_from_failed_loads(void)
 					if (g_current_game->game_type == _game_state_campaign)
 					{
 						hud_messages_clear_all();
-						main_print_message(local_player_first_index(), 0xf0006a3);
+						main_print_message(local_player_first_index(), _hud_string_bsp_switch_or_cache_recovery);
 					}
 					geometry_cache_free_all_blocks();
 					g_geometry_cache_wait_mode = _cache_wait_for_everything;

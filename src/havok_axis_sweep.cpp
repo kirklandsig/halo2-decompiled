@@ -13,7 +13,6 @@
 
 enum
 {
-	_havok_memory_tag_array = 0x12,
 	_havok_memory_tag_sweep = 0x1c,
 	k_havok_sweep_initial_box_capacity = 0x100,
 	k_havok_sweep_initial_endpoint_capacity = 0x202,
@@ -36,9 +35,9 @@ enum
 #define k_havok_sweep_upper_endpoint_flag 1
 #define k_havok_sweep_grid_cell_owner_flag 1
 
-extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
-extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4] = {k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling};
-extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[k_havok_sweep_vector_size] = {65536.0f, 65536.0f, 65536.0f, 65536.0f};
+extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[k_havok_sweep_vector_size] = {k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling};
+extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[k_havok_sweep_vector_size] = {0.0f, 0.0f, 0.0f, 0.0f};
 
 // The high bit of capacity marks borrowed storage. The destructor releases only blocks the array owns. Written as a
 // macro, like the next one, to match the original's code.
@@ -53,7 +52,7 @@ extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4] = {0.
 		{ \
 			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0) \
 			{ \
-				g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(T), _havok_memory_tag_array); \
+				g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(T), k_havok_array_block_tag); \
 			} \
 		} \
 	};
@@ -243,13 +242,13 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	// Allocate the grid cells along x and add a box with x endpoints for each cell boundary.
 	sweep->cells = 0;
 	sweep->cell_shift = bits;
-	sweep->cells_used = (1 << bits) - 1;
-	if (sweep->cells_used != 0)
+	sweep->boundary_count = (1 << bits) - 1;
+	if (sweep->boundary_count != 0)
 	{
 		sweep->cells = (s_havok_sweep_grid_cell *)g_havok_block_allocator->allocate(
-			sweep->cells_used * sizeof(s_havok_sweep_grid_cell), _havok_memory_tag_sweep);
+			sweep->boundary_count * sizeof(s_havok_sweep_grid_cell), _havok_memory_tag_sweep);
 	}
-	for (long cell = 0; cell < sweep->cells_used; cell++)
+	for (long cell = 0; cell < sweep->boundary_count; cell++)
 	{
 		s_havok_sweep_grid_entry *entry = new (&entries[cell]) s_havok_sweep_grid_entry;
 		s_havok_sweep_endpoint endpoint;
@@ -268,7 +267,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		cell_box.slots[_havok_sweep_slot_lower_y] = cell_box.slots[_havok_sweep_slot_lower_z] = 0;
 		cell_box.slots[_havok_sweep_slot_upper_y] = cell_box.slots[_havok_sweep_slot_upper_z] = 1;
 	}
-	// Record the upper sentinel slots on box 0 and append the upper sentinels on all three axes.
+	// As in the original, with more than eight bits the box array has grown and sentinel_box points into freed storage.
 	sentinel_box.slots[_havok_sweep_slot_upper_x] = (unsigned short)sweep->axes[0].size;
 	sentinel_box.slots[_havok_sweep_slot_upper_y] = (unsigned short)sweep->axes[1].size;
 	sentinel_box.slots[_havok_sweep_slot_upper_z] = (unsigned short)sweep->axes[2].size;

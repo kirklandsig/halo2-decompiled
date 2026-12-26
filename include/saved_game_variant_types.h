@@ -55,13 +55,15 @@ enum e_variant_defaults
 	k_variant_defaults_count = 7
 };
 
-/* Sessions and the lobby keep a game variant (s_game_variant) as plain bytes. They read these two
-   fields, the engine (e_match_engine) and the rule flags. The low bit enables teams. */
+/* Sessions and the lobby keep a game variant (s_game_variant) as plain bytes. The low bit of
+   the rule flags enables teams. The engine settings depend on the game type. */
 enum
 {
 	k_game_variant_size = 0x130,
 	k_game_variant_engine_offset = 0x44,
-	k_game_variant_rule_flags_offset = 0x48
+	k_game_variant_rule_flags_offset = 0x48,
+	k_game_variant_engine_settings_offset = 0xf0,
+	k_game_variant_mode_parameter_offset = 0xf4
 };
 
 /* Returns the save type for a preset index from 0 through 6. */

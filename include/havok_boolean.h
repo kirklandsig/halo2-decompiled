@@ -3,7 +3,7 @@
 #ifndef HAVOK_BOOLEAN_H
 #define HAVOK_BOOLEAN_H
 
-/* Physics queries return a single byte. Callers test m_bool for a nonzero result. */
+/* The constructor leaves the byte for the query to set. Callers test m_bool for a nonzero result. */
 class hkBool
 {
 public:

@@ -114,7 +114,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 			if (simulation_update_player_connection_statistics(player_index,
 				(s_player_connection_statistics *)state->connection_statistics))
 			{
-				long *match_stats = &g_multiplayer_match_state->connection_statistics[slot * k_connection_statistics_longs];
+				long *match_stats = (long *)&g_multiplayer_match_state->connection_statistics[slot];
 				for (long i = 0; i < k_connection_statistics_longs; ++i)
 					match_stats[i] = ((long *)state->connection_statistics)[i];
 				written_mask |= k_player_update_statistics_flag;

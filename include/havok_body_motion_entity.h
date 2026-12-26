@@ -4,6 +4,8 @@
 #define HAVOK_BODY_MOTION_ENTITY_H
 
 #include "havok_tagged_objects.h"
+#include "havok_world_object_descriptions.h"
+#include "havok_entity_lifetime_events.h"
 
 class c_havok_body_motion;
 class c_havok_body_motion_type;
@@ -16,16 +18,24 @@ public:
 	virtual ~c_havok_rigid_body();
 	virtual void *get_type_descriptor();
 
-	char unknown4[8 - 4];
+	unsigned short size_and_flags;
+	unsigned short reference_count;
 	void *world;  /* Null while detached. */
-	void *shape;
-	long shape_key;  /* NONE for the root shape. */
+	void *collision_shape;
+	long key;  /* NONE for the root shape. */
 	/* Collision queries use the placement inside the current motion. */
-	char *collision_motion;
-	char unknown18[0x3c - 0x18];
+	char *placement;
+	long parent;
+	long sweep_box_index;
+	long object_id;
+	unsigned char broadphase_type;
+	char unknown25[3];
+	long collision_filter;
+	void *owner;
+	s_havok_description_property_array pairs;
 	union
 	{
-		c_havok_body_motion *part;
+		c_havok_body_motion *motion;
 		c_havok_body_motion_type *active_motion_object;
 	};
 	/* Motion changes set this for fixed bodies. */
@@ -33,14 +43,31 @@ public:
 	char unknown41[3];
 	/* Null outside a simulation island. */
 	void *group;
-	char unknown48[4];
+	unsigned char material_kind;
+	char unknown49[3];
 	/* Friction and restitution hold the bit patterns of floating-point coefficients. */
 	long friction;
 	long restitution;
-	char unknown54[0xa0 - 0x54];
+	c_havok_referenced_object *deactivator;
+	long island_index;
+	short contact_delay_ticks;
+	char unknown5e[2];
+	/* The entity constructor and destructor in havok_entity_lifetime.cpp manage these lists. */
+	s_havok_growable_array contact_listeners;
+	long inline_contact_listener;
+	s_havok_growable_array activation_listeners;
+	s_havok_entity_listener_array entity_listeners;
+	s_havok_entity_attachment_array constraints;
+	s_havok_entity_attachment_array actions;
 
 	/* Requests activation if the body belongs to an inactive island. */
 	void havok_body_activate_if_inactive();
 };
+CHECK_OFFSET(c_havok_rigid_body, pairs, 0x30);
+CHECK_OFFSET(c_havok_rigid_body, motion, 0x3c);
+CHECK_OFFSET(c_havok_rigid_body, material_kind, 0x48);
+CHECK_OFFSET(c_havok_rigid_body, contact_delay_ticks, 0x5c);
+CHECK_OFFSET(c_havok_rigid_body, entity_listeners, 0x7c);
+CHECK_SIZE(c_havok_rigid_body, 0xa0);
 
 #endif

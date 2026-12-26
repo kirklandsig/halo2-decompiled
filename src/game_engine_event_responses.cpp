@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "globals.h"
+#include "multiplayer_globals.h"
 #include "game_engine_events.h"
 #include "game_engine_interface.h"
 #include "language.h"
@@ -124,21 +125,6 @@ struct s_event_globals
 	s_event_response_block blocks[k_game_event_group_count];
 };
 
-/* the part of the multiplayer globals that is always loaded, with the tag of the team names */
-struct s_event_universal_globals
-{
-	byte unknown00[0xc];
-	long team_names;
-};
-
-struct s_event_globals_definition
-{
-	long universal_count;
-	s_event_universal_globals *universal;
-	long runtime_count;
-	s_event_globals *globals;
-};
-
 CHECK_SIZE(s_event_sound_permutation, 0x50);
 CHECK_SIZE(s_event_response, 0xa8);
 CHECK_OFFSET(s_event_globals, blocks, 0x98);
@@ -172,7 +158,7 @@ inline long game_seconds_to_ticks_round(real seconds)
 s_event_response *game_engine_event_find_response(s_event *event, long player_index, long audience)
 {
 	s_event_response *result = 0;
-	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event_response_block *block = 0;
 
 	// The table leaves gaps for groups 5 and 7.
@@ -567,7 +553,7 @@ void game_engine_event_play_sound(s_event_response *response, s_event *event)
 void game_engine_event_present_response(long player_index, s_event_response *response, s_event *event)
 {
 	s_player_datum *player = event_player_get(player_index);
-	s_event_globals *globals = ((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
+	s_event_globals *globals = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->globals;
 	s_event *const *event_reference = &event; /* Keep this indirection for the game-over test, to match the original's code. */
 
 	if (player->user_index != NONE && (!g_current_game->finish_countdown_started ||
@@ -635,12 +621,12 @@ void s_event_name_buffer::game_engine_event_player_name(long player_index)
 // @retail 0x19eae0
 inline void s_event_name_buffer::game_engine_event_team_name(long team)
 {
-	s_event_universal_globals *universal =
-		((s_event_globals_definition *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
+	s_multiplayer_globals_element *universal =
+		((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
 	long team_names;
 
 	text[0] = 0;
-	team_names = universal->team_names;
+	team_names = universal->team_names.tag_index;
 	if (team_names != NONE)
 	{
 		localized_text_copy(team_names, string_get_text_handle(team == NONE ? (long)k_no_team_name : team), text);

@@ -131,8 +131,6 @@ CHECK_OFFSET(s_game_options_player, loadouts, 0xac);
    The rules starting at variant_header are an s_game_variant (game_variant_validation.h). */
 struct s_current_game
 {
-	enum { k_map_path_prefix_length = 0x100 };
-
 	byte is_initializing_map;
 	byte map_active;
 	short active_bsp_index;  /* NONE before the first structure loads. */
@@ -147,9 +145,9 @@ struct s_current_game
 	byte initial_random_state[sizeof(long)];
 	long campaign_id;
 	long map_id;
-	/* The full path in s_game_options extends four bytes into the next field. */
-	char map_path[k_map_path_prefix_length];
-	byte unknown124[0x130 - 0x124];  /* Includes the end of the path and the starting BSP index. */
+	char map_path[k_map_path_length];
+	short starting_bsp_index;
+	byte unknown12a[0x130 - 0x12a];
 	bool flag130;  /* Returned by script function 570. */
 	byte unknown131;
 	short difficulty;  /* Easy through Legendary, 0 to 3. */
@@ -257,12 +255,8 @@ struct s_current_game
 	long objective_marker_mode;  /* Flag or bomb marker setting, 0 through 3. */
 	long team_mode;  /* 0 for one per team, 1 for a single defender, 2 for a neutral item. */
 	/* Assault uses seconds for both the arming delay and the fuse. */
-	union
-	{
-		short scale_a;
-		short bomb_arming_time;
-	};
-	short scale_b;  /* Bomb fuse in seconds. Zero gives the bomb 10 seconds but its marker uses 5. */
+	short bomb_arming_time;
+	short bomb_fuse_time;  /* Bomb fuse in seconds. Zero gives the bomb 10 seconds but its marker uses 5. */
 	byte unknown248[0x2dc - 0x248];  /* End of variant, menu reason and machine list. */
 	s_game_options_player players[k_variant_player_limit];
 	byte unknown111c[4];
@@ -295,6 +289,8 @@ struct s_current_game
 };
 CHECK_SIZE(s_current_game, 0x1200);
 CHECK_OFFSET(s_current_game, game_type, 8);
+CHECK_OFFSET(s_current_game, map_path, 0x24);
+CHECK_OFFSET(s_current_game, starting_bsp_index, 0x128);
 CHECK_OFFSET(s_current_game, is_cooperative_byte, 0x134);
 CHECK_OFFSET(s_current_game, engine_index, 0x180);
 CHECK_OFFSET(s_current_game, rule_flags, 0x184);
@@ -314,6 +310,7 @@ CHECK_OFFSET(s_current_game, secondary_starting_weapon, 0x213);
 CHECK_OFFSET(s_current_game, objective_marker_mode, 0x23c);
 CHECK_OFFSET(s_current_game, team_mode, 0x240);
 CHECK_OFFSET(s_current_game, bomb_arming_time, 0x244);
+CHECK_OFFSET(s_current_game, bomb_fuse_time, 0x246);
 CHECK_OFFSET(s_current_game, active_ragdoll_count, 0x1130);
 CHECK_OFFSET(s_current_game, revert_ticks_left, 0x1124);
 CHECK_OFFSET(s_current_game, visible_clusters, 0x1138);
@@ -402,7 +399,9 @@ struct s_game_engine_player_state
 	byte unknown17;
 };
 
-/* Start of the game type's private state in the match. Each engine supplies its own layout. */
+/* Start of the game type's private state in the match. Each engine supplies its own layout and can use
+   more space from here on. The shared reset clears these nine longs, Hill clears 0x1dc bytes and
+   Territories clears 0x118. */
 struct s_stats
 {
 	enum { k_engine_state_words = 9 };
@@ -535,6 +534,8 @@ CHECK_SIZE(s_statborg, 0x254);
 CHECK_OFFSET(s_statborg, players, 4);
 CHECK_OFFSET(s_statborg, teams, 0x1c4);
 
+enum { k_netgame_placement_count = 100 };
+
 /* The match tracks one item for each equipment placement in the scenario. */
 struct s_netgame_entry_state
 {
@@ -558,14 +559,18 @@ enum
 	k_match_teleporter_limit = 16
 };
 
-/* The four values are round-trip delay in milliseconds, packet rate in tenths of a packet per second,
-   received rate in tenths of a kibibit per second (1024 bits per second), and packet loss in percent. */
+/* Player updates can carry three optional samples. The scoreboard uses the last four words: round-trip
+   delay in milliseconds, packet rate in tenths of a packet per second, received rate in tenths of a
+   kibibit per second (1024 bits per second), and packet loss in percent. */
 struct s_player_connection_statistics
 {
-	byte unknown00[8];  /* The player update codec reads a presence flag and three optional samples here. */
+	bool has_optional_samples;
+	byte unknown01;
+	short optional_samples[3];
 	word values[4];
 };
 CHECK_SIZE(s_player_connection_statistics, 0x10);
+CHECK_OFFSET(s_player_connection_statistics, values, 8);
 
 enum
 {
@@ -574,7 +579,8 @@ enum
 };
 
 /* The network view of the match. The rules use s_game_engine_globals (game_engine_shared_rules.h)
-   to read the round clock and the teams of the bases as signed and reach the full statistics, equipment and objective tables. */
+   to read the round clock and the teams of the bases as signed and reach the full statistics,
+   equipment and objective tables. */
 struct s_multiplayer_match_state
 {
 	byte flags_and_present_teams[sizeof(dword) + sizeof(word)];
@@ -605,12 +611,8 @@ struct s_multiplayer_match_state
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* Game tick of the last connection update. */
-	union
-	{
-		long connection_statistics[k_variant_player_limit * k_connection_statistics_longs];
-		s_player_connection_statistics connections[k_variant_player_limit];
-	};
-	byte unknown7dc[0xafc - 0x7dc];
+	s_player_connection_statistics connection_statistics[k_variant_player_limit];
+	s_netgame_entry_state netgame_entries[k_netgame_placement_count];
 
 	s_teleporter teleporters[k_match_teleporter_limit];
 	long teleporter_count;
@@ -644,6 +646,7 @@ CHECK_OFFSET(s_multiplayer_match_state, match_size_flags, 0xc10);
 CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x304);
 CHECK_OFFSET(s_multiplayer_match_state, players, 0x558);
 CHECK_OFFSET(s_multiplayer_match_state, connection_statistics, 0x6dc);
+CHECK_OFFSET(s_multiplayer_match_state, netgame_entries, 0x7dc);
 CHECK_OFFSET(s_multiplayer_match_state, teleporters, 0xafc);
 CHECK_OFFSET(s_multiplayer_match_state, engine_index, 0xc14);
 
@@ -1045,8 +1048,8 @@ struct s_loaded_scenario
 	};
 	byte unknown180[0x198 - 0x180];
 
-	long script_string_size;  /* Bytes. */
-	char *script_strings;
+	long recording_name_count;
+	char *recording_names;  /* Command scripts look up a name every 0x28 bytes. */
 	byte unknown1a0[0x1b8 - 0x1a0];
 	long script_count;
 	union
@@ -1169,8 +1172,8 @@ CHECK_OFFSET(s_loaded_scenario, position_zones, 0x16c);
 CHECK_OFFSET(s_loaded_scenario, character_count, 0x178);
 CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
-CHECK_OFFSET(s_loaded_scenario, script_string_size, 0x198);
-CHECK_OFFSET(s_loaded_scenario, script_strings, 0x19c);
+CHECK_OFFSET(s_loaded_scenario, recording_name_count, 0x198);
+CHECK_OFFSET(s_loaded_scenario, recording_names, 0x19c);
 CHECK_OFFSET(s_loaded_scenario, script_count, 0x1b8);
 CHECK_OFFSET(s_loaded_scenario, scripts, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
@@ -1704,12 +1707,13 @@ struct s_player_slot : s_player_slot_head, s_player_slot_flags
 	byte unknown479[0xc70 - 0x479];
 };
 
-/* An input event sent by a controller to the window manager. */
+/* An input event sent by a controller to the window manager. It adds an amount after the three fields
+   the menus read as s_widget_event. */
 struct s_controller_event
 {
 	long type;
-	long controller;
-	long value;  /* Button or source of a directional input. */
+	long controller_index;
+	long param;  /* Button or source of a directional input. */
 	short amount;  /* 0xff for a button press, NONE for a direction. */
 };
 
@@ -1784,7 +1788,9 @@ struct s_player_control_view
 };
 
 /* Local controls shared with scripts. action_mask records player actions and suppression_mask blocks them.
-   After suppression ends, input_lock_mask tests the interaction press bit but the confirm and cancel down bits. */
+   After suppression ends, input_lock_mask tests the interaction press bit but the confirm and cancel down bits.
+   Confirm and cancel stay locked until release. The gamepad tick sets the press bit of Use only after the
+   test, so the lock can clear while Use is down. */
 struct s_player_control_globals_view
 {
 	byte initialized;
@@ -1964,8 +1970,8 @@ struct s_ai_player_records
 struct s_decal_vertex_cache_view
 {
 	byte cache_name[k_page_cache_name_size];
-	void (__stdcall *on_block_evict)(long index);
-	long (__stdcall *busy_proc)(long index);
+	void (__stdcall *delete_proc)(long index);
+	bool (__stdcall *busy_proc)(long index);
 	byte unknown28[0x6c - 0x28];
 	c_data_allocator *allocator;
 };
@@ -2064,7 +2070,7 @@ struct s_slot_table_globals
 	};
 
 	long assigned_entry_count;  /* Surfaces assigned to slots. */
-	long active_slot_count;  /* Groups in use. */
+	long active_group_count;  /* Groups assigned a surface, even if entity creation fails. */
 	byte entry_slots[k_surface_slot_count];  /* Slot by surface of the structure. */
 	byte owner_entry_slots[k_structure_instance_limit][k_instance_breakable_surface_limit];
 	long slot_identifiers[k_surface_group_count];  /* Entity or NONE. Clients build with group numbers. */

@@ -13,6 +13,7 @@
 #include <string.h>
 #include <wchar.h>
 #include "globals.h"
+#include "multiplayer_globals.h"
 
 enum
 {
@@ -218,7 +219,7 @@ struct s_game_variant
 	char weapon_respawn_rate;
 	char primary_starting_weapon;
 	char secondary_starting_weapon;
-	byte unknownd8[0xf0 - 0xd8];
+	byte unknownd8[k_game_variant_engine_settings_offset - 0xd8];
 	union
 	{
 		dword engine_flags;
@@ -226,31 +227,17 @@ struct s_game_variant
 		s_game_variant_ball_settings ball;
 		s_game_variant_king_settings king;
 		s_game_variant_territories_settings territories;
-		byte engine_settings[k_game_variant_size - 0xf0];
+		byte engine_settings[k_game_variant_size - k_game_variant_engine_settings_offset];
 	};
 };
 
 CHECK_SIZE(s_game_variant, k_game_variant_size);
 CHECK_OFFSET(s_game_variant, engine_type, k_game_variant_engine_offset);
 CHECK_OFFSET(s_game_variant, rule_flags, k_game_variant_rule_flags_offset);
-CHECK_OFFSET(s_game_variant, engine_settings, 0xf0);
-CHECK_OFFSET(s_game_variant, ball.ball_count, 0xf4);
-CHECK_OFFSET(s_game_variant, territories.capture_time, 0xf4);
-CHECK_OFFSET(s_game_variant, king.mode_parameter, 0xf4);
-
-/* The name lookup reads only the string list tag index from this multiplayer globals block. */
-struct s_multiplayer_globals_element
-{
-	byte unknown00[0x1c];
-	long string_list_tag_index;
-};
-
-/* The globals tag points here. The first element supplies the default name list. */
-struct s_multiplayer_globals
-{
-	long count;
-	s_multiplayer_globals_element *elements;
-};
+CHECK_OFFSET(s_game_variant, engine_settings, k_game_variant_engine_settings_offset);
+CHECK_OFFSET(s_game_variant, ball.ball_count, k_game_variant_mode_parameter_offset);
+CHECK_OFFSET(s_game_variant, territories.capture_time, k_game_variant_mode_parameter_offset);
+CHECK_OFFSET(s_game_variant, king.mode_parameter, k_game_variant_mode_parameter_offset);
 
 /* Fills and returns variant using an e_variant_defaults index, including the localized default name. */
 s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
@@ -305,7 +292,7 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
 		s_multiplayer_globals_element *elements =
-			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->elements;
+			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->universal;
 
 		if (elements->string_list_tag_index != NONE)
 		{

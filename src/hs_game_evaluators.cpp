@@ -9518,7 +9518,8 @@ extern s_hs_builtin_signature const g_hs_player_melee_query_signature =
 };
 
 /* [488-490] Checking interaction, confirm or cancel also blocks that input.
-   A held button stays blocked after the script resets the action flags until the player releases it. */
+   After a reset, confirm and cancel wait for release. The first gamepad sample can clear the
+   interaction lock even while Use is down. */
 // @retail 0x2a91c0
 void __stdcall hs_player_has_primary_interaction(short function_index, long thread_index, bool initialize)
 {

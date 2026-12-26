@@ -6,6 +6,8 @@
 #include "layout_checks.h"
 #include "game_variant_settings.h"
 
+enum { k_last_preset_text_index = 100 };
+
 /* Each preset names a string in the preset string list and overrides settings in the default variant.
    game_variant_get_file_type converts defaults_index (0 to 6) to a saved file type.
    The variant menu uses text_index to choose a description. */

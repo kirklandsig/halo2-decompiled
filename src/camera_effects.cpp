@@ -582,7 +582,6 @@ enum
 	_damage_response_without_shields
 };
 
-
 /* The angle from which damage comes, in radians from the player's right to the left. In the quarter ahead neither side
    lights up. */
 #define k_damage_from_front_right 0.785398185f

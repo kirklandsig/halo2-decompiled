@@ -16,7 +16,7 @@
 /* The service starts with an empty list. Only owned storage goes back to the allocator. */
 struct s_havok_service_array
 {
-	enum { k_havok_service_element_size = 8, _havok_memory_tag_array = 0x12 };
+	enum { k_havok_service_element_size = 8 };
 
 	void *data;
 	long count;
@@ -30,7 +30,7 @@ struct s_havok_service_array
 		{
 			g_havok_block_allocator->release_block(data,
 				(capacity_and_flags & k_havok_array_capacity_mask) * k_havok_service_element_size,
-				_havok_memory_tag_array);
+				k_havok_array_block_tag);
 		}
 	}
 };
@@ -39,8 +39,7 @@ struct s_havok_service_array
 class c_havok_array_service : public c_havok_referenced_object
 {
 public:
-	enum { _havok_memory_tag_service = 0x13 };
-	HAVOK_REFERENCED_NEW(_havok_memory_tag_service)
+	HAVOK_REFERENCED_NEW(k_havok_service_memory_class)
 
 	s_havok_service_array items;
 };

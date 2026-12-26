@@ -5,6 +5,8 @@
 #include <math.h>
 
 #define k_pi 3.1415927410125732f
+#define k_atan2_quadratic_coefficient 0.12107899785041809f
+#define k_atan2_cubic_coefficient 0.0935228168964386f
 #define k_atan2_denominator_epsilon 1.1920928955078125e-7f
 
 // Returns the angle of (x, y) in radians from minus pi to pi. The cubic uses the smaller absolute
@@ -19,14 +21,14 @@ float __cdecl havok_approximate_atan2(float sine, float cosine)
 	if (abs_y <= abs_x)
 	{
 		ratio = abs_y / (abs_x + k_atan2_denominator_epsilon);
-		angle = (ratio - 0.12107899785041809f * ratio * ratio)
-			- ratio * ratio * ratio * 0.0935228168964386f;
+		angle = (ratio - k_atan2_quadratic_coefficient * ratio * ratio)
+			- ratio * ratio * ratio * k_atan2_cubic_coefficient;
 	}
 	else
 	{
 		ratio = abs_x / (abs_y + k_atan2_denominator_epsilon);
-		angle = k_half_pi - ((ratio - 0.12107899785041809f * ratio * ratio)
-			- ratio * ratio * ratio * 0.0935228168964386f);
+		angle = k_half_pi - ((ratio - k_atan2_quadratic_coefficient * ratio * ratio)
+			- ratio * ratio * ratio * k_atan2_cubic_coefficient);
 	}
 	if (cosine < 0.0f)
 		angle = k_pi - angle;

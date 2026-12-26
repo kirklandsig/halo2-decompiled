@@ -6,6 +6,7 @@
 
 #include "base_definitions.h"
 #include "tag_links.h"
+#include "multiplayer_globals.h"
 
 /* Slots in the multiplayer globals. Starting weapon settings and map palettes use different numbers. */
 enum
@@ -60,7 +61,8 @@ CHECK_OFFSET(s_map_item_constants, detonation_damage_index, 0xe8);
 CHECK_OFFSET(s_map_item_constants, return_effect_index, 0xf0);
 CHECK_SIZE(s_map_item_constants, 0xf4);
 
-/* Starting weapons and the map's weapon set both index the same list of tag references. */
+/* s_multiplayer_globals::data points here. The lists are used when placing items and equipping players.
+   Starting weapons and the map's weapon set both index the same list of tag references. */
 struct s_multiplayer_globals_data
 {
 	byte unknown00[4];
@@ -93,14 +95,6 @@ CHECK_OFFSET(s_multiplayer_globals_data, weapons, 0x6c);
 CHECK_OFFSET(s_multiplayer_globals_data, radio_sound_count, 0x90);
 CHECK_OFFSET(s_multiplayer_globals_data, radio_sounds, 0x94);
 CHECK_OFFSET(s_multiplayer_globals_data, constants, 0x534);
-
-/* The multiplayer globals tag points to the lists used when placing items and equipping players. */
-struct s_multiplayer_globals_tag
-{
-	byte unknown00[0xc];
-	s_multiplayer_globals_data *data;
-};
-CHECK_OFFSET(s_multiplayer_globals_tag, data, 0xc);
 
 /* Return the chosen item's tag and optionally write its model variant. An empty collection returns NONE
    and leaves model_variant untouched. A single item needs no draw. Otherwise the draw uses the integer

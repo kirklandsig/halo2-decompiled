@@ -3,13 +3,12 @@
 #ifndef COUNTED_REFERENCE_OBJECTS_H
 #define COUNTED_REFERENCE_OBJECTS_H
 
-#include "globals.h"
+#include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 
 enum
 {
-	k_havok_reference_memory_tag = 0x10,
-	k_havok_shape_memory_tag = 0x22
+	k_havok_reference_memory_tag = 0x10
 };
 
 /* The physics allocator records the block size in bytes. Each new object starts with one reference.
@@ -84,7 +83,7 @@ public:
 		struct s_havok_sphere_cast_segment const *segment, struct s_havok_sphere_ray_hit *hit) const;
 	virtual void collect_hit(void const *query, struct s_havok_hit_body_view const *body,
 		class c_havok_ray_hit_collector *collector) const;
-	virtual struct s_havok_capsule_vertex_layout get_descriptor() const;
+	virtual struct s_havok_shape_vertex_layout get_descriptor() const;
 	/* Both endpoints share one block regardless of index. */
 	virtual long *get_vertex_storage(long index);
 	/* Selects the farther endpoint along direction, the second on a tie. The low 16 bits of the

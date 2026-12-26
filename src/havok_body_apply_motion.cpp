@@ -82,8 +82,8 @@ void c_havok_body_motion_view::havok_body_apply_motion_settings(s_havok_body_mot
 			((c_havok_motion_settings_target *)motion)->slot_15(&description->local_center_of_mass);
 			((c_havok_motion_settings_target *)motion)->slot_7(description->inertial_mass);
 		}
-		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping;
-		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping;
+		((c_havok_motion_settings_target *)motion)->linear_damping = description->linear_damping_bits;
+		((c_havok_motion_settings_target *)motion)->angular_damping = description->angular_damping_bits;
 		// A matching deactivator skips the update. The jump is written this way to match the original's code.
 		if (query)
 		{

@@ -8,11 +8,13 @@
 #include "layout_checks.h"
 #include "havok_collision_output.h"
 #include "pair_agent_base.h"
+#include "havok_shape_type_names.h"
 
 class c_havok_transform_child_agent;
 class c_havok_part_agent;
 
-/* The tree agent keeps a key and an agent for each candidate child. Filtered children share an empty agent. */
+/* Queries read the address in s_havok_child_agent_entry as a pointer to the agent.
+   Filtered children share an empty agent. */
 struct s_havok_part_agent_entry
 {
 	long key;
@@ -99,13 +101,18 @@ public:
 		void const *wrapper_body, void const *sphere_body, void const *input, void *collector);
 };
 
-/* Compose the child transform with its parent before testing the child for overlap. */
-class c_havok_transform_overlap_view
+/* Overlap, distance, filter and contact queries all forward to the same child agent. */
+class c_havok_transform_child_view
 {
 public:
 	char field_0[0xc];
 	c_havok_transform_child_agent *child_agent;
+};
 
+/* Compose the child transform with its parent before testing the child for overlap. */
+class c_havok_transform_overlap_view : public c_havok_transform_child_view
+{
+public:
 	void havok_transform_agent_penetrations(
 		void const *transform_body, void const *other_body, void const *input, void *collector);
 	void havok_transform_agent_penetrations_swapped(
@@ -129,12 +136,9 @@ public:
 };
 
 /* Pass the new filter to the agent for the transformed child. */
-class c_havok_transform_filter_view
+class c_havok_transform_filter_view : public c_havok_transform_child_view
 {
 public:
-	char field_0[0xc];
-	c_havok_transform_child_agent *child_agent;
-
 	void havok_transform_agent_update_filter(void const *transform_body, void const *other_body, void *input);
 	void havok_transform_agent_update_filter_swapped(
 		void const *other_body, void const *transform_body, void *input);
@@ -143,16 +147,14 @@ public:
 class c_havok_multisphere_contact_owner;
 
 /* The agent keeps the terms for computing triangle weights and one contact ID per sphere.
-   The owner takes an ID back when that sphere leaves contact. */
+   This view of c_havok_multisphere_triangle_agent gives the update a typed contact owner. */
 class c_havok_multisphere_update_view
 {
 public:
-	enum { k_triangle_barycentric_term_count = 4, k_multisphere_max_spheres = 8 };
-
 	char unknown0[8];
 	c_havok_multisphere_contact_owner *owner;
-	float terms[k_triangle_barycentric_term_count];
-	unsigned short ids[k_multisphere_max_spheres];  /* Reverse sphere order, 0xffff for none. */
+	float terms[k_havok_triangle_term_count];
+	unsigned short indices[k_havok_multisphere_capacity];  /* Reverse sphere order, 0xffff for none. */
 
 	void havok_multisphere_triangle_agent_update(
 		void const *multisphere_body, void const *triangle_body, void const *input, void *collector);
@@ -237,12 +239,9 @@ public:
 };
 
 /* Find closest points using the child placement in world space. */
-class c_havok_transform_distance_view
+class c_havok_transform_distance_view : public c_havok_transform_child_view
 {
 public:
-	char field_0[0xc];
-	c_havok_transform_child_agent *child_agent;
-
 	void havok_transform_agent_closest_points(
 		void const *transform_body, void const *other_body, void const *input, void *collector);
 	void havok_transform_agent_closest_points_swapped(
