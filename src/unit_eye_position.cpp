@@ -14,42 +14,27 @@
 #include "vector_angle_and_perpendicular.h"
 #include "render_light_setup.h"
 #include "biped_camera_pitch.h"
+#include "unit_record.h"
+#include "object_tag_definitions.h"
+#include "havok_components.h"
 
-/* The unit as this file reads it. type is 0 for a biped and 1 for a vehicle, body_depleted is set on a dead
-   unit, and crouch goes from 0 (standing) to 1 (crouched). */
-struct s_unit_eye_object
+#define k_eye_trace_backstep -0.25f
+#define k_eye_backstep_hit_fraction 0.9f
+#define k_eye_wall_clearance 0.05f
+
+// The fast lunge flag is meaningful only while the biped uses lunge physics.
+struct s_unit_eye_object : s_unit_record
 {
-	long definition_index;
-	byte unknown04[0x14 - 0x4];
-	long parent_index;
-	byte unknown18[0xa0 - 0x18];
-	real scale;
-	byte unknowna4[0xaa - 0xa4];
-	byte type;
-	byte unknownab[0xb4 - 0xab];
-	long havok_component_index;
-	byte unknownb8[0x10a - 0xb8];
-	word flags10a_0 : 1;
-	word flags10a_1 : 1;
-	word body_depleted : 1;
-	word : 13;
-	byte unknown10c[0x168 - 0x10c];
-	vector3f forward;
-	byte unknown174[0x1fc - 0x174];
-	short seat_index;
-	byte unknown1fe[0x24c - 0x1fe];
-	long gunner_index;
-	byte unknown250[0x2c4 - 0x250];
-	real crouch;
-	byte unknown2c8[0x348 - 0x2c8];
 	word : 13;
 	word is_lunge_crouched : 1;
 	word : 2;
 	byte unknown34a[0x3dc - 0x34a];
 	byte physics_mode;
 	byte unknown3dd[0x3f8 - 0x3dd];
-	bool is_melee_lunging;
+	bool is_fast_lunge;
 };
+CHECK_OFFSET(s_unit_eye_object, physics_mode, 0x3dc);
+CHECK_OFFSET(s_unit_eye_object, is_fast_lunge, 0x3f8);
 
 struct s_unit_eye_object_header
 {
@@ -57,74 +42,21 @@ struct s_unit_eye_object_header
 	s_unit_eye_object *object;
 };
 
-/* Each 0xb0-byte seat record names the seat marker and the camera marker separately. */
-struct s_unit_eye_seat
-{
-	byte unknown00[8];
-	long marker_name;
-	byte unknown0c[0x60 - 0xc];
-	long camera_marker_name;
-	byte unknown64[0xb0 - 0x64];
-};
-
-/* A unit's tag. The two heights are those of a biped's camera above its position. */
-struct s_unit_eye_definition
-{
-	byte unknown00[0x1c8];
-	long seat_count;
-	s_unit_eye_seat *seats;
-	byte unknown1d0[0x218 - 0x1d0];
-	real standing_height;
-	real crouching_height;
-};
-
-/* Each entry in g_havok_components occupies 0xa0 bytes. */
-struct s_unit_eye_attachment
-{
-	byte unknown00[0x18];
-	char index;
-	byte unknown19[0x70 - 0x19];
-	struct s_unit_eye_attachment_element
-	{
-		byte unknown00[0x40];
-		struct
-		{
-			byte unknown00[0x3c];
-			struct
-			{
-				byte unknown00[0x70];
-				point3f position;
-			} *data;
-		} *definition;
-		byte unknown44[0x60 - 0x44];
-	} *elements;
-	long element_count;
-	byte unknown78[0xa0 - 0x78];
-};
-
 #define EYE_OBJECT(index) (((s_unit_eye_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define EYE_DEFINITION(index) ((s_unit_eye_definition *)g_tag_instances[(index) & 0xffff].bytes)
+#define EYE_DEFINITION(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Tests for a fast melee lunge (physics mode 6) that has crouched the biped.
+// Tests for a fast melee lunge that has crouched the biped.
 // @retail 0xe0dc0
 bool biped_is_lunge_crouched(long unit_index)
 {
 	s_unit_eye_object *unit = EYE_OBJECT(unit_index);
 	bool result = false;
 
-	if (unit->physics_mode == 6 && unit->is_melee_lunging && TEST_FIELD_BIT(unit->is_lunge_crouched))
+	if (unit->physics_mode == _biped_physics_lunge && unit->is_fast_lunge && TEST_FIELD_BIT(unit->is_lunge_crouched))
 	{
 		result = true;
 	}
 	return result;
-}
-
-/* Returns the component's main body index, or NONE if it is out of range. */
-static __forceinline short havok_component_primary_body_index(s_unit_eye_attachment const *attachment)
-{
-	if (attachment->index >= 0 && attachment->index < attachment->element_count)
-		return attachment->index;
-	return NONE;
 }
 
 /* Finds the topmost parent or returns the object itself if it has no parent. */
@@ -150,16 +82,17 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	long havok_component_index;
 
 	s_unit_eye_object *root_object = EYE_OBJECT(root_index);
+	// Keep the pointer on the stack for the original compiler.
 	s_unit_eye_object *const *root_reference = &root_object;
 	havok_component_index = (*root_reference)->havok_component_index;
 	if (havok_component_index != NONE)
 	{
-		s_unit_eye_attachment *attachment = &((s_unit_eye_attachment *)g_havok_components->data)[havok_component_index & 0xffff];
-		long element_index = havok_component_primary_body_index(attachment);
+		s_havok_component *component = &((s_havok_component *)g_havok_components->data)[havok_component_index & 0xffff];
+		long body_index = havok_component_main_rigid_body_index_get(component);
 
-		if (element_index != NONE)
+		if (body_index != NONE)
 		{
-			point3f const *position = &attachment->elements[element_index].definition->data->position;
+			point3f const *position = &component->rigid_bodies.data[body_index].rigid_body->m_motion->m_center_of_mass;
 			return real_point3d_set(result, position->x, position->y, position->z);
 		}
 	}
@@ -167,7 +100,7 @@ point3f *object_get_center_of_mass(long object_index, point3f *result)
 	return result;
 }
 
-/* The barrier used below does nothing in the game. Written this way to match the original's code. */
+// The compiler barrier keeps the height adjustment before the pitch calculation.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
@@ -178,67 +111,74 @@ void unit_get_eye_position(long unit_index, point3f *position)
 {
 	s_unit_eye_object_header *objects = (s_unit_eye_object_header *)g_object_headers->data;
 	s_unit_eye_object *unit = objects[unit_index & 0xffff].object;
-	s_unit_eye_definition *definition = EYE_DEFINITION(objects[unit_index & 0xffff].object->definition_index);
+	// Keep both object lookups so the compiler reads the tag before the branch.
+	s_unit_definition *definition =
+		EYE_DEFINITION(s_unit_definition, objects[unit_index & 0xffff].object->definition_index);
 
-	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->body_depleted) && !unit->type)
+	if (unit->parent_index == NONE && !TEST_FIELD_BIT(unit->body_depleted) && unit->object_type == _object_kind_biped)
 	{
-		s_unit_eye_definition *unit_tag = EYE_DEFINITION(unit->definition_index);
+		s_biped_definition *unit_tag = EYE_DEFINITION(s_biped_definition, unit->definition_index);
 		real crouch;
 		point3f origin;
-		vector3f forward;
+		vector3f trace_direction;
 		vector3f offset;
 		s_collision_test_result collision;
 
 		/* A fast lunge that crouches the biped keeps the camera at standing height. */
 		object_get_world_position(unit_index, position);
 		crouch = biped_is_lunge_crouched(unit_index) ? 0.0f : unit->crouch;
-		real standing_height = (1.0f - crouch) * unit_tag->standing_height;
-		real crouching_height = unit_tag->crouching_height * crouch;
+		real standing_height = (1.0f - crouch) * unit_tag->biped.standing_camera_height;
+		real crouching_height = unit_tag->biped.crouching_camera_height * crouch;
 		position->z += (standing_height + crouching_height) * unit->scale;
 		_ReadWriteBarrier();
+
+		// Pitch shifts the desired eye away from the point directly above the feet.
 		origin = *position;
 		collision.surface_type_index = NONE;
-		forward = unit->forward;
+		trace_direction = unit->aim_direction;
 		{
 			vector3f up;
 
-			vector3f_get_up_for_forward(&forward, &up);
-			biped_camera_apply_pitch_offset(unit_index, &origin, &forward, &up);
+			vector3f_get_up_for_forward(&trace_direction, &up);
+			biped_camera_apply_pitch_offset(unit_index, &origin, &trace_direction, &up);
 		}
-		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
-		   origin. Keep the eye at least 0.05 units short of any obstruction along that line. */
+
+		// Trace backward to find a clear start for the forward trace.
 		offset.i = origin.x - position->x;
 		offset.j = origin.y - position->y;
 		offset.k = origin.z - position->z;
 		if (vector3f_normalize_get_length(&offset) > g_math_real_zero)
 		{
-			point3f point;
+			point3f trace_start;
 
-			vector3f_assign(&forward, offset.i * -0.25f, offset.j * -0.25f, offset.k * -0.25f);
-			if (collision_trace_line(k_collision_eye_position_mask, position, &forward, NONE, NONE, &collision))
+			vector3f_assign(&trace_direction, offset.i * k_eye_trace_backstep,
+				offset.j * k_eye_trace_backstep, offset.k * k_eye_trace_backstep);
+			if (collision_trace_line(k_collision_eye_position_mask, position, &trace_direction, NONE, NONE, &collision))
 			{
-				real t = *(real *)&collision.type_and_fraction[4] * 0.9f;
+				real backstep_fraction = collision.t * k_eye_backstep_hit_fraction;
 
-				point.x = forward.i * t + position->x;
-				point.y = forward.j * t + position->y;
-				point.z = forward.k * t + position->z;
+				trace_start.x = trace_direction.i * backstep_fraction + position->x;
+				trace_start.y = trace_direction.j * backstep_fraction + position->y;
+				trace_start.z = trace_direction.k * backstep_fraction + position->z;
 			}
 			else
 			{
-				point = collision.point;
+				trace_start = collision.point;
 			}
-			if (collision_trace_line(k_collision_eye_position_mask, &point, &offset, NONE, NONE, &collision))
+
+			// Stop short of a wall if the pitched eye would reach or pass it.
+			if (collision_trace_line(k_collision_eye_position_mask, &trace_start, &offset, NONE, NONE, &collision))
 			{
 				vector3f to_origin;
 				vector3f to_collision;
 
-				vector3d_from_points3d(&point, &collision.point, &to_collision);
-				vector3d_from_points3d(&point, &origin, &to_origin);
-				if (dot3f(&to_collision, &offset) < dot3f(&to_origin, &offset) + 0.05f)
+				vector3d_from_points3d(&trace_start, &collision.point, &to_collision);
+				vector3d_from_points3d(&trace_start, &origin, &to_origin);
+				if (dot3f(&to_collision, &offset) < dot3f(&to_origin, &offset) + k_eye_wall_clearance)
 				{
-					position->x = collision.point.x - offset.i * 0.05f;
-					position->y = collision.point.y - offset.j * 0.05f;
-					position->z = collision.point.z - offset.k * 0.05f;
+					position->x = collision.point.x - offset.i * k_eye_wall_clearance;
+					position->y = collision.point.y - offset.j * k_eye_wall_clearance;
+					position->z = collision.point.z - offset.k * k_eye_wall_clearance;
 					return;
 				}
 			}
@@ -254,9 +194,11 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		{
 			s_unit_eye_object *seated = objects[unit->gunner_index & 0xffff].object;
 
-			if (seated->seat_index != NONE)
+			if (seated->parent_seat_index != NONE)
 			{
-				object_find_markers(unit_index, definition->seats[seated->seat_index].marker_name, &marker, 1, false);
+				object_find_markers(unit_index,
+					((s_unit_seat_definition *)definition->unit.seats.address)[seated->parent_seat_index].marker_name,
+					&marker, 1, false);
 				*position = marker.matrix.position;
 				return;
 			}
@@ -269,17 +211,19 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		/* Use the parent's center if the unit has no seat or if its vehicle seat names
 		   no camera marker. */
 		object_get_center_of_mass(unit->parent_index, position);
-		if (unit->seat_index != NONE)
+		if (unit->parent_seat_index != NONE)
 		{
 			long parent_index = unit->parent_index;
 			s_unit_eye_object *parent = EYE_OBJECT(parent_index);
-			s_unit_eye_seat *seat = &EYE_DEFINITION(parent->definition_index)->seats[unit->seat_index];
+			s_unit_seat_definition *seat =
+				&((s_unit_seat_definition *)EYE_DEFINITION(s_unit_definition, parent->definition_index)->unit.seats.address)
+					[unit->parent_seat_index];
 
-			if (parent->type != _object_kind_vehicle || seat->camera_marker_name)
+			if (parent->object_type != _object_kind_vehicle || seat->camera_settings.camera_marker_name)
 			{
 				s_object_marker marker;
 
-				object_find_markers(parent_index, seat->camera_marker_name, &marker, 1, false);
+				object_find_markers(parent_index, seat->camera_settings.camera_marker_name, &marker, 1, false);
 				*position = marker.matrix.position;
 			}
 		}

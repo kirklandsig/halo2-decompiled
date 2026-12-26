@@ -2,7 +2,6 @@
 /* The memory of the user interface. Its screens and the data pools of its lists come from a heap of its own,
    g_ui_heap, which ui_heap_setup.cpp creates. */
 
-#include "base_definitions.h"
 #include "data_array.h"
 #include "screen_widgets.h"
 #include "loop_allocator.h"
@@ -23,8 +22,6 @@ public:
 };
 
 c_user_interface_allocator g_ui_pool_allocator;
-
-void *__stdcall user_interface_memory_allocate_retry(long size, char const *file, long line);
 
 // @retail 0x1a4742
 void *c_user_interface_allocator::allocate(long size)

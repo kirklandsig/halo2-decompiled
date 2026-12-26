@@ -8,6 +8,27 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+// Packing and unpacking use the same stream results and finish request.
+enum
+{
+	_zlib_ok = 0,
+	_zlib_stream_end = 1,
+	_zlib_need_dictionary = 2,
+	_zlib_stream_error = -2,
+	_zlib_data_error = -3,
+	_zlib_memory_error = -4,
+	_zlib_buffer_error = -5,
+	_zlib_version_error = -6
+};
+
+enum
+{
+	_zlib_finish = 4,
+	_zlib_deflate_method = 8,
+	k_zlib_min_window_bits = 8,
+	k_zlib_max_window_bits = 15
+};
+
 /* The memory callbacks get the stream's opaque value first, then the count and the size of the elements to
    allocate, or the address to free. */
 typedef void *(__stdcall *block_allocate)(void *, long, long);
@@ -124,6 +145,11 @@ enum
 
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
+
+// Both whole-buffer operations take the available space in destination_size.
+long __stdcall zlib_pack_buffer(
+	byte *destination, long *destination_size, byte const *source, long source_size,
+	long level, block_allocate allocate, block_free release, void *opaque);
 
 /* Inflates source into destination in one pass. destination_size is the room on entry and the unpacked
    size on return; it is unchanged if inflating fails. */

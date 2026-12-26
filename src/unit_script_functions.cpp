@@ -2,6 +2,7 @@
 // Script commands for health, equipment, seats and animation.
 
 #include "unit_script_functions.h"
+#include "layout_checks.h"
 #include "unit_record.h"
 #include "unit_object_type.h"
 #include "unit_player_and_surface_entities.h"
@@ -11,6 +12,7 @@
 #include "player_datum.h"
 #include "render_model_tag.h"
 #include "animation_state.h"
+#include "animation_graph_lookups.h"
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -56,18 +58,20 @@ enum
 	_seat_exit_eject_and_kill = 2,
 	_seat_exit_hurried = 3,
 	_script_melee_default_variant = 0,
-	k_scripted_playback_flags = 0x11, // Playing an impulse and a scripted animation.
+	_script_impulse_bit = 0,
+	_script_playback_bit = 4,
+	k_scripted_playback_flags = (1 << _script_impulse_bit) | (1 << _script_playback_bit),
 	k_script_root_node = 0
 };
 
-#define k_script_frame_seconds (1.0f / 30.0f)
+#define k_script_frame_seconds (1.0f / k_animation_frames_per_second)
 #define k_script_blend_seconds 0.267f
 
-// The squad spawn request occupies bit 18 of the second active request word.
+// Read the spawn request as a bit field in the second active word.
 struct s_unit_squad_spawn_view
 {
 	byte unknown0[8];
-	dword : 18;
+	dword : (_unit_request_squad_spawn - k_unit_requests_per_word);
 	dword is_spawning_squad : 1;
 	dword : 13;
 };
@@ -160,22 +164,22 @@ bool unit_is_holding_weapon_type(long unit_index, long definition_index)
 
 	if (unit_index != NONE && definition_index != NONE)
 	{
-		s_record_pool *globals = g_object_headers;
+		s_record_pool *headers = g_object_headers;
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-		short weapon_index = unit->current_weapon_index;
-		if (weapon_index != NONE)
+		short weapon_slot = unit->current_weapon_index;
+		if (weapon_slot != NONE)
 		{
-			long weapon_object_index = unit->weapon_object_indices[weapon_index];
+			long weapon_object_index = unit->weapon_object_indices[weapon_slot];
 			if (weapon_object_index != NONE &&
-				((s_object_header_datum *)globals->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
+				((s_object_header_datum *)headers->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
 				result = true;
 		}
-		weapon_index = unit->secondary_weapon_index;
-		if (weapon_index != NONE)
+		weapon_slot = unit->secondary_weapon_index;
+		if (weapon_slot != NONE)
 		{
-			long weapon_object_index = unit->weapon_object_indices[weapon_index];
+			long weapon_object_index = unit->weapon_object_indices[weapon_slot];
 			if (weapon_object_index != NONE &&
-				((s_object_header_datum *)globals->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
+				((s_object_header_datum *)headers->data)[weapon_object_index & 0xffff].object->definition_index == definition_index)
 				result = true;
 		}
 	}
@@ -230,6 +234,7 @@ void unit_set_motion_stopped(long unit_index, bool stopped)
 		unit->linear_velocity = *g_real_math_zero_vector3d;
 		if (unit->object_type == _object_kind_biped)
 		{
+			// Keep the second biped lookup after the velocity store for the original compiler.
 			s_biped_motion_flags *flags = &((s_biped_record *)UNIT_RECORD_AT(unit_index))->motion_flags;
 			flags->is_airborne = false;
 		}
@@ -333,7 +338,7 @@ inline s_unit_definition *scripted_unit_get_definition(s_unit_record *unit)
 	return (s_unit_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
 }
 
-/* a walk over all units: the current unit, then the walk over the objects */
+// Keep the current unit alongside the cursor over the object table.
 struct s_scripted_unit_iterator
 {
 	s_unit_record *unit;
@@ -359,7 +364,7 @@ inline long object_get_seats(long object_index, s_object_seat *seats, short maxi
 	return count;
 }
 
-/* Checks up to 64 seats on the vehicle and its variant children for this unit. NONE matches any label. */
+// NONE matches any seat on the vehicle or its variant children.
 // @retail 0x11ab60
 bool unit_is_in_vehicle_seat(long vehicle_index, long label, long unit_index)
 {
@@ -387,8 +392,7 @@ done:
 	return result;
 }
 
-/* Checks up to 64 seats on the vehicle and its variant children for a rider in the list.
-   NONE matches any seat label. */
+// Look for a seated member of the list. NONE matches any seat label.
 // @retail 0x11ac30
 bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_index)
 {
@@ -403,6 +407,7 @@ bool vehicle_seat_has_unit_from_list(long vehicle_index, long label, long list_i
 			long object_index = seats[i].object_index;
 			if (label == NONE || label == seats[i].definition->label)
 			{
+				// Find this seat's occupant before searching the script list.
 				s_scripted_unit_iterator iterator;
 				unit_iterator_new(&iterator);
 				while (unit_iterator_next(&iterator))
@@ -460,7 +465,7 @@ void unit_enter_seat_with_label(long unit_index, long vehicle_index, long label)
 	}
 }
 
-// Any seat with this label permits boarding. The rider's current seat determines the destination.
+// The label only needs to exist on the vehicle. The current seat determines where boarding leads.
 // @retail 0x11af10
 void unit_board_seat_of_current_vehicle(long unit_index, long label)
 {
@@ -486,8 +491,8 @@ void unit_board_seat_of_current_vehicle(long unit_index, long label)
 	}
 }
 
-// Both ejection modes leave the byte after request_death unset. A nonzero byte ends the
-// ejection immediately, before the handler can save the death request.
+// Both ejection modes leave eject_immediately unset. If true, the handler ends
+// the ejection before it can save request_death.
 // @retail 0x11af90
 void unit_leave_seat_by_mode(long unit_index, short mode)
 {
@@ -532,6 +537,7 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 	long result = 0;
 	if (vehicle_index != NONE && !TEST_FIELD_BIT(UNIT_RECORD_AT(vehicle_index)->body_depleted))
 	{
+		// Collect the empty seats once for the whole list.
 		s_object_seat seats[k_unit_seat_search_limit];
 		long seat_count = unit_collect_filtered_seats(vehicle_index, filter_range, _seat_filter_any_controls,
 			_seat_filter_empty, seats, k_unit_seat_search_limit);
@@ -541,6 +547,8 @@ short vehicle_load_units_from_list(long vehicle_index, long filter_range, long l
 #pragma inline_depth(0)
 			long object_index = script_list_head_object(list_index, &reference_index);
 #pragma inline_depth()
+
+			// Give each rider the first compatible seat that accepts its entry request.
 			while (object_index != NONE)
 			{
 				s_unit_record *unit = UNIT_RECORD_AT(object_index);
@@ -666,7 +674,7 @@ struct s_unit_scripted_animation
 		byte flags;
 		struct
 		{
-			word : 4;
+			word : _script_playback_bit;
 			word active : 1;
 			word : 3;
 			word releases_on_end : 1;
@@ -680,7 +688,7 @@ struct s_unit_scripted_animation
 struct s_unit_object_flags_view
 {
 	byte unknown000[4];
-	dword : 1;
+	dword : _object_always_active_bit;
 	dword is_always_active : 1;
 	dword : 30;
 };
@@ -703,7 +711,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			s_unit_record *object = UNIT_RECORD_AT(unit_index);
 			s_unit_scripted_animation *animation =
 				(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
-			/* Written this way to match the original's code. */
+			// The volatile read forces a fresh flag test after the graph change.
 			if (!(bool)((*(dword volatile *)&object->object_flags >> _object_always_active_bit) & 1))
 			{
 				object->object_flags |= FLAG(_object_always_active_bit);
@@ -722,10 +730,10 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			{
 				// Remove the old parent and physics transform before starting relative motion.
 				object_detach_by_type(unit_index);
-				/* The object flags at +0xc0. Written this way to match the original's code. */
+				// The original compiler needs a bit field for this test of the rigid body flags.
 				struct s_physics_world_flags
 				{
-					byte unknown000[0xc0];
+					byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
 					word low_flags : 6;
 					word is_in_physics_world : 1;
 					word high_flags : 9;
@@ -743,6 +751,8 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 					object_add_to_clusters(unit_index, 0);
 				object_make_active(unit_index);
 			}
+
+			// Let the animation drive the new pose.
 			object_set_physics_at_rest(unit_index, true);
 			object_refresh_nodes_and_bounds(unit_index);
 			result = true;
@@ -797,7 +807,7 @@ bool unit_start_scripted_animation_at_frame(long unit_index, long animation_grap
 // A relative animation can keep a unit out of the physics world until release.
 struct s_unit_placement_flags_view
 {
-	byte unknown000[0xc0];
+	byte unknown000[offsetof(s_object_common_datum, rigid_body_flags)];
 	word : 7;
 	word blocks_physics_reentry : 1;
 };
@@ -822,6 +832,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 	if (unit_index != NONE)
 	{
 		s_unit_record *unit = scripted_unit_get(unit_index);
+		// Keep the second lookup for the original compiler's physics flag store.
 		s_unit_placement_flags_view *object = (s_unit_placement_flags_view *)scripted_unit_get(unit_index);
 		s_unit_scripted_animation *animation =
 			(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
@@ -834,6 +845,7 @@ void unit_end_scripted_animation(long unit_index, long mode_name)
 			animation->releases_on_end = false;
 			animation->attached_object_index = NONE;
 
+			// Release the unit from being kept active and return to its own animation graph.
 			s_unit_object_flags_view *flags = (s_unit_object_flags_view *)scripted_unit_get(unit_index);
 			if (TEST_FIELD_BIT(flags->is_always_active))
 				((s_unit_object_flags_view *)scripted_unit_get(unit_index))->is_always_active = false;
@@ -925,12 +937,12 @@ bool unit_is_playing_scripted_animation(long unit_index)
 	{
 		s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 		s_animation_state *animation = UNIT_ANIMATION_STATE(unit);
-		long state_name = NONE;
+		long current_set = NONE;
 		if (animation->graph_tag_index != NONE &&
 			animation->channels[_animation_channel_base].graph_tag_index != NONE &&
 			animation->channels[_animation_channel_base].animation_id.index != NONE)
-			state_name = animation->current_set;
-		result = state_name == _animation_scripted;
+			current_set = animation->current_set;
+		result = current_set == _animation_scripted;
 	}
 	return result;
 }

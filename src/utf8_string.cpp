@@ -1,14 +1,11 @@
 // @flags /O2 /Gr /arch:SSE
 /* Converts UTF-16 text to UTF-8 one code unit at a time. */
 
-#include "base_definitions.h"
-#include "unicode_characters.h"
 #include "utf8_string.h"
 #include "unicode_strings.h"
 
-// Converts a text that ends with a zero. Each 16-bit unit is converted alone, so a surrogate pair becomes two
-// sequences of three bytes. destination_size is in bytes. A text that does not fit is cut, even inside a
-// character. A positive destination_size always leaves room for a final zero by overwriting a byte if needed.
+// Each half of a surrogate pair produces its own three bytes. If the buffer fills,
+// the terminator replaces the last byte, even in the middle of an encoded character.
 // @retail 0x140650
 void utf16_string_to_utf8_string(const word *source, char *destination, long destination_size)
 {

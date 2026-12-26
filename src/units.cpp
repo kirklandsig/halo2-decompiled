@@ -1,6 +1,5 @@
 // @flags /O2 /Gr
-/* Lists the seats of units, finds who sits in one, and makes units active or inactive. Object types 0 and 1,
-   bipeds and vehicles, are units. */
+// Seat compatibility, occupants and activation for bipeds and vehicles.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -49,10 +48,10 @@ struct s_unit_object
 	byte unknown1fe[0x218 - 0x1fe];
 	long weapon_object_indices[k_unit_weapon_slot_count];
 };
+CHECK_OFFSET(s_unit_object, animation_state, 0x128);
+CHECK_OFFSET(s_unit_object, weapon_object_indices, 0x218);
 
 #define FLAG(bit) (1 << (bit))
-#define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
-#define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
 struct s_unit_object_header
 {
@@ -63,23 +62,25 @@ struct s_unit_object_header
 	s_unit_object *object;
 };
 
-struct s_unit_definition
+// Keep the typed seat pointer here. Casting the generic tag array changes the seat lookup.
+struct s_unit_seats
 {
 	byte unknown000[0x1c8];
 	long seat_count;
 	s_unit_seat_definition *seats;
 };
+CHECK_OFFSET(s_unit_seats, seats, 0x1cc);
 
 #define UNIT_OBJECT_HEADER(index) (&((s_unit_object_header *)g_object_headers->data)[(index) & 0xffff])
 #define UNIT_OBJECT(index) (UNIT_OBJECT_HEADER(index)->object)
-#define UNIT_DEFINITION(object) ((s_unit_definition *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
+#define UNIT_DEFINITION(object) ((s_unit_seats *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
 // Tells whether a unit can take a seat of an object. The object must have the seat, and the unit's animations
-// must have the mode that the seat's label names. A vehicle (type 1) that takes a seat needs no such mode.
+// must have the mode that the seat's label names. A vehicle that takes a seat needs no such mode.
 // @retail 0xc8200
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index)
 {
-	s_unit_definition *definition = UNIT_DEFINITION(UNIT_OBJECT(object_index));
+	s_unit_seats *definition = UNIT_DEFINITION(UNIT_OBJECT(object_index));
 	bool result = false;
 
 	if (seat_index >= 0 && seat_index < definition->seat_count)
@@ -93,9 +94,9 @@ bool unit_is_seat_compatible(long unit_index, long object_index, short seat_inde
 		else
 		{
 			long label = definition->seats[seat_index].label;
-			byte *data = (byte *)unit + unit->animation_state.offset;
+			byte *animation_state = (byte *)unit + unit->animation_state.offset;
 
-			if (animation_can_request_mode(data, label))
+			if (animation_can_request_mode(animation_state, label))
 				result = true;
 		}
 	}
@@ -116,7 +117,7 @@ void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short
 	{
 		if (((1 << header->type) & k_object_unit_mask) && !TEST_FIELD_BIT(object->body_depleted))
 		{
-			s_unit_definition *definition = UNIT_DEFINITION(object);
+			s_unit_seats *definition = UNIT_DEFINITION(object);
 			long seat_index;
 
 			for (seat_index = 0; seat_index < definition->seat_count; seat_index++)
@@ -167,24 +168,22 @@ long unit_seat_find_seated_child(long unit_index, short seat_index)
 	return child_index;
 }
 
-/* Flag 0 of a unit tells that it is active (see unit_set_active). */
 // @retail 0xcbf40
 bool unit_is_active(long unit_index)
 {
 	return (UNIT_OBJECT(unit_index)->flags & FLAG(_unit_active_bit)) ? true : false;
 }
 
-inline void unit_flags_set(dword *flags, long bit, bool value)
+inline void unit_flags_set(dword *flags, long bit, bool enabled)
 {
-	if (value)
+	if (enabled)
 		*flags |= FLAG(bit);
 	else
 		*flags &= ~FLAG(bit);
 }
 
-/* Death forces flags 0 and 1 off even if the unit has an actor, an actor slot or a player.
-   Otherwise any of those forces both flags on. After setting the flags, the game updates which
-   weapons count as held by a player and checks the unit's driver and gunner. */
+// A controller keeps a living unit active. Death overrides both the controller and the request.
+// Refresh held weapons and the vehicle crew after the change.
 // @retail 0xcbf60 standard
 void __stdcall unit_set_active(long unit_index, bool active)
 {
