@@ -126,6 +126,7 @@ size_t __cdecl fwrite(const void *data, size_t size, size_t count, FILE *file);
 int __cdecl fflush(FILE *file);
 char *__cdecl fgets(char *line, int size, FILE *file);
 int __cdecl fgetc(FILE *file);
+int __cdecl ferror(FILE *file);
 int __cdecl fseek(FILE *file, long offset, int origin);
 long __cdecl ftell(FILE *file);
 /* the standard output: the C library's own stream, the one its printf
