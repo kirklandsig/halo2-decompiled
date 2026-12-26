@@ -169,6 +169,7 @@ struct s_weather_particle_volume
 	byte unknown84[0x2];
 	byte initialized;
 	byte unknown87[0x1];
+	/* The game never reads this value. */
 	real unknown88;  /* set to 1 when the volume is initialized */
 };
 CHECK_SIZE(s_weather_particle_volume, 0x8c);

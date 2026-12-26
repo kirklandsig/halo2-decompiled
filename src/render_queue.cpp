@@ -778,6 +778,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	}
 	else if (strip)
 	{
+		// Each visible subpart starts a fresh triangle strip.
 		for (long i = part->first_subpart; i < part->first_subpart + part->subpart_count; ++i)
 		{
 			if (mask[i >> 5] & (1 << (i & 31)))
@@ -793,6 +794,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 	}
 	else
 	{
+		// Adjacent triangle lists can share a draw call.
 		long first = NONE;
 		long last = NONE;
 		for (long i = part->first_subpart; i < part->first_subpart + part->subpart_count; ++i)
@@ -818,6 +820,7 @@ long geometry_part_draw_triangles(bool filtered, bool strip, s_draw_geometry con
 					last = subpart->first + subpart->count - 1;
 			}
 		}
+		// The last run waits until the end of the part.
 		if (first != NONE)
 		{
 			word *indices = geometry->indices + first;
@@ -918,6 +921,7 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 {
 	real direction[4] = { 1.0f, -1.0f, -1.0f, 0.5f };
 	D3DDevice_SetVertexShaderConstant(k_water_constant_corner, direction, 1);
+	// The shader expects direction components between zero and one.
 	direction[0] = (real)(cos(state->azimuth) * sin(state->polar_angle));
 	direction[1] = (real)(sin(state->azimuth) * sin(state->polar_angle));
 	direction[2] = (real)cos(state->polar_angle);
@@ -928,6 +932,7 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 	mapped[2] = (real)((direction[2] + 1.0f) * 0.5f);
 	mapped[3] = 0.4970000088214874f;
 	D3DDevice_SetVertexShaderConstant(k_water_constant_direction, mapped, 1);
+	// The far distance sets the depth scale for the fade.
 	if (state->far_distance > 0.0001f && state->fade_start > 0.0001f && state->fade_end > 0.0001f &&
 		state->fade_end - state->fade_start > 0.0001f)
 	{
@@ -950,6 +955,7 @@ void water_set_vertex_constants(s_water_plane_view const *state)
 		direction[3] = 0.0f;
 		D3DDevice_SetVertexShaderConstant(k_water_constant_fade, direction, 1);
 	}
+	// Water has its own fog color and wave settings.
 	D3DDevice_SetRenderState(D3DRS_FOGCOLOR, pack_color3f(&state->fog_color));
 	real parameters[4];
 	memcpy(parameters, state->wave_parameters, sizeof(parameters));
@@ -1321,6 +1327,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
 			if (object)
 			{
+				// A transparent pass takes precedence over full camouflage.
 				if (!(pass_entry->stage_mask & RENDER_MODE_FLAG(_render_mode_transparent)))
 					mode = object->camouflage >= k_visible_entry_full_camouflage;
 				else
@@ -1337,6 +1344,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 			tag = render_globals_get()->default_material.tag_index;
 			pass = 0;
 			s_shader_input_context *object = VISIBLE_ENTRY_OBJECT(source);
+			// Full camouflage rules out this fallback for late fog sheets.
 			if (object && g_render_view_storage.view_context.sheets_tag_index != NONE &&
 				!g_render_view_storage.view_context.draws_sheets_early &&
 				(g_render_view_storage.view_context.minimum_sheet_amount >
@@ -1350,6 +1358,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 	}
 	case _render_mode_fog:
 	{
+		// The same part can carry both planar fog flags.
 		bool enabled = g_render_view_storage.view_context.draws_layers_with_plane && !g_transparent_objects_rendering && !g_first_person_rendering;
 		dword bits = source->render_flags;
 		if ((bits >> _visible_entry_is_in_planar_fog_bit) & 1)
@@ -1364,6 +1373,7 @@ bool __stdcall visible_part_fill_record(long tag, long context, long pass, long 
 		break;
 	}
 	}
+	// A part without a variant skips this stage.
 	out->material_variant = (byte)mode;
 	if (mode != NONE)
 	{
@@ -1585,6 +1595,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 	short part_index = (short)VISIBLE_PART_HANDLE_PART(packed);
 	short index = (short)VISIBLE_PART_HANDLE_ENTRY(packed);
 	byte screen_size_weight = (byte)VISIBLE_PART_HANDLE_WEIGHT(packed);
+	// The default shader can still use the original material's bitmap.
 	((s_render_reset_state *)g_reset_storage.data)->part_material_index = tag;
 	if ((mode == _render_mode_transparent_object || mode == _render_mode_transparent_object_fog) && !(definition->low_flags & k_material_draws_transparent_objects_flag))
 	{
@@ -1623,6 +1634,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 	{
 		long bitmap = NONE;
 		long palette_index = NONE;
+		// Objects and instances can carry baked lighting at each vertex.
 		if (VISIBLE_ENTRY_INSTANCE(entry->flags) != k_no_visible_instance)
 		{
 			if (entry->tag != NONE)
@@ -1637,6 +1649,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 			}
 			else
 			{
+				// An instance can also have a lightmap bitmap.
 				s_level_lightmap *lightmap = g_level_baked_lighting->lighting;
 				directions = lightmap_get_vertex_direction_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->flags), true, NONE);
 				colors = lightmap_get_vertex_color_stream(lightmap, VISIBLE_ENTRY_INSTANCE(entry->flags), true, NONE);
@@ -1685,6 +1698,7 @@ void __stdcall visible_part_draw_record(long tag, long unused_context, long deta
 					bitmap_predict_inline(bitmap, k_bitmap_fetch_load_flag | k_bitmap_fetch_full_size_flag | k_bitmap_fetch_raised_priority_flag);
 			}
 		}
+		// Refraction uses the screen copy shared with water.
 		if ((bool)((record->pass->flags >> _shader_variant_reads_refraction_bit) & 1))
 			water_capture_refraction();
 	}

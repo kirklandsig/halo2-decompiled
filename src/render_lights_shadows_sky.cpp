@@ -339,6 +339,7 @@ inline void weather_fade_update(real seconds)
 	(void)g_weather_fade_current;
 	(void)g_weather_fade_rate;
 	(void)g_weather_fade_target;
+	// A marked record restores the fade in progress.
 	s_fade_record *record = g_weather_fade_record;
 	if (record && record->marker == k_fade_record_marker)
 	{
@@ -348,6 +349,7 @@ inline void weather_fade_update(real seconds)
 		g_weather_fade_mode = record->fade_mode;
 		g_weather_fade_rate = record->rate;
 	}
+	// The weather changes strength at the rate set by the script.
 	if (g_weather_fade_mode)
 	switch (g_weather_fade_mode)
 	{
@@ -385,6 +387,7 @@ inline void weather_fade_update(real seconds)
 		}
 		break;
 	}
+	// The game saves the new strength even when the fade ends.
 	if (record)
 	{
 		record->stopped = g_weather_stopped;
@@ -1255,6 +1258,7 @@ enum
 void object_get_distance_fades(long object_index, real distance, byte *object_opacity, byte *shadow_opacity)
 {
 	s_object_common_datum *object = (s_object_common_datum *)((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	// The detail override keeps both object and shadow opaque.
 	bool opaque = (bool)((object->object_flags >> (long)_object_never_fades_bit) & 1) | g_render_view_storage.uses_detail_override;
 	*object_opacity = 0;
 	*shadow_opacity = 0;
@@ -1268,6 +1272,7 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 	if (definition->model.tag_index != NONE)
 	{
 		s_model_distance_settings *settings = (s_model_distance_settings *)(g_tag_instances[definition->model.tag_index & 0xffff].bytes + k_model_distance_settings_offset);
+		// An attachment can borrow the root model's fade distances.
 		long parent = object_get_root(object_index);
 		if (parent != object_index)
 		{
@@ -1276,6 +1281,7 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 			if (parent_definition->model.tag_index != NONE)
 				settings = (s_model_distance_settings *)(g_tag_instances[parent_definition->model.tag_index & 0xffff].bytes + k_model_distance_settings_offset);
 		}
+		// The shadow level selects where the shadow starts to fade.
 		long level = k_model_shadow_level_count - settings->shadow_level;
 		real width = object->bounds_radius * 7.0f;
 		real shadow_fade = 1.0f;
@@ -1294,6 +1300,7 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 			else if (shadow_fade <= 0.095f)
 				shadow_fade = 0.0f;
 		}
+		// Without a positive end distance the object stays opaque.
 		if (settings->end_distance > 0.0f)
 		{
 			if (distance >= settings->end_distance)
@@ -1742,6 +1749,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		attenuation *= tag_function_evaluate((s_tag_data *)definition->opacity_curve.elements, time, 0.0f);
 	if (attenuation > 0.0f)
 	{
+		// The tint and the first image's rotation share a clock.
 		real base_angle = lens_flare_get_rotation(&position, &direction,
 			definition->angle_mode, definition->angle_scale);
 		real camera_angle = (real)atan2((double)dot3f(&delta, &g_render_view_storage.projection.camera.world_right), (double)dot3f(&delta, &g_render_view_storage.projection.camera.world_up));
@@ -1756,6 +1764,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 		}
 		if (definition->angle_curve.count > 0)
 			base_angle += tag_function_evaluate((s_tag_data *)definition->angle_curve.elements, time, 0.0f) * 3.1415927410125732f;
+		// Flare strength sets each image's initial size and opacity.
 		for (long i = 0; i < definition->entry_count; ++i)
 		{
 			s_lens_flare_element const *entry = &definition->entries[i];
@@ -1777,6 +1786,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 					axis_scale.y = definition->first_scale_y;
 					angle += base_angle;
 				}
+				// An image can keep its tint regardless of the light's color.
 				selected.red *= entry->tint.red;
 				selected.green *= entry->tint.green;
 				selected.blue *= entry->tint.blue;
@@ -1794,6 +1804,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 				}
 				if (entry->flags & LENS_FLARE_ELEMENT_FLAG(_lens_flare_element_scales_by_depth_bit))
 					size *= forward;
+				// An offset of one places the image opposite the light.
 				point3f point;
 				vector3f_add_scaled((vector3f const *)&position, &reflected, entry->offset, (vector3f *)&point);
 				if (!texture_stage_set_bitmap(definition->image_tag, 0, entry->image, 0))
@@ -1820,6 +1831,7 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 			}
 		}
 	}
+	// The glow pass follows the last flare in the view.
 	if (definition->flags & k_lens_flare_draws_glow_flag)
 	{
 		if (g_lens_flare_glow_list.count < k_lens_flare_glow_limit)
@@ -2093,6 +2105,7 @@ bool weather_particles_initialize(byte *state)
 			s_weather_particle_vertex *entry = TABLE_ENTRY(s_weather_particle_vertex, group->vertices, i);
 			s_weather_particle_motion *motion = TABLE_ENTRY(s_weather_particle_motion, group->particles, i);
 			entry->color = NONE;
+			// An unusable wind range falls back to the defaults.
 			if ((0.0001f > ((s_weather_particle_volume *)state)->minimum_wind_divisor &&
 				0.0001f > ((s_weather_particle_volume *)state)->maximum_wind_divisor) ||
 				((s_weather_particle_volume *)state)->minimum_wind_divisor > ((s_weather_particle_volume *)state)->maximum_wind_divisor)
@@ -2102,6 +2115,7 @@ bool weather_particles_initialize(byte *state)
 			}
 			motion->wind_divisor = random_real_between(&g_random_seeds->seed, __FILE__, __LINE__,
 				((s_weather_particle_volume *)state)->minimum_wind_divisor, ((s_weather_particle_volume *)state)->maximum_wind_divisor);
+			// Each axis contributes independently to the particle's starting direction.
 			motion->velocity.i = (real)(random_unit_fraction(g_random_seeds) *
 				((s_weather_particle_volume *)state)->initial_velocity.i);
 			motion->velocity.j = (real)(random_unit_fraction(g_random_seeds) *
@@ -2116,6 +2130,7 @@ bool weather_particles_initialize(byte *state)
 				(((s_weather_particle_volume *)state)->maximum_size - ((s_weather_particle_volume *)state)->minimum_size) +
 				((s_weather_particle_volume *)state)->minimum_size);
 			motion->age = 0.0f;
+			// At spawn each dimension measures from the center to one face.
 			if (0.0001f > ((s_weather_particle_volume *)state)->extent.width)
 				((s_weather_particle_volume *)state)->extent.width = 1.0f;
 			if (0.0001f > ((s_weather_particle_volume *)state)->extent.height)
@@ -2696,6 +2711,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
 			s_attached_render_entry *entry = ((s_attached_render_entry *)definition->attachments.address) + i;
 			if ((entry->type == _tag_code_lens_flare || entry->type == _tag_code_sprite_beam || entry->type == _tag_code_liquid) && entry->tag != NONE)
 			{
+				// A flare or beam shares its strength across matching markers.
 				long marker = entry->marker;
 				long count = object_find_markers(object_index, marker, markers, k_attachment_marker_limit, false);
 				real amount = object_attachment_get_scale(object_index, i);
@@ -2706,6 +2722,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
 				{
 					if (entry->type == _tag_code_lens_flare)
 					{
+						// All flare attachments on this object share one limit.
 						if (added < k_attached_flare_limit)
 						{
 							s_lens_flare_definition *tag = (s_lens_flare_definition *)g_tag_instances[entry->tag & 0xffff].bytes;
@@ -2724,6 +2741,7 @@ void __stdcall object_submit_attachments(short type, long object_index)
 					}
 					else if (entry->type == _tag_code_sprite_beam)
 					{
+						// The first beam group decides whether marker scale applies.
 						s_light_beam_definition_view *tag = (s_light_beam_definition_view *)g_tag_instances[entry->tag & 0xffff].bytes;
 						real scale = 1.0f;
 						if (tag->groups.count > 0 && (*(byte *)tag->groups.address & k_light_beam_scales_with_marker_flag))
@@ -2773,6 +2791,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	long kind = object->type;
 	real alpha = 0.0f;
+	// The shadow mode determines which objects cast their own shadows.
 	if (!(((byte *)&object->object_flags)[2] & k_object_shadow_disabled_in_third_byte))
 	{
 		byte first_output, opacity;
@@ -2798,6 +2817,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 		}
 	}
 	result = alpha > 0.0f;
+	// A dead biped's shadow fades with time since its last activity.
 	if (result && kind == _object_kind_biped)
 	{
 		if (TEST_FIELD_BIT(((s_object_flags_10a *)object)->body_depleted))
@@ -2813,9 +2833,11 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 		if (PIN(OBJECT_CAMOUFLAGE(object_index), 0.0f, 1.0f) == OBJECT_CAMOUFLAGE(object_index))
 			alpha *= 1.0f - OBJECT_CAMOUFLAGE(object_index);
 	}
+	// An attachment can inherit the root's shadow opacity.
 	if (!result && object->parent_index != NONE)
 		result = object_get_shadow_opacity(object_get_root(object_index), &alpha, out_special);
 	header = &((s_scalar_object_header *)g_object_headers->data)[object_index & 0xffff];
+	// Camouflage also dims shadows inherited from the root.
 	if ((1 << header->kind) & k_object_unit_mask)
 	{
 		bool active = false;

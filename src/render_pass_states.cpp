@@ -22,6 +22,7 @@ PRIVATE bool test_bit(dword flags, long bit)
 
 dword g_render_cull_mode;
 byte g_render_shadow_multisample_enabled = 1;
+// The transparent pass clears both values and nothing reads them.
 long g_4c1a14;
 byte g_509416;
 // Selects the main render target and turns stippling on before the depth sorted records are drawn. It also

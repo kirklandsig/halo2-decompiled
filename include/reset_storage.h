@@ -50,6 +50,7 @@ struct s_reset_storage
 	s_light_color_pair colors;
 	/* The shader constants use both colors multiplied by this intensity. */
 	real intensity;
+	/* Each light clears this value and nothing reads it. */
 	real unknown_485960;
 	/* Left, right, top and bottom in pixels, then the far and near limits in camera z. */
 	real light_screen_bounds[k_light_screen_bound_count];
