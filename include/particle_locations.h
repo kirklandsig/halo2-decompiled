@@ -17,7 +17,7 @@ struct s_effect_particle_system_definition;
 struct s_particle_location_datum
 {
 	short salt;
-	byte uses_view_transform;  /* First person pass. Only emitter-space particles need the camera transform. */
+	byte for_first_person;  /* Only emitter-space particles need the camera transform. */
 	byte random; /* Drawn once at creation, 0 to 254. */
 	union
 	{
@@ -42,7 +42,7 @@ struct s_particle_location_datum
 	};
 };
 CHECK_SIZE(s_particle_location_datum, 0x34);
-CHECK_OFFSET(s_particle_location_datum, uses_view_transform, 2);
+CHECK_OFFSET(s_particle_location_datum, for_first_person, 2);
 CHECK_OFFSET(s_particle_location_datum, random, 3);
 CHECK_OFFSET(s_particle_location_datum, first_emitter_index, 4);
 CHECK_OFFSET(s_particle_location_datum, last_emitter_index, 8);

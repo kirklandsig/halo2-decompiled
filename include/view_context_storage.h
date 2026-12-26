@@ -13,7 +13,7 @@
    in range. Otherwise both become NONE. */
 struct s_view_context_storage
 {
-	long player_index;  /* View number 0 to 3, or NONE for the interface over all views. */
+	long view_index;  /* View number 0 to 3, or NONE for the interface over all views. */
 	long local_user;  /* NONE without a local player */
 	long controller_index;  /* NONE without a controller */
 	long leaf;
@@ -77,7 +77,7 @@ struct s_view_context_storage
 
 #include "render_view_storage.h"
 
-CHECK_OFFSET(s_view_context_storage, player_index, 0x0);
+CHECK_OFFSET(s_view_context_storage, view_index, 0x0);
 CHECK_OFFSET(s_view_context_storage, local_user, 0x4);
 CHECK_OFFSET(s_view_context_storage, controller_index, 0x8);
 CHECK_OFFSET(s_view_context_storage, leaf, 0xc);

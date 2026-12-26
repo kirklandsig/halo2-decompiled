@@ -522,7 +522,7 @@ void particle_location_visit_particles(s_particle_input_cache *cache, s_particle
 			color4f color;
 			s_particle_emitter_datum const *frame = emitter;
 			dword emitter_mask = emitter_definition->input_mask;
-			bool for_first_person = location->uses_view_transform != 0;
+			bool for_first_person = location->for_first_person != 0;
 			if (definition->coordinate_system != _particle_world_space)
 				particle_get_draw_transform(&rotation, frame, &origin, &rotation_result, &origin_result, for_first_person);
 
@@ -953,7 +953,7 @@ void __stdcall particle_system_queue_tree(long system_index, bool view_pass, boo
 			while (index != NONE)
 			{
 				request.location = DATUM(g_particle_location_pool, s_particle_location_datum, index);
-				bool first_person_location = request.location->uses_view_transform != 0;
+				bool first_person_location = request.location->for_first_person != 0;
 				if (view_pass == first_person_location)
 				{
 					// Camera-relative locations bypass the visibility tests.
@@ -1124,7 +1124,7 @@ struct s_particle_system_tag_flags
 
 // Tells whether an emitter accrues new particles only while its particle list is empty.
 // @retail 0x173b80
-long particle_definition_emits_only_when_empty(s_effect_particle_system_definition *definition)
+long particle_definition_accrues_only_when_empty(s_effect_particle_system_definition *definition)
 {
 	return ((s_particle_system_tag_flags *)definition)->recycles_particles;
 }

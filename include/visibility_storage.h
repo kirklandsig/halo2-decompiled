@@ -39,7 +39,7 @@ enum
 	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,
 	k_visibility_query_always_uses_portals_flag = 0x100,  /* even for a reach of less than 3 units */
 	k_visibility_query_has_plane_flag = 0x200,
-	k_visibility_query_only_machines_flag = 0x400,  /* restricts only the colliding partition of ordinary clusters */
+	k_visibility_query_only_colliding_machines_flag = 0x400,  /* restricts only the colliding partition of ordinary clusters */
 
 	k_visibility_query_pool_words = 512,
 	k_visibility_cluster_mask_limit = 512,

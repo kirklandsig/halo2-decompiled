@@ -30,7 +30,7 @@ parent, if it is a unit, then dims both colors unless the light definition has b
 `0x80` set. The function clamps the color channels to 0 through 1 and doubles the
 intensity before clamping it to 0 through 4.
 
-A light counts as lit if its enable bit is set, its radius scale (`frame.radius`) is
+A light counts as lit if its enable bit is set, its radius scale (`frame.radius_scale`) is
 positive and either color has a nonzero channel. The test ignores intensity.
 
 ## Liquid arcs

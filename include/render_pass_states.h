@@ -126,11 +126,11 @@ struct s_light_shape_view
 	real cone_width;  /* width at the light in world units */
 	real aspect;  /* height divided by width */
 	real cone_angle;  /* radians */
-	real near_distance;  /* multiplied by the frame radius to get the distances in cone_render */
+	real near_distance;  /* multiplied by the frame's radius_scale to get the distances in cone_render */
 	real far_distance;
 	bool ready;  /* light_shape_compute_extents has filled in the rest */
 	byte unknown19[3];
-	vector3f left;
+	vector3f right;
 	real origin_offset;  /* distance behind the light in world units */
 	point3f origin;
 	union
@@ -151,7 +151,7 @@ struct s_light_frame_view
 	point3f map_entry_point;
 	vector3f forward;
 	vector3f up;
-	real radius;
+	real radius_scale;
 	byte unknown44[0x6c - 0x44];  /* for a game light, camouflage_fade through intensity in s_light_datum */
 	real texture_offset_u;
 	real texture_offset_v;

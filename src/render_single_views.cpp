@@ -49,7 +49,7 @@ long g_render_view_stack_top = NONE;
 // @retail 0x2c790
 void __stdcall render_interface_view(s_render_frame_view const *source)
 {
-	g_render_view_storage.view_context.player_index = NONE;
+	g_render_view_storage.view_context.view_index = NONE;
 	memcpy(&g_render_view_storage.camera, &source->camera, sizeof(g_render_view_storage.camera));
 	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0,
 		(byte *)&g_render_view_storage.projection);
@@ -205,7 +205,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	// Give the menu scene its own view number and camera, with higher detail and no player or sky.
 	g_render_view_storage.uses_detail_override = true;
 	++g_render_world_view_count;
-	g_render_view_storage.view_context.player_index = frame.index;
+	g_render_view_storage.view_context.view_index = frame.index;
 	g_render_view_storage.view_context.cluster = 0;
 	g_render_view_storage.view_context.leaf = 0;
 	g_render_view_storage.view_context.invalid = false;

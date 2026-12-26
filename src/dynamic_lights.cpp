@@ -350,9 +350,9 @@ long light_find_by_scenario_name(short name_index)
 /* The light definition selects the camera distance at which each fade except the shadow filter fade starts. */
 enum { k_light_fade_setting_count = 5 };
 extern real const g_light_distance_fade_start_table[k_light_fade_setting_count] = { 20.0f, 15.0f, 10.0f, 5.0f, 0.0f };
-extern real const g_light_color_fade_start_table[k_light_fade_setting_count] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
-extern real const g_light_radius_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
-extern real const g_light_range_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_light_shadow_opacity_fade_start_table[k_light_fade_setting_count] = { 15.0f, 10.0f, 7.0f, 3.0f, 0.0f };
+extern real const g_light_shadow_resolution_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
+extern real const g_light_secondary_color_fade_start_table[k_light_fade_setting_count] = { 2.5f, 2.0f, 1.5f, 1.0f, 0.5f };
 extern real const g_light_half_radius_fade_table[k_light_fade_setting_count] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
 
 static __forceinline real light_distance_fade(s_light_datum *light, long index, real range, real const *table)
@@ -368,10 +368,10 @@ void light_update_distance_fades(long light_index)
 	s_light_datum *light = &((s_light_datum *)g_lights->data)[light_index & 0xffff];
 	s_light_settings volatile *definition = (s_light_settings *)g_tag_instances[light->tag_index & 0xffff].bytes;
 	light->distance_fade = light_distance_fade(light, definition->fade_distance, 10.0f, g_light_distance_fade_start_table);
-	light->shadow_opacity = light_distance_fade(light, definition->fade_shadow, 5.0f, g_light_color_fade_start_table);
+	light->shadow_opacity = light_distance_fade(light, definition->fade_shadow, 5.0f, g_light_shadow_opacity_fade_start_table);
 	light->shadow_resolution_scale = light_distance_fade(light, definition->fade_shadow, light->fade_radius,
-		g_light_radius_fade_start_table);
-	light->secondary_color_fade = light_distance_fade(light, definition->fade_secondary_color, 1.0f, g_light_range_fade_start_table);
+		g_light_shadow_resolution_fade_start_table);
+	light->secondary_color_fade = light_distance_fade(light, definition->fade_secondary_color, 1.0f, g_light_secondary_color_fade_start_table);
 	light->shadow_filter_fade = light_distance_fade(light, 0, light->fade_radius * 0.5f, g_light_half_radius_fade_table);
 	if (light->shadow_opacity > light->distance_fade)
 		light->shadow_opacity = light->distance_fade;
@@ -535,7 +535,7 @@ static inline real light_direction_dot_product(vector3f const *a, vector3f const
 }
 
 /* The cross product of first and second. The parameters are in the other order. */
-static inline void light_shape_compute_left(vector3f const *second, vector3f const *first, vector3f *result)
+static inline void light_shape_compute_right(vector3f const *second, vector3f const *first, vector3f *result)
 {
 	real k = first->i * second->j - first->j * second->i;
 	real j = first->k * second->i - first->i * second->k;
@@ -553,7 +553,7 @@ static inline void light_cone_compute_far_size(point2f const *point, vector2f co
 
 static inline void light_scale_sphere_radius(real value, s_light_frame const *frame, real *result)
 {
-	*result = value * frame->radius;
+	*result = value * frame->radius_scale;
 }
 
 // Works out the origin, direction, slopes and near and far sizes of a light shape from the frame of the
@@ -605,12 +605,12 @@ void light_shape_compute_extents(s_light_frame const *frame, s_light_shape *shap
 		}
 		cone->size.x = shape->cone.width;
 		cone->size.y = cone->aspect * shape->cone.width;
-		cone->far_distance = shape->cone.far_distance * frame->radius;
-		cone->near_distance = shape->cone.near_distance * frame->radius;
+		cone->far_distance = shape->cone.far_distance * frame->radius_scale;
+		cone->near_distance = shape->cone.near_distance * frame->radius_scale;
 		light_cone_compute_far_size(&cone->size, &cone->slope, cone->far_distance, &cone->far_size);
 		light_offset_point(&frame->position, direction, cone->far_distance, &cone->endpoint);
 	}
-	light_shape_compute_left(&frame->up, &frame->forward, &shape->left);
+	light_shape_compute_right(&frame->up, &frame->forward, &shape->right);
 	point3f *origin = &shape->origin;
 	shape->origin_offset = 0.0f;
 	*origin = frame->position;
@@ -705,8 +705,8 @@ bool light_get_volume_corners(long light_index, point3f *corners)
 			near_points[i].x = near_centre.x;
 			near_points[i].y = near_centre.y;
 			near_points[i].z = near_centre.z;
-			light_offset_point(&near_points[i], &shape.left, (real)(x * shape.cone_render.width), &near_points[i]);
-			light_offset_point(&far_points[i], &shape.left, (real)(x * far_width), &far_points[i]);
+			light_offset_point(&near_points[i], &shape.right, (real)(x * shape.cone_render.width), &near_points[i]);
+			light_offset_point(&far_points[i], &shape.right, (real)(x * far_width), &far_points[i]);
 			light_offset_point(&near_points[i], &frame->up, (real)(y * height), &near_points[i]);
 			real far_y = (real)far_height * y;
 			light_offset_point(&far_points[i], &frame->up, far_y, &far_points[i]);
@@ -848,7 +848,7 @@ void light_compute_bounding_sphere(long light_index)
 		light_shape_compute_extents(&light->frame, &shape, definition);
 		real width = shape.cone.far_distance * shape.cone_render.slope_x * 2.0f + shape.cone_render.width;
 		real height = shape.cone_render.aspect * width;
-		real side = dot3f(&shape.left, &shape.cone_render.direction);
+		real side = dot3f(&shape.right, &shape.cone_render.direction);
 		real side_sign = side >= 0.0f ? 1.0f : -1.0f;
 		real up = dot3f(&shape.cone_render.direction, &light->frame.up);
 		real up_sign = up >= 0.0f ? 1.0f : -1.0f;
@@ -858,7 +858,7 @@ void light_compute_bounding_sphere(long light_index)
 		corner.x = g_real_math_origin3d->x + unit.i * shape.cone.far_distance;
 		corner.y = g_real_math_origin3d->y + unit.j * shape.cone.far_distance;
 		corner.z = g_real_math_origin3d->z + unit.k * shape.cone.far_distance;
-		light_offset_point(&corner, &shape.left, side_sign * width * 0.5f, &corner);
+		light_offset_point(&corner, &shape.right, side_sign * width * 0.5f, &corner);
 		light_offset_point(&corner, &light->frame.up, up_sign * height * 0.5f, &corner);
 		real radius = (real)(sqrt(corner.z * corner.z + corner.y * corner.y + corner.x * corner.x) * definition->radius_scale);
 		radius = radius > definition->minimum_radius ? radius : definition->minimum_radius;
@@ -993,7 +993,7 @@ void __stdcall light_shape_build_projections(s_light_frame const *frame, s_light
 			*count = 1;
 			entry = entries;
 			memset(entry, 0, sizeof(*entry));
-			entry->matrix.forward = shape->left;
+			entry->matrix.forward = shape->right;
 			entry->matrix.left = frame->up;
 			vector3f_negate_inline(&frame->forward, &entry->matrix.up);
 			entry->matrix.position = shape->origin;
@@ -1383,9 +1383,9 @@ void __stdcall light_update_color_and_intensity(long light_index)
 	light->secondary_color.blue = PIN(light->secondary_color.blue, 0.0f, 1.0f);
 	real intensity = light->intensity * 2.0f;
 	light->intensity = PIN(intensity, 0.0f, 4.0f);
-	light->frame.radius = (1.0f - light->fraction) * definition->initial_radius_scale +
+	light->frame.radius_scale = (1.0f - light->fraction) * definition->initial_radius_scale +
 		definition->radius_scale * light->fraction;
-	if ((light->flags & k_light_datum_enabled_flag) && light->frame.radius > 0.0f &&
+	if ((light->flags & k_light_datum_enabled_flag) && light->frame.radius_scale > 0.0f &&
 		(light->primary_color.red != 0.0f || light->primary_color.green != 0.0f || light->primary_color.blue != 0.0f ||
 			light->secondary_color.red != 0.0f || light->secondary_color.green != 0.0f || light->secondary_color.blue != 0.0f))
 	{

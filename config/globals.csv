@@ -65,9 +65,9 @@ address,name,description
 00440564,g_damage_empty_owner,"Represents damage with no responsible player, object or team."
 00440570,g_object_garbage_collection_table,Orders the gathering and cleanup actions for each level of object memory pressure.
 004405f0,g_light_distance_fade_start_table,Gives the distance beyond the light sphere where the main ten-unit fade begins for each setting.
-00440604,g_light_color_fade_start_table,Sets the start distance for the five-unit fade selected by the light color setting.
-00440618,g_light_radius_fade_start_table,Gives the start distance by color setting for a fade that spans one light radius.
-0044062c,g_light_range_fade_start_table,Gives the start distance by range setting for a fade that spans one unit.
+00440604,g_light_shadow_opacity_fade_start_table,Gives the distance at which a light's shadow begins to fade by the shadow setting of the light tag.
+00440618,g_light_shadow_resolution_fade_start_table,Gives the distance at which a light's shadow map begins to shrink by the shadow setting of the light tag.
+0044062c,g_light_secondary_color_fade_start_table,Gives the distance at which a light's second color begins to fade by its own setting in the light tag.
 00440640,g_light_half_radius_fade_table,Starts the half-radius fade at the surface of the light sphere with no extra distance.
 004406e4,g_surface_lighting_default_ray,Points ten units down for a single lighting sample when the caller supplies no direction.
 004406f0,g_surface_lighting_ray_table,Gives four horizontal rays and a longer downward ray for sampling nearby surface lighting.
@@ -1683,7 +1683,7 @@ address,name,description
 00470200,g_ui_text_substitutions_table,Maps special Unicode token characters to dynamic UI text substitution callbacks.
 00470828,g_game_variant_fields_table,Maps each game variant setting index to its field descriptor callback.
 004709f0,g_spawn_influence_types_table,Holds twelve four-byte descriptors assigned to the player spawn influence globals table.
-00470a20,g_camera_director_snap_ticks,Sets the initial number of instant-cut frames after the camera director initializes.
+00470a20,g_camera_director_snap_frames,Sets the initial number of instant-cut frames after the camera director initializes.
 00470a24,g_camera_free_speed,Scales movement input velocity for the free-flying director camera.
 00470a28,g_camera_free_reference_object,"Stores the object index that the free camera attaches to for relative movement, or NONE."
 00470a2c,g_particle_sprite_pass_active,Tracks whether a particle sprite shader pass is currently bound for rendering.
@@ -2156,7 +2156,7 @@ address,name,description
 00485ae8,g_placeholder_volume_texture,Holds the small checker texture used in place of a volume bitmap that is not there.
 00485aec,g_placeholder_cube_texture,Holds the small checker texture used in place of a cube bitmap that is not there.
 00485af0,g_effect_sprite_constants_stale,Is true when the vertex constants of the sprites were overwritten and must be uploaded again.
-00485af1,g_vertex_compression_constants_set,Is true while the vertex constants may hold unpacking scales other than the plain ones.
+00485af1,g_vertex_compression_reset_needed,Is true while the vertex constants hold other unpacking scales than the plain ones.
 00485af4,g_texture_stage_dimensions,
 00485b20,g_game_loop_frame_seconds,
 00485b28,g_material_detail_scales,Holds the factor of each detail level that turns distance into the measure a material's pass is picked by.
@@ -2337,7 +2337,7 @@ address,name,description
 004e645c,g_texture_cache_first_lock,Points to the first block of texture cache memory that is lent out for another use.
 004e6460,g_bitmap_pages_address,Holds the address of the memory that bitmaps are loaded into.
 004e6464,g_texture_cache_physical_memory,Manages the pages and blocks of the texture cache memory.
-004e6468,g_texture_cache_shared_data_loaded,Is set when the loaded map has shared pixel data and it was read into memory.
+004e6468,g_texture_cache_map_has_shared_data,"Is set when a loaded map brings shared pixel data, before the data is read."
 004e646c,g_texture_cache_shared_data,Holds the address of the pixel data that small versions of the map's bitmaps share.
 004e6470,g_texture_cache_wait_frame_count,Counts down the frames in which needed bitmaps load first; the last one waits for them.
 004e6474,g_texture_cache_wait_mode,"Tells which bitmaps the wait frames load first: 0 for all, 1 for a single cache format."
@@ -2514,7 +2514,7 @@ address,name,description
 00509340,g_main_loop_suspended,"Makes the main loop skip game ticks, drawing, sound and rumble while it is set."
 00509344,g_launch_argument_string,"Holds the launch string, to which the word xdemo is added when a demo disc started the title."
 0050934c,g_bloom_settings,"Points to the bloom fades for play and for cutscenes, and the flag that chooses between them."
-00509350,g_render_device_basic_created,Is set once the device is created with default settings and cleared when it is released.
+00509350,g_render_device_basic_creation_attempted,"Is set before a device is created with default settings, even if that fails, and cleared on release."
 00509354,g_frame_buffer_textures,Holds the two textures that read from the back buffers.
 0050935c,g_frame_buffer_surfaces,Holds the surfaces of the two back buffers.
 00509364,g_frame_buffer_depth_surface,Holds the surface of the depth and stencil buffer.
@@ -2561,7 +2561,7 @@ address,name,description
 00509424,g_weather_fade_mode,"Holds the fade that runs: 0 none, 1 in, 2 out, 3 toward a target."
 00509428,g_weather_fade_rate,Holds how much the strength of the weather changes each second.
 0050942c,g_weather_fade_record,Points to the copy of the weather fade that is kept in the game state.
-00509430,g_water_refraction_captured,Is set once the view has been copied to the refraction target in this view.
+00509430,g_water_refraction_capture_checked,"Is set once the view has been copied to the refraction target, or needs no copy without a water plane."
 00509434,g_object_lighting_cache_pool,"Points to the pool of cached render states: the lighting, colors and detail of each object."
 00509438,g_placement_visible_node_count,Holds the number of octree cells found in view for the placed models.
 0050943c,g_first_person_geometry_count,"Holds the number of visible entries that belong to the first-person geometry, at most 32."

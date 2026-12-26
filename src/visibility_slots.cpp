@@ -38,7 +38,7 @@ void visibility_slot_release(long index)
 // Called when an object is created. The middle bit of kind selects light and sky flares,
 // so object flares with the same owner index survive.
 // @retail 0x2e1e0
-void visibility_slots_release_object(long object_index)
+void visibility_slots_release_light_and_sky_flares(long object_index)
 {
 	if (object_index != NONE)
 	{

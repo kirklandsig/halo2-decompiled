@@ -101,14 +101,14 @@ bool water_set_shader_constants(s_water_plane_view const *state)
 	return true;
 }
 
-byte g_water_refraction_captured;
+byte g_water_refraction_capture_checked;
 
 // Copies the screen to the texture through which the water shows what lies behind it, if the level has a water
 // plane. Only the first call after the capture flag is reset does so.
 // @retail 0x3bea0
 bool water_capture_refraction(void)
 {
-	if (!g_water_refraction_captured)
+	if (!g_water_refraction_capture_checked)
 	{
 		g_render_shader_state_dirty = true;
 		shader_state_reset((s_render_reset_state *)g_reset_storage.data);
@@ -118,7 +118,7 @@ bool water_capture_refraction(void)
 			render_target_copy_screen(_render_target_water_refraction, true);
 			surface_select_with_viewport((short)target, 0, true);
 		}
-		g_water_refraction_captured = true;
+		g_water_refraction_capture_checked = true;
 		g_render_shader_state_dirty = true;
 		shader_state_reset((s_render_reset_state *)g_reset_storage.data);
 	}

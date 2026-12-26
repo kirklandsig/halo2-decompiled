@@ -10,7 +10,7 @@ to identify the breakable surface. Its `material_index` must match that of the h
 Each face has its own grid. The first grid starts at the damage origin projected onto the
 hit face. Each neighboring face uses its first vertex as the grid origin.
 
-`particle_density` sets the grid spacing in world units. A magnitude below 0.0001 selects
+`particle_spacing` sets the grid spacing in world units. A magnitude below 0.0001 selects
 0.25. Each sample moves randomly by up to 0.75 cells along each grid axis. The game tries
 to emit a particle only if the resulting point lies inside the face or on its boundary.
 

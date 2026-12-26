@@ -57,7 +57,7 @@ void s_particle_emitter_datum::particle_emitter_update_emission(real time_step, 
 	}
 
 	// Carry any fraction below the threshold into the next update.
-	if (!(byte)particle_definition_emits_only_when_empty(source) || first_particle_index == NONE)
+	if (!(byte)particle_definition_accrues_only_when_empty(source) || first_particle_index == NONE)
 		emission_accumulator += particle_emitter_get_rate(definition, inputs->values) * time_step;
 	if (emission_accumulator + k_real_epsilon >= 1.f)
 	{

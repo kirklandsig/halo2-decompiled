@@ -375,7 +375,7 @@ struct s_effect_datum
 	short event_index;
 	short previous_event_index;  /* NONE at creation */
 	real event_elapsed_time;  /* seconds into the delay or duration */
-	real event_delay;  /* total seconds in that phase */
+	real event_phase_duration;  /* total seconds in that phase */
 	real unknown68;  /* Set to -1 when the event becomes active. */
 	real scale_a;
 	real scale_b;

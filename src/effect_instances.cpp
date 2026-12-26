@@ -936,9 +936,9 @@ void effect_start_event(long effect_index, short event_index)
 			effect->event_index = event_index;
 			effect->event_elapsed_time = 0.0f;
 			if (event->delay_lower == event->delay_upper)
-				effect->event_delay = event->delay_lower;
+				effect->event_phase_duration = event->delay_lower;
 			else
-				effect->event_delay = random_real_between(effect_choose_random_stream(effect->tag_index), __FILE__,
+				effect->event_phase_duration = random_real_between(effect_choose_random_stream(effect->tag_index), __FILE__,
 					__LINE__, event->delay_lower, event->delay_upper);
 			effect_switch_particle_systems(effect);
 		}
@@ -1060,7 +1060,7 @@ bool effect_object_is_shown(long root_index, long object_index)
 }
 
 // Restarts emission for the current event and stops emission for the previous one if it differs.
-// The lifetime is event_delay in seconds, or one second when event_delay is zero or negative.
+// The lifetime is event_phase_duration in seconds, or one second when event_phase_duration is zero or negative.
 // @retail 0x17add0
 void effect_switch_particle_systems(s_effect_datum *effect)
 {
@@ -1072,7 +1072,7 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 
 		if (particle_system->event_index == effect->event_index)
 		{
-			real phase_length_seconds = effect->event_delay;
+			real phase_length_seconds = effect->event_phase_duration;
 
 			particle_system->is_emitting = true;
 			particle_system->normalized_age = 0.0f;
@@ -1962,7 +1962,7 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 				{
 					s_particle_system_datum *particle_system = DATUM(g_particle_system_pool,
 						s_particle_system_datum, particle_system_index);
-					real phase_length_seconds = effect->event_delay;
+					real phase_length_seconds = effect->event_phase_duration;
 
 					particle_system->is_emitting = true;
 					particle_system->normalized_age = 0.0f;
@@ -2109,7 +2109,7 @@ bool effect_advance_events(long effect_index, real dt)
 				break;
 
 			// Spend time on the delay or duration, carrying any excess into the next phase.
-			real remaining = effect->event_delay - effect->event_elapsed_time;
+			real remaining = effect->event_phase_duration - effect->event_elapsed_time;
 			real start = effect->event_elapsed_time;
 			real step = remaining > dt ? dt : remaining;
 			bool finished;
@@ -2117,7 +2117,7 @@ bool effect_advance_events(long effect_index, real dt)
 			if (dt >= remaining)
 			{
 				finished = true;
-				effect->event_elapsed_time = effect->event_delay;
+				effect->event_elapsed_time = effect->event_phase_duration;
 				dt -= remaining;
 			}
 			else
@@ -2164,9 +2164,9 @@ bool effect_advance_events(long effect_index, real dt)
 				// Reset on activation. No reader identifies what this value tracks.
 				effect->unknown68 = -1.0f;
 				if (event->duration_lower == event->duration_upper)
-					effect->event_delay = event->duration_lower;
+					effect->event_phase_duration = event->duration_lower;
 				else
-					effect->event_delay = random_real_between(effect_choose_random_stream(effect->tag_index),
+					effect->event_phase_duration = random_real_between(effect_choose_random_stream(effect->tag_index),
 						__FILE__, __LINE__, event->duration_lower, event->duration_upper);
 
 				// Create the one-shot parts now. Particle systems continue across steps.
@@ -2525,7 +2525,7 @@ void effect_create_part(
 		{
 			long node_index = EFFECT_NODE_INDEX(location->node_index);
 
-			ai_spawn_swarm_from_effect(part->tag_index, game_time_seconds_to_ticks(effect->event_delay),
+			ai_spawn_swarm_from_effect(part->tag_index, game_time_seconds_to_ticks(effect->event_phase_duration),
 				effect->object_index, node_index, part->velocity_lower, part->velocity_upper, &location->matrix);
 		}
 		break;
@@ -2898,7 +2898,7 @@ done:
 /* the part of the current event's duration that is left, from 0 to 1 */
 PRIVATE inline real effect_event_fraction_remaining(s_effect_datum const *effect)
 {
-	real result = 1.0f - effect->event_elapsed_time / effect->event_delay;
+	real result = 1.0f - effect->event_elapsed_time / effect->event_phase_duration;
 	if (result < 0.0f)
 		result = 0.0f;
 	else if (result > 1.0f)
@@ -2958,7 +2958,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				{
 					if (flare_index < k_effect_flare_limit)
 					{
-						if (effect->event_delay != 0.0f)
+						if (effect->event_phase_duration != 0.0f)
 						{
 							s_lens_flare_definition *flare = TAG_GET(s_lens_flare_definition, part->tag_index);
 							real remaining = effect_event_fraction_remaining(effect);
@@ -2973,7 +2973,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				else if (part->group_tag == _tag_code_sprite_beam)
 				{
 					// The first sprite group decides whether the whole beam fades.
-					if (effect->event_delay != 0.0f)
+					if (effect->event_phase_duration != 0.0f)
 					{
 						s_light_beam_definition_view *light_beam = TAG_GET(s_light_beam_definition_view, part->tag_index);
 						if (light_beam->groups.count > 0 &&
@@ -2993,7 +2993,7 @@ void __stdcall effect_submit_flares_and_lights(s_effect_datum *effect, long effe
 				{
 					// A liquid with no duration stays opaque.
 					real remaining = 1.0f;
-					if (effect->event_delay > 0.0f)
+					if (effect->event_phase_duration > 0.0f)
 						remaining = effect_event_fraction_remaining(effect);
 					liquid_set_opacity_on_object(part->tag_index, effect->object_index, remaining);
 				}
@@ -3012,7 +3012,7 @@ void __stdcall effect_submit_beams(s_effect_datum *effect)
 	for (long i = 0; i < event->beam_count; i++)
 	{
 		s_effect_beam *beam = &event->beams[i];
-		real progress = effect->event_delay > 0.0f ? effect->event_elapsed_time / effect->event_delay : 0.0f;
+		real progress = effect->event_phase_duration > 0.0f ? effect->event_elapsed_time / effect->event_phase_duration : 0.0f;
 
 		long location_index = effect->location_indices[beam->location];
 		s_effect_location_datum *location;

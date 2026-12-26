@@ -50,7 +50,7 @@ bool depth_range_apply_parameters(s_render_depth_layer const *parameters)
 	g_transparent_queue.count = 0;
 	g_transparent_queue.first_draw_index = 0;
 	g_transparent_queue.is_depth_layer_active = true;
-	g_transparent_queue.available = true;
+	g_transparent_queue.has_not_overflowed = true;
 	g_4b893c = 0.0f;
 	return true;
 }

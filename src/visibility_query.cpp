@@ -1030,7 +1030,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 			for (index = visibility_next(g_partition_colliding_storage.data_references, &next);
 				index != NONE; index = visibility_next(g_partition_colliding_storage.data_references, &next))
 			{
-				if (!(query->query_flags & k_visibility_query_only_machines_flag) ||
+				if (!(query->query_flags & k_visibility_query_only_colliding_machines_flag) ||
 					OBJECT_DATUM_AT(index)->object_type == _object_kind_machine)
 					visibility_add_object(query, index, (short)i, is_in_planar_fog, false);
 			}
@@ -1066,7 +1066,7 @@ void __stdcall visibility_gather_objects_and_lights(s_bit_vector_pool *query)
 		query->location.cluster_index != NONE)
 	{
 		long indices[k_first_person_light_query_limit];
-		long count = lights_collect_first_person(g_render_view_storage.view_context.player_index,
+		long count = lights_collect_first_person(g_render_view_storage.view_context.view_index,
 			indices,
 			k_first_person_light_query_limit);
 		for (long i = 0; i < count; i++)

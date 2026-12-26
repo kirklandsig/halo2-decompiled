@@ -79,7 +79,7 @@ void light_build_projection_constants(
 	}
 	else
 	{
-		right = light_shape->left;
+		right = light_shape->right;
 	}
 
 	// Scale depth by the negative reciprocal of the distance from the light or near plane to the far plane.
@@ -119,9 +119,9 @@ void light_build_projection_constants(
 	// The texture rows
 	if (light_shape->kind == _light_kind_sphere)
 	{
-		result->texture_u_axis.i = light_shape->left.i * depth_scale;
-		result->texture_u_axis.j = light_shape->left.j * depth_scale;
-		result->texture_u_axis.k = light_shape->left.k * depth_scale;
+		result->texture_u_axis.i = light_shape->right.i * depth_scale;
+		result->texture_u_axis.j = light_shape->right.j * depth_scale;
+		result->texture_u_axis.k = light_shape->right.k * depth_scale;
 		result->texture_v_axis.i = light_frame->up.i * depth_scale;
 		result->texture_v_axis.j = light_frame->up.j * depth_scale;
 		result->texture_v_axis.k = light_frame->up.k * depth_scale;
