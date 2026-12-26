@@ -6,30 +6,40 @@
    many of a talker's frames came. In the lobby the talkers take turns, in
    the order of their player slots, which is the same on every copy, and
    everybody else must hear more than nine in ten of each one's frames; then
-   all talk at once, as a full house does. In the map two talk at a time
-   while everybody runs and fights. The game sends a player's voice to those
-   within its reach (voice_player_settings_update_proximity 0x57080), and
-   between two that are dead at any distance
-   (voice_player_settings_get_game_recipients 0x56bd0), so each copy counts for how
-   long a talker was surely in reach of one of its own players, and for how long
-   it may have been, by its own view of the places: what it heard must lie
-   between the two. The turns go by the clock that all copies share, since the
-   game's own starts over on a copy that joins a new host's world. */
+   all talk at once, as a full house does.
+
+   In the map two talk at a time while everybody runs and fights. The game
+   sends a player's voice to those within its reach
+   (voice_player_settings_update_proximity 0x57080), and between two that are
+   dead at any distance (voice_player_settings_get_game_recipients 0x56bd0). So
+   each copy counts for how long a talker was surely in reach of one of its own
+   players, and for how long it may have been, by its own view of the places.
+   What it heard must lie between the two. The turns go by the clock that all
+   copies share, since the game's own starts over on a copy that joins a new
+   host's world. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_VOICE_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_VOICE_H
 
 bool voice_player_is_alive(long player_index);
 long voice_read_enabled_mask(void);
 
+/* milliseconds */
 enum
 {
+	/* in the lobby: a talker talks for so long in a turn of its own, and then all of them together */
 	HOUSE_TURN_TALK = 1500,
 	HOUSE_TURN = 2300,
 	HOUSE_CROWD_TALK = 4000,
 	HOUSE_CROWD = 5500,
-	HOUSE_MAP_FROM = 5000,	/* a copy judges the turns that begin so long into its play: by then all play */
-	HOUSE_MAP_TALK = 4000,
+
+	/* in the map: a turn, and in it the talk of its two */
 	HOUSE_MAP_TURN = 6000,
+	HOUSE_MAP_QUIET = 500,	/* the talk begins so long into the turn */
+	HOUSE_MAP_TALK = 4000,
+	HOUSE_MAP_LATE = 400,	/* a copy that looks for the first time later than this into a turn does not judge it */
+	HOUSE_MAP_FROM = 5000,	/* nor one that begins sooner than this into its play: by then all play */
+	HOUSE_RADIO_EARLY = 300,	/* the white button goes down so long before the first word, */
+	HOUSE_RADIO_LATE = 200,		/* and up so long after the last */
 	HOUSE_SURE_AFTER = 500,	/* in reach for so long: the frames come by now */
 	HOUSE_MAYBE_AFTER = 1000	/* out of reach for so long: none comes any more */
 };
@@ -42,6 +52,7 @@ static long house_own_talker = NONE;
 static unsigned int house_clock;	/* when the talk in the lobby began: the turns in the map count from it */
 static unsigned int house_play_from;	/* when this copy's play began */
 
+/* a turn in the map, and what this copy saw of its two talkers */
 struct s_house_turn
 {
 	long turn;
@@ -58,17 +69,19 @@ struct s_house_turn
 	bool near[2];		/* the talker was, or may have been, near one of them */
 };
 static s_house_turn house_turn;
-static bool house_turn_known;	/* the turn under way is this one, and its two talk */
+static bool house_turn_known;	/* house_turn is the turn under way */
 static bool house_turn_on;	/* and this copy judges it */
 static long house_turns_heard;		/* turns of others judged */
 static unsigned int house_frames_lost;	/* a network that loses datagrams (--loss) may take so many frames of a turn */
-static long house_turns_near;		/* of them, with the talker surely in reach for half a second and more */
-static long house_turns_far;		/* with the talker never in reach */
-static long house_turns_radio;		/* a talker of the own team heard by radio alone, never near */
+static long house_turns_near;		/* of the turns judged those with the talker surely in reach for half a second and more, */
+static long house_turns_far;		/* with the talker never in reach, */
+static long house_turns_radio;		/* and with a talker of the own team heard by radio alone, never near */
 static bool house_radio_down;		/* this copy's first gamepad holds the white button now */
-static long house_turns_wrong;
-static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;
+static long house_turns_wrong;		/* turns in which this copy heard less or more than it should have */
+static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;	/* of all turns: surely in reach; heard; heard of a talker never in reach */
 
+/* how many of a talker's frames came since its mark, and how many of them were
+   changed or late */
 static void house_talk_since(const port_voice_heard *then, long talker, unsigned int *frames, unsigned int *spoiled)
 {
 	port_voice_heard now;
@@ -78,6 +91,7 @@ static void house_talk_since(const port_voice_heard *then, long talker, unsigned
 	*spoiled = now.unknown - then->unknown + (now.out_of_order - then->out_of_order);
 }
 
+/* what came of a talker so far, to count from */
 static void house_mark(long talker, port_voice_heard *mark)
 {
 	port_voice_heard_anew((unsigned int)talker);
@@ -155,7 +169,8 @@ static unsigned int house_agree_when(const char *directory, bool hosting, long m
 	return begin;
 }
 
-/* one after another, from that clock on: how many frames came changed or late */
+/* one after another, from that clock on, and this copy must hear each of the
+   others: how many frames came changed or late */
 static unsigned int house_talk_in_turns(unsigned int begin, long machines)
 {
 	const int whole = HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS;
@@ -210,6 +225,7 @@ static unsigned int house_talk_together(unsigned int from)
 			continue;
 		house_talk_since(&marks[k], house_talkers[k], &frames_heard, &spoiled);
 		spoiled_in_all += spoiled;
+		/* into its place in came, which goes from the fewest to the most */
 		long at = count++;
 		for (; at > 0 && came[at - 1] > frames_heard; at--)
 			came[at] = came[at - 1];

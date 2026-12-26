@@ -1,27 +1,35 @@
 /* port: who jumps on a copy's screen, in the full house. full_house_test.cpp
    includes this file and nothing else does.
 
-   At each tick a copy looks how far the place where it draws a player on foot
-   is from the one before, on the ground. A run is 0.08 a tick at the most. Of a
-   vehicle that somebody drives, which can be much faster, it is how far its
-   way in this tick is from its way in the tick before: that is little, but
-   where it bumps into something or is put right. A client puts another's player
-   right at once when it is more than 0.2 off (0.8 in the air), and draws the way
-   there smoothly when that is not more than 1
-   (simulation_object_choose_correction 0xa9f70, simulation_object_move_at_once
-   0xaab40). A vehicle it draws where it is, and puts right at once too.
+   At each tick a copy looks where it draws every player on foot, and how far
+   along the ground that is from the place before. A run is 0.08 a tick at the
+   most, so a longer step (JUMP_STEP) is a jump. A vehicle that somebody drives
+   can be much faster. Of one it is the change that counts: how far its way in
+   this tick is from its way in the tick before. That is little, but where it
+   bumps into something or is put right.
 
-   What it saw goes to DIR/NAME-jumps, a line for each jump; the last line has
-   the ticks it looked at a player of another machine, and at its own, and the
-   same of drivers. */
+   How the game puts them right: a client moves another's player at once when
+   it is more than 0.2 off (0.8 in the air), and draws the way there smoothly
+   when that is not more than 1 (simulation_object_choose_correction 0xa9f70,
+   simulation_object_move_at_once 0xaab40). A vehicle it moves at once too, and
+   draws where it is.
+
+   DIR/NAME-jumps has a line for each jump. The last line has how many ticks the
+   copy looked at a player of another machine, at one of its own, at another's
+   driver, and at one of its own drivers. */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_JUMPS_H
 
 bool simulation_object_get_smoothed_position(long index, vector3f *position);
 
-enum { JUMP_NOTES = 20000 };
+enum
+{
+	JUMP_NOTES = 20000,		/* the room for lines */
+	JUMP_TICKS = 4			/* two looks that are more ticks apart are not held against each other */
+};
 static const real JUMP_STEP = 0.25f;	/* in one tick, on the ground: three times a run */
-static const real JUMP_VEHICLE = 0.2f;	/* and a vehicle's way in one from that in the one before: the game puts one right from here on */
+static const real JUMP_VEHICLE = 0.2f;	/* a vehicle's way in one tick from that in the one before: the game puts one right from here on */
+static const long VEHICLE_DRIVER = 0x248;	/* of a vehicle's data: its driver's unit (driver_index, include/unit_record.h) */
 
 /* whose jump it is */
 enum
@@ -71,19 +79,19 @@ static void jump_note(long player, long whose, real step, const real *from, cons
 	memcpy(jump_notes[jump_count++].to, to, sizeof(jump_notes[0].to));
 }
 
-/* the vehicle that a player drives (its driver's unit is at 0x248), or NONE */
+/* the vehicle that a player drives, or NONE */
 static long driven_by(long player)
 {
 	long parent = NONE, unit = player_unit(player, &parent);
 	const byte *vehicle = unit != NONE && parent != NONE ? object_data(parent) : NULL;
-	return vehicle && vehicle[0xaa] == 1 && *(const long *)(vehicle + 0x248) == unit ? parent : NONE;
+	return vehicle && vehicle[OBJECT_TYPE] == _object_kind_vehicle && *(const long *)(vehicle + VEHICLE_DRIVER) == unit ? parent : NONE;
 }
 
 /* a vehicle that a player drives, this many ticks after the last look */
 static void jumps_of_a_drive(long player, long passed)
 {
 	long vehicle = driven_by(player);
-	bool own = (house.own_mask >> player & 1) != 0, looked = vehicle != NONE && jump_drives[player].vehicle == vehicle && passed > 0 && passed <= 4;
+	bool own = (house.own_mask >> player & 1) != 0, looked = vehicle != NONE && jump_drives[player].vehicle == vehicle && passed > 0 && passed <= JUMP_TICKS;
 	jump_drives[player].vehicle = vehicle;
 	if (vehicle == NONE)
 	{
@@ -114,6 +122,7 @@ static void jumps_of_a_drive(long player, long passed)
 	memcpy(jump_drives[player].way, way, sizeof(way));
 }
 
+/* one frame in the map: each player, once a tick */
 static void jumps_frame(void)
 {
 	long now = g_game_time_globals ? g_game_time_globals->game_time : 0, passed = now - jump_game_time;
@@ -138,7 +147,7 @@ static void jumps_frame(void)
 		}
 		bool own = (house.own_mask >> i & 1) != 0;
 		/* a copy that did several ticks at once drew only the last */
-		if (jump_unit[i] == unit && passed > 0 && passed <= 4)
+		if (jump_unit[i] == unit && passed > 0 && passed <= JUMP_TICKS)
 		{
 			real x = place[0] - jump_last[i][0], y = place[1] - jump_last[i][1], step = sqrtf(x * x + y * y);
 			jump_ticks[own]++;

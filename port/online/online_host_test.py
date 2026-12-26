@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""port/online/online_host_test.py: check how copies on one PC choose and
-reserve ports. Also check the highest allowed port base and the warnings
-for busy ports and missing headset devices.
-
-The test sends no packets. It runs in a private Linux network namespace
-so other programs on the PC cannot occupy its ports.
+"""port/online/online_host_test.py: two to four copies on one PC, each
+stopped between choosing its ports and binding them; a copy that tries
+for its ports again and again, which has to say so once and not at every
+try; the highest base a setting may name; and what a copy says of a list with
+parts it cannot use, and of a headset that lacks its microphone or its
+earpiece. Nothing is sent. It runs in a network of its own (user namespaces),
+where no other program of this PC has a port.
 
     python3 port/online/online_host_test.py
 """
@@ -142,6 +143,23 @@ def last_base():
     return good
 
 
+def lists_read():
+    """The two lists for broadcasts: a copy tells of the parts that it cannot use,
+    how many they are and not what stands in them, once, though it reads its
+    settings more than once. Nothing is said of a list that is whole."""
+    good = []
+    for setting, value, words in (("PORT_ONLINE_BROADCAST", "192.0.2.7,192.0.2.8,", []),
+                                  ("PORT_ONLINE_BROADCAST", "192.0.2.7, next door,192.0.2.8:31001", ["PORT_ONLINE_BROADCAST: 2 "]),
+                                  ("PORT_ONLINE_LINK_BASES", "30100,,30200", []),
+                                  ("PORT_ONLINE_LINK_BASES", "30100,seventy,70000,1x", ["PORT_ONLINE_LINK_BASES: 3 "])):
+        with copy(**{setting: value}) as player:
+            lines = player.communicate("\n\n")[1].splitlines()
+            good.append(len(lines) == len(words) and all(w in x for w, x in zip(words, lines)) and "next door" not in "".join(lines))
+            if not good[-1]:
+                print("FAIL: %s=%s: %r" % (setting, value, lines))
+    return good
+
+
 def headset_ends():
     """Check for one warning per missing headset device across repeated
     reads of the settings."""
@@ -174,7 +192,7 @@ def main():
                 if not good:
                     print("FAIL: another program has port %d" % port)
                 passed.append(good)
-    passed += refused_once() + last_base() + headset_ends()
+    passed += refused_once() + last_base() + lists_read() + headset_ends()
     print("one PC: %d of %d checks pass" % (sum(passed), len(passed)))
     return 0 if all(passed) else 1
 

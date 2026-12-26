@@ -1,17 +1,16 @@
 /* port: the host side of the port's native networking (online_host.h), the
-   part that every host shares: the port's network settings (the host
-   address, the machine's name, the port base, and where a broadcast goes)
-   and what the port says of them on the standard error. It is written
-   against C's library and POSIX's clock alone, which a Windows build gets
-   from the runtime's host layer (port/runtime/windows).
+   part that every host shares: the network's settings, which of the PC's
+   addresses and which ports the game uses, the machine's name, where a
+   broadcast goes, and what the port says of all this on the standard error.
 
    What differs between the hosts, their sockets above all, is in
-   online_host_posix.c and online_host_windows.c, behind online_host_system.h;
-   the headset is in voice_headset.c, and what only tests ask for in
-   online_host_lag.c and online_host_trace.c. Host code, built for the host's
-   own 32-bit ABI; the game's side (online_native.h) and the tests call it.
-   Built only when PORT_ONLINE_NATIVE is defined: otherwise the object is
-   empty and the offline stand-ins answer every call. */
+   online_host_posix.c and online_host_windows.c, behind online_host_system.h.
+   The headset is in voice_headset.c, and what only tests ask for in
+   online_host_lag.c and online_host_trace.c. This file needs C's library and
+   POSIX's clock alone, which a Windows build gets from the runtime's host layer
+   (port/runtime/windows). It is host code; the game's side (online_native.h) and
+   the tests call it. Without PORT_ONLINE_NATIVE it is empty, and the offline
+   stand-ins answer every call. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -37,7 +36,7 @@ static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
 static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was not set */
-static struct timespec port_net_scanned;
+static struct timespec port_net_scanned;  /* the last look at the interfaces (port_net_look) */
 static int port_net_address_missed;       /* no interface held it at the last look */
 static time_t port_net_address_missed_time;   /* and at none since this one */
 static int port_net_address_kept;         /* port_net_keep's */
@@ -45,6 +44,10 @@ static int port_net_named_count;          /* the addresses of PORT_ONLINE_BROADC
 static unsigned char port_net_named[PORT_NET_NAMED_MAX][4];
 static unsigned int port_net_link_bases[PORT_NET_LINK_BASES_MAX];
 static int port_net_link_base_count;      /* the other copies' bases (PORT_ONLINE_LINK_BASES) */
+
+/* the first and the last of the game's ports, less the base */
+#define PORT_NET_PORT_FIRST 1000
+#define PORT_NET_PORT_LAST 1006
 
 /* ---- the last failure ---- */
 
@@ -94,8 +97,9 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 	fprintf(stderr, "port online: ERROR: cannot bind the game's port %u (the host's port %u): %s. ", game_port, host_port, text);
 	if (port_net_base_error)
 		fprintf(stderr, "Other copies of the game, or other programs, have all %d sets of ports that one can take on this PC (%u to %u, "
-			"and so on up to %u). System Link stays closed until this copy gets one", PORT_NET_PORT_BASES, PORT_NET_PORT_BASE_DEFAULT + 1000,
-			PORT_NET_PORT_BASE_DEFAULT + 1006, PORT_NET_PORT_BASE_DEFAULT + (PORT_NET_PORT_BASES - 1) * PORT_NET_PORT_BASE_STEP + 1006);
+			"and so on up to %u). System Link stays closed until this copy gets one", PORT_NET_PORT_BASES,
+			PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_FIRST, PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_LAST,
+			PORT_NET_PORT_BASE_DEFAULT + (PORT_NET_PORT_BASES - 1) * PORT_NET_PORT_BASE_STEP + PORT_NET_PORT_LAST);
 	else
 		fprintf(stderr, "Another program, or another copy of the game, may have it. System Link stays closed until this copy gets it");
 	fprintf(stderr, "; it tries again every second\n");
@@ -103,8 +107,8 @@ void PORT_NET_CALL port_net_report_bind(unsigned game_port, const struct port_ne
 	port_net_host_set_last(reason, detail);
 }
 
-/* the port that was refused, or a whole set, is this copy's now */
-static void port_net_bind_again(const char *what, unsigned int first, unsigned int last)
+/* says that the port that was refused, or a whole set, is this copy's now */
+static void port_net_report_free(const char *what, unsigned int first, unsigned int last)
 {
 	port_net_refused.said = 0;
 	fprintf(stderr, "port online: %s came free: this copy takes ", what);
@@ -154,12 +158,26 @@ int PORT_NET_CALL port_net_wait(int count, const int *sockets, const unsigned ch
 
 /* ---- the settings for broadcasts ---- */
 
-/* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a
-   value that does not read whole is left out */
+/* says that a list has parts that do not read, once for each list. What stands
+   in them is the player's own and is not told */
+static void port_net_report_unread(int *said, const char *setting, int parts, const char *wanted)
+{
+	if (*said || !parts)
+		return;
+	*said = 1;
+	fprintf(stderr, "port online: %s: %d of its parts cannot be used and %s left out: it takes %s, with commas between them\n",
+		setting, parts, parts == 1 ? "is" : "are", wanted);
+	fflush(stderr);
+}
+
+/* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a part
+   that does not read whole is left out, and told of */
 static void port_net_read_broadcast_settings(void)
 {
+	static int names_said, list_said;
 	const char *names = port_setting("PORT_ONLINE_BROADCAST");
 	const char *list = port_setting("PORT_ONLINE_LINK_BASES");
+	int unread = 0;
 	port_net_named_count = 0;
 	while (names && *names && port_net_named_count < PORT_NET_NAMED_MAX)
 	{
@@ -175,9 +193,13 @@ static void port_net_read_broadcast_settings(void)
 		text[length] = 0;
 		if (length && length < sizeof(text) - 1 && port_net_host_ipv4(text, port_net_named[port_net_named_count]))
 			port_net_named_count++;
+		else if (length)
+			unread++;
 		if (*names)
 			names++;
 	}
+	port_net_report_unread(&names_said, "PORT_ONLINE_BROADCAST", unread, "addresses such as 192.0.2.7");
+	unread = 0;
 	port_net_link_base_count = 0;
 	while (list && *list && port_net_link_base_count < PORT_NET_LINK_BASES_MAX)
 	{
@@ -185,10 +207,13 @@ static void port_net_read_broadcast_settings(void)
 		unsigned long value = strtoul(list, &end, 10);
 		if (end != list && (*end == ',' || !*end) && value <= 0xffff)
 			port_net_link_bases[port_net_link_base_count++] = (unsigned int)value;
+		else if (*list != ',')
+			unread++;
 		while (*end && *end != ',')
 			end++;
 		list = *end ? end + 1 : end;
 	}
+	port_net_report_unread(&list_said, "PORT_ONLINE_LINK_BASES", unread, "numbers from 0 to 65535");
 }
 
 /* ---- the machine's cards ---- */
@@ -198,6 +223,7 @@ static int port_net_card_count = -1;      /* -1: the host did not say, or was no
 static unsigned char port_net_way_out[4]; /* the card the system sends to far hosts from; zeros: it has no way there */
 static struct timespec port_net_cards_looked;
 
+/* asks the host for its cards and for the way out */
 static void port_net_look_at_cards(void)
 {
 	port_net_card_count = port_net_host_cards(port_net_cards, PORT_NET_CARDS_MAX);
@@ -206,7 +232,7 @@ static void port_net_look_at_cards(void)
 	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
 }
 
-/* what is asked for every datagram looks at the host's cards once a second */
+/* the same at most once a second, for what is asked for every datagram */
 static void port_net_know_cards(void)
 {
 	struct timespec now;
@@ -355,24 +381,27 @@ static void port_net_take_address(void)
 
 /* ---- the port base ---- */
 
-/* With every base taken, a bind of the default one's ports fails as the
-   default base did, without trying a port its owner may still be on the
-   way to. */
+/* With every base taken, the default one's ports count as refused, for the
+   reason that the default base was, and are not tried: the copy that claimed
+   them may not have bound them all yet. */
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 {
 	unsigned int port = address && address->family == PORT_NET_FAMILY_IPV4 ? port_read_be16(address->port) : 0;
-	if (port_net_base_error && port >= PORT_NET_PORT_BASE_DEFAULT + 1000 && port <= PORT_NET_PORT_BASE_DEFAULT + 1006)
+	if (port_net_base_error && port >= PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_FIRST &&
+		port <= PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_LAST)
 		return port_net_record(PORT_NET_ERROR_OTHER, port_net_base_error);
 	if (port_net_host_bind(s, address, 0))
 		return -1;
 	if (port_net_refused.said && port && port == port_net_refused.port)
-		port_net_bind_again("the port", port, port);
+		port_net_report_free("the port", port, port);
 	return 0;
 }
 
-/* Neither the game nor the probes use 1003. Take it first, before
-   trying any port another copy might be about to bind. Give it up last
-   on failure, and on success let the system close it when the copy ends. */
+/* Claims a base: the socket that holds its port 1003, or -1 when somebody has
+   one of its ports. Neither the game nor the probes use 1003, so a copy that
+   holds it has the whole set. It is taken first, before any port that another
+   copy may be about to bind is tried, and given up last. The system closes it
+   when the copy ends. */
 static int port_net_claim_base(unsigned int base)
 {
 	static const unsigned int ports[] = { 1003, 1000, 1001, 1002, 1004, 1005, 1006 };
@@ -464,13 +493,14 @@ static void port_net_choose_base(void)
 	if (port_net_claim >= 0 && port_net_refused.said)
 	{
 		told = port_net_base;
-		port_net_bind_again("a set of ports", port_net_base + 1000, port_net_base + 1006);
+		port_net_report_free("a set of ports", port_net_base + PORT_NET_PORT_FIRST, port_net_base + PORT_NET_PORT_LAST);
 	}
 	if (port_net_base != PORT_NET_PORT_BASE_DEFAULT && port_net_base != told)
 	{
 		told = port_net_base;
 		fprintf(stderr, "port online: another program on this PC has the ports %u to %u; this copy takes %u to %u\n",
-			PORT_NET_PORT_BASE_DEFAULT + 1000, PORT_NET_PORT_BASE_DEFAULT + 1006, port_net_base + 1000, port_net_base + 1006);
+			PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_FIRST, PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_LAST,
+			port_net_base + PORT_NET_PORT_FIRST, port_net_base + PORT_NET_PORT_LAST);
 		fflush(stderr);
 	}
 }
@@ -491,9 +521,9 @@ int PORT_NET_CALL port_net_base_refused(void)
 		return 0;
 	memset(&first, 0, sizeof(first));
 	first.family = PORT_NET_FAMILY_IPV4;
-	port_write_be16(first.port, PORT_NET_PORT_BASE_DEFAULT + 1000);
+	port_write_be16(first.port, PORT_NET_PORT_BASE_DEFAULT + PORT_NET_PORT_FIRST);
 	port_net_host_set_last(PORT_NET_ERROR_OTHER, port_net_base_error);
-	port_net_report_bind(1000, &first);
+	port_net_report_bind(PORT_NET_PORT_FIRST, &first);
 	port_net_host_set_last(reason, detail);
 	return 1;
 }
@@ -562,15 +592,18 @@ void port_net_know_settings(void)
 	port_net_settings_read = 1;
 }
 
-/* the look at the interfaces, once a second (online_host.h): the address
-   stays the port's while an interface holds it, with a session on while
-   any is up, and for a while longer, counted from the first look that misses
-   it (a game that loads a map does not look for many seconds). With no
-   session on it is given up for a better one, or when a card came that the
-   others are to know of. That leaves the port without an address until the
-   next look, so the game sees the link go down and stops its transport
-   before it starts again: the game asks for its own address only then
-   (transport_title_address_update 0x7a9b0) */
+/* the look at the interfaces, once a second (online_host.h): whether the
+   address stays the port's.
+   - It stays while an interface holds it, and with a session on while any
+     interface is up.
+   - With none it stays for a while longer. That counts from the first look that
+     misses it, since a game that loads a map does not look for many seconds.
+   - With no session on it is given up for a better one, or when a card came
+     that the others are to know of.
+   An address that is given up leaves the port without one until the next look.
+   So the game sees the link go down, and stops its transport and starts it
+   again: only then does it ask for its own address
+   (transport_title_address_update 0x7a9b0). */
 static void port_net_look(time_t now)
 {
 	unsigned char other[4];
@@ -696,7 +729,7 @@ void PORT_NET_CALL port_net_report_heard(const unsigned char *address, unsigned 
 		return;
 	left--;
 	fprintf(stderr, "port online: heard another copy of the game at %u.%u.%u.%u (its ports: %u and on)\n",
-		address[0], address[1], address[2], address[3], base + 1000);
+		address[0], address[1], address[2], address[3], base + PORT_NET_PORT_FIRST);
 	fflush(stderr);
 }
 

@@ -55,17 +55,17 @@ static bool leave_the_house(void)
 
 /* With PORT_TEST_HOUSES 2 or more there are so many sessions on the
    network: each host writes its session's identifier into DIR/hosting, and
-   its clients pick that one from their list (at 0x58 of the description,
-   s_session_description's session_id, network_session_description.h) */
+   its clients pick that one from their list */
 static s_session_id house_id;
 static bool house_id_known;
+enum { DESCRIPTION_ID = 0x58 };	/* s_session_description's session_id (network_session_description.h) */
 
 static long find_the_house(void)
 {
 	for (long i = session_search_menu_next(NONE); i != NONE; i = session_search_menu_next(i))
 	{
 		const byte *description = session_search_menu_get_description(i);
-		if (!house_id_known || (description && memcmp(description + 0x58, &house_id, sizeof(house_id)) == 0))
+		if (!house_id_known || (description && memcmp(description + DESCRIPTION_ID, &house_id, sizeof(house_id)) == 0))
 			return i;
 	}
 	return NONE;
@@ -80,8 +80,9 @@ static long houses_listed(void)
 }
 
 /* finds the session and asks to join it with every local user: how the
-   join ended (2 when it held), or NONE when the session was not on the
-   list within 15 s; found and took are the milliseconds of the two steps */
+   join ended (_session_join_result_*, include/session_states.h), or NONE when
+   the session was not on the list within 15 s; found and took are the
+   milliseconds of the two steps */
 static long try_to_join(unsigned int *found, unsigned int *took)
 {
 	*took = 0;
@@ -102,11 +103,16 @@ static long try_to_join(unsigned int *found, unsigned int *took)
 	}
 	*found = port_link_test_milliseconds() - start;
 	if (index == NONE)
+	{
+		/* the game counts who has the search open: opened again by the next
+		   try, it would go on through every session after it */
+		session_search_menu_close();
 		return NONE;
+	}
 	start = port_link_test_milliseconds();
 	s_session_state_joining_view *joining = (s_session_state_joining_view *)&g_session_lifecycle_state.state_joining;
 	session_search_menu_join(index);
-	while (joining->join_result == 0 && port_link_test_milliseconds() - start < 20000)
+	while (joining->join_result == _session_join_result_pending && port_link_test_milliseconds() - start < 20000)
 	{
 		frame();
 		pace();
@@ -122,8 +128,8 @@ static bool join_the_house(void)
 	long end = try_to_join(&found, &took);
 	printf("%sfound the session after %u ms; the join ended with %ld after %u ms\n", who, found, end, took);
 	check(end != NONE, "the session is on the system link list within 15 s");
-	check(end == 2, "the join succeeds (2)");
-	return end == 2;
+	check(end == _session_join_result_joined, "the join succeeds (2)");
+	return end == _session_join_result_joined;
 }
 
 /* this copy is in no session: the state a join starts from */
@@ -160,7 +166,7 @@ static void join_again_and_again(unsigned int milliseconds)
 		printf("%stry %ld at %u ms: found after %u ms, ended with %ld after %u ms; members %ld\n", who, tries, now - start, found, end,
 			took, session()->member_count);
 		fflush(NULL);
-		if (end == 2)
+		if (end == _session_join_result_joined)
 		{
 			held++;
 			all += took;

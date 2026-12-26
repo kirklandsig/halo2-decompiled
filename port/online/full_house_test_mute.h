@@ -14,22 +14,23 @@
    first client's own player mutes the host's; then its first guest does, and
    its player hears the host again; then nobody. The list of the online account
    is written as the service would have given it (mute_list,
-   system_link_game_test.cpp). Every copy holds what its headset and its
+   system_link_game_test_mute.h). Every copy holds what its headset and its
    speakers did with each talker against the rule, by the marks its own game
-   has. The first mute stays for the map, where the turns of talk are judged by
-   it too (house_voice_frame). */
+   has. The first mute is made once more for the map, where the turns of talk
+   are judged by it too (house_voice_frame). */
 #ifndef PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 #define PORT_ONLINE_FULL_HOUSE_TEST_MUTE_H
 
 enum { HOUSE_MUTE_PARTS = 3 };
 static bool house_mutes;	/* PORT_TEST_MUTE */
 
-/* whether this copy's headset is to play a talker, and its speakers */
+/* whether this copy's headset is to play a talker, */
 static bool mute_headset_plays(long talker)
 {
 	return house_own_talker != NONE && !muted_pair(house_own_talker, talker);
 }
 
+/* and whether its speakers are */
 static bool mute_speakers_play(long talker)
 {
 	dword here = voice_get_local_player_mask();
@@ -45,9 +46,10 @@ static bool mute_speakers_play(long talker)
 	return plays;
 }
 
+/* on the first client: the mute of a part, by its player in part 0, by its
+   guest in part 1, by nobody in part 2 */
 static void house_mute(long part, long host_player)
 {
-	/* the first client's player, then its guest */
 	for (long controller = 0; controller < 2; controller++)
 		mute_list(part == controller ? host_player : NONE, controller);
 	frame();
@@ -55,6 +57,7 @@ static void house_mute(long part, long host_player)
 	mute_list_read(1);
 }
 
+/* the three parts in the lobby */
 static void house_muting_in_the_lobby(const char *directory, bool hosting)
 {
 	static const char *const parts[HOUSE_MUTE_PARTS] = {"the first client's player mutes the host's", "its guest does", "nobody does"};
@@ -62,12 +65,14 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 		return;
 	step("voice: muting with guests in the lobby");
 	bool muter = !hosting && port_link_test_setting_number("PORT_TEST_CLIENT", 1) == 1;
+	/* which talker is the host's player */
 	house_find_talkers();
 	s_network_session_player *players = (s_network_session_player *)voice_get_players();
 	long host_player = NONE;
 	for (long k = 0; players && k < house_talker_count; k++)
 		if (players[house_talkers[k]].member_index == voice_get_host_member())
 			host_player = house_talkers[k];
+	/* when the first part begins, which the host tells the others */
 	char file[1024];
 	unsigned int begin = 0, waited = port_link_test_milliseconds();
 	path(file, directory, "mute-from");
@@ -93,6 +98,8 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 		if (muter)
 			house_mute(part, host_player);
 		house_frames_until(from + MUTE_SETTLE);
+		/* everybody talks: count, the frames looked at; loud, in how many of
+		   them the game had each talker on the speakers */
 		port_voice_heard mark[PLAYERS];
 		long loud[PLAYERS] = {0}, count = 0, right = 0, others = 0, silent = 0;
 		for (long k = 0; k < house_talker_count; k++)
@@ -110,6 +117,7 @@ static void house_muting_in_the_lobby(const char *directory, bool hosting)
 		}
 		port_voice_talk(0, 0);
 		house_frames_until(from + MUTE_SETTLE + MUTE_TALK + MUTE_LISTEN);
+		/* each talker against the rule, nine in ten for a yes and nothing at all for a no */
 		for (long k = 0; k < house_talker_count; k++)
 		{
 			long talker = house_talkers[k];
