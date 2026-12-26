@@ -631,6 +631,16 @@ game stutter can send (`HALO2_PORT_SLOW_FRAMES`):
 After 24 lines one comes every four seconds at most, and a last one at the program's
 end sums them up (`graphics_slow.c`).
 
+**A rate that stays low** is another matter: a picture that takes 45 ms again and again is
+no slow one beside those before it. When fewer than 28 pictures a second came for two
+seconds (at 50 Hz fewer than 23), the parts of the next 30 are timed, and if those were
+slow too a line has their mean, again every 900 pictures while it lasts:
+
+    graphics: 22.2 pictures a second, 1:03 into the run. One took 45.0 ms: 21.8 the game, 3.0 triangles and clears, 7.0 vertices, 2.3 textures compared, 11.0 waiting for the card (a picture the game reads: 10.5, 21.0 times; ...). In it: draws 412, triangles 31200, passes 2, copies 21, pictures brought back from the card 21, textures compared 168 (10752 KB)
+
+A wait that comes many times in a picture, or a picture brought back in every one, is a
+fault of the port's. Until the rate falls this costs an addition a frame.
+
 ## A card that is lost, hangs or is short of memory
 
 A driver that is updated, a PC that slept, a card that hung: each makes the
@@ -723,7 +733,7 @@ None of them is needed: the port's start files choose the graphics card.
 | `HALO2_PORT_VULKAN_DEVICE` | a part of the card's name, where there are several |
 | `HALO2_PORT_RASTER_HALF` | `1`: the software path works out every second row of the scene and gives it to the row below too; `2`: every second column too; the menus, text and display keep every pixel |
 | `HALO2_PORT_RASTER_THREADS` | the software path's drawing threads, up to 32 (unset: by the processors) |
-| `HALO2_PORT_SLOW_FRAMES` | the milliseconds from which a frame gets its line in the log (unset 60); `0`: none does |
+| `HALO2_PORT_SLOW_FRAMES` | the milliseconds from which a frame gets its line in the log (unset 60); `0`: none does, nor does a rate that stays low |
 
 ### The backend's room and its shaders
 
