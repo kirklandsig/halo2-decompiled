@@ -29,6 +29,7 @@ enum
 	k_maximum_scenario_bsps = 16
 };
 
+/* All zeros. The checks compare player IDs and machine addresses with it to find empty ones. */
 byte g_network_empty_identifier[sizeof(s_session_player_id)];
 
 static inline dword string_length_bounded(const char *string, dword maximum_length)
@@ -46,9 +47,10 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
 	return length;
 }
 
-/* Machines and active player IDs must be unique. An active slot still counts toward the player limit
-   after its player leaves, but its machine address must then be empty. All other active players
-   must belong to a machine in the roster. */
+/* Checks the map, the simulation settings and the roster against what this type of game requires.
+   Machine addresses and active player IDs must be unique. An active slot still counts toward the player limit
+   after its player leaves and still needs a player index from 0 to 3, but its machine address must then be empty.
+   All other active players must belong to a machine in the roster. */
 // @retail 0x138180
 bool __stdcall session_options_are_valid(const s_game_options *options)
 {
@@ -170,8 +172,9 @@ bool __stdcall session_options_are_valid(const s_game_options *options)
 	return result;
 }
 
-// Two games must agree on the map, game type, tick rate and occupied local player indices.
-// Campaign games also compare difficulty and co-op play. Multiplayer games compare the rules.
+// Tells whether two sets of options stand for the same game, such as a saved one and the running one. They must agree
+// on the map, game type, tick rate and occupied local player indices. Campaign games also compare difficulty
+// and co-op play. Multiplayer games compare the rules.
 // @retail 0x1384a0
 bool __stdcall session_options_match(const s_game_options *first, const s_game_options *second)
 {
@@ -221,7 +224,7 @@ bool __stdcall session_options_match(const s_game_options *first, const s_game_o
 	return false;
 }
 
-// Empty slots sort last even though NONE is less than any controller index.
+// Compares two controller indices for qsort. Empty slots sort last even though NONE is less than any controller index.
 // @retail 0x138600
 int __cdecl controller_index_compare(const void *left, const void *right)
 {
@@ -243,6 +246,7 @@ int __cdecl controller_index_compare(const void *left, const void *right)
 	return left_index < right_index ? -1 : 0;
 }
 
+// Returns the next controller index, or NONE after the last one.
 static inline long controller_index_next(long index)
 {
 	long next = NONE;
@@ -253,8 +257,8 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-// The game replaces the roster, picking connected controllers first and filling any remaining places with unused indices.
-// It sorts the chosen indices before assigning players to slots on the local machine.
+// Replaces the roster with count players on this machine. Connected controllers come first and unused indices fill
+// any remaining places. The chosen indices are sorted before the players get their slots.
 // @retail 0x138640
 void __stdcall session_options_add_local_players(long count, s_game_options *options)
 {

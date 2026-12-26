@@ -1,4 +1,6 @@
 // @flags /O2 /Ob1 /Gr
+// Changes the order of one squad group. squad_group_propagate_orders in squad_management.cpp passes a
+// change on to the groups and squads below.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -14,7 +16,8 @@ void squad_group_set_orders(short order_index, long group_index, byte is_own_ord
 {
 	// is_own_order is read from the stack through a pointer to match the original's code.
 	byte const *own_order_reference = &is_own_order;
-	group_index &= 0xffff;
+	group_index &= k_record_pool_index_mask;
+	// The lookup is written out. The pragma above would turn squad_group_get into a call.
 	s_squad_group_datum *group = (s_squad_group_datum *)(g_squad_groups->data + group_index * sizeof(s_squad_group_datum));
 	group->has_own_order = *own_order_reference;
 	group->order_index = order_index;

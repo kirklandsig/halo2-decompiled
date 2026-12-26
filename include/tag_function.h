@@ -1,4 +1,7 @@
-/* Tag curves control values such as light intensity and particle color. A curve can blend two ranges. */
+/* Evaluates the curves that tags keep for values such as light intensity and particle color. The curve first gives
+   a fraction. That becomes a number between two endpoints or a color from a palette.
+   A curve can have two ranges, two sets of parameters that the caller blends between. tag_function_data.h
+   has the records. */
 
 #ifndef TAG_FUNCTION_H
 #define TAG_FUNCTION_H
@@ -8,13 +11,14 @@
 struct s_tag_data;
 struct color3f;
 
-/* Read an s_tag_data, blend the two ranges if present (0 for the first, 1 for the second),
-   then clamp to [0, 1]. A constant returns the blend fraction or zero for a single range.
-   Empty data and the multi-key and multi-spline types give zero. */
+/* Evaluates the curve in an s_tag_data at an input and returns a fraction in [0, 1]. range blends the two ranges
+   if present, 0 for the first and 1 for the second. The clamp comes after the blend. A constant returns the blend
+   fraction or zero for a single range. Empty data and the multi-key and multi-spline types give zero. */
 real __fastcall tag_function_evaluate_fraction(void const *function, real input, real range);
 
-/* Requires a header. Clamp the fraction to [0, 1] and map it between the scalar endpoints.
-   For color output return the fraction unchanged, even outside that interval. */
+/* Maps a fraction to a value between the curve's scalar endpoints, after clamping it to [0, 1].
+   For color output returns the fraction unchanged, even outside that interval.
+   The caller has to make sure that the curve has a header. */
 real __fastcall tag_function_scale_to_bounds(s_tag_data const *function, real fraction);
 
 /* Evaluates the curve with the same range blend as tag_function_evaluate_fraction. Returns the

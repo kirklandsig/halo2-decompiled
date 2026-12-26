@@ -14,5 +14,5 @@ void c_havok_single_contact_view::havok_single_contact_agent_cleanup()
 	{
 		owner->release_id(held);
 	}
-	slot0(1);
+	destroy(1);
 }

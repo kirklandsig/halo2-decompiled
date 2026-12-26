@@ -63,7 +63,7 @@ enum
 // the waypoint lose more as forward speed and the distance from the circle center to the waypoint grow.
 // Facing along the next path segment preserves the score. Facing against it halves the score.
 // @retail 0x298c30
-void actor_vehicle_score_turn(long object_index, s_tag_element const *settings, real center_distance,
+void actor_vehicle_score_turn(long object_index, s_character_vehicle_entry const *settings, real center_distance,
 	real forward_speed, s_actor_vehicle_turn *turn, point2f const *next_direction)
 {
 	s_slot_object_view *object = object_get(object_index);
@@ -131,7 +131,7 @@ static __forceinline void rotate_turn_direction(point2f const *direction, real s
 // The turn ends moving away if the final travel direction points away from the waypoint
 // as seen from the start of the turn.
 __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle, point2f const *tangent_direction,
-	point2f const *target_direction, long object_index, s_tag_element const *settings, real center_distance, real forward_speed,
+	point2f const *target_direction, long object_index, s_character_vehicle_entry const *settings, real center_distance, real forward_speed,
 	point2f const *next_direction, point2f *travel_direction_out)
 {
 	point2f &travel_direction = *travel_direction_out;
@@ -157,7 +157,7 @@ __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle
 // each is reached both forward and in reverse. A waypoint too near to the circle's center gets a quarter turn
 // forward and one in reverse instead, both with a score of 1.
 // @retail 0x298d90
-void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_element const *settings, point2f const *facing,
+void actor_vehicle_generate_turns(long actor_index, long object_index, s_character_vehicle_entry const *settings, point2f const *facing,
 	point2f const *left, point2f const *next_direction, real turn_radius, point2f const *position, point2f const *waypoint_offset)
 {
 	// The unused actor index is read through its address to match the original's code.
@@ -334,7 +334,7 @@ __forceinline void point2f_offset_along_vector(point2f const *point, real distan
 // Without a known sector the turn counts as clear. One blocked side costs part of the score.
 // A blocked center or two blocked sides limit the arc to the blocked step without changing its exit direction.
 // @retail 0x299460
-bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
+bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left,
 	real turn_radius, s_obstacle_list const *obstacle_list)
 {
@@ -592,7 +592,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *object = object_get(object_index);
-	s_tag_element const *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
+	s_character_vehicle_entry const *settings = actor_get_character_vehicle_entry(actor_index, object->tag_index);
 	bool has_next_direction = false;
 	bool is_last_waypoint = false;
 

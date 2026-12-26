@@ -53,7 +53,7 @@ struct s_unit_control_input
 	vector3f target_direction; /* direction to aim */
 	vector3f head_direction; /* direction to look */
 	vector3f eye_target_point; /* world position for the eyes when input bit 15 is set */
-	s_unit_state_tail tail; /* aim target and scores copied into the unit's aim_target */
+	s_unit_aim_target aim_target; /* the target and its aim assist scores, copied into the unit's aim_target */
 };
 
 CHECK_SIZE(s_unit_control_input, 0x7c);
@@ -77,6 +77,6 @@ CHECK_OFFSET(s_unit_control_input, desired_heading, 0x28);
 CHECK_OFFSET(s_unit_control_input, target_direction, 0x34);
 CHECK_OFFSET(s_unit_control_input, head_direction, 0x40);
 CHECK_OFFSET(s_unit_control_input, eye_target_point, 0x4c);
-CHECK_OFFSET(s_unit_control_input, tail, 0x58);
+CHECK_OFFSET(s_unit_control_input, aim_target, 0x58);
 
 #endif

@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Expands special characters in screen text. The private use range includes controller glyphs and codes
-   for values such as the map name, game type, gamertag and time. Emoticons become glyphs too.
-   Start at parse_text_substitutions, near the end. */
+/* Expands special characters in screen text. The private use range, which Unicode leaves to each program,
+   includes controller glyphs and codes for values such as the map name, game type, gamertag and time.
+   Emoticons become glyphs too.
+   Start at parse_text_substitutions, near the end. Most functions before it write the text for one of the codes
+   in g_ui_text_substitutions_table. */
 #include "string_handles.h"
 #include "saved_game_variant_types.h"
 #include "view_context_storage.h"
@@ -63,7 +65,7 @@ struct s_campaign_path_entry;
 struct s_player_clan_roster_entry;
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
-/* It begins with the s_gamepad_preferences of the four controllers. */
+/* The state of the gamepads. It begins with the s_gamepad_preferences of the four controllers. */
 extern byte g_input_gamepad_globals[];
 
 /* What the texts showed last. Some special characters show it again when the session has no value to give. */
@@ -99,13 +101,14 @@ struct s_text_parse_entry
 	text_parse_proc proc;
 };
 
+/* A face as the player types it and the character that replaces it. */
 struct s_emoticon
 {
 	const wchar_t *text;
 	long character;
 };
 
-/* Falls back to the variant being edited when the session has none. */
+/* Returns the session's game variant, or the variant being edited if the session has none. */
 static inline s_game_variant *get_game_variant()
 {
 	s_game_variant *variant = (s_game_variant *)network_session_interface_get_game_variant();
@@ -117,6 +120,7 @@ static inline s_game_variant *get_game_variant()
 	return variant;
 }
 
+/* Copies a text into a buffer of 256 characters. */
 static inline void parse_copy(word *buffer, const wchar_t *string)
 {
 	name_buffer_set((s_name_buffer *)buffer, string);
@@ -137,7 +141,7 @@ void parse_replace_private_use_characters(word *string, long count)
 	}
 }
 
-/* The name of the session's map, which is a campaign level or a multiplayer map. Without one it is the
+/* Shows the name of the session's map, which is a campaign level or a multiplayer map. Without one it is the
    campaign level chosen last in the menus, or else the name shown last. */
 // @retail 0x22d5a7
 void __stdcall parse_mapname(long text_token, word *buffer)
@@ -253,6 +257,7 @@ done:
 	parse_copy(buffer, g_parse_last_gametype_name);
 }
 
+/* Shows the name of the session's variant or, if there is none, of the variant being edited. */
 // @retail 0x22d503
 void __stdcall parse_variant(long text_token, word *buffer)
 {
@@ -260,7 +265,8 @@ void __stdcall parse_variant(long text_token, word *buffer)
 	parse_copy(buffer, g_parse_last_variant_name);
 }
 
-/* The name of the session's matchmaking hopper, or of the last hopper looked up. */
+/* Shows the name of the session's matchmaking hopper, or of the last hopper looked up. A hopper holds the
+   matchmaking settings of a playlist, such as its party sizes and level limits. */
 // @retail 0x22d52e
 void __stdcall parse_hopper_name(long text_token, word *buffer)
 {
@@ -277,7 +283,7 @@ void __stdcall parse_hopper_name(long text_token, word *buffer)
 	}
 }
 
-/* The description of the same hopper as in parse_hopper_name. */
+/* Shows the description of the same hopper as parse_hopper_name. */
 // @retail 0x22d566
 void __stdcall parse_hopper_description(long text_token, word *buffer)
 {
@@ -294,9 +300,8 @@ void __stdcall parse_hopper_description(long text_token, word *buffer)
 	}
 }
 
-/* Shows whether the session's motion sensor is on. The next function shows whether teams are enabled.
-   Without a session variant both show as disabled.
-   Both functions declare the buffer pointer volatile to match the original's code. */
+/* Shows whether the session's variant has the motion sensor on. Without a variant it shows as off.
+   The buffer pointer is volatile here and in parse_teams_enabled to match the original's code. */
 // @retail 0x22d62b
 void __stdcall parse_motion_sensor_enabled(long text_token, word *volatile buffer)
 {
@@ -313,6 +318,7 @@ void __stdcall parse_motion_sensor_enabled(long text_token, word *volatile buffe
 	}
 }
 
+/* Shows whether the session's variant has teams. Without a variant they show as disabled. */
 // @retail 0x22d655
 void __stdcall parse_teams_enabled(long text_token, word *volatile buffer)
 {
@@ -329,21 +335,21 @@ void __stdcall parse_teams_enabled(long text_token, word *volatile buffer)
 	}
 }
 
-/* The vehicle set and build number leave the replacement empty. */
+/* Writes nothing, so that the codes for the vehicle set and the build number vanish from the text. */
 // @retail 0x22d82c
 void __stdcall parse_nothing(long text_token, word *buffer)
 {
 }
 
-/* Looks up the label for normal difficulty, whatever weapon set the variant specifies. */
+/* Shows the label for normal difficulty, whatever weapon set the variant specifies. */
 // @retail 0x22d67c
 void __stdcall parse_weapon_set(long text_token, word *buffer)
 {
 	ui_definition_get_string(_text_difficulty_normal, buffer);
 }
 
-/* The profile name of one of the four local players or, for any other character, of the profile being edited.
-   string_handle is reused for the profile's index, which is not needed. */
+/* Shows the profile name of one of the four local players or, for any other character, of the profile being
+   edited. player_slot_get_profile also returns the profile's index, which goes into text_token unused. */
 // @retail 0x22d68f
 void __stdcall parse_player_profile_name(long text_token, word *buffer)
 {
@@ -377,7 +383,7 @@ void __stdcall parse_player_profile_name(long text_token, word *buffer)
 	parse_copy(buffer, profile.name);
 }
 
-/* The gamertag of one of the four local players. Any other character also selects player four. */
+/* Shows the gamertag of one of the four local players. Any other character also selects player four. */
 // @retail 0x22d6ee
 void __stdcall parse_player_gamertag(long text_token, word *buffer)
 {
@@ -403,7 +409,7 @@ void __stdcall parse_player_gamertag(long text_token, word *buffer)
 	ascii_string_to_unicode(user.szGamertag, buffer, k_parse_buffer_length);
 }
 
-/* The minutes and seconds until the lobby's game starts. */
+/* Shows the minutes and seconds until the lobby's game starts, or dashes without a countdown. */
 // @retail 0x22d730
 void __stdcall parse_countdown(long text_token, word *buffer)
 {
@@ -420,7 +426,7 @@ void __stdcall parse_countdown(long text_token, word *buffer)
 	}
 }
 
-/* The seconds until a matchmaking game starts. */
+/* Shows the seconds until a matchmaking game starts, or dashes without a countdown. */
 // @retail 0x22d775
 void __stdcall parse_matchmaking_countdown(long text_token, word *buffer)
 {
@@ -450,16 +456,16 @@ void __stdcall parse_new_content(long text_token, word *buffer)
 	}
 }
 
-/* The weighted percentage copied for the chosen campaign map and its dependencies. */
+/* Shows how much of the chosen campaign map and the maps it depends on has been copied, as a weighted percentage. */
 // @retail 0x22d7ce
 void __stdcall parse_map_load_percent(long text_token, word *buffer)
 {
 	real progress = 0.0f;
-	byte *entry = (byte *)window_manager_get_campaign_map();
+	s_campaign_path_entry *entry = window_manager_get_campaign_map();
 
 	if (entry)
 	{
-		progress = map_load_get_progress(entry + offsetof(s_campaign_path_entry, map_path),
+		progress = map_load_get_progress((byte *)entry->map_path,
 			_map_load_progress_fraction, _map_type_campaign);
 	}
 	unicode_string_format(buffer, (const word *)L"%d", (long)(progress * 100.0f));
@@ -473,16 +479,16 @@ void __stdcall parse_name_of_last_person_to_delay_countdown(long text_token, wor
 
 	if (player_index != NONE)
 	{
-		byte *player = session_party_get_player_properties(player_index);
+		s_player_properties *player = (s_player_properties *)session_party_get_player_properties(player_index);
 
 		if (player)
 		{
-			parse_copy(buffer, (wchar_t *)player);
+			parse_copy(buffer, player->name);
 		}
 	}
 }
 
-/* The name of the party's leader, or the one shown last. */
+/* Shows the name of the party's leader, or the one shown last. */
 // @retail 0x22d82f
 void __stdcall parse_leader(long text_token, word *buffer)
 {
@@ -490,11 +496,11 @@ void __stdcall parse_leader(long text_token, word *buffer)
 
 	if (player_index != NONE)
 	{
-		byte *player = session_party_get_player_properties(player_index);
+		s_player_properties *player = (s_player_properties *)session_party_get_player_properties(player_index);
 
 		if (player)
 		{
-			parse_copy((word *)g_parse_last_leader_name, (wchar_t *)player);
+			parse_copy((word *)g_parse_last_leader_name, player->name);
 		}
 	}
 	parse_copy(buffer, g_parse_last_leader_name);
@@ -502,8 +508,10 @@ void __stdcall parse_leader(long text_token, word *buffer)
 
 #define k_kilobits_per_bit (1.0f / 1024.0f)
 
-/* Formats the requested network test result for display. Times are in milliseconds and rates in kilobits per second.
-   Only nonzero upload and download rates get a decimal place. Without a probe result every token shows zero. */
+/* Shows the requested result of the network test (QoS, quality of service). Round trip times (RTT) are in
+   milliseconds and rates in kilobits per second. The NAT type, a measure of how freely the router lets other
+   machines connect, appears as its number. Only nonzero upload and download rates get a decimal place.
+   Without a probe result every token shows zero. */
 // @retail 0x22d85f
 void __stdcall parse_qos(long text_token, word *buffer)
 {
@@ -562,6 +570,7 @@ print_real:
 	unicode_string_format(buffer, (const word *)L"%d", value);
 }
 
+/* String IDs of the texts that name the network and the kind of game of a lobby. */
 enum
 {
 	_text_protocol_local_campaign = 0x100005be,
@@ -573,7 +582,7 @@ enum
 	_text_protocol_matchmaking = 0xe0005c8
 };
 
-/* The kind of network and game of the lobby, or the one shown last. */
+/* Shows the kind of network and game of the lobby, or the one shown last. */
 // @retail 0x22d93b
 void __stdcall parse_active_multiplayer_protocol(long text_token, word *buffer)
 {
@@ -610,20 +619,21 @@ unchanged:
 	ui_definition_get_string(g_parse_last_protocol_name_id, buffer);
 }
 
-/* The gamertag of the user who opened the online menu. */
+/* Shows the gamertag of the user who opened the online menu. */
 // @retail 0x22d99e
 void __stdcall parse_live_ui_driver_gamertag(long text_token, word *buffer)
 {
 #if GAME_BUILD
 	/* The original's code has the address of the gamertag as a number, which is right only in the original's
-	   memory. The PC version names the field. */
+	   memory. The PC version finds it in the window manager's copy of the XONLINE_USER record. The copy is an
+	   array of double words, and szGamertag follows the three that hold the user's XUID. */
 	ascii_string_to_unicode((const char *)&g_window_manager.online_menu_user.data[3], buffer, k_parse_buffer_length);
 #else
 	ascii_string_to_unicode((const char *)0x54e438, buffer, k_parse_buffer_length);
 #endif
 }
 
-/* The name of the clan of the user who opened the online menu. */
+/* Shows the clan name of the user who opened the online menu. */
 // @retail 0x22d9b4
 void __stdcall parse_live_ui_driver_clan_name(long text_token, word *buffer)
 {
@@ -636,6 +646,7 @@ void __stdcall parse_live_ui_driver_clan_name(long text_token, word *buffer)
 	}
 }
 
+/* Shows the quantity that belongs to the current HUD message, such as the rounds just picked up. */
 // @retail 0x22d9e0
 void __stdcall parse_hud_quantity(long text_token, word *buffer)
 {
@@ -648,7 +659,7 @@ void __stdcall parse_hud_quantity(long text_token, word *buffer)
 	unicode_string_format(buffer, (const word *)L"%d", quantity);
 }
 
-/* The name of the player who betrayed the one whose hud is drawn, or ?? without one. */
+/* Shows the name of the player who betrayed the one whose HUD is drawn, or ?? without one. */
 // @retail 0x22da0d
 void __stdcall parse_hud_betraying_player(long text_token, word *buffer)
 {
@@ -677,7 +688,7 @@ void __stdcall parse_hud_scoreboard(long text_token, word *buffer)
 	new_hud_get_score_text(text_token, (s_name_buffer *)buffer);
 }
 
-/* The round clock, in multiplayer games only. */
+/* Shows the round clock, in multiplayer games only. */
 // @retail 0x22da75
 void __stdcall parse_ge_round_time_left(long text_token, word *buffer)
 {
@@ -690,7 +701,7 @@ void __stdcall parse_ge_round_time_left(long text_token, word *buffer)
 	}
 }
 
-/* The gamertag of the player that the online screens act on, the target player. */
+/* Shows the gamertag of the target player, the one that the online screens act on. */
 // @retail 0x22daa5
 void __stdcall parse_target_player_gamertag(long text_token, word *buffer)
 {
@@ -712,7 +723,7 @@ enum { k_shown_player_limit = 0x10 };
 // @retail 0x22dad1
 void __stdcall parse_game_player_count(long text_token, word *buffer)
 {
-	/* the numbers from 0 to 16 as texts (string_get_text_handle has more) */
+	/* String IDs of the numbers from 0 to 16 as texts (string_get_number_handle has more). */
 	long names[k_shown_player_limit + 1];
 	long count;
 
@@ -751,7 +762,7 @@ void __stdcall parse_game_player_count(long text_token, word *buffer)
 	ui_definition_get_string(names[g_parse_last_player_count], buffer);
 }
 
-/* The name of the campaign level that the session is set to. */
+/* Shows the name of the campaign level that the session is set to. */
 // @retail 0x22db96
 void __stdcall parse_coop_level_name(long text_token, word *buffer)
 {
@@ -771,7 +782,7 @@ void __stdcall parse_coop_level_name(long text_token, word *buffer)
 	}
 }
 
-/* The description of the campaign level that the session is set to. */
+/* Shows the description of the campaign level that the session is set to. */
 // @retail 0x22dbe0
 void __stdcall parse_coop_level_description(long text_token, word *buffer)
 {
@@ -791,7 +802,7 @@ void __stdcall parse_coop_level_description(long text_token, word *buffer)
 	}
 }
 
-/* The difficulty of the session's campaign game. A session without one shows the normal difficulty. */
+/* Shows the difficulty of the session's campaign game. A session without one shows the normal difficulty. */
 // @retail 0x22dc2a
 void __stdcall parse_coop_difficulty(long text_token, word *buffer)
 {
@@ -820,7 +831,7 @@ void __stdcall parse_coop_difficulty(long text_token, word *buffer)
 
 enum { k_saved_film_shown_blocks = 0x4a2b1e2 };
 
-/* The size of a saved game file, or of all that the game needs, in storage blocks. The entry
+/* Shows the size of a saved game file, or of all that the game needs, in storage blocks. The entry
    saved_film_blocks shows a fixed number; the size of a film belongs to saved_game_size. A playlist has no case here
    and shows 0. */
 // @retail 0x22dc68
@@ -859,7 +870,7 @@ enum
 
 /* Shows a stick that is pressed: three pictures one after the other. */
 // @retail 0x22e1ed
-void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
+void __stdcall parse_animating_thumbstick(long text_token, word *buffer)
 {
 	word character[2];
 	// Both sticks follow the same half-second cycle.
@@ -867,7 +878,7 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 
 	if (phase < k_stick_second_frame_time)
 	{
-		switch (string_handle)
+		switch (text_token)
 		{
 		case _text_token_animated_left_thumbstick:
 			character[0] = _text_glyph_left_stick_frame_0;
@@ -882,7 +893,7 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	}
 	else if (phase < k_stick_third_frame_time)
 	{
-		switch (string_handle)
+		switch (text_token)
 		{
 		case _text_token_animated_left_thumbstick:
 			character[0] = _text_glyph_left_stick_frame_1;
@@ -897,7 +908,7 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	}
 	else
 	{
-		switch (string_handle)
+		switch (text_token)
 		{
 		case _text_token_animated_left_thumbstick:
 			character[0] = _text_glyph_left_stick_frame_2;
@@ -914,7 +925,7 @@ void __stdcall parse_animating_thumbstick(long string_handle, word *buffer)
 	parse_copy(buffer, character);
 }
 
-/* Gives the physical button of an action. The action NONE fires the second weapon: its button is the left
+/* Returns the physical button of an action. The action NONE fires the second weapon: its button is the left
    trigger if the right one fires the first weapon, and otherwise the right trigger. */
 PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences const *layout, char index)
 {
@@ -929,17 +940,17 @@ PRIVATE __forceinline long parse_button_resolve_binding(s_gamepad_preferences co
 	return _gamepad_button_right_trigger;
 }
 
-/* The glyph of the button that does an action, in the settings of the player whose view is being drawn. A
+/* Shows the glyph of the button that does an action, in the settings of the player whose view is being drawn. A
    press of a stick shows as the stick in motion. The pointer to a pointer matches the original's code. */
 // @retail 0x22dcbc
-void __stdcall parse_button(long string_handle, word *buffer)
+void __stdcall parse_button(long text_token, word *buffer)
 {
 	long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 	char action;
 	word character[2];
 
 	/* the action that the character names */
-	switch (string_handle)
+	switch (text_token)
 	{
 	case _text_token_jump_binding:
 		action = _gamepad_action_jump;
@@ -1000,7 +1011,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 	/* the button that the player has for it */
 	if (player_index != NONE)
 	{
-		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
 		s_player_datum *const *player_reference = &player;
 		long controller_index = (*player_reference)->controller_index;
 
@@ -1083,7 +1094,7 @@ void __stdcall parse_button(long string_handle, word *buffer)
 /* Shows the glyph of the stick the player uses to move or look. In mixed layouts both sticks move and aim.
    The move glyph follows forward movement, and the look glyph follows looking up and down. */
 // @retail 0x22df04
-void __stdcall parse_stick(long string_handle, word *buffer)
+void __stdcall parse_stick(long text_token, word *buffer)
 {
 	long player_index = player_get_index(g_render_view_storage.view_context.local_user);
 	word character[4];
@@ -1093,7 +1104,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 
 	if (player_index != NONE)
 	{
-		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
 		s_player_datum *const *player_reference = &player;
 		long controller_index = (*player_reference)->controller_index;
 
@@ -1102,7 +1113,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 			s_gamepad_preferences layout = ((s_gamepad_preferences *)g_input_gamepad_globals)[controller_index];
 
 			// The move and look prompts always show opposite sticks.
-			if (string_handle == _text_token_move_stick)
+			if (text_token == _text_token_move_stick)
 			{
 				switch (layout.stick_layout)
 				{
@@ -1120,7 +1131,7 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 					break;
 				}
 			}
-			else if (string_handle == _text_token_look_stick)
+			else if (text_token == _text_token_look_stick)
 			{
 				switch (layout.stick_layout)
 				{
@@ -1143,9 +1154,10 @@ void __stdcall parse_stick(long string_handle, word *buffer)
 	parse_copy(buffer, character);
 }
 
-/* Shows the stored clan name only if both the selected player or friend and the clan have IDs. */
+/* Shows the clan name of the target player, either a player or a friend. The text stays empty if the target or
+   the clan has no ID. */
 // @retail 0x22dfa9
-void __stdcall parse_target_player_clan_name(long string_handle, word *buffer)
+void __stdcall parse_target_player_clan_name(long text_token, word *buffer)
 {
 	s_target_player_selection target;
 
@@ -1180,9 +1192,10 @@ selected:
 	}
 }
 
-/* Looks up the game title for a selected player or friend with a nonzero ID and title ID. */
+/* Shows the title of the game that the target player is in, either a player or a friend. The text stays empty if
+   the target has no ID or the game is unknown. */
 // @retail 0x22e001
-void __stdcall parse_target_player_game_title_name(long string_handle, word *buffer)
+void __stdcall parse_target_player_game_title_name(long text_token, word *buffer)
 {
 	DWORD title_id;
 	bool on_friends_list;
@@ -1221,9 +1234,9 @@ selected:
 	}
 }
 
-/* The target player's rank in the clan. */
+/* Shows the target player's rank in the clan. */
 // @retail 0x22e06c
-void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
+void __stdcall parse_target_player_clan_level(long text_token, word *buffer)
 {
 	s_local_clan_info clan;
 	s_clan_membership membership;
@@ -1251,9 +1264,9 @@ void __stdcall parse_target_player_clan_level(long string_handle, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
-/* The rank in the clan of the user whose friends list the game loads. */
+/* Shows the clan rank of the user whose friends list the game loads. */
 // @retail 0x22e0df
-void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
+void __stdcall parse_live_ui_driver_clan_level(long text_token, word *buffer)
 {
 	s_clan_membership membership;
 	long name_id = _string_id_none;
@@ -1280,41 +1293,45 @@ void __stdcall parse_live_ui_driver_clan_level(long string_handle, word *buffer)
 	ui_definition_get_string(name_id, buffer);
 }
 
-/* The time and date here and below are those at which the online message on the screen was sent. The hour
-   goes from 0 to 23, or to 12 where the text asks for that; midnight is 0 there as well. */
+/* Shows the hour at which the online message on the screen was sent, from 0 to 23, or to 12 where the text asks
+   for that; midnight is 0 there as well. */
 // @retail 0x22e148
-void __stdcall parse_hour(long string_handle, word *buffer)
+void __stdcall parse_hour(long text_token, word *buffer)
 {
 	short hour = g_window_manager.message_local_time.wHour;
 	short shown = hour;
 
-	if (string_handle == _text_token_hour_12 && (word)hour > 12)
+	if (text_token == _text_token_hour_12 && (word)hour > 12)
 	{
 		shown = hour - 12;
 	}
 	unicode_string_format(buffer, (const word *)L"%d", (word)shown);
 }
 
+/* Shows the minute at which the message was sent, with two digits. */
 // @retail 0x22e179
-void __stdcall parse_minute(long string_handle, word *buffer)
+void __stdcall parse_minute(long text_token, word *buffer)
 {
 	unicode_string_format(buffer, (const word *)L"%02d", g_window_manager.message_local_time.wMinute);
 }
 
+/* Shows the day of the month on which the message was sent. */
 // @retail 0x22e196
-void __stdcall parse_day(long string_handle, word *buffer)
+void __stdcall parse_day(long text_token, word *buffer)
 {
 	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wDay);
 }
 
+/* Shows the number of the month in which the message was sent. */
 // @retail 0x22e1b3
-void __stdcall parse_month(long string_handle, word *buffer)
+void __stdcall parse_month(long text_token, word *buffer)
 {
 	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wMonth);
 }
 
+/* Shows the year in which the message was sent. */
 // @retail 0x22e1d0
-void __stdcall parse_year(long string_handle, word *buffer)
+void __stdcall parse_year(long text_token, word *buffer)
 {
 	unicode_string_format(buffer, (const word *)L"%d", g_window_manager.message_local_time.wYear);
 }
@@ -1481,7 +1498,8 @@ extern wchar_t const g_parse_new_content_token[] = L"new-content";
 extern wchar_t const g_parse_map_load_percent_token[] = L"map_load_percent";
 extern wchar_t const g_parse_dual_fire_binding_token[] = L"button_dual_fire";
 
-/* Characters without a substitution procedure stay in the text as glyphs. */
+/* Every special character with its name and the procedure that supplies its text.
+   Characters without a procedure stay in the text as glyphs. */
 s_text_parse_entry g_ui_text_substitutions_table[] =
 {
 	{ g_parse_ampersand_name, '&', 0 },
@@ -1621,7 +1639,8 @@ s_text_parse_entry g_ui_text_substitutions_table[] =
 /* Expands special characters and converts emoticons to glyphs in place. Skip an individual replacement
    if it would leave no room for the terminator. The scan always advances one character, so it checks
    inserted text after its first character and skips the next character after an empty replacement.
-   Replacing emoticons can read two words past the terminator. */
+   Moving the text behind an emoticon reads past the terminator, by one word for an emoticon of two characters
+   and by two words for one of three. */
 // @retail 0x22d2ee
 void parse_text_substitutions(word *string, long maximum_length)
 {

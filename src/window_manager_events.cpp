@@ -36,11 +36,13 @@
 #include "game_loop.h"
 #include "screen_ids.h"
 
+/* A window is in use while it has a current or queued screen. */
 #define WINDOW_IN_USE(window) window_channel_has_screen(window)
 
 CHECK_OFFSET(c_dialog_screen, dialog_id, 0x610);
 
-/* Tells whether a channel's window has a screen or one coming. A single window is found at index 4 only. */
+/* Tells whether a channel's window has a screen or one coming. A channel with only one window has it at
+   k_window_channel_shared_window. */
 // @retail 0x1490ec
 bool window_manager_channel_window_in_use(long channel, long index)
 {
@@ -76,7 +78,8 @@ bool window_manager_channel_window_in_use(long channel, long index)
 	return channel_slot_busy;
 }
 
-/* Checks for a current or queued screen in any window of the channel. An unknown channel returns false. */
+/* Tells whether any window of the channel has a current or queued screen. A channel with only one window ends the walk
+   after its first step. An unknown channel returns false. */
 // @retail 0x14917c
 bool window_manager_channel_in_use(long channel)
 {
@@ -116,8 +119,8 @@ bool window_manager_channel_in_use(long channel)
 	return result;
 }
 
-/* Tells whether any window of any channel has a screen or one coming. */
-// window_manager_has_any_screen tests the same windows; the original has both.
+/* Tells whether any window of any channel has a screen or one coming. window_manager_has_any_screen tests the same
+   windows; the original has both. */
 // @retail 0x149227
 bool window_manager_any_window_in_use(void)
 {
@@ -134,6 +137,7 @@ bool window_manager_any_window_in_use(void)
 	return false;
 }
 
+/* Tells whether a screen is a dialog with an OK button or two choices. Returns false for null. */
 // @retail 0x149278
 bool screen_is_dialog(c_ui_screen *screen)
 {
@@ -214,21 +218,21 @@ bool window_manager_has_lost_connection_dialog(void)
 	return result;
 }
 
-/* Opens a user's online menu. */
+/* Opens the online menu of a controller's user in its shared window. */
 // @retail 0x1496c7
-void window_manager_online_menu_open(long user_index)
+void window_manager_online_menu_open(long controller_index)
 {
 	s_screen_parameters parameters;
 
 	parameters.unused0c = 0;
 	screen_parameters_initialize((s_screen_parameters *)&parameters,
-		k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << user_index, _window_channel_online_menu,
+		k_screen_skips_history_flag | k_screen_clears_history_flag, 0, 1 << controller_index, _window_channel_online_menu,
 		k_window_channel_shared_window, (long)online_y_menu_open);
 	parameters.load(&parameters);
 }
 
-/* Y opens the online menu for a connected user who is not a guest. Only the menus and background may be open,
-   no match may be about to start, and no screen transition may be running. */
+/* Handles a button in the main menu: Y opens the online menu for a connected user who is not a guest. Only the menus
+   and background may be open, no match may be about to start, and no screen transition may be running. */
 // @retail 0x1494af
 void window_manager_handle_main_menu_event(s_widget_event const *event)
 {
@@ -281,23 +285,23 @@ void window_manager_send_pending_join(void)
 	{
 		if (online_is_logged_on())
 		{
-			long user_index = player_slot_find_signed_in(_signed_in_player_any);
+			long controller_index = player_slot_find_signed_in(_signed_in_player_any);
 
-			if (user_index != NONE)
+			if (controller_index != NONE)
 			{
 				if (join_type == _pending_join_alone)
 				{
-					online_friend_join_selected(user_index);
+					online_friend_join_selected(controller_index);
 				}
 				else
 				{
 					if (join_type == _pending_join_bring_squad)
 					{
-						online_friend_join_with_mode(user_index, _friend_join_bring_squad);
+						online_friend_join_with_mode(controller_index, _friend_join_bring_squad);
 					}
 					else
 					{
-						online_friend_join_with_mode(user_index, _friend_join_choose_leader);
+						online_friend_join_with_mode(controller_index, _friend_join_choose_leader);
 					}
 				}
 			}
@@ -309,17 +313,17 @@ void window_manager_send_pending_join(void)
 /* Tells whether Y can open the online menu during play. The user must be connected, must not be a guest
    and must have a menu that accepts input. The online menu, keyboard, dialogs and submenus must all be clear. */
 // @retail 0x14a0d7
-bool window_manager_online_menu_can_open(long user_index)
+bool window_manager_online_menu_can_open(long controller_index)
 {
-	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[user_index].live) &&
-		!player_slot_is_guest(user_index) &&
+	if (online_is_logged_on() && TEST_FIELD_BIT(g_player_slots[controller_index].live) &&
+		!player_slot_is_guest(controller_index) &&
 		!window_manager_channel_in_use(_window_channel_online_menu) &&
 			!window_manager_channel_in_use(_window_channel_keyboard) &&
 			!window_manager_channel_in_use(_window_channel_priority_dialog) &&
 		!window_manager_channel_in_use(_window_channel_dialog) &&
 			!window_manager_channel_in_use(_window_channel_submenu) &&
 			window_manager_channel_in_use(_window_channel_menu) &&
-		window_manager_can_accept_input(user_index))
+		window_manager_can_accept_input(controller_index))
 	{
 		return true;
 	}
@@ -352,7 +356,7 @@ void window_manager_reset_all_windows(void)
 	}
 }
 
-/* Keeps the regular dialog and menu windows. Closes the priority dialog and all other channels. */
+/* Closes the screens of all windows except the menus and the regular dialogs. The priority dialog closes too. */
 // @retail 0x14a1c3
 void window_manager_reset_windows_except_dialogs_and_menus(void)
 {
@@ -502,6 +506,8 @@ void window_manager_update_team_members_task(void)
 
 struct s_main_menu_music;
 
+/* Tells whether the menu music has been silent long enough for a movie or the campaign to start. The music functions
+   also use the stop tick behind the record (s_main_menu_music). */
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
@@ -527,8 +533,9 @@ void window_manager_update_online(void)
 	}
 }
 
-/* For a user with a player, Start opens the shared pause screen, but not over another screen or during a cutscene. Y
-   closes the menus and opens the online menu, if that can open. */
+/* Handles a button in the campaign. Start opens the shared pause screen if the controller has a user in the network
+   session. Another open screen or a cutscene prevents that. Y closes the menus and opens the online menu if that
+   can open. */
 // @retail 0x149366
 void window_manager_handle_campaign_event(s_widget_event const *event)
 {
@@ -538,8 +545,9 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 		{
 		case _gamepad_button_start:
 		{
-			long user = event->controller_index;
-			if (((s_player_slot_view *)g_player_slots)[user].session_user_index != NONE)
+			long controller_index = event->controller_index;
+			// s_player_slot_view has all fields of a slot, while the type of g_player_slots names only a few.
+			if (((s_player_slot_view *)g_player_slots)[controller_index].session_user_index != NONE)
 			{
 				if (window_manager_has_any_screen())
 				{
@@ -547,7 +555,7 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 				}
 				else if (!cutscene_is_playing())
 				{
-					window_manager_open_menu_screen(1 << user, (long)campaign_pause_screen_create);
+					window_manager_open_menu_screen(1 << controller_index, (long)campaign_pause_screen_create);
 				}
 			}
 			break;
@@ -567,8 +575,9 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 	}
 }
 
-/* Start opens the multiplayer pause screen in the controller's own window unless the simulation
-   is waiting to run. A screen in any window blocks it. Y works as in the campaign. */
+/* Handles a button in multiplayer. Start opens the pause screen in the controller's own window if the controller has a
+   user in the network session. A screen in any window or a simulation waiting to run prevents that. Y works as in
+   the campaign. */
 // @retail 0x1493ef
 void window_manager_handle_multiplayer_event(s_widget_event const *event)
 {
@@ -578,8 +587,9 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 		{
 		case _gamepad_button_start:
 		{
-			long user = event->controller_index;
-			if (((s_player_slot_view *)g_player_slots)[user].session_user_index != NONE)
+			long controller_index = event->controller_index;
+			// s_player_slot_view has all fields of a slot, while the type of g_player_slots names only a few.
+			if (((s_player_slot_view *)g_player_slots)[controller_index].session_user_index != NONE)
 			{
 				if (window_manager_has_any_screen())
 				{
@@ -587,13 +597,13 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 				}
 				else if (!simulation_is_waiting_to_run())
 				{
-					long user_window = controller_get_window_index(user);
-					if (user_window >= 0 && user_window <= k_player_slot_count - 1)
+					long own_window = controller_get_window_index(controller_index);
+					if (own_window >= 0 && own_window <= k_player_slot_count - 1)
 					{
 						s_screen_parameters parameters;
 						parameters.unused0c = 0;
-						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << user,
-							_window_channel_menu, user_window, (long)mp_pause_game_open);
+						screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << controller_index,
+							_window_channel_menu, own_window, (long)mp_pause_game_open);
 						parameters.load(&parameters);
 					}
 				}
@@ -615,7 +625,7 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 	}
 }
 
-/* An event that no screen took goes to the handler of the game mode. */
+/* Passes an event that no screen took to the handler for the kind of map: campaign, multiplayer or main menu. */
 // @retail 0x14954a
 void window_manager_handle_event(s_widget_event const *event)
 {

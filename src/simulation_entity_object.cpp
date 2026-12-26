@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finds the object that a simulation entity stands for. */
+/* Finds the object that a simulation entity stands for. An entity's identifier is made of its slot in the table
+   and a salt that tells successive entities in one slot apart. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -8,25 +9,27 @@
 #include "simulation_entity_object.h"
 #include "simulation_entity_identifier.h"
 
-// This is simulation_entity_try_get, repeated here to match the original's code. The slot and salt must both match.
-static __forceinline s_simulation_entity *entity_try_get(c_simulation_entity_database *table, long entity_index)
+// Returns the entity with this identifier or null if its slot holds another. This is simulation_entity_try_get,
+// repeated here to match the original's code.
+static __forceinline s_simulation_entity *entity_try_get(c_simulation_entity_database *table, long entity_identifier)
 {
 	s_simulation_entity *result = 0;
-	if (table->entries[entity_index & k_entity_index_mask].identifier == entity_index)
-		result = &table->entries[entity_index & k_entity_index_mask];
+	if (table->entries[entity_identifier & k_entity_index_mask].identifier == entity_identifier)
+		result = &table->entries[entity_identifier & k_entity_index_mask];
 	return result;
 }
 
-/* Returns NONE if the identifier is NONE or differs from the one in the slot, if the entity has no
-   object, or if its definition says that it has no live object. */
+/* Returns the local object index for a simulation entity. Returns NONE if the identifier is NONE
+   or differs from the one in the slot, if the entity has no object, or if its definition says
+   that it has no live object. */
 // @retail 0xa58d0 standard
-long simulation_entity_get_object(long entity_index)
+long simulation_entity_get_object(long entity_identifier)
 {
 	long object_index = NONE;
-	if (entity_index != NONE)
+	if (entity_identifier != NONE)
 	{
 		s_simulation_world_view *world = (s_simulation_world_view *)g_simulation_shared_game;
-		s_simulation_entity *entity = entity_try_get(&world->database->table, entity_index);
+		s_simulation_entity *entity = entity_try_get(&world->database->table, entity_identifier);
 		if (entity)
 		{
 			long type = entity->handler_index;

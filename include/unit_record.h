@@ -124,7 +124,7 @@ struct s_unit_record : s_object_common_datum
 	long secondary_trigger_pull;
 	union
 	{
-		s_unit_state_tail aim_target;
+		s_unit_aim_target aim_target;
 		struct
 		{
 			byte unknown1c8[0x1c]; /* Skip the target and flags to read the two strengths as bits. */

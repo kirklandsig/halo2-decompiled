@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// The host packs the session browser summary into the reply to a quality of service probe.
+// The host packs the session browser summary into the reply to a quality of service probe,
+// with which another machine measures the connection.
 
 #include "network_session_description.h"
 #include "bitstream.h"
@@ -8,8 +9,9 @@
 #include "network_session_browser_summary.h"
 #include "network_message_types.h"
 
-// The reply size includes a partial final byte. Zero tells session_listing_update_probe_reply
-// to omit the description when the summary is unavailable or does not fit in the buffer.
+// Writes the session browser summary into the probe reply and returns its size in bytes.
+// A partial final byte counts as a whole one. If there is no summary or it does not fit in the buffer,
+// the function returns zero and session_listing_update_probe_reply omits the description.
 // @retail 0x738f0
 long c_party_listing::write_probe_reply(long buffer_size, void *buffer)
 {
@@ -30,7 +32,7 @@ long c_party_listing::write_probe_reply(long buffer_size, void *buffer)
 		stream.rollback_count = 0;
 		session_description_encode(&stream, summary);
 		if (stream.bit_position <= stream.size_in_bytes * k_stream_bits_per_byte)
-			bytes_written = (stream.bit_position + 7) / k_stream_bits_per_byte;
+			bytes_written = (stream.bit_position + (k_stream_bits_per_byte - 1)) / k_stream_bits_per_byte;
 	}
 	return bytes_written;
 }

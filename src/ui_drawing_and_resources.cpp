@@ -1,7 +1,9 @@
 // @flags /O1 /arch:SSE /Gr
 /* Draws the user interface's sprites, outlines and scrolling bitmaps, and projects widgets from their depth
    onto the screen. Also looks up the strings, sounds, cursors and dialogs that the user interface globals tag
-   names, and starts the campaign map that the player has chosen. */
+   names, and starts the campaign map that the player has chosen.
+   Start at ui_project_point for how depth moves a widget, at ui_draw_textured_rectangle for the drawing and at
+   campaign_start_selected_map for the start of a map. */
 
 #include "interface_rectangle.h"
 #include "interface_bitmap_quad.h"
@@ -83,7 +85,7 @@ void ui_preload_bitmap_group(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)
@@ -93,21 +95,23 @@ void ui_preload_bitmap_group(long tag_index)
 	}
 }
 
-// Plays one of the menu sounds. A sound with a pitch range for each language plays only if it has one for the current
-// language. The call still advances the permutation selection even though sound_play_nonspatial_with_label ignores
-// the result.
+// Plays one of the menu sounds. A sound is divided into pitch ranges, and each range holds one or more recordings to
+// choose from (permutations). A sound with a pitch range for each language plays only if it has one for the
+// current language.
+// Choosing a permutation here can change which one the sound takes next, even though
+// sound_play_nonspatial_with_label ignores the choice.
 // @retail 0x236299
 void ui_play_sound(long sound)
 {
 	s_sound_label_play play;
-	byte variant[8];
+	byte variant[8]; /* the first two bytes hold the pitch range and the permutation, as in s_sound_permutation_choice */
 	s_ui_globals_definition *globals = ui_definition_get();
 	if (globals)
 	{
 		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].tag_index : NONE;
 		if (tag_index != NONE)
 		{
-			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 			if (tag->flags & _sound_definition_has_language_ranges_flag)
 			{
 				long name;
@@ -183,6 +187,7 @@ s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 	return result;
 }
 
+/* Tells whether a value is zero apart from rounding. */
 static __forceinline bool real_is_tiny(real value)
 {
 	return (real)fabs(value) < k_real_epsilon;
@@ -340,6 +345,7 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 			entry->machine = *address;
 			entry->index = (short)((s_player_slot_view *)g_player_slots)[controller_index].session_user_index;
 			entry->controller = controller_index;
+			/* The part of the entry from the name on has the layout of s_player_properties. */
 			player_slot_get_session_record(controller_index, (dword *)&entry->id, (s_player_properties *)entry->name);
 		}
 		controller_index = next_controller_index(controller_index);
@@ -360,6 +366,7 @@ void campaign_start_selected_map(void)
 	s_campaign_path_entry *entry = window_manager_get_campaign_map();
 	char const *map_name;
 
+	/* The sum is the address of entry->map_path, written out for the test against NULL to match the original's code. */
 	if (entry && (map_name = (char const *)entry + offsetof(s_campaign_path_entry, map_path)) != NULL &&
 		map_location_progress_get(map_name) == _map_copy_ready)
 	{
@@ -393,8 +400,9 @@ enum { k_dialog_uses_other_screen_flag = 1 };
 /* The dialog that shows in place of one that the globals do not have. */
 enum { k_fallback_dialog_id = 1 };
 
-/* Uses the first matching dialog and inherits missing text and initial focus from its group. A failed lookup retries
-   with the fallback dialog. If that also fails, the result has the fallback ID, the usual choice
+/* Fills in the texts, first choice and screen of a dialog from the user interface globals. Uses the first dialog
+   with the ID and takes a missing text or initial focus from its group. A failed lookup retries with the
+   fallback dialog. If that also fails, the result has the fallback ID, the usual choice
    screen and no string list. */
 // @retail 0x23661f
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
@@ -553,6 +561,7 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	corners[_quad_bottom_right].y = bounds->y0 + height;
 	corners[_quad_bottom_left].x = bounds->x0;
 	corners[_quad_bottom_left].y = bounds->y0 + height;
+	/* The corners go clockwise from the top left: 1 and 2 lie on the right, 2 and 3 at the bottom. */
 	s_interface_quad_vertex vertices[k_quad_corner_count];
 	for (long i = 0; i < (long)k_quad_corner_count; i++)
 	{

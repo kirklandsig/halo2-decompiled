@@ -5,13 +5,15 @@
 
 struct s_game_options;
 
-/* Requires a nonempty map path and a starting BSP index from 0 to 15. Checks the simulation, tick rate
-   (1 to 300 per second) and roster for the game type. Machine addresses and active player IDs must be unique.
-   Players who left still count but must have an empty machine address. */
+/* Tells whether the game settings and the roster are valid for the type of game. Requires a nonempty map path,
+   a first BSP (a part of the level's geometry) from 0 to 15, a known simulation mode and 1 to 300 ticks per second.
+   Machine addresses and active player IDs must be unique. Players who left still count but must have an empty
+   machine address. Every active slot, also that of a player who left, needs a player index from 0 to 3. */
 bool __stdcall session_options_are_valid(const s_game_options *options);
 
-/* Compares map paths, game types, tick rates and occupied local slots, ignoring players who left. Campaign
-   also compares difficulty and co-op play. Multiplayer compares the rules. */
+/* Tells whether two sets of options stand for the same game. Compares map paths, game types, tick rates and occupied
+   local slots, ignoring players who left. Campaign also compares difficulty and co-op play. Multiplayer compares
+   the rules. */
 bool __stdcall session_options_match(const s_game_options *first, const s_game_options *second);
 
 /* Replaces the roster with count local players. The caller must keep count between zero and four.

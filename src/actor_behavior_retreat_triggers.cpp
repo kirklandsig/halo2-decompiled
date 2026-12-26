@@ -256,21 +256,21 @@ short __stdcall actor_behavior_retreat_rally_trigger(long actor_index, s_slot *s
 
 long g_actor_behavior_retreat_overheat_trigger_mask = k_overheat_retreat_states;
 
-s_slot_handler_0 g_actor_behavior_retreat_overheat =
+s_slot_trigger_handler g_actor_behavior_retreat_overheat =
 {
 	_behavior_retreat_overheat, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_overheat_trigger
 };
 static c_slot_mask_initializer actor_retreat_overheat_initialize_mask(
 	g_actor_behavior_retreat_overheat.mask, g_actor_behavior_retreat_overheat_trigger_mask);
 
-s_slot_handler_0 g_actor_behavior_retreat_surprise =
+s_slot_trigger_handler g_actor_behavior_retreat_surprise =
 {
 	_behavior_retreat_surprise, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_retreat_surprise_trigger
 };
 
 long g_actor_behavior_retreat_outmatched_trigger_mask = k_retreat_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_retreat_outmatched =
+s_slot_trigger_handler g_actor_behavior_retreat_outmatched =
 {
 	_behavior_retreat_outmatched, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_outmatched_trigger
 };
@@ -279,7 +279,7 @@ static c_slot_mask_initializer actor_retreat_outmatched_initialize_mask(
 
 long g_actor_behavior_retreat_pressure_trigger_mask = k_retreat_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_retreat_pressure =
+s_slot_trigger_handler g_actor_behavior_retreat_pressure =
 {
 	_behavior_retreat_pressure, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_pressure_trigger
 };
@@ -288,7 +288,7 @@ static c_slot_mask_initializer actor_retreat_pressure_initialize_mask(
 
 long g_actor_behavior_retreat_shield_trigger_mask = k_retreat_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_retreat_shield =
+s_slot_trigger_handler g_actor_behavior_retreat_shield =
 {
 	_behavior_retreat_shield, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_shield_trigger
 };
@@ -297,33 +297,33 @@ static c_slot_mask_initializer actor_retreat_shield_initialize_mask(
 
 long g_actor_behavior_retreat_proximity_trigger_mask = k_retreat_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_retreat_proximity =
+s_slot_trigger_handler g_actor_behavior_retreat_proximity =
 {
 	_behavior_retreat_proximity, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_proximity_trigger
 };
 static c_slot_mask_initializer actor_retreat_proximity_initialize_mask(
 	g_actor_behavior_retreat_proximity.mask, g_actor_behavior_retreat_proximity_trigger_mask);
 
-s_slot_handler_0 g_actor_behavior_retreat_leader =
+s_slot_trigger_handler g_actor_behavior_retreat_leader =
 {
 	_behavior_retreat_leader, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_retreat_leader_trigger
 };
 
-s_slot_handler_0 g_actor_behavior_retreat_casualty =
+s_slot_trigger_handler g_actor_behavior_retreat_casualty =
 {
 	_behavior_retreat_casualty, _slot_trigger, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0, actor_behavior_retreat_casualty_trigger
 };
 
 long g_actor_behavior_retreat_rally_trigger_mask = k_retreat_trigger_states;
 
-s_slot_handler_0 g_actor_behavior_retreat_rally =
+s_slot_trigger_handler g_actor_behavior_retreat_rally =
 {
 	_behavior_retreat_rally, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_retreat_rally_trigger
 };
 static c_slot_mask_initializer actor_retreat_rally_initialize_mask(
 	g_actor_behavior_retreat_rally.mask, g_actor_behavior_retreat_rally_trigger_mask);
 
-s_slot_handler_0 g_actor_behavior_retreat_grenade =
+s_slot_trigger_handler g_actor_behavior_retreat_grenade =
 {
 	_behavior_retreat_grenade, _slot_trigger, NONE, k_initial_decision_stamp, 0, actor_behavior_retreat_grenade_trigger
 };

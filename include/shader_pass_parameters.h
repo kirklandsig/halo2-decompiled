@@ -21,41 +21,45 @@ extern byte g_video_widescreen_enabled;
 void __stdcall shader_pass_apply(
 	s_render_reset_state *shader, long tag, long group, long stage, long pass_index, long variant, real scale);
 
-/* Grouping keys by dependency lets a change of shader, view, light, object or object lighting mark all
-   affected inputs at once without walking the table again. */
+/* Collect the inputs that depend on the shader, view, light, object or object lighting in a mask for each.
+   A change of one of these can then mark all affected inputs without walking the table again. */
 void __fastcall shader_inputs_build_change_masks();
 
-/* Before each view is drawn, its camera and fog inputs need fresh values. */
+/* Mark the inputs that depend on the view, such as camera and fog. Called before each view is drawn. */
 void __fastcall shader_inputs_mark_view_changed(void);
 
-/* HUD widgets also use the light change masks to refresh their colors between draws. */
+/* Mark the inputs that depend on the light. A pass reads marked inputs again when it next uses them.
+   HUD widgets also use these masks to refresh their colors between draws. */
 void __fastcall shader_inputs_mark_light_changed(void);
 
-/* Changing the object context marks its function values and lighting for refresh.
-   Reusing the same non-null context does nothing. Passing NULL always marks both sets. */
+/* Select the object (an s_shader_input_context) whose function values and lighting the inputs read. A change
+   marks both for refresh. Reusing the same non-null context does nothing. Passing NULL always marks both sets. */
 void __fastcall shader_inputs_set_context(void *context);
 
-/* Rendering starts at frame one with clip distances of 1/64 and 1024 units. A display with no known
-   refresh rate defaults to 60 Hz. */
+/* Set the state that rendering starts with: frame one and clip distances of 1/64 and 1024 units. A display
+   with no known refresh rate defaults to 60 Hz. */
 void __fastcall render_globals_set_defaults();
 
-/* position is the first cell of the view, counted from zero. grid and span give the screen and
+/* Compute the outer and inner rectangles of a split-screen view.
+   position is the first cell of the view, counted from zero. grid and span give the screen and
    view sizes in cells. outer reaches the display edges the view touches. inner stays in the safe
    area with a four-pixel margin along each split. */
 void __fastcall split_screen_get_view_bounds(
 	s_view_grid_point const *position, s_view_grid_point const *grid, s_view_grid_point const *span,
 	short_rectangle2d *outer, short_rectangle2d *inner);
 
-/* Applies the horizontal and vertical margins in pixels after scaling the 640 by 480 screen. */
+/* Set the display's rectangle to the scaled 640 by 480 screen and the safe area to what the horizontal and
+   vertical margins, in pixels, leave of it. */
 void __fastcall render_set_screen_bounds(real scale, long horizontal_margin, long vertical_margin);
 
-/* Return the widescreen setting, except that an active main menu with a loaded BSP returns false. */
+/* Return the widescreen setting, except that an active main menu with a loaded BSP (level geometry) returns
+   false. */
 byte __fastcall render_is_widescreen();
 
-/* Frame modes 5 through 7 skip screen effects such as depth blur. */
+/* Tell whether the frame mode skips screen effects such as depth blur, as modes 5 through 7 do. */
 bool __fastcall frame_mode_omits_screen_effects();
 
-/* Truncation rounds toward zero, so a negative value with a fractional part needs one more step down. */
+/* Return the greatest integer that is not above the value. */
 long __fastcall real_floored_to_long(real value);
 
 #endif

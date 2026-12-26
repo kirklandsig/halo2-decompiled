@@ -19,7 +19,7 @@ struct s_view_context_storage
 	long leaf;
 	long cluster;
 	bool invalid;
-	byte kind;  /* Nonzero if the cluster's sky has a render model, even when fog hides it. */
+	byte sky_has_render_model;  /* true even when fog hides the sky */
 	byte unknown16[2];
 	long sky_index;  /* Index in the scenario's skies, or NONE. */
 
@@ -83,7 +83,7 @@ CHECK_OFFSET(s_view_context_storage, controller_index, 0x8);
 CHECK_OFFSET(s_view_context_storage, leaf, 0xc);
 CHECK_OFFSET(s_view_context_storage, cluster, 0x10);
 CHECK_OFFSET(s_view_context_storage, invalid, 0x14);
-CHECK_OFFSET(s_view_context_storage, kind, 0x15);
+CHECK_OFFSET(s_view_context_storage, sky_has_render_model, 0x15);
 CHECK_OFFSET(s_view_context_storage, sky_index, 0x18);
 CHECK_OFFSET(s_view_context_storage, fog_mode, 0x1c);
 CHECK_OFFSET(s_view_context_storage, background_and_fog, 0x20);

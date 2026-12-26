@@ -92,7 +92,7 @@ public:
 	virtual void on_identifier_changed(s_simulation_entity *entity);
 
 	/* Fill the creation data from the unit and its player. */
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *state);
 	/* Refresh requested groups from the live unit and return the mask of changes. */
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 	/* Return true for a living unit. A joining machine must receive it before synchronization finishes. */
@@ -207,7 +207,9 @@ public:
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, long state);
 	/* Reset the entity's group number to NONE. */
 	virtual bool remove_from_game(s_entity_slot *entity);
-	/* Register the new identifier for groups 0 to 7. Other numbers have no effect and still return true. */
+	/* A new host asks here whether it can keep the entity, as c_simulation_entity_definition::is_valid does for
+	   every type. A surface group always can. The answer also records the entity's identifier for groups
+	   0 to 7, and other numbers have no effect. */
 	virtual bool is_valid(s_entity_slot *entity);
 
 	/* Write update relevance and period to the caller's buffer. */

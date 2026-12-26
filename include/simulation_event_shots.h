@@ -1,5 +1,5 @@
-/* Weapon fire can carry both a point on the object hit and a separate lock target. The host reports
-   projectile impacts on the world and on objects. */
+/* Reports weapon fire and projectile impacts to the other machines of a distributed game. A shot can carry
+   both a point on the object it struck and a separate lock target. Only the host reports impacts. */
 
 #ifndef SIMULATION_EVENT_SHOTS_H
 #define SIMULATION_EVENT_SHOTS_H
@@ -37,9 +37,11 @@ CHECK_OFFSET(s_projectile_impact_payload, use_attached_effect, 0x34);
 CHECK_OFFSET(s_projectile_impact_payload, node_index, 0x38);
 CHECK_SIZE(s_projectile_impact_payload, 0x3c);
 
-/* slot is one of four inventory slots or NONE for the weapon itself. barrel selects 0 or 1.
-   A relative aim point is measured from a node of the second entity. The unit's aim target
-   and the weapon's lock on a target entity and marker are sent independently. */
+/* One shot. The event names up to two entities beside this record. The first is the source of the shot: the unit
+   that carries the weapon, with slot as one of its four inventory slots, or a loose weapon itself, with a slot of
+   NONE. The second is the object that the projectile struck as it was fired, or NONE. The aim point is then
+   relative to a node of that object. barrel is 0 or 1. The unit's aim target and the weapon's lock on
+   a target entity and marker are sent independently. */
 struct s_weapon_fire_event_data
 {
 	long slot;
@@ -70,14 +72,16 @@ CHECK_OFFSET(s_weapon_fire_event_data, target_marker_index, 0x40);
 
 struct s_collision_test_result;
 
-/* Skips barrels fired solely from the controls. A client sends only locally controlled shots.
-   The host excludes the firing player's machine. For an immediate attachment, target_index names
-   the object and point is relative to node_index. With target_index NONE, both are ignored. */
+/* Reports a shot from the host or from the client of the player who fired it. A carried weapon must occupy an
+   inventory slot. Barrels that the receivers fire from the controls alone send nothing. A client sends only
+   shots of its own players, and the host leaves out the machine of the player who fired. If the projectile
+   struck an object as it was fired, target_index names the object and point is relative to its node.
+   With a target_index of NONE, node_index and point are ignored. */
 void __fastcall simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point);
 
-/* The host reports only replicated projectiles. Hits on objects without an entity use the world
-   impact format, which omits the node and the choice of effect. */
+/* Reports from the host where a projectile hit, if the projectile has an entity. Hits on objects without
+   an entity use the world impact format, which omits the node and the choice of effect. */
 void __fastcall simulation_event_send_projectile_impact(
 	long projectile_index, vector3f const *direction, s_collision_test_result const *collision, bool use_attached_effect,
 	real first_effect_scale, real second_effect_scale);

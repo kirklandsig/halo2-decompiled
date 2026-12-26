@@ -1,6 +1,9 @@
-/* Actors choose and run behaviors through a table of handlers. Groups choose a child, triggers suggest
-   a behavior and some behaviors invite other actors to join them. The handlers share these views of
-   the actor, its vehicle, nearby objects and the other participants. */
+/* Actors choose and run behaviors through g_actor_behavior_handler_table. Start with s_slot_handler, the part that
+   the handlers have in common. Its kind (_slot_trigger and the rest in actor_behavior.h) tells which record it is the
+   start of: a trigger (0) suggests a behavior, a group (1) chooses a child and an action (2) controls the actor
+   itself. Groups and actions for several actors at once are called joint. The handler is the same for all actors.
+   What one actor's running behavior has to remember lies in an s_slot (slot_owner.h).
+   The handlers also share the views below of the actor, its vehicle, nearby objects and the other participants. */
 
 #ifndef SLOT_HANDLER_H
 #define SLOT_HANDLER_H
@@ -24,6 +27,7 @@
 #include "ai_clumps.h"
 #include "layout_checks.h"
 
+/* Behavior types index the table of handlers and a set with one bit for each allowed type. */
 enum
 {
 	k_slot_type_count = 0x83,
@@ -78,7 +82,7 @@ typedef short (__stdcall *t_slot_evaluate_argument)(long actor_index, s_slot *sl
 
 /* A trigger (kind 0) returns the behavior to run now, or NONE. Its first five fields
    are shared with s_slot_handler. */
-struct s_slot_handler_0
+struct s_slot_trigger_handler
 {
 	short index; /* behavior type */
 	short kind;
@@ -143,7 +147,7 @@ struct s_slot_child
 };
 
 /* A group (kind 1) chooses a child from its list and the requests for this actor. */
-struct s_slot_handler_1
+struct s_slot_group_handler
 {
 	s_slot_handler head;
 	t_slot_choose choose;
@@ -152,9 +156,9 @@ struct s_slot_handler_1
 };
 
 /* A joint group chooses a child for each participant. See s_joint_group_definition in ai_joint_behaviors.cpp. */
-struct s_slot_handler_1x
+struct s_slot_joint_group_handler
 {
-	s_slot_handler_1 base;
+	s_slot_group_handler base;
 	t_slot_proc create;
 	t_slot_release leave;
 	t_slot_proc4 choose_child;
@@ -164,8 +168,8 @@ struct s_slot_handler_1x
 	real invitation_seconds;
 };
 
-/* A behavior without children (kind 2) makes decisions and controls the actor directly. */
-struct s_slot_handler_2
+/* An action (kind 2) is a behavior without children. It makes decisions and controls the actor directly. */
+struct s_slot_action_handler
 {
 	s_slot_handler head;
 	t_slot_start on_decision; /* False fails this action for the current decision. */
@@ -173,10 +177,10 @@ struct s_slot_handler_2
 	t_slot_proc on_control_update;
 };
 
-/* Callbacks for a joint behavior. See s_joint_behavior_definition in ai_joint_behaviors.cpp. */
-struct s_slot_handler_2x
+/* An action that several actors carry out together. See s_joint_behavior_definition in ai_joint_behaviors.cpp. */
+struct s_slot_joint_action_handler
 {
-	s_slot_handler_2 base;
+	s_slot_action_handler base;
 	t_slot_proc create;
 	t_slot_release leave;
 	t_slot_release update;
@@ -189,11 +193,11 @@ struct s_slot_handler_2x
 	long unknown6c; /* padding */
 };
 
-/* The same without the last four bytes. They are only padding behind the other handlers of this kind, but
-   behind g_actor_behavior_vehicle_enter the next handler, g_actor_behavior_vehicle_exit, starts there. */
-struct s_slot_handler_2x_6c
+/* s_slot_joint_action_handler without the last four bytes. They are only padding behind the other handlers of this
+   kind, but behind g_actor_behavior_vehicle_enter the next handler, g_actor_behavior_vehicle_exit, starts there. */
+struct s_slot_joint_action_handler_unpadded
 {
-	s_slot_handler_2 base;
+	s_slot_action_handler base;
 	t_slot_proc create;
 	t_slot_release leave;
 	t_slot_release update;
@@ -204,7 +208,7 @@ struct s_slot_handler_2x_6c
 	short maximum_participants;
 	real invitation_seconds;
 };
-CHECK_SIZE(s_slot_handler_2x_6c, 0x6c);
+CHECK_SIZE(s_slot_joint_action_handler_unpadded, 0x6c);
 
 /* Walks the actor's unexpired invitations to one behavior type, which is in reference.block_or_type.
    reference.entry_index is NONE before the first one. */
@@ -249,7 +253,7 @@ struct s_slot_target_list
 
 /* The character tag stores one set of driving and flight settings per vehicle definition.
    Radii and distances are in world units. */
-struct s_tag_element
+struct s_character_vehicle_entry
 {
 	byte unknown00[4];
 	long key; /* vehicle definition tag index */
@@ -298,35 +302,35 @@ struct s_tag_element
 	short obstacle_ignore_priority;
 	byte unknownb2[0xb4 - 0xb2];
 };
-CHECK_OFFSET(s_tag_element, flags_low, 0x10);
-CHECK_OFFSET(s_tag_element, clearance_radius, 0x14);
-CHECK_OFFSET(s_tag_element, arrival_radius, 0x18);
-CHECK_OFFSET(s_tag_element, slowdown_radius, 0x1c);
-CHECK_OFFSET(s_tag_element, turn_radius, 0x20);
-CHECK_OFFSET(s_tag_element, minimum_tangent_distance, 0x24);
-CHECK_OFFSET(s_tag_element, waypoint_turn_radius, 0x28);
-CHECK_OFFSET(s_tag_element, maximum_yaw, 0x30);
-CHECK_OFFSET(s_tag_element, maximum_yaw_change, 0x34);
-CHECK_OFFSET(s_tag_element, yaw_scale, 0x38);
-CHECK_OFFSET(s_tag_element, goal_facing_distance, 0x44);
-CHECK_OFFSET(s_tag_element, lookahead_distance, 0x48);
-CHECK_OFFSET(s_tag_element, minimum_flight_turn_scale, 0x4c);
-CHECK_OFFSET(s_tag_element, maximum_throttle, 0x50);
-CHECK_OFFSET(s_tag_element, minimum_approach_scale, 0x54);
-CHECK_OFFSET(s_tag_element, minimum_turn_scale, 0x58);
-CHECK_OFFSET(s_tag_element, minimum_facing_scale, 0x5c);
-CHECK_OFFSET(s_tag_element, maximum_throttle_increase, 0x60);
-CHECK_OFFSET(s_tag_element, previous_throttle_weight, 0x64);
-CHECK_OFFSET(s_tag_element, full_throttle_speed, 0x68);
-CHECK_OFFSET(s_tag_element, correction_gain, 0x6c);
-CHECK_OFFSET(s_tag_element, aiming_angle, 0x70);
-CHECK_OFFSET(s_tag_element, alignment_range, 0x74);
-CHECK_OFFSET(s_tag_element, ram_time, 0x8c);
-CHECK_OFFSET(s_tag_element, ram_recovery_time, 0x90);
-CHECK_OFFSET(s_tag_element, preferred_range, 0x98);
-CHECK_OFFSET(s_tag_element, distance_grace_time, 0x9c);
-CHECK_OFFSET(s_tag_element, minimum_boost_distance, 0xa0);
-CHECK_SIZE(s_tag_element, 0xb4);
+CHECK_OFFSET(s_character_vehicle_entry, flags_low, 0x10);
+CHECK_OFFSET(s_character_vehicle_entry, clearance_radius, 0x14);
+CHECK_OFFSET(s_character_vehicle_entry, arrival_radius, 0x18);
+CHECK_OFFSET(s_character_vehicle_entry, slowdown_radius, 0x1c);
+CHECK_OFFSET(s_character_vehicle_entry, turn_radius, 0x20);
+CHECK_OFFSET(s_character_vehicle_entry, minimum_tangent_distance, 0x24);
+CHECK_OFFSET(s_character_vehicle_entry, waypoint_turn_radius, 0x28);
+CHECK_OFFSET(s_character_vehicle_entry, maximum_yaw, 0x30);
+CHECK_OFFSET(s_character_vehicle_entry, maximum_yaw_change, 0x34);
+CHECK_OFFSET(s_character_vehicle_entry, yaw_scale, 0x38);
+CHECK_OFFSET(s_character_vehicle_entry, goal_facing_distance, 0x44);
+CHECK_OFFSET(s_character_vehicle_entry, lookahead_distance, 0x48);
+CHECK_OFFSET(s_character_vehicle_entry, minimum_flight_turn_scale, 0x4c);
+CHECK_OFFSET(s_character_vehicle_entry, maximum_throttle, 0x50);
+CHECK_OFFSET(s_character_vehicle_entry, minimum_approach_scale, 0x54);
+CHECK_OFFSET(s_character_vehicle_entry, minimum_turn_scale, 0x58);
+CHECK_OFFSET(s_character_vehicle_entry, minimum_facing_scale, 0x5c);
+CHECK_OFFSET(s_character_vehicle_entry, maximum_throttle_increase, 0x60);
+CHECK_OFFSET(s_character_vehicle_entry, previous_throttle_weight, 0x64);
+CHECK_OFFSET(s_character_vehicle_entry, full_throttle_speed, 0x68);
+CHECK_OFFSET(s_character_vehicle_entry, correction_gain, 0x6c);
+CHECK_OFFSET(s_character_vehicle_entry, aiming_angle, 0x70);
+CHECK_OFFSET(s_character_vehicle_entry, alignment_range, 0x74);
+CHECK_OFFSET(s_character_vehicle_entry, ram_time, 0x8c);
+CHECK_OFFSET(s_character_vehicle_entry, ram_recovery_time, 0x90);
+CHECK_OFFSET(s_character_vehicle_entry, preferred_range, 0x98);
+CHECK_OFFSET(s_character_vehicle_entry, distance_grace_time, 0x9c);
+CHECK_OFFSET(s_character_vehicle_entry, minimum_boost_distance, 0xa0);
+CHECK_SIZE(s_character_vehicle_entry, 0xb4);
 
 struct s_prop_datum;
 struct s_actor_object_observation;
@@ -519,8 +523,8 @@ CHECK_OFFSET(s_actor_point_request, clump, 0x10);
 
 extern s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count];
 
-/* Allow this type if the decision has not disabled it, its mask covers the actor's state and
-   the actor's style permits it. */
+/* Tells whether the actor can run this type of behavior now. The decision must not have disabled it, its mask must
+   cover the actor's state and the actor's style must permit it. */
 inline bool slot_type_enabled(short type)
 {
 	s_slot_handler *handler = g_actor_behavior_handler_table[type];
@@ -540,13 +544,14 @@ static inline real slot_random(void)
 	return (real)(*seed >> (long)k_random_result_shift) * k_slot_random_scale;
 }
 
+/* Draws a number from lower to upper. */
 static inline real slot_random_range(real lower, real upper)
 {
 	return lower + (upper - lower) * slot_random();
 }
 
 /* Search the character and its parents for the vehicle definition. Return NULL if none has it. */
-s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index);
+s_character_vehicle_entry *actor_get_character_vehicle_entry(long actor_index, long definition_index);
 
 /* Advance to the next matching invitation whose expiration tick is still ahead, or return NULL. */
 s_joint_invitation *joint_next_unexpired_invitation(s_slot_entry_iterator *iterator);
@@ -575,9 +580,10 @@ short __stdcall actor_behavior_priority_minimum(long actor_index);
 short __stdcall actor_behavior_evaluate_continue(long actor_index, s_slot *slot, bool active);
 short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, bool active);
 
-/* An earlier child needs priority above 1 to interrupt a child that continues or hands over
-   to another behavior. If the child finishes, try the whole list. Return a behavior type,
-   -2 to continue or NONE if the group ends. An abort ends the group immediately. */
+/* Chooses a group's next behavior by priority. An earlier child needs priority above 1 to interrupt
+   a child that continues or hands over to another behavior. If the child finishes, the whole list is
+   tried. Returns a behavior type, -2 to continue or NONE if the group ends. An abort ends the group
+   immediately. */
 short __stdcall actor_behavior_choose_prioritized(
 	long actor_index, short level, t_slot_choice_argument candidate_slot);
 
@@ -587,17 +593,20 @@ short __stdcall actor_behavior_priority_high(long actor_index);
    Otherwise use the observation kept by this actor. */
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
-/* The lookup follows the reference's tracking_index and returns NULL if untracked. */
+/* Returns the tracking fields of a reference, found through its tracking_index, or NULL if it is not tracked. */
 inline s_prop_view_fields *prop_view_fields_get(long prop_ref_index)
 {
 	return (s_prop_view_fields *)prop_view_get_by_index(prop_ref_index);
 }
 
+/* Returns prop_state_get_from_ref's observation of the object through the behavior view. */
 inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
 {
 	return (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
 }
 
+/* The lookups by index below ignore the salt and do not check that the record is in use. Only unit_try_and_get
+   checks both. */
 inline s_object_header_view *object_header_get(long object_index)
 {
 	return &((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask];

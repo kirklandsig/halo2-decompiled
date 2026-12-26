@@ -11,8 +11,8 @@
 #include "tag_links.h"
 #include "trigger_volumes.h"
 
-/* Spawn bits mark the sources in active clusters, in the definition's order. Player bits follow
-   iteration order, including players without units. */
+/* A live flock in g_ai_flock_pool. The bits of active_spawn_mask mark the sources in active clusters, in the
+   definition's order. The bits of nearby_player_mask follow iteration order, including players without units. */
 struct s_flock
 {
 	short salt;
@@ -37,7 +37,7 @@ CHECK_SIZE(s_flock, 0x28);
 CHECK_OFFSET(s_flock, active_spawn_mask, 0x10);
 CHECK_OFFSET(s_flock, nearby_player_mask, 0x12);
 
-// axis_spread is the maximum displacement either way along each randomized axis.
+// A place where members appear. axis_spread is the maximum displacement either way along each randomized axis.
 struct s_flock_spawn_point
 {
 	point3f position;
@@ -49,14 +49,15 @@ struct s_flock_spawn_point
 
 CHECK_SIZE(s_flock_spawn_point, 0x1c);
 
+/* A place that members head for until they come within arrival_radius of it. */
 struct s_flock_destination
 {
 	point3f position;
 	real arrival_radius;
 };
 
-/* Distances are in world units, neighbor_half_angle in radians and wander times in seconds.
-   spawn_rate is in members per second. */
+/* A flock as the scenario defines it. Distances are in world units, neighbor_half_angle in radians and
+   wander times in seconds. spawn_rate is in members per second. */
 struct s_scenario_flock
 {
 	short bsp_index;
@@ -109,6 +110,7 @@ CHECK_OFFSET(s_scenario_flock, name, 0x80);
 
 enum { k_flock_volume_axis_count = 3 };
 
+/* The scenario's blocks of trigger volumes and flock definitions. */
 struct s_scenario_flocks_view
 {
 	byte unknown000[0x108];
@@ -121,6 +123,7 @@ struct s_scenario_flocks_view
 
 CHECK_OFFSET(s_scenario_flocks_view, flocks, 0x354);
 
+/* A random direction that ai_update_wander_direction blends from previous to current. Times are in ticks. */
 struct s_ai_wander_state
 {
 	short duration;
@@ -142,15 +145,15 @@ struct s_flock_member
 	byte unknown0f;
 	short inactive_ticks;
 	/* Spawning sets both to NONE. Nothing reads them. */
-	short field_12;
-	long field_14;
+	short unused12;
+	long unused14;
 	s_ai_wander_state wander_state;
 };
 CHECK_SIZE(s_flock_member, 0x34);
 CHECK_OFFSET(s_flock_member, can_steer, 0xe);
 CHECK_OFFSET(s_flock_member, wander_state, 0x18);
 
-/* The controller fields of s_creature_datum used by the flock update. */
+/* The controller fields of s_creature_datum, the record of a live creature, used by the flock update. */
 struct s_flock_object
 {
 	enum { _creature_controller_flock = 1 };
@@ -181,7 +184,7 @@ struct s_flock_member_iterator
 	long object_index;
 };
 
-/* Return the controller data inside the creature, or NULL for a different controller. */
+/* Returns the flock data inside the creature, or NULL for a creature with another controller. */
 inline s_flock_member *flock_object_get_member(s_flock_object *object)
 {
 	s_flock_member *member;
@@ -192,7 +195,8 @@ inline s_flock_member *flock_object_get_member(s_flock_object *object)
 	return member;
 }
 
-/* Like flock_member_iterator_next, this records the current index and returns NULL at the end.
+/* A copy of flock_member_iterator_next for the callers where the original has it inline. It records the
+   current index and returns NULL at the end.
    An object without a membership record ends the walk after that object. */
 PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock_member_iterator *iterator)
 {
@@ -209,8 +213,8 @@ PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock
 	return member_object;
 }
 
-/* Both flock_compute_boundary_steering and flock_member_update_steering sum the components
-   in k, j, i order to match the original code. */
+/* The dot product of two vectors. Both flock_compute_boundary_steering and flock_member_update_steering
+   sum the components in k, j, i order to match the original code. */
 PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector3f const *right)
 {
 	real product = left->k * right->k;
@@ -219,7 +223,7 @@ PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector
 	return product;
 }
 
-/* Add the object at the head of the list. Return false if it has no flock controller. */
+/* Adds an object at the head of the flock's list. Returns false if it has no flock controller. */
 bool __fastcall flock_add_member(long flock_index, long object_index);
 
 /* Removes a dead member. If no disturbance is active, the flock avoids its position for three seconds. */
@@ -228,31 +232,32 @@ void __fastcall flock_on_member_death(long object_index);
 /* Removes a deleted object from its flock if it still belongs to one. */
 void __fastcall flock_on_object_deleted(long object_index);
 
-/* Clear each member's link to the flock before requesting deletion of its object. */
+/* Deletes a flock and requests deletion of its members, whose links to the flock are cleared first. */
 void __fastcall flock_destroy_with_members(long flock_index);
 
-/* Return false for a bad scenario index, a missing creature tag or a full flock pool.
+/* Creates a flock from a scenario definition. Returns false for a bad index, a missing creature tag or a full
+   flock pool.
    A definition that disables spawning still creates a flock. */
 bool __fastcall flock_create_from_definition(long definition_index);
 
 /* Tries every definition in the loaded BSP, continuing if one fails to create a flock. */
 void __fastcall flock_create_for_current_bsp(void);
 
-/* Combine the inward pushes from nearby faces. Return their direction and the strongest push (0 to 3).
+/* Combines the inward pushes from nearby faces into their direction and the strongest push (0 to 3).
    horizontal_only omits the volume's up axis. If the definition clamps the point, moved reports a correction.
    Without a usable volume the direction and strength are zero and moved is false. */
 void __fastcall flock_compute_boundary_steering(
 	s_scenario_flock const *definition, point3f *point, real *strength, vector3f *direction,
 	bool horizontal_only, bool *moved);
 
-/* Return the scenario definition index or NONE if the name is absent. */
+/* Finds a flock definition in the scenario by name and returns its index, or NONE. */
 short __fastcall flock_definition_find(long name);
 
-/* An explosion within the flock volume or its proximity radius plus one world unit replaces any
-   previous disturbance for three seconds. Ignores inactive flocks and does nothing while AI is inactive. */
+/* Makes flocks avoid the place of an event such as an explosion. If it lies in the flock volume or within its
+   proximity radius plus one world unit, it replaces any previous disturbance for three seconds. Ignores inactive flocks and does nothing while AI is inactive. */
 void __fastcall flock_on_nearby_event(point3f const *point);
 
-/* Advance one tick and write the blended direction. Each new component ranges from -magnitude to
+/* Advances a random wander by one tick and writes its blended direction. Each new component ranges from -magnitude to
    magnitude, with zero vertical motion for planar wander. The two time limits are in seconds. */
 void __fastcall ai_update_wander_direction(
 	s_ai_wander_state *state, bool planar, real magnitude, real minimum_time, real maximum_time,

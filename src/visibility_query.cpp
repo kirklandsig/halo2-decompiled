@@ -57,7 +57,6 @@
 
 #define k_camera_contained_radius 2.5f
 #define k_portal_search_minimum_radius 3.0f
-#define k_visibility_minimum_depth 0.1f
 #define k_small_instance_radius 0.13f
 #define k_small_instance_size_scale 1.75f
 #define k_instance_invisible_pixels 25.0f
@@ -71,7 +70,7 @@ enum
 	k_visibility_bit_mask = (1 << k_visibility_word_shift) - 1,
 	k_opaque = 0xff,
 	k_first_person_light_query_limit = 4,
-	k_plane_fog_skips_outside_mark_flag = 2
+	k_plane_fog_skips_outside_mark_flag = 2  /* in s_plane_fog_definition::flags (fog_records.h) */
 };
 
 // Each list reserves its last slot. Lights and shadows share the smaller lists.
@@ -89,6 +88,7 @@ enum
 	k_light_query_overlap_limit = 256
 };
 
+// Returns whether the query found a cluster, given by its index in the level.
 // @retail 0x1321f0
 bool visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query)
 {
@@ -164,7 +164,8 @@ CHECK_SIZE(s_volume_overlap, 0x9c);
 CHECK_OFFSET(s_volume_overlap, volume_index, 0x94);
 CHECK_OFFSET(s_volume_overlap, camera_index, 0x98);
 
-// Test the sign bit of the low byte so the compiler keeps the signed shift.
+// Whether the query keeps items that fail its tests of distance or view. The bit is read as the sign of the low byte,
+// so that the compiler keeps the signed shift.
 #define QUERY_KEEPS_ALL(query) (((char)(query)->query_flags >> (long)_visibility_query_keeps_all_bit) != 0)
 
 // Adds a light to the query results at most once if it is bright enough and in reach.
@@ -198,6 +199,7 @@ void visibility_add_light(s_visibility_query *query, long light_index, long clus
 	}
 }
 
+// Returns the distance between two points, worked out in doubles.
 PRIVATE __forceinline real point_get_distance_in_doubles(point3f const *first_point, point3f const *second_point)
 {
 	double delta_x = (double)first_point->x - second_point->x;
@@ -261,7 +263,7 @@ long visibility_query_begin(s_visibility_query *query, long mode, s_planar_camer
 	location->leaf_index = NONE;
 	query->mode = mode;
 	query->query_flags = flags;
-	query->frustum_count = (short)camera_count;
+	query->camera_count = (short)camera_count;
 	query->center = *center;
 	query->radius = radius;
 	query->plane_offset = plane_offset;
@@ -305,8 +307,9 @@ long visibility_query_begin(s_visibility_query *query, long mode, s_planar_camer
 	return query->query_type;
 }
 
-// Allocates a bit vector from the query's pool. Returns NULL for a nonpositive bit count. A request that
-// would fill or exceed the pool returns its start without advancing pool_used and can overlap earlier allocations.
+// Allocates a bit vector from the query's pool. Returns NULL for a nonpositive bit count.
+// A request that would fill or exceed the pool returns its start without advancing pool_used and can overlap earlier
+// allocations. With GAME_BUILD a vector larger than the whole pool gets NULL instead.
 // @retail 0x1332b0
 dword *visibility_allocate_bit_vector(long bit_count, s_visibility_query *query)
 {
@@ -369,6 +372,7 @@ void visibility_query_clear(s_visibility_query *query)
 	}
 }
 
+// Packs what the query found out about an item into the k_visible_item_ flags of its list entry.
 // @retail 0x132b10
 dword visibility_pack_entry_flags(bool is_lit, bool casts_shadow, bool is_in_planar_fog, bool is_in_sky,
 	bool is_contained, bool is_behind, bool is_in_front)
@@ -396,6 +400,7 @@ enum
 	k_half_to_real_mantissa_shift = 13
 };
 
+// Converts a packed 16-bit number to a real.
 // @retail 0x135880
 inline real real_from_half_float(word packed)
 {
@@ -436,6 +441,7 @@ void visibility_query_allocate(s_visibility_query *query, s_visibility_query_siz
 	}
 }
 
+// Frees a query's lists and overlap records.
 // @retail 0x134b20
 void visibility_query_free(s_visibility_query *query)
 {
@@ -547,6 +553,7 @@ void visibility_move_lit_models_first(s_visibility_query *query)
 	}
 }
 
+// Maps a value, held between 0 and 1, onto a half turn of a cosine that rises from 0 to 1.
 static inline real transition_cosine(real fraction)
 {
 	real clamped;
@@ -605,8 +612,8 @@ void visibility_get_plane_sides(s_visibility_query const *query, point3f const *
 	}
 }
 
-// Align the lighting and back-plane bits with the front-plane bit before
-// shifting all four into the render flags. The sky bit moves the other way.
+// How the flags of an item move into the render flags: the lighting and back-plane bits first line up with the
+// front-plane bit, then all four shift down together. The sky bit moves the other way.
 enum
 {
 	k_lighting_alignment_shift = 2,
@@ -633,6 +640,7 @@ dword visibility_get_geometry_flags(s_visibility_query const *query, word flags)
 	if (g_render_view_storage.view_context.fog_mode == _fog_mode_plane)
 	{
 		// Mark geometry outside the fog only when the viewer is outside too and the fog's tag does not skip the mark.
+		// The first byte of the tag is the low byte of s_plane_fog_definition::flags.
 		if (g_render_view_storage.view_context.plane_tag_index != NONE &&
 			g_render_view_storage.view_context.plane_viewer_depth == 0.0f &&
 			!(flags & k_visible_item_is_in_planar_fog_flag) &&
@@ -854,7 +862,8 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 	}
 }
 
-// The same as c_entry_list::add, for the one place where the original has it inline
+// Appends an item with its flags and cluster mask index. Returns false if only the last slot is free, which stays so.
+// This is c_entry_list::add once more, for the one place where the original has it inline.
 __forceinline bool visibility_append(c_entry_list *list, long index, short flags, short cluster_mask_index)
 {
 	if ((word)list->count < list->maximum_count - 1)
@@ -869,6 +878,7 @@ __forceinline bool visibility_append(c_entry_list *list, long index, short flags
 	return false;
 }
 
+// Returns the instances that the query's filter has found, or NULL without a filter.
 static inline c_entry_list *visibility_filter_instance_list(s_visibility_query const *query)
 {
 	if (!query->filter)
@@ -1067,7 +1077,7 @@ void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 
 		// Remember the sky cluster for a separate walk after the ordinary clusters.
 		if (sky_cluster == NONE && query->mode == _visibility_query_camera &&
-			g_render_view_storage.view_context.kind &&
+			g_render_view_storage.view_context.sky_has_render_model &&
 			g_render_view_storage.view_context.sky_index != NONE &&
 			g_scenario_loaded_structure != NONE)
 		{
@@ -1122,8 +1132,9 @@ void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 #define CLUSTER_FIRST_VOLUME(cluster, camera) \
 	(((short const *)(cluster))[(camera) + (long)(offsetof(s_visible_cluster_volumes, heads) / sizeof(short))])
 
-// Clip the filter's view volumes against one camera in a shared cluster. filter_camera must be zero.
-// Running out of records returns false even if an earlier pair overlapped.
+// Records where the filter's view volumes overlap those of one query camera in a cluster that both queries found.
+// Returns whether any overlap. Running out of records returns false even if an earlier pair overlapped.
+// filter_camera must be zero.
 // @retail 0x132780
 bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filter_context,
 	s_visible_cluster_collection const *query_context,
@@ -1206,10 +1217,10 @@ void visibility_intersect_queries(s_visibility_query *query,
 	}
 }
 
-// Finds what a camera sees, a light reaches or an object's shadow may fall on. Only the sphere search
-// tests distance from center against radius. Lights and shadows share a query. The result becomes the current
-// query for drawing. A cluster of NONE is looked
-// up from center, but the search by level visibility bits uses the supplied cluster and finds nothing for NONE.
+// Finds what a camera sees, a light reaches or an object's shadow may fall on, and returns the query that holds it.
+// The result becomes the current query for drawing. Lights and shadows share a query. Only the sphere search tests
+// distance from center against radius. A cluster of NONE is looked up from center, but the search by level visibility
+// bits uses the supplied cluster and finds nothing for NONE.
 // @retail 0x1320f0
 s_visibility_query *visibility_query_run(long mode, long flags, s_planar_camera const *cameras, long camera_count,
 	point3f const *center, real radius, s_visibility_query *filter, bool use_plane, real plane_offset, long cluster)

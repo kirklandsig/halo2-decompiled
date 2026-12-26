@@ -29,7 +29,7 @@ void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &p
 {
 	force = _mm_add_ps(force, applied_force);
 	__m128 const &centre_of_mass = position;
-	add(havok_sphere_force_cross(_mm_sub_ps(point, centre_of_mass), applied_force));
+	add_point_torque(havok_sphere_force_cross(_mm_sub_ps(point, centre_of_mass), applied_force));
 }
 
 // Adds to the torque for the next step. The fourth component becomes one even when the torque is zero.
@@ -57,15 +57,15 @@ void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *g
 }
 
 // A point force adds its moment directly to the sphere's torque accumulator.
-inline void c_havok_sphere_motion::add(__m128 const &vector)
+inline void c_havok_sphere_motion::add_point_torque(__m128 const &added_torque)
 {
-	c_havok_sphere_motion::add_torque(vector);
+	c_havok_sphere_motion::add_torque(added_torque);
 }
 
 // The next two work on the force and the torque as plain vectors, through the solver's view of the same record.
 void c_havok_sphere_motion::add_force(__m128 const &vector)
 {
-	((c_motion_solver_view *)this)->add(vector);
+	((c_motion_solver_view *)this)->add_force(vector);
 }
 
 void *c_havok_sphere_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)

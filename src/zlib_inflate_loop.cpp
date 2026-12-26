@@ -49,7 +49,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "unknown compression method";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_marker_bad_wrapper;
 				break;
 			}
 			if ((stream->state->sub.method >> k_zlib_window_shift) + k_zlib_min_window_bits >
@@ -57,7 +57,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "invalid window size";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_marker_bad_wrapper;
 				break;
 			}
 			stream->state->mode = _inflate_flag;
@@ -72,7 +72,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "incorrect header check";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_marker_bad_wrapper;
 				break;
 			}
 			if (!(header_flags & k_zlib_preset_dictionary))
@@ -114,7 +114,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 		case _inflate_dictionary_0:
 			stream->state->mode = _inflate_bad;
 			stream->message = "need dictionary";
-			stream->state->sub.marker = 0;
+			stream->state->sub.marker = _inflate_marker_bad_data;
 			return _zlib_stream_error;
 
 		// Decode until a pause or the last block. Raw streams end here.
@@ -123,7 +123,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			if (result == _zlib_data_error)
 			{
 				stream->state->mode = _inflate_bad;
-				stream->state->sub.marker = 0;
+				stream->state->sub.marker = _inflate_marker_bad_data;
 				break;
 			}
 			if (result == _zlib_ok)
@@ -168,7 +168,7 @@ long zlib_inflate_stream_run(s_inflate_stream *stream, long flush)
 			{
 				stream->state->mode = _inflate_bad;
 				stream->message = "incorrect data check";
-				stream->state->sub.marker = 5;
+				stream->state->sub.marker = _inflate_marker_bad_wrapper;
 				break;
 			}
 			stream->state->mode = _inflate_done;

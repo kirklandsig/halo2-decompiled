@@ -98,7 +98,7 @@ public:
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 
 	/* Fills creation data from the live object. */
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 
 	/* Describes creation relevance for these observers in a buffer of size bytes. */
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
@@ -142,7 +142,7 @@ public:
 
 	/* Updates the object's identifier and advances the salt of any target identifier. */
 	virtual void on_identifier_changed(s_simulation_entity *entity);
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 
 	/* Requests at least the delete action and returns false so the caller can delete the projectile. */
 	virtual bool keeps_object(long object_index);
@@ -187,7 +187,7 @@ public:
 	virtual const char *get_name();
 	virtual long get_state_size();
 	virtual long get_creation_update_mask();
-	virtual void fill_creation_data(long object_index, long data_size, s_entity_state *state);
+	virtual void fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data);
 	virtual void describe_creation(s_creation_request *request, long observers, long size, char *buffer);
 	virtual void estimate_update_bits(long entity, long pending_update, long bits);
 };

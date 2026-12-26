@@ -14,8 +14,8 @@ void __fastcall vocalization_queues_initialize(void);
 /* Frees all records and resets both queues, including their cooldowns and speaker filters, for a new map. */
 void __fastcall vocalization_queues_initialize_for_map(void);
 
-/* object_index selects the speaker's side. Free node_index only if it is in that queue.
-   A node_index of NONE does nothing. */
+/* Removes and frees the record node_index if it is in the queue for the side of the unit object_index. The line's
+   speaker can be another unit of that side. A node_index of NONE does nothing. */
 void __fastcall vocalization_queue_remove_record(long object_index, long node_index);
 
 /* Clears both queues when a player's unit dies. If the game is going back to its last checkpoint,
@@ -29,8 +29,8 @@ void __fastcall vocalization_mark_chain_for_release(long node_index);
 /* Removes all lines of a unit from the queue of its side. */
 void __fastcall vocalization_queue_remove_speaker(long object_index);
 
-/* When a biped, vehicle, projectile or creature is deleted, remove lines on either side that name it
-   as speaker or subject. */
+/* Removes the lines on either side that name a deleted object as speaker or subject. Only bipeds, vehicles,
+   projectiles and creatures trigger the search. */
 void __fastcall vocalization_on_object_deleted(long object_index);
 
 #endif

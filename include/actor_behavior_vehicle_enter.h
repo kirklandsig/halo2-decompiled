@@ -25,16 +25,16 @@ struct s_seat_approach_result
 CHECK_OFFSET(s_seat_approach_result, score, 0x18);
 CHECK_SIZE(s_seat_approach_result, 0x20);
 
-struct s_slot_handler_0;
-struct s_slot_handler_2x_6c;
+struct s_slot_trigger_handler;
+struct s_slot_joint_action_handler_unpadded;
 
-extern s_slot_handler_0 g_actor_behavior_vehicle_patrol;
-extern s_slot_handler_0 g_actor_behavior_vehicle_area;
-extern s_slot_handler_0 g_actor_behavior_vehicle_crouch;
-extern s_slot_handler_0 g_actor_behavior_player_vehicle;
-extern s_slot_handler_0 g_actor_behavior_vehicle_reentry;
-extern s_slot_handler_0 g_actor_behavior_vehicle_seek;
-extern s_slot_handler_2x_6c g_actor_behavior_vehicle_enter;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_patrol;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_area;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_crouch;
+extern s_slot_trigger_handler g_actor_behavior_player_vehicle;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_reentry;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_seek;
+extern s_slot_joint_action_handler_unpadded g_actor_behavior_vehicle_enter;
 
 /* The outermost vehicle that carries the vehicle, or the vehicle itself. NONE if the object is not a
    vehicle. */

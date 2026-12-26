@@ -17,7 +17,7 @@ struct s_replicated_player_state
 {
 	byte waypoint_action;
 	byte unknown01[3];
-	long respawn_ticks;
+	long death_marker_duration_ticks;
 	point3f death_position;
 	real speed_scale;
 	bool has_teleporter_warning;
@@ -91,7 +91,7 @@ void c_game_engine::build_player_update(short player_slot, dword *mask, long sta
 		// Send the marker lifetime separately from the countdown displayed in seconds.
 		if (*mask & k_player_update_death_marker_flag)
 		{
-			state->respawn_ticks = marker_ticks;
+			state->death_marker_duration_ticks = marker_ticks;
 			state->death_position = marker_position;
 			written_mask |= k_player_update_death_marker_flag;
 		}

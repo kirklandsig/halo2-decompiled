@@ -90,7 +90,7 @@ bool player_name_choose_random(word *name, long capacity)
 				short name_index = (short)(((g_random_seeds->seed >> (long)k_random_result_shift) *
 					k_random_player_name_count) >> (long)k_random_result_shift);
 				text[0] = 0;
-				localized_text_copy(universal->player_names.tag_index, string_get_text_handle(name_index), text);
+				localized_text_copy(universal->player_names.tag_index, string_get_number_handle(name_index), text);
 				wcsncpy((wchar_t *)name, (const wchar_t *)text, capacity - 1);
 				name[capacity - 1] = 0;
 				result = true;

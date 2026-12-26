@@ -1,5 +1,7 @@
-/* Each sound channel queues up to two cached chunks. The device plays ADPCM straight from the cache.
-   The WMA decoder fills a pair of packet buffers instead. */
+/* A stream feeds the samples of one sound channel to the device. It queues up to two chunks of the sound, which lie
+   in the sound cache. The device plays ADPCM, its own packed format, straight from the cache.
+   For compressed WMA, a decoder fills a pair of packet buffers instead.
+   Start with sound_stream_add_chunk and sound_stream_update. */
 
 #ifndef SOUND_STREAM_CODECS_H
 #define SOUND_STREAM_CODECS_H
@@ -25,11 +27,12 @@ enum
 	k_wma_main_menu_output_capacity = k_wma_packet_size
 };
 
-/* How many chunks a stream has to play. */
+/* Whether a stream runs and how many chunks it has queued. Without chunks the device can still be playing the last
+   samples. sound_driver_begin_frame then waits for it before the stream counts as stopped. */
 enum e_sound_stream_state
 {
 	_sound_stream_stopped,
-	_sound_stream_no_chunks,
+	_sound_stream_no_chunks,	/* the queue is empty, but the stream was not stopped */
 	_sound_stream_one_chunk,
 	_sound_stream_two_chunks,
 	k_sound_stream_state_count
@@ -67,9 +70,10 @@ struct s_sound_stream
 	c_sound_stream_codec *codec;
 };
 
-/* When the device is ready and can_submit allows it, get_packet tries to supply a packet.
-   The stream reports the device's result through packet_submitted or packet_failed and repeats
-   on success. submitted tells can_submit whether this update has already sent a packet.
+/* Turns the chunks of a stream into packets for the device, for one format. When the device is ready and can_submit
+   allows it, get_packet tries to supply a packet.
+   The stream reports the device's result through packet_submitted or packet_failed and repeats on success.
+   submitted tells can_submit whether this update has already sent a packet.
    WMA allows one per update. ADPCM can submit all remaining chunks. */
 class c_sound_stream_codec
 {
@@ -105,28 +109,31 @@ extern c_adpcm_codec g_sound_stream_adpcm_codec;
 
 #define SOUND_WMA_CODEC ((s_sound_wma_codec_view *)&g_sound_stream_wma_codec)
 
-/* Unless stopped, resume a paused stream, start an asynchronous release and stop the codec. */
+/* Lets a stream fade out by its release time without waiting for it, and stops the codec. Resumes a paused stream
+   first. Does nothing to a stopped one. */
 void sound_stream_flush(s_sound_stream *stream);
 
-/* Clear is_last_chunk even if the queue is full. Lock and append the chunk if there is room.
-   Start the codec if no chunk has started. */
+/* Adds a chunk to a stream's queue and locks it in the sound cache if there is room. Clears is_last_chunk even if the
+   queue is full. Starts the codec if no chunk has started. */
 void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
 
 /* Unlock the first started chunk and shift the queue. The caller must pass that first chunk. */
 void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
 
-/* Attach the codec and set the creation flag in description. Return whether the device created
-   the stream. Pass the channel type (mono, stereo or WMA). */
+/* Creates the device's stream for a channel and attaches its codec. Sets the creation flag in description.
+   Returns whether the device created the stream. channel_type is an e_sound_channel_type. */
 bool sound_stream_create(
 	s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_type);
 
-/* Halt the device and unlock chunks only in the no-chunks state. Clear both counts in every state. */
+/* Empties a stream's queue by clearing both counts. Only in the no-chunks state does it also halt the device and
+   unlock the chunks. */
 void sound_stream_stop(s_sound_stream *stream);
 
-/* Set a quarter-second release. Halt an empty stream immediately and flush a playing one. */
+/* Ends a stream with a quarter-second release. Halts an empty stream immediately and flushes a playing one. */
 void sound_stream_reset(s_sound_stream *stream);
 
-/* Set attack and release in seconds with full sustain. */
+/* Sets how long a stream takes to rise when it starts and to fall when it is released, in seconds, with full sustain
+   between. */
 void sound_stream_set_envelope(s_sound_stream *stream, real attack, real release);
 
 /* Feed packets while both codec and device are ready. Signal a discontinuity if any were submitted. */

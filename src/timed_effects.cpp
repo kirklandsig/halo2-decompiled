@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
 // The screen effects that scripts and cutscenes start: fades, a blur of the near and far parts of the view,
 // color changes and a fade from a saved picture of the screen. Most move from one value to another over time.
+// Start at timed_effect_update, which works out from the frame clock how much of each effect shows. The other
+// functions set up or clear the state. The script functions in hs_game_evaluators.cpp set up the rest.
 #include "base_definitions.h"
 #include <string.h>
 #include "crc.h"
@@ -13,16 +15,11 @@
 #include "timed_effects.h"
 #include "value_limits.h"
 
-enum
-{
-	k_render_target_screen_copy = _render_target_screen_copy,
-	k_timed_effect_color_count = 4
-};
-
 #define k_timed_effect_epsilon 0.0001f
 
 s_timed_effect_globals *g_timed_effect_globals;
 long g_render_player_view_count;
+/* Red, green and blue of two colors, read as a point3f because tint_color is one. */
 point3f *g_color_rgb_black = (point3f *)&g_color_opaque_black.red;
 point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
 
@@ -50,7 +47,8 @@ void timed_effect_initialize(void)
 	}
 }
 
-// Focus distance is clamped to zero or above and a negative duration leaves that blur unchanged.
+// Starts a change of the blur nearer than the focus distance and one of the blur beyond it. Each takes its own
+// duration in seconds, and a negative one leaves that blur unchanged. The focus distance is clamped to zero or above.
 // @retail 0x1fc30
 void timed_effect_start_depth_blur(real focus_distance,
 	real initial_near_blur, real target_near_blur, real near_duration,
@@ -90,10 +88,10 @@ void timed_effect_reset(void)
 	if (g_timed_effect_globals)
 	{
 		memset(g_timed_effect_globals, 0, sizeof(s_timed_effect_globals));
-		if (g_render_targets[k_render_target_screen_copy].data)
+		if (g_render_targets[_render_target_screen_copy].data)
 		{
-			if (!g_render_targets[k_render_target_screen_copy].is_pending_release)
-				g_render_targets[k_render_target_screen_copy].is_pending_release = 1;
+			if (!g_render_targets[_render_target_screen_copy].is_pending_release)
+				g_render_targets[_render_target_screen_copy].is_pending_release = 1;
 		}
 	}
 }
@@ -106,15 +104,15 @@ void timed_effect_finish_screen_capture(void)
 		g_timed_effect_globals->is_capture_requested = 0;
 }
 
-// Sets the bitmap of the effect and turns it on. A tag whose kind is not 2 or that holds no bitmaps is ignored.
+// Sets the bitmap of the effect and turns it on. Ignores a tag of another kind or without images.
 // @retail 0x204b0
 void timed_effect_set_bitmap(long tag_index)
 {
 	if (g_timed_effect_globals && tag_index != NONE)
 	{
-		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].bitmap;
+		s_bitmap_tag *tag = g_tag_instances[tag_index & k_tag_index_mask].bitmap;
 
-		if (tag->kind == 2 && tag->bitmap_count > 0)
+		if (tag->kind == k_timed_effect_bitmap_kind && tag->bitmap_count > 0)
 		{
 			g_timed_effect_globals->bitmap_enabled = 1;
 			g_timed_effect_globals->bitmap_tag_index = tag_index;
@@ -122,17 +120,19 @@ void timed_effect_set_bitmap(long tag_index)
 	}
 }
 
+// Writes the value that lies this fraction (0 to 1) of the way from initial to target.
 PRIVATE inline void timed_effect_interpolate(real initial, real target, real fraction, real *result)
 {
 	*result = (1.0f - fraction) * initial + target * fraction;
 }
 
+// Does the same and keeps the value from 0 to 1.
 PRIVATE inline void timed_effect_interpolate_clamped(real initial, real target, real fraction, real *result)
 {
 	*result = PIN((1.0f - fraction) * initial + fraction * target, 0.0f, 1.0f);
 }
 
-// Replaces black with green.
+// Replaces a black tint with green.
 PRIVATE inline void timed_effect_point_fallback(point3f *point)
 {
 	if (memcmp(point, g_color_rgb_black, sizeof(point3f)) == 0)
@@ -260,7 +260,7 @@ s_timed_effect_globals *timed_effect_update(s_timed_effect_globals *result)
 			color_fraction, &fourth_color_scale);
 
 		// Without a base color the scale gives a shade of gray.
-		for (long i = 0; i < k_timed_effect_color_count; i++)
+		for (long i = 0; i < s_timed_effect_globals::k_timed_effect_color_count; i++)
 		{
 			real scale = globals->color_scales[i];
 			if (globals->uses_base_color[i])

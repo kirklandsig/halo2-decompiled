@@ -129,7 +129,8 @@ CHECK_OFFSET(s_unit_seat_definition, maximum_relative_speed, 0xa4);
 CHECK_OFFSET(s_unit_seat_definition, affected_part_index, 0xac);
 CHECK_SIZE(s_unit_seat_definition, 0xb0);
 
-/* A seat in the caller's list. The index is local to its owner, which may be a variant child. */
+/* A seat in the caller's list. The index is local to its owner. That is the unit asked about or one of its
+   variant children, the units that its model variant attaches to it. */
 struct s_object_seat
 {
 	long object_index;
@@ -138,21 +139,24 @@ struct s_object_seat
 	s_unit_seat_definition *definition;
 };
 
-/* Append seats of living units, visiting the owner before its variant children.
-   Start at *count, update it for each entry and stop at maximum_count. */
+/* Adds the seats of living units to the list, those of the owner before those of its variant children.
+   Starts at *count, updates it for each entry and stops at maximum_count. */
 void __stdcall unit_collect_seats(long object_index, s_object_seat *seats, short *count, short maximum_count);
 
-/* The seat must exist. Only vehicles can skip the check for a matching animation mode. */
+/* Tells whether unit_index can ride in the given seat of object_index. A missing seat returns false.
+   A vehicle can take any existing seat. Other riders need an animation mode named by the seat's label.
+   Finding the mode also requests its resources. */
 bool unit_is_seat_compatible(long unit_index, long object_index, short seat_index);
 
 /* Returns the seated unit's index or NONE if the seat is empty. */
 long unit_seat_find_seated_child(long unit_index, short seat_index);
 
-/* Flag 0 of a unit tells that it is active (see unit_set_active). */
+/* Tells whether the unit is active (see unit_set_active). */
 bool __fastcall unit_is_active(long unit_index);
 
-/* A player, actor or actor slot forces both active and controlled on. Death forces both off.
-   Refresh held weapons and the vehicle's crew after setting the flags. */
+/* Sets the unit's active and controlled flags to the value of active.
+   A player, actor or actor slot forces both flags on. Death takes precedence and forces both off.
+   The function then updates which weapons count as held by a player and checks the driver and gunner. */
 void __stdcall unit_set_active(long unit_index, bool active);
 
 #endif

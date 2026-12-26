@@ -54,9 +54,10 @@ enum e_sound_driver_voice_flag
 	_sound_driver_voice_valid_flag = 0x2	/* the stored position and levels were sent to the device */
 };
 
-/* A standard voice uses a 3D buffer. Extra voices use a submix buffer and may also have a 3D buffer
-   reading the same mix bin. Position is relative to the listener, in world units.
-   Occlusion and obstruction run from 0 for no loss to 1 for full loss of high frequencies. */
+/* A buffer that places sounds around the listener. A standard voice uses a 3D buffer. Extra voices use a submix
+   buffer, which plays whatever arrives on a mix bin (one of the device's 32 mixing buses), and may also have a
+   3D buffer reading the same mix bin. Position is relative to the listener, in world units. Occlusion and
+   obstruction run from 0 for no loss to 1 for full loss of high frequencies. */
 struct s_sound_driver_voice
 {
 	dword input_mixbin;
@@ -89,25 +90,27 @@ struct s_sound_driver_reverb
 	byte unknown38[0x48 - 0x38];
 };
 
-/* The listener hears this reverb over the given arc. Its fade sets the overall scale. */
+/* One of the two environments that the listener hears: its reverb, the arc from which it comes and its
+   overall level (scale), which is the environment's fade. */
 struct s_sound_driver_environment
 {
 	s_sound_driver_reverb const *reverb;
-	s_sound_portal_angles occlusion;
+	s_sound_portal_angles angles;
 	real scale;
 };
 
-/* The driver calls these three methods of c_sound_effects to route sound to the effects processor. */
+/* The three methods of c_sound_effects (sound_effect_sends.h) that the driver calls itself. The channels call
+   the others through c_channel_effects_view. */
 class c_sound_driver_effects
 {
 public:
 	virtual void initialize(void *settings, void *buffers, bool rear) = 0;
-	virtual void dispose() = 0;	/* the corresponding method of c_sound_effects is empty */
+	virtual void dispose() = 0;	/* empty in c_sound_effects */
 	virtual void set_i3dl2(void *parameters, long unused) = 0;
 };
 
-/* The driver groups channels by stream type (mono, stereo or WMA). The effect sends read one
-   s_sound_effect_settings starting at effect_levels_a and one s_sound_effect_buffers starting
+/* The whole state of the driver. It groups channels by stream type (mono, stereo or WMA). The effect sends
+   read one s_sound_effect_settings starting at direct_effect_levels and one s_sound_effect_buffers starting
    at effect_mixbins. Each reverb feeds four speaker submixes. The movie player reads the prefix
    through direct_sound as s_bink_sound_settings to open the decoder without the driver types. */
 struct s_sound_driver_globals
@@ -129,15 +132,15 @@ struct s_sound_driver_globals
 	byte unknown293c[0x2950 - 0x293c];
 	s_sound_driver_reverb reverbs[k_sound_driver_reverb_count];
 	real reverb_scales[k_sound_driver_reverb_count];
-	s_sound_portal_angles occlusions[k_sound_driver_reverb_count];
-	bool reverb_dirty[k_sound_driver_reverb_count];
-	bool occlusion_dirty[k_sound_driver_reverb_count];
-	dword effect_levels_a[k_sound_driver_mix_levels]; /* direct levels in decibels, as real bits */
-	dword effect_levels_b[k_sound_driver_mix_levels]; /* split levels in the same form */
+	s_sound_portal_angles reverb_angles[k_sound_driver_reverb_count];
+	bool reverb_dirty[k_sound_driver_reverb_count]; /* sound_driver_end_frame must send the reverb */
+	bool reverb_volumes_dirty[k_sound_driver_reverb_count]; /* the angles or the scale changed */
+	dword direct_effect_levels[k_sound_driver_mix_levels]; /* decibels, as real bits */
+	dword split_effect_levels[k_sound_driver_mix_levels]; /* in the same form */
 	byte effect_settings[k_sound_effect_settings_bytes];
 	long effect_mixbins[k_sound_effect_send_count];
-	LPDIRECTSOUNDBUFFER effect_buffers_a[k_sound_effect_send_count]; /* plain buffers, used for left and right */
-	LPDIRECTSOUNDBUFFER effect_buffers_b[k_sound_effect_send_count]; /* 3D buffers, used for reverb */
+	LPDIRECTSOUNDBUFFER plain_effect_buffers[k_sound_effect_send_count]; /* used for left and right */
+	LPDIRECTSOUNDBUFFER spatial_effect_buffers[k_sound_effect_send_count]; /* 3D buffers, used for reverb */
 	LPDIRECTSOUNDBUFFER submix_buffers[k_sound_driver_reverb_count * k_reverb_output_count];
 	LPDIRECTSOUNDBUFFER impulse_buffers[k_sound_driver_impulse_count];
 	long impulse_ids[k_sound_driver_impulse_count]; /* last curve, initially NONE */
@@ -148,13 +151,14 @@ struct s_sound_driver_globals
 	real direct_gain;
 	real direct_hf_gain;
 	real reverb_gain;
-	real volume_d; /* fourth gain from sound_driver_set_volumes, clamped to [0, 1] */
+	real unused_fourth_gain; /* from sound_driver_set_volumes, stored but never applied */
 	long filter_cutoff; /* hertz */
 	real filter_gain; /* decibels */
 	dword last_reset_count;
 };
 
-/* The driver sends changed settings at frame end. Direct and room levels are in hundredths of a decibel. */
+/* The reverb and filter settings of the effect sends. The driver sends them at frame end if dirty is set.
+   Direct and room levels are in hundredths of a decibel. */
 struct s_sound_effect_parameters
 {
 	bool dirty;

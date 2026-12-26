@@ -68,8 +68,8 @@ CHECK_OFFSET(s_squad_starting_location, placement_index, 0x3c);
 CHECK_OFFSET(s_squad_starting_location, command_script_name, 0x40);
 CHECK_OFFSET(s_squad_starting_location, command_script_index, 0x60);
 
-/* The scenario supplies defaults for a squad's starting locations. A command script needs both a
-   nonempty name and a valid script index. Try the location first, then the squad. */
+/* A squad as the scenario defines it: its starting locations and the defaults for them. A command script
+   needs both a nonempty name and a valid script index. A location's own script comes before the squad's. */
 struct s_squad_placement_definition
 {
 	byte unknown00[0x20];
@@ -107,7 +107,6 @@ CHECK_OFFSET(s_squad_placement_definition, flags, 0x20);
 CHECK_OFFSET(s_squad_placement_definition, team, 0x24);
 CHECK_OFFSET(s_squad_placement_definition, team_byte, 0x24);
 CHECK_OFFSET(s_squad_placement_definition, parent, 0x26);
-CHECK_OFFSET(s_squad_placement_definition, parent, 0x26);
 CHECK_OFFSET(s_squad_placement_definition, substitution_mode, 0x30);
 CHECK_OFFSET(s_squad_placement_definition, vehicle_type_index, 0x34);
 CHECK_OFFSET(s_squad_placement_definition, character_type_index, 0x36);
@@ -134,7 +133,7 @@ CHECK_OFFSET(s_squad_tree_group_definition, parent, 0x20);
 CHECK_OFFSET(s_squad_tree_group_definition, order_index, 0x22);
 
 /* An order selects a firing area by zone and area index. The area's type filters searches. */
-struct s_squad_selection
+struct s_order_area_selection
 {
 	union
 	{
@@ -145,21 +144,21 @@ struct s_squad_selection
 	short zone_index; /* Zone in the scenario. */
 	short entry_index; /* Area in the zone. */
 };
-CHECK_SIZE(s_squad_selection, 0x8);
-CHECK_OFFSET(s_squad_selection, type, 0x0);
-CHECK_OFFSET(s_squad_selection, unsigned_type, 0x0);
-CHECK_OFFSET(s_squad_selection, zone_index, 0x4);
-CHECK_OFFSET(s_squad_selection, entry_index, 0x6);
+CHECK_SIZE(s_order_area_selection, 0x8);
+CHECK_OFFSET(s_order_area_selection, type, 0x0);
+CHECK_OFFSET(s_order_area_selection, unsigned_type, 0x0);
+CHECK_OFFSET(s_order_area_selection, zone_index, 0x4);
+CHECK_OFFSET(s_order_area_selection, entry_index, 0x6);
 
-/* The order keeps separate lists for its usual and alternate areas. */
-struct s_candidate_range_list
+/* The areas an order selects. An order keeps separate lists for its usual and alternate areas. */
+struct s_order_area_selection_list
 {
 	long count;
-	s_squad_selection *entries;
+	s_order_area_selection *entries;
 };
-CHECK_SIZE(s_candidate_range_list, 0x8);
-CHECK_OFFSET(s_candidate_range_list, count, 0x0);
-CHECK_OFFSET(s_candidate_range_list, entries, 0x4);
+CHECK_SIZE(s_order_area_selection_list, 0x8);
+CHECK_OFFSET(s_order_area_selection_list, count, 0x0);
+CHECK_OFFSET(s_order_area_selection_list, entries, 0x4);
 
 /* One condition of an order or scene. An inverted trigger counts when false. */
 struct s_ai_order_trigger_reference
@@ -185,7 +184,8 @@ CHECK_OFFSET(s_ai_order_trigger_reference, flags, 0x0);
 CHECK_OFFSET(s_ai_order_trigger_reference, trigger_index, 0x4);
 CHECK_OFFSET(s_ai_order_trigger_reference, unsigned_trigger_index, 0x4);
 
-/* The last matching transition in the order supplies the new order, delay and dialogue. */
+/* A change to another order, made when its triggers match. The last matching transition in the order
+   supplies the new order, delay and dialogue. */
 struct s_ai_order_transition
 {
 	short next_order_index; /* NONE supplies no new order. */
@@ -204,7 +204,8 @@ CHECK_OFFSET(s_ai_order_transition, dialogue, 0x8);
 CHECK_OFFSET(s_ai_order_transition, count, 0xc);
 CHECK_OFFSET(s_ai_order_transition, entries, 0x10);
 
-/* The squad tests the first switch to decide when to start using the alternate areas. */
+/* The triggers that move a squad from the usual areas of its order to the alternate ones. The squad tests
+   only the first switch of the order. */
 struct s_order_area_switch
 {
 	short combine_mode; /* Zero requires any trigger, other modes require all. */
@@ -246,8 +247,8 @@ struct s_scenario_order
 	short script_index; /* Script to run on taking the order, or NONE. */
 	short area_squad_index; /* Linked squad or NONE. */
 	real area_reach; /* Extra world units beyond an area radius when choosing target areas. */
-	s_candidate_range_list areas;
-	s_candidate_range_list alternate_areas;
+	s_order_area_selection_list areas;
+	s_order_area_selection_list alternate_areas;
 	long switch_count;
 	s_order_area_switch *switches;
 	long mask_count;
@@ -270,6 +271,7 @@ CHECK_OFFSET(s_scenario_order, masks, 0x70);
 CHECK_OFFSET(s_scenario_order, transition_count, 0x74);
 CHECK_OFFSET(s_scenario_order, transitions, 0x78);
 
+/* Ties a firing area to a group of flight points, which flying units use to reach it. */
 struct s_area_flight_link
 {
 	short group_index;
@@ -277,46 +279,47 @@ struct s_area_flight_link
 };
 CHECK_SIZE(s_area_flight_link, 4);
 
-/* A firing area groups consecutive positions in a zone. Its cluster mask can wake a squad. */
-struct s_candidate_range
+/* A firing area groups consecutive firing positions in a zone, the places from which actors fight. A squad
+   can wake when a cluster in the area's mask is active. */
+struct s_firing_area
 {
 	byte unknown00[0x20];
 	dword flags; /* Bit zero marks a vehicle area, bit one a perch area. */
 	s_path_node_position center;
 	real radius; /* World units. */
 	short first; /* First index in the zone's positions. */
-	short count;
+	short count; /* Number of positions. */
 	dword clusters[k_game_cluster_mask_words];
 	byte unknown7c[4];
 	long link_count;
 	s_area_flight_link *links; /* Each link contributes its entire group of flight points. */
 };
-CHECK_SIZE(s_candidate_range, 0x88);
-CHECK_OFFSET(s_candidate_range, flags, 0x20);
-CHECK_OFFSET(s_candidate_range, center, 0x24);
-CHECK_OFFSET(s_candidate_range, radius, 0x34);
-CHECK_OFFSET(s_candidate_range, first, 0x38);
-CHECK_OFFSET(s_candidate_range, count, 0x3a);
-CHECK_OFFSET(s_candidate_range, clusters, 0x3c);
-CHECK_OFFSET(s_candidate_range, link_count, 0x80);
-CHECK_OFFSET(s_candidate_range, links, 0x84);
+CHECK_SIZE(s_firing_area, 0x88);
+CHECK_OFFSET(s_firing_area, flags, 0x20);
+CHECK_OFFSET(s_firing_area, center, 0x24);
+CHECK_OFFSET(s_firing_area, radius, 0x34);
+CHECK_OFFSET(s_firing_area, first, 0x38);
+CHECK_OFFSET(s_firing_area, count, 0x3a);
+CHECK_OFFSET(s_firing_area, clusters, 0x3c);
+CHECK_OFFSET(s_firing_area, link_count, 0x80);
+CHECK_OFFSET(s_firing_area, links, 0x84);
 
 /* A scenario zone owns the firing positions and areas for one structure BSP. */
-struct s_candidate_block
+struct s_scenario_firing_zone
 {
 	byte unknown00[0x24];
 	short structure_index;
 	byte unknown26[0x2];
-	long count;
+	long count; /* Number of positions. */
 	s_firing_position_definition_view *positions;
-	long range_count;
-	s_candidate_range *ranges;
+	long area_count;
+	s_firing_area *areas;
 };
-CHECK_SIZE(s_candidate_block, 0x38);
-CHECK_OFFSET(s_candidate_block, structure_index, 0x24);
-CHECK_OFFSET(s_candidate_block, count, 0x28);
-CHECK_OFFSET(s_candidate_block, positions, 0x2c);
-CHECK_OFFSET(s_candidate_block, range_count, 0x30);
-CHECK_OFFSET(s_candidate_block, ranges, 0x34);
+CHECK_SIZE(s_scenario_firing_zone, 0x38);
+CHECK_OFFSET(s_scenario_firing_zone, structure_index, 0x24);
+CHECK_OFFSET(s_scenario_firing_zone, count, 0x28);
+CHECK_OFFSET(s_scenario_firing_zone, positions, 0x2c);
+CHECK_OFFSET(s_scenario_firing_zone, area_count, 0x30);
+CHECK_OFFSET(s_scenario_firing_zone, areas, 0x34);
 
 #endif

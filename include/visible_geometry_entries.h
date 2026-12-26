@@ -97,7 +97,7 @@ struct s_shader_input_context;
    or an instance of the level. */
 struct s_visible_geometry_entry
 {
-	dword render_flags; /* Visibility flags, node count and lightmap kind. */
+	dword render_flags; /* Visibility flags, matrix count and lightmap kind. */
 	long tag;
 	dword transform_table_handle; /* Locates the model matrices. */
 	dword flags; /* Region, depth group, section, instance or lightmap, and vertex kind. */
@@ -106,10 +106,11 @@ struct s_visible_geometry_entry
 CHECK_SIZE(s_visible_geometry_entry, 0x20);
 CHECK_OFFSET(s_visible_geometry_entry, draw_context, 0x10);
 
-/* What draw_context holds: the shader inputs of the object or NULL, a bit for each subpart that can be seen or
-   NULL, the cluster mask (or the place of the only cluster in the query), the opacity, the sort level in the
-   low four bits of its byte, and the transform of an instance. Reading them as fields of the struct makes other
-   code than the original's. */
+/* What draw_context holds, in this order: a pointer to the object's shader inputs or NULL, a pointer to a bit for
+   each subpart that can be seen or NULL, a short that says in which clusters the entry lies, the opacity, the sort
+   level in the low four bits of its byte, and the transform of an instance.
+   For an object or an instance the short is an index in the query's cluster masks or NONE. For a cluster it is the
+   cluster's own position in the query. Reading them as fields of the struct makes other code than the original's. */
 #define VISIBLE_ENTRY_OBJECT(entry) (*(s_shader_input_context **)(entry)->draw_context)
 #define VISIBLE_ENTRY_SUBPARTS(entry) (*(dword **)((entry)->draw_context + k_visible_subparts_offset))
 #define VISIBLE_ENTRY_CLUSTER_MASK(entry) (*(short *)((entry)->draw_context + k_visible_clusters_offset))

@@ -1,4 +1,5 @@
-/* Most render passes draw from the queue for the view, a light or its shadow casters.
+/* Begins and draws a pass of the renderer: one walk over the objects that need a certain mode of drawing.
+   Most render passes draw from the queue for the view, a light or its shadow casters.
    The HUD uses the same pass setup and draws its own elements.
    The pass settings select the target and tell the renderer what to clear before drawing. */
 
@@ -32,8 +33,9 @@ extern bool g_render_pass_before_lights_enabled;
 extern bool g_render_pass_after_lights_enabled;
 extern bool g_render_glow_pass_enabled;
 
-/* render_mode_begin_pass and the passes drawn inline share this setup. A false result skips
-   the draw and render_mode_end, but the stencil setting still follows the requested mode. */
+/* Decides whether a pass draws anything and, if so, sets up its target and drawing states. After true the
+   caller draws and calls render_mode_end, after false it does neither. The stencil setting follows the
+   requested mode in both cases. render_mode_begin_pass and the passes drawn inline share this setup. */
 PRIVATE __forceinline bool render_mode_begin(long mode)
 {
 	bool enabled = true;
@@ -109,7 +111,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 	return enabled;
 }
 
-/* For a fixed mode the original inlines the pass with the values from its table entry.
+/* Runs a whole pass on its queue. For a fixed mode the original inlines it with the values from its table entry.
    The view, lights, shadows, first-person geometry, transparent objects and overlays use this form. */
 PRIVATE __forceinline void draw_render_mode(long mode)
 {

@@ -68,12 +68,12 @@ CHECK_OFFSET(s_ai_unit_event, data.attacker_team, 0xc);
 CHECK_OFFSET(s_ai_unit_event, data.victim_team, 0xe);
 CHECK_OFFSET(s_ai_unit_event, data.incident_type, 0x10);
 
-/* Return true if the speaker accepts an immediate line or the line enters the queue.
-   With unit_index set to NONE, choose a speaker for the squad or group named by ai_index.
-   The rules treat unit_index as their target and target_index as their source.
-   They can test event_detail, such as the damage type.
+/* Chooses a line and a speaker for the event and submits the line. Returns true if the speaker accepts an
+   immediate line or the line enters the queue. The dialogue rules know the two objects as the event's
+   target and its source. With event_target_index set to NONE, the squad or group named by ai_index
+   supplies the speaker. The rules can test event_detail, such as the damage type.
    Disabled or silenced voices cannot submit a line. */
-bool __stdcall vocalization_request(short event_type, long unit_index, long target_index, long ai_index,
+bool __stdcall vocalization_request(short event_type, long event_target_index, long event_source_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event);
 
 /* Request a spoken line for the actor or send a message without speech.

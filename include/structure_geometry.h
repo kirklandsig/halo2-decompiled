@@ -1,5 +1,8 @@
-/* Level clusters and repeated pieces of scenery share a geometry layout with render model sections.
-   Portals connect clusters. The collision BSP links surface hits to triangles in the visible geometry. */
+/* The records of a level's geometry, both the triangles to draw and the surfaces to collide with.
+   s_level_cluster is one region of the level, connected to its neighbors by portals. A piece of geometry that
+   repeats is an s_structure_instance_definition, placed by each s_structure_geometry_instance.
+   Render models use the same summary and cache block for their sections.
+   The collision BSP links surface hits to triangles in the visible geometry. */
 
 #ifndef STRUCTURE_GEOMETRY_H
 #define STRUCTURE_GEOMETRY_H
@@ -41,18 +44,21 @@ enum
 struct s_draw_geometry;
 struct s_predicted_resource;
 
-/* The renderer uses this section summary to select vertex programs and skip empty sections. */
+/* What the renderer has to know about a section, a piece of geometry that loads as one, before it draws it.
+   It selects the vertex program and skips empty sections. */
 struct s_geometry_part_summary
 {
 	word counts[k_geometry_summary_count]; /* All three must be nonzero to draw the section. */
 	byte unknown06[0xa];
-	/* Shader variants for part types 1 to 3 and 4 to 5 respectively. */
+	/* The variant of the vertex program for the parts that take their light from the lightmap, types 1 to 3 of
+	   e_geometry_part_type (geometry_materials.h), and for the parts without a lightmap, types 4 and 5. */
 	signed char lightmapped_program;
 	signed char no_lightmap_program;
 	byte unknown12[2];
 	word vertex_kind;
 	word compression_flags;  /* as vertex_compression_set_constants takes them */
 	byte unknown18[8];
+	/* A node map is a section's own list of the model nodes that move it. */
 	byte node_count;      /* Without a node map, use this many model nodes. Zero takes up to the first 40. */
 	byte own_node_count;  /* Number of matrices to reserve for the section's node map. */
 	byte unknown22[2];
@@ -187,8 +193,9 @@ struct s_structure_portal
 CHECK_SIZE(s_structure_portal, 0x24);
 CHECK_OFFSET(s_structure_portal, flags, 0x18);
 
-/* The node stores two signed 24-bit children, back then front. A child can name another
-   node, a leaf or the space outside the level (all bits set). */
+/* One division of space in a BSP, the tree that finds the leaf around a point. A plane splits the space of the
+   node in two. The node stores two signed 24-bit children, back then front. A child can name another node,
+   a leaf or the space outside the level (all bits set). */
 struct s_bsp3d_node
 {
 	short plane;
@@ -196,14 +203,16 @@ struct s_bsp3d_node
 };
 CHECK_SIZE(s_bsp3d_node, 8);
 
-/* A BSP split puts points with normal dot position equal to distance on the front side. */
+/* A plane that a node of the BSP splits space with. Points with normal dot position equal to distance
+   count as in front of it. */
 struct s_bsp3d_plane
 {
 	vector3f normal;
 	real distance;
 };
 
-/* The instance filter tests surface flags in a full dword. Prism construction reads the fields separately.
+/* A surface of the collision BSP with its plane, its boundary and its material. The instance filter tests the
+   flags in a full dword. Prism construction reads the fields separately.
    s_bsp_collision_surface in collision_bsp_queries.h reads the plane and edge indices unsigned. */
 struct s_collision_bsp_surface_view
 {
@@ -223,7 +232,8 @@ struct s_collision_bsp_surface_view
 CHECK_SIZE(s_collision_bsp_surface_view, 8);
 CHECK_OFFSET(s_collision_bsp_surface_view, flags_and_material, 4);
 
-/* The level and each instance definition supply a collision tree for point and surface queries. */
+/* A collision BSP, which tells where a point lies and what a line hits. The level has one and so does each
+   instance definition. */
 struct s_bsp3d
 {
 	long node_count;

@@ -1731,7 +1731,7 @@ void sound_voice_build_channel_properties(short voice_index, s_looping_track_sou
 		scale = (real)(sqrt(1.0f - spatialization->position_gain) * sound->location.scale);
 	else
 		scale = sound->location.scale;
-	properties->effects.playback_effects.scale = scale;
+	properties->effects.playback_effects.interpolation = scale;
 }
 
 static __forceinline s_sound_pitch_range *track_sound_pitch_range(s_looping_track_sound const *playing)

@@ -11,6 +11,9 @@
 #include "swarm_body_attachment.h"
 #include "vector_magnitudes.h"
 #include "object_attachment.h"
+#include "object_lifecycle.h"
+#include "object_markers.h"
+#include "swarm.h"
 
 enum
 {
@@ -18,71 +21,47 @@ enum
 	_animation_body_takeover = 0x60005b6
 };
 
-#define k_object_header_attached_this_tick_flag 0x20
-
-struct s_swarm_attachment_marker
-{
-	word node_index;
-	byte field_2[0x3c - 2];
-	vector3f forward;
-	byte field_48[0x18];
-	point3f position;
-};
-
-struct s_swarm_attachment_object
-{
-	byte field_0[0x134];
-	long controller_type;
-	byte field_138[2];
-	short ai_offset;
-};
-
-struct s_swarm_pending_animation
-{
-	byte field_0[0xa4];
-	bool has_pending_animation;
-	byte field_a5[3];
-	long animation_name;
-	long animation_mode;
-};
-
-// Attaches the creature at the marker's node. The marker's forward vector becomes up, and the creature
-// faces along the approach projected onto the perpendicular plane. If that fails, only position is set.
-// Requests an animation for a swarm creature and returns true even if the attachment fails.
+// Moves the creature to the marker on the body and tries to attach it to the marker's node. The marker's forward
+// vector becomes up, and the creature faces along the approach projected onto the perpendicular plane. If that
+// fails, only position is set. Requests the takeover animation for a swarm creature.
+// Returns true even if the attachment fails.
 // @retail 0x28f0e0
-bool swarm_creature_attach_to_body(long creature_index, s_swarm_attachment_marker const *marker,
+bool swarm_creature_attach_to_body(long creature_index, s_object_marker const *marker,
 	vector3f const *approach_direction, long body_index)
 {
-	s_swarm_attachment_object *creature = (s_swarm_attachment_object *)object_get(creature_index);
+	s_creature_datum *object = (s_creature_datum *)object_get(creature_index);
 	vector3f side;
-	cross3f(&marker->forward, approach_direction, &side);
+	cross3f(&marker->matrix.forward, approach_direction, &side);
 	vector3f tangent;
 	real magnitude = normalize_inline(&side);
 	if (magnitude > 0.0f)
 	{
-		cross3f(&side, &marker->forward, &tangent);
+		cross3f(&side, &marker->matrix.forward, &tangent);
 		if (vector3f_normalize_get_length(&tangent) > 0.0f)
 		{
-			object_set_position_and_axes(creature_index, &marker->position, &tangent, &marker->forward, NULL, false);
+			object_set_position_and_axes(creature_index, &marker->matrix.position, &tangent, &marker->matrix.forward,
+				NULL, false);
 			goto attach;
 		}
 	}
-	object_set_position_and_axes(creature_index, &marker->position, NULL, NULL, NULL, false);
+	object_set_position_and_axes(creature_index, &marker->matrix.position, NULL, NULL, NULL, false);
 attach:
-	object_link_to_parent_node(body_index, creature_index, (short)(marker->node_index));
-	s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[creature_index & 0xffff];
+	// The index is read unsigned to match the original's code.
+	object_link_to_parent_node(body_index, creature_index, (short)*(word const *)&marker->node_index);
+	s_object_header_view *header =
+		&((s_object_header_view *)g_object_headers->data)[creature_index & k_object_pool_index_mask];
 	// Clear the newly attached flag so the creature can still update this tick.
-	header->flags &= ~k_object_header_attached_this_tick_flag;
+	header->flags &= ~(long)k_object_header_attached_this_tick;
 
 	// swarm_creature_apply_orientation passes this request to the creature once.
-	if (creature->controller_type == _creature_controller_swarm)
+	if (object->controller_type == _creature_controller_swarm)
 	{
-		s_swarm_pending_animation *animation = (s_swarm_pending_animation *)((byte *)creature + creature->ai_offset);
-		if (animation)
+		s_object_ai_data *creature = (s_object_ai_data *)((byte *)object + object->ai_offset);
+		if (creature)
 		{
-			animation->has_pending_animation = true;
-			animation->animation_mode = _animation_mode_default;
-			animation->animation_name = _animation_body_takeover;
+			creature->animation_pending = true;
+			creature->pending_animation_mode = _animation_mode_default;
+			creature->pending_animation_name = _animation_body_takeover;
 		}
 	}
 	return true;

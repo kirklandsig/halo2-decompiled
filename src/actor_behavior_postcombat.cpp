@@ -508,7 +508,7 @@ short __stdcall actor_behavior_inspect_trigger(long actor_index, s_slot *slot)
 
 long g_actor_behavior_enemy_body_mask = k_alert_on_foot_mask;
 
-s_slot_handler_2 g_actor_behavior_enemy_body =
+s_slot_action_handler g_actor_behavior_enemy_body =
 {
 	{
 		_behavior_enemy_body, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -522,7 +522,7 @@ static c_slot_mask_initializer actor_enemy_body_initialize_mask(
 
 long g_actor_behavior_ally_body_mask = k_alert_on_foot_mask;
 
-s_slot_handler_2 g_actor_behavior_ally_body =
+s_slot_action_handler g_actor_behavior_ally_body =
 {
 	{
 		_behavior_ally_body, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -534,7 +534,7 @@ s_slot_handler_2 g_actor_behavior_ally_body =
 static c_slot_mask_initializer actor_ally_body_initialize_mask(
 	g_actor_behavior_ally_body.head.mask, g_actor_behavior_ally_body_mask);
 
-s_slot_handler_2 g_actor_behavior_regroup =
+s_slot_action_handler g_actor_behavior_regroup =
 {
 	{
 		_behavior_regroup, _slot_with_callbacks, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,
@@ -553,7 +553,7 @@ s_slot_child g_actor_behavior_postcombat_child_table[] =
 
 long g_actor_behavior_postcombat_mask = k_postcombat_states;
 
-s_slot_handler_1 g_actor_behavior_postcombat =
+s_slot_group_handler g_actor_behavior_postcombat =
 {
 	{
 		_behavior_after_combat, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -573,7 +573,7 @@ s_slot_child g_actor_behavior_postcombat_allies_child_table[] =
 	{_behavior_hold_position, 0, NONE, {0}, 0.0f, 0, 0},
 };
 
-s_slot_handler_1 g_actor_behavior_postcombat_allies =
+s_slot_group_handler g_actor_behavior_postcombat_allies =
 {
 	{
 		_behavior_after_combat_allies, _slot_group, 0, k_initial_decision_stamp, 0,
@@ -588,7 +588,7 @@ static c_slot_mask_initializer actor_postcombat_allies_initialize_mask(
 
 long g_actor_behavior_inspect_trigger_mask = k_inspect_states;
 
-s_slot_handler_0 g_actor_behavior_inspect_trigger =
+s_slot_trigger_handler g_actor_behavior_inspect_trigger =
 {
 	_behavior_inspect_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_inspect_trigger
 };
@@ -597,7 +597,7 @@ static c_slot_mask_initializer actor_inspect_trigger_initialize_mask(
 
 long g_actor_behavior_grenade_probe_trigger_mask = k_grenade_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_grenade_probe =
+s_slot_trigger_handler g_actor_behavior_grenade_probe =
 {
 	_behavior_grenade_probe, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_grenade_probe_trigger
 };

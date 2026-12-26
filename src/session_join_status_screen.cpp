@@ -29,8 +29,8 @@ public:
 	virtual screen_load_proc get_load_proc();
 };
 
-/* This screen shares the single-pane layout of c_session_joining_screen.
-   Keep the definition lookup because it records the last missing screen ID. */
+/* Builds the screen with one pane and no buttons, like c_session_joining_screen.
+   The definition lookup stands because it records the last missing screen ID. */
 void c_session_join_status_screen::load(void *parameters)
 {
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
@@ -53,6 +53,7 @@ screen_load_proc c_session_join_status_screen::get_load_proc()
 	return session_join_status_screen_load;
 }
 
+// Queues the screen in the requested window and returns it.
 // @retail 0x24f8c6
 c_ui_screen *__stdcall session_join_status_screen_load(s_screen_parameters *parameters)
 {
@@ -71,17 +72,17 @@ c_session_join_status_screen::c_session_join_status_screen(long channel, long wi
 }
 
 /* Shows a dialog if the join fails or is canceled and closes the screen once the session
-   manager leaves the joining state. Success and failure both request a leader check.
-   Cancellation skips it. */
+   manager leaves the joining state. Success and failure also request a cancellation, which has
+   no effect on a join that has ended. */
 // @retail 0x24f927
 void c_session_join_status_screen::update_tree()
 {
 	if (!widget_is_transitioning((c_widget *)this))
 	{
 		long dialog_id = NONE;
-		bool check_joining_leader = false;
+		bool request_cancellation = false;
 
-		// A pending join needs neither a dialog nor a leader check.
+		// A pending join needs neither a dialog nor a cancellation.
 		switch (session_join_get_result())
 		{
 		case _session_join_pending:
@@ -91,39 +92,39 @@ void c_session_join_status_screen::update_tree()
 			dialog_id = _dialog_join_cancelled;
 			break;
 		case _session_join_succeeded:
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_host_not_found:
 			dialog_id = _dialog_join_host_not_found;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_host_unreachable:
 			dialog_id = _dialog_join_host_unreachable;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_bad_reply:
 			dialog_id = _dialog_join_bad_reply;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_game_full:
 			dialog_id = _dialog_join_game_full;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_not_allowed:
 			dialog_id = _dialog_join_not_allowed;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_other_version:
 			dialog_id = _dialog_join_other_version;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		case _session_join_host_busy:
 			dialog_id = _dialog_join_host_busy;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		default:
 			dialog_id = _dialog_join_failed;
-			check_joining_leader = true;
+			request_cancellation = true;
 			break;
 		}
 
@@ -131,8 +132,9 @@ void c_session_join_status_screen::update_tree()
 		if (dialog_id != NONE)
 			dialog_ok_show(_window_channel_dialog, dialog_id, k_window_channel_shared_window,
 				player_slots_signed_in_mask(), 0, 0);
-		// The leader check can request cancellation while the join continues.
-		if (check_joining_leader)
+		// The manager acts on this only while the result is pending. The switch above asks only after
+		// the join has another result, so nothing changes here.
+		if (request_cancellation)
 			network_session_manager_request_join_cancellation();
 		if (!network_session_manager_is_joining())
 			start_animation(_widget_animation_close);
@@ -141,6 +143,7 @@ void c_session_join_status_screen::update_tree()
 	((c_widget *)this)->widget_update_tree();
 }
 
+// Opens the screen in the submenu channel of the window that all players share.
 // @retail 0x24f9d4
 void session_join_status_screen_open()
 {

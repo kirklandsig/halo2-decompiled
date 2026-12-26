@@ -13,18 +13,21 @@ struct s_observer_command;
 /* Multiplier applied after zoom and before the field of view is clamped. */
 extern real g_camera_first_person_fov_scale;
 
-/* Return eye position and aim direction. A vehicle seat can supply a camera marker for both. */
+/* Give the point and direction of the first person view: the unit's eye position and its aim. A vehicle seat
+   can supply a camera marker for both. */
 void __fastcall camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward);
 
-/* Uses the unit's aim for the first person command unless a seat marker overrides it. */
+/* Build the first person command from the unit's aim, or from a seat marker that overrides it. */
 void __fastcall camera_build_unit_view_command(long object_index, s_observer_command *command);
 
-/* Use the local player in s_camera_update_input to turn the view. Store the new field of view
-   in radians at previous_fov and start a transition if it changed. The limits are 1 and 110 degrees. */
+/* Build the first person view from the look angles and zoom of the local player that s_camera_update_input
+   names. That local slot must have a player assigned. Store the new field of view in radians at previous_fov
+   and start a transition if it changed. The limits are 1 and 110 degrees. */
 void __stdcall camera_apply_player_look(void *previous_fov, void *input, s_observer_command *command);
 
-/* Aim pitch selects a point on the camera track. Aim yaw turns the offset around the eye.
-   The view follows the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
+/* Give the point and direction of the following view. The camera track in the unit's or vehicle's definition is
+   a curve of offsets from the eye. Aim pitch selects a point on it and aim yaw turns the offset around the
+   eye. The direction is the unit's aim. _unit_alternate_camera_bit selects the alternate track. */
 void __fastcall camera_get_follow_view(long unit_index, point3f *position, vector3f *forward);
 
 /* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
@@ -33,7 +36,7 @@ struct s_camera_follow_mode_state
 {
 	bool initialized;
 	byte unknown01; /* Cleared when following starts, never read. */
-	bool constrained;
+	bool crouch_or_jump_held; /* A change starts a separate blend of the camera's offset. */
 	byte unknown03; /* Cleared when following starts, never read. */
 	bool alternate;
 	byte unknown05;

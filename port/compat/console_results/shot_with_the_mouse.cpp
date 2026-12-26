@@ -80,7 +80,7 @@ static void port_test(void)
 	s_aim_assist_unit_weapons *unit = (s_aim_assist_unit_weapons *)units;
 	unit->weapons[0] = 1;
 	unit->secondary_weapon_index = NONE;
-	s_unit_state_tail aim = {};
+	s_unit_aim_target aim = {};
 	aim.target_object_index = 2;
 	aim.target_marker_index = NONE;
 	aim.primary_aim_strength = 1.0f;

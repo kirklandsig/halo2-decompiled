@@ -5,7 +5,8 @@
 #include <string.h>
 #include "simulation_view_construct.h"
 
-/* Clears the callback fields except active, and the join queue's capacity and data pointer. */
+/* The view as its constructor sees it. The part from is_callback_initialized to is_established is the view's
+   s_connection_callback. */
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];
@@ -15,7 +16,7 @@ struct s_simulation_view_initial_fields
 	long close_callback;
 	long handler_count;
 	byte handlers[sizeof(((s_connection_callback *)0)->handlers)];
-	byte unknown74;
+	bool is_callback_active;
 	bool is_established;
 	byte unknown76[0x9c - 0x76];
 	long join_queue_size;
@@ -25,6 +26,8 @@ CHECK_OFFSET(s_simulation_view_initial_fields, handlers, 0x54);
 CHECK_OFFSET(s_simulation_view_initial_fields, is_established, 0x75);
 CHECK_OFFSET(s_simulation_view_initial_fields, join_queue_size, 0x9c);
 
+// Clears the callback, marks the view unestablished and leaves it without a join queue. is_callback_active keeps
+// its old value until the view gets a connection.
 // @retail 0x81550
 void simulation_view_construct(s_simulation_view_initial_fields *fields)
 {

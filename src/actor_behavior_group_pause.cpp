@@ -25,7 +25,7 @@ short __stdcall actor_behavior_group_pause_priority(long actor_index);
 short __stdcall actor_behavior_group_pause_evaluate(long actor_index, s_slot *slot, bool active);
 bool __stdcall actor_behavior_group_pause_start(long actor_index, s_slot *slot);
 
-s_slot_handler_2 g_actor_behavior_group_pause =
+s_slot_action_handler g_actor_behavior_group_pause =
 {
 	{
 		_behavior_group_pause, _slot_with_callbacks, k_any_alert_on_foot_mask, k_initial_decision_stamp, 0,

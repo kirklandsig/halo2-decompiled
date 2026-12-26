@@ -1,5 +1,6 @@
-/* Havok uses one moment of inertia for bodies that turn equally easily about any axis.
-   Both sphere motions save the velocities that moved the body for interpolation. */
+/* The motion of a body that turns equally easily about any axis, so that one moment of inertia is
+   enough. It keeps the force and torque for the next step and the velocities that moved the body
+   last, from which interpolate finds a pose between two steps. */
 
 #ifndef SPHERE_MOTION_H
 #define SPHERE_MOTION_H
@@ -14,7 +15,7 @@ enum
 	k_havok_scaled_sphere_motion_kind = 3
 };
 
-/* Accumulators and saved velocities start at zero. */
+/* A vector of the motion that starts at zero. The accumulators and the saved velocities use it. */
 struct s_havok_sphere_motion_vector
 {
 	union
@@ -62,14 +63,15 @@ public:
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
 	virtual long kind() { return k_havok_sphere_motion_kind; }
 
-	/* Write three columns. Rotation leaves the diagonal inertia and its inverse unchanged. */
+	/* Write the inertia as three columns. It is the same in body and in world axes, and so is its inverse. */
 	virtual void inertia(__m128 *columns) const;
 	virtual void inertia_in_world_space(__m128 *out) const;
 
-	/* Use the largest diagonal entry of three four-float columns. A nonpositive maximum gives zero inverse inertia. */
+	/* Set the one moment of inertia to the largest diagonal entry of three four-float columns. If that is not
+	   positive the inverse becomes zero. */
 	virtual void set_inertia(float const *columns);
 
-	/* Use the smallest inverse moment for all axes. */
+	/* Set the one inverse moment of inertia to the smallest of the three. */
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *info);
 	virtual void inverse_inertia_local(__m128 *columns) const;
 	virtual void inverse_inertia_world(__m128 *out) const;
@@ -100,18 +102,21 @@ protected:
 	/* Replay the saved velocities for duration times fraction seconds. Negative times rewind. */
 	void havok_sphere_motion_replay_velocities(float duration, float fraction);
 
-	/* Point forces use this to add torque. */
-	void add(__m128 const &vector);
+	/* Add the torque of a force that acts at a point (push_at). */
+	void add_point_torque(__m128 const &added_torque);
 };
 
-/* The solver sees the same accumulators as plain vectors. Here add accumulates force. */
+/* The same motion with the accumulators as plain vectors. add_force and write_state of
+   c_havok_sphere_motion call the methods here. */
 class c_motion_solver_view : public c_motion_fields
 {
 public:
 	__m128 force;
 	__m128 torque;
 
-	void add(__m128 const &applied_force);
+	/* Add to the force for the next step. */
+	void add_force(__m128 const &applied_force);
+	/* Apply the accumulated forces and write the solver state. Return the next output slot. */
 	void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
 };
 

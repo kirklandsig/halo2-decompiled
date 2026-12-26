@@ -39,14 +39,14 @@
 
 enum
 {
-	_sound_description_for_component_1 = 4,
+	_sound_description_for_extra_voice_component = 4,
 	_sound_description_for_unsupported_component = 10,
+	/* a byte of s_effect_component_overrides::sources: a function or a constant, and its index */
 	k_effect_source_function_flag = 1,
 	k_effect_source_index_shift = 1,
 
 	k_bsp_trace_entering_solid_flag = 1,
-	k_breakable_surface_slot_count = 0x100,
-	k_breakable_surface_mask_offset = 1,
+	k_breakable_surface_slot_count = 0x100,	/* bits in the mask of intact surfaces */
 	k_door_side_count = 2,
 
 	_portal_distance_attenuation = 0,
@@ -54,8 +54,7 @@ enum
 	k_portal_result_count
 };
 
-
-/* The listener test reads the spatialization mode and leaf of the source location. */
+/* The part of a sound's location (s_sound_source_location) that the listener test reads. */
 struct s_sound_transmission_view
 {
 	byte flags;	/* the first byte of e_sound_location_flag */
@@ -132,16 +131,18 @@ struct s_effect_data_header
 
 CHECK_SIZE(s_effect_data_header, 0xc);
 
+/* a header with its parameters */
 struct s_effect_data_block
 {
 	s_effect_data_header header;
 	long parameters[1];  // Variable length. A whole effect starts with a description type.
 };
 
+/* How a parameter's value is written into its block. */
 enum e_effect_parameter_type
 {
 	_effect_parameter_integer,
-	_effect_parameter_real
+	_effect_parameter_real	/* 24-bit fixed point in a partial write */
 };
 
 /* a parameter of an effect component */
@@ -173,7 +174,7 @@ struct s_effect_components
 struct s_effect_function
 {
 	short input;	/* e_effect_input */
-	short range_input;
+	short range_input;	/* the input that blends between the two ranges of a curve that has them */
 	s_tag_data curve;
 	real period;
 };
@@ -224,8 +225,8 @@ void sound_effect_build_component_block(s_effect_component const *component, s_e
 		case _sound_effect_component_unsupported:
 			effect_type = _sound_description_for_unsupported_component;
 			break;
-		case _sound_effect_component_1:
-			effect_type = _sound_description_for_component_1;
+		case _sound_effect_component_extra_voice:
+			effect_type = _sound_description_for_extra_voice_component;
 			break;
 		}
 		block->parameters[0] = effect_type;
@@ -368,6 +369,7 @@ struct s_sound_effect_routing_entry
 
 CHECK_OFFSET(s_sound_effect_routing_entry, name, 8);
 
+/* the entries of a sound effect tag. Only the first one is read */
 struct s_sound_effect_tag_view
 {
 	byte unknown00[0x14];
@@ -389,7 +391,8 @@ struct s_playback_sound_effect
 	s_effect_overrides *overrides;
 };
 
-/* Platform playback settings. */
+/* The filters, oscillators and effects of platform playback settings (s_sound_platform_playback_settings).
+   An LFO is a low frequency oscillator, which makes a setting rise and fall. */
 struct s_platform_playback_view
 {
 	byte unknown00[0x14];
@@ -418,12 +421,14 @@ struct s_sound_effect_request
 CHECK_OFFSET(s_sound_effect_request, requested_buffer_index, 0x8e);
 CHECK_OFFSET(s_sound_effect_request, platform_playback, 0x98);
 
+/* The first effect of playback settings, or NULL if there is none. */
 static inline s_playback_sound_effect *sound_effect_source_get_template(s_platform_playback_view *source)
 {
 	return source->effect_count > 0 ? source->effects : NULL;
 }
 
-// The first effect entry's name selects the voice buffer and mix bin. Selected playback takes precedence.
+// Chooses the driver's voice buffer and the mix bin for a sound that is about to start, by the name in the first
+// entry of its effect tag. The settings that the request selects take precedence over the sound tag's own.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
 {
@@ -454,9 +459,9 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 			{
 				s_sound_effect_routing_entry *entry = definition->entries;
 
-				if (entry->name == _sound_effect_component_1)
+				if (entry->name == _sound_effect_component_extra_voice)
 				{
-					short requested_buffer_index = g_sound_effects_image->indices[_image_effect_1];
+					short requested_buffer_index = g_sound_effects_image->indices[_image_effect_extra_voice];
 
 					if (requested_buffer_index != NONE)
 					{
@@ -493,6 +498,7 @@ struct s_sound_playback_effects
 
 CHECK_SIZE(s_sound_playback_effects, 0x420);
 
+/* The first element of a tag's block, or NULL for an empty block. Zero stays zero only with a positive count. */
 static inline void *tag_block_get_first(long count, void *elements)
 {
 	if (CLAMP_TO_RANGE(0, 0, count - 1) == 0)
@@ -502,6 +508,7 @@ static inline void *tag_block_get_first(long count, void *elements)
 	return NULL;
 }
 
+/* Gives the effect back if it names an effect tag and has overrides, otherwise NULL. */
 static inline s_playback_sound_effect const *playback_sound_effect_valid(s_playback_sound_effect const *effect)
 {
 	s_playback_sound_effect const *result = effect;
@@ -513,6 +520,7 @@ static inline s_playback_sound_effect const *playback_sound_effect_valid(s_playb
 	return result;
 }
 
+/* The components of the first entry of a sound effect tag. */
 static inline s_effect_components *sound_effect_tag_get_components(long tag_index)
 {
 	return ((s_sound_effect_tag_view *)g_tag_instances[tag_index & 0xffff].bytes)->components;
@@ -643,6 +651,7 @@ void sound_portal_get_attenuation(long listener_cluster_index, real const *clust
 CHECK_SIZE(s_bsp_trace_result, 0x41c);
 CHECK_OFFSET(s_level_cluster, environment_path_index, 0x7a);
 
+/* The point at a fraction of the way along a vector from a point. */
 PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f const *vector, real fraction, point3f *result)
 {
 	result->x = vector->i * fraction + point->x;
@@ -650,8 +659,10 @@ PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f c
 	result->z = vector->k * fraction + point->z;
 }
 
-// Sounds in the camera's leaf keep their current values. Otherwise the blocked part of the path
-// adds to obstruction. Sounds in a different valid cluster also get occlusion and portal attenuation.
+// Works out what lies between the listener's camera and one sound. Obstruction is the share of the straight path that
+// walls block, and this function adds to it. Occlusion is the loss at the doors between the two clusters.
+// It is set, with the portal attenuation for the distance, only between different known clusters.
+// Sounds in the camera's leaf, a small convex piece of the level's space, keep their current values.
 // @retail 0x221e30
 void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, real const *cluster_occlusions,
 	s_local_camera const *camera)
@@ -668,8 +679,8 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 			s_bsp_trace_result reverse_result;
 			vector3f ray;
 			vector3f reverse_ray;
-			byte const *intact_surface_mask = g_breakable_surface_state +
-				g_scenario_loaded_structure * k_breakable_surfaces_state_size + k_breakable_surface_mask_offset;
+			byte const *intact_surface_mask =
+				((s_breakable_surface_state *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure];
 			vector3d_from_points3d(&camera->position, &test->position, &ray);
 			if (collision_bsp_trace_segment(k_bsp_trace_entering_solid_flag, g_structure_collision_bsp, &forward_result,
 				1.0f, k_breakable_surface_slot_count, intact_surface_mask, &camera->position, &ray))
@@ -750,7 +761,8 @@ struct s_cluster_occlusion_table
 	}
 };
 
-// Build the door occlusions once for this listener, then test the paths to individual sources.
+// Tests the paths from one listener to the sounds that it hears, which are its entries in the batch. Builds the door
+// occlusion of each cluster once, then tests the paths one by one.
 // @retail 0x221a70
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch)
 {

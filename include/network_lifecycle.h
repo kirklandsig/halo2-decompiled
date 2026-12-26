@@ -112,7 +112,7 @@ struct s_network_dispatch_context
 	c_network_message_type_table *messages;
 	s_network_message_gateway *gateway;
 	s_network_observer *observer;
-	s_network_session_list *session_manager;
+	s_network_session_list *session_list;
 };
 
 /* Each slot starts without a session kind or key. Network startup assigns its role and sender. */

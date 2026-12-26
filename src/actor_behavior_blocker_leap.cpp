@@ -211,7 +211,7 @@ void __stdcall actor_behavior_blocker_leap_reset(long actor_index, s_slot *slot)
    an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_blocker_leap_mask = k_behavior_alert_states;
 
-s_slot_handler_2 g_actor_behavior_blocker_leap =
+s_slot_action_handler g_actor_behavior_blocker_leap =
 {
 	{
 		_behavior_blocker_leap, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

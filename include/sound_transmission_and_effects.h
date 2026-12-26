@@ -38,32 +38,37 @@ struct s_effect_inputs
 	vector3f direction; /* listener-relative position, zero for a standalone track */
 };
 
-/* NONE is unreachable. Ambient and non-world sounds reach any other listener. A world sound needs
-   known clusters and either a shared leaf or cluster, or a cluster distance times scale below 256.
+/* Tells whether a sound cannot reach a listener. NONE is unreachable. Ambient and non-world sounds reach any other
+   listener. A world sound needs known clusters and either a shared leaf or cluster, or a cluster distance times scale
+   below k_sound_out_of_reach_distance.
    Playback passes listener distance divided by maximum distance as scale. */
 bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);
 
-/* The name after the first entry's component block selects the voice buffer and mix bin.
-   The sound tag supplies the default when the selected settings have no effect. */
+/* Chooses the driver's voice buffer and the mix bin for a sound that is about to start, by the name in the first
+   entry of its effect tag. The sound tag supplies the default when the selected settings have no effect. */
 void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request);
 
-/* The handle selects settings from the sound, globals or scenario. NONE selects the sound tag's
+/* Collects the filter, the oscillators and the effect parameters that the driver applies to a sound.
+   The handle selects platform playback settings from the sound, globals or scenario. NONE selects the sound tag's
    defaults. The selected settings override the filter and each oscillator independently.
-   If the first effect in either set has a definition tag and overrides, the selected playback
-   must supply the effect used to build the blocks. Otherwise the effect size is zero. */
+   If the first effect in either set has a definition tag and overrides, the selected playback must supply the effect
+   used to build the blocks. Otherwise the effect size is zero. */
 void __fastcall sound_playback_build_effects(
 	long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 
-/* Build a standalone track's effect from its platform playback handle. The buffer stays untouched
-   if the settings are missing or their first effect lacks a definition tag or overrides. */
+/* Builds the effect parameters of a standalone track from its platform playback handle. The buffer stays untouched if
+   the settings are missing or their first effect lacks a definition tag or overrides. */
 void __fastcall sound_platform_build_effect_buffer(
 	long handle, s_sound_effect_buffer *buffer, s_effect_inputs const *inputs);
 
 enum { k_maximum_obstruction_tests = 72 };	/* per frame */
 
-/* sound_listener_test_voice_obstruction writes the two hits and three attenuation values.
-   sound_voice_update_position reads those values as a vector in the same order. */
+/* What lies between one listener and one sound. The caller fills in the listener and the sound's place.
+   sound_listener_test_voice_obstruction adds to obstruction and sets the other two values of the result between
+   different clusters. The hit points and fractions, one from each end of the path, are valid only if
+   has_obstruction_hits is set. sound_voice_update_position reads obstruction, portal attenuation and occlusion as the
+   three components of the vector result. */
 struct s_sound_voice_obstruction_test
 {
 	long listener_index;
@@ -94,15 +99,16 @@ CHECK_OFFSET(s_sound_voice_obstruction_test, result, 0x30);
 CHECK_OFFSET(s_sound_voice_obstruction_test, obstruction, 0x30);
 CHECK_OFFSET(s_sound_voice_obstruction_test, cluster_index, 0x3c);
 
+/* The tests of a frame, for all listeners. */
 struct s_voice_position_batch
 {
 	long count;
 	s_sound_voice_obstruction_test entries[k_maximum_obstruction_tests];
 };
 
-/* For this listener's entries outside the camera's leaf, add wall obstruction and measure portal
-   attenuation and door occlusion between clusters. Each far cluster gets the greatest door occlusion
-   among its doors. The batch stays unchanged without a camera in a known cluster. */
+/* Tests the paths from a listener to its sounds in the batch. For entries outside the camera's leaf, adds wall
+   obstruction and measures portal attenuation and door occlusion between clusters. Each far cluster gets the greatest
+   door occlusion among its doors. The batch stays unchanged without a camera in a known cluster. */
 void __stdcall sound_listener_test_voice_obstruction(long listener_index, s_voice_position_batch *batch);
 
 #endif

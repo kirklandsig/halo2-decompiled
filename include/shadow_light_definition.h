@@ -15,7 +15,8 @@ enum
 };
 
 /* Object shadows use s_light_settings for the cone. These defaults group the colors and
-   intensities for initialization and include the shader reference after the settings. */
+   intensities for initialization and include the shader reference after the settings.
+   index78, value84 and valueac have no name in s_light_settings either. */
 struct s_light_definition_defaults
 {
 	dword flags;
@@ -30,9 +31,13 @@ struct s_light_definition_defaults
 	real primary_colors_and_intensities[k_shadow_light_color_and_intensity_values];
 	long index78;  /* Set to NONE along with bitmap_index. */
 	long bitmap_index;  /* NONE for the shadow light. */
-	long value80;  /* The low half supplies shader switch 3. */
+	union
+	{
+		long shader_switch_3_long;  /* The initializer sets the whole word. */
+		short shader_switch_3;
+	};
 	real value84;
-	byte unknown88[6];  /* Includes shader switch 2 at 0x8a. */
+	byte unknown88[6];  /* Includes external_index_2, shader switch 2, at 0x8a. */
 	short projection_mode;  /* Mode 1 scales projection depth over the distance from the near to the far plane. */
 	long flare_reference[k_shadow_light_tag_words];  /* Lens flare tag and index. */
 	real minimum_radius;
@@ -58,6 +63,7 @@ struct s_shadow_light_definition_data
 CHECK_OFFSET(s_light_definition_defaults, shadow_size_bias, 0x10);
 CHECK_OFFSET(s_light_definition_defaults, shadow_filter_mode, 0x14);
 CHECK_LAYOUT(offsetof(s_light_definition_defaults, cone) == 0x20 &&
+	offsetof(s_light_definition_defaults, shader_switch_3) == offsetof(s_light_settings, shader_switch_3) &&
 	offsetof(s_light_definition_defaults, projection_mode) == 0x8e &&
 	offsetof(s_light_definition_defaults, shader_tag) == 0xdc &&
 	sizeof(s_light_definition_defaults) == 0xe4);

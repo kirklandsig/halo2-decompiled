@@ -65,7 +65,7 @@ void simulation_control_to_player_action(const s_simulation_control_packet *inpu
 		action->buttons &= ~k_offhand_replicated_secondary;
 
 	// Resolve the shared target before applying each hand's dry fire.
-	simulation_aim_target_to_object(&input->aim_target, (s_object_relevance_source *)&action->target_object_index);
+	simulation_aim_target_to_object(&input->aim_target, (s_object_aim_target *)&action->target_object_index);
 	if (input->dry_fire[_control_main_hand])
 		action->buttons |= k_main_dry_fire;
 	else

@@ -425,7 +425,7 @@ struct s_target_marker_table
 /* Finds the object and marker of a stored aim target, and the marker's one or two transforms. A target
    without a marker (NONE) is the object itself, and the definition and transforms stay unset. */
 // @retail 0x1a6bf0
-bool aim_target_get_marker(s_unit_state_tail const *target, long *object_index,
+bool aim_target_get_marker(s_unit_aim_target const *target, long *object_index,
 	long *marker_index, s_target_marker **definition, transform4x3f *first,
 	transform4x3f *second, bool *has_second)
 {
@@ -1192,7 +1192,7 @@ bool __stdcall aim_assist_find_best_target(s_aim_assist_weapon_limits const *wei
 
 // Builds a candidate anew from a stored aim target with its strengths; false when it is no longer valid.
 // @retail 0x1a6a80
-bool aim_assist_evaluate_target(s_unit_state_tail const *target, point3f const *origin, vector3f const *direction,
+bool aim_assist_evaluate_target(s_unit_aim_target const *target, point3f const *origin, vector3f const *direction,
 	long excluded_index, short team, s_sort_candidate_view *candidate)
 {
 	bool result = false;
@@ -1393,10 +1393,10 @@ struct s_view_ray_collision
 // the shot. In distributed simulation modes, a target with a valid point aims directly at the stored point
 // and returns true immediately. A false result can still change the direction.
 // @retail 0x1a4c00
-bool player_adjust_shot_direction(long player_index, s_unit_state_tail const *marker_target, bool primary, point3f *point, vector3f *direction)
+bool player_adjust_shot_direction(long player_index, s_unit_aim_target const *marker_target, bool primary, point3f *point, vector3f *direction)
 {
 	bool result = false;
-	s_unit_state_tail const *target = marker_target;
+	s_unit_aim_target const *target = marker_target;
 	s_aim_player *player = &((s_aim_player *)g_player_records->data)[player_index & 0xffff];
 	long unit_index = unit_get_aiming_object(player->unit_index);
 	long mode = g_current_game->simulation_mode;

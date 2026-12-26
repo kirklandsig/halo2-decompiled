@@ -7,9 +7,9 @@
 #include "base_definitions.h"
 
 struct s_slot;
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_follow_leader;
+extern s_slot_action_handler g_actor_behavior_follow_leader;
 
 /* Writes two squared distance thresholds for following the leader at object_index. The firing position
    bonus starts falling at 4 units on foot or 10 if either is riding. The actor tries to catch up beyond

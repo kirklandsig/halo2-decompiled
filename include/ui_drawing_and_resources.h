@@ -37,8 +37,8 @@ void __fastcall ui_definition_get_string(long string_handle, word *buffer);
 /* Request all images in the bitmap tag without waiting. Ignore NONE. */
 void __fastcall ui_preload_bitmap_group(long tag_index);
 
-/* Pass a nonnegative e_ui_sound index. Ignore indices at or above k_ui_sound_count and missing sounds.
-   A sound with language ranges needs a range for the current language. */
+/* Plays a menu sound, a nonnegative e_ui_sound index. Ignores indices at or above k_ui_sound_count and missing
+   sounds. A sound with language ranges needs a range for the current language. */
 void __fastcall ui_play_sound(long sound);
 
 /* Return the cursor image or NULL if the tag or image is missing. Nonnegative sequence indices wrap.
@@ -49,16 +49,18 @@ s_bitmap_element *__fastcall ui_get_cursor_bitmap(short frame_index, short seque
    top left with y increasing downward. Clamping the distance to the eye can also change z. */
 void __fastcall ui_project_point(point3f *point, short_rectangle2d const *bounds);
 
-/* Request the selected map only when its copy is ready. Start co-op for more than one local player. */
+/* Starts the campaign map chosen in the menus, but only when its copy on the hard disk is ready. More than one
+   local player makes it a cooperative game. */
 void __fastcall campaign_start_selected_map(void);
 
 /* Projects the corners of a rectangle at one depth and draws its outline. */
 void __fastcall ui_draw_rectangle_outline(
 	short_rectangle2d const *rectangle, real depth, short_rectangle2d const *screen, color4f const *color);
 
-/* Wrap the image inside from. The edges meet at split (0 to 1 on each axis). Skip pieces less than
-   one pixel wide or high. color tints the image and mode selects how it blends. */
+/* Draws an image that scrolls around in the destination rectangle. Its opposite edges meet at split (0 to 1 on
+   each axis). Pieces less than one pixel wide or high are left out. color tints the image and mode selects how
+   it blends. */
 void __fastcall ui_draw_scrolling_bitmap(
-	s_sprite_element *element, s_float_rect const *from, point2f const *split, dword color, short mode);
+	s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color, short mode);
 
 #endif

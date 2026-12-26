@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Recorded animations drive units with a stream of control inputs. All units share one playback
-   slot, which holds the decoder state until cleanup or reuse by the same unit. */
+   slot, which holds the decoder state until cleanup or reuse by the same unit.
+   Start at recorded_animation_start and recorded_animation_update. */
 
 #include "object_kinds.h"
 #include "recorded_animation_lookup.h"
@@ -43,6 +44,7 @@ enum
 
 s_record_pool *g_unit_recording_playbacks;
 
+// Reserves the pool of playback slots in the game state.
 // @retail 0x1fb2f0
 void recorded_animation_allocate_pool(void)
 {
@@ -50,6 +52,7 @@ void recorded_animation_allocate_pool(void)
 		sizeof(s_recorded_animation), 0, g_game_state_allocator);
 }
 
+// Empties the pool as a map begins.
 // @retail 0x1fb330
 void recorded_animation_map_begin(void)
 {
@@ -57,6 +60,7 @@ void recorded_animation_map_begin(void)
 	record_pool_release_all(g_unit_recording_playbacks);
 }
 
+// Marks the pool invalid as the map ends.
 // @retail 0x1fb350
 void recorded_animation_map_end(void)
 {
@@ -66,7 +70,8 @@ void recorded_animation_map_end(void)
 // The forward declaration lets the compiler inline the walk in recorded_animation_playing.
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool);
 
-/* A finished recording can still occupy a slot until the next update. */
+/* Tells whether an object's recording is still playing. A finished one does not count, though it can occupy
+   its slot until the next update. */
 // @retail 0x1fb6f0
 bool recorded_animation_playing(long object_index)
 {
@@ -89,7 +94,8 @@ bool recorded_animation_playing(long object_index)
 	return result;
 }
 
-/* The two pool references are separate to match the original's code. The iterator supplies the
+/* Moves the iterator to the next used slot and returns its recording, or null at the end.
+   The two pool references are separate to match the original's code. The iterator supplies the
    occupancy bitmap and the pool argument supplies the record storage. */
 PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_iterator *iterator, s_record_pool *pool)
 {
@@ -111,7 +117,8 @@ PRIVATE __forceinline byte *recorded_animation_iterator_next(s_record_pool_itera
 	return record;
 }
 
-/* Include finished recordings so a new playback can reuse the unit's slot before the next update. */
+/* Finds an object's recording and its pool index, or null and NONE. Finished recordings are included, so that
+   a new playback can reuse the unit's slot before the next update. */
 // @retail 0x1fb760
 s_recorded_animation *recorded_animation_find(long *datum_index, long object_index)
 {
@@ -139,7 +146,7 @@ s_recorded_animation *recorded_animation_find(long *datum_index, long object_ind
 	return result;
 }
 
-/* Convert the remaining ticks to frames at 30 frames per second.
+/* Returns the time an object's recording has left, in frames at 30 per second, or zero without a recording.
    Stopping playback leaves the count intact until cleanup. */
 // @retail 0x1fb4c0
 long recorded_animation_get_frames(long object_index)
@@ -167,11 +174,13 @@ extern s_recorded_animation_version const *const g_recorded_animation_versions_t
 	&g_recorded_animation_current_version
 };
 
+// A unit by the byte offset of its slot in the object pool.
 #define PLAYBACK_UNIT_AT_OFFSET(offset) \
 	((s_unit_record *)((s_object_header_datum *)(g_object_headers->data + (offset)))->object)
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 
+// Sets or clears one of the unit's state flags.
 inline void recorded_animation_object_set_flag(long object_index, long bit, bool value)
 {
 	dword *flags = &UNIT_RECORD_AT(object_index)->state_flags;
@@ -245,7 +254,7 @@ done:
 	return result;
 }
 
-/* Return the object header only when the object is a unit (biped or vehicle). */
+/* Returns the header of a unit's slot, or null for a missing object or one that is no biped or vehicle. */
 static inline s_object_header_datum *recorded_animation_unit_datum_try_and_get(long object_index)
 {
 	s_object_header_datum *datum = (s_object_header_datum *)datum_get_inlined(g_object_headers, object_index);
@@ -257,10 +266,10 @@ static inline s_object_header_datum *recorded_animation_unit_datum_try_and_get(l
 	return result;
 }
 
-/* Apply controls until the decoder signals the end or a script stops playback. On the next tick,
-   restore the unit's active flag, re-enable crew controls, ask unit_set_active to deactivate the unit
-   and release the record. The end flags can also request deletion of a unit not tied to a player
-   or fix vehicle motion. */
+/* Plays each recording for one tick, until the decoder signals the end or a script stops playback. The next
+   tick cleans up: it restores the unit's active flag, re-enables crew controls, asks unit_set_active to
+   deactivate the unit and releases the record. The end flags can also request deletion of a unit not tied
+   to a player or fix a vehicle in place. */
 // @retail 0x1fb510
 void recorded_animation_update(void)
 {

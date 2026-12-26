@@ -381,7 +381,7 @@ struct s_character_definition
 	s_character_block weapons;               /* s_character_weapon_settings */
 	s_character_block weapon_extras;         /* s_character_weapon_extra */
 	s_character_block grenades;              /* s_character_grenade_settings */
-	s_character_block vehicle_entries;        /* s_tag_element, keyed by a vehicle's definition */
+	s_character_block vehicle_entries;        /* s_character_vehicle_entry, keyed by a vehicle's definition */
 };
 CHECK_OFFSET(s_character_definition, unit_definition_index, 0x10);
 CHECK_OFFSET(s_character_definition, creature_definition_index, 0x18);

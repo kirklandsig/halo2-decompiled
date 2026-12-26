@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+// Brings a squad up to date after its members change: its first order, the part of the level that it is bound to,
+// its statistics and its activity.
 
 #include "scenario_squads.h"
 #include "base_definitions.h"
@@ -9,18 +11,23 @@
 #include "squad_management.h"
 #include "ai_clumps.h"
 
-// Sets up a squad's initial orders and updates its activity. A valid scenario order takes precedence.
-// Each call refreshes the squad's BSP binding and statistics, then updates activation and clumps
-// globally. This can remove actors marked for cleanup.
+// Sets up a squad's first order and updates its activity. A valid order of its own in the scenario takes precedence
+// over one inherited from its group.
+// Each call binds the squad to the loaded part of the level (the structure BSP) if a member can be active there,
+// and recounts its statistics. Then it updates the activation of all squads and the clumps, the groups of nearby
+// teammates, which can remove actors marked for cleanup.
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {
-	s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (squad_index & 0xffff) * sizeof(s_squad_datum));
+	// The records of the squad in g_squads and in the scenario. Both lookups are by byte offset to match the
+	// original's code.
+	s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 	s_squad_placement_definition *definition = (s_squad_placement_definition *)(
-		g_scenario->squad_data + (squad_index & 0xffff) * sizeof(s_squad_placement_definition));
+		g_scenario->squad_data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));
 	if (!(squad->flags & k_squad_orders_initialized_flag))
 	{
 		s_squad_group_datum *group = NULL;
+		// One bit for each group that has its orders.
 		dword handled_groups[(k_maximum_squad_groups + 31) / 32];
 		memset(handled_groups, 0, sizeof(handled_groups));
 		// Mark the squad first so a parent initializing its orders can pass them down to it.

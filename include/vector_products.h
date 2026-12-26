@@ -9,8 +9,8 @@
 
 enum { k_vector3f_component_count = 3 };
 
-/* Use separate storage for the cross product. The order of the factors matches the
-   original's code. */
+/* Writes the cross product of first and second to result, which has to be separate from both inputs.
+   The order of the factors matches the original's code. */
 static inline void cross3f(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	result->i = first->j * second->k - second->j * first->k;
@@ -18,7 +18,8 @@ static inline void cross3f(vector3f const *first, vector3f const *second, vector
 	result->k = first->i * second->j - second->i * first->j;
 }
 
-/* Computes all components of the cross product before storing any of them, so result may be either input. */
+/* Writes the cross product of first and second to result. All components are computed before any is stored,
+   so result may be either input. */
 static inline void cross3f_staged(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	real k = first->i * second->j - first->j * second->i;
@@ -30,7 +31,7 @@ static inline void cross3f_staged(vector3f const *first, vector3f const *second,
 	result->k = k;
 }
 
-/* The output may be the vector itself. */
+/* Writes the opposite vector to result, which may be the vector itself. */
 static inline void vector3f_negate_inline(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;
@@ -38,7 +39,7 @@ static inline void vector3f_negate_inline(vector3f const *vector, vector3f *resu
 	result->k = 0.0f - vector->k;
 }
 
-/* Sums the dot product in i, k, j order to match the original's code. */
+/* Returns the dot product, summed in i, k, j order to match the original's code. */
 static __forceinline real basis_dot_xzy(vector3f const *first, vector3f const *second)
 {
 	real result = first->i * second->i;
@@ -49,7 +50,7 @@ static __forceinline real basis_dot_xzy(vector3f const *first, vector3f const *s
 	return result;
 }
 
-/* Sums the dot product in k, i, j order to match the original's code. */
+/* Returns the dot product, summed in k, i, j order to match the original's code. */
 static __forceinline real dot3f_kij(vector3f const *first, vector3f const *second)
 {
 	real result = first->k * second->k;
@@ -69,7 +70,8 @@ static inline real triple_product3f(
 	return dot3f(&cross, third);
 }
 
-/* Multiplies in double precision and rounds each component back to real. Returns output, which may be the input. */
+/* Scales a vector by a double, multiplying in double precision and rounding each component back to real.
+   Returns output, which may be the input. */
 static inline vector3f *scale_vector_by_double(vector3f const *input, double scale, vector3f *output)
 {
 	output->i = scale * input->i;
@@ -103,7 +105,7 @@ static inline void vector3f_rotate_into_axes(matrix3x3 const *matrix, vector3f c
 	result->k = k;
 }
 
-/* Either input can hold the sum. */
+/* Writes the sum of two vectors to result, which may be either input. */
 static __forceinline void vector3f_add(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	result->i = first->i + second->i;
@@ -111,6 +113,7 @@ static __forceinline void vector3f_add(vector3f const *first, vector3f const *se
 	result->k = first->k + second->k;
 }
 
+/* Writes the point halfway between two points to result, which may be either of them. */
 static inline void point3f_midpoint(point3f const *first, point3f const *second, point3f *result)
 {
 	result->x = (first->x + second->x) * 0.5f;
@@ -170,8 +173,8 @@ static inline void point_offset_along_vector(
 	result->z = vector->k * scale + point->z;
 }
 
-/* Copies the normal unchanged. With a unit normal, d is the signed distance from the origin to the
-   plane through the point, measured along the normal. */
+/* Builds the plane through a point with the given normal, which is copied unchanged. With a unit normal, d is
+   the signed distance from the origin to the plane, measured along the normal. */
 static inline void plane3f_from_normal_and_point(plane3f *plane, vector3f const *normal, point3f const *point)
 {
 	plane->n = *normal;

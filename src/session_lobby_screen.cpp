@@ -59,13 +59,14 @@ enum
 	_text_lobby_starting_for_member = 0x2b00020b,
 	_text_lobby_player_delays_start = 0x1b00020c,
 	_text_lobby_leader_delays_start = 0x1200020d,
-	_text_lobby_loading_campaign_level = 0x1500015d,
-	_text_lobby_loading_map = 0xa000208
+	_text_lobby_loading_campaign_level = 0x1500015d
 };
 
-enum { k_party_player_limit = 16 };
+/* The font whose digits the lobby requests, a slot of g_font_index_table. */
+enum { k_lobby_digits_font = 4 };
 
-/* An open team selector keeps the Start and Settings buttons from taking focus. */
+/* Returns 1 if any controller has its team selector open, which keeps the Start and Settings buttons from
+   taking focus. */
 // @retail 0x24fa23
 long session_lobby_screen_any_team_valid(c_session_lobby_screen const *screen)
 {
@@ -79,6 +80,7 @@ screen_load_proc c_session_lobby_screen::get_load_proc()
 	return session_lobby_screen_load;
 }
 
+/* Queues the lobby screen in the requested window and returns it. */
 // @retail 0x24fa4c
 c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters)
 {
@@ -144,8 +146,8 @@ void session_lobby_screen_enter(c_session_lobby_screen *screen)
 	}
 }
 
-/* Offline, system link and online games share the same campaign and custom game panes.
-   The current pane stays visible until the session has a known lobby mode. */
+/* Switches the screen to the pane for the party's kind of game. Offline, system link and online games share
+   the campaign and custom game panes. The current pane stays visible until the session has a known lobby mode. */
 // @retail 0x24ff0a
 void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 {
@@ -187,8 +189,8 @@ void session_lobby_screen_update_pane(c_session_lobby_screen *screen)
 	}
 }
 
-/* The leader and other players see different prompts. Until the countdown starts,
-   the prompts also depend on whether the game uses teams. */
+/* Chooses the prompt at the foot of the lobby. The leader and other players see different prompts. Until the
+   countdown starts, the prompts also depend on whether the game uses teams. */
 // @retail 0x24ff61
 void session_lobby_screen_update_help_text(c_ui_widget *screen, bool leads_party, s_game_variant *variant)
 {
@@ -249,7 +251,8 @@ void c_session_lobby_screen::load(void *parameters)
 	{
 		session_lobby_screen_enter(this);
 	}
-	text_string_is_ready((word const *)L"0123456789", 4);
+	/* This requests the digits that are missing in the font. The lobby does not wait for them. */
+	text_string_is_ready((word const *)L"0123456789", k_lobby_digits_font);
 	g_session_lobby_countdown_requested = false;
 }
 
@@ -265,7 +268,8 @@ void c_session_lobby_screen::dispose()
 	c_ui_widget::dispose();
 }
 
-/* The sort compares party slot indices by their assigned teams, even during a local team change. */
+/* Compares two party slot indices by their players' teams, for qsort. The assigned teams count, even while a player
+   on this machine is choosing another. */
 // @retail 0x24fd41
 int __cdecl session_lobby_player_compare_team(void const *left, void const *right)
 {
@@ -309,7 +313,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 	c_label_widget_base *text = (c_label_widget_base *)(*screen_reference)->find_text(text_index);
 	if (text)
 	{
-		/* The text for the status of the lobby. */
+		/* Choose the message for the status of the lobby. */
 		long state = session_lobby_get_status(0);
 		long string_handle;
 
@@ -395,7 +399,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		}
 		text->widget_text_set_from_screen(string_handle);
 
-		/* Whether it pulses. */
+		/* The text pulses for some statuses. */
 		c_ui_text_base *text_object = text->widget_get_text_buffer();
 
 		if (session_state_text_is_pulsing(state))
@@ -414,8 +418,8 @@ long player_slot_iterate_next(long player_index);
 /* The inline fill of unused slots matches the original's code. */
 #pragma intrinsic(memset)
 
-/* Each frame the lobby matches controllers to party slots and refreshes the countdown and active pane.
-   Outside campaign play, a team variant groups the player rows by team. */
+/* Refreshes the whole lobby each frame: the countdown, the active pane and the list of players. Controllers are
+   matched to party slots first. Outside campaign play, a team variant groups the player rows by team. */
 // @retail 0x24fd74
 void c_session_lobby_screen::update_tree()
 {
@@ -454,9 +458,9 @@ void c_session_lobby_screen::update_tree()
 		controller_players[controller] = session_party_find_controller_player(controller);
 	}
 	long player_count = 0;
-	long players[k_party_player_limit];
-	memset(players, 0xff, sizeof(players));
-	for (long player_index = 0; player_index < k_party_player_limit; ++player_index)
+	long players[MAXIMUM_PLAYERS_PER_SESSION];
+	memset(players, 0xff, sizeof(players)); /* NONE in every entry */
+	for (long player_index = 0; player_index < MAXIMUM_PLAYERS_PER_SESSION; ++player_index)
 	{
 		if (session_party_has_player(player_index))
 		{

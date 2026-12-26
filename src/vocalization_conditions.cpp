@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Tests the source and target of a dialogue event before the rules choose a speaker and a subject.
-// Also looks up fallback lines such as a unit's cries of pain.
+// Start at vocalization_is_object_match, whose cases follow e_vocalization_object_condition below.
+// The file also looks up fallback lines such as a unit's cries of pain.
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -23,6 +24,7 @@
 #include "vehicle_tag_definition.h"
 #include "units.h"
 
+// What a dialogue rule can ask of the source or the target of an event.
 enum e_vocalization_object_condition
 {
 	_dialogue_any_object = 0,
@@ -54,7 +56,6 @@ enum e_vocalization_object_condition
 
 enum
 {
-	k_turret_vehicle_type = 6,
 	k_dialogue_voice_flag = 1,
 	k_dialogue_actor_team_6 = 6,
 	k_projectile_report_21 = 0x15,
@@ -73,6 +74,7 @@ CHECK_OFFSET(s_dialogue_voice, flags, 8);
 CHECK_OFFSET(s_clump, state, 0x26);
 CHECK_OFFSET(s_player_datum, settings.representation_index, 0x88);
 
+// Returns the line type of a fallback request such as a cry of pain, or NONE if the dialogue table lacks it.
 // @retail 0x20ba00
 short unit_dialogue_get_fallback_entry(short fallback_index)
 {
@@ -91,38 +93,40 @@ short unit_dialogue_get_fallback_entry(short fallback_index)
 	return result;
 }
 
+// Returns whether a vehicle is a turret, which is a vehicle of the no-drive type.
 // @retail 0x20bb70
 bool vocalization_is_turret(long object_index)
 {
 	bool result = false;
 	long definition_index = OBJECT_DATUM_AT(object_index)->definition_index;
-	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[definition_index & 0xffff].bytes;
-	if (definition->type == k_turret_vehicle_type)
+	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
+	if (definition->type == _vehicle_no_drive)
 		result = true;
 	return result;
 }
 
-// Pass the index by value so the seat is read before the object pool.
+// Returns a unit's record. The index is passed by value, so that the seat is read before the object pool.
 PRIVATE inline s_unit_record *dialogue_unit_get(long unit_index)
 {
 	return (s_unit_record *)OBJECT_DATUM_AT(unit_index);
 }
 
+// Returns whether a unit sits in a seat of a vehicle.
 PRIVATE __forceinline bool dialogue_unit_in_vehicle(s_unit_record *unit)
 {
 	return unit->parent_seat_index != NONE &&
-		((s_object_header_datum *)g_object_headers->data)[unit->parent_index & 0xffff].type == _object_kind_vehicle;
+		((s_object_header_datum *)g_object_headers->data)[unit->parent_index & k_object_pool_index_mask].type == _object_kind_vehicle;
 }
 
-// Dialogue compares the stored representation as an unsigned byte.
+// Returns which character a player appears as. Dialogue compares it as an unsigned byte.
 PRIVATE __forceinline byte dialogue_player_representation(long player_index)
 {
-	return ((s_player_datum *)g_player_records->data)[player_index & 0xffff].settings.representation_byte;
+	return ((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask].settings.representation_byte;
 }
 
-// Tests an object against a vocalization rule's condition. The any-object condition reduces the weight
-// for each supplied object it matches. For a missing object it is the only condition that passes,
-// and leaves the weight unchanged.
+// Returns whether an object meets a vocalization rule's condition. The any-object condition reduces the weight for
+// each supplied object it matches. For a missing object it is the only condition that passes, and leaves the weight
+// unchanged.
 // @retail 0x20bbb0
 bool __stdcall vocalization_is_object_match(short condition, long object_index, real *weight)
 {
@@ -138,7 +142,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			unit = (s_unit_record *)object;
 			long actor_index = unit->actor_index;
 			if (actor_index != NONE)
-				actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
+				actor = (s_actor_view *)(g_actors->data + (actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 		}
 
 		// Check who controls the object and what kind of object it is.
@@ -225,7 +229,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			{
 				long clump_index = actor->clump_index;
 				if (clump_index != NONE)
-					result = ((s_clump *)g_clumps->data)[clump_index & 0xffff].state == _clump_postcombat;
+					result = ((s_clump *)g_clumps->data)[clump_index & k_record_pool_index_mask].state == _clump_postcombat;
 			}
 			break;
 		case _dialogue_postcombat_light_losses:
@@ -233,7 +237,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			{
 				long clump_index = actor->clump_index;
 				if (clump_index != NONE)
-					result = ((s_clump *)g_clumps->data)[clump_index & 0xffff].state == _clump_postcombat &&
+					result = ((s_clump *)g_clumps->data)[clump_index & k_record_pool_index_mask].state == _clump_postcombat &&
 						(short)clump_classify_side_losses(clump_index) == _clump_light_losses;
 			}
 			break;
@@ -242,7 +246,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			{
 				long clump_index = actor->clump_index;
 				if (clump_index != NONE)
-					result = ((s_clump *)g_clumps->data)[clump_index & 0xffff].state == _clump_postcombat &&
+					result = ((s_clump *)g_clumps->data)[clump_index & k_record_pool_index_mask].state == _clump_postcombat &&
 						(short)clump_classify_side_losses(clump_index) == _clump_heavy_losses;
 			}
 			break;
@@ -309,7 +313,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			{
 				long definition_index = unit_dialogue_get_definition(object_index);
 				if (definition_index != NONE)
-					result = !(((s_dialogue_voice *)g_tag_instances[definition_index & 0xffff].bytes)->flags &
+					result = !(((s_dialogue_voice *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->flags &
 						k_dialogue_voice_flag);
 			}
 			break;
@@ -318,7 +322,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			{
 				long definition_index = unit_dialogue_get_definition(object_index);
 				if (definition_index != NONE)
-					result = (((s_dialogue_voice *)g_tag_instances[definition_index & 0xffff].bytes)->flags &
+					result = (((s_dialogue_voice *)g_tag_instances[definition_index & k_tag_index_mask].bytes)->flags &
 						k_dialogue_voice_flag) != 0;
 			}
 			break;
@@ -328,7 +332,7 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			if (object->object_type == _object_kind_projectile)
 			{
 				s_projectile_definition *definition =
-					(s_projectile_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+					(s_projectile_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 				if (definition->damage_reporting_type == k_projectile_report_21 ||
 					definition->damage_reporting_type == k_projectile_report_22)
 					result = true;

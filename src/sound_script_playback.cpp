@@ -24,7 +24,8 @@ enum
 	k_empty_marker_name = 0
 };
 
-/* sound_play_on_marker and sound_play_nonspatial_with_label are copied inline to match the original's code. */
+/* Plays a sound that follows a named marker. This and the next function are inline copies of sound_play_on_marker and
+   sound_play_nonspatial_with_label, to match the original's code. */
 static inline long sound_play_on_object_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
 	s_object_marker marker;
@@ -34,6 +35,7 @@ static inline long sound_play_on_object_marker(long object_index, long marker_na
 		&marker.node_matrix.forward);
 }
 
+/* Plays a sound without a position. */
 static inline long sound_play_unpositioned(s_sound_label_play const *play)
 {
 	s_sound_request request;
@@ -52,30 +54,13 @@ static inline long sound_play_unpositioned(s_sound_label_play const *play)
 	return sound_play_request(&request, play->tag_index);
 }
 
-/* a local player's camera (s_local_camera in local_cameras.h) with its matrix */
-struct s_local_camera_matrix_view
-{
-	byte unknown00[6];
-	bool active;
-	byte unknown07;
-	transform4x3f matrix;
-	byte unknown3c[0x48 - 0x3c];
-};
-
-struct s_local_cameras_matrix_view
-{
-	byte unknown00[0x88];
-	s_local_camera_matrix_view cameras[k_sound_listener_count];
-};
-
-/* Plays a sound at its minimum distance in the first assigned player's camera coordinates if that camera
-   is active. The angle is in degrees from forward toward the left. With no assigned player, NONE indexes
-   the memory before the cameras. */
+/* Plays a sound at a fixed point of the world beside the first assigned local player's camera, if that camera is
+   active. The point lies at the sound's minimum distance and at an angle in degrees from the camera's forward toward
+   its left. With no assigned player, NONE indexes the memory before the cameras. */
 // @retail 0x189b20
 void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 {
-	s_local_camera_matrix_view *camera =
-		&((s_local_cameras_matrix_view *)g_sound_system_globals)->cameras[local_player_next_inline(NONE)];
+	s_local_camera *camera = &((s_local_cameras *)g_sound_system_globals)->cameras[local_player_next_inline(NONE)];
 
 	if (camera->active)
 	{
@@ -124,8 +109,8 @@ void sound_play_at_camera_angle(long tag_index, real angle_degrees, real scale)
 	}
 }
 
-// Starts count copies using the empty marker name, which falls back to the object's first node.
-// With no object the copies play without a position.
+// Starts a sound count times on an object or, for object_index NONE, without a position. The empty marker name falls
+// back to the object's first node.
 // @retail 0x189a50
 void sound_play_multiple(long tag_index, long object_index, real scale, long count)
 {

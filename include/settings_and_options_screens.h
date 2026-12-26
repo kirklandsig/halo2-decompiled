@@ -54,7 +54,9 @@ struct s_saved_game_file_task_view
 	bool is_cancellation_requested; /* The menu requests cancellation before closing during a read. */
 	bool succeeded;
 	byte unknown3;
-	long state; /* The progress dialog checks this once a failed read is done. */
+	/* An e_saved_game_error. A successful campaign read leaves it at _saved_game_error_failed, so the progress
+	   dialog looks at it only if succeeded is false. */
+	long error;
 	byte path[k_saved_game_path_capacity]; /* The signed file task copies the path here. */
 	real volatile progress; /* Fraction read, or -1 when a write hides progress. */
 };

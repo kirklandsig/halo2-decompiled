@@ -111,6 +111,9 @@ enum
 #define k_weather_inverse_fade_radius_squared 24.999998f
 #define k_weather_alpha_scale 256.0f
 #define k_weather_opaque_white 0xffffffff
+/* The greatest unsigned 24-bit number. A point passes its size to the vertex program in the position's fourth
+   component, multiplied by this. */
+#define k_weather_point_size_scale 16777215.0f
 
 typedef void (__stdcall *masked_list_proc)(long light_index, short mask);
 void masked_list_iterate(s_masked_list const *list, long mask, masked_list_proc proc);
@@ -127,8 +130,9 @@ void lens_flares_submit_for_view(bool enabled)
 	}
 }
 
-/* These views have separate names in the calling files. The observer has already converted
-   the placement's field of view to a vertical angle before the split-screen adjustment. */
+/* Where a camera stands (s_view_setup) and the camera of a rendered view (s_camera_storage), under the names that the
+   header and the calling files use for them. The observer has already converted the placement's field of view to a
+   vertical angle before the split-screen adjustment. */
 struct s_camera_placement : s_view_setup
 {
 };
@@ -141,20 +145,20 @@ CHECK_SIZE(s_camera_placement, sizeof(s_view_setup));
 CHECK_SIZE(s_view_camera_fields, sizeof(s_camera_storage));
 
 real g_view_default_horizontal_fov;
-// Copied when the program starts.
+// The default angle is copied here when the program starts.
 static bool const initialize_default_view_angle = (g_view_default_horizontal_fov = g_view_fallback_horizontal_fov, true);
 
-/* The rectangle starting at top is the viewport in pixels. safe_area sets the center
-   and vertical span. On a split screen it lies within the viewport.
+/* A camera with the part of the screen it draws into. The rectangle starting at top is the viewport in pixels.
+   safe_area sets the center and vertical span. On a split screen it lies within the viewport.
    A crop selects a fraction (crop_scale) of the viewport around center_x and center_y, each from -1 to 1.
    Without a crop, has_offset shifts the view in pixels of a 640 by 480 screen. */
 struct s_render_camera_viewport : s_camera_storage
 {
 };
 
-// Returns true and writes left, right, bottom and top in clip space. The height of safe_area spans -1 to 1
-// vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all views
-// in the main menu scenario use the detail override.
+// Writes the edges of the view in clip space: left, right, bottom and top. Always returns true. The height of
+// safe_area spans -1 to 1 vertically. The viewport aspect sets the horizontal scale. Cropped and offset views and all
+// views in the main menu scenario use the detail override.
 // @retail 0x2f970
 bool render_camera_get_clip_bounds(s_render_camera_viewport const *view, real *clip_bounds)
 {
@@ -257,6 +261,7 @@ struct s_projection_scalars
 // @retail 0x2fb70
 void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f const *clip, s_projection_scalars *terms)
 {
+	// The four edges from view->top on, read as one rectangle. The pointer stands to match the original's code.
 	short_rectangle2d const *viewport = (short_rectangle2d const *)&view->top;
 	terms->width = (real)(viewport->right - viewport->left);
 	terms->height = (real)(viewport->bottom - viewport->top);
@@ -355,6 +360,7 @@ bool sphere_plane_volume_contains_point(point3f const *point, s_sphere_plane_vol
 	return result;
 }
 
+// Returns the absolute value of a number.
 // @retail 0x1c1a0
 double __cdecl real_absolute_value(real value)
 {
@@ -490,6 +496,7 @@ void split_screen_place_view(long view_index, s_view_grid_point const *dimension
 	cell->y = (short)(position / dimensions->x);
 }
 
+// Scales an axis of the camera to length one. An axis shorter than 0.0001 stays as it is.
 PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
 {
 	real length = (real)sqrt(axis->k * axis->k + axis->j * axis->j + axis->i * axis->i);
@@ -502,10 +509,10 @@ PRIVATE __forceinline void normalize_projection_axis(vector3f *axis)
 	}
 }
 
-/* The projection of a view, laid out like s_projection_storage: inverse goes from the world to the camera,
-   camera from the camera to the world, bounds are the left, right, bottom and top edges at a depth of 1.
-   half_width and half_height are half the size of the viewport in pixels times the scale of the
-   projection. */
+/* The projection of a view, laid out like s_projection_storage: inverse goes from the world to the camera, camera
+   from the camera to the world, bounds are the left, right, bottom and top edges at a depth of 1.
+   matrix holds its four rows one after the other and takes a point as a row on its left. half_width and half_height
+   are half the size of the viewport in pixels times the scale of the projection. */
 struct s_view_projection_matrices
 {
 	transform4x3f inverse;
@@ -707,6 +714,7 @@ CHECK_OFFSET(s_layered_fog_definition, blend, 0x3c);
 CHECK_OFFSET(s_layered_fog_definition, turn, 0x40);
 CHECK_OFFSET(s_layered_fog_definition, offset, 0x44);
 
+// The game's random numbers, written out here: the next one as a 16-bit number, then as a real from 0 to 1.
 static __forceinline dword weather_random_next_word(dword *seed)
 {
 	*seed = *seed * k_random_lcg_multiplier + k_random_lcg_increment;
@@ -742,8 +750,9 @@ static __forceinline real weather_sample_between_bounds(real lower, real upper)
 long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
-// Changes the direction and speed of the layered fog's wind at random and gives the way it moved the fog
-// since the last call.
+// Updates the wind of the layered fog and writes how far it moved the fog since the last call.
+// On every update the direction and the speed move toward their targets. Once the present interval ends, the wind
+// picks a random turn, a random speed and the length of the next interval.
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {
@@ -824,7 +833,7 @@ void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 s_layered_fog g_layered_fog;
 byte g_layered_fog_negative_frame_seen;
 
-/* Keep the address calculation at each use for the original compiler. */
+/* One of the four fog sheets. The address is calculated at each use to match the original's code. */
 #define FOG_SHEET(index) (((s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row)[index])
 
 /* Sets four values in a row. The function and the extra parentheses in layered_fog_update are there to match
@@ -1031,10 +1040,11 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 	return result;
 }
 
-/* Both particle passes need the byte address to keep the original load order. */
+/* The number of local players, among whom the particles are divided. Both particle passes read it by its byte address
+   to match the original's load order. */
 #define WEATHER_USER_COUNT() (*(short *)((byte *)g_local_player_assignments + (long)offsetof(s_local_player_assignments, user_count)))
 
-/* The original uses the calculation from transform4x3f_apply_point inline here. */
+/* Moves a point by a transform. The original has the calculation of transform4x3f_apply_point inline here. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -1077,8 +1087,8 @@ bool __stdcall weather_particles_update(byte *state, byte const *definition, rea
 	{
 		s_weather_particle_block *records = ((s_weather_particle_volume *)state)->blocks;
 		short players = WEATHER_USER_COUNT();
-		// Each local user gets an equal share. Live particles can exceed the limit by one.
-		// New particles only count on the next update.
+		// Each local user gets an equal share. The count of particles that live on can reach limit + 1.
+		// New particles do not count until the next update, so many can start while the count is low.
 		long count = records->count / PIN(players, 1, (long)k_local_player_limit);
 		long start = g_frame_storage.index * count;
 		long limit = (long)(count * g_weather_fade_current);
@@ -1301,9 +1311,9 @@ static __forceinline dword weather_render_float_bits(real value)
 	return *(dword *)&value;
 }
 
-/* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line
-   runs from a place back along the particle's path to the particle, with an opacity for each end.
-   Returns true even when the particle block is unavailable. */
+/* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line runs from
+   a place back along the particle's path to the particle, with an opacity for each end.
+   Returns whether the shader could be set up, or true if the particle block is unavailable and nothing is drawn. */
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *state_address)
 {
@@ -1371,7 +1381,7 @@ bool __stdcall weather_particles_render(void *state_address)
 			{
 				D3DDevice_SetVertexDataColor(k_weather_color_attribute, vertex->color);
 				D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->position.x, vertex->position.y,
-					vertex->position.z, vertex->size * 16777215.0f);
+					vertex->position.z, vertex->size * k_weather_point_size_scale);
 			}
 			else
 			{

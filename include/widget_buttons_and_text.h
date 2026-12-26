@@ -20,34 +20,36 @@ class c_long_label_widget;
 class c_menu_push_button;
 class c_ui_widget;
 
-/* Load the screen string and layout and request any missing characters. k_text_block_typed_out_flag
-   starts the typewriter effect in font 1 with the cursor at the first character, using the scale
-   from the UI globals when available. */
+/* Sets up a label from its definition: the string from the screen, the font, color, bounds and animation.
+   Requests any missing characters. k_text_block_typed_out_flag starts the typewriter effect in font 1 with
+   the cursor at the first character, using the scale from the UI globals when available. */
 void __fastcall widget_text_apply_definition(
 	c_label_widget_base *widget, short definition_index, s_text_block const *definition);
 
-/* Clear the text and set the style. The animation index is one-based. The layer is copied uninitialized.
-   The title and subtitle builders set it afterwards. */
+/* Sets the style of a label and clears its text. The animation index is one-based. The layer is copied
+   uninitialized. The title and subtitle builders set it afterwards. */
 void __fastcall widget_text_set_style(
 	c_label_widget_base *widget, short animation_index, short font, short flags, color4f const *color,
 	s_widget_bounds const *bounds);
 
-/* Look up subtitle types 0 through 22. Without UI globals the subtitle stays unchanged.
+/* Shows the subtitle of a type from 0 through 22. Without UI globals the subtitle stays unchanged.
    With them, an out-of-range type or a missing string list clears the text. */
 void __fastcall widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type);
 
-/* Apply the button definition from the first pane. Without one, clear the text and set its color to white.
+/* Sets up a button from its definition in the first pane. Without one, its text becomes empty and white.
    The button passes directions blocked by k_button_blocks_up_and_down_flag or
    k_button_blocks_left_and_right_flag in navigation_block_flags to its parent. */
 void __fastcall widget_button_apply_definition(c_menu_push_button *button);
 
-/* Keeps the old text while characters are missing. An unavailable font skips the character check. */
+/* Sets the widget's text once the font cache has all characters of the new string. Until then the old text
+   stays. An unavailable font skips the check. */
 void __fastcall widget_text_set_cached_string(c_ui_widget *widget, word *string);
 
-/* Return the label definition from the current pane, or NULL if the pane or entry is missing. */
+/* Returns the label's definition from the current pane, or NULL if the pane or entry is missing. */
 s_text_block *__fastcall widget_text_get_definition(c_ui_widget *text);
 
-/* Show the selected string from a screen value block. A missing entry or a handle of NONE leaves the text alone. */
+/* Shows one string of a value block, a list of string handles in the screen's definition. A missing entry or
+   a handle of NONE leaves the text alone. */
 void __fastcall widget_text_show_block_string(long block_index, long string_index, c_label_widget_base *widget);
 
 #endif

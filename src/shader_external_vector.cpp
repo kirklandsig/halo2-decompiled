@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* A shader pass can take colors and directions from the camera, fog, lights, the current object
-   or a HUD widget. Biped transparency repeats one value across all three components. */
+   or a HUD widget. Biped transparency repeats one value across all three components.
+   shader_external_vector_get reads one of these inputs. shader_inputs_refresh in shader_pass_parameters.cpp calls it
+   for each vector that is out of date. */
 
 #include "view_context_storage.h"
 #include "interface_draw_inputs.h"
@@ -14,6 +16,8 @@
 #include "color_conversion.h"
 #include "render_lights_shadows_sky.h"
 
+/* The keys of the vectors, as in g_shader_input_dependency_table (shader_pass_parameters.cpp). The table has more keys
+   than shader_external_vector_get handles. */
 enum e_shader_external_vector
 {
 	_shader_vector_camera_forward = 0,
@@ -53,6 +57,7 @@ enum e_shader_external_vector
 s_shader_input_context *g_shader_input_context;
 s_default_color_view *g_color_argb_black = (s_default_color_view *)&g_color_opaque_black;
 
+// Limits a color component to the range 0 to 1.
 inline PRIVATE real pin_unit(real component)
 {
 	if (component < 0.0f)
@@ -66,8 +71,9 @@ inline PRIVATE real pin_unit(real component)
 	return component;
 }
 
-// The selector is the vector's key in the shader input table. Missing object tints default to white.
-// Without a context, the object's lighting vectors default to zero. Biped transparency needs a context.
+// Writes the three components of a shader input. The selector is its key in the shader input table.
+// Missing object tints default to white. Without a context (the object that is drawn, g_shader_input_context),
+// the object's lighting vectors default to zero. Biped transparency needs a context.
 // @retail 0x33980
 void shader_external_vector_get(long selector, vector3f *out)
 {
@@ -157,7 +163,7 @@ void shader_external_vector_get(long selector, vector3f *out)
 		copy_vector(out, &g_frame_storage.plane_color);
 		break;
 
-	// Read the scale again after each channel store and clamp the result to the color range.
+	// The scale is read again after each channel store, and the result is limited to the color range.
 	case _shader_vector_scaled_primary_color:
 	{
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :

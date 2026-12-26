@@ -1,7 +1,7 @@
 // @flags /O2 /Ob1 /Gr
-/* The kinds of source that a sound can have. Each is a table of callbacks that a playing sound calls to find
-   its position, to move its unit's animation and to clean up when it stops. The callbacks that find the
-   position and move the animation are in sound_source_updates.cpp. */
+/* The kinds of source that a sound can have. Each is a table of callbacks that a playing sound calls to find its
+   position, to move its unit's animation and to clean up when it stops. The tables are at the end. The callbacks that
+   find the position and move the animation are in sound_source_updates.cpp. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -16,28 +16,29 @@
 
 // Clears a sound that stopped from the animation state of the unit that made it.
 // @retail 0x18c8c0
-void __stdcall sound_source_on_object_stop(long object_index, long source_index, long reason)
+void __stdcall sound_source_on_object_stop(long object_index, long sound_index, long reason)
 {
 	if (g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
 	{
-		s_sound_playback *source = SOUND_PLAYBACK_GET(source_index);
-		unit_animation_clear_sound_trigger(object_index, source->definition_index);
+		s_sound_playback *sound = SOUND_PLAYBACK_GET(sound_index);
+		unit_animation_clear_sound_trigger(object_index, sound->definition_index);
 	}
 }
 
-// Does the same for an impulse sound, if it has an object, and frees the slot that the sound played in.
+// Frees the slot of an impulse sound that stopped. Impulse sounds are the ones that scripts and dialogue play once
+// (sound_impulse_playback.cpp). If the sound has a source unit, also clears it from the unit's animation state.
 // @retail 0x18c910
-void __stdcall sound_impulse_slot_release_on_completion(long object_index, long source_index, long reason)
+void __stdcall sound_impulse_slot_release_on_completion(long object_index, long sound_index, long reason)
 {
 	if (object_index != NONE)
 	{
-		sound_source_on_object_stop(object_index, source_index, reason);
+		sound_source_on_object_stop(object_index, sound_index, reason);
 	}
 
 	for (long i = 0; i < k_impulse_sound_slot_count; i++)
 	{
 		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[i];
-		if (slot->source_index == source_index)
+		if (slot->source_index == sound_index)
 		{
 			slot->tag_index = NONE;
 			slot->source_index = NONE;
@@ -65,10 +66,10 @@ bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_sou
 // Adjusts a sound's output and gains as its marker requests. The marker's own stereo gains override
 // the definition's placement and turn off positional output. Any marker flag tells the caller to keep the result.
 // @retail 0x18c810
-bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *source,
+bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *marker,
 	s_sound_spatialization_view *spatialization)
 {
-	if (source->flags & _sound_marker_definition_placement_flag)
+	if (marker->flags & _sound_marker_definition_placement_flag)
 	{
 		s_sound_definition *sound = sound_definition_get(tag_index);
 		s_sound_playback_bounds *playback_bounds =
@@ -92,19 +93,21 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 			}
 		}
 	}
-	if (source->flags & _sound_marker_own_gains_flag)
+	if (marker->flags & _sound_marker_own_gains_flag)
 	{
 		spatialization->flags = _sound_output_plain_flag;
 		spatialization->nonspatial_gain = 0.0f;
 		spatialization->voice_gain = k_sound_silence_db;
-		spatialization->left_gain = source->left_gain;
-		spatialization->right_gain = source->right_gain;
+		spatialization->left_gain = marker->left_gain;
+		spatialization->right_gain = marker->right_gain;
 	}
-	return source->flags != 0;
+	return marker->flags != 0;
 }
 
-/* Object and weapon sources compare markers for voice sharing. Impulse and directional sources can
-   use the definition's placement and marker gains. Only impulse sources release a slot on completion. */
+/* The tables list the members of s_sound_source_callbacks in order: update, on_voice_start, on_voice_update,
+   spatialize, stop, detach, compare and same_source.
+   Object and weapon sources compare markers for voice sharing. Impulse and directional sources can use the
+   definition's placement and marker gains. Only impulse sources release a slot on completion. */
 extern s_sound_source_callbacks const g_sound_source_object_callback_table =
 {
 	sound_source_update_object,

@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* Selects the voice mode when the game changes memory stages. Full voice chat reserves a pool in physical
-   memory and starts the voice engine if needed. */
+/* Selects the voice mode when the game changes memory stages. A stage is a share of physical memory for one
+   kind of game, freed as a whole when the stage ends. Full voice chat reserves a pool in physical memory and
+   starts the voice engine if needed. */
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
@@ -79,8 +80,9 @@ void __stdcall voice_memory_initialize(long stage)
 	}
 }
 
-// Inline the work of loop_allocator_destroy here. The physical pages stay
-// allocated until the stage ends.
+// Clears the pool's header and gives its storage back to its memory source. The physical source does
+// nothing on release, so the pages stay allocated until the stage ends.
+// This is loop_allocator_destroy written out, to match the original's code.
 PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
 {
 	c_memory_source *memory_source = pool->source;
@@ -88,7 +90,8 @@ PRIVATE __forceinline void voice_pool_release(s_loop_allocator *pool)
 	memory_source->release(pool);
 }
 
-// Only stages with a voice pool shut down the engine here.
+// Shuts down the voice engine and releases the voice pool when the memory stage ends.
+// Stages without a pool leave the engine alone.
 // @retail 0x533e0
 void voice_memory_dispose(void)
 {

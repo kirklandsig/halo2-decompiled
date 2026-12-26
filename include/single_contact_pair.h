@@ -7,11 +7,11 @@
 
 struct s_havok_agent_contact_point;
 
-/* The contact manager assigns ids. An id of 0xffff means it refused the contact. */
+/* The contact manager assigns ids. An id of 0xffff (k_havok_contact_id_none) means it refused the contact. */
 class c_havok_single_contact_owner
 {
 public:
-	virtual void slot_0() {}
+	virtual void unused_destructor_slot() {}
 	virtual unsigned short add_contact(void const *first_body, void const *second_body,
 		void const *input, s_havok_agent_contact_point *contact)
 	{
@@ -20,16 +20,16 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-/* Cleanup sees the same fields in every single-contact agent. */
+/* What every single-contact agent has in the same place, for the cleanup that they share. */
 class c_havok_single_contact_view
 {
 public:
-	virtual void slot0(int flags) = 0;
+	virtual void destroy(int flags) = 0; /* The deleting destructor. Bit 0 of flags also frees the memory. */
 	long size_and_reference_count;
 	c_havok_single_contact_owner *owner;
 	unsigned short id; /* 0xffff when no contact is held */
 
-	/* Release any held id, then delete the agent through slot0. */
+	/* Release any held id, then delete the agent through destroy. */
 	void havok_single_contact_agent_cleanup();
 };
 

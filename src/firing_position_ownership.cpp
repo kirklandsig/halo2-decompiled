@@ -140,7 +140,7 @@ s_firing_position_definition_view *firing_position_resolve_reference(s_reference
 		else
 		{
 			long index = reference.entry_index;
-			s_candidate_block *zone = &g_scenario->candidate_zones[zone_index];
+			s_scenario_firing_zone *zone = &g_scenario->candidate_zones[zone_index];
 			if (index >= 0 && index < zone->count)
 				result = &zone->positions[index];
 		}
@@ -176,8 +176,8 @@ bool firing_position_is_in_area(short zone_index, short area_index, s_reference 
 	if (!(reference.block_or_type & k_dynamic_firing_position_flag) && zone_index != NONE &&
 		area_index != NONE && zone_index == reference.block_or_type)
 	{
-		s_candidate_block *zone = &g_scenario->candidate_zones[(word)zone_index];
-		s_candidate_range *area = &zone->ranges[area_index];
+		s_scenario_firing_zone *zone = &g_scenario->candidate_zones[(word)zone_index];
+		s_firing_area *area = &zone->areas[area_index];
 		result = reference.entry_index >= area->first && reference.entry_index < area->first + area->count;
 	}
 	return result;
@@ -220,7 +220,7 @@ bool squad_has_firing_position(long actor_index, s_reference reference, bool exc
 			area_types = k_squad_area_preferred_flag | k_squad_area_default_flag;
 		if (actor->uses_search_areas)
 			area_types |= k_squad_area_search_flag;
-		s_squad_iterator iterator;
+		s_squad_area_search iterator;
 		squad_begin_area_search(&iterator, (short)actor->squad_index, area_types, actor->vehicle_index != NONE);
 		while (squad_find_next_area(&iterator) != NONE)
 		{

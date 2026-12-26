@@ -8,20 +8,22 @@
 #include "globals.h"
 #include <xmmintrin.h>
 
-/* One link in the pool shared by all script lists. Both pools reserve the first bytes for the slot salt. */
+/* One link in the pool shared by all script lists. */
 struct s_script_object_reference
 {
-	byte unknown00[4];
+	short salt; /* Zero for a free slot, as in every record pool. */
+	byte unknown02[2];
 	long object_index;
 	long next_reference_index; /* NONE ends the chain. */
 };
 CHECK_SIZE(s_script_object_reference, 0xc);
 
-/* Garbage collection frees lists held by no script variable. Deleting an object also frees
-   a global variable's list if removing the object brings its count to zero. */
+/* The header of one list. Garbage collection frees lists held by no script variable. Deleting an object also
+   frees a global variable's list if removing the object brings its count to zero. */
 struct s_script_object_list
 {
-	byte unknown00[4];
+	short salt;
+	byte unknown02[2];
 	short reference_count; /* Variables holding this list. Zero allows garbage collection. */
 	short count; /* A prepend adds one even if the pool has no free link. */
 	long first_reference_index; /* NONE for an empty chain. */
@@ -42,8 +44,8 @@ long script_list_head_object(long list_index, long *reference_index);
 /* Returns the object at the current link and advances to the next link, or returns NONE at the end. */
 long object_list_advance_reference(long *reference_index);
 
-/* Some script functions inline script_list_head_object but call object_list_advance_reference
-   to read the first link. */
+/* Does what script_list_head_object does, for the script functions where the original inlines it. They still
+   call object_list_advance_reference to read the first link. */
 inline long object_list_get_first_inlined(long list_index, long *reference_index)
 {
 	long object_index = NONE;
@@ -57,7 +59,8 @@ inline long object_list_get_first_inlined(long list_index, long *reference_index
 	return object_index;
 }
 
-/* Script loops inline object_list_advance_reference and prefetch the next link while reading this one. */
+/* Does what object_list_advance_reference does, for the script loops where the original inlines it. It also
+   prefetches the next link while reading this one. */
 inline long script_list_advance_reference(long *reference_index)
 {
 	long object_index;

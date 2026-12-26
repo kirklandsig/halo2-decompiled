@@ -33,7 +33,7 @@ static long updates(dword identifier, long state_size)
 	entry->state_size = state_size;
 	entry->state = memory_before_a_wall(state_size);
 	applied = 0;
-	database->c_simulation_entity_database::apply_update(HANDLE, 1, 1, (s_update_source const *)&update);
+	database->c_simulation_entity_database::apply_update(HANDLE, 1, 1, &update);
 	return applied;
 }
 

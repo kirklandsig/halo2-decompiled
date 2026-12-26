@@ -6,21 +6,25 @@
 
 #include "base_definitions.h"
 
+/* Depths in the view count as at least this many world units when sizes on the screen are worked out. */
+#define k_visibility_minimum_depth 0.1f
+
 struct s_visibility_query;
 typedef s_visibility_query s_visible_cluster_bits_view;
 struct s_planar_camera;
 union point3f;
 
-/* Tests the bit for a level cluster index. Skipping geometry leaves all these bits clear,
-   even for clusters the search reached. */
+/* Returns whether the query found a cluster, given by its index in the level. Skipping geometry leaves all these bits
+   clear, even for clusters the search reached. */
 bool __fastcall visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query);
 
-/* first and second are positions in the s_visible_cluster_collection passed as context.
-   Returns true if the first cluster has the higher level index. */
+/* Returns true if the first cluster has the higher level index, for sorting.
+   first and second are positions in the s_visible_cluster_collection passed as context. */
 bool __stdcall visibility_cluster_sort_compare(long first, long second, void const *context);
 
-/* A nonpositive request returns NULL. If the vector would fill or overrun the pool, returns
-   the start of the pool without advancing pool_used. The bits can overlap earlier allocations. */
+/* Allocates a bit vector from the query's pool. A nonpositive request returns NULL. If the vector would fill or
+   overrun the pool, returns the start of the pool without advancing pool_used. The bits can overlap earlier
+   allocations. With GAME_BUILD a vector larger than the whole pool gets NULL instead. */
 dword *__fastcall visibility_allocate_bit_vector(long bit_count, s_visibility_query *query);
 
 /* Allocates the shared buffer and the two queries, one for the camera and one for lights and shadows. */
@@ -46,14 +50,14 @@ void __fastcall visibility_submit_clusters(s_visibility_query const *query);
    Radii below 0.13 world units count as 1.75 times as large. Marks fully faded entries instead of drawing them. */
 void __stdcall visibility_submit_instances(s_visibility_query *query);
 
-/* Returns the camera query or the query shared by lights and shadows. The next use overwrites it.
-   mode is an e_visibility_query_mode. A camera with k_visibility_query_keeps_all_flag uses the level's
-   visibility bits and finds no clusters for cluster NONE. Other searches look up NONE from center.
-   With cameras, a radius of at least 3 world units or k_visibility_query_always_uses_portals_flag
-   selects a portal search. Otherwise a sphere search tests distance against radius.
-   A filter supplies the camera's results for lighting and shadows. Portal searches also record
-   overlapping view volumes. use_plane copies the first camera's near plane and adds plane_offset
-   in world units to its distance. */
+/* Finds what a camera sees, a light reaches or an object's shadow may fall on. Returns the camera query or the query
+   shared by lights and shadows. The next use overwrites it.
+   mode is an e_visibility_query_mode. A camera with k_visibility_query_keeps_all_flag uses the level's visibility
+   bits and finds no clusters for cluster NONE. Other searches look up NONE from center.
+   With cameras, a radius of at least 3 world units or k_visibility_query_always_uses_portals_flag selects a portal
+   search. Otherwise a sphere search tests distance against radius.
+   A filter supplies the camera's results for lighting and shadows. Portal searches also record overlapping view
+   volumes. use_plane copies the first camera's near plane and adds plane_offset in world units to its distance. */
 s_visibility_query *__fastcall visibility_query_run(
 	long mode, long flags, s_planar_camera const *cameras, long camera_count, point3f const *center, real radius,
 	s_visibility_query *filter, bool use_plane, real plane_offset, long cluster);

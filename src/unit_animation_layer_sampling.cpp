@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Adds two animation layers to a copy of the unit's pose for drawing (unit_animation_access.h).
-   A playing sound drives one layer and sets the blend between each pair of frames in the other.
-   The game keeps the original pose. */
+/* Adds two animation layers to a copy of the unit's pose for drawing. The game keeps the original pose.
+   Both layers belong to s_unit_animation_control in unit_animation_access.h. A playing sound drives the sound
+   layer (periodic_layer), which moves the lips. The other one, channel_blend, fades between 13 named poses of
+   two frames each, and the weight of the sound layer selects the point between those two frames. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -19,8 +20,10 @@
 
 enum
 {
-	k_periodic_peak_countdown = 3
+	k_periodic_peak_countdown = 3,
+	k_periodic_idle_frame = 17 /* shown for a moment now and then while the unit is silent */
 };
+#define k_periodic_idle_frame_position 17.0f
 
 #define k_periodic_rise_step 0.25f
 #define k_periodic_fall_step (1.0f / 3.0f)
@@ -48,7 +51,7 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 {
 	s_animated_unit *object = ANIMATED_UNIT_GET(object_index);
 	s_sound_animation_view *control = (s_sound_animation_view *)UNIT_ANIMATION_CONTROL(object);
-	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+	s_unit_definition *definition = (s_unit_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	real blend = k_lipsync_default_attack;
 
 	if (definition->unit.lipsync.attack_weight > 0.0f)
@@ -78,6 +81,7 @@ struct s_sound_animation_sample_tables
 };
 CHECK_SIZE(s_sound_animation_sample_tables, 0x18);
 
+// Marks the nodes that a clip moves. This view of s_animation_data adds only the call.
 struct s_animation_node_mark_view : s_animation_data
 {
 	__forceinline void unit_animation_merge_node_flags(byte *affected_nodes)
@@ -86,8 +90,8 @@ struct s_animation_node_mark_view : s_animation_data
 	}
 };
 
-// Adds each weighted channel to the pose and marks the clip's nodes even where the mask excludes them.
-// The sound layer's weight selects a point between the channel's two frames.
+// Adds the channel blend to the pose: each named pose that has a weight, at a point between its two frames that
+// the sound layer's weight selects. Marks the clip's nodes in affected_nodes even where the mask excludes them.
 // @retail 0x10ec00
 void unit_animation_channel_blend_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
@@ -125,9 +129,9 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 	}
 }
 
-// Adds frame zero of triggered_animation and up to twelve weighted frames of periodic_animation.
-// A positive layer weight at or below 0.0001 only requests the animations. At zero weight, frame 17
-// fades in for countdown values 6 through 3 and out for 2 and 1.
+// Adds the sound layer to the pose: frame zero of triggered_animation and up to twelve weighted frames of
+// periodic_animation, all scaled by the layer weight. A positive layer weight at or below 0.0001 only requests
+// the animations. At zero weight, frame 17 fades in for countdown values 6 through 3 and out for 2 and 1.
 // @retail 0x10e530
 void unit_animation_periodic_layer_sample(long object_index, s_animation_state *state, long render_model, dword const *node_mask,
 	long node_count, real_quaternion_transform *transforms, byte *affected_nodes)
@@ -149,7 +153,8 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 			clip.unit_animation_merge_node_flags(affected_nodes);
 		}
 
-		// Each retained sound curve selects a frame. Negative weights leave the pose unchanged.
+		// Each retained sound curve selects a frame. The test below accepts weights of either sign, but
+		// animation_sample_clip_nodes ignores a negative one, so it leaves the pose unchanged.
 		animation_id = control->periodic_layer.periodic_animation;
 		if (animation_id.index != NONE && state->channel_play(&channel, animation_id, 0))
 		{
@@ -193,13 +198,13 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 		// Between sounds, frame 17 reaches full weight with three ticks left.
 		c_animation_channel channel;
 		if (state->channel_play(&channel, control->periodic_layer.periodic_animation, 0) &&
-			channel.animation_channel_get_clip()->frame_count > 17)
+			channel.animation_channel_get_clip()->frame_count > k_periodic_idle_frame)
 		{
 			real weight = control->countdown >= k_periodic_peak_countdown ?
 				(k_periodic_frame_countdown_limit - control->countdown) * k_periodic_rise_step :
 				control->countdown * k_periodic_fall_step;
 			c_animation_channel *playing = &channel;
-			playing->set_frame_position(17.0f);
+			playing->set_frame_position(k_periodic_idle_frame_position);
 			playing->sample((void const *)render_model, weight, node_mask, node_count, transforms, 0, object_index);
 			s_animation_node_mark_view clip;
 			c_animation_channel_data_get(playing, &clip);

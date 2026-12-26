@@ -106,7 +106,7 @@ short __stdcall actor_behavior_impulse_evaluate(long actor_index, s_slot *slot, 
 
 long g_actor_behavior_impulse_mask = k_any_alert_on_foot_mask;
 
-s_slot_handler_2 g_actor_behavior_impulse_reaction =
+s_slot_action_handler g_actor_behavior_impulse_reaction =
 {
 	{
 		_behavior_impulse_reaction, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

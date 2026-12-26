@@ -9,7 +9,7 @@
 void c_session_message_dispatcher::handle_session_disband(
 	const s_session_id *session_id, const s_network_address_and_port *sender)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, session_id);
 	if (session)
 		network_session_handle_session_disband(session, sender);
 }

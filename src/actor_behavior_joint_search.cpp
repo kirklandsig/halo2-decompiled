@@ -388,7 +388,7 @@ s_slot_child g_actor_behavior_joint_search_child_table[] =
 
 long g_actor_behavior_joint_search_mask = k_joint_search_states;
 
-s_slot_handler_1x g_actor_behavior_joint_search =
+s_slot_joint_group_handler g_actor_behavior_joint_search =
 {
 	{
 		{

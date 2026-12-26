@@ -1,4 +1,4 @@
-/* This machine keeps its local players, connection test and map progress here.
+/* This machine keeps its local players, its last connection probe and its map progress here.
    It tracks roster requests separately for the party, the party being joined and the match. */
 
 #ifndef SESSION_INTERFACE_GLOBALS_H
@@ -11,6 +11,9 @@
 #include "network_qos.h"
 #include "network_session_records.h"
 #include "saved_game_variant_types.h"
+
+/* Three session pointers in the order of e_network_session_slot, declared in network_lifecycle.h. */
+struct s_network_session_list;
 
 #pragma pack(push, 1)
 /* One local slot in the session interface. Each session has its own request times in milliseconds.
@@ -41,15 +44,7 @@ struct s_session_interface_globals
 	wchar_t session_name[k_member_description_length];
 	bool has_qos_result;
 	byte unknown63;
-	union
-	{
-		byte connection_probe[sizeof(s_qos_result)];
-		struct
-		{
-			byte probe_counts_times_and_upload[offsetof(s_qos_result, downstream_bits_per_second)];
-			long downstream_bandwidth; /* Bits per second reported to other machines. */
-		};
-	};
+	s_qos_result connection_probe;  /* The other machines learn its downstream rate. */
 	long address_translation_mode;  /* NAT type at the time of the probe. */
 	long estimated_bandwidth;       /* Upload estimate saved with the probe, in bits per second, or NONE. */
 	long player_limit;              /* The menu shows this as the maximum machine count. */
@@ -66,7 +61,7 @@ struct s_session_interface_globals
 	long membership_version[k_network_session_count];
 	byte cached_game_variants[k_network_session_count][k_game_variant_size];
 	byte unknown790[0x7d4 - 0x790];
-	void *session_manager;           /* The list of session pointers passed at startup. */
+	s_network_session_list *session_list; /* The party, the party being joined and the match. */
 };
 CHECK_SIZE(s_session_interface_globals, 0x7d8);
 CHECK_OFFSET(s_session_interface_globals, map_load_status, 0x90);

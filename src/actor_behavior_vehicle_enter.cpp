@@ -428,7 +428,7 @@ bool vehicle_gun_can_face_prop(long object_index, long prop_ref_index)
 	s_vehicle_tag_view *tag = (s_vehicle_tag_view *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 	bool result = false;
 
-	if (prop_ref_index != NONE && tag->type == k_vehicle_type_without_driver_controls && object->parent_index == NONE)
+	if (prop_ref_index != NONE && tag->type == _vehicle_no_drive && object->parent_index == NONE)
 	{
 		/* Both branches set the result to match the original's code. */
 		if (tag->unit_flags & k_ignore_gun_yaw_flag)
@@ -531,7 +531,7 @@ short __stdcall actor_behavior_vehicle_crouch_trigger(long actor_index, s_slot *
 {
 	s_actor_view *actor = actor_get(actor_index);
 	s_slot_object_view *vehicle = object_get(actor->vehicle_index);
-	s_tag_element *settings = actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
+	s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index, vehicle->tag_index);
 	bool wanted = actor->is_crouching;
 
 	if (settings && actor->prop_ref_index != NONE)
@@ -769,13 +769,13 @@ short __stdcall actor_behavior_vehicle_seek_trigger(long actor_index, s_slot *sl
 						!TEST_FIELD_BIT(tag->flags.is_excluded_from_search) &&
 						vehicle->squad_index != NONE && actor_vehicle_has_free_seat(actor_index, node->object_index))
 					{
-						if (tag->type != k_vehicle_type_without_driver_controls ||
+						if (tag->type != _vehicle_no_drive ||
 							vehicle_gun_can_face_prop(node->object_index, actor->prop_ref_index))
 						{
 							// Favor the actor's squad and penalize fixed guns. Alertness scales every score.
 							real ownership_weight = vehicle->squad_index == actor->squad_index ?
 								k_own_squad_vehicle_weight : k_other_squad_vehicle_weight;
-							real type_weight = tag->type == k_vehicle_type_without_driver_controls ? k_fixed_gun_weight : 1.0f;
+							real type_weight = tag->type == _vehicle_no_drive ? k_fixed_gun_weight : 1.0f;
 							real state_weight = 1.0f;
 							if (actor->alert_state >= k_vehicle_penalty_alertness)
 								state_weight = k_high_alert_vehicle_weight;
@@ -1021,12 +1021,12 @@ void __stdcall actor_behavior_vehicle_enter_release(long actor_index, s_slot *sl
 	}
 }
 
-s_slot_handler_0 g_actor_behavior_vehicle_patrol =
+s_slot_trigger_handler g_actor_behavior_vehicle_patrol =
 {
 	_behavior_vehicle_patrol, _slot_trigger, k_any_alert_driver_mask, k_initial_decision_stamp, 0, actor_behavior_vehicle_patrol_trigger
 };
 
-s_slot_handler_0 g_actor_behavior_vehicle_area =
+s_slot_trigger_handler g_actor_behavior_vehicle_area =
 {
 	_behavior_vehicle_area, _slot_trigger, k_any_alert_driver_mask, k_initial_decision_stamp, 0, actor_behavior_vehicle_area_trigger
 };
@@ -1034,7 +1034,7 @@ s_slot_handler_0 g_actor_behavior_vehicle_area =
 // Alert states 1 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_crouch_trigger_mask = k_alert_driver_mask;
 
-s_slot_handler_0 g_actor_behavior_vehicle_crouch =
+s_slot_trigger_handler g_actor_behavior_vehicle_crouch =
 {
 	_behavior_vehicle_crouch, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_crouch_trigger
 };
@@ -1043,13 +1043,13 @@ static c_slot_mask_initializer actor_vehicle_crouch_initialize_mask(g_actor_beha
 // Alert states 1 to 9, on foot. The next two handlers get this mask at startup, as in the original.
 long g_actor_behavior_vehicle_entry_trigger_mask = k_alert_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_player_vehicle =
+s_slot_trigger_handler g_actor_behavior_player_vehicle =
 {
 	_behavior_player_vehicle, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_player_vehicle_trigger
 };
 static c_slot_mask_initializer actor_player_vehicle_initialize_mask(g_actor_behavior_player_vehicle.mask, g_actor_behavior_vehicle_entry_trigger_mask);
 
-s_slot_handler_0 g_actor_behavior_vehicle_reentry =
+s_slot_trigger_handler g_actor_behavior_vehicle_reentry =
 {
 	_behavior_vehicle_reentry, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_reentry_trigger
 };
@@ -1058,7 +1058,7 @@ static c_slot_mask_initializer actor_vehicle_reentry_initialize_mask(g_actor_beh
 // Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_vehicle_seek_trigger_mask = k_alert_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_vehicle_seek =
+s_slot_trigger_handler g_actor_behavior_vehicle_seek =
 {
 	_behavior_vehicle_seek, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_vehicle_seek_trigger
 };
@@ -1068,7 +1068,7 @@ static c_slot_mask_initializer actor_vehicle_seek_initialize_mask(g_actor_behavi
 long g_actor_behavior_vehicle_enter_mask = k_alert_on_foot_or_seated_mask;
 
 // One to ten actors take part. An invitation stays open for 1.5 seconds.
-s_slot_handler_2x_6c g_actor_behavior_vehicle_enter =
+s_slot_joint_action_handler_unpadded g_actor_behavior_vehicle_enter =
 {
 	{
 		{

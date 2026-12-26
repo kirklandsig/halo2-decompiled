@@ -6,15 +6,16 @@
 
 #include "vector_magnitudes.h"
 
-/* The output may be the input vector itself. */
+/* Multiplies both components by scale and writes them to out, which may be the input vector itself. */
 static inline void planar_scale(vector2f const *vector, real scale, vector2f *out)
 {
 	out->i = scale * vector->i;
 	out->j = scale * vector->j;
 }
 
-/* Returns the original length and scales the vector to unit length. A vector shorter than 0.0001
-   stays unchanged and returns 0. */
+/* Scales the vector to unit length and returns its original length. A vector shorter than 0.0001
+   stays unchanged and returns 0. normalize2d_fast in vector_magnitudes.h does the same with the
+   scaling written out. */
 static inline real planar_normalize(vector2f *vector)
 {
 	real magnitude = magnitude2d(vector);

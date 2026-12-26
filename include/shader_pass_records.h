@@ -1,6 +1,10 @@
-/* A material chooses a level of detail, then a pass for the current stage of drawing.
-   The pass variant tells the renderer which vertex program, textures and pixel colors to use.
-   A switch can select a different block of pixel operations without changing the pass. */
+/* What a material's shader does in each pass of drawing. Begin with s_shader_pass_tables.
+   A material chooses a level of detail there, then a pass for the current stage of drawing. The variant of the pass
+   selects two things: a set of fixed values among the variants of s_shader_pass_tables, and a program among the
+   variants of s_shader_pass_definition, in the tag that the pass names. The program tells the renderer which vertex
+   program, textures and pixel operations to use.
+   The graphics device runs the pixel operations in up to eight combiner stages and a final one. A switch can select
+   a different block of stages without changing the pass. */
 
 #ifndef SHADER_PASS_RECORDS_H
 #define SHADER_PASS_RECORDS_H
@@ -38,9 +42,11 @@ enum { k_combiner_block_has_final_stage = 1 };
    Bits 5 to 9 select components. Animated values use bits 10 to 12 for a material texture, counting from 0.
    Shader inputs use bits 13 to 15 for a texture stage, counting from 1. Zero gives a size of 1 by 1. */
 #define k_shader_vertex_value_index_mask 15
+#define k_shader_vertex_value_constant_bit 4
 #define k_shader_vertex_value_component_shift 5
 #define k_shader_vertex_value_component_mask 31
 #define SHADER_VERTEX_VALUE_INDEX(destination) ((destination) & k_shader_vertex_value_index_mask)
+#define SHADER_VERTEX_VALUE_IS_CONSTANT(destination) (((destination) >> k_shader_vertex_value_constant_bit) & 1)
 #define SHADER_VERTEX_VALUE_COMPONENT(destination) \
 	(((destination) >> k_shader_vertex_value_component_shift) & k_shader_vertex_value_component_mask)
 enum { k_shader_vertex_value_texture_shift = 13 };

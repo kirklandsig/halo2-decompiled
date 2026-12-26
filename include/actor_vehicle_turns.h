@@ -40,7 +40,7 @@ CHECK_OFFSET(s_actor_vehicle_turn, candidate_index, 0x18);
 CHECK_OFFSET(s_actor_vehicle_turn, has_previous_turn, 0x24);
 CHECK_SIZE(s_actor_vehicle_turn, 0x28);
 
-struct s_tag_element;
+struct s_character_vehicle_entry;
 union point3f;
 union vector3f;
 struct s_obstacle_list;
@@ -50,7 +50,7 @@ struct s_obstacle_list;
    false. The optional obstacle list can also lower the score and block the turn, ignoring bipeds
    controlled by hostile actors. Without a starting sector the turn counts as clear. */
 bool __fastcall actor_vehicle_is_turn_clear(
-	long actor_index, s_actor_vehicle_turn *turn, s_tag_element const *settings,
+	long actor_index, s_actor_vehicle_turn *turn, s_character_vehicle_entry const *settings,
 	point3f const *position, vector3f const *facing, vector3f const *left, real turn_radius,
 	s_obstacle_list const *obstacle_list);
 

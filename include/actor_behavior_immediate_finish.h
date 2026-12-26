@@ -3,8 +3,8 @@
 #ifndef ACTOR_BEHAVIOR_IMMEDIATE_FINISH_H
 #define ACTOR_BEHAVIOR_IMMEDIATE_FINISH_H
 
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_immediate_finish;
+extern s_slot_action_handler g_actor_behavior_immediate_finish;
 
 #endif

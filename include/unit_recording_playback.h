@@ -13,7 +13,8 @@ enum
 	k_recorded_direction_bytes = 0xc
 };
 
-/* The playback pool holds one recording. The decoder's end marker decides when it finishes. */
+/* One recording in progress. The playback pool has room for only one. The decoder's end marker decides when it
+   finishes. */
 struct s_recorded_animation
 {
 	short salt;
@@ -37,7 +38,8 @@ CHECK_OFFSET(s_recorded_animation, directions, 0x90);
 struct s_recorded_animation_directions;
 struct s_playback_unit_control_view;
 
-/* Versions 1 to 3 use the legacy reader. Version 4 tracks changes to the angles. */
+/* How to read one version of the recordings. Versions 1 to 3 share the legacy reader. Version 4 tracks changes
+   to the angles. */
 struct s_recorded_animation_version
 {
 	/* Read the starting controls using control layout version 1 to 4. Zero means version 1. */
@@ -61,7 +63,8 @@ __declspec(noinline) long recorded_animation_get_frames(long object_index);
 
 /* Start playback or reuse this unit's finished slot. Returns false for a missing unit or recording,
    an active recording or a full pool. At cleanup, flag 8 deletes a unit without a player
-   and 0x10 fixes a vehicle in place. Reusing a slot adds flags to the old ones, even when flags is zero. */
+   and 0x10 fixes a vehicle in place. Reusing a slot clears its finished bit and saves the unit's active state
+   again. Its other flags stay, even when flags is zero, and the new ones are added to them. */
 bool recorded_animation_start(long unit_index, short recording_index, long flags);
 
 #endif

@@ -43,6 +43,7 @@ enum e_fog_direction_side
 struct s_fog_direction_sample;
 struct s_fog_base_layer;
 
+/* The fog samples for one side of a sky light. */
 struct s_fog_sample_set
 {
 	long count;
@@ -82,12 +83,14 @@ struct s_sky_tag
 	color3f ambient_color; /* Used if there are no lights or the ray along their combined direction misses the sky. */
 	byte unknown40[4];
 	real fog_blend_distance;  /* World units, capped at ten. Nonpositive values use the default. */
-	long first_count;
-	s_fog_base_layer *first;
-	long second_count;
-	s_fog_base_layer *second;
-	long third_count;
-	s_fog_base_layer *third;
+	/* The base fogs. Only the first entry of each array is used. The two distance layers thicken between the
+	   distances in their entries, while the color layer has fixed distances. */
+	long first_distance_layer_count;
+	s_fog_base_layer *first_distance_layer;
+	long second_distance_layer_count;
+	s_fog_base_layer *second_distance_layer;
+	long color_layer_count;
+	s_fog_base_layer *color_layer;
 	long fog_sheet_count;
 	struct s_fog_sheet_settings *fog_sheets;
 	real gamma_weight; /* A nonpositive weight leaves this sky out of the gamma and bloom blend. */
@@ -100,7 +103,7 @@ struct s_sky_tag
 	byte unknown84[0xa0 - 0x84];
 	vector3f clear_color; /* Used with k_sky_has_clear_color_flag. */
 };
-CHECK_OFFSET(s_sky_tag, first_count, 0x48);
+CHECK_OFFSET(s_sky_tag, first_distance_layer_count, 0x48);
 CHECK_OFFSET(s_sky_tag, lights, 0x7c);
 CHECK_OFFSET(s_sky_tag, flags, 0x10);
 CHECK_OFFSET(s_sky_tag, scale, 0x14);
@@ -113,7 +116,7 @@ CHECK_OFFSET(s_sky_tag, light_count, 0x78);
 CHECK_OFFSET(s_sky_tag, heading, 0x80);
 CHECK_OFFSET(s_sky_tag, clear_color, 0xa0);
 
-/* Return NULL for an out-of-range sky index or a sky with no tag. */
+/* Returns the tag of a sky in the scenario's list, or NULL for an index out of range or a sky with no tag. */
 __forceinline s_sky_tag *scenario_get_sky(short index)
 {
 	s_loaded_scenario *scenario = g_scenario;
@@ -126,7 +129,7 @@ __forceinline s_sky_tag *scenario_get_sky(short index)
 	}
 	byte *result = NULL;
 	if (tag_index != NONE)
-		result = g_tag_instances[tag_index & k_record_pool_index_mask].bytes;
+		result = g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	return (s_sky_tag *)result;
 }
 

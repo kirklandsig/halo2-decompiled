@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// A stopwatch on the processor time stamp counter.
+// A stopwatch on the processor's time stamp counter, which counts clock ticks. The file's name also speaks of
+// fixups, but there are none here.
 #include "base_definitions.h"
 #include <xtl.h>
 #include "timing_counters_and_fixups.h"
@@ -8,7 +9,8 @@
 
 __int64 timing_counter_peek(timing_counter *counter);
 
-// rdtsc leaves the ticks where this function returns its 64-bit result.
+// Reads the time stamp counter. rdtsc leaves the ticks where a function returns its 64-bit result. The write to
+// unused is in the original's code too.
 static inline __int64 read_tsc(void)
 {
 	volatile __int64 unused = 0;

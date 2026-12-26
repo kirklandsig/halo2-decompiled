@@ -4,10 +4,13 @@
 
 #include "base_definitions.h"
 #include "visibility_slot.h"
+#include "object_datum.h"
 #include <string.h>
 #include "visibility_slots.h"
 
-// In s_visibility_slot, kind starts at bit 3 of the first word and linked_slot_index at bit 7 of the second.
+// This file reaches two bit fields of s_visibility_slot through the slot's words to match the original's code.
+// kind starts at bit 3 of the first word. Its middle bit is set for the flares of lights and the sky.
+// linked_slot_index starts at bit 7 of the second word.
 enum
 {
 	_visibility_slot_kind_word = 0,
@@ -16,7 +19,7 @@ enum
 	k_visibility_slot_kind_middle_bit_mask = 0x10
 };
 
-// Drop pending results from all frames before returning the slot to the free set.
+// Frees a slot. First drops its pending results from all frames, then clears it, with no second test linked.
 // @retail 0x20e50
 void visibility_slot_release(long index)
 {
@@ -42,12 +45,13 @@ void visibility_slots_release_light_and_sky_flares(long object_index)
 {
 	if (object_index != NONE)
 	{
-		long owner_index = object_index & 0xffff;
+		long owner_index = object_index & k_object_pool_index_mask;
 		for (long slot_index = 0; slot_index < g_visibility_test_storage.visibility.count; ++slot_index)
 		{
 			s_visibility_slot *slot = &g_visibility_test_storage.visibility.slots[slot_index];
 			if (((dword *)slot)[_visibility_slot_kind_word] & k_visibility_slot_kind_middle_bit_mask)
 			{
+				// The masked index is never NONE. The test stands as in the original.
 				if (owner_index == NONE || owner_index == slot->owner_index)
 					visibility_slot_release(slot_index);
 			}

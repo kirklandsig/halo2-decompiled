@@ -33,8 +33,9 @@ enum
 
 struct s_sound_companion_event_group;
 
-// The controller keeps companion sounds in step. A standalone effect carries a scale in place of a sound index.
-// An unmanaged effect no longer asks the original source for updates. A stopped effect has sent its end requests.
+// An effect that plays extra sounds and loops, its companions. The controller keeps them in step. A standalone
+// effect carries a scale in place of a sound index. An unmanaged effect no longer asks the original source for
+// updates. A stopped effect has sent its end requests.
 struct s_sound_effect
 {
 	short salt;
@@ -84,9 +85,10 @@ long __fastcall sound_effect_start_standalone(long platform_playback, real scale
 /* Tells the entries of an effect to end. The next sound_effects_update deletes the effect. */
 void __fastcall sound_effect_stop(long effect_index);
 
-/* Delete effects marked for removal. Continue active standalone effects and effects attached to sounds,
-   skipping a frame if the original source refuses the update. Unmanaged effects continue without
-   asking the source. Effects attached to looping sounds get no updates here. */
+/* Deletes effects marked for removal and continues the others. An effect attached to a sound asks the original
+   source first. If the source refuses, the effect becomes unmanaged and no longer asks it. It still continues
+   in that frame, unless the sound loops or its class stops sounds without a source. Then it skips the frame.
+   Effects attached to looping sounds get no updates here. */
 void __fastcall sound_effects_update(void);
 
 /* Reserve the effect pool in static memory. Return false if allocation fails. */

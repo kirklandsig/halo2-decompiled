@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// A scenario can vary a named value over time, feed it into another ramp or use it to scale the output.
+// The scenario's interpolators, called ramps here. Each moves a named value from a start to a target over time.
+// A ramp can feed its value into another ramp or scale another's output.
 // Scripts start ramps with interpolator_start. The game advances them in interpolators_update
 // on frames with positive elapsed game time.
 // Successful lookups, even reads, select the next ramp to toggle.
@@ -16,8 +17,9 @@
 #define k_interpolator_toggle_threshold 0.5f
 #define k_interpolator_toggle_seconds 2.0f
 
-/* Add accumulated input before evaluating the tag function. Apply any scale to the fraction before
-   mapping it to scalar bounds. A scale interpolator with its own scale yields zero. */
+/* Returns the output of a ramp's tag function for a raw value. The ramp's accumulated input is added to the
+   value first. Any scale multiplies the function's fraction before it is mapped to scalar bounds.
+   A scale interpolator with a scale of its own yields zero. */
 // @retail 0x134fe0
 real __stdcall interpolator_evaluate(long index, real input)
 {
@@ -61,6 +63,7 @@ real __stdcall interpolator_evaluate(long index, real input)
 	return result;
 }
 
+// Returns the output of a ramp's tag function for the ramp's current value.
 // @retail 0x134fc0
 inline real interpolator_evaluate_current(long index)
 {
@@ -71,7 +74,8 @@ inline real interpolator_evaluate_current(long index)
 	return result;
 }
 
-/* The evaluate flag selects the tag function's output in place of the raw interpolated value. */
+/* Returns a named ramp's current value, or zero if no ramp has the name. The evaluate flag selects the
+   tag function's output in place of the raw interpolated value. */
 // @retail 0x1352e0
 real interpolator_current_value(long name, bool evaluate)
 {
@@ -89,6 +93,7 @@ real interpolator_current_value(long name, bool evaluate)
 	return result;
 }
 
+// Returns the raw value at a fraction of the transition, eased by a cosine curve for a smooth ramp.
 __forceinline real interpolator_sample(s_interpolator_state *state, real fraction)
 {
 	if (state->smooth)
@@ -100,7 +105,7 @@ __forceinline real interpolator_sample(s_interpolator_state *state, real fractio
 
 // Samples the ramp at a given fraction of the transition from its start value to its target.
 // All three samplers leave the ramp's clock alone and use the current input and scale for tag evaluation.
-// Keep the copies back into the argument slots.
+// The copies back into the arguments match the original's code.
 // @retail 0x135530
 real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 {
@@ -117,7 +122,7 @@ real interpolator_value_at_fraction(long name, real fraction, bool evaluate)
 	return result;
 }
 
-/* The sample time is absolute game time in seconds. */
+/* Samples the ramp at an absolute game time in seconds. A ramp with no duration gives zero. */
 // @retail 0x1355b0
 real interpolator_value_at_time(long name, real time, bool evaluate)
 {
@@ -136,7 +141,8 @@ real interpolator_value_at_time(long name, real time, bool evaluate)
 	return result;
 }
 
-/* Sample this many seconds after the ramp's current_time, which stays fixed while stopped. */
+/* Samples the ramp this many seconds after its current_time, which stays fixed while the ramp is stopped.
+   A ramp with no duration gives zero. */
 // @retail 0x135680
 real interpolator_value_after(long name, real seconds, bool evaluate)
 {
@@ -156,8 +162,9 @@ real interpolator_value_after(long name, real seconds, bool evaluate)
 	return result;
 }
 
-/* Update active values before accumulating input for the frame. An active ramp with zero or negative duration
-   gets a raw value of zero. Only interpolators with neither an input nor a scale can supply input. */
+/* Advances all ramps to the current game time. The values of active ramps are updated before any ramp
+   accumulates its input for the frame. An active ramp with zero or negative duration gets a raw value of
+   zero. Only interpolators with neither an input nor a scale can supply input. */
 // @retail 0x134e00
 void interpolators_update(real frame_seconds)
 {
@@ -220,8 +227,8 @@ void interpolators_update(real frame_seconds)
 	}
 }
 
-/* A successful lookup remembers the name for the next toggle. A failed lookup sets the optional index
-   to NONE. */
+/* Finds a ramp by name, returns its state and writes its scenario index if index_out is supplied.
+   A successful lookup remembers the name for the next toggle. A failed lookup returns NULL and writes NONE. */
 // @retail 0x134d20
 s_interpolator_state *interpolator_get(long name, long *index_out)
 {
@@ -252,7 +259,8 @@ s_interpolator_state *interpolator_get(long name, long *index_out)
 	return result;
 }
 
-/* Start from the current value and discard any accumulated input. */
+/* Starts a ramp from its current value to a target over some seconds. Any accumulated input is discarded.
+   Returns the ramp's scenario index, or NONE for an unknown name. */
 // @retail 0x135110
 long interpolator_start(long name, real target, real seconds)
 {
@@ -273,7 +281,8 @@ long interpolator_start(long name, real target, real seconds)
 	return index;
 }
 
-/* Shift both endpoints by the time spent stopped to preserve progress. */
+/* Lets a stopped ramp go on. Both endpoints move by the time spent stopped, which preserves its progress.
+   Returns the ramp's scenario index, or NONE for an unknown name. */
 // @retail 0x135210
 long interpolator_resume(long name)
 {
@@ -291,7 +300,7 @@ long interpolator_resume(long name)
 	return index;
 }
 
-// A match selects the ramp for the next toggle even though this always returns false.
+// Makes a named ramp the one that the next toggle changes. This always returns false, even for a match.
 // @retail 0x135290
 bool interpolator_select_for_toggle(long name)
 {
@@ -312,7 +321,8 @@ bool interpolator_select_for_toggle(long name)
 	return false;
 }
 
-// Like interpolator_get, this lookup selects the last successful match for the toggle command.
+// Finds a ramp's state by name, or NULL. Like interpolator_get, this lookup selects the last successful
+// match for the toggle command.
 __forceinline s_interpolator_state *interpolator_find(long name)
 {
 	s_interpolator_state *result = NULL;
@@ -336,7 +346,7 @@ __forceinline s_interpolator_state *interpolator_find(long name)
 	return result;
 }
 
-/* Use a cosine curve to ease into and out of the transition. */
+/* Starts a ramp like interpolator_start, but a cosine curve eases into and out of the transition. */
 // @retail 0x135180
 long interpolator_start_eased(long name, real target, real seconds)
 {
@@ -346,6 +356,7 @@ long interpolator_start_eased(long name, real target, real seconds)
 	return index;
 }
 
+// Returns the input that a named ramp has accumulated, or zero for an unknown name.
 // @retail 0x135330
 real interpolator_accumulated_input(long name)
 {
@@ -356,6 +367,7 @@ real interpolator_accumulated_input(long name)
 	return result;
 }
 
+// Returns the game time in seconds at which a named ramp started, or zero for an unknown name.
 // @retail 0x135450
 real interpolator_start_time(long name)
 {
@@ -366,6 +378,7 @@ real interpolator_start_time(long name)
 	return result;
 }
 
+// Returns the game time in seconds at which a named ramp reaches its target, or zero for an unknown name.
 // @retail 0x1354c0
 real interpolator_get_end_time(long name)
 {
@@ -376,6 +389,7 @@ real interpolator_get_end_time(long name)
 	return result;
 }
 
+// Stops every ramp at its last value.
 // @retail 0x135750
 void interpolators_stop_all(void)
 {
@@ -388,7 +402,7 @@ void interpolators_stop_all(void)
 	}
 }
 
-/* Resume each stopped ramp from its saved position. */
+/* Lets every stopped ramp go on from its saved position. */
 // @retail 0x135790
 void interpolators_resume_all(void)
 {
@@ -419,6 +433,7 @@ void interpolators_resume_all(void)
 	}
 }
 
+// The raw value of a ramp, or zero without one.
 static __forceinline real interpolator_state_value(s_interpolator_state const *state)
 {
 	real result = 0.0f;
@@ -427,6 +442,7 @@ static __forceinline real interpolator_state_value(s_interpolator_state const *s
 	return result;
 }
 
+// The end of the range from 0 to 1 that is farther from the value.
 static __forceinline real interpolator_toggle_target(real value)
 {
 	real result = 0.0f;
@@ -435,8 +451,8 @@ static __forceinline real interpolator_toggle_target(real value)
 	return result;
 }
 
-/* Move the last interpolator found to 1 if its value is below one half, or to 0 otherwise. The
-   transition takes two seconds. */
+/* Moves the ramp found last to 1 if its value is below one half, or to 0 otherwise. The transition takes
+   two seconds. */
 // @retail 0x135820
 void interpolators_toggle_last_used(void)
 {
@@ -455,8 +471,8 @@ void interpolators_toggle_last_used(void)
 	}
 }
 
-/* Linear progress starts at zero and can exceed one after the end time. Smooth ramps use a clamped
-   cosine curve. */
+/* Returns how far a named ramp has come in its transition. Linear progress starts at zero and can exceed
+   one after the end time. Smooth ramps use a clamped cosine curve. A ramp with no duration gives zero. */
 // @retail 0x1353a0
 real interpolator_progress(long name)
 {

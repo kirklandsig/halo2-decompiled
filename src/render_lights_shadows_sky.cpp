@@ -229,26 +229,26 @@ bool weather_particles_initialize(byte *state);
 inline void weather_definition_initialize(s_weather_groups *state)
 {
 	long i = 0;
-	if (state->large_count > 0)
+	if (state->fog_bank_count > 0)
 	{
 		long offset = 0;
 		do
 		{
-			weather_fog_layers_initialize(state->large_entries + offset);
+			weather_fog_layers_initialize(state->fog_banks + offset);
 			++i;
 			offset += sizeof(s_weather_layers);
-		} while (i < state->large_count);
+		} while (i < state->fog_bank_count);
 	}
 	i = 0;
-	if (state->count > 0)
+	if (state->particle_volume_count > 0)
 	{
 		long offset = 0;
 		do
 		{
-			weather_particles_initialize(state->entries + offset);
+			weather_particles_initialize(state->particle_volumes + offset);
 			++i;
 			offset += sizeof(s_weather_particle_volume);
-		} while (i < state->count);
+		} while (i < state->particle_volume_count);
 	}
 }
 
@@ -663,7 +663,7 @@ extern long g_render_main_target_index;
 void sky_model_render(void)
 {
 	transform4x3f matrices[255];
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_loaded_scenario *scenario = g_scenario;
@@ -697,7 +697,7 @@ void sky_model_build_nodes(void)
 		long count;
 		rigid_transform_scaled orientations[255];
 	} scratch;
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_loaded_scenario *scenario = g_scenario;
@@ -723,7 +723,7 @@ __declspec(noinline) real sky_get_scale(void);
 real sky_get_scale(void)
 {
 	real result = 1.0f;
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_loaded_scenario *scenario = g_scenario;
@@ -1336,7 +1336,7 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
 	bool restore = g_havok_scratch_pool != NULL;
 	if (restore)
 		havok_overflow_pools_dispose();
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		s_loaded_scenario *scenario = g_scenario;
 		long index = NONE;
@@ -1939,7 +1939,7 @@ enum { k_sky_flare_limit = 64 };
 // @retail 0x3eec0
 void sky_queue_light_flares()
 {
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE && SKY_NODE_MATRICES.valid)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE && SKY_NODE_MATRICES.valid)
 	{
 		s_loaded_scenario *scenario = g_scenario;
 		long index = NONE;
@@ -3125,7 +3125,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 	g_shader_input_state.colors.first = input->primary_color;
 	copy_vector(&g_shader_input_state.colors.second, &input->secondary_color);
 	g_shader_input_state.intensity = input->intensity;
-	g_shader_input_state.unknown_485960 = 0.0f;
+	g_shader_input_state.unused_light_value = 0.0f;
 	g_shader_input_state.light_kind = light_shape->kind_low;
 	if (light)
 	{
@@ -3294,25 +3294,25 @@ void weather_update_and_render()
 							real distance = distances[i];
 							bool updated = true;
 							long j;
-							for (j = 0; j < definition->groups.large_count; ++j)
+							for (j = 0; j < definition->groups.fog_bank_count; ++j)
 							{
-								byte *layer = definition->groups.large_entries + j * sizeof(s_weather_layers);
+								byte *layer = definition->groups.fog_banks + j * sizeof(s_weather_layers);
 								updated = updated && weather_fog_layers_update(layer, g_weather_elapsed_seconds, (byte const *)definition);
 							}
-							for (j = 0; j < definition->groups.count; ++j)
+							for (j = 0; j < definition->groups.particle_volume_count; ++j)
 							{
-								byte *particles = definition->groups.entries + j * sizeof(s_weather_particle_volume);
+								byte *particles = definition->groups.particle_volumes + j * sizeof(s_weather_particle_volume);
 								updated = updated && weather_particles_update(particles, (byte const *)definition, distance);
 							}
 							bool rendered = true;
-							for (j = 0; j < definition->groups.large_count; ++j)
+							for (j = 0; j < definition->groups.fog_bank_count; ++j)
 							{
-								byte *layer = definition->groups.large_entries + j * sizeof(s_weather_layers);
+								byte *layer = definition->groups.fog_banks + j * sizeof(s_weather_layers);
 								rendered = rendered && weather_layer_draw(layer);
 							}
-							for (j = 0; j < definition->groups.count; ++j)
+							for (j = 0; j < definition->groups.particle_volume_count; ++j)
 							{
-								byte *particles = definition->groups.entries + j * sizeof(s_weather_particle_volume);
+								byte *particles = definition->groups.particle_volumes + j * sizeof(s_weather_particle_volume);
 								rendered = rendered && weather_particles_render(particles);
 							}
 						}

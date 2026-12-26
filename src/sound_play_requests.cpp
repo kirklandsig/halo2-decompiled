@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Starts sounds at a fixed world position, on an object or without a position.
-   sound_play_request turns each request into the initial playback state. */
+/* Starts sounds at a fixed world position, on an object or without a position. Start at sound_play_request, which
+   turns a request into the initial playback state. The functions below it fill in requests for it.
+   The last one plays the sound of a projectile that flies past a player.
+   On an object a sound follows a marker: a node of the object with a position and direction relative to it. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -29,15 +31,16 @@
 
 enum
 {
-	k_ticks_past_sound_end = 10
+	k_ticks_past_sound_end = 10	/* added to the expected end of a sound */
 };
 
 #define k_seconds_per_millisecond 0.001f
 #define k_listener_center_tolerance 0.01f
 
+/* The entry of an object in g_object_headers. */
 static inline s_object_header_datum *source_object_header(long object_index)
 {
-	return (s_object_header_datum *)g_object_headers->data + (object_index & 0xffff);
+	return (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 }
 
 // Tells whether the object is a weapon whose sound shares voice limits with weapons held by the same unit.
@@ -48,7 +51,7 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 
 	// Only the low byte of the flags is read, to match the original's code.
 	if (tag_index != NONE &&
-		(*(byte *)&((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
+		(*(byte *)&((s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->flags &
 		_sound_definition_counts_voices_by_holder_flag) &&
 		object_index != NONE)
 	{
@@ -116,7 +119,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 
 	if (tag_index != NONE)
 	{
-		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		s_sound_source_callbacks const *source = request->source;
 		s_sound_play_state state;
 
@@ -216,8 +219,8 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 	return sound_play_request(&request, tag_index);
 }
 
-// Plays a sound at a fixed place in the world with the platform playback settings of a label. Ignores
-// variant.
+// Plays a sound at a fixed place in the world with the platform playback settings (filters, oscillators and effects)
+// that a label names. Ignores play->variant.
 // @retail 0x189650
 long sound_play_position_with_label(s_sound_position const *position, s_sound_label_play const *play)
 {
@@ -287,7 +290,7 @@ long sound_play_queued_event(real scale, long tag_index)
 	return sound_play_request(&request, requested_tag_index);
 }
 
-// Plays a sound without a place, with the platform playback settings of a label. Ignores variant.
+// Plays a sound without a place, with the platform playback settings of a label. Ignores play->variant.
 // @retail 0x189760
 long sound_play_nonspatial_with_label(s_sound_label_play const *play)
 {
@@ -350,29 +353,25 @@ struct s_sound_stereo_gains
 	long right;
 };
 
-struct s_sound_globals_side_view
+/* The start of the sound mix tag: the stereo gains for a sound at the listener's left, in the middle and at the
+   right. s_sound_mix_view in sound_playback.cpp has the levels that follow. */
+struct s_sound_mix_stereo_gains
 {
 	s_sound_stereo_gains on_left;
 	s_sound_stereo_gains centered;
 	s_sound_stereo_gains on_right;
 };
 
-struct s_tag_header_alt_sound_view
+/* The part of the sound globals block that names the sound mix tag. */
+struct s_sound_globals_mix_reference
 {
 	byte unknown00[0x14];
-	long sound_globals_tag_index;
-};
-
-struct s_tag_header_globals_sound_view
-{
-	byte unknown00[0xc0];
-	void *header;
-	s_tag_header_alt_sound_view *header_alt;
+	long sound_mix_index;
 };
 
 // Plays a sound at a world position or without a position for the local player's unit and its attachments.
 // An active first-person or follow camera allows the latter unless the definition keeps the sound positioned.
-// If the sound globals tag is present, the signed distance along the listener's left axis selects a pair of stereo
+// If the globals name a sound mix, the signed distance along the listener's left axis selects a pair of its stereo
 // gains.
 // @retail 0x189400
 long sound_play_relative_to_camera(s_sound_position const *position, long object_index, long tag_index, real scale)
@@ -383,7 +382,7 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	if (object_index != NONE)
 	{
 		char spatialization = _sound_spatialization_in_world;
-		if (!(((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
+		if (!(((s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes)->flags &
 			_sound_definition_stays_positioned_flag))
 		{
 			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_index);
@@ -404,13 +403,14 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	sound_marker_initialize(NONE, g_real_math_origin3d, (vector3f *)g_real_math_forward3d,
 		tag_index, object_index, &description);
 
-	s_tag_header_globals_sound_view *globals = (s_tag_header_globals_sound_view *)g_globals_tag;
-	s_tag_header_alt_sound_view *header = globals->header ? globals->header_alt : NULL;
-	long sound_globals_tag_index = header->sound_globals_tag_index;
-	if (sound_globals_tag_index != NONE)
+	s_tag_header_globals *globals = g_globals_tag;
+	s_sound_globals_mix_reference *sound_globals =
+		(s_sound_globals_mix_reference *)(globals->sound_globals_count ? globals->sound_globals_head : NULL);
+	long sound_mix_index = sound_globals->sound_mix_index;
+	if (sound_mix_index != NONE)
 	{
-		s_sound_globals_side_view *sides =
-			(s_sound_globals_side_view *)g_tag_instances[sound_globals_tag_index & 0xffff].bytes;
+		s_sound_mix_stereo_gains *sides =
+			(s_sound_mix_stereo_gains *)g_tag_instances[sound_mix_index & k_tag_index_mask].bytes;
 		s_local_camera *camera = local_camera_get(local_player_index);
 		plane3f plane;
 
@@ -456,7 +456,8 @@ long sound_play_on_node(long object_index, short node_index, point3f const *posi
 			&g_sound_source_weapon_callback_table : &g_sound_source_object_callback_table, scale, NONE, NULL);
 }
 
-// The same as sound_play_on_node, with the variant and the platform playback settings of play.
+// Plays a sound that follows a node of an object, as sound_play_on_node does, with the variant and the platform
+// playback settings of play. Returns NONE if the object cannot give the sound a location.
 // @retail 0x1890c0
 long sound_play_node_with_label(s_sound_label_play const *play, long object_index, short node_index, point3f const *position,
 	vector3f const *direction)
@@ -493,8 +494,8 @@ long sound_play_node_with_label(s_sound_label_play const *play, long object_inde
 	return result;
 }
 
-// Plays a sound on the object's node using a marker that a parent or holder can supply.
-// Falls back to the object's first node.
+// Plays a sound that follows a named marker. The object's parent or holder can supply the marker.
+// Without such a marker the sound follows the object's first node.
 // @retail 0x1891d0
 long sound_play_on_marker(long object_index, long marker_name, s_sound_label_play const *play)
 {
@@ -506,8 +507,7 @@ long sound_play_on_marker(long object_index, long marker_name, s_sound_label_pla
 }
 
 // Plays a sound using the marker's current position without following the marker.
-// sound_play_relative_to_camera uses that position in the world or, if the sound globals tag is present,
-// to choose stereo gains for the local player.
+// sound_play_relative_to_camera uses that position in the world or to choose stereo gains for the local player.
 // Only the tag and scale come from play.
 // @retail 0x189210
 long sound_play_at_marker_position(long object_index, s_sound_label_play const *play, long marker_name)
@@ -525,9 +525,10 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 
 // Written this way to match the original's code.
 #pragma inline_depth(0)
-/* Requests a flyby when the closest approach to an active camera falls within the audible radius
-   and on this tick's path, including its start but excluding its end. In first-person and following
-   views, skip the local player's own shots. */
+/* Plays the sound of a projectile that flies past a local player's camera. Requests it when the closest approach to
+   the active camera falls within the audible radius and on this tick's path, including its start but excluding its
+   end. In first-person and following views, skips the local player's own shots.
+   Returns true if the sound was requested. */
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
 	s_location const *location, point3f const *origin, vector3f const *displacement)

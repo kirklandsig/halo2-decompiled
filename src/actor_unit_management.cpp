@@ -59,7 +59,6 @@ enum
 	k_character_variant_capacity = 64
 };
 
-#define k_squad_identifier_mask 0xffff0000
 
 /* Read the melee bit as a byte. s_weapon_definition groups it with the other flags in a dword. */
 struct s_ai_weapon_definition
@@ -441,7 +440,7 @@ void actor_clear_bsp_locations(long actor_index)
 		actor->goal_sector_index = NONE;
 	actor->destination_node = NONE;
 	if (actor->is_swarm && actor->swarm_index != NONE)
-		swarm_creatures_clear_index20(actor->swarm_index);
+		swarm_creatures_clear_bsp_locations(actor->swarm_index);
 	for (short i = 0; i <= actor->current; ++i)
 	{
 		t_slot_proc callback = g_actor_behavior_handler_table[actor->slots[i].type]->on_bsp_locations_cleared;
@@ -707,9 +706,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// A bare slot gets its identifier from the squad.
+				// A bare slot gets its salt from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					resolved_squad = (squad->identifier << k_record_pool_salt_shift) |
+					resolved_squad = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)resolved_squad, false);
 			}
@@ -779,9 +778,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// A bare slot gets its identifier from the squad.
+				// A bare slot gets its salt from the squad.
 				if (!(squad_index & k_squad_identifier_mask))
-					squad_index = (squad->identifier << k_record_pool_salt_shift) |
+					squad_index = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)squad_index, false);
 			}

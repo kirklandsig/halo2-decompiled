@@ -8,8 +8,7 @@
 #include "globals.h"
 
 /* The renderer sets bits as clusters become visible. Effects and particles test them before drawing.
-   The 64-dword casts in effect_instances.cpp and fullscreen_passes.cpp keep the original code.
-   The mask itself holds 64 bytes. */
+   The mask holds 512 bits in 16 dwords. */
 struct s_visible_cluster_mask
 {
 	dword bits[k_game_cluster_mask_words];

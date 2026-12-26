@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* The session browser shares one search among its callers. System link searches refresh the
-   list with broadcast replies. Online searches probe each host for its session description. */
+/* The session browser shares one search among its callers. Searches over System Link, the local network, refresh
+   the list with broadcast replies. Online searches probe each host for its session description.
+   Start with session_search_open near the end. Stopping the search frees the results but keeps the callers and
+   their settings for a restart. Only the last close ends it for good. */
 
 #include "base_definitions.h"
 #include "data_array.h"
@@ -43,7 +45,7 @@ s_online_search_globals g_online_search_globals = { 0 };
 // session_search_end calls online_search_stop out of line to match the original's code.
 __declspec(noinline) void online_search_stop(void);
 
-// The online search closes its task and probes here. session_search_end frees the shared list.
+// Ends the online search and closes its task and probes. session_search_end frees the shared list.
 // @retail 0xb31b0
 void online_search_stop(void)
 {
@@ -62,8 +64,8 @@ void online_search_stop(void)
 	g_online_search_globals.entries = NULL;
 }
 
-// A new search clears the list and chooses a random ID that hosts echo in their replies.
-// If a search is already active, it keeps its list and returns true.
+// Starts a System Link search and returns true if one is active. A new search clears the list and chooses
+// a random ID that hosts echo in their replies. A search that is already active keeps its list.
 // @retail 0xb2e30
 bool system_link_search_start(s_session_search_result *entries, long count)
 {
@@ -81,7 +83,8 @@ bool system_link_search_start(s_session_search_result *entries, long count)
 	return g_network_link_globals.system_link.active;
 }
 
-// A running search keeps its list. A new search clears the list only if the online task starts.
+// Starts an online search and returns true if one is active. A search that is already active keeps its list.
+// A new search clears the list only if the online task starts.
 // @retail 0xb3100
 bool online_search_start(s_session_search_result *entries, long count)
 {
@@ -102,7 +105,7 @@ bool online_search_start(s_session_search_result *entries, long count)
 	return g_online_search_globals.active;
 }
 
-// Repeats the broadcast and drops the hosts that have been silent for too long.
+// Repeats the System Link broadcast and drops the hosts that have been silent for too long.
 // @retail 0xb2ea0
 void system_link_search_update(void)
 {
@@ -141,7 +144,7 @@ void system_link_search_update(void)
 	}
 }
 
-// A reply refreshes the slot with the same host address or takes the first free slot.
+// Stores a host's reply in the list. It refreshes the slot with the same host address or takes the first free slot.
 // With no match or free slot, a public game with a nonzero manager state can replace the last
 // slot whose manager state has a higher numeric value.
 // @retail 0xb2fc0
@@ -193,6 +196,7 @@ void __stdcall system_link_search_store_reply(s_network_message_search_reply con
 // Closing or stopping a search calls session_search_end out of line to match the original's code.
 __declspec(noinline) void session_search_end(void);
 
+// Allocates the shared list if there is none and starts the online or System Link search. Returns true if it runs.
 // If the search fails to start after allocation, the next attempt reuses the list.
 // @retail 0xb3610
 bool session_search_begin(void)
@@ -212,6 +216,7 @@ bool session_search_begin(void)
 	return result;
 }
 
+// Stops the running search and frees the list for all callers. They stay counted for a restart.
 // @retail 0xb3670
 void session_search_end(void)
 {
@@ -227,8 +232,8 @@ void session_search_end(void)
 	}
 }
 
-// The low 16 bits select a probe slot. The salt in the high bits rejects a handle for an earlier
-// lookup that used the same slot.
+// Finds the record of a probe by its handle, or returns NULL. The low 16 bits select a slot. The salt in the high bits,
+// a number that changes with each use of the slot, rejects the handle of an earlier probe.
 PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 {
 	s_qos_handle *result = NULL;
@@ -246,6 +251,7 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 	return result;
 }
 
+// Collects the results of the online search and then the descriptions from the probes of their hosts.
 // Once the search returns, each result and its probe share the same index.
 // The probe owns the reply data, so the search decodes each description before releasing the probes.
 // @retail 0xb3200
@@ -356,8 +362,9 @@ void online_search_update(void)
 	}
 }
 
-// While the search is open, later callers share the first caller's capacity, allocator and search type.
-// Only successful opens count. A failed open can retain the list for the next attempt.
+// Opens the shared search for one caller and returns true if it runs. While it is open, later callers share the
+// first caller's capacity, allocator and search type. Only successful opens count. A failed first open can leave
+// the list allocated. The next open then uses that list even with another capacity or allocator.
 // @retail 0xb3570
 bool session_search_open(long count, c_data_allocator *allocator, bool online)
 {
@@ -375,7 +382,7 @@ bool session_search_open(long count, c_data_allocator *allocator, bool online)
 	return result;
 }
 
-// The last caller to close the search releases the list and its allocator reference.
+// Closes the search for one caller. The last one releases the list and its allocator reference.
 // @retail 0xb35a0
 void session_search_close(void)
 {
@@ -388,7 +395,7 @@ void session_search_close(void)
 	}
 }
 
-// The menu can stop and restart the search without changing the number of callers that have it open.
+// Starts or stops the search without changing the number of callers that have it open.
 // Stopping frees the results for all callers.
 // @retail 0xb35d0
 void session_search_set_running(bool start)

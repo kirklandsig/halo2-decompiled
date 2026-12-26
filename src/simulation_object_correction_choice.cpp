@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an object is brought to a position that came over the network: at once, by its physics, or not at all.
-   The file also has the destructor of the counted objects that the physics shapes are built on, one of which
-   is needed here for a single test. */
+/* Decides how an object is brought to a position that came over the network: at once, by its physics, or not at all.
+   simulation_object_choose_correction makes the choice, and simulation_object_correct_motion in
+   simulation_object_motion.cpp carries it out.
+   The file also has the destructor of the counted objects that the physics shapes are built on. The choice needs one such
+   shape, a capsule, for a single test. */
 
 #include "map_physics_shapes.h"
 #include "object_kinds.h"
@@ -25,22 +27,25 @@
 enum
 {
 	k_registered_name_flag = 0x8000,
-	k_reference_size_mask = 0x7fff,
-	_unit_hit_lethal_region_bit = 27,
+	k_reference_size_mask = 0x7fff
 };
 
+// Distances in world units between where an object is here and where it is said to be. An error up to the small limit is
+// left to the physics. Beyond the large limit, a unit that is controlled here takes the host's position, and the host
+// refuses the position that a player's machine reports.
 #define k_small_error 0.2f
-#define k_free_biped_small_error 0.8f
+#define k_nonsteering_biped_small_error 0.8f
 #define k_lethal_hit_small_error 1.5f
 #define k_large_error 2.0f
 #define k_vehicle_large_error 5.0f
 #define k_local_unit_large_error 3.0f
 #define k_local_vehicle_large_error 8.0f
+// The contact test shrinks a biped's capsule by this much more than the margin within which bodies count as touching.
 #define k_capsule_clearance 0.001f
 
 // @retail 0xa9f20 deleting c_reference_object
 
-// Takes the object out of the registry of names if it has a name.
+// Takes the object out of the physics library's registry of names if it has a name.
 // @retail 0xdc370
 c_reference_object::~c_reference_object()
 {
@@ -51,6 +56,7 @@ c_reference_object::~c_reference_object()
 	}
 }
 
+// The temporary capsule owns nothing. Its base takes care of the name.
 c_havok_temporary_capsule::~c_havok_temporary_capsule()
 {
 }
@@ -65,11 +71,12 @@ struct s_biped_shapes_definition_view
 	s_part_table part_table;
 };
 
-// Choose whether to ignore the motion, move at once or steer toward the new position.
+// Chooses what to do with a motion that arrived for an object: ignore it, move the object at once or steer it there with
+// its physics. Returns an e_motion_correction. mode tells whose motion it is (e_host_motion_source).
 // @retail 0xa9f70
 long __stdcall simulation_object_choose_correction(long object_index, long mode, point3f const *position)
 {
-	s_object_view *object = ((s_simulation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_view *object = ((s_simulation_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 	bool above_large_limit = false;
 	bool above_small_limit = false;
 	point3f current;
@@ -79,12 +86,13 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	if (position)
 	{
 		real small_limit = k_small_error;
-		// Allow more drift for a dying or lethally hit biped.
+		// Allow more drift for a biped that cannot be steered: one that is dead on the ground, plays a death animation
+		// or was hit in a lethal region.
 		if (biped_skips_steering(object_index))
 		{
-			s_unit_record *active = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-			small_limit = field_bit_test(active->state_flags, _unit_hit_lethal_region_bit) ?
-				k_lethal_hit_small_error : k_free_biped_small_error;
+			s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
+			small_limit = field_bit_test(unit->state_flags, _unit_hit_lethal_region_bit) ?
+				k_lethal_hit_small_error : k_nonsteering_biped_small_error;
 		}
 
 		// Tolerate larger errors on vehicles and on units controlled here.
@@ -153,11 +161,12 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		selection = _correction_ignore;
 	}
 
-	// A missing position also takes the small-error path. Only bipeds, vehicles and crates can steer.
-	// simulation_object_correct_motion skips steering for free-moving bipeds or when both velocities are absent.
+	// A small error is steered away, and a missing position counts as no error. Only bipeds, vehicles and crates can steer.
+	// Other objects move at once. simulation_object_correct_motion does nothing for a choice to steer if both velocities are
+	// absent or biped_skips_steering returns true.
 	if (check_steering_support)
 	{
-		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
+		s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask];
 		dword mask = 1 << header->type;
 		selection = _correction_steer;
 		if (!((mask & k_object_unit_mask) || (mask & k_object_crate_flag)))
@@ -170,12 +179,12 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	// the proposed position changes the choice to steering. The test excludes the biped itself.
 	if (g_current_game->simulation_mode != _simulation_distributed_client && position)
 	{
-		if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped &&
+		if (((s_object_header_datum *)g_object_headers->data)[object_index & k_object_pool_index_mask].type == _object_kind_biped &&
 			selection == _correction_move_at_once)
 		{
-			s_object_view *biped = ((s_simulation_object_header *)g_object_headers->data)[object_index & 0xffff].object;
+			s_object_view *biped = ((s_simulation_object_header *)g_object_headers->data)[object_index & k_object_pool_index_mask].object;
 			s_biped_shapes_definition_view *definition =
-				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & 0xffff].bytes;
+				(s_biped_shapes_definition_view *)g_tag_instances[biped->definition_index & k_tag_index_mask].bytes;
 			c_shape_query_base *shape = (c_shape_query_base *)definition->part_table.get_shape(0);
 			if (shape->shape_kind() == _havok_shape_type_capsule)
 			{

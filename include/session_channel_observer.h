@@ -289,11 +289,13 @@ CHECK_SIZE(s_network_observer, 0x4f48);
 /* The session clock uses the startup list to find each session's clock offset. */
 extern s_network_session_list *g_session_channel_session_list;
 
-/* The network shares a fixed timestamp during an update. Both the clock and elapsed time use milliseconds. */
+/* The network's clock and the time elapsed since a reading of it, in milliseconds. The clock stands still during
+   an update, so that everything in the update shares one timestamp. */
 long network_clock_now(void);
 long network_clock_elapsed(long start_time);
 
-/* Record the session key and address mode. A key index of NONE disables lookup but keeps the saved key and ID. */
+/* Stores an owner's session key and address mode. A key index of NONE disables lookup but keeps the saved key
+   and ID. */
 void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index,
 	const byte *key, const s_session_id *id, long uses_local_addresses);
 
@@ -303,30 +305,34 @@ long network_observer_find_channel(s_network_observer *observer, long owner, lon
 /* Closes an open connection on request. The observer keeps the channel slot. */
 void network_observer_close_channel(s_network_observer *observer, long channel_index);
 
-/* Requires a connection slot. Out-of-band messages can use the owner's address before the handshake.
+/* Sends a message to a channel's machine if the channel has a connection slot. Out-of-band messages travel outside
+   the stream and can use the owner's address before the handshake.
    An open stream clears the waiting bit for this message type and queues the message. Sizes are in bytes. */
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index,
 	bool out_of_band, long message_type, long message_size, const void *message);
 
-/* The wait, mark and responsiveness checks below ignore owner. All owners share the channel's marks.
-   Returns false without an established connection. Otherwise the sender waits below 4 KiB
-   of free stream space, or below 12 KiB for a marked message type. */
+/* Tells the sender whether to defer a message of this type. It waits below 4 KiB of free stream space, or below
+   12 KiB for a marked message type. Without an established connection the result is false. This function and
+   the next two ignore owner. All owners share the channel's marks. */
 bool network_observer_channel_must_wait(
 	s_network_observer *observer, long owner, long channel_index, long message_type);
 
-/* On an established link, mark this message type for the higher retry threshold. */
+/* Marks this message type for the higher retry threshold if the link is established. */
 void network_observer_mark_message(
 	s_network_observer *observer, long owner, long channel_index, long message_type);
 
-/* A false result lets a peer accept a new host. It means the connection is not established
-   or the last reliable send is recent and the acknowledgement timer has expired. */
+/* Tells whether the machine at the other end still answers. False means that the connection is not established
+   or that the last reliable send is recent and the acknowledgement timer has expired. It lets a peer accept a
+   new host. */
 bool network_observer_channel_is_responsive(s_network_observer *observer, long owner, long channel_index);
 
 /* True when the connection has an active simulation callback on the authority. */
 bool __fastcall link_connection_has_active_callback(s_link_connection *connection);
 
-/* Requires peak and smoothed rates and at least one complete measurement period. Returns both rates
-   in bits per second and the fraction of completed periods that were unconstrained. Failure writes nothing. */
+/* Gives the measured bandwidth: the peak and smoothed rates in bits per second and the fraction of completed
+   measurement periods that were unconstrained. In an unconstrained period, more than the configured share of
+   active channels met their packet rate targets without the budget holding them back, or with it but at the
+   configured delivery rate. Returns false and writes nothing until both rates and a period exist. */
 bool __fastcall network_observer_get_bandwidth(
 	s_network_observer *observer, long *peak_bandwidth, real *unconstrained_fraction, long *smoothed_bandwidth);
 
@@ -336,8 +342,9 @@ long __fastcall network_observer_channel_connect_status(s_network_observer *obse
 /* Releases connections and outstanding quality probes, then clears the registered owners. */
 void __fastcall network_observer_dispose_channels(s_network_observer *observer);
 
-/* With target set, the caller only asks whether voice routes to this member. Otherwise a successful lookup
-   also reports how many bytes the queued voice needs. */
+/* Tells whether the channel has voice to carry. With target set, the caller only asks whether voice routes to
+   the member at the other end. Otherwise a successful lookup also reports how many bytes the queued voice
+   needs. */
 bool __fastcall network_observer_channel_has_voice(long channel_index, bool target, long *voice_bytes_needed);
 
 /* True when a link to or from a host is due for a reliable packet after a gap in reliable sends.
@@ -365,27 +372,28 @@ bool __fastcall network_observer_channel_get_quality(
 	long channel_index, s_network_observer *observer, long *delay, real *rate, long *received_rate,
 	long *loss_percent);
 
-/* Sets separate limits of up to 16 direct recipients in play and in the lobby, if voice is initialized. */
+/* Sets how many machines can receive voice directly, up to 16, from the bandwidth estimate. Play and the lobby
+   have separate limits. Nothing happens unless voice is initialized. */
 void __fastcall network_observer_set_voice_capacities(s_network_observer *observer);
 
-/* Before the network frees its connection pool, the observer releases the connections and keeps the
-   channels so network_observer_recreate_connections can reconnect them. */
+/* Releases the connections before the network frees its connection pool, but keeps the channels so that
+   network_observer_recreate_connections can reconnect them. */
 void __stdcall network_observer_dispose_connections(void *context);
 
-/* Checks the address and connection flags and looks for an owned channel to the sender. A refusal
-   echoes the sequence number of the attempt. */
+/* Answers another machine's request to connect. It accepts if the address and connection flags are valid and an
+   owned channel to the sender exists. A refusal echoes the sequence number of the attempt. */
 void __stdcall network_observer_answer_connect_request(
 	void *observer_pointer, s_network_address_and_port const *address, void const *message);
 
-/* With a connection slot, restarts a closed channel and requests the handshake as soon as the address
-   and retry schedule allow. */
+/* Asks for a connection on a channel. If the channel has a connection slot, this restarts a closed channel and
+   starts the handshake as soon as the address and retry schedule allow. */
 void __fastcall network_observer_request_channel(s_network_observer *observer, long channel_index);
 
-/* Before the link sends this frame's packets, the observer retires unused channels, advances open
-   connections and adjusts the limits for game traffic and voice. */
+/* Runs the observer for one frame, before the link sends the frame's packets: retires unused channels, advances
+   open connections and adjusts the limits for game traffic and voice. */
 void __fastcall network_observer_update(s_network_observer *observer);
 
-/* Tries to allocate a new connection for each surviving channel and resumes its retry schedule. */
+/* Gives each surviving channel a new connection if one is free and resumes its retry schedule. */
 void __fastcall network_observer_recreate_connections(s_network_observer *observer);
 
 #endif

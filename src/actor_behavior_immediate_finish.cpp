@@ -9,7 +9,7 @@ short __stdcall actor_behavior_evaluate_finish(long actor_index, s_slot *slot, b
 	return g_actor_behavior_result_none;
 }
 
-s_slot_handler_2 g_actor_behavior_immediate_finish =
+s_slot_action_handler g_actor_behavior_immediate_finish =
 {
 	{
 		_behavior_immediate_finish, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,

@@ -49,7 +49,8 @@ enum
 	_screen_text_too_many_players = 3
 };
 
-/* While the selector is open, valid is true even if the player chooses to play without a team. */
+/* The team that one controller previews before the choice goes to the party. While the selector is open, valid
+   is true even if the player chooses to play without a team. */
 class c_session_lobby_local_team
 {
 public:
@@ -81,29 +82,30 @@ public:
 	c_session_lobby_screen(long channel, long window_slot, word user_flags);
 	virtual screen_load_proc get_load_proc();
 
-	/* Returning to the lobby skips the initial settings check and automatic countdown. */
+	/* Build the screen and give Start the focus. A return to the lobby skips the settings check and automatic
+	   countdown of the first visit. */
 	virtual void load(void *parameters);
 	virtual void dispose();
 	virtual void update_tree();
 
-	/* Offline games hide the privacy label. */
+	/* Show who may join the party. Offline games hide the label. */
 	void update_privacy_text();
 
 	/* Close profile, account and passcode screens as the game starts. */
 	void close_settings_screens();
 
-	/* In a custom game with teams, opening copies the player's current team and closing sends the choice
-	   to the party. Cancelling discards the choice without calling this method. */
+	/* Open or close a controller's team selector. In a custom game with teams, opening copies the player's current
+	   team and closing sends the choice to the party. Cancelling discards the choice without calling this method. */
 	void set_team_choice_open(long controller, bool open);
 
 	/* Step an open selector forward or back, wrapping at the map limit and including NONE when allowed. */
 	void change_team(long controller, long delta);
 
-	/* Show why the search ended once, unless the player confirmed leaving. The leader clears the status
-	   after three seconds even when the cancellation dialog was skipped. */
+	/* Show once why the matchmaking search ended. If the player confirmed leaving, only the cancellation dialog
+	   is left out. The leader clears the status after three seconds even then. */
 	void show_session_state();
 
-	/* Sound each second from three through zero. If the game cannot start, the machine leading
+	/* Follow the countdown and sound each second from three through zero. If the game cannot start, the machine leading
 	   the party tries to stop the countdown through its first controller in the session. */
 	void update_countdown(bool leads_party);
 
@@ -114,10 +116,13 @@ public:
 	/* Show the privacy hint for an online party on one machine. */
 	void update_alone_hint_text();
 
-	/* Start or open Settings for the leader. Opening Settings stops the countdown. */
+	/* Start the countdown or open Settings for the leader. Opening Settings requests a stop to the countdown. */
 	void handle_lobby_choice(s_controller_reference **controller, long *item);
 
-	/* B or Back cancels a team choice first. A or Start confirms it or asks to shorten a running countdown.
+	/* Handle team choices, the countdown, leaving the lobby, the last results and signing in.
+	   X opens the team selector or confirms the choice. During a countdown it first tries to stop or delay
+	   the countdown, and a press that does so ends there. Left and Right change an open choice.
+	   B or Back cancels a team choice first. A or Start confirms it or asks to shorten a running countdown.
 	   Before the countdown, A or Start on a free controller opens sign-in if the lobby has a free slot. */
 	virtual bool handle_event(s_widget_event *event);
 

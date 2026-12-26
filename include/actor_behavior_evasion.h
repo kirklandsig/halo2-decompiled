@@ -20,13 +20,13 @@ struct s_character_evade_settings
 CHECK_OFFSET(s_character_evade_settings, retreat_chance, 0x10);
 
 struct point2f;
-struct s_slot_handler_0;
-struct s_slot_handler_2;
+struct s_slot_trigger_handler;
+struct s_slot_action_handler;
 
-extern s_slot_handler_0 g_actor_behavior_dive_trigger;
-extern s_slot_handler_2 g_actor_behavior_avoid_threat;
-extern s_slot_handler_2 g_actor_behavior_driver_evasion;
-extern s_slot_handler_0 g_actor_behavior_evade_trigger;
+extern s_slot_trigger_handler g_actor_behavior_dive_trigger;
+extern s_slot_action_handler g_actor_behavior_avoid_threat;
+extern s_slot_action_handler g_actor_behavior_driver_evasion;
+extern s_slot_trigger_handler g_actor_behavior_evade_trigger;
 
 /* Tests the hazard's next 1.5 seconds against the destination, actor and a segment three times the actor's
    path_direction. Outputs are optional. Only the actor gets extra clearance. Without a path, near_point

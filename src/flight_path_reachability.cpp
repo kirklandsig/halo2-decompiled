@@ -120,11 +120,11 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 			s_loaded_scenario *scenario = g_scenario;
 			if (zone_index < scenario->zone_count)
 			{
-				s_candidate_block *zone = &scenario->candidate_zones[(word)zone_index];
+				s_scenario_firing_zone *zone = &scenario->candidate_zones[(word)zone_index];
 				short position_area = position_definition->area_index;
-				if (position_area >= 0 && position_area < zone->range_count)
+				if (position_area >= 0 && position_area < zone->area_count)
 				{
-					s_candidate_range *area = &zone->ranges[position_area];
+					s_firing_area *area = &zone->areas[position_area];
 					dword tested_groups[k_flight_group_mask_words];
 					memset(tested_groups, 0, sizeof(tested_groups));
 					for (short link_index = 0; link_index < area->link_count; ++link_index)

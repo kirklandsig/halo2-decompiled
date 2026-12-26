@@ -86,15 +86,16 @@ struct s_unit_request
 			bool request_death;
 			bool eject_immediately;
 		} vehicle_ejection;
-		/* Turn toward the horizontal part of vector before planting the weapon if has_vector is set. */
+		/* The unit plants its weapon. With has_facing it first turns toward the horizontal part of facing. */
 		struct
 		{
-			bool has_vector;
+			bool has_facing;
 			byte unknown5[3];
-			vector3f vector;
+			vector3f facing;
 		} weapon_deployment;
-		/* Impulse mode 1 blends for 0.1 seconds and 2 for 0.2. Other modes skip the blend.
-		   An unparented unit turns toward the horizontal direction in target if has_impulse_facing is set. */
+		/* An impulse plays a single animation. Mode 1 blends into it for 0.1 seconds and 2 for 0.2. Other modes
+		   skip the blend. An unparented unit turns toward the direction in facing_bits if has_impulse_facing is
+		   set. */
 		struct
 		{
 			char mode;
@@ -102,7 +103,7 @@ struct s_unit_request
 			long animation;
 			bool has_impulse_facing;
 			byte unknownd[3];
-			long target[k_unit_impulse_facing_components]; /* Bits of the two horizontal components. */
+			long facing_bits[k_unit_impulse_facing_components]; /* The two horizontal components, as the bits of reals. */
 		} animation_impulse;
 		/* For cover and peeking, cover_mode 1 to 3 selects a pose. Mode 0 derives it from the
 		   current animation, as do requests to take cover while peeking or peek while in cover. */
@@ -112,13 +113,13 @@ struct s_unit_request
 			vector3f facing;
 			short cover_mode;
 		} cover_pose;
-		/* Perch variants 0 to 3 pick the pose. */
+		/* The unit perches at a point. Variants 0 to 3 pick the pose. */
 		struct
 		{
 			short animation_variant;
 			byte unknown6[2];
 			point3f point;
-			vector3f vector;
+			vector3f facing;
 		} perch_pose;
 		/* The seat index belongs to object_index, which may be a variant child. */
 		struct
@@ -128,11 +129,11 @@ struct s_unit_request
 			bool skips_entry_animation;
 			bool forces_seat_entry;
 		} vehicle_entry;
-		/* Mode 0 follows up, 1 strikes and 2 lunges. A nonzero flags byte suppresses hit damage. */
+		/* A melee attack. Mode 0 follows up, 1 strikes and 2 lunges. */
 		struct
 		{
 			short mode;
-			byte flags;
+			byte suppress_hit_damage; /* Nonzero for a replicated strike, which deals no damage to its target. */
 			byte unknown7;
 			long target_index;
 		} melee_attack;
@@ -214,7 +215,7 @@ CHECK_OFFSET(s_unit_request, throw_grenade.origin, 8);
 CHECK_OFFSET(s_unit_request, throw_grenade.direction, 0x14);
 CHECK_OFFSET(s_unit_request, weapon_switch.immediate, 4);
 CHECK_OFFSET(s_unit_request, weapon_switch.silent, 5);
-CHECK_OFFSET(s_unit_request, animation_impulse.target, 0x10);
+CHECK_OFFSET(s_unit_request, animation_impulse.facing_bits, 0x10);
 CHECK_OFFSET(s_unit_request, vehicle_entry.skips_entry_animation, 0xa);
 CHECK_OFFSET(s_unit_request, vehicle_entry.forces_seat_entry, 0xb);
 CHECK_OFFSET(s_unit_request, drop_weapon.leave_hand_empty, 4);
@@ -247,7 +248,7 @@ CHECK_OFFSET(s_unit_request, squad_spawn.placement_index, 0x6);
 CHECK_OFFSET(s_unit_request, squad_spawn.signed_placement_index, 0x6);
 CHECK_OFFSET(s_unit_request, perch_pose.animation_variant, 0x4);
 CHECK_OFFSET(s_unit_request, perch_pose.point, 0x8);
-CHECK_OFFSET(s_unit_request, perch_pose.vector, 0x14);
+CHECK_OFFSET(s_unit_request, perch_pose.facing, 0x14);
 
 /* Wake the unit and its parents, run the handler and report its result to the local player
    controlling the unit afterwards. Return the handler's result. An immediate grenade throw

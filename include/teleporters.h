@@ -1,5 +1,7 @@
-/* Multiplayer teleporters pair the first entrance and exit with the same scenario key.
-   The match keeps the pairs and their recharge and blocked-message timers in s_multiplayer_match_state. */
+/* The teleporters of a multiplayer map, which take a player on foot from an entrance to its exit. An entrance and an
+   exit belong together if their scenario markers have the same number, here called the key.
+   The match keeps the pairs (s_teleporter in globals.h) and their recharge and blocked-message timers in
+   s_multiplayer_match_state. */
 
 #ifndef TELEPORTERS_H
 #define TELEPORTERS_H
@@ -8,16 +10,19 @@
 #include "globals.h"
 #include "layout_checks.h"
 
-/* The host reports a player as blocking an exit while the player's damage warning timer is positive.
-   The entrance and trip flags govern when the player can teleport again. */
+/* Flags of a player that the teleporters set and read. The entrance and trip flags govern when the player can
+   teleport again. */
 enum e_teleporter_player_flags
 {
-	_teleporter_player_blocking_teleporter_bit = 2, /* stands on an exit someone tried to use */
+	/* The player stands on an exit that someone tried to use. The host sets this when it finds the player in the
+	   way and clears it every tick, while the player's warning timer grows. A client sets it for as long as the
+	   host reports that timer as running. */
+	_teleporter_player_blocking_teleporter_bit = 2,
 	_teleporter_player_near_entrance_bit = 7,       /* The unit is on foot near a ready entrance this tick. */
 	_teleporter_player_teleported_bit = 8,          /* A tick without near_entrance clears this bit. */
 };
 
-/* The teleporter reads these fields of each player in g_player_records. */
+/* The fields of a player in g_player_records that a teleporter uses. */
 struct s_teleporter_player
 {
 	short identifier;
@@ -44,7 +49,8 @@ CHECK_OFFSET(s_teleporter_player, local_index, 0x28);
 CHECK_OFFSET(s_teleporter_player, unit_index, 0x2c);
 CHECK_SIZE(s_teleporter_player, 0x21c);
 
-/* player_iterator_next_with_unit visits every player with a unit, even one who has left the game. */
+/* A walk over the players who have a unit, with player_iterator_next_with_unit. It visits even one who has left
+   the game. */
 struct s_teleporter_player_iterator
 {
 	s_teleporter_player *player;
@@ -54,7 +60,7 @@ struct s_teleporter_player_iterator
 };
 CHECK_SIZE(s_teleporter_player_iterator, 0x10);
 
-/* The exit test reads the blocking unit from the object pool. */
+/* The fields of an object that a teleporter uses, for the unit that travels and for one that blocks the exit. */
 struct s_teleporter_object
 {
 	byte unknown00[0x14];
@@ -62,7 +68,7 @@ struct s_teleporter_object
 	byte unknown18[0x70 - 0x18];
 	vector3f forward;
 	byte unknown7c[0xaa - 0x7c];
-	byte type; /* 0 and 1 are units */
+	byte type; /* e_object_kind. Bipeds and vehicles are units. */
 	byte unknownab[0x13c - 0xab];
 	union
 	{
@@ -75,7 +81,7 @@ CHECK_OFFSET(s_teleporter_object, forward, 0x70);
 CHECK_OFFSET(s_teleporter_object, type, 0xaa);
 CHECK_OFFSET(s_teleporter_object, player_index, 0x13c);
 
-/* Each entry in g_object_headers points to the object that owns the shape. */
+/* An entry of g_object_headers, which points to the object. */
 struct s_teleporter_object_header
 {
 	byte unknown00[8];
@@ -83,9 +89,10 @@ struct s_teleporter_object_header
 };
 CHECK_SIZE(s_teleporter_object_header, 0xc);
 
-/* Test the center of the arriving unit's lower capsule end, one radius above the exit marker.
-   A hit gives the object index of the deepest obstruction, or NONE if it has no object.
-   A miss leaves this record untouched. */
+/* What the arriving player would run into at the exit. The test takes the center of the lower end of the unit's
+   capsule, one radius above the exit marker. A hit gives the object index of the deepest obstruction, or NONE
+   if it has no object. A miss leaves this record untouched. The rest is as in s_shape_result
+   (collision_shape_tests.cpp). */
 struct s_teleporter_exit_shape
 {
 	long object_index;
@@ -124,10 +131,12 @@ CHECK_SIZE(s_teleporter_globals_definition, 0x10);
 /* Shows a local player the message that the exit of the teleporter is blocked. */
 void __fastcall teleporter_display_blocked_message(long player_index);
 
-/* Search keys 0 through 15, keep complete pairs in key order and reset both timers. */
+/* Sets up the teleporters of the map from its markers. Searches keys 0 through 15, keeps complete pairs in key order
+   and resets both timers. */
 void __fastcall teleporters_initialize();
 
-/* Mark players at all ready entrances before moving anyone. A tick without a mark allows another trip.
+/* Runs one tick of all teleporters. Marks the players at all ready entrances before it moves anyone. A tick
+   without a mark allows a player another trip.
    Each entrance then tries only the nearest player on foot less than half a world unit away,
    even if that player cannot travel again yet. A successful trip starts the recharge timer.
    A blocked exit warns the waiting player, then skips four seconds of blocked ticks before

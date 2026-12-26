@@ -52,7 +52,7 @@ short __stdcall actor_behavior_provoke_ally_gather_partner(long actor_index, lon
 
 long g_actor_behavior_provoke_ally_mask = k_provoke_states;
 
-s_slot_handler_2x g_actor_behavior_provoke_ally =
+s_slot_joint_action_handler g_actor_behavior_provoke_ally =
 {
 	{
 		{

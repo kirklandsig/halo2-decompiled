@@ -6,8 +6,8 @@
 
 #include "sound_definition_records.h"
 
-/* Both sets of counts are in mono, stereo, WMA order. Playback initializes the voice
-   counts as little-endian bytes and reads them as shorts. */
+/* How many channels and voices the driver starts with. Both sets of counts are in mono, stereo, WMA order.
+   Playback initializes the voice counts as little-endian bytes and reads them as shorts. */
 struct s_sound_driver_counts
 {
 	short channels[k_sound_channel_type_count];
@@ -17,9 +17,11 @@ struct s_sound_driver_counts
 CHECK_OFFSET(s_sound_driver_counts, per_type_voice_count, 0x6);
 CHECK_OFFSET(s_sound_driver_counts, voices, 0xc);
 
-/* Use the mono, stereo and WMA channel counts and the total standard voice count.
+/* Starts the driver with the mono, stereo and WMA channel counts and the total standard voice count.
    The game uses the per-type voice counts separately. The effects image can add another voice.
-   If device setup, image loading or creation of a channel or standard voice fails, dispose and return false. */
+   If device setup, image loading or creation of a channel or standard voice fails, the driver is disposed and
+   the result is false. A channel that fails leaves a null stream. Its creation still sets the headroom of
+   that stream, and disposal still tries to stop it. */
 bool __fastcall sound_driver_initialize(s_sound_driver_counts const *counts);
 
 #endif

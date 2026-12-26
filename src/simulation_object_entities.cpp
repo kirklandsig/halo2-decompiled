@@ -1,8 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* How objects are created, updated and removed over the network: the methods of the common base of the
-   entity types and those of turrets, generic objects, items, projectiles, weapons and devices. Most of the
-   projectile impact codecs are here too. The numbered entity methods are explained in
-   unit_player_and_surface_entities.h and the event methods in event_definitions.h. */
+/* How objects are created, updated and removed over the network. The host keeps an entity for each object that the other
+   machines must know: its creation data, which is sent once, and its state, of which only the changes are sent. The entity's
+   type tells how both are filled from the object, written, read and applied.
+   The file has these methods for the common base of the types (c_object_type_definition in simulation_objects.h) and for
+   turrets, generic objects, items, projectiles, weapons and devices. For creation, start at capture_creation_data on the
+   host and at create_in_game on the receiving machine. A later change goes through collect_state_changes, write_update,
+   read_update and apply_update.
+   It also writes and reads the events of a projectile that hits something, and plays those of a hit on the world.
+   event_definitions.h explains the methods of an event. */
 
 #include "simulation_types.h"
 #include "simulation_event_shots.h"
@@ -44,17 +49,18 @@
 #include "object_placement_data.h"
 #include "weapon_definition.h"
 #include "object_base_type.h"
+#include "object_lifecycle.h"
 
 enum
 {
 	k_turret_creation_bits = 0x74,
-	k_object_pending_deletion_flag = 0x10,
-	k_placed_during_game = 2,
 	k_firing_player_count = 16,
 	k_device_fraction_bits = 14,
 	k_device_fraction_maximum = 16383,
 	k_weapon_multiplayer_state_bits = 4,
 	k_objective_slot_bits = 5,
+	/* Bits 8 to 11 of the status of an objective weapon travel as bits 0 to 3 of the update. The code here does not show
+	   what they mean. */
 	k_weapon_multiplayer_shift = 8,
 	k_weapon_status_bit_9 = 0x200,
 	k_weapon_status_bit_10 = 0x400,
@@ -68,7 +74,7 @@ enum
 #define k_device_fraction_scale 16383.0f
 #define k_device_fraction_step 6.103888154029846e-05f
 
-// The device's position follows the value of its group. A received position also stops its motion.
+// The part of a device that an update reads and sets. The position follows the value of the device's group, from 0 to 1.
 struct s_replicated_device
 {
 	byte unknown000[0x13c];
@@ -80,7 +86,7 @@ CHECK_OFFSET(s_replicated_device, position_group_index, 0x13c);
 CHECK_OFFSET(s_replicated_device, position, 0x140);
 CHECK_OFFSET(s_replicated_device, position_velocity, 0x144);
 
-// The update carries the rounds of the first magazine only.
+// The part of a weapon that an update reads and sets. Of the magazines it carries only the rounds of the first.
 struct s_replicated_weapon
 {
 	long definition_index;
@@ -120,7 +126,7 @@ CHECK_OFFSET(s_replicated_weapon, loaded_round_count, 0x22c);
 
 // Byte addressing preserves the compiler's reloads in the two parts of a weapon update.
 #define WEAPON_TAG_BYTES(index) (*(byte **)((byte *)g_tag_instances + \
-	((index) & 0xffff) * (int)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
+	((index) & k_tag_index_mask) * (int)sizeof(s_tag_instance) + offsetof(s_tag_instance, bytes)))
 
 // The firing player's unit and team are read twice, for the placement and its owner, to match the original's code.
 #define FIRING_PLAYER_FIELD(record, type, field) (*(type *)((record) + offsetof(s_player_datum, field)))
@@ -128,54 +134,55 @@ CHECK_OFFSET(s_replicated_weapon, loaded_round_count, 0x22c);
 
 c_turret_entity_definition g_simulation_entity_turret;
 
-#define OBJECT_HEADER(index) (&((s_simulation_object_header *)g_object_headers->data)[(index) & 0xFFFF])
+#define OBJECT_HEADER(index) (&((s_simulation_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define OBJECT(index) (OBJECT_HEADER(index)->object)
 
 __declspec(noinline) void object_detach_simulation_entity(long object_index);
 
-// The turret type and name identify this definition in the simulation registry.
+// The short methods first: types, names for reports, sizes in bytes and the fields of an update.
+
 // @retail 0x9f9d0
 long c_turret_entity_definition::get_entity_type()
 {
 	return _simulation_entity_turret;
 }
 
-// The diagnostic name paired with the turret entity type.
 // @retail 0xa3980
 const char *c_turret_entity_definition::get_name()
 {
 	return "turret";
 }
 
-// Size of the common state kept between updates.
+// Gives the size of the common state kept between updates.
 // @retail 0xa06a0
 long c_object_type_definition::get_state_size()
 {
 	return sizeof(s_entity_data);
 }
 
-// Creation data ends with the model variant or the parent entity identifier.
+// Gives the size of the creation data, which ends with the model variant or the mount's entity identifier.
 // @retail 0x9fce0
 long c_object_type_definition::get_creation_data_size()
 {
-	return sizeof(s_entity_state);
+	return sizeof(s_object_creation_data);
 }
 
-// Each common field has one presence bit in an update.
+// Gives the number of common fields. Each has one presence bit in an update, which tells whether the field follows.
 // @retail 0xa0250
 long c_object_type_definition::get_update_field_count()
 {
 	return k_object_update_field_count;
 }
 
-// A creation can include the death flag, transform and velocities.
+// Gives the fields that can be sent with a creation: the death flag, transform and velocities.
 // @retail 0x9a9f0
 long c_object_type_definition::get_creation_update_mask()
 {
 	return k_object_creation_update_mask;
 }
 
-// A joining machine must receive this entity before synchronization can finish if object_required_for_join says so.
+// Tells whether a joining machine must receive this entity before synchronization can finish. The type decides that from
+// the object in object_required_for_join.
 // @retail 0xa59d0
 bool c_object_type_definition::required_for_join(s_simulation_entity *entity)
 {
@@ -187,7 +194,7 @@ bool c_object_type_definition::required_for_join(s_simulation_entity *entity)
 	return result;
 }
 
-// An object index alone is insufficient until creation succeeds.
+// Tells whether the entity has an object here. An object index alone is insufficient until creation succeeds.
 // @retail 0xa5bb0
 bool c_object_type_definition::has_live_object(s_simulation_entity *entity)
 {
@@ -198,27 +205,28 @@ bool c_object_type_definition::has_live_object(s_simulation_entity *entity)
 	return false;
 }
 
-// Ordinary objects have no dependency on another entity reaching the peer first.
+// Tells whether the creation can be sent to the receiving machine now. Ordinary objects need no other entity to arrive
+// first.
 // @retail 0xa5750
 bool c_object_type_definition::can_create_for_view(long entity, long observers)
 {
 	return true;
 }
 
-// Budget for the common creation data and the optional mount identifier.
+// Estimates 116 bits for the common creation data and the optional mount identifier.
 // @retail 0xa3b10
 void c_turret_entity_definition::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_turret_creation_bits;
 }
 
-// Writes the relevance of the creation as text. It is -1 for a type whose weight is fixed in
+// Writes the relevance of the creation to the receiving machine as text. It is -1 for a type whose weight is fixed in
 // g_network_configuration.creation_weights. The other types do the same.
 // @retail 0xa3b20
 void c_turret_entity_definition::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 	{
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
@@ -227,14 +235,15 @@ void c_turret_entity_definition::describe_creation(s_creation_request *request, 
 	string_format_bounded(buffer, size, "turret creation: relevance=%5.3f", relevance);
 }
 
-// Estimate the cheapest pending update for this object.
+// Estimates the smallest pending update of this object in bits. bits is the address of the result.
 // @retail 0xa0ab0
 void c_object_type_definition::estimate_update_bits(long entity, long pending_update, long bits)
 {
 	((s_object_update_flags const *)pending_update)->object_minimum_update_bits((long *)bits, this);
 }
 
-// A bit after the common creation data tells whether the mount's entity identifier follows.
+// Writes the creation data of a turret. A bit after the common part tells whether the mount's entity identifier follows.
+// The mount is the object that the turret is attached to.
 // @retail 0xa3b90
 void c_turret_entity_definition::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
@@ -251,7 +260,8 @@ void c_turret_entity_definition::write_creation_data(long data_size, s_entity_in
 	}
 }
 
-// Rebuilds the mount's identifier from a 10-bit index and a 4-bit salt. NONE means no mount was sent.
+// Reads the creation data of a turret and the optional identifier of its mount. The 10-bit index selects an entity slot,
+// and the 4-bit salt distinguishes successive uses of that slot. NONE means no mount was sent.
 // @retail 0xa3c00
 bool c_turret_entity_definition::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
@@ -272,8 +282,8 @@ bool c_turret_entity_definition::read_creation_data(long data_size, s_entity_inf
 	return false;
 }
 
-// Returns false if the ten presence bits and the reserved bits do not fit. Individual fields may be
-// omitted for lack of space even on success.
+// Writes the requested common fields. Returns false if the ten presence bits and the reserved bits do not fit. Individual
+// fields may be omitted for lack of space even on success.
 // @retail 0xa3cd0
 bool c_object_type_definition::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -300,29 +310,30 @@ bool c_object_type_definition::read_update(long is_creation, dword *read_flags, 
 	return false;
 }
 
-// Compare motion, scale and vitality at transmission precision. This clears those fields and the
-// smoothing block in both states, even on failure.
+// Compares motion, scale and vitality at transmission precision. Clears those fields and the smoothing block in both
+// states, even on failure.
 // @retail 0xa3d10
 bool c_object_type_definition::compare_states(long first_state, long second_state, long unused)
 {
 	return simulation_object_states_match(first_state, second_state, this);
 }
 
-// This slot imposes no additional condition on an object.
+// Always returns true. No type of object overrides it and nothing in the game's source calls it.
 // @retail 0xa4870
 bool c_object_type_definition::always_succeeds(long unused_first, long unused_second, long unused_third)
 {
 	return true;
 }
 
-// Let the object type fill the creation data from the live object.
+// Fills the creation data of an entity that this machine owns from its object. The type does it in fill_creation_data.
 // @retail 0xa59f0
-void c_object_type_definition::capture_creation_data(s_simulation_entity *entity, long data_size, s_entity_state *state)
+void c_object_type_definition::capture_creation_data(s_simulation_entity *entity, long data_size, s_object_creation_data *creation_data)
 {
-	fill_creation_data(entity->object_index, data_size, state);
+	fill_creation_data(entity->object_index, data_size, creation_data);
 }
 
-// Start with a cleared state and apply the creation data.
+// Builds the state that an entity starts with from its creation data. Every machine starts from the same state, so that only
+// changes need to be sent.
 // @retail 0xa07b0
 bool c_object_type_definition::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -335,7 +346,7 @@ bool c_object_type_definition::initialize_state(long data_size, long info, long 
 	return result;
 }
 
-// Update the saved state and replace the requested flags with the fields selected for transmission.
+// Updates the saved state from the object and replaces the requested flags with the fields selected for transmission.
 // Vehicles use only the ten common object flags. Weapons can report unchanged ammunition and battery use.
 // @retail 0xa5a00
 bool c_object_type_definition::collect_state_changes(s_simulation_entity *entity, long *flags, long state_size, long state)
@@ -354,8 +365,8 @@ bool c_object_type_definition::collect_state_changes(s_simulation_entity *entity
 	return result;
 }
 
-// Gives the object the entity's new identifier. All identifiers get their next salt at the same time (see
-// c_simulation_entity_database::advance_identifiers), so that of the entity it is mounted on is moved to its next salt too.
+// Gives the turret the entity's new identifier. All identifiers get their next salt at the same time (see
+// c_simulation_entity_database::advance_identifiers), so that of the mount is moved to its next salt too.
 // @retail 0xa3c70
 void c_turret_entity_definition::on_identifier_changed(s_simulation_entity *entity)
 {
@@ -384,7 +395,7 @@ bool c_object_type_definition::create_in_game(s_simulation_entity *entity, long 
 	{
 		// Reload the header after creation. A pending deletion prevents attachment.
 		if (!(((s_simulation_object_header *)((s_record_pool volatile *)g_object_headers)->data)
-			[entity->object_index & 0xFFFF].flags & k_object_pending_deletion_flag))
+			[entity->object_index & k_object_pool_index_mask].flags & k_object_header_pending_deletion))
 		{
 			object_attach_simulation_entity(entity->object_index, entity->identifier);
 			result = true;
@@ -401,7 +412,7 @@ bool c_object_type_definition::create_in_game(s_simulation_entity *entity, long 
 	return result;
 }
 
-// Apply an update only while the entity still has a local object.
+// Applies a received update to the entity's object. Returns false if the entity no longer has one here.
 // @retail 0xa5b10
 bool c_object_type_definition::apply_update(s_simulation_entity *entity, long flags, long state_size, long state)
 {
@@ -432,8 +443,8 @@ bool c_object_type_definition::remove_from_game(s_simulation_entity *entity)
 	return result;
 }
 
-// When this machine takes ownership, reject an entity with no object. Otherwise let accept_object prepare
-// the existing object for the new host.
+// Tells whether this machine can keep the entity when it takes over as host. An entity with no object is rejected.
+// Otherwise accept_object prepares the object.
 // @retail 0xa5b80
 bool c_object_type_definition::is_valid(s_simulation_entity *entity)
 {
@@ -447,34 +458,36 @@ bool c_object_type_definition::is_valid(s_simulation_entity *entity)
 	return result;
 }
 
-// The turret is described by the entity of the object it is mounted on, if this machine owns that entity.
+// Fills the creation data of a turret from its object. The mount is described by its entity, if this machine owns that.
 // @retail 0xa3990
-void c_turret_entity_definition::fill_creation_data(long object_index, long data_size, s_entity_state *state)
+void c_turret_entity_definition::fill_creation_data(long object_index, long data_size, s_object_creation_data *creation_data)
 {
 	s_object_view *object = OBJECT(object_index);
-	memset(state, 0, sizeof(*state));
+	memset(creation_data, 0, sizeof(*creation_data));
+	// The object is looked up again after the clear to match the original's code.
 	s_object_view *current = OBJECT(object_index);
-	state->definition_index = current->definition_index;
-	state->placement_index = current->scenario_placement_index;
-	state->map_item_index = current->map_item_index;
-	state->emblem_settings = current->emblem_settings;
-	state->identifier = simulation_object_get_owned_entity(object->parent_index);
+	creation_data->definition_index = current->definition_index;
+	creation_data->placement_index = current->scenario_placement_index;
+	creation_data->map_item_index = current->map_item_index;
+	creation_data->emblem_settings = current->emblem_settings;
+	creation_data->identifier = simulation_object_get_owned_entity(object->parent_index);
 }
 
-// Collect only the fields that belong to the common object state.
+// Copies the requested common fields that changed from the object to the state and returns them as a mask.
 // @retail 0xa3a00
 long c_object_type_definition::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	return simulation_object_collect_changes(object_index, requested_flags & k_object_update_mask, state, this);
 }
 
-// A join can finish without a dead object created during play. All other objects of the base type are required.
+// Tells whether a joining machine must have the object. A join can finish without a dead object created during play. All
+// other objects of the base type are required.
 // @retail 0xa09b0
 bool c_object_type_definition::object_required_for_join(long object_index)
 {
 	s_object_view *object = OBJECT(object_index);
 	bool result = false;
-	if (object->placement_source != k_placed_during_game || !TEST_FIELD_BIT(object->body_depleted))
+	if (object->placement_source != _placement_source_created_in_game || !TEST_FIELD_BIT(object->body_depleted))
 	{
 		result = true;
 	}
@@ -509,7 +522,7 @@ long c_turret_entity_definition::place_object(long data_size, s_entity_info *inf
 	return result;
 }
 
-// A turret that is mounted on something only loses its entity. Its object is kept.
+// Tells whether the turret stays in the game when its entity goes. One that is mounted on something only loses its entity.
 // @retail 0xa3a90
 bool c_turret_entity_definition::keeps_object(long object_index)
 {
@@ -537,15 +550,15 @@ void c_object_type_definition::apply_fields_to_object(long object_index, long fl
 	}
 }
 
-// After creation the base type skips the search for a nearby interior point when rounding
-// a position moves it outside the world.
+// Tells whether to look for a nearby point inside the world when rounding moves a position outside it. The base type does
+// that only at creation.
 // @retail 0x9bed0
 bool c_object_type_definition::should_keep_position_inside_world()
 {
 	return false;
 }
 
-// Read the smoothed motion from the state.
+// Copies the smoothed motion out of the state. It is what this machine shows while it hides a correction.
 // @retail 0xa0410
 bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *source, long *block)
 {
@@ -553,7 +566,7 @@ bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *sou
 	return true;
 }
 
-// Remember the smoothed motion for the next update.
+// Copies the smoothed motion into the state, where it stays until the next update.
 // @retail 0x9dcd0
 void c_object_type_definition::set_smoothing(long state_size, s_entity_data *state, long *block)
 {
@@ -578,87 +591,88 @@ public:
 };
 c_generic_type g_simulation_entity_generic;
 
-// The simulation uses one name for crates and replicated scenery.
 // @retail 0xa0690
 const char *c_generic_type::get_name()
 {
 	return "generic";
 }
 
-// A join requires generic objects placed before play. The exception for live vehicles created
-// during play does not apply to the crates and scenery selected by simulation_entity_type_from_definition.
+// Tells whether a joining machine must have the object, which it must if the object was placed before play. The exception
+// for live vehicles created during play does not apply to the crates and scenery selected by
+// simulation_entity_type_from_definition.
 // @retail 0xa06b0
 bool c_generic_type::object_required_for_join(long object_index)
 {
 	s_object_view *object = OBJECT(object_index);
 	bool result = false;
-	if (object->placement_source != k_placed_during_game ||
+	if (object->placement_source != _placement_source_created_in_game ||
 		(((1 << object->type) & k_object_vehicle_flag) && !TEST_FIELD_BIT(object->body_depleted)))
 		result = true;
 	return result;
 }
 
-// Describe the relevance of an item creation to the receiving machine.
+// Writes the relevance of an item creation as text. See c_turret_entity_definition::describe_creation.
 // @retail 0xa0440
 void c_item_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "item creation: relevance=%5.3f", relevance);
 }
 
-// Describe the relevance of a generic creation to the receiving machine.
+// Writes the relevance of a generic creation as text. See c_turret_entity_definition::describe_creation.
 // @retail 0xa0890
 void c_generic_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "generic creation: relevance=%5.3f", relevance);
 }
 
-// Describe the relevance of a projectile creation to the receiving machine.
+// Writes the relevance of a projectile creation as text. See c_turret_entity_definition::describe_creation.
 // @retail 0xa0ee0
 void c_projectile_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "projectile creation: relevance=%5.3f", relevance);
 }
 
-// Describe the relevance of a weapon creation to the receiving machine.
+// Writes the relevance of a weapon creation as text. See c_turret_entity_definition::describe_creation.
 // @retail 0xa2310
 void c_weapon_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "weapon creation: relevance=%5.3f", relevance);
 }
 
-// Describe the relevance of a device creation to the receiving machine.
+// Writes the relevance of a device creation as text. See c_turret_entity_definition::describe_creation.
 // @retail 0xa40a0
 void c_device_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
-	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
+	s_creation_weight *entry = &g_network_configuration.creation_weights[request->entity_type];
 	if (!(entry->weight > g_math_real_zero))
 		relevance = simulation_entities_get_relevance(1, &request->entity_index, entry->maximum_distance,
 			(s_relevance_observers const *)observers, 0);
 	string_format_bounded(buffer, size, "device creation: relevance=%5.3f", relevance);
 }
 
-// Items report a change in rest state independently of changes to their motion.
+// Collects changes to the requested item fields and returns them as a mask. A change in the rest state is reported
+// independently of changes to the motion.
 // @retail 0xa02e0
 long c_item_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
@@ -700,15 +714,16 @@ long c_projectile_type::collect_object_changes(long object_index, long requested
 class c_replication_entity_channel;
 __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_entity_channel *self, long handle);
 
-// A projectile with a target entity waits until the other machine knows that entity.
+// Tells whether the creation can be sent to the receiving machine now. A projectile with a target entity waits until that
+// machine knows the target.
 // @retail 0xa0e50
 bool c_projectile_type::can_create_for_view(long entity, long observers)
 {
 	bool result = true;
-	s_projectile_creation_data const *state = (s_projectile_creation_data const *)((s_simulation_entity *)entity)->creation_data;
-	if (state->projectile.target_entity_index != NONE)
+	s_projectile_creation_data const *creation = ((s_simulation_entity *)entity)->projectile_creation_data;
+	if (creation->projectile.target_entity_index != NONE)
 	{
-		if (!replication_entity_is_known_to_peer(OBSERVERS_ENTITY_CHANNEL(observers), state->projectile.target_entity_index))
+		if (!replication_entity_is_known_to_peer(OBSERVERS_ENTITY_CHANNEL(observers), creation->projectile.target_entity_index))
 			result = false;
 	}
 	return result;
@@ -733,7 +748,7 @@ long c_device_type::collect_object_changes(long object_index, long requested_fla
 		if (group_index != NONE)
 		{
 			// Byte addressing preserves both reads of the group value to match the original's code.
-			byte *group = g_device_groups.groups->data + (group_index & 0xffff) * (int)sizeof(s_device_group);
+			byte *group = g_device_groups.groups->data + (group_index & k_record_pool_index_mask) * (int)sizeof(s_device_group);
 			if (update->group_position != *(real *)(group + offsetof(s_device_group, value)))
 			{
 				update->group_position = *(real *)(group + offsetof(s_device_group, value));
@@ -750,7 +765,7 @@ PRIVATE inline void write_seven_bit_fraction(s_bitstream *stream, real fraction)
 	bitstream_write_number(stream, real_to_long(fraction * k_seven_bit_fraction_scale), k_seven_bit_fraction_bits);
 }
 
-// Both of the highest codes represent full scale.
+// Reads a scale of 0 to 1 that write_seven_bit_fraction wrote. The code 126 means 1, and so does the spare code 127.
 PRIVATE inline real read_impact_scale(s_bitstream *stream)
 {
 	long value = bitstream_read_number(stream, k_seven_bit_fraction_bits);
@@ -781,7 +796,7 @@ PRIVATE __forceinline long read_impact_definition(s_bitstream *stream)
 	return result;
 }
 
-// Write the projectile impact in world space.
+// Writes a hit on the world: the projectile's tag, two scales, the direction, the place, the normal and the material.
 // @retail 0xa18c0
 void c_projectile_impact_effect_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -795,7 +810,7 @@ void c_projectile_impact_effect_event::encode(long data_size, void const *payloa
 	bitstream_write_buffer(stream, &event->material_index, k_impact_material_bits);
 }
 
-// Append the struck node and attached effect flag to the world impact.
+// Writes a hit on an object: the same as for a hit on the world, then the struck node and the attached effect flag.
 // @retail 0xa1ba0
 void c_projectile_object_impact_effect_event::encode(long data_size, void const *payload, s_bitstream *stream)
 {
@@ -811,7 +826,7 @@ void c_projectile_object_impact_effect_event::encode(long data_size, void const 
 	stream_write_bit(stream, event->use_attached_effect);
 }
 
-// Read a world impact. Playback checks the definition and scales.
+// Reads a hit on the world. apply checks the definition and scales.
 // @retail 0xa1960
 bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -847,20 +862,20 @@ bool c_projectile_object_impact_effect_event::decode(long data_size, void *paylo
 	return true;
 }
 
-// Receiving a position stops the device and sets its group value. A group target either snaps the
-// devices into place or asks the group to start moving. Ignore out-of-range values.
+// Applies a received device position and group target. A position stops the device and sets its group value. A group target
+// either snaps the devices into place or asks the group to start moving. Values outside 0 to 1 are ignored.
 // @retail 0xa3fd0
-void device_apply_network_values(long index, bool immediate, bool set_position, real position, bool set_group_target, real group_target)
+void device_apply_network_values(long device_index, bool immediate, bool set_position, real position, bool set_group_target, real group_target)
 {
-	s_replicated_device *object = (s_replicated_device *)OBJECT(index);
+	s_replicated_device *object = (s_replicated_device *)OBJECT(device_index);
 	if (set_position && !(position < 0.0f || position > 1.0f))
 	{
 		object->position = position;
 		object->position_velocity = 0.0f;
-		device_mark_moved(index);
+		device_mark_moved(device_index);
 		long group = object->position_group_index;
 		if (group != NONE)
-			((s_device_group *)g_device_groups.groups->data)[group & 0xffff].value = position;
+			((s_device_group *)g_device_groups.groups->data)[group & k_record_pool_index_mask].value = position;
 	}
 	if (set_group_target && !(group_target < 0.0f || group_target > 1.0f))
 	{
@@ -868,7 +883,7 @@ void device_apply_network_values(long index, bool immediate, bool set_position, 
 		if (group != NONE)
 		{
 			if (immediate)
-				device_snap_position(index, group_target);
+				device_snap_position(device_index, group_target);
 			else
 				device_group_request_value(group, group_target);
 		}
@@ -896,7 +911,7 @@ bool c_projectile_impact_effect_event::apply(long entity_count, long const *enti
 long c_weapon_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_simulation_weapon_state *update = (s_simulation_weapon_state *)state;
-	long object_offset = (object_index & 0xffff) * (int)sizeof(s_simulation_object_header);
+	long object_offset = (object_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
 	s_replicated_weapon *object =
 		(s_replicated_weapon *)((s_simulation_object_header *)(object_offset + g_object_headers->data))->object;
 	long result = ((c_item_type *)this)->c_item_type::collect_object_changes(object_index, requested_flags & k_item_update_mask,
@@ -904,7 +919,7 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 	dword requested_fields = requested_flags;
 	// The weapon tag is read after the item changes.
 	s_object_view *updated_object = OBJECT(object_index);
-	byte *definition = g_tag_instances[updated_object->definition_index & 0xffff].bytes;
+	byte *definition = g_tag_instances[updated_object->definition_index & k_tag_index_mask].bytes;
 	if (((s_weapon_definition *)definition)->objective_type)
 	{
 		// The high byte of the weapon status supplies four multiplayer bits.
@@ -940,7 +955,7 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 	// Battery use and both round counts travel together.
 	if (requested_fields & k_weapon_ammo_flag)
 	{
-		definition = g_tag_instances[object->definition_index & 0xffff].bytes;
+		definition = g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 		bool battery_updated = false;
 		bool force_ammo_update = !weapon_has_ammunition(object_index);
 		if (update->battery_used_fraction != object->battery_used_fraction || force_ammo_update)
@@ -991,7 +1006,7 @@ bool c_item_type::read_update(long is_creation, dword *read_flags, long state_si
 	return item_type_read_update(this, is_creation, read_flags, state, stream);
 }
 
-// Projectiles use the item rest bit after the common fields.
+// Reads a projectile update: the common fields and the optional rest state, as for an item.
 // @retail 0xa1350
 bool c_projectile_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -1021,7 +1036,8 @@ PRIVATE inline real read_object_fraction(s_bitstream *stream, long bits, long ma
 	return result;
 }
 
-// Reads the device position and group target independently as 14-bit fractions after the common fields.
+// Reads a device update: the common fields, then the device position and the group target, each optional and a 14-bit
+// fraction.
 // @retail 0xa4320
 bool c_device_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -1102,7 +1118,8 @@ bool item_type_write_update(c_object_type_definition *definition, long is_creati
 	return result;
 }
 
-// Reserves one bit after the common fields to say whether the projectile rest state follows.
+// Writes a projectile update: the common fields, then whether the projectile is at rest. The common fields leave one bit
+// more than reserved_bits free, for the bit that tells whether the rest state follows.
 // @retail 0xa1250
 bool c_projectile_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1136,7 +1153,8 @@ PRIVATE inline void write_device_fraction(s_bitstream *stream, real position)
 	bitstream_write_number(stream, real_to_long(position * k_device_fraction_scale), k_device_fraction_bits);
 }
 
-// Reserves two presence bits so the device position and group target can be sent independently.
+// Writes a device update: the common fields, then the device position and the group target. Each of the two has a presence
+// bit, so that they can be sent independently.
 // @retail 0xa41b0
 bool c_device_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1167,7 +1185,7 @@ bool c_device_type::write_update(long is_creation, long requested_flags, dword *
 	return result;
 }
 
-// Items add no creation fields beyond the common ones.
+// Reads the creation data of an item, which has only the common fields.
 // @retail 0xa4170
 bool c_item_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
@@ -1189,7 +1207,7 @@ bool c_weapon_type::read_creation_data(long data_size, s_entity_info *info, s_bi
 	return false;
 }
 
-// Writes the item state while reserving room for any subtype fields.
+// Writes an item update and leaves reserved_bits free for the rest of the packet.
 // @retail 0xa04f0
 bool c_item_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1198,7 +1216,8 @@ bool c_item_type::write_update(long is_creation, long requested_flags, dword *wr
 		state, (s_bitstream *)output_stream, reserved_bits);
 }
 
-// Reserves three presence bits after the item update. The two round counts and battery use travel together.
+// Writes a weapon update: the item's fields, then the multiplayer flags, the objective slot and the ammunition. Each of
+// these three parts has a presence bit, so that it can be sent alone. The two round counts and battery use travel together.
 // @retail 0xa2470
 bool c_weapon_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1236,7 +1255,7 @@ bool c_weapon_type::write_update(long is_creation, long requested_flags, dword *
 	return result;
 }
 
-// Set the rest state before applying the common motion update.
+// Applies a received update to an item: the rest state first, then the common fields.
 // @retail 0xa03d0
 void c_item_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
@@ -1248,7 +1267,7 @@ void c_item_type::apply_fields_to_object(long object_index, long flags, long sta
 		simulation_object_state_take_over(this, mask, object_index, state);
 }
 
-// Projectiles apply motion first, then the rest state.
+// Applies a received update to a projectile: the common fields first, then the rest state.
 // @retail 0xa0e10
 void c_projectile_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
@@ -1274,7 +1293,7 @@ bool c_weapon_type::compare_states(long first_state, long second_state, long unu
 	return result;
 }
 
-// Apply the received position and request any new group target.
+// Applies a received update to a device: the common fields, then its position and any new group target.
 // @retail 0xa3f70
 void c_device_type::apply_fields_to_object(long object_index, long flags, long state_size, long state)
 {
@@ -1306,6 +1325,7 @@ bool c_device_type::compare_states(long first_state, long second_state, long unu
 	return result;
 }
 
+// Applies a received update to a weapon: the item's fields, then the objective state, then the ammunition.
 // For objective weapons, changing slots removes the old registration. NONE leaves the weapon unregistered.
 // An ammunition update always sets battery use, but sets both round counts only if the first magazine exists
 // and neither count exceeds its limit.
@@ -1355,6 +1375,7 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 				if (TEST_FIELD_BIT(object->is_registered_objective))
 					game_engine_unregister_objective(object_index);
 				word new_slot = update->unsigned_objective_slot;
+				// The slot is read as a word, in which NONE is 0xffff.
 				if (new_slot != 0xffff)
 					game_engine_register_objective(object_index, new_slot);
 			}
@@ -1415,7 +1436,7 @@ bool c_projectile_type::read_creation_data(long data_size, s_entity_info *info, 
 	return false;
 }
 
-// Start both device positions at zero before building the common state.
+// Builds the state that a device starts with. Both device positions start at zero.
 // @retail 0xa3db0
 bool c_device_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1426,7 +1447,7 @@ bool c_device_type::initialize_state(long data_size, long info, long state_size,
 	return result;
 }
 
-// New items start with the rest flag clear.
+// Builds the state that an item starts with. New items start with the rest flag clear.
 // @retail 0xa02a0
 bool c_item_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1460,15 +1481,15 @@ bool c_weapon_type::initialize_state(long data_size, long info, long state_size,
 	return result;
 }
 
-// Items send the common creation fields alone.
+// Writes the creation data of an item, which has only the common fields.
 // @retail 0xa2380
 void c_item_type::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
 }
 
-// Write the optional firing player and target entity, then the guidance marker if the target has one.
-// The tracer and speed override bits always follow.
+// Writes the creation data of a projectile: the common fields, the optional firing player and target entity, and the
+// guidance marker if the target has one. The tracer and speed override bits always follow.
 // @retail 0xa0f50
 void c_projectile_type::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
@@ -1491,8 +1512,8 @@ void c_projectile_type::write_creation_data(long data_size, s_entity_info *info,
 	stream_write_bit(stream, creation->projectile.has_speed_override != 0);
 }
 
-// Creates an item from its scenario placement or the creation data and state. Clear the flags of fields
-// consumed during creation. A scenario placement can lose its old replicated object even on failure.
+// Creates an item from its scenario placement or from the creation data and state, and clears the flags of the fields that
+// it used. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa0350
 long c_item_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1508,8 +1529,8 @@ long c_item_type::place_object(long data_size, s_entity_info *info, long *flags,
 	return index;
 }
 
-// Creates the device and applies the position and group target immediately. Clear their flags to avoid
-// repeating the move. A scenario placement can lose its old replicated object even on failure.
+// Creates a device and applies the position and group target immediately. Clears their flags so that the move is not
+// repeated. A scenario placement can lose its old replicated object even on failure.
 // @retail 0xa3eb0
 long c_device_type::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
@@ -1523,6 +1544,7 @@ long c_device_type::place_object(long data_size, s_entity_info *info, long *flag
 		index = object_new_from_placement(creation);
 	if (index != NONE)
 	{
+		// This is OBJECT(index)->map_item_index. The store through a byte pointer stands to match the original's code.
 		((byte *)OBJECT(index))[offsetof(s_object_view, map_item_index)] = info->map_item_index;
 		if (*flags & k_device_position_fields_mask)
 		{
@@ -1564,8 +1586,9 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 		projectile_index = object_new_from_placement(creation);
 	if (projectile_index != NONE)
 	{
-		long offset = (projectile_index & 0xffff) * (int)sizeof(s_simulation_object_header);
+		long offset = (projectile_index & k_object_pool_index_mask) * (int)sizeof(s_simulation_object_header);
 		s_object_view *object = ((s_simulation_object_header *)(g_object_headers->data + offset))->object;
+		// This is object->map_item_index. The store through a byte pointer stands to match the original's code.
 		((byte *)object)[offsetof(s_object_view, map_item_index)] = info->map_item_index;
 		if (fields->projectile.has_speed_override)
 		{

@@ -118,11 +118,11 @@ bool __stdcall path_find_firing_position_detour(point3f const *start_position, l
 			s_firing_position_definition_view *position_definition = firing_position_resolve_reference(firing_position);
 			if (position_definition)
 			{
-				s_candidate_block *zone = &g_scenario->candidate_zones[(word)firing_position.block_or_type];
-				if (position_definition->area_index >= 0 && position_definition->area_index < zone->range_count &&
+				s_scenario_firing_zone *zone = &g_scenario->candidate_zones[(word)firing_position.block_or_type];
+				if (position_definition->area_index >= 0 && position_definition->area_index < zone->area_count &&
 					zone->structure_index == g_scenario_loaded_structure)
 				{
-					s_candidate_range *area_links = &zone->ranges[position_definition->area_index];
+					s_firing_area *area_links = &zone->areas[position_definition->area_index];
 					s_flight_group_directory *group_table = flight_block->flight_tables;
 					point3f marker_position;
 					path_point_get_world_position(&position_definition->point, &marker_position);

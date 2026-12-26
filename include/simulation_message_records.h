@@ -1,4 +1,5 @@
-/* Messages shared by the simulation codecs and the session dispatcher. */
+/* The messages that establish a view and run a synchronous game, as simulation_message_codecs.cpp decodes them and
+   c_session_message_dispatcher acts on them. */
 
 #ifndef SIMULATION_MESSAGE_RECORDS_H
 #define SIMULATION_MESSAGE_RECORDS_H
@@ -8,10 +9,12 @@
 #include "simulation_remote_machine_view.h"
 #include "layout_checks.h"
 
-// The two machines agree on an ID when they establish the view.
+// This message is declared in simulation_remote_machine_view.h. The two machines agree on its ID when they establish the
+// view.
 CHECK_SIZE(s_simulation_view_establishment, 8);
 
-// Only players known to the sender have keys. The valid mask marks those in the game.
+// A client tells the host which players it knows. Only the slots in player_mask have keys. valid_mask marks the players who
+// have not left the game.
 struct s_player_acknowledge_message
 {
 	dword player_mask;
@@ -20,7 +23,8 @@ struct s_player_acknowledge_message
 };
 CHECK_SIZE(s_player_acknowledge_message, 0xc8);
 
-// The client acknowledges the last host tick it applied. Later ticks may still be in its queue.
+// A client sends the actions of its users and acknowledges the last host tick it applied. Later ticks may still be in its
+// queue.
 struct s_synchronous_actions_message
 {
 	long action_sequence;
@@ -28,17 +32,20 @@ struct s_synchronous_actions_message
 	bool is_out_of_sync;
 	byte unknown09[3];
 	dword user_mask; /* User slots with an action. */
-	s_player_action actions[MAXIMUM_PLAYERS_PER_MACHINE]; /* The sender and dispatcher copy each action as words in s_simulation_player_state. */
+	/* The sender copies each action as words. The dispatcher passes the array on as s_simulation_player_state records. */
+	s_player_action actions[MAXIMUM_PLAYERS_PER_MACHINE];
 };
 CHECK_SIZE(s_synchronous_actions_message, 0x180);
 
+// Before the saved game, the host tells a joining client which tick follows it.
 struct s_synchronous_join_message
 {
 	long starting_update_number;
 };
 CHECK_SIZE(s_synchronous_join_message, 4);
 
-// A zero size ends the transfer. The offset then gives the total compressed size.
+// A piece of the compressed saved game for a joining client, with its place in the whole and its size in bytes. A zero
+// size ends the transfer. The offset then gives the total compressed size.
 struct s_synchronous_gamestate_message
 {
 	long offset;

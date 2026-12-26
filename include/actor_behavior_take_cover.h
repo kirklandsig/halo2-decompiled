@@ -51,11 +51,11 @@ CHECK_OFFSET(s_cover_slot, cover.remaining_ticks, 0xe);
 
 union point3f;
 struct s_object_marker;
-struct s_slot_handler_2;
+struct s_slot_action_handler;
 
-extern s_slot_handler_2 g_actor_behavior_peek;
-extern s_slot_handler_2 g_actor_behavior_cover;
-extern s_slot_handler_2 g_actor_behavior_vehicle_reposition;
+extern s_slot_action_handler g_actor_behavior_peek;
+extern s_slot_action_handler g_actor_behavior_cover;
+extern s_slot_action_handler g_actor_behavior_vehicle_reposition;
 
 /* Returns 3 with a target and zero otherwise. Vehicle repositioning, area searches and swarm attacks
    share this priority. */

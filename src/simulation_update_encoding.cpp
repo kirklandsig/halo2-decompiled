@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Machines in a synchronous game exchange tick updates with player actions and changes to the lists of
    machines and players. This code packs and checks the updates and compares actions at the precision
-   used to send them. */
+   used to send them. Start with simulation_update_encode and simulation_update_decode at the end. */
 
 #include "data_array.h"
 #include "simulation_update_encoding.h"
@@ -20,6 +20,7 @@
 #include <stddef.h>
 #include <string.h>
 
+// The sizes of the fields in the stream.
 enum
 {
 	k_tick_player_change_bits = 3,
@@ -42,7 +43,8 @@ enum
 	k_range_message_capacity = k_stream_message_capacity
 };
 
-// Throttle stops one code short of the maximum so that zero lies exactly in the middle.
+// The largest code of each quantized value. The two movement axes (throttle) stop one code short of what their bits
+// can hold, so that zero lies exactly in the middle.
 enum
 {
 	k_yaw_max_code = 8191,
@@ -175,7 +177,8 @@ done:
 	return result;
 }
 
-/* Codes from 0 to maximum are spaced evenly from low to high. Larger codes also decode to high. */
+/* Turns a code from the stream back into the value it stands for. Codes from 0 to maximum_code are spaced evenly
+   from low to high. Larger codes also decode to high. */
 static __forceinline real action_decode_real(long code, long maximum_code, real low, real high)
 {
 	real result;
@@ -188,7 +191,7 @@ static __forceinline real action_decode_real(long code, long maximum_code, real 
 	return result;
 }
 
-// The separate function and the pragmas match the original's code.
+// Gives every field of the action its default value. The separate function and the pragmas match the original's code.
 #pragma inline_depth(0)
 static __forceinline void player_action_clear_before_decode(s_player_action *action)
 {
@@ -206,7 +209,7 @@ static bool action_object_has_place(long object_index)
 }
 #endif
 
-// Reads a player action and checks its values. The caller must check for stream overflow.
+// Reads a player action and returns whether its values are valid. The caller must check for stream overflow.
 // The aimed player is sent as an index, and the salt comes from this machine's own player records.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
@@ -300,7 +303,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	return player_action_input_has_valid_values(action) != false;
 }
 
-// The x87 conversion uses the current rounding mode.
+// Rounds to a whole number in the current rounding mode of the x87.
 static __forceinline long action_round(real value)
 {
 	long result;
@@ -309,8 +312,8 @@ static __forceinline long action_round(real value)
 	return result;
 }
 
-/* This separate copy of stream_write_checked matches the original's code. An oversized value loses its high bits even
-   though the warning is discarded. */
+/* Writes a value in this many bits. An oversized value loses its high bits, and the warning about it is discarded.
+   This separate copy of stream_write_checked matches the original's code. */
 static __forceinline void stream_write_range_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_long_bits && value >= (dword)(1 << bits))
@@ -368,7 +371,7 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 	if (input->target.melee_target_index != NONE)
 		bitstream_write_number(stream, input->target.melee_target_index, k_long_bits);
 	if (input->targeting_weights.primary_score > 0.0f || input->targeting_weights.secondary_score > 0.0f ||
-		(input->targeting_weights.signed_flags & 1) || input->target_object_index != NONE)
+		(input->targeting_weights.signed_flags & k_aim_requires_target) || input->target_object_index != NONE)
 	{
 		stream_write_bit(stream, true);
 		real primary_score = input->targeting_weights.primary_score > 0.0f ? input->targeting_weights.primary_score : 0.0f;
@@ -390,10 +393,11 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 	// The receiving machine supplies its own player identifier.
 	stream_write_bit(stream, input->aimed_player_index != NONE);
 	if (input->aimed_player_index != NONE)
-		stream_write_checked(stream, input->aimed_player_index & 0xffff, k_session_index_bits);
+		stream_write_checked(stream, input->aimed_player_index & k_player_slot_mask, k_session_index_bits);
 }
 
-// Sends only the actions selected by the player mask and includes the machine list only on change.
+// Writes a tick update to a bit stream. Sends only the actions selected by the player mask and includes the machine
+// list only on change.
 // The player update count takes five bits despite space for 64 entries. The running flag and actor
 // controls stay local. See s_simulation_block_data for the tick layout.
 // @retail 0x87d00

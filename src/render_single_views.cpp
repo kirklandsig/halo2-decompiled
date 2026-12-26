@@ -214,7 +214,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	g_render_view_storage.view_context.local_user = NONE;
 	g_render_view_storage.view_context.controller_index = NONE;
 	g_render_view_storage.view_context.sky_index = NONE;
-	g_render_view_storage.view_context.kind = false;
+	g_render_view_storage.view_context.sky_has_render_model = false;
 	memcpy(g_render_view_storage.view_context.frame_records, frame.fog_state, sizeof(frame.fog_state));
 	g_render_view_storage.is_interface_scene = true;
 	memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));

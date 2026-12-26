@@ -6,11 +6,12 @@
 
 #include "base_definitions.h"
 
-/* size counts the whole block in bytes. The decoder starts after the four-byte prefix but receives
-   size as its input length, overstating the available input by four bytes. The prefix gives the
-   destination capacity. Returns true and sets decompressed_size to the actual byte count on success.
-   On failure it holds the advertised length, or zero for a short prefix. It stays unchanged if the
-   texture cache could not lend the workspace. */
+/* Unpacks a block of size bytes into destination, which must have room for the byte count in the block's
+   four-byte prefix. On success returns true and sets decompressed_size to the actual byte count. On failure
+   decompressed_size holds the count from the prefix, or zero for a block shorter than that. It stays
+   unchanged if the texture cache cannot lend the workspace.
+   The original tells the decoder that size bytes follow the prefix, four too many. With GAME_BUILD the
+   decoder gets the number of bytes that do. */
 bool __stdcall zlib_block_decompress(byte *buffer, long size, byte *destination, long *decompressed_size);
 
 #endif

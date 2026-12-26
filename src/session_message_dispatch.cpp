@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 /* The dispatcher handles discovery and connection requests and routes session messages by session ID
-   and simulation updates by the channel they arrive on.
+   and simulation updates by the connection they arrive on.
    Start at dispatch_message_from_address and dispatch_connection_message at the end. */
 
 #include "transport_and_bandwidth.h"
@@ -33,27 +33,27 @@
 // The dispatcher calls the connection address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 
-/* While a system link search is active, session_id holds the random ID of this machine's search. */
+/* While a search over System Link, the local network, is active, system_link.search_id holds its random ID. */
 s_network_link_globals g_network_link_globals;
 
-// Endpoint zero carries connections to other machines (e_link_endpoint).
+// Endpoint zero carries connections to other machines (e_link_endpoint in link_endpoints_and_routes.cpp).
 enum { _link_endpoint_connection = 0 };
 
 // Looks up a session by ID among the party, the match and the session being joined.
 // Only sessions with a key can match.
 // @retail 0x75800
-c_network_game_session *network_session_manager_find_session(s_network_session_list *manager, const s_session_id *session_id)
+c_network_game_session *network_session_manager_find_session(s_network_session_list *session_list, const s_session_id *session_id)
 {
 	c_network_game_session *found_session = NULL;
-	for (dword i = 0; i < NUMBEROF(manager->sessions); i++)
+	for (dword i = 0; i < NUMBEROF(session_list->sessions); i++)
 	{
-		c_network_game_session *session = manager->sessions[i];
+		c_network_game_session *session = session_list->sessions[i];
 		s_session_id id;
 		if (session && network_session_get_key(session, &id, NULL, NULL, NULL))
 		{
 			if (memcmp(&id, session_id, sizeof(s_session_id)) == 0)
 			{
-				found_session = manager->sessions[i];
+				found_session = session_list->sessions[i];
 				break;
 			}
 		}
@@ -61,7 +61,7 @@ c_network_game_session *network_session_manager_find_session(s_network_session_l
 	return found_session;
 }
 
-// The pong repeats the identifier and the time of the ping.
+// Answers a ping with a pong that repeats its identifier and time.
 // @retail 0x93f60
 void network_message_reply_to_ping(const s_network_message_ping *request, c_session_message_dispatcher *handler, long address)
 {
@@ -72,7 +72,8 @@ void network_message_reply_to_ping(const s_network_message_ping *request, c_sess
 	network_message_out_of_band_queue(handler->gateway, address, _network_message_type_pong, sizeof(reply), &reply);
 }
 
-// The echoed search ID lets the browser discard replies to earlier searches.
+// Stores a host's reply to a System Link search for the session browser. The reply must have this version and the ID
+// of the active search, which the host echoes. This discards replies to earlier searches.
 // @retail 0x940b0
 void __stdcall network_message_handle_search_reply(const s_network_message_search_reply *message, const s_network_address_and_port *address)
 {
@@ -88,8 +89,8 @@ void __stdcall network_message_handle_search_reply(const s_network_message_searc
 	}
 }
 
-// A host ignores its own search and broadcasts the party description for other searches.
-// The reply echoes the search ID so the requesting browser can recognize it.
+// Answers a System Link search if this machine hosts a party there. The party's description goes out as a broadcast.
+// The reply echoes the search ID so the requesting browser can recognize it. A host ignores its own search.
 // @retail 0x93fa0
 void __stdcall network_message_answer_search(c_session_message_dispatcher *handler, void const *message)
 {
@@ -121,7 +122,7 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 					memcpy(&reply.description, summary, sizeof(reply.description));
 					s_network_address_and_port broadcast;
 					broadcast.address_length = k_ipv4_address_length;
-					broadcast.ipv4_address = NONE;
+					broadcast.ipv4_address = NONE;	/* every machine */
 					broadcast.port = k_message_gateway_port;
 					network_message_out_of_band_queue(gateway, (long)&broadcast, _network_message_type_broadcast_reply, sizeof(reply), &reply);
 				}
@@ -130,13 +131,14 @@ void __stdcall network_message_answer_search(c_session_message_dispatcher *handl
 	}
 }
 
-// Only the host processes join requests for its session. The query header must include the full join request.
+// Passes a join request to the session it names if this machine is the host. message points to the header of
+// a full s_network_message_join_request.
 // @retail 0x94100
 void c_session_message_dispatcher::receive_session_join_request(const s_network_message_session_query *message, const s_network_address_and_port *address)
 {
 	if (message->version == k_session_query_version)
 	{
-		c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+		c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 		if (session && session->is_session_host())
 			network_session_handle_join_request(session, message, address);
 	}
@@ -150,12 +152,12 @@ PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_jo
 }
 
 /* When a machine cancels its join, the host tries to remove it and reports the result in a join refusal.
-   The host identifies the machine by address and ignores the join-abort nonce.
-   An unknown or local address counts as success. */
+   The host identifies the machine by address and ignores the nonce, the join's random number that the message
+   repeats. An unknown or local address counts as success. */
 // @retail 0x94150
 void network_message_handle_join_abort(c_session_message_dispatcher *handler, long address, const s_session_id *message)
 {
-	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(handler->session_list, message);
 	if (session && network_session_is_established(session) && session->is_session_host())
 	{
 		long member_index = network_session_find_member_by_address(session, (const s_network_address_and_port *)address);
@@ -173,13 +175,14 @@ void network_message_handle_join_abort(c_session_message_dispatcher *handler, lo
 	}
 }
 
-// While joining or canceling a join, a refusal from the saved host address closes the session.
+// Closes the session when its host refuses this machine's join or answers that the join is cancelled.
+// The refusal must come from the host address saved when the join began.
 // Neither path examines the refusal reason.
 // @retail 0x94220
 void __stdcall network_message_end_refused_join(c_session_message_dispatcher *handler, const s_network_address_and_port *address,
 	const s_session_id *message)
 {
-	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(handler->session_list, message);
 	if (session)
 	{
 		if (network_session_address_is_joining_host(session, address))
@@ -195,11 +198,12 @@ void __stdcall network_message_end_refused_join(c_session_message_dispatcher *ha
 	}
 }
 
-// The host uses the sender's address to identify the departing machine and ignores its own address.
+// Removes a machine that says it leaves from a session this machine hosts. The sender's address identifies it.
+// The host ignores its own address.
 // @retail 0x94270
 void c_session_message_dispatcher::remove_leaving_member(const s_session_id *message, const s_network_address_and_port *address)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session && session->is_session_host())
 	{
 		long member_index = network_session_find_member_by_address(session, address);
@@ -208,12 +212,13 @@ void c_session_message_dispatcher::remove_leaving_member(const s_session_id *mes
 	}
 }
 
-// The departing machine closes when the host confirms the departure or the wait expires.
+// Closes a session that this machine is leaving when the host confirms the departure. Without an answer
+// network_session_update_leaving_timeout closes it after a wait.
 // @retail 0x942d0
 void __stdcall network_message_finish_leaving(c_session_message_dispatcher *handler, const s_session_id *message,
 	const s_network_address_and_port *address)
 {
-	c_network_game_session *session = network_session_manager_find_session(handler->session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(handler->session_list, message);
 	if (session && network_session_has_begun_leaving(session) && session->state == _network_session_state_leaving &&
 		network_session_find_member_by_address(session, address) == session->host_member_index)
 	{
@@ -221,69 +226,77 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 	}
 }
 
+// Most of the handlers from here on only find the session named in the message and check who sent it. The session does
+// the work. A message from the host must arrive on the host's connection. A message to the host is ignored elsewhere.
+
+// In a handoff the host names its successor and the machines answer before it gives up control.
 // @retail 0x94350
-void c_session_message_dispatcher::handle_host_handoff(const s_network_message_handoff *message, long remote_index)
+void c_session_message_dispatcher::handle_host_handoff(const s_network_message_handoff *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
-	if (session && network_session_channel_is_host(session, remote_index))
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
+	if (session && network_session_channel_is_host(session, connection_index))
 		network_session_handle_host_handoff(session, message);
 }
 
+// Passes a peer's agreement to the proposed successor to the host's session.
 // @retail 0x94380
-void c_session_message_dispatcher::handle_host_handoff_acknowledge(const s_network_message_handoff *message, long remote_index)
+void c_session_message_dispatcher::handle_host_handoff_acknowledge(const s_network_message_handoff *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && network_session_is_established(session) && session->is_session_host())
-		network_session_handle_host_handoff_acknowledge(session, remote_index, (const byte *)message);
+		network_session_handle_host_handoff_acknowledge(session, connection_index, (const byte *)message);
 }
 
-// Only the chosen successor takes over when the current host confirms the handoff.
+// Makes this machine the host when the current host confirms the handoff and this machine is the chosen successor.
 // @retail 0x943d0
-void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_host_transition(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (session && network_session_channel_is_host(session, remote_index) &&
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
+	if (session && network_session_channel_is_host(session, connection_index) &&
 		session->pending_host_index == session->local_member_index)
 		network_session_become_host(session, session->session_mode == _network_session_mode_in_game);
 }
 
+// Passes on the notice of a machine that has become the host.
 // @retail 0x94420
 void c_session_message_dispatcher::handle_host_reestablish(const s_session_id *message, const s_network_address_and_port *address)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session)
 		network_session_handle_host_reestablish(session, address);
 }
 
+// Passes on the answer of a machine that turns down a channel for the session.
 // @retail 0x94440
-void c_session_message_dispatcher::handle_host_decline(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_host_decline(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session)
-		network_session_handle_host_decline(session, remote_index);
+		network_session_handle_host_decline(session, connection_index);
 }
 
+// Tells the new host that a peer has connected to it again after a change of host.
 // @retail 0x94460
-void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_peer_ready(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session && session->is_session_host())
-		network_session_handle_peer_ready(session, remote_index);
+		network_session_handle_peer_ready(session, connection_index);
 }
 
 // Passes a peer's request to establish a channel to the session.
 // A peer queues its own decline and can name the host. If no session handles the request,
 // the dispatcher queues a decline with only the session ID filled in.
 // @retail 0x944a0
-void c_session_message_dispatcher::handle_peer_establish(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_peer_establish(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (!session || !network_session_handle_peer_establish(session, remote_index))
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
+	if (!session || !network_session_handle_peer_establish(session, connection_index))
 	{
 		s_network_message_host_decline reply;
 		memset(&reply, 0, sizeof(reply));
 		reply.session_id = *message;
-		message_stream_queue_message(network_message_stream_get(link_connection_get(remote_index)->message_stream_index),
+		message_stream_queue_message(network_message_stream_get(link_connection_get(connection_index)->message_stream_index),
 			_network_message_type_host_decline, sizeof(reply), &reply);
 	}
 }
@@ -294,7 +307,7 @@ void c_session_message_dispatcher::handle_peer_establish(const s_session_id *mes
 void c_session_message_dispatcher::handle_election(const s_session_id *message, const s_network_address_and_port *address)
 {
 	s_member_identity_bytes identity;
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	long reason = 0;
 	bool has_identity = false;
 	bool skip_reply = false;
@@ -320,119 +333,122 @@ void c_session_message_dispatcher::handle_election(const s_session_id *message, 
 // @retail 0x945d0
 void c_session_message_dispatcher::handle_election_refuse(const s_session_id *message, const s_network_address_and_port *address)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session)
 		network_session_handle_election_refuse(session, address);
 }
 
+// Passes on either half of a clock exchange between the host and a member.
 // @retail 0x945f0
 void c_session_message_dispatcher::handle_time_synchronize(const s_session_id *message, const s_network_address_and_port *address)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session)
 		network_session_handle_time_synchronize(message, session, address);
 }
 
-// Peers accept changes to the roster only on the host's channel.
+// Passes the host's changes to the roster to the session. Peers accept them only on the host's connection.
 // @retail 0x94610
-void c_session_message_dispatcher::handle_membership_update(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_membership_update(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (session && network_session_channel_is_host(session, remote_index))
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
+	if (session && network_session_channel_is_host(session, connection_index))
 		network_session_handle_membership_update(session, message);
 }
 
 // @retail 0x94640
-void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long remote_index)
+void c_session_message_dispatcher::handle_peer_properties(const s_network_message_peer_properties *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_peer_properties(session, remote_index, message);
+		network_session_handle_peer_properties(session, connection_index, message);
 }
 
 // @retail 0x94680
-void c_session_message_dispatcher::handle_delegate_leader(const s_network_message_peer_identity *message, long remote_index)
+void c_session_message_dispatcher::handle_delegate_leader(const s_network_message_peer_identity *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_delegate_leader(session, remote_index, message);
+		network_session_handle_delegate_leader(session, connection_index, message);
 }
 
 // @retail 0x946c0
-void c_session_message_dispatcher::handle_boot_machine(const s_network_message_peer_identity *message, long remote_index)
+void c_session_message_dispatcher::handle_boot_machine(const s_network_message_peer_identity *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_boot_machine(session, remote_index, message);
+		network_session_handle_boot_machine(session, connection_index, message);
 }
 
 // @retail 0x94700
-void c_session_message_dispatcher::handle_player_add(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_player_add(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
 	if (session && session->is_session_host())
-		network_session_handle_player_add(session, remote_index, message);
+		network_session_handle_player_add(session, connection_index, message);
 }
 
 // @retail 0x94740
-void c_session_message_dispatcher::handle_player_refuse(const s_network_message_player_refuse *message, long remote_index)
+void c_session_message_dispatcher::handle_player_refuse(const s_network_message_player_refuse *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
-	if (session && network_session_channel_is_host(session, remote_index))
-		network_session_handle_player_refuse(session, message, remote_index);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
+	if (session && network_session_channel_is_host(session, connection_index))
+		network_session_handle_player_refuse(session, message, connection_index);
 }
 
 // @retail 0x94780
-void c_session_message_dispatcher::handle_player_remove(const s_network_message_player_remove *message, long remote_index)
+void c_session_message_dispatcher::handle_player_remove(const s_network_message_player_remove *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_player_remove(session, remote_index, message);
+		network_session_handle_player_remove(session, connection_index, message);
 }
 
 // @retail 0x947c0
-void c_session_message_dispatcher::handle_player_properties(const s_network_message_player_properties *message, long remote_index)
+void c_session_message_dispatcher::handle_player_properties(const s_network_message_player_properties *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_player_properties(session, remote_index, message);
+		network_session_handle_player_properties(session, connection_index, message);
 }
 
-// The host publishes settings to peers. Peers send requests for changes in the opposite direction.
+// Passes the settings that the host publishes to the session. Peers send requests for changes in the opposite direction.
 // @retail 0x94800
-void c_session_message_dispatcher::handle_parameters_update(const s_session_id *message, long remote_index)
+void c_session_message_dispatcher::handle_parameters_update(const s_session_id *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, message);
-	if (session && network_session_channel_is_host(session, remote_index))
+	c_network_game_session *session = network_session_manager_find_session(session_list, message);
+	if (session && network_session_channel_is_host(session, connection_index))
 		network_session_handle_parameters_update(session, message);
 }
 
 // @retail 0x94830
-void c_session_message_dispatcher::handle_parameters_request(const s_network_message_parameters_request *message, long remote_index)
+void c_session_message_dispatcher::handle_parameters_request(const s_network_message_parameters_request *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_parameters_request(message, session, remote_index);
+		network_session_handle_parameters_request(message, session, connection_index);
 }
 
 // @retail 0x94870
-void c_session_message_dispatcher::handle_countdown_timer(const s_network_message_countdown_timer *message, long remote_index)
+void c_session_message_dispatcher::handle_countdown_timer(const s_network_message_countdown_timer *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && session->is_session_host())
-		network_session_handle_countdown_timer(message, session, remote_index);
+		network_session_handle_countdown_timer(message, session, connection_index);
 }
 
+// Passes a peer's confirmation of a new session mode to the host's session.
 // @retail 0x948c0
-void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_message_mode_acknowledge *message, long remote_index)
+void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_message_mode_acknowledge *message, long connection_index)
 {
-	c_network_game_session *session = network_session_manager_find_session(session_manager, &message->session_id);
+	c_network_game_session *session = network_session_manager_find_session(session_list, &message->session_id);
 	if (session && network_session_is_established(session) && session->is_session_host())
-		network_session_handle_mode_acknowledge(session, message, remote_index);
+		network_session_handle_mode_acknowledge(session, message, connection_index);
 }
 
-/* Each simulation channel has a view of the remote machine. */
-c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_state *world, long channel_index);
+/* A view connects the simulation to one remote machine. This finds it by the index of the link connection.
+   The observer has separate indices for the channels over a connection. */
+c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_state *world, long connection_index);
 
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
 
@@ -445,15 +461,21 @@ struct s_network_message_game_results
 	byte update[1];
 };
 
-/* Outside an active simulation the dispatcher ignores messages for every view. */
-static inline c_simulation_view *simulation_get_view_by_connection(long channel_index)
+/* Returns the view of the machine at the other end of a connection, or NULL. Without a running simulation there is
+   none, and the dispatcher ignores the message. */
+static inline c_simulation_view *simulation_get_view_by_connection(long connection_index)
 {
 	c_simulation_view *view = NULL;
 	if (g_simulation_initialized && SIMULATION_WORLD->state)
-		view = simulation_world_find_view_by_connection(SIMULATION_WORLD, channel_index);
+		view = simulation_world_find_view_by_connection(SIMULATION_WORLD, connection_index);
 	return view;
 }
 
+// Most handlers for the simulation pass a message on only if the view has the right type, the role of the remote
+// machine. An authority view stands for the host and a client view for one of its clients. In a synchronous game
+// every machine runs the whole game in step with the host. In a distributed one the host decides and the others predict.
+
+// Passes on the state and ID with which the other machine sets up its end of the view.
 // @retail 0x94910
 void c_session_message_dispatcher::handle_view_establishment(const s_simulation_view_establishment *message, long connection_index)
 {
@@ -462,6 +484,7 @@ void c_session_message_dispatcher::handle_view_establishment(const s_simulation_
 		view->handle_establishment(message->state, message->id);
 }
 
+// Passes on which players a client has in its copy of the game.
 // @retail 0x94940
 void c_session_message_dispatcher::handle_player_acknowledge(const s_player_acknowledge_message *message, long connection_index)
 {
@@ -470,6 +493,7 @@ void c_session_message_dispatcher::handle_player_acknowledge(const s_player_ackn
 		view->update_player_mask(message->player_mask, message->valid_mask, message->keys);
 }
 
+// Queues a tick that the host of a synchronous game sent, while the world can run ticks.
 // @retail 0x94990
 void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_block_data *message, long connection_index)
 {
@@ -482,6 +506,7 @@ void c_session_message_dispatcher::handle_synchronous_update(const s_simulation_
 	}
 }
 
+// Passes on the actions of a client's players in a synchronous game.
 // @retail 0x949d0
 void c_session_message_dispatcher::handle_player_update(const s_synchronous_actions_message *message, long connection_index)
 {
@@ -491,6 +516,7 @@ void c_session_message_dispatcher::handle_player_update(const s_synchronous_acti
 			message->user_mask, (s_simulation_player_state const *)message->actions);
 }
 
+// Starts to receive the saved game with which this machine joins a synchronous game in progress.
 // @retail 0x94a10
 void c_session_message_dispatcher::handle_join_data_begin(const s_synchronous_join_message *message, long connection_index)
 {
@@ -510,6 +536,7 @@ void c_session_message_dispatcher::handle_join_data(long connection_index, const
 		view->join_data_receive(message->offset, payload, message->size);
 }
 
+// Passes on changes to the results of a distributed game from its host.
 // @retail 0x94aa0
 void c_session_message_dispatcher::handle_game_results(const s_network_message_game_results *message, long connection_index)
 {
@@ -519,7 +546,8 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 }
 
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
-// Some refusals leave the connection open so the handshake can continue. No machine gives the reasons 0, 2, 5, 6 and 7.
+// Closes the connection unless the refusal (e_connect_refusal) leaves it open so the handshake can continue.
+// No machine gives the reasons 0, 2, 5, 6 and 7.
 static __forceinline void link_connection_close_refused(s_link_connection *connection, long reason)
 {
 	switch (reason)
@@ -540,7 +568,8 @@ static __forceinline void link_connection_close_refused(s_link_connection *conne
 	}
 }
 
-// An established connection ignores refusals even when the sequence number matches.
+// Acts on another machine's refusal of a connection that this machine is opening. An established connection ignores
+// refusals even when the sequence number matches.
 // @retail 0x94ae0
 void network_message_handle_connect_refuse(long connection_index, const s_network_message_connect_refuse *message)
 {
@@ -578,6 +607,7 @@ void network_message_handle_connect_establish(long connection_index, const s_net
 	}
 }
 
+// Closes the connection when the peer says it has closed its end, if the notice names the current local sequence.
 // @retail 0x94bb0
 void network_message_handle_connect_closed(long connection_index, const s_network_message_connect_closed *message)
 {
@@ -701,7 +731,7 @@ void c_session_message_dispatcher::dispatch_connection_message(
 		if (connection->state == _link_connection_state_established)
 			handle_mode_acknowledge((const s_network_message_mode_acknowledge *)message, connection_index);
 		return;
-	// The simulation of the game. It identifies each remote view by its channel.
+	// The simulation of the game. It identifies the view of each remote machine by its connection.
 	case _network_message_type_view_establishment:
 		if (connection->state == _link_connection_state_established)
 			handle_view_establishment((const s_simulation_view_establishment *)message, connection_index);
@@ -743,8 +773,9 @@ void c_session_message_dispatcher::dispatch_connection_message(
 	}
 }
 
-/* Out-of-band messages arrive with a sender address. Discovery and join requests need no channel.
-   Connection replies and close notices use the address to find the corresponding connection. */
+/* Routes out-of-band messages, which arrive with a sender address and not over a connection. Discovery and
+   join requests need no channel. Connection replies and close notices use the address to find the
+   corresponding connection. */
 // @retail 0x938e0
 void c_session_message_dispatcher::dispatch_message_from_address(
 	const s_network_address_and_port *address, long message_type, const void *message)

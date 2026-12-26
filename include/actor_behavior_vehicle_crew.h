@@ -4,14 +4,14 @@
 #ifndef ACTOR_BEHAVIOR_VEHICLE_CREW_H
 #define ACTOR_BEHAVIOR_VEHICLE_CREW_H
 
-struct s_slot_handler_0;
-struct s_slot_handler_2;
+struct s_slot_trigger_handler;
+struct s_slot_action_handler;
 
-extern s_slot_handler_0 g_actor_behavior_vehicle_exit;
-extern s_slot_handler_0 g_actor_behavior_vehicle_escape;
-extern s_slot_handler_2 g_actor_behavior_vehicle_halt;
-extern s_slot_handler_2 g_actor_behavior_vehicle_collect;
-extern s_slot_handler_2 g_actor_behavior_vehicle_combat;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_exit;
+extern s_slot_trigger_handler g_actor_behavior_vehicle_escape;
+extern s_slot_action_handler g_actor_behavior_vehicle_halt;
+extern s_slot_action_handler g_actor_behavior_vehicle_collect;
+extern s_slot_action_handler g_actor_behavior_vehicle_combat;
 
 /* Returns high priority (3) for a gunner pickup if the driver's clump has another member,
    no weapon seat is occupied and at least one weapon seat is free and unreserved.

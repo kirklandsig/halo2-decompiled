@@ -1,8 +1,11 @@
-/* Network messages pack player controls, aim targets and motion into a bit stream. */
+/* Network messages pack player controls, aim targets and motion into a bit stream. Object definitions travel as their
+   place in the scenario's sorted list. object_steer_towards_placement writes no message: it computes the velocities that
+   bring an object closer to a reported placement. */
 
 #ifndef SIMULATION_PLAYER_CONTROL_ENCODING_H
 #define SIMULATION_PLAYER_CONTROL_ENCODING_H
 
+/* The widths of the numbers in bits, those of a position for each coordinate. */
 enum
 {
 	k_scenario_definition_index_bits = 9,
@@ -11,6 +14,7 @@ enum
 	k_angular_speed_bits = 8
 };
 
+/* The speeds that the messages can hold: linear in world units and angular in radians per second. */
 #define k_motion_minimum_speed 0.03f
 #define k_motion_maximum_speed 350.0f
 #define k_motion_maximum_angular_speed 30.0f
@@ -38,12 +42,13 @@ void __fastcall scenario_definition_index_encode(long definition_index, s_bitstr
    or velocities, or axes that fail the unit length and perpendicularity checks. */
 bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state);
 
-/* An absent target leaves both strengths at zero and the entity and marker at NONE. For a present target
-   the reader checks only for NONE. The 10 index bits and 4 salt bits cannot form that all-ones value. */
+/* Reads an optional aim target. An absent target leaves both strengths at zero and the entity and marker at NONE. For a
+   present target the reader checks only for NONE. The 10 index bits and 4 salt bits cannot form that all-ones value. */
 bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state);
 
-/* An entity is required. The console sends any positive strength. The PC sends two zero strengths for
-   tracking alone and omits other targets unless a strength exceeds half a quantization step. */
+/* Writes a bit for whether there is an aim target, then the target. It must have an entity. The console sends any positive
+   strength. The PC sends two zero strengths for tracking alone and omits other targets unless a strength exceeds half a
+   quantization step. */
 void __fastcall simulation_write_aim_target(s_aim_target_result const *state, s_bitstream *stream);
 
 /* Writes the entity and world pose. Caps linear speed at 350 world units per second and angular speed

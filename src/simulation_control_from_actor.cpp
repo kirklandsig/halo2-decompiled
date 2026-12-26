@@ -59,5 +59,5 @@ void simulation_control_from_actor_state(const byte *input_data, s_simulation_co
 	output->zoom_level = input->magnification_step;
 
 	// Both hands share the aim target in the tail. A replicated fire request can send it with the triggers.
-	simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)&input->tail, output);
+	simulation_control_read_weapon_triggers(object_index, (s_object_aim_target *)&input->aim_target, output);
 }

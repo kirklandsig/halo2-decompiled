@@ -373,7 +373,7 @@ bool __stdcall actor_behavior_path_recovery_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-s_slot_handler_2 g_actor_behavior_path_recovery =
+s_slot_action_handler g_actor_behavior_path_recovery =
 {
 	{
 		_behavior_path_recovery, _slot_with_callbacks, k_any_alert_on_foot_or_driver_mask, k_initial_decision_stamp, 0,

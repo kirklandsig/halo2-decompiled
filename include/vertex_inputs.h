@@ -99,13 +99,15 @@ enum e_vertex_input_type
 	_vertex_input_type_color = 14,  /* of a particle model */
 };
 
-/* Returns the first register for this input type in the shader entry, or NONE if absent. */
+/* Returns the first register for this input type in the shader entry, or NONE if absent. declaration is the
+   s_shader_entry of a vertex program. The count and the types are read as signed numbers to match the original's
+   code. */
 static __inline long vertex_input_index(byte const *declaration, short type)
 {
 	long result = NONE;
-	for (long i = 0; i < *(long const *)(declaration + (long)offsetof(s_shader_entry, input_count)); ++i)
+	for (long i = 0; i < (long)((s_shader_entry const *)declaration)->input_count; ++i)
 	{
-		if ((*(short const *const *)(declaration + (long)offsetof(s_shader_entry, inputs)))[i] == type)
+		if (((short const *)((s_shader_entry const *)declaration)->inputs)[i] == type)
 		{
 			result = i;
 			break;

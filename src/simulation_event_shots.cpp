@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Replicate weapon fire and projectile impacts in distributed games.
+// Sends weapon fire and projectile impacts to the other machines of a distributed game. The receiving side is
+// in weapon_fire_event.cpp, simulation_object_entities.cpp and projectile_object_impact_event.cpp.
 
 #include "items.h"
 #include "object_kinds.h"
@@ -23,12 +24,11 @@
 
 enum
 {
-	_barrel_tracks_stored_target_bit = 13,
 	k_shot_object_count = 2,
 	k_impact_object_count = 1
 };
 
-// Clients leave impact events to the host.
+// Tells whether this machine sends the events that belong to the host. Clients leave them to it.
 PRIVATE inline bool event_mode_sends(long mode)
 {
 	switch (mode)
@@ -44,28 +44,29 @@ PRIVATE inline bool event_mode_sends(long mode)
 #define EVENT_OBJECT(index) OBJECT_DATUM_AT(index)
 #define EVENT_UNIT(index) ((s_unit_record *)EVENT_OBJECT(index))
 
-/* The host excludes the controlling player's machine. If the unit has no controlling player of its
-   own, the gunner's player is used instead. NONE means no machine is excluded. */
+/* Returns the player whose machine the host leaves out when it sends the event. That is the unit's controlling
+   player or, if it has none, the player of its gunner. Returns NONE if no machine is left out. */
 PRIVATE __forceinline long event_player(s_object_header_datum const *headers, long index, long mode)
 {
 	long player = NONE;
 	if (_simulation_distributed_client <= mode && _simulation_distributed_authority >= mode)
 	{
-		s_unit_record *object = (s_unit_record *)headers[index & 0xffff].object;
+		s_unit_record *object = (s_unit_record *)headers[index & k_object_pool_index_mask].object;
 		if ((1 << object->object_type) & k_object_unit_mask)
 		{
 			player = object->controlling_player;
 			if (player == NONE && object->gunner_index != NONE)
-				player = ((s_unit_record *)headers[object->gunner_index & 0xffff].object)->controlling_player;
+				player = ((s_unit_record *)headers[object->gunner_index & k_object_pool_index_mask].object)->controlling_player;
 		}
 	}
 	return player;
 }
 
-/* The sender builds s_projectile_impact_payload in two parts with separate constructors.
-   The common part uses a point and a signed material index. The first scale comes from the angle of impact or
-   damage, the second from the target's remaining vitality. Both are clamped to 0 to 1.
-   The sender builds two sizes with signed indices. The codec reads s_projectile_impact_payload. */
+/* The fields that impacts on the world and on objects have in common. A world impact ends here. An object
+   impact goes on with the choice of effect and the hit node in s_collision_target_event_data.
+   The encoder reads both sizes as s_projectile_impact_payload, which holds the material and the node as
+   unsigned numbers and the position as a vector. The first scale comes from the angle of impact or the damage,
+   the second from the target's remaining vitality. The caller has clamped both to the range 0 to 1. */
 struct s_collision_event_data
 {
 	long definition_index;
@@ -100,9 +101,9 @@ struct s_collision_target_event_data : s_collision_event_data
 };
 CHECK_SIZE(s_collision_target_event_data, 0x3c);
 
-// The host or the firing player's client reports the shot. For immediate attachment,
-// the point is relative to the target node. Other shots have no attachment target.
-// A carried weapon must occupy an inventory slot.
+// Reports a shot from the host or from the client of the player who fired it.
+// A carried weapon must occupy an inventory slot. If a projectile struck an object as it was fired, target_index
+// names the object and point is relative to its node. Other shots have a target_index of NONE.
 // @retail 0xa7d50
 void simulation_event_send_weapon_fire(
 	long weapon_index, long barrel_index, long target_index, long node_index, point3f const *point)
@@ -111,13 +112,14 @@ void simulation_event_send_weapon_fire(
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
 	{
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & 0xffff].object;
+		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & k_object_pool_index_mask].object;
 
-		// Mode 1 uses the trigger state in the control packet. Mode 2 also fires locally but sends a shot event.
-		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
+		// A barrel of _weapon_projectile_local needs no event: the receivers fire it from the trigger state in the
+		// control packet. One of _weapon_projectile_local_with_event also fires locally but sends the shot.
+		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes;
 		// The byte stride preserves the stack layout to match the original's code.
-		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_control_barrel_definition);
-		if (((s_control_barrel_definition *)barrel)->projectile_mode != _weapon_projectile_local)
+		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_weapon_barrel_definition);
+		if (((s_weapon_barrel_definition *)barrel)->projectile_mode != _weapon_projectile_local)
 		{
 			// The shot identifies a carried weapon by owner and slot, a loose weapon by its own index.
 			long owner_index = NONE;
@@ -130,7 +132,7 @@ void simulation_event_send_weapon_fire(
 			{
 				if (slot >= 0 && slot < k_unit_weapon_slot_count)
 				{
-					long gunner_index = ((s_unit_record *)headers[owner_index & 0xffff].object)->gunner_index;
+					long gunner_index = ((s_unit_record *)headers[owner_index & k_object_pool_index_mask].object)->gunner_index;
 					object_indices[0] = owner_index;
 					aim_unit_index = gunner_index != NONE ? gunner_index : owner_index;
 				}
@@ -141,11 +143,12 @@ void simulation_event_send_weapon_fire(
 			// If no player controls the gunner, the outermost vehicle supplies the controlling player.
 			// The shot still names the original carrier and uses the same aim unit.
 			long control_object_index = object_indices[0];
-			s_object_header_datum *header = &headers[control_object_index & 0xffff];
+			s_object_header_datum *header = &headers[control_object_index & k_object_pool_index_mask];
 			if (header->type == _object_kind_vehicle)
 			{
 				long gunner_index = ((s_unit_record *)header->object)->gunner_index;
-				if (gunner_index == NONE || ((s_unit_record *)headers[gunner_index & 0xffff].object)->controlling_player == NONE)
+				if (gunner_index == NONE ||
+					((s_unit_record *)headers[gunner_index & k_object_pool_index_mask].object)->controlling_player == NONE)
 					control_object_index = vehicle_get_outermost(control_object_index);
 			}
 			if (control_object_index != NONE)
@@ -174,7 +177,7 @@ void simulation_event_send_weapon_fire(
 					shot.aim_target.marker_index = NONE;
 					shot.direction = *g_real_math_forward3d;
 
-					// Immediate attachments need the hit point in the target node's coordinates.
+					// An object struck as the shot was fired gets the hit point in the coordinates of its node.
 					if (target_index != NONE)
 					{
 						object_indices[1] = target_index;
@@ -188,18 +191,18 @@ void simulation_event_send_weapon_fire(
 					{
 #if GAME_BUILD
 						s_unit_record *unit = EVENT_UNIT(aim_unit_index);
-						s_object_relevance_source *aim = (s_object_relevance_source *)&unit->aim_target;
+						s_object_aim_target *aim = (s_object_aim_target *)&unit->aim_target;
 						if (shot_target_is_sent(unit->controlling_player, barrel, aim))
 							send_shot_target(unit->controlling_player, aim, &shot.aim_target);
 #else
-						simulation_aim_target_to_entity((s_object_relevance_source *)&EVENT_UNIT(aim_unit_index)->aim_target,
+						simulation_aim_target_to_entity((s_object_aim_target *)&EVENT_UNIT(aim_unit_index)->aim_target,
 							&shot.aim_target);
 #endif
 						unit_get_aim_direction(aim_unit_index, &shot.direction);
 					}
 
 					// A stored weapon lock is independent of the aim target.
-					if ((bool)((((s_control_barrel_definition *)barrel)->flags >> (long)_barrel_tracks_stored_target_bit) & 1))
+					if (TEST_FIELD_BIT(((s_weapon_barrel_definition *)barrel)->tracks_stored_target))
 					{
 						long lock_target_index = weapon->target_object_index;
 						if (lock_target_index != NONE)
@@ -224,9 +227,9 @@ void simulation_event_send_weapon_fire(
 	}
 }
 
-// The host reports impacts only for projectiles with an entity. A hit on an object with an entity
-// includes the hit node and a flag for attachment or near rest before the fuse starts. Other hits use
-// the world impact event.
+// Reports from the host where a projectile hit. Projectiles without an entity are left out. A hit on an object
+// with an entity includes the hit node and a flag for attachment or near rest before the fuse starts.
+// Other hits use the world impact event.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
 	s_collision_test_result const *collision, bool use_attached_effect, real first_effect_scale, real second_effect_scale)

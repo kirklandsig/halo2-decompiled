@@ -472,15 +472,15 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 	{
 		// Switching between neither button and either crouch or jump (vehicle brake) blends only the offset channel.
 		s_unit_record *unit = UNIT_RECORD_AT(target.unit_index);
-		bool constrained = (unit->input_buttons & (1 << _input_crouch_bit)) ||
+		bool crouch_or_jump_held = (unit->input_buttons & (1 << _input_crouch_bit)) ||
 			(unit->input_buttons & (1 << _input_jump_bit));
-		if (constrained != follow->constrained)
+		if (crouch_or_jump_held != follow->crouch_or_jump_held)
 		{
 			command->channel_flags[_camera_channel_offset] = k_camera_channel_has_own_timer_flag;
 			command->channel_timers[_camera_channel_offset] =
 				k_camera_follow_blend_seconds > command->channel_timers[_camera_channel_offset] ?
 				k_camera_follow_blend_seconds : command->channel_timers[_camera_channel_offset];
-			follow->constrained = constrained;
+			follow->crouch_or_jump_held = crouch_or_jump_held;
 		}
 
 		// Scripts can switch tracks without changing seats.

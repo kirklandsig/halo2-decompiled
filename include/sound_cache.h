@@ -21,7 +21,8 @@ enum e_sound_chunk_access_flag
 	_sound_cache_lock_flag = 1 << _sound_cache_lock_bit	/* take a lock even if the read is pending */
 };
 
-/* A lock can be held while the read is still in progress. */
+/* What sound_cache_chunk_acquire_page tells about a chunk. A lock can be held while the read is still
+   in progress. */
 enum e_sound_cache_result
 {
 	_sound_cache_loading_flag = 0x1,
@@ -31,7 +32,8 @@ enum e_sound_cache_result
 
 #define k_sound_chunk_size_mask 0x3fffffff
 
-/* The sound globals keep a run of these chunks for each permutation. */
+/* A piece of a sound's samples in the cache file. The sound globals keep a run of these for each
+   permutation (a variation of a sound). */
 struct s_sound_chunk
 {
 	dword file_offset;  /* Cache file location passed to the read queue. */
@@ -47,7 +49,8 @@ struct s_sound_chunk
 	long cache_index;	/* the cache entry that holds the chunk, or NONE */
 };
 
-/* A pending read or either nonzero count protects the entry from eviction until the map unload timeout. */
+/* One chunk in the cache. A pending read or either nonzero count protects the entry from eviction until
+   the map unload timeout. */
 struct s_sound_cache_entry
 {
 	short salt;
@@ -85,19 +88,21 @@ extern s_sound_cache_allocator *g_sound_cache_allocator;
 
 #define SOUND_CHUNK_SIZE(chunk) ((chunk)->size_flags & k_sound_chunk_size_mask)
 
-/* Both lookups require a chunk with a cache index. */
+/* The entry of a cached chunk and the block of pages with its samples, by the chunk's cache index.
+   The index must not be NONE. */
 #define SOUND_CACHE_ENTRY(index) \
 	(&((s_sound_cache_entry *)g_sound_cache_entries->data)[(index) & k_record_pool_index_mask])
 #define SOUND_CACHE_PAGE(index) \
 	(&((s_sound_cache_page *)g_sound_cache_allocator->pages->data)[(index) & k_record_pool_index_mask])
 
-/* Refreshes an existing entry. Loading a missing chunk requires both the load flag and a sound tag
-   other than NONE. Returns e_sound_cache_result flags or zero if there is no entry. The caller
-   releases a lock by decrementing lock_count. */
+/* Returns the e_sound_cache_result flags of a chunk, or zero if it has no entry. flags
+   (e_sound_chunk_access_flag) can also ask to load the chunk, lock it or wait for its read. Loading a
+   missing chunk requires both the load flag and a sound tag other than NONE as owner. Each call counts
+   as a use of the entry. The caller releases a lock by decrementing lock_count. */
 dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags);
 
-/* Requires a valid cache_index. Returns the chunk's buffer without checking whether the read
-   has finished. Counts a reference up to 255. The caller decrements reference_count when done. */
+/* Returns the chunk's buffer and counts a reference to it, up to 255. The chunk must have a cache index.
+   The read can still be in progress. The caller decrements reference_count when done. */
 byte *sound_cache_chunk_get_data(s_sound_chunk *chunk);
 
 /* Allocates the entry pool, page allocator and three megabytes of sample storage. */

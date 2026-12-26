@@ -19,14 +19,14 @@ struct s_id_triplet
 	dword xuid_flags; /* includes the guest number */
 };
 
-/* These slots match the first two virtual functions of c_ui_text_base in screen_widgets.h. */
+/* These slots match the first two virtual functions of c_ui_text_base in screen_widgets.h. v0 is its destructor. */
 struct s_text_interface
 {
 	virtual void v0() {}
 	virtual void set_text(word *text) {}
 };
 
-/* Slot 15 returns the widget's text buffer. */
+/* Slot 15 returns the widget's text buffer. The numbered methods only fill the slots before it. */
 struct c_widget_text_provider
 {
 	virtual void v0() {}
@@ -47,7 +47,8 @@ struct c_widget_text_provider
 	virtual s_text_interface *widget_get_text_buffer() { return 0; }
 };
 
-/* c_ui_item_list::attach_items uses slots 18 and 19 to get the array of rows and its length. */
+/* c_ui_item_list::attach_items uses slots 18 and 19 to get the array of rows and its length.
+   The numbered methods only fill the slots before them. */
 struct c_list_view
 {
 	virtual void s0() {}
@@ -72,8 +73,12 @@ struct c_list_view
 	virtual long get_count() { return 0; }
 };
 
-/* This view places list slots 16 through 23 before the destructor and slots 1 through 15 after it.
-   Qualified calls forward to the corresponding list or widget methods. */
+/* A second view of a menu list, a c_ui_item_list with the row widgets of the postgame lists behind it. Code
+   casts a list's pointer to it, and some functions here take any widget or a screen that way.
+   The methods have the names that c_ui_widget, c_ui_item_list and c_postgame_statistics_list give them, but this
+   view places list slots 16 through 23 before the destructor and slots 1 through 15 after it. So they can only be
+   called by their qualified names (list->c_widget::initialize()). Most of those with a body forward to the method
+   of the list or widget, and nothing calls the empty ones. */
 class c_widget
 {
 public:
@@ -90,32 +95,33 @@ public:
 	/* Slots 18 and 19 supply the first row and the number of row widgets. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return k_default_list_row_count; }
-	/* Postgame lists use slots 20 to 22 to bind a row, test focus and fill its statistics. */
-	virtual void v4(s_widget_event *item, long unused) {}
-	virtual bool v5(s_widget_event *item) { return false; }
-	virtual void v6(c_widget *item, long row) {}
-	virtual void v7(c_widget *child) {}
+	/* Slots 20 to 23 are those of c_postgame_statistics_list, which bind a row to its record, test its focus,
+	   fill in its statistics and answer its activation. */
+	virtual void bind_item_row(s_widget_event *item, long unused) {}
+	virtual bool focus_is_on_item(s_widget_event *item) { return false; }
+	virtual void fill_row(c_widget *item, long row) {}
+	virtual void handle_item(s_controller_reference **controller, long *item) {}
 	virtual ~c_widget() {}
 	/* Slots 1, 2 and 3 assign IDs, release records and update the list (ui_list_navigation.cpp). */
 	virtual void initialize() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::initialize(); }
 	virtual void dispose() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::dispose(); }
 	virtual void update_tree() { ((c_ui_item_list *)(void *)this)->c_ui_item_list::update_tree(); }
-	virtual void v12(long screen_rect_address) {}
-	virtual void v13(s_widget_event *animation) {}
-	virtual long v14() { return 0; }
-	virtual void v15(c_widget *widget) {}
-	virtual void v16() {}
-	virtual void v17() {}
+	virtual void render(long screen_rect_address) {}
+	virtual void set_subtree_animation(s_widget_event *animation) {}
+	virtual long get_intro_delay() { return 0; }
+	virtual void focus_first_child(c_widget *widget) {}
+	virtual void focus_next_sibling() {}
+	virtual void focus_previous_sibling() {}
 	/* Slot 10 passes input to the list (ui_list_navigation.cpp). */
 	virtual bool handle_event(s_widget_event *event)
 	{
 		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event((s_widget_event *)event);
 	}
-	virtual long v19() { return 0; }
-	virtual long v20() { return 0; }
-	virtual void v21() {}
-	virtual void v22(s_widget_event *event, long index) {}
-	virtual void v23() {}
+	virtual long get_screen_channel() { return 0; }
+	virtual long get_screen_window_slot() { return 0; }
+	virtual void on_focus() {}
+	virtual void on_focus_lost() {}
+	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 
 	/* These calls use the widget tree shared with c_ui_widget and c_ui_item_list. */
 	bool widget_has_valid_type() { return ((c_ui_widget *)(void *)this)->has_valid_type(); }
@@ -151,7 +157,8 @@ public:
 		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::focus_is_on_item((c_ui_widget *)event);
 	}
 
-	/* Look up the screen string in a 256-word buffer. NONE or missing text gives an empty string. */
+	/* Copies a string of the screen's string list into a 256-word buffer. The function takes this for a
+	   c_ui_screen, so it works only on the screen itself. NONE or missing text gives an empty string. */
 	void screen_get_string(long string_handle, word *buffer);
 
 	/* Count children of this type from zero. A recursive search retries the same index below each child. */
@@ -289,8 +296,9 @@ inline c_widget *list_find_selected_row(c_widget *widget)
 	return (c_widget *)((c_ui_item_list *)(void *)widget)->get_focused_item();
 }
 
-/* Return the inward offset in pixels. Half screens move 16 vertically and quarter screens also
-   move 20 horizontally. Positive y points up. Full-screen windows get zero on both axes. */
+/* Gives how far the widgets of a split screen window move toward the center of the screen, in pixels. Top and
+   bottom halves move 16 vertically. Quarter screens also move 20 horizontally, and so do side-by-side halves, which
+   get the offsets of the top quarters. Positive y points up. Full-screen windows get zero on both axes. */
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y);
 
 /* A list without a definition uses skin zero. */
@@ -305,8 +313,9 @@ inline real widget_get_depth(c_widget *widget) { return ((c_ui_widget *)(void *)
 /* Project both corners at the same depth in place and return rect. */
 s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectangle2d const *bounds);
 
-/* Sample from the top left using the pixel dimensions of from. A nonzero low byte of clamp limits
-   sampling to the image edges. Draw in to with the given tint and blend mode if the texture is ready. */
+/* Draws a sprite in the rectangle to, with the given tint and blend mode, if its texture is ready. Sampling starts
+   at the image's top left and covers the width and height of from in pixels. A nonzero low byte of clamp limits it
+   to the image edges. */
 void ui_draw_sprite(
 	s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode);
 

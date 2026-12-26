@@ -1,24 +1,27 @@
-/* The swarm steers its creatures each tick. A creature riding a dead biped can bring it back to life. */
+/* What a swarm does each tick, and what follows when the animation of a creature on a dead biped ends:
+   the biped comes back to life. */
 
 #ifndef SWARM_UPDATE_H
 #define SWARM_UPDATE_H
 
 union point3f;
 
-/* Clears the loss count once more than two seconds have passed since the last loss. Three passes steer all
-   creatures, add wander, then apply the resulting orientations. */
+/* Moves the creatures of the actor's swarm. Three passes steer all creatures, add wander, then apply the
+   resulting orientations. Also clears the loss count once more than two seconds have passed since the last loss. */
 void __stdcall swarm_update(long actor_index);
 
-/* When the creature's animation ends, revives the dead biped it rides and tries to give it an actor
-   in the leader's squad. If the leader has a clump, the new actor joins it and learns the leader's
-   target if known. The swarm loses the creature even if actor creation fails. */
+/* Revives the dead biped that the creature rides and tries to give the biped an actor in the leader's squad.
+   If the leader belongs to a clump, a group of nearby actors of one team who share what they observe, the new
+   actor joins it and learns the leader's target if known.
+   The swarm loses the creature even if actor creation fails. */
 void __stdcall swarm_creature_convert_parent_unit(long object_index);
 
-/* Consume a pending swarm launch and write its velocity once. Otherwise return false. */
+/* Hands out the velocity of a creature's pending leap, once. Returns false if a swarm does not control the
+   creature or no leap is pending. */
 bool __fastcall creature_get_pending_launch_velocity(long object_index, point3f *velocity);
 
-/* A swarm creature can revive the dead biped it rides and try to give it an actor.
-   The swarm removes the creature even if actor creation fails. The stance and set are ignored. */
+/* Called when the creature's requested animation ends. A swarm creature then goes through
+   swarm_creature_convert_parent_unit. The stance and set are ignored. */
 void __fastcall creature_on_animation_end(long object_index, long active_stance, long current_set);
 
 #endif

@@ -1,6 +1,8 @@
 /* In a distributed game each remote machine gets one packet client. It shares packet space
    among events, changes to entities and unit controls, giving priority to what that machine's
-   players can see. */
+   players can see. A good place to begin is c_replication_view_storage, near the end: it holds what one view (the
+   connection to one machine) needs, the packet client and its three channels. The views share one event queue.
+   c_simulation_event_dispatcher connects that queue to the game's event definitions. */
 
 #ifndef SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
 #define SIMULATION_EVENT_DISPATCH_AND_CONTROLS_H
@@ -16,6 +18,7 @@
 #include "simulation_view_records.h"
 #include "replication_entity_channel.h"
 
+/* What a decoded piece of a packet holds (s_replication_payload_item::type). */
 enum
 {
 	_payload_control = 9,
@@ -95,7 +98,8 @@ struct s_replication_stream_cursor
 CHECK_OFFSET(s_replication_stream_cursor, bit_position, 0x10);
 
 /* The packet client asks each channel for candidates, then tries them in priority order.
-   The packet key is its sequence number. Each channel ends with a marker even when empty. */
+   The packet key is its sequence number. Each channel ends with a marker even when empty.
+   Here and in the classes below, observers, payload, stream and buffer carry an address where they are a long. */
 class c_view_replicator
 {
 public:
@@ -164,7 +168,8 @@ public:
 	virtual void write_item(s_replication_event_node *control_slot, long entity_operation, long observers, long key,
 		s_bitstream *stream, long reserved_bits);
 
-	/* Reads one block per slot. A slot with neither control nor motion is invalid. */
+	/* Reads one block each time a slot appears in the packet, which it can do more than once. A block with
+	   neither control nor motion is invalid. */
 	virtual long read_blocks(dword key, s_bitstream *stream, long max_blocks,
 		s_replication_receive_block *blocks, long *count_out);
 

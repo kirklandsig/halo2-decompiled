@@ -26,7 +26,7 @@ short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot
 		result = g_actor_behavior_result_none;
 	else if (state->has_started_approach)
 	{
-		s_tag_element *settings = actor_get_character_vehicle_entry(actor_index,
+		s_character_vehicle_entry *settings = actor_get_character_vehicle_entry(actor_index,
 			ai_object_get(actor->vehicle_index)->definition_index);
 		if (settings)
 		{

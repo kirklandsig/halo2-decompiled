@@ -31,7 +31,8 @@ void __fastcall widget_text_draw(
 	c_ui_text_base *text, short_rectangle2d const *bounds, short_rectangle2d const *clip, real depth,
 	real alpha, short_rectangle2d const *screen);
 
-/* Keep the old text for NONE, a missing screen or pending glyphs. Otherwise set the screen string. */
+/* Sets the widget's text to a string of its screen's string list. The widget must have a text buffer, which
+   screens and lists do not. NONE, a missing screen or pending glyphs leave the old text. */
 void __stdcall widget_text_set_if_ready(c_ui_widget *widget, long string_handle);
 
 #endif

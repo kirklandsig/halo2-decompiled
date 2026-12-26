@@ -1,9 +1,13 @@
 // @flags /O2 /Gr
 /* The session manager takes a party from the lobby through a game or a match and back.
-   Each of its states (e_session_manager_state) follows the play modes of the party's session and of the
-   match (e_network_session_mode). Each machine follows the modes set by the hosts.
-   Only start-match, in-match and post-match have skip_cleanup set so they can keep the match open.
-   The owner runs another update when a state returns true or requests a change of state. */
+   The owner (s_session_owner) runs it. session_owner_update in session_state_machine.cpp is the place to begin: it
+   handles the queued requests to join the match, then runs the current state. It runs another update when a state
+   returns true or requests a change of state.
+   Each state (e_session_manager_state) follows the play modes of the party's session and of the match
+   (e_network_session_mode), which their hosts set for all machines. c_session_state_pre_game::update shows how a mode
+   selects the next state. The steps of matchmaking are called from session_state_matchmaking.cpp, and many of them
+   stand here. c_session_client checks requests from other parties to join the match and queues them.
+   Only start-match, in-match and post-match have skip_cleanup set so they can keep the match open. */
 
 #include "transport_and_bandwidth.h"
 #include "base_definitions.h"
@@ -47,6 +51,7 @@ enum
 	k_match_countdown_time = 10000         /* from the settled roster to the start of the match */
 };
 
+// The ten functions below give the names of the states. Nothing in the game calls them.
 // @retail 0x58dd0
 const char *c_session_state_none::describe_session_state()
 {
@@ -107,8 +112,8 @@ const char *c_session_state_post_match::describe_session_state()
 	return "post-match";
 }
 
-// The none, post-game and post-match states share this entry step.
-// Only post-match keeps the match session open.
+// Leaves any remaining match when the manager enters a state that does not keep it.
+// The none, post-game and post-match states share this step, and only post-match keeps the match open.
 // @retail 0x6e1b0
 void c_session_state::enter(long previous_state, long data_size, long data)
 {
@@ -363,7 +368,7 @@ return_update_result:
 	return result;
 }
 
-// A successful launch saves the game ID. On failure the host returns to the lobby and peers leave.
+// Launches the party's game and saves its ID. On failure the host returns to the lobby and peers leave.
 // @retail 0x6eb90
 void c_session_state_in_game::enter(long previous_state, long data_size, long data)
 {
@@ -390,8 +395,8 @@ void c_session_state_in_game::leave(long next_state)
 	}
 }
 
-// A normal finish keeps the match together for post-match. If the simulation halts, this machine
-// leaves the match. The party host returns to the lobby and the other machines leave the party.
+// Watches for the end of the match. A normal finish keeps the match together for post-match. If the simulation
+// halts, this machine leaves the match. The party host returns to the lobby and the other machines leave the party.
 // @retail 0x729a0
 bool c_session_state_in_match::update()
 {
@@ -440,7 +445,8 @@ finish_update:
 	return result;
 }
 
-// A match needs a playlist. If it starts, the saved game ID identifies which simulation to halt on exit.
+// Starts the match's game, which needs a playlist, or leaves the match if it cannot start.
+// The saved game ID identifies which simulation to halt on exit.
 // @retail 0x72a90
 void c_session_state_in_match::enter(long previous_state, long data_size, long data)
 {
@@ -502,7 +508,8 @@ void c_session_state_start_match::enter(long previous_state, long data_size, lon
 
 // The inlining limits and volatile copies of session state match the original's code.
 #pragma inline_depth(0)
-// The party host publishes the outcome. Leaving during the countdown leaves no reason for the end.
+// Publishes how matchmaking ended as the party's lobby status code, if this machine hosts the party.
+// Leaving during the countdown leaves no reason for the end.
 // @retail 0x72900
 void c_session_state_start_match::leave(long next_state)
 {
@@ -527,8 +534,9 @@ void c_session_state_start_match::leave(long next_state)
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
 
-// Matchmaking stops if this machine becomes party host during the search.
-// The entry time also starts the five-second wait for player ratings.
+// Starts matchmaking with cleared timers and an empty search setup.
+// The entry time starts the five-second wait for player ratings. The state remembers whether this machine
+// hosts the party, because matchmaking stops if it becomes the host during the search.
 // @retail 0x70a20
 void c_session_state_matchmaking::enter(long previous_state, long data_size, long data)
 {
@@ -646,6 +654,7 @@ finish_update:
 	return result;
 }
 
+// Moves this machine, or its whole party, to another session (the target).
 // On success the target becomes the party before the old session leaves. On failure the
 // target leaves instead. Both paths request pre-game once the join has a result.
 // @retail 0x6fd10
@@ -698,6 +707,7 @@ bool c_session_state_joining::update()
 	return false;
 }
 
+// Leaves any remaining match and clears the times and the result of the join.
 // @retail 0x6fe20
 void c_session_state_joining::enter(long previous_state, long data_size, long data)
 {
@@ -714,6 +724,7 @@ void c_session_state_joining::enter(long previous_state, long data_size, long da
 	join_result = _session_join_result_pending;
 }
 
+// Ends the lookup of the target and leaves the session that is no longer needed.
 // @retail 0x6fe80
 void c_session_state_joining::leave(long next_state)
 {
@@ -797,9 +808,9 @@ void c_session_client::session_client_session_closed()
 	session_client_answer_all_requests(this, _join_refusal_unavailable);
 }
 
-// While admitting parties in the lobby, the host uses a departing machine's party ID to identify the other machines,
-// reservations and roster entry to remove. The
-// host spares its own party. The separate handoff cases and index reference match the original's code.
+// Removes a departing machine's party from the match while the host admits parties in the lobby. id is the party's ID,
+// which finds its other machines, its reservations and its roster entry. The host spares its own party.
+// The separate handoff cases and index reference match the original's code.
 // @retail 0x6dbd0
 void c_session_client::session_client_member_left(const s_session_id *id)
 {
@@ -840,7 +851,7 @@ void c_session_client::session_client_member_left(const s_session_id *id)
 	}
 }
 
-// Session timers use milliseconds. The network clock can hold one time during a network update.
+// Gives the time for the session timers in milliseconds. The network clock can hold one time during a network update.
 static inline long session_time_get(void)
 {
 	long time;
@@ -855,6 +866,7 @@ static inline long session_time_get(void)
 	return time;
 }
 
+// Asks the manager to return to the lobby. The separate helper and the inlining limit match the original's code.
 #pragma inline_depth(0)
 PRIVATE __forceinline void session_owner_request_pre_game(s_session_owner *owner)
 {
@@ -862,6 +874,7 @@ PRIVATE __forceinline void session_owner_request_pre_game(s_session_owner *owner
 }
 #pragma inline_depth(255)
 
+// Leaves the sessions that have ended and asks for the state that fits.
 // A disconnect in either session ends both, and the lobby shows whether the player was booted.
 // The manager can return to the lobby on losing the match or to the none state on losing the party.
 // A true result asks for another update after the manager starts leaving an unused match.
@@ -923,7 +936,7 @@ bool c_session_state::leave_ended_sessions()
 	return result;
 }
 
-// NONE means there is no countdown. Zero means the countdown has expired.
+// Gives the seconds left in the lobby countdown. NONE means there is no countdown. Zero means it has expired.
 static inline long session_get_countdown(c_network_game_session *session)
 {
 	long result = NONE;
@@ -934,6 +947,7 @@ static inline long session_get_countdown(c_network_game_session *session)
 	return result;
 }
 
+// Counts the lobby countdown down on the party leader's machine.
 // The leader waits a full second after each change and takes at most one second off per update.
 // @retail 0x6e360
 bool c_session_state_pre_game::tick_start_countdown()
@@ -975,8 +989,8 @@ void network_session_host_prepare_game(c_network_game_session *session)
 	}
 }
 
-// With bandwidth estimates enabled, the host checks once for a better peer before play.
-// The flag records that attempt. The host returns true when it can start the game.
+// Tells whether this host can start the game. With bandwidth estimates enabled, it checks once for a better peer first.
+// The flag records that attempt. A machine that is not the host clears it and gets false.
 // @retail 0x6e6b0
 bool network_session_host_settle_hosting(c_network_game_session *session, byte *has_attempted_handoff)
 {
@@ -1007,7 +1021,8 @@ host_ready:
 	return true;
 }
 
-// The session needs a valid hopper and the party's minimum level must not exceed its maximum.
+// Tells whether the match can consider a request to join. The session needs a valid hopper (an online playlist with
+// its rules for matching players) and the party's minimum level must not exceed its maximum.
 // @retail 0x6dcc0
 bool c_session_client::session_client_request_is_valid(s_session_join_request *request)
 {
@@ -1023,7 +1038,7 @@ bool c_session_client::session_client_request_is_valid(s_session_join_request *r
 	return result;
 }
 
-// The elapsed time since the last session mode change is in milliseconds.
+// Gives the time since the session's last change of mode, in milliseconds.
 // @retail 0x70160
 long network_session_get_mode_time(c_network_game_session *session)
 {
@@ -1031,7 +1046,7 @@ long network_session_get_mode_time(c_network_game_session *session)
 	return session_time_get() - started;
 }
 
-// Only successful searches contribute to the count and elapsed time in milliseconds.
+// Stops timing the search. Only a successful one adds to the count and the elapsed time in milliseconds.
 // @retail 0x70c50
 void c_session_state_matchmaking::finish_search_timing(bool succeeded)
 {
@@ -1046,7 +1061,7 @@ void c_session_state_matchmaking::finish_search_timing(bool succeeded)
 	is_timing_search = false;
 }
 
-// Only successful hosting attempts contribute to the count and elapsed time in milliseconds.
+// Stops timing the attempt to host. Only a successful one adds to the count and the elapsed time in milliseconds.
 // @retail 0x70d20
 void c_session_state_matchmaking::finish_hosting_timing(bool succeeded)
 {
@@ -1061,8 +1076,8 @@ void c_session_state_matchmaking::finish_hosting_timing(bool succeeded)
 	is_timing_hosting = false;
 }
 
-// The party records when the search starts in seconds since the epoch.
-// It measures the duration of the attempt in milliseconds on the network clock.
+// Puts the party in search mode and starts timing the search.
+// The start is kept in seconds since the epoch. The duration is measured in milliseconds on the network clock.
 // @retail 0x70c00
 void matchmaking_begin_search(c_session_state_matchmaking *state)
 {
@@ -1073,11 +1088,12 @@ void matchmaking_begin_search(c_session_state_matchmaking *state)
 	state->is_timing_search = true;
 }
 
-// Named offsets in place of the fields: a compiler may reorder typed stores around the reading of the clock.
+// Starts the wait for more players at the time now. The function of the same name below begins the hosting itself.
+// Named offsets stand in place of the fields: a compiler may reorder typed stores around the reading of the clock.
 PRIVATE __forceinline void matchmaking_begin_hosting(c_session_state_matchmaking *state, long now)
 {
 	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, peak_player_time)) = now;
-	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, unknowna74)) = 0;
+	*(long *)((byte *)state + offsetof(c_session_state_matchmaking, unused_hosting_value)) = 0;
 }
 
 // The party starts hosting its own match. The wait for more players starts here and
@@ -1096,7 +1112,7 @@ void matchmaking_begin_hosting(c_session_state_matchmaking *state)
 	matchmaking_begin_hosting(state, session_time_get());
 }
 
-// The host waits until every machine in the match has registered for the online round.
+// Tells whether every machine in the match has registered for the online round. The match host waits for this.
 // @retail 0x72140
 bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 {
@@ -1110,6 +1126,7 @@ bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 	return result;
 }
 
+// Compares two registration keys of online rounds as whole 64-bit numbers.
 PRIVATE __forceinline bool matchmaking_round_keys_differ(s_session_id old_key, s_session_id new_key)
 {
 	return *(__int64 *)&old_key != *(__int64 *)&new_key;
@@ -1164,7 +1181,7 @@ static __forceinline long matchmaking_get_minimum_players(s_matchmaking_hopper *
 }
 #pragma inline_depth(255)
 
-// The party host copies the roster and hopper settings for the search. The best host's upload
+// Copies the party's roster and the hopper's settings for the search, on the party host. The best host's upload
 // rate limits the player count. Team hoppers round that limit down to equal teams, and a limit
 // of NONE means the party cannot host a match large enough for the hopper.
 // @retail 0x72330
@@ -1328,6 +1345,7 @@ bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
 
 struct s_session_search;
 
+// Watches the party host's join to the match that the search found.
 // Once the match session is live, the party host starts timing the transfer of the other players.
 // If the join fails, the host marks that match in the active search and resumes searching.
 // @retail 0x71210
@@ -1357,7 +1375,8 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 	return result;
 }
 
-// While players gather, the menus use the match's player count and the hopper's limits.
+// Gives the menus the match's player count and the hopper's limits while players gather. False means there is no
+// such match and the outputs are untouched.
 // Without a hopper, requesting the maximum sets both limits to the session capacity.
 // The caller must provide space for both. Requesting the minimum alone leaves it untouched.
 // @retail 0x705f0
@@ -1373,6 +1392,7 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 			c_network_game_session *match = state->owner->match_session;
 			if (match && session_state_is_live(match) && !network_session_has_begun_leaving(match))
 			{
+				// The original goes through this pointer and tests it, though it is never null.
 				const s_network_session_membership *membership = (const s_network_session_membership *)
 					((byte *)match + offsetof(c_network_game_session, membership_version));
 				s_matchmaking_hopper *hopper = matchmaking_hopper_get(match->get_hopper_index());
@@ -1396,7 +1416,8 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 					if (maximum)
 					{
 						*maximum = player_limit;
-						// The screen passes a null minimum. Without a hopper this writes through it, as in the original.
+						// The screen passes a null minimum. Without a hopper this writes through it, as in the
+						// original.
 						*minimum = player_limit;
 					}
 				}
@@ -1407,7 +1428,8 @@ bool matchmaking_get_player_counts(c_session_state_matchmaking *state, long *pla
 	return result;
 }
 
-// Among machines in both sessions, registering or registered delays a stop request.
+// Ends matchmaking if a member of the party has asked for it or could not register for the online round.
+// Only machines in both sessions count. One that is registering or registered delays a stop request.
 // A status of none has no effect. Any other status ends matchmaking with a registration failure.
 // @retail 0x72260
 void matchmaking_check_stop_request(c_session_state_matchmaking *state)
@@ -1420,7 +1442,7 @@ void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 	{
 		for (long i = 0; i < match->member_count; i++)
 		{
-			if (network_session_find_member(party, (const s_session_member_identity *)match->members[i].words) != NONE)
+			if (network_session_find_member(party, &match->members[i].identity) != NONE)
 			{
 				long status = match->members[i].properties.online_round_status;
 				if (status != _online_round_status_none)
@@ -1440,7 +1462,7 @@ void matchmaking_check_stop_request(c_session_state_matchmaking *state)
 }
 
 #pragma inline_depth(0)
-// The host clears any request to end the game when it sets the new random seed.
+// Gives the session a new random seed and clears any request to end the game. Only the host does this.
 // @retail 0x72950
 void network_session_host_renew_seed(c_network_game_session *session)
 {
@@ -1465,6 +1487,7 @@ void network_session_host_renew_seed(c_network_game_session *session)
 #pragma inline_depth(255)
 
 #pragma inline_depth(0)
+// Leaves the match session, if there is one.
 // Peers start leaving immediately. The host sets the departure mode and waits for the others to leave
 // or for the configured timeout, which defaults to ten seconds.
 // @retail 0x70b70
@@ -1493,10 +1516,6 @@ void matchmaking_leave_match_session(c_session_state_matchmaking *state)
 }
 #pragma inline_depth(255)
 
-/* src/level_catalog.cpp keeps the scenario path of a multiplayer level there. */
-enum { k_multiplayer_level_path_offset = 0xb4c };
-
-struct s_multiplayer_level_entry;
 struct s_game_variant_type_view;
 struct s_session_game_variant;
 // The party host chooses a map and variant from the hopper and creates a separate match session.
@@ -1570,8 +1589,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						network_session_parameters_set_hopper_index(match, ((s_matchmaking_setup *)state)->hopper_index);
 						network_session_parameters_set_language(match, network_session_get_language(party));
 						match->set_max_player_count(((s_matchmaking_setup *)state)->player_limit);
-						network_session_parameters_set_map_selection(match, NONE, map_id,
-							(const char *)map + k_multiplayer_level_path_offset);
+						network_session_parameters_set_map_selection(match, NONE, map_id, map->map_path);
 						network_session_host_set_summary(match,
 							(const s_session_summary *)((s_matchmaking_setup *)state)->machines);
 						network_session_parameters_set_simulation_kind(match, simulation_kind);
@@ -1598,7 +1616,8 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 	return result;
 }
 
-// The summary packs occupied slots together. Every player starts at party index 0 with no level or rating.
+// Lists the session's players in a summary. It packs occupied slots together.
+// Every player starts at party index 0 with no level or rating.
 static __forceinline void matchmaking_summary_add_players(const s_network_session_membership *membership,
 	s_session_summary *roster)
 {
@@ -1617,7 +1636,7 @@ static __forceinline void matchmaking_summary_add_players(const s_network_sessio
 	}
 }
 
-// The first matchmaking summary groups the whole party under one session ID and includes
+// Begins matchmaking for the party. The first summary groups the whole party under one session ID and includes
 // its clan ID if all players share one. Next the party host chooses whether to search or host.
 // @retail 0x70280
 void matchmaking_start(c_session_state_matchmaking *state)
@@ -1648,9 +1667,12 @@ void matchmaking_start(c_session_state_matchmaking *state)
 	}
 }
 
+/* The searches in a row that a machine behind a strict NAT has made in place of hosting. A NAT is a router that hides
+   the machines behind it, and a strict one lets few others reach them. */
 long g_matchmaking_strict_nat_search_count;
 
-/* The party host has five seconds to collect player ratings. Once they are ready, it alternates
+/* Chooses whether the party looks for a match or hosts one.
+   The party host has five seconds to collect player ratings. Once they are ready, it alternates
    between searching and hosting when possible.
    The function returns true when it starts either attempt. */
 // @retail 0x70d60
@@ -1703,23 +1725,25 @@ bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 }
 
 /* This view of s_player_properties uses two 64-bit fields and an unsigned team byte.
-   The field widths match the original's copy of the assigned properties. */
+   The field widths match the original's copy of the assigned properties, so they cut through the appearance
+   and the clan name. Only the fields from team on are written here. */
 struct s_match_player_properties
 {
 	word name[k_session_player_name_length];
-	long unknown40;
-	byte unknown44[4];
-	unsigned __int64 unknown48;
-	unsigned __int64 unknown50;
-	byte unknown58[0x7c - 0x58];
+	long appearance_colors;         /* the four colors of s_player_appearance */
+	byte appearance_model_and_emblem[4];
+	unsigned __int64 appearance_rest;
+	unsigned __int64 clan_name_start; /* the first four characters */
+	byte clan_name_rest_and_id[0x7c - 0x58];
 	byte team;
-	byte unknown7d[7];
+	byte handicap_to_access_level[7]; /* handicap, levels, betrayal limit and access level, then two unused bytes */
 	long matchmaking_list_index;
 	short adjusted_level;
 	short hopper_level;
 	long hopper_rating;
 };
 
+// Gives the players of the match their teams, levels and ratings.
 // The host matches players by identity because the team list and the session can use different slots.
 // Each player gets the hopper index. Players absent from the list get NONE for the team, levels and rating.
 // @retail 0x71ff0
@@ -1863,12 +1887,6 @@ bool c_session_state_pre_game::start_when_countdown_ends()
 	return false;
 }
 
-enum
-{
-	k_session_simulation_synchronous = 1,
-	k_session_simulation_distributed = 2
-};
-
 /* The session code passes the start of the variant header. */
 struct s_game_variant_type_view
 {
@@ -1876,11 +1894,13 @@ struct s_game_variant_type_view
 	long type;
 };
 
-// The lobby outside offline play and matchmaking select distributed simulation for the supported multiplayer game types.
+// Gives how the machines share the simulation of a game type (e_session_simulation_kind). The multiplayer game types
+// named here are distributed: the host decides and the others predict. In all others every machine runs the whole
+// game in step. Matchmaking asks for each match, and the lobby unless it plays offline.
 // @retail 0x161c90
 long game_variant_get_simulation_kind(s_game_variant_type_view const *variant)
 {
-	long result = k_session_simulation_synchronous;
+	long result = _session_simulation_synchronous;
 
 	switch (variant->type)
 	{
@@ -1891,7 +1911,7 @@ long game_variant_get_simulation_kind(s_game_variant_type_view const *variant)
 	case _match_engine_juggernaut:
 	case _match_engine_territories:
 	case _match_engine_assault:
-		result = k_session_simulation_distributed;
+		result = _session_simulation_distributed;
 		break;
 	default:
 		break;

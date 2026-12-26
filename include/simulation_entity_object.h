@@ -3,9 +3,9 @@
 #ifndef SIMULATION_ENTITY_OBJECT_H
 #define SIMULATION_ENTITY_OBJECT_H
 
-/* Takes the full entity identifier, including its salt. Returns the local object index or NONE
-   if the identifier is NONE or stale, the object index is NONE or the definition's has_live_object
-   reports no live object. */
-long __fastcall simulation_entity_get_object(long entity_index);
+/* Returns the local object index for a simulation entity. Takes the full identifier, the slot and the salt that
+   tells successive entities in one slot apart. Returns NONE if the identifier is NONE or stale, the entity
+   has no object or the definition's has_live_object reports no live object. */
+long __fastcall simulation_entity_get_object(long entity_identifier);
 
 #endif

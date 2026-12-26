@@ -17,7 +17,7 @@
 short vehicle_choose_boarding_seat(long actor_index, long object_index, short target_seat_index, bool vertical)
 {
 	s_unit_definition *tag =
-		(s_unit_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
+		(s_unit_definition *)g_tag_instances[object_get(object_index)->tag_index & k_tag_index_mask].bytes;
 	real best_score = 0.0f;
 	short result = NONE;
 	for (short i = 0; i < tag->unit.seats.count; i++)
@@ -51,7 +51,7 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short ta
 bool vehicle_has_boarding_seat(long actor_index, short target_seat_index, long object_index)
 {
 	s_unit_definition *tag =
-		(s_unit_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
+		(s_unit_definition *)g_tag_instances[object_get(object_index)->tag_index & k_tag_index_mask].bytes;
 	bool result = false;
 
 	for (short i = 0; i < tag->unit.seats.count; i++)

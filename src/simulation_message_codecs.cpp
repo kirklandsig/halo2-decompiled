@@ -1,7 +1,12 @@
 // @flags /O2 /Gr
-/* These codecs write and read messages for establishing a view, running a synchronous game,
-   reporting game results and testing the connection. The registration functions add message types
-   to the table. c_session_message_dispatcher forwards received messages except the test message. */
+/* Writes and reads the messages with which the simulation of a network game keeps its machines in step: establishing a
+   view, running a synchronous game, reporting the results of a match and testing the connection. A view is what one
+   machine knows of another (c_simulation_view). In a synchronous game the host sends every tick with the actions of all
+   players, and every machine works the tick out for itself.
+   Start at network_message_types_register_synchronous, which lists the messages of such a game. The registration functions
+   add message types to the table of the network, and c_session_message_dispatcher takes each received message but the test
+   message to the function that acts on it. Each encode writes what its decode reads, and a decode returns false for a
+   message that is invalid or cut short. */
 
 #include "base_definitions.h"
 #include "bitstream.h"
@@ -28,14 +33,15 @@ enum
 
 enum { k_gamestate_header_size = (long)offsetof(s_synchronous_gamestate_message, payload) };
 
+// One tick from the host. simulation_update_encoding.cpp writes and reads the s_simulation_block_data in it.
 struct s_synchronous_update_message
 {
 	byte tick[sizeof(s_simulation_block_data)];
 };
 CHECK_SIZE(s_synchronous_update_message, 0x4048);
 
-// The sequence counts changes within one establishment of the view. The codec copies the bits of the signed
-// numbers in s_simulation_results_update_message as two unsigned words.
+// A change in the results of the match, from the host. The sequence counts the changes within one establishment of the
+// view. The codec copies the bits of the signed numbers in s_simulation_results_update_message as two unsigned words.
 struct s_game_results_message
 {
 	dword view_id;
@@ -44,7 +50,7 @@ struct s_game_results_message
 };
 CHECK_SIZE(s_game_results_message, k_game_results_message_size);
 
-// The dispatcher ignores the test message after decoding it.
+// A bit and a number that tell nothing about the game. The dispatcher ignores the message after decoding it.
 struct s_test_message
 {
 	bool test_bit;
@@ -53,6 +59,7 @@ struct s_test_message
 };
 CHECK_SIZE(s_test_message, 8);
 
+// Writes how far this machine has come in establishing the view, with the ID that the host assigned to it if there is one.
 // @retail 0xb2440
 void __stdcall message_view_establishment_encode(s_bitstream *stream, long size, s_simulation_view_establishment *message)
 {
@@ -62,6 +69,7 @@ void __stdcall message_view_establishment_encode(s_bitstream *stream, long size,
 		bitstream_write_number(stream, message->id, k_long_bits);
 }
 
+// Reads how far the other machine has come. Rejects a negative ID other than NONE.
 // @retail 0xb24e0
 bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size, s_simulation_view_establishment *message)
 {
@@ -76,7 +84,8 @@ bool __stdcall message_view_establishment_decode(s_bitstream *stream, long size,
 	return false;
 }
 
-// Writes the player acknowledgment masks and the keys of the players in the player mask.
+// Writes which players the client knows: the player mask, the mask of those still in the game and the key of each player
+// in the player mask.
 // @retail 0xb2550
 void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
@@ -89,7 +98,7 @@ void __stdcall message_player_acknowledge_encode(s_bitstream *stream, long size,
 	}
 }
 
-// Rejects a message that acknowledges a player who is not in the mask.
+// Reads which players the client knows. Rejects a message whose valid mask has a player who is not in the player mask.
 // @retail 0xb2600
 bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size, s_player_acknowledge_message *message)
 {
@@ -105,6 +114,7 @@ bool __stdcall message_player_acknowledge_decode(s_bitstream *stream, long size,
 	return false;
 }
 
+// Registers the messages that set up a view: how far each side has come, and which players the client knows.
 // @retail 0xb2680
 void network_message_types_register_view_establishment(c_network_message_type_table *collection)
 {
@@ -114,12 +124,14 @@ void network_message_types_register_view_establishment(c_network_message_type_ta
 		(long)sizeof(s_player_acknowledge_message), message_player_acknowledge_encode, message_player_acknowledge_decode);
 }
 
+// Writes one tick of a synchronous game.
 // @retail 0xb2710
 void __stdcall message_synchronous_update_encode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
 	simulation_update_encode(stream, message);
 }
 
+// Reads one tick of a synchronous game.
 // @retail 0xb2730
 bool __stdcall message_synchronous_update_decode(s_bitstream *stream, long size, s_synchronous_update_message *message)
 {
@@ -139,7 +151,9 @@ bool __stdcall message_synchronous_update_compare(long size, s_synchronous_updat
 	return simulation_update_actions_are_close(source, destination);
 }
 
-// Only the actions of the players in the mask are written.
+// Writes what a client sends to the host: the actions of its local users in the mask and the last host tick that it has
+// applied. action_sequence advances with every message, while the acknowledged tick can stay the same. That tick is sent
+// plus one, so that zero stands for NONE.
 // @retail 0xb2790
 void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
 {
@@ -154,7 +168,7 @@ void __stdcall message_synchronous_actions_encode(s_bitstream *stream, long size
 	}
 }
 
-// Reads a synchronous actions message. Zero represents NONE for the last applied update.
+// Reads the actions of a client's users and the last tick that it applied. Zero represents NONE for that tick.
 // A failed action stops decoding later players.
 // @retail 0xb2860
 bool __stdcall message_synchronous_actions_decode(s_bitstream *stream, long size, s_synchronous_actions_message *message)
@@ -195,12 +209,14 @@ bool __stdcall message_synchronous_actions_compare(long size, s_synchronous_acti
 	return result;
 }
 
+// Writes the number of the first tick after the saved game that the host is about to send to a joining client.
 // @retail 0xb2980
 void __stdcall message_synchronous_join_encode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
 	bitstream_write_number(stream, message->starting_update_number, k_long_bits);
 }
 
+// Reads the number of the first tick after the saved game.
 // @retail 0xb29a0
 bool __stdcall message_synchronous_join_decode(s_bitstream *stream, long size, s_synchronous_join_message *message)
 {
@@ -210,6 +226,7 @@ bool __stdcall message_synchronous_join_decode(s_bitstream *stream, long size, s
 	return false;
 }
 
+// Writes a piece of the compressed saved game for a joining client: where it belongs, its size and its bytes.
 // @retail 0xb29e0
 void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long size, s_synchronous_gamestate_message *message)
 {
@@ -220,8 +237,8 @@ void __stdcall message_synchronous_gamestate_encode(s_bitstream *stream, long si
 		bitstream_write_buffer(stream, payload, message->size * k_stream_bits_per_byte);
 }
 
-// Reads a chunk of the synchronous game state. Rejects a payload whose size does not fill
-// the space after the offset and size fields.
+// Reads a piece of the compressed saved game. Rejects a payload whose size does not fill the space after the offset and
+// size fields.
 // @retail 0xb2a90
 bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long message_size_bytes, s_synchronous_gamestate_message *message)
 {
@@ -241,6 +258,8 @@ bool __stdcall message_synchronous_gamestate_decode(s_bitstream *stream, long me
 	return valid;
 }
 
+// Registers the messages of a synchronous game: ticks from the host, actions from the clients, and the two that carry the
+// saved game to a joining client. Only the saved game's pieces vary in size.
 // @retail 0xb2b30
 void network_message_types_register_synchronous(c_network_message_type_table *collection)
 {
@@ -259,6 +278,7 @@ void network_message_types_register_synchronous(c_network_message_type_table *co
 		(t_message_encode)message_synchronous_gamestate_encode, (t_message_decode)message_synchronous_gamestate_decode, NULL);
 }
 
+// Writes a change in the results of the match, after the view's ID and the sequence number.
 // @retail 0xb2c50
 void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_game_results_message *message)
 {
@@ -267,6 +287,7 @@ void __stdcall message_game_results_encode(s_bitstream *stream, long size, s_gam
 	game_results_update_encode(stream, &message->update);
 }
 
+// Reads a change in the results of the match.
 // @retail 0xb2c80
 bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_game_results_message *message)
 {
@@ -277,6 +298,7 @@ bool __stdcall message_game_results_decode(s_bitstream *stream, long size, s_gam
 	return false;
 }
 
+// Writes the bit and the number of the test message.
 // @retail 0xb2d10
 void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_message *message)
 {
@@ -284,6 +306,7 @@ void __stdcall message_test_encode(s_bitstream *stream, long size, s_test_messag
 	stream_write_checked(stream, message->test_number, k_test_number_bits);
 }
 
+// Reads the bit and the number of the test message.
 // @retail 0xb2da0
 bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_message *message)
 {
@@ -293,9 +316,10 @@ bool __stdcall message_test_decode(s_bitstream *stream, long size, s_test_messag
 	return ok;
 }
 
-// Registration must stay out of line.
+// Declared noinline to match the original's code.
 __declspec(noinline) void network_message_types_register_test(c_network_message_type_table *collection);
 
+// Registers the test message.
 // @retail 0xb2de0
 void network_message_types_register_test(c_network_message_type_table *collection)
 {

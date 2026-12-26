@@ -42,7 +42,7 @@ enum
 CHECK_SIZE(s_sound_effect_settings, 0x40);
 CHECK_OFFSET(s_sound_effect_settings, mono_send_level, 0x10);
 CHECK_OFFSET(s_sound_effect_settings, stereo_send_level, 0x2c);
-CHECK_LAYOUT(offsetof(s_sound_driver_globals, effect_settings) - offsetof(s_sound_driver_globals, effect_levels_a) ==
+CHECK_LAYOUT(offsetof(s_sound_driver_globals, effect_settings) - offsetof(s_sound_driver_globals, direct_effect_levels) ==
 	offsetof(s_sound_effect_settings, mono_send_level));
 
 c_sound_effects g_sound_driver_effects;
@@ -132,11 +132,11 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				sound_effects_create_input_voices(SOUND_DRIVER_GLOBALS->direct_sound);
 
 				/* Until sound_mix_apply supplies the map's settings, use these defaults.
-				   The three arrays form one s_sound_effect_settings, starting at effect_levels_a. */
-				SOUND_DRIVER_GLOBALS->effect_levels_a[_front_level] = 0;
-				SOUND_DRIVER_GLOBALS->effect_levels_a[_rear_level] = k_half_gain_bits;
-				SOUND_DRIVER_GLOBALS->effect_levels_b[_front_level] = 0;
-				SOUND_DRIVER_GLOBALS->effect_levels_b[_rear_level] = k_half_gain_bits;
+				   The three arrays form one s_sound_effect_settings, starting at direct_effect_levels. */
+				SOUND_DRIVER_GLOBALS->direct_effect_levels[_front_level] = 0;
+				SOUND_DRIVER_GLOBALS->direct_effect_levels[_rear_level] = k_half_gain_bits;
+				SOUND_DRIVER_GLOBALS->split_effect_levels[_front_level] = 0;
+				SOUND_DRIVER_GLOBALS->split_effect_levels[_rear_level] = k_half_gain_bits;
 				EFFECT_SETTING_BITS(mono_send_level) = k_half_gain_bits;
 				EFFECT_SETTING_BITS(gain) = k_minus_3_decibels_bits;
 				EFFECT_SETTING_BITS(unknown18) = k_half_gain_bits;	// Copied into the mix but never read by the sends.
@@ -149,8 +149,8 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				for (long send = 0; send < k_sound_effect_send_count; send++)
 				{
 					long mixbin = SOUND_DRIVER_GLOBALS->effect_mixbins[send];
-					LPDIRECTSOUNDBUFFER *spatial_buffer = &SOUND_DRIVER_GLOBALS->effect_buffers_b[send];
-					LPDIRECTSOUNDBUFFER *buffer = &SOUND_DRIVER_GLOBALS->effect_buffers_a[send];
+					LPDIRECTSOUNDBUFFER *spatial_buffer = &SOUND_DRIVER_GLOBALS->spatial_effect_buffers[send];
+					LPDIRECTSOUNDBUFFER *buffer = &SOUND_DRIVER_GLOBALS->plain_effect_buffers[send];
 					{
 						DSBUFFERDESC description;
 						memset(&description, 0, sizeof(DSBUFFERDESC));
@@ -222,7 +222,7 @@ bool sound_driver_initialize(s_sound_driver_counts const *counts)
 				SOUND_DRIVER_GLOBALS->direct_gain = 1.0f;
 				SOUND_DRIVER_GLOBALS->direct_hf_gain = 1.0f;
 				SOUND_DRIVER_GLOBALS->reverb_gain = 1.0f;
-				SOUND_DRIVER_GLOBALS->volume_d = 1.0f;
+				SOUND_DRIVER_GLOBALS->unused_fourth_gain = 1.0f;
 				SOUND_DRIVER_GLOBALS->filter_cutoff = k_default_filter_cutoff_hz;
 				SOUND_DRIVER_GLOBALS->filter_gain = 0.0f;
 			}

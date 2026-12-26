@@ -20,6 +20,8 @@ enum
 	_zlib_version_error = -6
 };
 
+/* The flush mode that asks a call to finish the stream, the number of the packing method in the header, and the
+   limits of the window size as a power of two. */
 enum
 {
 	_zlib_finish = 4,
@@ -46,6 +48,14 @@ enum
 	_inflate_check_1,
 	_inflate_done,
 	_inflate_bad
+};
+
+/* What stopped a stream in the mode _inflate_bad (s_inflate_state::sub.marker). The wrapper is the header in front of
+   the blocks and the checksum behind them. The game stores these values and never reads them. */
+enum
+{
+	_inflate_marker_bad_data = 0, /* damaged blocks or a missing dictionary */
+	_inflate_marker_bad_wrapper = 5
 };
 
 /* Modes used by the block decoder on reset. The two tree modes own sub.trees.lengths and the
@@ -110,7 +120,7 @@ struct s_inflate_state
 			dword computed; /* Computed over the output. */
 			dword expected; /* Read from the input. */
 		} check;
-		dword marker; /* A bad header or checksum sets 5. Bad block data or a missing dictionary sets 0. */
+		dword marker; /* An _inflate_marker_... value, set when the stream turns bad. */
 	} sub;
 	long raw; /* Skip the header and checksum. */
 	dword window_log; /* 8 through 15 for a window of 2^window_log bytes. */
@@ -140,11 +150,13 @@ struct s_inflate_stream
 };
 CHECK_SIZE(s_inflate_stream, 0x38);
 
-/* Saves the previous checksum if requested, frees temporary code lengths or codes and empties
-   the window. Restarts the checksum if enabled. The stream's byte totals are unchanged. */
+/* Sets the block decoder back to the start of a block: frees temporary code lengths or codes, empties the
+   window and restarts the checksum if enabled. If checksum is not NULL, it gets the previous checksum first.
+   The stream's byte totals are unchanged. */
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum);
 
-/* Returns _zlib_stream_end on completion, _zlib_need_dictionary for a preset dictionary or a negative
+/* Unpacks as much as the input and the output space allow. Another call goes on from there.
+   Returns _zlib_stream_end on completion, _zlib_need_dictionary for a preset dictionary or a negative
    error. Resuming without the requested dictionary returns _zlib_stream_error and marks the stream bad.
    A pause returns _zlib_buffer_error if flush is _zlib_finish or no progress was made, otherwise _zlib_ok. */
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
@@ -156,9 +168,10 @@ long __stdcall zlib_pack_buffer(
 	byte *destination, long *destination_size, byte const *source, long source_size,
 	long level, block_allocate allocate, block_free release, void *opaque);
 
-/* Unpacks source_size bytes in one pass. On success returns _zlib_ok and replaces the available byte
-   count in destination_size with the unpacked length. A dictionary request or negative error leaves
-   the count alone. _zlib_buffer_error can mean short input as well as insufficient output space. */
+/* Unpacks one stream from source in one pass. source_size gives the available input in bytes, and any after
+   the end of the stream are ignored. On success returns _zlib_ok and replaces the available byte count in
+   destination_size with the unpacked length. A dictionary request or negative error leaves the count alone.
+   _zlib_buffer_error can mean short input as well as insufficient output space. */
 long __stdcall zlib_unpack_buffer(
 	byte *destination, long *destination_size, byte const *source, long source_size,
 	block_allocate allocate, block_free release, void *opaque);

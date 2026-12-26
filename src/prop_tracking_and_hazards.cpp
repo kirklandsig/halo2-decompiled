@@ -417,7 +417,7 @@ void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s
 			s_actor_view *other =
 				(s_actor_view *)(g_actors->data + (prop->actor_index & k_record_pool_index_mask) * sizeof(s_actor_view));
 			long target = swarm_choose_tracked_creature(other->swarm_index,
-				(s_swarm_observer_context const *)context, reference->object_index);
+				context, reference->object_index);
 			if (target != reference->object_index)
 				reference->object_index = target;
 		}

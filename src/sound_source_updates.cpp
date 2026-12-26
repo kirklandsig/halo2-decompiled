@@ -56,7 +56,8 @@ enum
 CHECK_SIZE(s_effect_datum, 0x190);
 CHECK_OFFSET(s_effect_datum, velocity, 0x30);
 
-// A machine's first portal reference selects its door in the audibility table.
+// The part of an object that this file reads. A machine's first portal reference selects its door in the audibility
+// table (sound_cluster_audibility.h).
 struct s_sound_object_view
 {
 	byte unknown00[0x10a];
@@ -68,19 +69,22 @@ struct s_sound_object_view
 };
 CHECK_OFFSET(s_sound_object_view, first_portal_reference, 0x1da);
 
+/* an entry of g_object_headers */
 struct s_sound_object_header
 {
 	byte unknown00[3];
-	byte type;
+	byte type;	/* e_object_kind */
 	byte unknown04[4];
 	s_sound_object_view *object;
 };
 
+/* The entry of an object. */
 static inline s_sound_object_header *sound_object_header(long object_index)
 {
-	return (s_sound_object_header *)g_object_headers->data + (object_index & 0xffff);
+	return (s_sound_object_header *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 }
 
+/* Rotates a direction by a matrix. The matrix's scale is left out. */
 static inline vector3f *transform4x3f_apply_normal(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -92,7 +96,8 @@ static inline vector3f *transform4x3f_apply_normal(transform4x3f const *matrix, 
 	return out;
 }
 
-// The first two products have a different operand order from cross3f in vector_products.h.
+// The cross product of axis and direction. The first two products have a different operand order from cross3f in
+// vector_products.h.
 static inline vector3f *cross3f(vector3f const *axis, vector3f const *direction, vector3f *result)
 {
 	result->i = direction->k * axis->j - axis->k * direction->j;
@@ -127,7 +132,7 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 
 	if (object_index == NONE || result)
 	{
-		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		register long playback_bounds_index = sound->playback_bounds_index;
 		s_sound_playback_bounds *playback_bounds = g_sound_globals_definition->playback_bounds;
 		s_sound_spatialization_settings *placement = sound_bounds_get_spatialization(
@@ -157,7 +162,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 
 	if (object && !object_or_parent_hidden(object_index))
 	{
-		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 		if (!TEST_FIELD_BIT(object->body_depleted) ||
 			!TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->stops_on_source_death))
 		{
@@ -201,7 +206,8 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 									long door_side = sound_door_get_cluster_side(listener_cluster_index, bsp, audibility_index);
 									if (door_side != NONE)
 									{
-										// Each portal starts with the back and front cluster indices.
+										// The first two fields of a portal are read as an array here. Side 0 is
+										// back_cluster_index and side 1 is front_cluster_index.
 										object_location.cluster_index = ((short const *)bsp->portals)[
 											door_side + (long)k_portal_stride_in_shorts *
 											bsp->portal_references->portal_indices[(word)machine->first_portal_reference]];
@@ -271,11 +277,11 @@ long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point,
 }
 
 // Requests cached animation data for a unit's sound when its class allows voice sharing on the object.
-// Request a read without asking the cache to wait. The voice update can use the block once it is ready.
+// Requests the read without asking the cache to wait. The voice update can use the block once it is ready.
 // @retail 0x18c630
 void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker_address)
 {
-	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 
 	if (object_try_get(object_index, k_object_unit_mask) &&
 		TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
@@ -296,7 +302,7 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index,
 	s_sound_permutation const *permutation, real playback_time)
 {
-	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	short animation_data_index = sound->animation_data_index;
 	// Keep the separate lookups of the curve entry and its sample buffer for the original compiler.
 	s_sound_animation_entry *entry = &g_sound_globals_definition->
@@ -319,7 +325,7 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 // @retail 0x18c720
 void sound_animation_follow_time(long tag_index, long object_index, long pitch_range_index, long permutation_index, real playback_time)
 {
-	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 
 	if (!(sound->flags & _sound_definition_leaves_unit_still_flag) &&
 		TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
@@ -331,13 +337,13 @@ void sound_animation_follow_time(long tag_index, long object_index, long pitch_r
 		if (animation_block &&
 			(geometry_cache_block_acquire(&animation_block->block, k_geometry_block_read_flag) || animation_block->count > 0))
 		{
-			s_sound_pitch_range *set =
+			s_sound_pitch_range *pitch_range =
 				&g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + pitch_range_index];
 
 			unit_animation_smooth_sound_weight(object_index, sound_permutation_sample_weight(
 				tag_index, (short)pitch_range_index, (short)permutation_index, real_to_long(playback_time * k_animation_frames_per_second)));
 			sound_permutation_apply_unit_curves(object_index, tag_index,
-				&g_sound_globals_definition->permutations[set->first_permutation + permutation_index],
+				&g_sound_globals_definition->permutations[pitch_range->first_permutation + permutation_index],
 				playback_time);
 		}
 	}
@@ -351,10 +357,10 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 {
 	if (object_index != NONE && permutation_address && object_try_get(object_index, k_object_unit_mask))
 	{
-		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-		s_sound_pitch_range *set =
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
+		s_sound_pitch_range *pitch_range =
 			&g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + pitch_range_index];
-		s_sound_permutation *first = &g_sound_globals_definition->permutations[set->first_permutation];
+		s_sound_permutation *first = &g_sound_globals_definition->permutations[pitch_range->first_permutation];
 
 		sound_animation_follow_time(tag_index, object_index, pitch_range_index,
 			(s_sound_permutation *)permutation_address - first, *(real *)&playback_time_bits);
@@ -363,7 +369,8 @@ void __stdcall sound_source_on_voice_update(long object_index, long marker_addre
 
 /* The pragma keeps the calls below out of line, to match the original's code. */
 #pragma inline_depth(0)
-// Updates unit animations for active impulse sounds, measuring playback time from the starting game tick.
+// Updates the unit animations for impulse slots marked active, by the time since the starting game tick. An active
+// slot's source_index is the unit. In other slots the same field holds the playing sound (sound_impulse_playback.cpp).
 // Frees the slot when the unit is gone or elapsed time exceeds the calculated sound duration by more than ten ticks.
 // @retail 0x18bf90
 void sound_impulse_update_unit_animations(void)
@@ -394,8 +401,8 @@ void sound_impulse_update_unit_animations(void)
 }
 #pragma inline_depth(255)
 
-/* a bit for each cluster within earshot of a listener */
-dword g_sound_audible_clusters[k_maximum_clusters / 32];
+/* a bit for each cluster within earshot of a listener, 32 to a dword */
+dword g_sound_audible_clusters[k_game_cluster_mask_words];
 
 // Marks the clusters from which sound reaches an active listener.
 // @retail 0x18cb10
@@ -436,6 +443,7 @@ struct s_loop_location_object
 	real outer_cone_gain;
 };
 
+/* The object that a loop plays on, or NONE for a loop with another kind of source. */
 PRIVATE inline long loop_location_object_index(s_looping_sound_datum const *sound)
 {
 	return sound->type == _object_looping_sound_on_object ? sound->source_index : NONE;
@@ -456,8 +464,8 @@ PRIVATE __forceinline void loop_location_clear(s_sound_source_location *location
 // @retail 0x18cbc0
 void object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location)
 {
-	s_looping_sound_datum *sound = &((s_looping_sound_datum *)g_object_looping_sounds->data)[looping_sound_index & 0xffff];
-	byte *definition = g_tag_instances[sound->tag_index & 0xffff].bytes;
+	s_looping_sound_datum *sound = &((s_looping_sound_datum *)g_object_looping_sounds->data)[looping_sound_index & k_record_pool_index_mask];
+	byte *definition = g_tag_instances[sound->tag_index & k_tag_index_mask].bytes;
 	location->flags = 0;
 	long gain_bits = *(sound->type == _object_looping_sound_ambient ? &sound->ambient_gain_bits : &g_sound_source_default_gain);
 	long const &kept_gain_bits = gain_bits;
@@ -486,7 +494,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		location->spatialization = _sound_spatialization_in_world;
 		if (!TEST_FIELD_BIT(sound->is_stop_requested))
 			impact_sound_location_get(
-				(s_impact *)((byte *)g_impacts->data + (sound->source_index & 0xffff) * (long)sizeof(s_impact)),
+				(s_impact *)((byte *)g_impacts->data + (sound->source_index & k_record_pool_index_mask) * (long)sizeof(s_impact)),
 				(s_impact_sound_location *)&location->spatial, &location->scale);
 		else
 			loop_location_clear(location);
@@ -501,7 +509,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 			if (!missing_position)
 			{
 				location->spatial.compressed_forward = vector3d_compress(&forward);
-				location->spatial.velocity = ((s_effect_datum *)g_effects->data)[sound->source_index & 0xffff].velocity;
+				location->spatial.velocity = ((s_effect_datum *)g_effects->data)[sound->source_index & k_record_pool_index_mask].velocity;
 				location_find_for_position(&location->spatial.location, &location->spatial.position);
 			}
 			else
@@ -569,7 +577,8 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		char spatialization = _sound_spatialization_in_world;
 		sound_adjust_local_player_spatialization(audible_object_index, &spatialization, NULL);
 		location->spatialization = spatialization;
-		/* The definition can ask for a position on the local unit and objects above or below it as well. */
+		/* The definition can ask for a position on the local unit and objects above or below it as well. Only the low
+		   byte of s_looping_sound_tag::flags is read, to match the original's code. */
 		if ((*definition & _looping_sound_stays_positioned_flag) && !location->spatialization)
 		{
 			location->spatialization = _sound_spatialization_in_world;

@@ -44,8 +44,8 @@ CHECK_OFFSET(s_hold_position_slot, hold.preferred_position_flags, 0xe);
 CHECK_OFFSET(s_hold_position_slot, hold.ends_on_arrival, 0x12);
 CHECK_OFFSET(s_hold_position_slot, hold.reference, 0x14);
 
-extern s_slot_handler_2 g_actor_behavior_hold_position;
-extern s_slot_handler_0 g_actor_behavior_never_trigger;
-extern s_slot_handler_1 g_actor_behavior_standby;
+extern s_slot_action_handler g_actor_behavior_hold_position;
+extern s_slot_trigger_handler g_actor_behavior_never_trigger;
+extern s_slot_group_handler g_actor_behavior_standby;
 
 #endif

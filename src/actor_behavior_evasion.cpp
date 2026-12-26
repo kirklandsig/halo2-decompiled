@@ -351,7 +351,7 @@ short __stdcall actor_behavior_driver_evasion_evaluate(long actor_index, s_slot 
 // Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_dive_trigger_mask = k_alert_on_foot_mask;
 
-s_slot_handler_0 g_actor_behavior_dive_trigger =
+s_slot_trigger_handler g_actor_behavior_dive_trigger =
 {
 	_behavior_dive_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_dive_trigger
 };
@@ -361,7 +361,7 @@ static c_slot_mask_initializer actor_dive_trigger_initialize_mask(g_actor_behavi
 // Alert states 1 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_avoid_threat_mask = k_alert_on_foot_mask;
 
-s_slot_handler_2 g_actor_behavior_avoid_threat =
+s_slot_action_handler g_actor_behavior_avoid_threat =
 {
 	{
 		_behavior_avoid_threat, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -375,7 +375,7 @@ static c_slot_mask_initializer actor_avoid_threat_initialize_mask(g_actor_behavi
 // Alert states 1 to 9, driving. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_driver_evasion_mask = k_alert_driver_mask;
 
-s_slot_handler_2 g_actor_behavior_driver_evasion =
+s_slot_action_handler g_actor_behavior_driver_evasion =
 {
 	{
 		_behavior_driver_evasion, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
@@ -484,7 +484,7 @@ short __stdcall actor_behavior_evade_trigger(long actor_index, s_slot *slot)
 // Alert states 7 to 9, on foot. The handler gets this mask at startup, as in the original.
 long g_actor_behavior_evade_trigger_mask = k_evade_on_foot_states;
 
-s_slot_handler_0 g_actor_behavior_evade_trigger =
+s_slot_trigger_handler g_actor_behavior_evade_trigger =
 {
 	_behavior_evade_trigger, _slot_trigger, 0, k_initial_decision_stamp, 0, actor_behavior_evade_trigger
 };

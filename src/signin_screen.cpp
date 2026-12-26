@@ -50,6 +50,7 @@ enum
 	_text_signed_in_hint = 0x1300028c
 };
 
+/* The screen has one part for each of the four controllers. */
 class c_4way_signin_screen : public c_ui_screen
 {
 public:
@@ -74,19 +75,19 @@ bool controller_is_connected(short index);
 // @retail 0x252554
 void c_4way_signin_screen::update_tree()
 {
-	set_user_flags(0xffff); /* every controller */
+	set_user_flags(0xffff); /* The screen takes input from every controller. */
 	s_widget_item items[k_player_slot_count];
 	long controller = 0;
 	do
 	{
 		/* who is on this controller */
 		bool connected = controller_is_connected((short)controller);
-		s_player_slot_sign_in_view *slot;
+		s_player_slot *slot;
 		bool signed_in;
 		if (connected)
 		{
-			slot = &((s_player_slot_sign_in_view *)g_player_slots)[controller];
-			if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[controller].signed_in))
+			slot = &g_player_slots[controller];
+			if (TEST_FIELD_BIT(g_player_slots[controller].signed_in))
 			{
 				signed_in = true;
 			}
@@ -248,6 +249,7 @@ void c_4way_signin_screen::update_tree()
 }
 #pragma inline_depth()
 
+// Starts in split screen mode. Each loader below sets the mode of its own menu entry.
 // @retail 0x2524cc
 c_4way_signin_screen::c_4way_signin_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_signin, channel, window_slot, user_flags),
@@ -255,6 +257,7 @@ c_4way_signin_screen::c_4way_signin_screen(long channel, long window_slot, word 
 {
 }
 
+// Creates the screen in the window that the request names. The caller sets its mode and queues it.
 // @retail 0x2523e3
 c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 {
@@ -265,6 +268,8 @@ c_4way_signin_screen *signin_screen_new(s_screen_parameters *parameters)
 	return screen;
 }
 
+// The five loaders open the screen, one for each mode. Each queues it in the requested window and returns it.
+// This one goes on to a campaign game.
 // @retail 0x2524a8
 c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *parameters)
 {
@@ -275,6 +280,7 @@ c_ui_screen *__stdcall signin_screen_load_campaign(s_screen_parameters *paramete
 	return screen;
 }
 
+// Opens the screen on the way to a split screen game.
 // @retail 0x25240c
 c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *parameters)
 {
@@ -285,6 +291,7 @@ c_ui_screen *__stdcall signin_screen_load_split_screen(s_screen_parameters *para
 	return screen;
 }
 
+// Opens the screen on the way to the list of system link games.
 // @retail 0x252433
 c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *parameters)
 {
@@ -295,6 +302,7 @@ c_ui_screen *__stdcall signin_screen_load_system_link(s_screen_parameters *param
 	return screen;
 }
 
+// Opens the screen on the way to the Xbox Live menu.
 // @retail 0x25245a
 c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *parameters)
 {
@@ -305,6 +313,7 @@ c_ui_screen *__stdcall signin_screen_load_xbox_live(s_screen_parameters *paramet
 	return screen;
 }
 
+// Opens the screen for a player who has accepted an invitation to a game.
 // @retail 0x252481
 c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *parameters)
 {
@@ -315,7 +324,8 @@ c_ui_screen *__stdcall signin_screen_load_join_invite(s_screen_parameters *param
 	return screen;
 }
 
-// Returning to this screen from the window history restores the same sign-in mode.
+// Returns the loader for this screen's mode, so that going back to it through the window history
+// restores the mode.
 // @retail 0x252b2c
 screen_load_proc c_4way_signin_screen::get_load_proc()
 {
@@ -333,10 +343,12 @@ screen_load_proc c_4way_signin_screen::get_load_proc()
 	return signin_screen_load_join_invite;
 }
 
-/* Builds and initializes the sign-in screen. Opening it clears the window manager's choice of matchmaking hopper. */
+/* Builds and initializes the sign-in screen. Opening it clears the window manager's choice
+   of matchmaking playlist, called a hopper. */
 // @retail 0x2524f8
 void c_4way_signin_screen::load(void *parameters)
 {
+	/* The lookup records a missing screen definition even though its result is not used here. */
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
@@ -353,7 +365,8 @@ void c_4way_signin_screen::load(void *parameters)
 	g_window_manager.has_selected_hopper = false;
 }
 
-/* The request to return to Press Start carries only the confirming controller's bit. */
+/* Opens the Press Start screen when a player has confirmed the wish to leave.
+   The request carries only the confirming controller's bit. */
 // @retail 0x252a32
 bool __stdcall signin_screen_back_confirmed(long controller)
 {
@@ -366,7 +379,8 @@ bool __stdcall signin_screen_back_confirmed(long controller)
 	return true;
 }
 
-/* A or Start requests the profile list. An invitation or an existing login selects online sign-in.
+/* Handles a button from a controller whose player has yet to sign in.
+   A or Start requests the profile list. An invitation or an existing login selects online sign-in.
    If online play is required and the network is down, a dialog takes the place of the list.
    B or Back asks to return to Press Start only if nobody has signed in. */
 // @retail 0x252a67
@@ -388,7 +402,8 @@ bool signin_screen_join_pressed(c_4way_signin_screen *screen, s_widget_event *ev
 	return true;
 }
 
-/* A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.
+/* Handles a button from a signed-in player.
+   A or Start continues to the selected game or menu. B or Back leaves the screen for the last player.
    With several players signed in, a player can sign out only after their guests leave.
    Invitation mode skips the sign-out confirmation dialog. */
 // @retail 0x25286d
@@ -510,7 +525,7 @@ bool c_4way_signin_screen::handle_event(s_widget_event *event)
 	{
 		bool handled;
 
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[event->controller_index].signed_in))
+		if (TEST_FIELD_BIT(g_player_slots[event->controller_index].signed_in))
 		{
 			if (event->type != _widget_event_button)
 			{

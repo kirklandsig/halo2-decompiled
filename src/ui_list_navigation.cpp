@@ -1,7 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
 /* How a menu list sets up, updates and draws itself and answers the player's input, and how any widget passes
    the focus to a child or a sibling. Moving the selection through a list's records is in
-   list_widget_navigation.cpp. */
+   list_widget_navigation.cpp. Some functions there take the same list as a c_widget (ui_widget_base.h).
+   Start at c_ui_item_list::handle_event. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -115,7 +116,8 @@ void c_ui_widget::set_subtree_animation(s_widget_event *event)
 	}
 }
 
-/* build_animation uses this delay in milliseconds for animation types 0 and 1. */
+/* Returns the delay in milliseconds before the list's opening animation. build_animation asks for it when the
+   screen opens (_widget_animation_open) and when the player comes back to it (_widget_animation_open_on_return). */
 // @retail 0x230130
 long c_ui_item_list::get_intro_delay()
 {
@@ -174,8 +176,9 @@ void c_ui_widget::focus_previous_sibling()
 	}
 }
 
-/* Checks whether a current or pending screen in front blocks list activation. Dialogs and submenus are checked
-   at the widget's window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
+/* Checks whether a current or pending screen in front blocks list activation. Each kind of screen has a channel
+   (e_window_channel), with a window slot for each controller and one shared by all. Dialogs and submenus are
+   checked at the widget's window slot. A lookup of a shared-only channel succeeds only at the shared slot. */
 // @retail 0x22ef1b
 bool c_widget::widget_has_overlying_window()
 {
@@ -249,6 +252,7 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 				{
 					long item_type = item->type;
 					long record_index = ((c_ui_list_entry *)item)->datum_index;
+					/* key is volatile and set twice to match the original's code. Only the record's index is used. */
 					volatile long key = item_type;
 					key = record_index;
 					delegate_broadcast_widget_activation(&item_handlers, (s_widget_event **)&event, (long *)&key);
@@ -263,7 +267,7 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 	return handled;
 }
 
-/* The channel of the window that the widget's screen is in. */
+/* Gets the channel of the window that the widget's screen is in. The widget must be in a screen. */
 // @retail 0x22ec90
 long c_ui_widget::get_screen_channel()
 {
@@ -290,7 +294,8 @@ void c_ui_item_list::on_focus()
 	list_notify_focus(child, (c_widget *)(void *)this);
 }
 
-// Widget coordinates grow upward. Offset the arrow into this player's window before projecting it.
+// Draws a scroll arrow. left and top are widget coordinates, where y grows upward. window_x and window_y are the
+// offset of a split screen window, which is added before the arrow is projected.
 static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *element, long left, long top,
 	short window_x, short window_y, real depth, real opacity, short_rectangle2d const *screen)
 {
@@ -338,7 +343,7 @@ void c_ui_item_list::render(long screen_rect_address)
 	}
 	long tag_index = placement->tag_index;
 	// The tag lookup precedes the check for NONE, as in the original.
-	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	real depth = get_depth();
 	// The address of the first field preserves the stack layout to match the original's code.
 	get_bounds((s_widget_bounds *)&bounds.top);

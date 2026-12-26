@@ -37,20 +37,20 @@ CHECK_OFFSET(s_character_cover_thresholds, exit_shield_threshold, 0x18);
 CHECK_OFFSET(s_character_cover_thresholds, proximity_distance, 0x2c);
 CHECK_OFFSET(s_character_cover_thresholds, enemy_strength_advantage, 0x3c);
 
-struct s_slot_handler_2;
-struct s_slot_handler_0;
-struct s_slot_handler_1;
+struct s_slot_action_handler;
+struct s_slot_trigger_handler;
+struct s_slot_group_handler;
 
-extern s_slot_handler_2 g_actor_behavior_search_area;
-extern s_slot_handler_0 g_actor_behavior_cover_outmatched;
-extern s_slot_handler_0 g_actor_behavior_cover_unreachable;
-extern s_slot_handler_0 g_actor_behavior_cover_melee;
-extern s_slot_handler_0 g_actor_behavior_cover_proximity;
-extern s_slot_handler_0 g_actor_behavior_cover_vehicle;
-extern s_slot_handler_0 g_actor_behavior_cover_pressure;
-extern s_slot_handler_0 g_actor_behavior_cover_passenger;
-extern s_slot_handler_0 g_actor_behavior_cover_rear;
-extern s_slot_handler_1 g_actor_behavior_cover_group;
+extern s_slot_action_handler g_actor_behavior_search_area;
+extern s_slot_trigger_handler g_actor_behavior_cover_outmatched;
+extern s_slot_trigger_handler g_actor_behavior_cover_unreachable;
+extern s_slot_trigger_handler g_actor_behavior_cover_melee;
+extern s_slot_trigger_handler g_actor_behavior_cover_proximity;
+extern s_slot_trigger_handler g_actor_behavior_cover_vehicle;
+extern s_slot_trigger_handler g_actor_behavior_cover_pressure;
+extern s_slot_trigger_handler g_actor_behavior_cover_passenger;
+extern s_slot_trigger_handler g_actor_behavior_cover_rear;
+extern s_slot_group_handler g_actor_behavior_cover_group;
 
 /* Returns zero when ready to regroup, otherwise the stored cover or peek ticks, or k_cover_no_timer if
    the group or an initialized timer is missing. The count can go negative. Indefinite cover leaves the

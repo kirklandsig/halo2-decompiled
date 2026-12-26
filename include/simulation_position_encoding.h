@@ -24,7 +24,8 @@ struct s_simulation_machine_list
 CHECK_SIZE(s_simulation_machine_list, 0x64);
 CHECK_OFFSET(s_simulation_machine_list, addresses, 4);
 
-/* Uses bits per coordinate. If keep_inside is set and rounding takes an interior point outside, tries
+/* Writes a world position with the given number of bits per coordinate, rounded to an even grid between the bounds of the
+   loaded level section. If keep_inside is set and rounding takes a point from inside the world to outside it, tries
    nearby grid points in order. Sends the original rounded point if none is inside. */
 void __fastcall simulation_write_position(
 	s_bitstream *stream, real const *position, long bits, bool keep_inside);
@@ -35,16 +36,17 @@ void __fastcall simulation_read_position(s_bitstream *stream, real *position, lo
 /* Returns true if the rounded coordinates differ by at most one quantization step on each axis. */
 byte __fastcall simulation_positions_close(long bits, real const *first, real const *second);
 
-/* The caller supplies the offset. Each coordinate spans -10 to 10 world units. */
+/* Writes an offset from a point that the reader knows. Each coordinate spans -10 to 10 world units. */
 void __fastcall simulation_write_relative_position(s_bitstream *stream, long bits, real const *position);
 
-/* Returns the offset in position. The caller supplies the reference point separately. */
+/* Reads an offset into position. The caller adds it to the reference point. */
 void __fastcall simulation_read_relative_position(s_bitstream *stream, long bits, real *position);
 
 /* Writes the machine mask followed by the addresses of the machines present. */
 void __fastcall simulation_write_machines(s_bitstream *stream, s_simulation_machine_list const *machines);
 
-/* Clears the addresses of absent machines and returns false if the stream runs out. */
+/* Reads the machine mask and the address of each machine present into its slot. Clears the addresses of absent machines and
+   returns false if the stream runs out. */
 bool __fastcall simulation_read_machines(s_bitstream *stream, s_simulation_machine_list *machines);
 
 #endif

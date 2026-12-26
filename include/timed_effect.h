@@ -1,5 +1,7 @@
-/* Scripts and cutscenes change fades, depth blur, colors, a bitmap, clip distances and gamma.
-   The renderer uses the frame clock to work out how much of each effect to show. */
+/* s_timed_effect_globals holds the screen effects that scripts and cutscenes change: fades, depth blur, colors,
+   a bitmap, clip distances and gamma. s_render_frame_parameters describes the frame that is being drawn. Its
+   mode (e_frame_mode) says what kind of frame it is, and its time is the clock that decides how much of each
+   effect shows. */
 
 #ifndef TIMED_EFFECT_H
 #define TIMED_EFFECT_H
@@ -10,8 +12,8 @@
 
 enum { k_timed_effect_value_count = 32 };
 
-/* The game sets only modes 1 through 3. Modes 4 through 7 disable stippling and visibility test reads.
-   Modes 5 through 7 also skip depth blur and scenario screen effects. */
+/* What a frame shows. The game sets only modes 1 through 3. Modes 4 through 7 disable stippling and
+   visibility test reads. Modes 5 through 7 also skip depth blur and scenario screen effects. */
 enum e_frame_mode
 {
 	_frame_mode_interface = 1,
@@ -53,7 +55,7 @@ struct s_timed_effect_globals
 	real color_parameter;
 	real color_scales[k_timed_effect_color_count];
 	real scaled_colors[k_timed_effect_color_count][k_rgb_component_count];
-	/* Copied in order from unknown160 through unknown16c each update. */
+	/* Each update copies first_unblended_value through fourth_unblended_value here in order. */
 	real current_first_unblended_value;
 	real current_second_unblended_value;
 	real current_third_unblended_value;
@@ -103,7 +105,7 @@ struct s_timed_effect_globals
 	real color_transition_end_time;
 	real base_colors[k_timed_effect_color_count][k_rgb_component_count];
 	byte uses_base_color[k_timed_effect_color_count]; /* otherwise all three components equal the scale */
-	/* The four settings at 0x160 bypass the color transition. */
+	/* These four settings bypass the color transition. */
 	real first_unblended_value;
 	real second_unblended_value;
 	real third_unblended_value;

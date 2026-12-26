@@ -1,6 +1,8 @@
 // @flags /O2 /Gr /arch:SSE
-/* Real spherical harmonics up to order 4, which has 16 coefficients: the values of the basis functions in a
-   direction, and the coefficients of a directional light. */
+/* Real spherical harmonics, with which the game stores how much light arrives from every direction: the values of the
+   basis functions in one direction, and the coefficients of a directional light. The functions come in bands, one in
+   the first, three in the second, five in the third and seven in the fourth. An order counts bands, so order 4, the
+   highest here, has 16 coefficients. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -18,7 +20,11 @@ enum
 
 #define k_spherical_harmonics_pi 3.1415927f
 
+/* The next larger float after k_spherical_harmonics_pi. The original's code has both. */
 #define k_directional_light_pi 3.141593f
+
+/* The light that a matte surface facing the light collects from two bands, and from three, as a part of pi. The fourth
+   band adds nothing to matte surfaces. Dividing by it gives such a surface exactly the light's color. */
 #define k_linear_light_normalization 0.75f
 #define k_higher_order_light_normalization 1.0625f
 
@@ -89,8 +95,8 @@ void spherical_harmonics_evaluate_direction(vector3f const *direction, dword ord
 	}
 }
 
-// Computes the spherical harmonic coefficients of a directional light for each requested color.
-// Only the red output is required. The caller must keep order at most 4.
+// Computes the spherical harmonic coefficients of a directional light, order * order for each color that has an
+// output. Only the red output is required. The caller must keep order at most 4. Always returns true.
 // @retail 0x146020
 bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, dword order, real red, real green, real blue,
 	real *red_result, real *green_result, real *blue_result)
@@ -107,7 +113,6 @@ bool spherical_harmonics_evaluate_directional_light(vector3f const *direction, d
 	{
 		normalization = k_higher_order_light_normalization;
 	}
-	/* Light normalization uses a pi value one ULP above k_spherical_harmonics_pi to match the original's code. */
 	normalization = k_directional_light_pi / normalization;
 	count = order * order;
 

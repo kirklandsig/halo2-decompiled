@@ -363,7 +363,7 @@ void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, 
 	}
 }
 
-s_slot_handler_2 g_actor_behavior_vehicle_melee =
+s_slot_action_handler g_actor_behavior_vehicle_melee =
 {
 	{
 		_behavior_vehicle_melee, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,

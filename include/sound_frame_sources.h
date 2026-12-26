@@ -5,9 +5,10 @@
 
 #include "base_definitions.h"
 
-/* Advance environments and effect tracks by elapsed game seconds. Cutscenes take precedence over
-   temporary ducking. Update attached loops whose root cluster is audible. Free explicitly controlled
-   loops whose object is gone and request a stop for detached loops that reach their end tick. */
+/* Advances environments and effect tracks by elapsed game seconds. Chooses what lowers the other sounds: a
+   cutscene, or else a sound that asks for it for a while (ducking). Updates attached loops whose root cluster
+   is audible, frees explicitly controlled loops whose object is gone and requests a stop for detached loops
+   that reach their end tick. */
 void __stdcall game_looping_sounds_update(real elapsed);
 
 #endif

@@ -212,7 +212,7 @@ short __stdcall actor_behavior_inspect_evaluate(long actor_index, s_slot *slot, 
 
 long g_actor_behavior_inspect_mask = k_target_search_states;
 
-s_slot_handler_2 g_actor_behavior_inspect =
+s_slot_action_handler g_actor_behavior_inspect =
 {
 	{
 		_behavior_inspect, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,

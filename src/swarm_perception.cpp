@@ -1,26 +1,20 @@
 // @flags /O2 /arch:SSE /Gr
-// Selects a creature to represent a swarm when sampling motion or tracking a target.
+// Selects a creature to represent a swarm: the one from which the swarm looks and listens, and the one that others
+// track when the swarm is their target.
 
 #include "base_definitions.h"
 #include "globals.h"
 #include "swarm.h"
 #include "swarm_perception.h"
 #include "actor_unit_management.h"
+#include "prop_tracking_samples.h"
 
-#define k_swarm_creature_attached_flag 1
+// The squares of 1.5 for a creature that is attached and of 0.6 for the one that is tracked already
 #define k_swarm_attached_distance_squared_scale 2.25f
 #define k_swarm_tracked_distance_squared_scale 0.36f
 
-// prop_ref_update_tracking supplies the sight point and position of the observing actor.
-struct s_swarm_observer_context
-{
-	point3f sight_point;
-	point3f position;
-};
-CHECK_OFFSET(s_swarm_observer_context, position, 0xc);
-
-// The walk through the creature links is inlined here to match the original's code.
-// swarm_creature_iterator_next is an out-of-line call.
+// Steps to the next creature of a swarm. The walk through the creature links is inlined here to match the original's
+// code. swarm_creature_iterator_next is an out-of-line call.
 __forceinline s_handler_object_view *swarm_perception_iterator_next(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -73,6 +67,7 @@ bool swarm_sample_nearest_creature(long swarm_handle, point3f const *point, s_ac
 	return result;
 }
 
+// The squared distance from an observer to a creature.
 __forceinline real swarm_target_distance_squared(point3f const *observer_position, point3f const *creature_position)
 {
 	vector3f offset =
@@ -87,11 +82,11 @@ __forceinline real swarm_target_distance_squared(point3f const *observer_positio
 	return distance_squared;
 }
 
-// Returns the nearest creature after weighting distances, or NONE for an empty swarm.
-// Attached creatures count as 1.5 times as far away. Only an unattached creature gets the
-// 0.6 distance multiplier for being the current target.
+// Chooses the creature of a swarm that an observer should track. Returns the nearest one after weighting distances,
+// or NONE for an empty swarm. Attached creatures count as 1.5 times as far away. Only an unattached creature gets
+// the 0.6 distance multiplier for being the current target.
 // @retail 0x28fb50
-long swarm_choose_tracked_creature(long swarm_handle, s_swarm_observer_context const *observer, long tracked_index)
+long swarm_choose_tracked_creature(long swarm_handle, s_actor_perception_origin const *observer, long tracked_index)
 {
 	long chosen_index = NONE;
 	s_ai_object_iterator iterator;

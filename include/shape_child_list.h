@@ -104,18 +104,24 @@ public:
 	/* The shape kind distinguishes a list from the other collections. */
 	virtual long shape_kind() const { return _havok_shape_type_list; }
 
-	/* The list must contain at least one child. The bounds start with that child's box
-	   and expand to include the others. */
+	/* Writes one box around the transformed boxes of all children, each grown by tolerance.
+	   The list must contain at least one child, since the first child's box is the starting value. */
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
+
+	/* The keys are the child indices from zero. next_key returns NONE after the last child. */
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return next((int)index); }
 
-	/* The list returns the existing child and leaves the caller's storage untouched. */
+	/* Returns the child shape at an index. It exists already, so the caller's storage stays untouched. */
 	virtual void const *make_shape(dword index, void *storage) const;
 
-	/* The collision filter for a child uses the same key as the shape. */
+	/* Returns the collision filter of the child at an index, the same key as for the shape. */
 	virtual long get_child_collision_filter(long index) const;
+
+	/* Returns the child shape at an index, like make_shape but without storage. */
 	virtual void const *havok_shape_list_get_child(long index) const;
+
+	/* An empty method. Nothing in the game shows what its argument is. */
 	virtual void slot_16(long unused) {}
 
 	/* Returns the next child index, or NONE after the last child. */

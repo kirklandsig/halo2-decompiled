@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Looks up platform playback settings by label and handle for sound effects. Also tells looping sounds
-   whether a music track calls for playback detached from the object. A handle of NONE selects the sound's
-   defaults. Other handles name the sound, the globals, the scenario or no settings at all. */
+/* Finds platform playback settings: the filters, oscillators and effects that the sound device applies to a sound.
+   Start at sound_get_platform_playback, at the end, which takes a handle. A handle of NONE selects the sound's
+   defaults. Other handles name the sound, the globals, the scenario or no settings at all.
+   sound_platform_playback_from_label makes a handle from a label.
+   Also tells looping sounds whether a music track calls for playback detached from the object. */
 
 #include "looping_sounds.h"
 #include "tag_groups.h"
@@ -16,7 +18,7 @@
 #include "sound_class_definitions.h"
 #include <stddef.h>
 
-/* a labelled entry of a playback tag */
+/* an entry of a playback tag: settings with the label that finds them */
 struct s_platform_playback
 {
 	long label;
@@ -38,36 +40,43 @@ enum e_platform_playback_source
 #define k_platform_playback_scenario_handle 0x80000000
 #define k_platform_playback_no_settings_handle 0xc0000000
 
+/* a playback tag */
 struct s_platform_playback_block
 {
 	long count;
 	s_platform_playback *playbacks;
 };
 
+/* The scenario can name a playback tag of its own. */
 struct s_scenario_sounds
 {
 	byte unknown00[0x324];
 	long playback_tag_index;
 };
 
-// The globals block names the class table first and the playback tag second.
+// The sound globals block of the globals tag names the class table first (s_sound_globals_head) and the playback tag
+// second.
 struct s_globals_tag_sounds
 {
 	byte unknown00[0xc];
 	long playback_tag_index;
 };
 
+/* The map's tags, with their data as bytes. */
 static inline s_tag_instance_view *tag_instances(void)
 {
 	return (s_tag_instance_view *)g_tag_instances;
 }
 
+/* The data of a tag. */
 static inline byte *tag_get_data(long tag_index)
 {
-	return tag_instances()[tag_index & 0xffff].data;
+	return tag_instances()[tag_index & k_tag_index_mask].data;
 }
 
-/* The inline default playback lookup keeps the original compiler's code. */
+/* Returns the default settings of a sound tag. NULL stands for NONE, a tag of another kind and a sound without
+   settings. A cast to short leaves the slot of the tag index, as the mask in tag_get_data does.
+   The inline default playback lookup keeps the original compiler's code. */
 static __forceinline s_sound_platform_playback_settings *sound_lookup_default_platform_playback(long tag_index)
 {
 	s_sound_platform_playback_settings *result = NULL;
@@ -88,7 +97,7 @@ static __forceinline s_sound_platform_playback_settings *sound_lookup_default_pl
 	return result;
 }
 
-// Checks whether the normal loop sound of any track is music or cinematic music.
+// Tells whether the normal loop sound of any track is music or cinematic music.
 // If so, looping_sound_start_by_tag detaches the whole loop from its object.
 // sounds_after_load can preserve these classes.
 // @retail 0x18d360
@@ -202,8 +211,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 					if (playback_tag_index != NONE)
 					{
 						s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);
-						result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] +
-							offsetof(s_platform_playback, settings);
+						result = &block->playbacks[handle & k_platform_playback_index_mask].settings;
 					}
 				}
 			}
@@ -213,8 +221,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 			if (playback_tag_index != NONE)
 			{
 				s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);
-				result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] +
-					offsetof(s_platform_playback, settings);
+				result = &block->playbacks[handle & k_platform_playback_index_mask].settings;
 			}
 			break;
 		}

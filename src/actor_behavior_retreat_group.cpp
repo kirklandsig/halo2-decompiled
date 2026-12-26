@@ -84,7 +84,7 @@ s_slot_child g_actor_behavior_retreat_group_child_table[] =
    an actor on foot, driving or riding along. It is copied into the handler at start-up. */
 long g_actor_behavior_retreat_group_mask = k_alert_states_2_to_9;
 
-s_slot_handler_1 g_actor_behavior_retreat_group =
+s_slot_group_handler g_actor_behavior_retreat_group =
 {
 	{
 		_behavior_retreat_group, _slot_group, 0, k_initial_decision_stamp, 0,

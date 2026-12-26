@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // Lookups in the level's audibility tables for the sound system and AI. They tell how far sound travels
-// between clusters, whether it can pass between them and which clusters lie on each side of a door.
+// between clusters (regions of the level joined by portals), whether it can pass between them and which
+// clusters lie on each side of a door.
 
 #include "base_definitions.h"
 #include "bit_vector.h"
@@ -50,14 +51,14 @@ long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_tag *bsp, l
 	{
 		s_structure_audibility *audibility = bsp->audibility;
 		long row = k_sides_per_door * door_index;
-		dword *bits = audibility->bits;
+		dword *bits = audibility->door_side_cluster_bits;
 		long stride = (bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
 
 		if (bits[stride * row + (cluster_index >> k_bit_vector_dword_shift)] & (1 << (cluster_index & k_bit_vector_dword_mask)))
 		{
 			result = 0;
 		}
-		else if (audibility->bits[stride * (row + 1) + (cluster_index >> k_bit_vector_dword_shift)] & (1 << (cluster_index & k_bit_vector_dword_mask)))
+		else if (audibility->door_side_cluster_bits[stride * (row + 1) + (cluster_index >> k_bit_vector_dword_shift)] & (1 << (cluster_index & k_bit_vector_dword_mask)))
 		{
 			result = 1;
 		}
@@ -65,7 +66,8 @@ long sound_door_get_cluster_side(long cluster_index, s_structure_bsp_tag *bsp, l
 	return result;
 }
 
-// Store each pair once, in rows of decreasing length. The diagonal is omitted.
+// Returns the place of a pair of clusters in the pair tables. low must be the smaller index of two different
+// clusters. The tables hold each pair once, in rows of decreasing length, and no cluster paired with itself.
 static inline long cluster_pair_index(long low, long high, long cluster_count)
 {
 	return (cluster_count - 1) * low - (low + 1) * low / 2 + high - 1;
@@ -89,8 +91,8 @@ static inline long cluster_maximum(long first, long second)
 	return result;
 }
 
-/* Returns the packed audibility byte for a pair of clusters in a BSP without audibility tables.
-   The top bit marks a blocked pair. The remaining bits give distance on a scale from zero to
+/* Returns the packed audibility byte for a pair of clusters in a BSP (a loaded section of the level) without
+   audibility tables. The top bit marks a blocked pair. The remaining bits give distance on a scale from zero to
    k_sound_out_of_reach_distance. A cluster paired with itself gives zero. */
 // @retail 0x249ed0
 byte sound_get_packed_cluster_audibility(short cluster_a, short cluster_b, s_structure_bsp_tag *bsp)
@@ -139,30 +141,30 @@ bool sound_cluster_pair_is_blocked(s_structure_bsp_tag *bsp, long cluster_a, lon
 	return result;
 }
 
-// Copies the cluster masks for the two sides of a door. Each output needs room for k_maximum_clusters bits.
+// Copies the masks of the clusters on the two sides of a door. Each output needs room for k_maximum_clusters bits.
 // A missing table clears both full masks. Otherwise only the words covering this level's clusters are copied.
 // @retail 0x249c90
-void sound_door_get_cluster_masks(s_structure_bsp_tag *bsp, dword *bits_a, long door_index, dword *bits_b)
+void sound_door_get_cluster_masks(s_structure_bsp_tag *bsp, dword *side_0_bits, long door_index, dword *side_1_bits)
 {
 	if (bsp->audibility_count > 0)
 	{
 		s_structure_audibility *audibility = bsp->audibility;
 		long row = k_sides_per_door * door_index;
 		long count = (bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift;
-		dword *source_b = audibility->bits + count * (row + 1);
-		dword *source_a = audibility->bits + count * row;
+		dword *side_1_row = audibility->door_side_cluster_bits + count * (row + 1);
+		dword *side_0_row = audibility->door_side_cluster_bits + count * row;
 
-		memcpy(bits_a, source_a, count * sizeof(dword));
-		memcpy(bits_b, source_b, ((bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
+		memcpy(side_0_bits, side_0_row, count * sizeof(dword));
+		memcpy(side_1_bits, side_1_row, ((bsp->cluster_count + k_bit_vector_dword_mask) >> k_bit_vector_dword_shift) * sizeof(dword));
 	}
 	else
 	{
-		memset(bits_a, 0, k_maximum_clusters / 8);
-		memset(bits_b, 0, k_maximum_clusters / 8);
+		memset(side_0_bits, 0, k_maximum_clusters / 8);
+		memset(side_1_bits, 0, k_maximum_clusters / 8);
 	}
 }
 
-// Copies a cluster's door mask into a buffer with room for k_maximum_sound_doors bits.
+// Copies the mask of the doors that affect sound in a cluster into a buffer with room for k_maximum_sound_doors bits.
 // A missing table clears the full mask. A table with no doors leaves it untouched.
 // Otherwise only the words covering this level's doors are copied.
 // @retail 0x249d10
